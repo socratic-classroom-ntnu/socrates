@@ -34,7 +34,8 @@ DIRECT_ROLES = ("other_suggestion", "connection_probe")
 KNOWN_CHECKS = frozenset({"screen_input", "no_leak", "pull_back", "language", "citations"})
 # Failing these twice is an error even for roles with a pull-back sentence: that sentence is
 # fixed Chinese text with no citations, so it cannot fix either.
-# Schema failures a reminder can fix: a required string left "" and a list with too few items.
+# Schema failures a reminder can fix: a required string left "" and a list with too few items;
+# also one of the tutor's ten flags left out (fixable() below).
 SHORT_RULES = frozenset({"string_too_short", "too_short"})
 TYPED_REASONS = frozenset({"WRONG_LANGUAGE", "NO_VALID_CITATION"})
 # Fields the model copies or picks from a fixed set rather than writes in output_locale.
@@ -363,21 +364,25 @@ RETRY_FIX = {
 }
 
 
+def fixable(path: str, rule: str) -> bool:
+    return rule in SHORT_RULES or (rule == "missing" and path.split(".")[0] == "flags")
+
+
 def short_note(fields: list[tuple[str, str]]) -> str:
-    said = "；".join(
-        f"{path} 是空的，必須有內容"
-        if rule == "string_too_short"
-        else f"{path} 的項目太少，要補到格式要求的數量"
-        for path, rule in fields
-    )
+    notes = {
+        "string_too_short": "是空的，必須有內容",
+        "too_short": "的項目太少，要補到格式要求的數量",
+        "missing": "漏了，十個 flag 都要給 0 或 1",
+    }
+    said = "；".join(f"{path} {notes[rule]}" for path, rule in fields)
     return f"格式提醒：上一個回應的 {said}；其餘照原本的要求。"
 
 
 def fell_short(failure: Any) -> list[tuple[str, str]]:
     """The (path, rule) pairs when the model only came in under a minimum: a required string left
-    "" or a list with too few items (Claude Haiku ignores both). [] when anything else broke the
-    schema, which a reminder would not fix."""
-    if not failure.fields or any(rule not in SHORT_RULES for _, rule in failure.fields):
+    "" or a list with too few items (Claude Haiku ignores both), or a flag left out. [] when
+    anything else broke the schema, which a reminder would not fix."""
+    if not failure.fields or not all(fixable(path, rule) for path, rule in failure.fields):
         return []
     return list(failure.fields)
 
@@ -450,8 +455,15 @@ async def guarded_generate(
         short = fell_short(failure)
         if not short:
             raise
-        strings_only = all(rule == "string_too_short" for _, rule in short)
-        audit, reason = failure.audit, "EMPTY_FIELD" if strings_only else "TOO_FEW_ITEMS"
+        rules = {rule for _, rule in short}
+        reason = (
+            "MISSING_FLAG"
+            if "missing" in rules
+            else "TOO_FEW_ITEMS"
+            if "too_short" in rules
+            else "EMPTY_FIELD"
+        )
+        audit = failure.audit
     if reason:
         reasons.append(reason)
         first = audit

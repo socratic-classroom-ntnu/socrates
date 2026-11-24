@@ -44,13 +44,14 @@ def extension_calls(calls):
     return [context for context in contexts if "earlier_scenarios" in context]
 
 
-def to_confirmed_view(client, replies, extension, *, text="不能主動害人"):
-    """The first scenario answered, talked through and confirmed; ``extension`` is the next reply."""
+def to_confirmed_view(client, replies, extension, *, text="不能主動害人", quoted=MET):
+    """The first scenario answered, talked through and confirmed; ``extension`` is the next reply.
+    ``quoted`` is the tutor reply that settles the view."""
     s = setup(client)
     attempt = ok(start(client, s["activity_id"]))
     replies.append(NOT_MET)
     answer(client, attempt["id"], text)
-    replies.append(MET)
+    replies.append(quoted)
     view = ok(do(client, attempt["id"], "send_message", {"text": "因為是我親手造成的"}))
     assert view["state"] == "confirming"
     replies.extend(extension if isinstance(extension, list) else [extension])

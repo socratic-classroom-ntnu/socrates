@@ -261,8 +261,24 @@ def test_a_list_with_too_few_items_is_asked_again_with_the_field_named():
     assert audit["token_usage"]["total_tokens"] == 17
 
 
-def test_other_schema_failures_are_not_asked_again():
-    fake = Fake(ProviderSchemaMismatch([("guard", "literal_error")]))
+@pytest.mark.parametrize("path", ["flags.danger_tendency", "flags"])
+def test_a_missing_flag_is_asked_again_with_the_flag_named(path):
+    """A tutor that leaves out one of its ten flags, or all of them, gets one reminder."""
+    failure = ProviderSchemaMismatch([(path, "missing")])
+    failure.audit = {"token_usage": {"total_tokens": 7}, "estimated_cost": 0.02, "latency_ms": 3}
+    fake = Fake(failure, tutor("如果那一個人是你認識的人，你的選擇會不同嗎？"))
+    _, audit, _ = run(fake, "我會拉桿")
+    assert f"{path} 漏了" in fake.prompts[1][0]["content"]
+    assert audit["iron_rules"]["reasons"] == ["MISSING_FLAG"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [[("guard", "literal_error")], [("observations.position_shifted", "missing")]],
+    ids=["wrong-enum", "missing-non-flag"],
+)
+def test_other_schema_failures_are_not_asked_again(fields):
+    fake = Fake(ProviderSchemaMismatch(fields))
     with pytest.raises(ProviderSchemaMismatch):
         run(fake, "我會拉桿")
     assert len(fake.prompts) == 1

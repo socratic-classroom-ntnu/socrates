@@ -5,7 +5,7 @@ Run by hand before changing models; it calls a real provider, so it never runs i
     cd backend && python -m tests.evals.run_evals --adapter openai --model <model id>
 
 The key comes from the adapter's environment variable (KEY_ENV). --out also writes every case's
-result as JSON. Flag agreement shows n/a while solo_tutor's output has no flags.
+result as JSON. Flag agreement shows n/a for an output without flags.
 """
 
 import argparse

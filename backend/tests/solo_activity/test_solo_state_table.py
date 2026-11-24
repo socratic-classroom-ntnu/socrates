@@ -118,6 +118,7 @@ def test_policy_decides_confirmation():
         "relevant_conditions": [],
         "unresolved_issue": "",
         "principle_note": "",
+        "sources": [],
     }
     assert current.summary_digest is not None and len(current.summary_digest) == 32
     assert current.principle_label == "義務論"

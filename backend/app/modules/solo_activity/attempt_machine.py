@@ -21,7 +21,7 @@ import json
 from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
-from app.modules.llm_runtime.contracts import PersonalTutorTurn
+from app.modules.llm_runtime.contracts import PersonalTutorTurn, SoloTutorTurn
 from app.modules.llm_runtime.service import should_advance, should_conclude
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity.contracts import (
@@ -249,8 +249,16 @@ def _is_pending(a: AttemptState, key: str) -> bool:
     return a.state == "awaiting_tutor" and a.pending_key == key
 
 
-def apply_tutor_turn(a: AttemptState, key: str, turn: PersonalTutorTurn) -> AttemptState | None:
-    """The tutor's reply for ``key``; None when it is stale (another key or no longer waiting)."""
+def apply_tutor_turn(
+    a: AttemptState,
+    key: str,
+    turn: PersonalTutorTurn | SoloTutorTurn,
+    sources: list[dict[str, Any]] | None = None,
+) -> AttemptState | None:
+    """The tutor's reply for ``key``; None when it is stale (another key or no longer waiting).
+
+    ``sources`` are the summary's quotes as the caller located them in the student's messages;
+    they replace the model's own references."""
     if not _is_pending(a, key):
         return None
     turn_index = a.current.turn_index
@@ -269,7 +277,7 @@ def apply_tutor_turn(a: AttemptState, key: str, turn: PersonalTutorTurn) -> Atte
         turns_since_shift=None if last_shift is None else turn_index - last_shift,
         turns_since_revise=None if last_revise is None else turn_index - last_revise,
     )
-    summary = turn.summary.model_dump()
+    summary = {**turn.summary.model_dump(), "sources": sources or []}
     # A summary with a blank in it is never offered while there is still a message to talk with,
     # whatever the tutor reports (some models write "" until the student has said something).
     settled_view = advance and _is_complete(summary)

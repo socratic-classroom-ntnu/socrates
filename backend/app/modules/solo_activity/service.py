@@ -33,9 +33,8 @@ from app.modules.identity_access.repositories import Account
 from app.modules.llm_runtime.contracts import (
     Citation,
     FinalSummary,
-    PersonalTutorTurn,
     ScenarioExtension,
-    SoloFlags,
+    SoloTutorTurn,
     StanceClassification,
 )
 from app.modules.llm_runtime.service import compile_program, guarded_generate, locate_citation
@@ -55,15 +54,6 @@ from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 # stated position in the stance space. None runs it inline.
 Defer = Callable[[dict], None]
 STANCE_PROGRAM = "stance_classify"
-
-
-class SoloTurn(PersonalTutorTurn):
-    """The tutor's reply as the solo activity reads it: the ten flags on the student's latest
-    message come with it once the solo prompt asks for them (PROMPT-DESIGN §3); a reply without
-    them is still a reply."""
-
-    flags: SoloFlags | None = None
-
 
 if TYPE_CHECKING:
     from app.modules.solo_activity.contracts import (
@@ -416,10 +406,15 @@ def _student_locale(account: Account) -> str:
     return account.locale or DEFAULT_LOCALE
 
 
-def _tutor_context(db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn) -> dict:
-    """Only this scenario's text, this student's answer and this scenario's dialogue."""
+def _tutor_context(
+    db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn, locale: str
+) -> tuple[dict, dict]:
+    """Only this scenario's text, this student's answer and this scenario's dialogue; and the
+    student's messages by the ref the summary quotes them with."""
     progress = a.progress[pending.scenario_index]
     messages = [m for m in _messages(db, row.id) if m.scenario_index == pending.scenario_index]
+    said = [m for m in messages if m.role == "student"]
+    refs = {f"m{number}": m for number, m in enumerate(said, start=1)}
     context = {
         # Teacher keys (llm_runtime's TEACHER_KEYS): never screened as student input.
         "scenario": progress.text,
@@ -429,13 +424,15 @@ def _tutor_context(db, row: SoloAttempt, a: AttemptState, pending: machine.Pendi
         # The first student message is the first answer, already given as answer.
         "history": [{"role": m.role, "text": m.text} for m in messages[1:]],
         "turn_index": pending.turn_index,
+        "student_messages": [{"ref": ref, "text": m.text} for ref, m in refs.items()],
+        "output_locale": locale,
     }
     # Keys only when they apply: the prompt ignores a missing key, as in the group dialogue.
     latest = next((m for m in reversed(messages) if m.role == "student"), None)
     hint = (latest.meta or {}).get("revise_hint") if latest is not None else None
     if hint is not None:
         context["revise_hint"] = hint
-    return context
+    return context, {ref: (m.id, m.text) for ref, m in refs.items()}
 
 
 def _transition(db, row: SoloAttempt, a: AttemptState, action: str, body, at: float, locale: str):
@@ -513,7 +510,7 @@ def begin_action(db, account: Account, attempt_id: str, action: str, body, at: f
         _store(row, cast(AttemptState, failed))
         return {"view": _attempt_view(db, row, at)}
     _store(row, new)
-    context = _tutor_context(db, row, new, pending)
+    context, texts = _tutor_context(db, row, new, pending, _student_locale(account))
     messages, schema, _ = compile_program(db, PROGRAM, context)
     return {
         "attempt_id": row.id,
@@ -523,6 +520,7 @@ def begin_action(db, account: Account, attempt_id: str, action: str, body, at: f
         "messages": messages,
         "schema": schema,
         "context": context,
+        "message_texts": texts,
     }
 
 
@@ -547,7 +545,7 @@ def _prepare_extension(db, row: SoloAttempt, a: AttemptState, account: Account) 
         # A teacher key, as in the tutor's context: the scenario is not student input.
         "scenario": current.text,
         "earlier_scenarios": [item.text for item in a.progress[: a.scenario_index]],
-        "confirmed": current.confirmed_summary,
+        "confirmed": _own_words(current.confirmed_summary),
         "student_messages": [{"ref": ref, "text": m.text} for ref, m in refs.items()],
         "output_locale": account.locale or DEFAULT_LOCALE,
     }
@@ -663,7 +661,7 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
     return await finish_action(follow, defer)
 
 
-async def _call_tutor(prepared: dict) -> tuple[SoloTurn, bool] | None:
+async def _call_tutor(prepared: dict) -> tuple[SoloTutorTurn, bool] | None:
     """Each binding in order; every attempt is audited. None when all of them fail.
 
     The call goes through the iron rules: a reply that breaks them is generated once more,
@@ -689,7 +687,7 @@ async def _call_tutor(prepared: dict) -> tuple[SoloTurn, bool] | None:
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )
-            turn = SoloTurn.model_validate(result)
+            turn = SoloTutorTurn.model_validate(result)
         except Exception as exc:  # noqa: BLE001 — any provider failure leaves the turn retryable
             reason = (
                 getattr(exc, "reason", None)
@@ -748,7 +746,8 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
                 _add_message(db, row, "tutor", called[0].reply_text)
         else:
             turn = called[0]
-            new = machine.apply_tutor_turn(a, key, turn)
+            sources = _located(turn.summary.sources, prepared["message_texts"])
+            new = machine.apply_tutor_turn(a, key, turn, sources)
             if new is not None:
                 _add_message(
                     db,
@@ -771,10 +770,8 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
     return view
 
 
-def _keep_flags(db, row: SoloAttempt, turn: SoloTurn) -> None:
+def _keep_flags(db, row: SoloAttempt, turn: SoloTutorTurn) -> None:
     """The flags judge the student's latest message, so they are kept on that message."""
-    if turn.flags is None:
-        return
     latest = db.scalar(
         select(SoloMessage)
         .where(SoloMessage.attempt_id == row.id, SoloMessage.role == "student")
@@ -789,7 +786,7 @@ def _keep_flags(db, row: SoloAttempt, turn: SoloTurn) -> None:
 
 
 def _prepare_stance(
-    db, row: SoloAttempt, a: AttemptState, turn: PersonalTutorTurn, account: Account, bindings
+    db, row: SoloAttempt, a: AttemptState, turn: SoloTutorTurn, account: Account, bindings
 ) -> dict | None:
     """What placing the student's position needs, or None when there is nothing to place.
 
@@ -875,6 +872,11 @@ async def write_deferred(prepared: dict) -> None:
 # ---- the final summary (O6) ---------------------------------------------------------------
 
 
+def _own_words(summary: dict | None) -> dict | None:
+    """A scenario's summary as a model reads it back: the located quotes are for people."""
+    return None if summary is None else {k: v for k, v in summary.items() if k != "sources"}
+
+
 def _for_model(summary: dict) -> dict:
     """A stored summary as the model reads it back: its own words, without the located quotes."""
     return {
@@ -942,9 +944,12 @@ def _prepare_final(
 def _final_material(item: ScenarioProgress) -> dict[str, Any]:
     """One scenario as the final summary reads it. A capped one carries the summary the student saw
     and acknowledged under capped_summary: not confirmed, so the model gives it less weight."""
-    material: dict[str, Any] = {"scenario": item.text, "confirmed": item.confirmed_summary}
+    material: dict[str, Any] = {
+        "scenario": item.text,
+        "confirmed": _own_words(item.confirmed_summary),
+    }
     if item.status == "capped" and item.capped_summary is not None:
-        material["capped_summary"] = item.capped_summary
+        material["capped_summary"] = _own_words(item.capped_summary)
     return material
 
 

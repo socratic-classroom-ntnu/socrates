@@ -4,6 +4,10 @@ export default {
   close: '關閉',
   copied: '已複製',
   copyFailed: '無法複製',
+  sessionSwitched: {
+    message: '這個瀏覽器在其他分頁登入、登出或換了帳號，這個分頁的登入狀態已過期，請重新整理頁面。還沒送出的內容請先複製起來。',
+    reload: '重新整理',
+  },
   select: {
     searching: '搜尋中…',
   },

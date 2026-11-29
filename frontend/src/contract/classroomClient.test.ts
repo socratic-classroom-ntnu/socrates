@@ -1,5 +1,7 @@
+import { isSessionSwitched, markSessionSwitched, resetSessionSwitched } from './sessionEvents';
 import { ApiError, RECENT_API_ERROR_LIMIT, SessionChangedError, api, command, importYAML, listFeedback, recentApiErrors, recordApiError, sendFeedback, setCSRF, typedApi } from './classroomClient';
 afterEach(() => jest.restoreAllMocks());
+beforeEach(() => resetSessionSwitched());
 test('typed client encodes path and required query values', async () => {
     const fn = jest.fn().mockResolvedValue({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ budget: 3 }) });
     globalThis.fetch = fn;
@@ -110,10 +112,11 @@ test('when the sign-in now belongs to another account the write is not resent', 
     expect(failure).toBeInstanceOf(ApiError);
     expect(failure).toMatchObject({ reason: 'switched', status: 403, detail: 'SESSION_CSRF_REQUIRED', message: '登入狀態已過期，請重新整理頁面。' });
     expect(fn).toHaveBeenCalledTimes(2);
-    // 也不會拿新帳號的 token 去送下一筆
-    csrfServer({ 'POST /api/v2/feedback': [json(201, { id: 'f-3' })] });
-    await sendFeedback({ message: 'x', page: '/' } as never);
-    expect((jest.mocked(globalThis.fetch).mock.calls[0][1] as { headers: Record<string, string> }).headers['X-CSRF-Token']).toBe('old-token');
+    // 分頁標成身分已切換：之後的寫入連送都不送
+    expect(isSessionSwitched()).toBe(true);
+    const next = csrfServer({});
+    await expect(sendFeedback({ message: 'x', page: '/' } as never)).rejects.toMatchObject({ name: 'SessionChangedError', reason: 'switched' });
+    expect(next).not.toHaveBeenCalled();
 });
 
 test('a tab that never knew whose token it held does not resend either', async () => {
@@ -147,12 +150,14 @@ test('signed out in the meantime, or the sign-in cannot be read, is told apart',
     });
     await expect(api('/feedback', 'POST', { message: 'x' })).rejects.toMatchObject({ name: 'SessionChangedError', reason: 'signed_out' });
 
+    resetSessionSwitched();
     setCSRF('old-token', 'u-1');
     csrfServer({
         'PUT /api/v2/account/locale': [csrfRejected()],
         'GET /api/v2/auth/me': [json(503, { detail: 'down' })],
     });
     await expect(api('/account/locale', 'PUT', { locale: 'en' })).rejects.toMatchObject({ name: 'SessionChangedError', reason: 'refresh_failed' });
+    expect(isSessionSwitched()).toBe(false); // 讀不到不代表換了人
 });
 
 test('reads are not retried, and other 403s are left as they are', async () => {
@@ -174,4 +179,40 @@ test('several writes rejected together share one sign-in read', async () => {
     });
     await Promise.all([api('/feedback', 'POST', { message: 'a' }), api('/feedback', 'POST', { message: 'b' })]);
     expect(fn.mock.calls.filter(call => call[0] === '/api/v2/auth/me')).toHaveLength(1);
+});
+
+// fb011 複審：別的分頁換了帳號後，這個分頁不在背景換身分；所有寫入在送出前擋下，讀取照常
+test('once the tab is marked as switched, every write is stopped before it is sent and reads still go', async () => {
+    setCSRF('old-token', 'u-1');
+    markSessionSwitched();
+    const fn = csrfServer({ 'GET /api/v2/ai-settings/connection': [json(200, { mode: 'system' })] });
+    for (const [path, method] of [['/ai-settings/connection', 'PUT'], ['/account/profile', 'PATCH'], ['/courses', 'POST'], ['/account/avatar', 'DELETE']]) {
+        const failure = await api(path, method, {}).catch(error => error);
+        expect(failure).toBeInstanceOf(SessionChangedError);
+        expect(failure).toMatchObject({ reason: 'switched', status: 403, detail: 'SESSION_CSRF_REQUIRED' });
+    }
+    await expect(importYAML('title: x')).rejects.toBeInstanceOf(SessionChangedError);
+    expect(fn).not.toHaveBeenCalled();
+    await expect(api('/ai-settings/connection')).resolves.toEqual({ mode: 'system' });
+    expect(fn).toHaveBeenCalledTimes(1);
+});
+
+test('a CSRF rejection that finds the tab signed out also marks it as switched', async () => {
+    setCSRF('old-token', 'u-1');
+    csrfServer({
+        'POST /api/v2/feedback': [csrfRejected()],
+        'GET /api/v2/auth/me': [json(401, { detail: 'LOGIN_REQUIRED' })],
+    });
+    await expect(api('/feedback', 'POST', { message: 'x' })).rejects.toMatchObject({ reason: 'signed_out' });
+    expect(isSessionSwitched()).toBe(true);
+});
+
+test('the same account read back after a CSRF rejection does not mark the tab', async () => {
+    setCSRF('old-token', 'u-1');
+    csrfServer({
+        'POST /api/v2/feedback': [csrfRejected(), json(201, { id: 'f-1' })],
+        'GET /api/v2/auth/me': [json(200, { id: 'u-1', csrf_token: 'new-token' })],
+    });
+    await api('/feedback', 'POST', { message: 'x' });
+    expect(isSessionSwitched()).toBe(false);
 });

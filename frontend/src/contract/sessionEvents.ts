@@ -61,3 +61,29 @@ export function onSessionChangedElsewhere(listener: () => void): () => void {
   changeListeners.add(listener)
   return () => { changeListeners.delete(listener) }
 }
+
+// 這個分頁發現登入身分在別處被換掉了（別的分頁登入、登出或換帳號）。分頁不會在背景改用新身分：
+// 畫面上打到一半的東西是原本那個人的，換過去就會用別人的名義存檔。標記之後所有寫入都在送出前擋下，
+// 頁面顯示「請重新整理」的提示；只有重新整理（重新載入整個分頁）會清掉這個標記。
+let switched = false
+const switchListeners = new Set<() => void>()
+
+export function markSessionSwitched(): void {
+  if (switched) return
+  switched = true
+  switchListeners.forEach(listener => listener())
+}
+
+export function isSessionSwitched(): boolean {
+  return switched
+}
+
+export function onSessionSwitched(listener: () => void): () => void {
+  switchListeners.add(listener)
+  return () => { switchListeners.delete(listener) }
+}
+
+/** 只給測試用：在同一個測試檔裡把分頁還原成沒被切換過。 */
+export function resetSessionSwitched(): void {
+  switched = false
+}

@@ -1,7 +1,7 @@
 import axios from 'axios'
 import type { components, paths } from './classroomTypes'
 import { errorText } from './errorText'
-import { announceSessionChange, reportSessionLost } from './sessionEvents'
+import { announceSessionChange, isSessionSwitched, markSessionSwitched, reportSessionLost } from './sessionEvents'
 
 // The adapter retains the established fetch(url, init) boundary used by resident tests.
 function fetchAdapter(credentials: RequestCredentials) {
@@ -126,6 +126,8 @@ export class SessionChangedError extends ApiError {
   }
 }
 
+const WRITE_METHODS = new Set(['post', 'put', 'patch', 'delete'])
+
 export const http = axios.create({
   baseURL: '/api/v2',
   adapter: fetchAdapter('same-origin'),
@@ -134,6 +136,8 @@ export const http = axios.create({
 
 http.interceptors.request.use(config => {
   const method = (config.method || 'get').toLowerCase()
+  // 身分在別的分頁被換掉了：寫入一律不送出（瀏覽器的 cookie 已經是別人的）。讀取照常，畫面不會因此壞掉。
+  if (isSessionSwitched() && WRITE_METHODS.has(method)) throw new SessionChangedError('switched')
   if (!['get', 'head', 'options'].includes(method) && csrf) {
     config.headers['X-CSRF-Token'] = csrf
   }
@@ -185,7 +189,6 @@ function requestPath(config): string {
   try { return axios.getUri(config) } catch { return String(config.url || '') }
 }
 
-const WRITE_METHODS = new Set(['post', 'put', 'patch', 'delete'])
 function isWrite(config): boolean {
   return WRITE_METHODS.has(String(config?.method || 'get').toLowerCase())
 }
@@ -230,8 +233,14 @@ async function retryWithFreshCSRF(config) {
   } catch {
     throw new SessionChangedError('refresh_failed')
   }
-  if (!session?.csrf_token) throw new SessionChangedError('signed_out')
-  if (!expected || session.id !== expected) throw new SessionChangedError('switched')
+  if (!session?.csrf_token) {
+    markSessionSwitched()
+    throw new SessionChangedError('signed_out')
+  }
+  if (!expected || session.id !== expected) {
+    markSessionSwitched()
+    throw new SessionChangedError('switched')
+  }
   setCSRF(session.csrf_token, session.id)
   return http.request({ ...config, csrfRetried: true })
 }
@@ -242,6 +251,8 @@ http.interceptors.response.use(
     return response
   },
   error => {
+    // 送出前就擋下的寫入（身分已切換）：原樣交給呼叫端
+    if (error instanceof SessionChangedError) return Promise.reject(error)
     const status = error.response?.status || 0
     const detail =
       error.response?.data?.detail ??

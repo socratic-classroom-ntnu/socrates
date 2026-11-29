@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -83,7 +83,7 @@ export function MyDialoguesPage() {
       {guest
         ? <GuestView topics={topics} loading={loading} failed={failed} />
         : <>
-          {loading && <div aria-busy="true" className={styles.loading} />}
+          {loading && <LoadingCards />}
           {failed && <FormError role="alert">{t('loadFailed')}</FormError>}
           {!loading && !failed && list.data && (list.data.dialogues.length === 0
             ? <FirstTime topics={topics} remaining={list.data.quota.remaining} busy={busy} onStart={start} />
@@ -244,23 +244,43 @@ function DialogueCard({ dialogue }: { dialogue: Dialogue }) {
   </article>
 }
 
+/** 題庫和列表還沒回來時的骨架卡：慢網路下看得出正在載入，而不是一片空白 */
+function LoadingCards() {
+  const { t } = useT('practice')
+  return <div aria-busy="true" className={styles.loading}>
+    <span className="sr-only">{t('loading')}</span>
+    <div className={styles.grid} aria-hidden="true">
+      {[0, 1].map(index => <div key={index} className={`${styles.card} ${styles.skeleton}`}>
+        <span className={styles.skeletonTitle} />
+        <span className={styles.cardBody}><span className={styles.skeletonLine} /></span>
+        <span className={styles.skeletonAction} />
+      </div>)}
+    </div>
+  </div>
+}
+
 type CardState = 'open' | 'tomorrow' | 'locked'
 
 export function TopicCard({ topic, state, busy = false, onStart }: { topic: Topic; state: CardState; busy?: boolean; onStart?(topic: Topic): void }) {
   const { t } = useT('practice')
+  const bodyId = useId()
   const open = state === 'open'
-  const footer = open ? <>{t('startDialogue')}<span aria-hidden="true">→</span></> : t(state === 'locked' ? 'guestLocked' : 'tomorrow')
+  const waiting = t(state === 'locked' ? 'guestLocked' : 'tomorrow')
+  const footer = open ? <>{t('startDialogue')}<span aria-hidden="true">→</span></> : waiting
+  // 整張卡是一顆按鈕：名稱只放動作和標題，情境全文改當描述，不然報讀器會把數百字當成按鈕名稱
   return <button
     type="button"
     className={`${styles.card} ${styles.topic} ${open ? styles[`cat-${topic.category}`] : styles.disabledCard}`}
     disabled={!open || busy}
+    aria-label={open ? t('startTopic', { title: topic.title }) : t('waitingTopic', { title: topic.title, reason: waiting })}
+    aria-describedby={bodyId}
     onClick={() => onStart?.(topic)}
   >
     <span className={styles.cardHead}>
       <b>{topic.title}</b>
       <span className={`${styles.categoryPill} ${styles[`pill-${topic.category}`]}`}>{t(`category.${topic.category}`)}</span>
     </span>
-    <span className={styles.cardBody}><span className={styles.excerpt}>{topic.body}</span></span>
+    <span className={styles.cardBody}><span id={bodyId} className={styles.excerpt}>{topic.body}</span></span>
     <span className={open ? styles.start : styles.waiting}>{footer}</span>
   </button>
 }
@@ -275,7 +295,7 @@ function GuestView({ topics, loading, failed }: { topics: Topic[]; loading: bool
       <span className={styles.guestText}><b>{t('guestTitle')}</b><span>{t('guestBody')}</span></span>
       <ButtonLink variant="primary" className={styles.guestButton} to={GUEST_REGISTER}>{t('guestRegister')}</ButtonLink>
     </div>
-    {loading && <div aria-busy="true" className={styles.loading} />}
+    {loading && <LoadingCards />}
     {failed && <FormError role="alert">{t('loadFailed')}</FormError>}
     {!loading && !failed && <section aria-labelledby="practice-guest-topics" className={styles.more}>
       <h3 id="practice-guest-topics">{t('guestTopics')}</h3>

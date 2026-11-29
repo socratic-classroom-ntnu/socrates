@@ -7,9 +7,12 @@ import { useT } from '../../../i18n/useT'
 
 type Preview = components['schemas']['JoinPreview']
 
-/** 課程代碼的整理方式：去掉所有空白、轉大寫。首頁代碼欄、掃描頁的輸入與掃到的 QR 都用這一個。 */
+/**
+ * 課程代碼的整理方式：全形轉半形（NFKC）、去掉所有空白、轉大寫。首頁代碼欄、掃描頁的輸入與掃到的 QR 都用這一個。
+ * 中文輸入法很容易打出 `ＡＢＣＤ２３４５`，不先轉半形就會被當成格式錯誤，學生明明打了 8 碼卻被說不是 8 碼。
+ */
 export function normalizeCode(value: string): string {
-  return value.replace(/\s+/g, '').toUpperCase()
+  return value.normalize('NFKC').replace(/\s+/g, '').toUpperCase()
 }
 
 /** 後端的課程代碼一律是 8 碼英文或數字；不符合的不必送去查，在畫面上直接說明。 */
@@ -40,7 +43,11 @@ export function useJoinCode({ replace = false }: { replace?: boolean } = {}) {
     if (busy) return
     const code = normalizeCode(value)
     if (!CODE_PATTERN.test(code)) {
-      setFailure(new CodeInputProblem(code ? 'format' : 'empty'))
+      // 先清掉再設定，讓 role="alert" 重新掛載：同一個錯連按兩次，報讀器才會再念一次。
+      // 同一個事件裡連續 set 會被合併，所以等一個微任務，讓清掉的那次先畫上去。
+      setFailure(null)
+      await Promise.resolve()
+      if (mounted.current) setFailure(new CodeInputProblem(code ? 'format' : 'empty'))
       return
     }
     setBusy(true)

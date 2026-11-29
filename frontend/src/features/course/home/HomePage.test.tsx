@@ -209,6 +209,25 @@ test('a pasted code with spaces inside still goes through', async () => {
   await waitFor(() => expect(where()).toBe('/join?code=3CKTGE7Q'))
 })
 
+test('a full-width code typed with a Chinese input method still goes through', async () => {
+  const calls = open({}, '/', { 'GET /course-join/preview?code=3CKTGE7Q': { course_id: 'c-9', already_enrolled: false } })
+  await typeCode('３ｃｋｔ　ｇｅ７ｑ')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(calls.some(call => call.key === 'GET /course-join/preview?code=3CKTGE7Q')).toBe(true)
+  await waitFor(() => expect(where()).toBe('/join?code=3CKTGE7Q'))
+})
+
+// 報讀器只在 alert 掛上去時念：同一個錯連按兩次，要換一個新的節點
+test('pressing join again with the same wrong code shows the alert afresh', async () => {
+  open({})
+  await typeCode('ABC')
+  const first = screen.getByRole('alert')
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '加入課程' })) })
+  const second = screen.getByRole('alert')
+  expect(second).toHaveTextContent('課程代碼是 8 碼英文字母或數字，請再對照一次老師給的代碼。')
+  expect(second).not.toBe(first)
+})
+
 // 錯誤卡出現時加入按鈕不能移位（表單靠右放，錯誤卡比代碼列寬就會把整列往左推）：jsdom 不排版，所以檢查結構與 home.css
 test('the code error sits under the row and does not widen the form', async () => {
   open({ learning: [learning()] })

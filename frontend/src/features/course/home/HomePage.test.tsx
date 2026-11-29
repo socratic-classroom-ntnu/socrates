@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, useNavigate } from 'react-router-dom'
 import { ApiError } from '../../../contract/classroomClient'
@@ -177,11 +179,52 @@ test('the preview is handed to the confirm page so it is not fetched twice', asy
   })
 })
 
-test('a blank code does not look anything up', async () => {
+test('a blank code is not looked up and says what to type', async () => {
   const calls = open({})
   await typeCode('   ')
   expect(calls.some(call => call.key.startsWith('GET /course-join/preview'))).toBe(false)
   expect(where()).toBe('/')
+  expect(screen.getByRole('alert')).toHaveTextContent('請輸入老師給的 8 碼課程代碼。')
+  expect(screen.getByLabelText('課程代碼')).toHaveAttribute('aria-invalid', 'true')
+})
+
+test.each(['abc', '<a>!中', '3CKTGE7QX'])('%s is not 8 letters or numbers, so it is explained instead of looked up', async (value) => {
+  const calls = open({})
+  await typeCode(value)
+  expect(calls.some(call => call.key.startsWith('GET /course-join/preview'))).toBe(false)
+  expect(where()).toBe('/')
+  expect(screen.getByRole('alert')).toHaveTextContent('課程代碼是 8 碼英文字母或數字，請再對照一次老師給的代碼。')
+  const field = screen.getByLabelText('課程代碼')
+  expect(field).toHaveAttribute('aria-invalid', 'true')
+  fireEvent.change(field, { target: { value: '3' } })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(field).not.toHaveAttribute('aria-invalid')
+})
+
+test('a pasted code with spaces inside still goes through', async () => {
+  const calls = open({}, '/', { 'GET /course-join/preview?code=3CKTGE7Q': { course_id: 'c-9', already_enrolled: false } })
+  expect((await screen.findByLabelText('課程代碼') as HTMLInputElement).maxLength).toBeGreaterThan(8)
+  await typeCode('3ckt ge7q')
+  expect(calls.some(call => call.key === 'GET /course-join/preview?code=3CKTGE7Q')).toBe(true)
+  await waitFor(() => expect(where()).toBe('/join?code=3CKTGE7Q'))
+})
+
+// 錯誤卡出現時加入按鈕不能移位（表單靠右放，錯誤卡比代碼列寬就會把整列往左推）：jsdom 不排版，所以檢查結構與 home.css
+test('the code error sits under the row and does not widen the form', async () => {
+  open({ learning: [learning()] })
+  await screen.findByText('哲學導論')
+  await typeCode('ABC')
+  const alert = screen.getByRole('alert')
+  const row = screen.getByRole('button', { name: '加入課程' }).closest('.join-code__row')!
+  expect(row).not.toContainElement(alert)
+  expect(alert.parentElement).toBe(row.parentElement)
+  expect(alert).toHaveClass('join-code__error')
+  const css = fs.readFileSync(path.resolve(__dirname, '../../../styles/home.css'), 'utf8')
+  const rules = [...css.matchAll(/([^{}]*\.join-code__error[^{}]*)\{([^}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }))
+  const own = rules.find(rule => rule.selector === '.join-code__error')!
+  expect(own.body).toMatch(/(^|[;\s])width:\s*0;/)
+  expect(own.body).toMatch(/min-width:\s*100%/)
+  expect(rules.filter(rule => /max-width/.test(rule.body)).map(rule => rule.selector)).toEqual([])
 })
 
 test('already enrolled code goes straight to course page', async () => {

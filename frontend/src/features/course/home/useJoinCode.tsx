@@ -12,8 +12,17 @@ export function normalizeCode(value: string): string {
   return value.replace(/\s+/g, '').toUpperCase()
 }
 
+/** 後端的課程代碼一律是 8 碼英文或數字；不符合的不必送去查，在畫面上直接說明。 */
+const CODE_PATTERN = /^[A-Z0-9]{8}$/
+
+/** 在前端就擋下的代碼：沒填（`empty`），或整理後不是 8 碼英文或數字（`format`）。和後端的錯誤一樣放進 `failure` 顯示。 */
+export class CodeInputProblem {
+  constructor(readonly kind: 'empty' | 'format') {}
+}
+
 /**
  * 用課程代碼查課程：查得到就去 J1（帶著預覽，J1 不用再查一次），已加入的直接進課程頁；查不到就把錯誤留給畫面顯示。
+ * 沒填或格式不對的代碼不送出，同樣把說明留給畫面顯示：按了加入卻什麼都沒發生，學生會以為按鈕壞了。
  * 首頁代碼欄與掃描頁的「改用輸入代碼」共用；掃描頁離開時要 `replace`，上一頁才不會回到掃描頁。
  * 查詢還沒回來就離開了（例如在掃描頁按關閉），回來的結果就丟掉：navigate 在卸載後照樣會換頁，學生會被拉回加入頁。
  */
@@ -28,8 +37,12 @@ export function useJoinCode({ replace = false }: { replace?: boolean } = {}) {
   }, [])
 
   async function lookUp(value: string) {
+    if (busy) return
     const code = normalizeCode(value)
-    if (!code || busy) return
+    if (!CODE_PATTERN.test(code)) {
+      setFailure(new CodeInputProblem(code ? 'format' : 'empty'))
+      return
+    }
     setBusy(true)
     setFailure(null)
     try {
@@ -48,14 +61,16 @@ export function useJoinCode({ replace = false }: { replace?: boolean } = {}) {
     lookUp,
     busy,
     failure,
-    notFound: errorCode(failure) === 'ENROLL_CODE_NOT_FOUND',
+    /** 輸入欄要標成錯誤：代碼查不到，或在前端就被擋下。其他錯誤（例如太頻繁）不是代碼本身的問題。 */
+    invalid: failure instanceof CodeInputProblem || errorCode(failure) === 'ENROLL_CODE_NOT_FOUND',
     clearFailure: () => setFailure(null),
   }
 }
 
-/** 查詢失敗的說明（X3m）：找不到代碼有專用的標題與說明，其他錯誤用共用的錯誤文字。 */
+/** 查詢失敗的說明（X3m）：前端擋下的代碼說明怎麼填，找不到代碼有專用的標題與說明，其他錯誤用共用的錯誤文字。 */
 export function JoinCodeErrorText({ failure }: { failure: unknown }) {
   const { t } = useT('home')
+  if (failure instanceof CodeInputProblem) return <span>{t(failure.kind === 'empty' ? 'join.empty' : 'join.format')}</span>
   return errorCode(failure) === 'ENROLL_CODE_NOT_FOUND'
     ? <><strong>{t('join.notFoundTitle')}</strong><span>{t('join.notFoundBody')}</span></>
     : <span>{errorMessage(t, failure)}</span>

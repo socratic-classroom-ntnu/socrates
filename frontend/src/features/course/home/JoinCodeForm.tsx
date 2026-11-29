@@ -10,7 +10,7 @@ export function JoinCodeForm({ variant }: { variant: 'inline' | 'phone' }) {
   const id = useId()
   const [value, setValue] = useState('')
   const codeField = useRef<HTMLInputElement>(null)
-  const { lookUp, busy, failure, notFound, clearFailure } = useJoinCode()
+  const { lookUp, busy, failure, invalid, clearFailure } = useJoinCode()
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -31,7 +31,7 @@ export function JoinCodeForm({ variant }: { variant: 'inline' | 'phone' }) {
         spellCheck={false}
         maxLength={32}
         placeholder={variant === 'phone' ? t('join.phonePlaceholder') : t('join.placeholder')}
-        aria-invalid={notFound ? true : undefined}
+        aria-invalid={invalid ? true : undefined}
         aria-describedby={failure ? id + '-error' : undefined}
         onChange={event => { setValue(event.target.value); clearFailure() }}
       />

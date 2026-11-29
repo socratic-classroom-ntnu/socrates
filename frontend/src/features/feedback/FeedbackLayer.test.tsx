@@ -1,6 +1,6 @@
 import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { ApiError, sendFeedback } from '../../contract/classroomClient'
+import { ApiError, SessionChangedError, sendFeedback } from '../../contract/classroomClient'
 import { applyLocale } from '../../i18n'
 import { useAuth } from '../auth/AuthContext'
 import { FeedbackLayer } from './FeedbackLayer'
@@ -9,7 +9,7 @@ import { prepareScreenshot } from './screenshot'
 
 jest.mock('../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
-  return { ApiError: actual.ApiError, sendFeedback: jest.fn() }
+  return { ApiError: actual.ApiError, SessionChangedError: actual.SessionChangedError, sendFeedback: jest.fn() }
 })
 jest.mock('../auth/AuthContext', () => ({ useAuth: jest.fn() }))
 jest.mock('./screenshot', () => {
@@ -171,6 +171,23 @@ test('a failure keeps the text and the screenshot and says so; too many sends sa
   send.mockRejectedValueOnce(new ApiError(429, 'RATE_LIMITED'))
   fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
   expect(await within(dialog).findByText('送出太頻繁了，請過幾分鐘再送。你寫的內容還在。')).toBeInTheDocument()
+})
+
+// fb011：別的分頁登出又登入另一個帳號後，這個分頁的 token 對不上；自動重抓救不回時要說出原因，不是只說「失敗」
+test('a stale sign-in says to reload the page and keeps the text', async () => {
+  renderAt()
+  const dialog = await open()
+  const box = within(dialog).getByRole('textbox', { name: '回饋內容' })
+  fireEvent.change(box, { target: { value: '轉圈' } })
+  const reload = '登入狀態已過期，請重新整理頁面。'
+  for (const failure of [new SessionChangedError('switched'), new SessionChangedError('signed_out'), new ApiError(403, 'SESSION_CSRF_REQUIRED'), new ApiError(401, 'LOGIN_REQUIRED')]) {
+    send.mockRejectedValueOnce(failure)
+    fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+    expect(await within(dialog).findByText(reload)).toBeInTheDocument()
+    expect(within(dialog).queryByText('沒有送出去，請稍後再送一次。你寫的內容還在。')).toBeNull()
+    expect(box).toHaveValue('轉圈')
+  }
+  expect(send).toHaveBeenCalledTimes(4)
 })
 
 test('a send that never answers gives up and unlocks with the failure message', async () => {

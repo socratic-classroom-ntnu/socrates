@@ -1,7 +1,7 @@
 import axios from 'axios'
 import type { components, paths } from './classroomTypes'
 import { errorText } from './errorText'
-import { reportSessionLost } from './sessionEvents'
+import { announceSessionChange, reportSessionLost } from './sessionEvents'
 
 // The adapter retains the established fetch(url, init) boundary used by resident tests.
 function fetchAdapter(credentials: RequestCredentials) {
@@ -81,9 +81,21 @@ function fetchAdapter(credentials: RequestCredentials) {
 }
 
 let csrf = ''
+// 這個 token 屬於哪個帳號：CSRF 重抓後用來確認還是同一個人（空字串＝不知道／未登入）
+let csrfAccount = ''
 
-export function setCSRF(value) {
+export function setCSRF(value: string | null | undefined, accountId?: string | null) {
   csrf = value || ''
+  csrfAccount = (value && accountId) || ''
+}
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** 送出時 token 所屬的帳號；CSRF 重抓後比對用。 */
+    csrfAccount?: string
+    /** 已經因為 CSRF 重抓重送過一次，不再重試。 */
+    csrfRetried?: boolean
+  }
 }
 
 export class ApiError extends Error {
@@ -98,6 +110,22 @@ export class ApiError extends Error {
   }
 }
 
+export type SessionChangeReason = 'switched' | 'signed_out' | 'refresh_failed'
+
+/**
+ * 寫入請求被拒（SESSION_CSRF_REQUIRED），重抓登入狀態後也沒辦法安全地重送：帳號換人了、已經登出，或重抓失敗。
+ * detail 維持 SESSION_CSRF_REQUIRED，所以各頁既有的錯誤文案（登入狀態已過期，請重新整理頁面）直接適用。
+ */
+export class SessionChangedError extends ApiError {
+  reason: SessionChangeReason
+
+  constructor(reason: SessionChangeReason) {
+    super(403, 'SESSION_CSRF_REQUIRED')
+    this.name = 'SessionChangedError'
+    this.reason = reason
+  }
+}
+
 export const http = axios.create({
   baseURL: '/api/v2',
   adapter: fetchAdapter('same-origin'),
@@ -109,6 +137,7 @@ http.interceptors.request.use(config => {
   if (!['get', 'head', 'options'].includes(method) && csrf) {
     config.headers['X-CSRF-Token'] = csrf
   }
+  config.csrfAccount = csrfAccount
   return config
 })
 
@@ -156,8 +185,62 @@ function requestPath(config): string {
   try { return axios.getUri(config) } catch { return String(config.url || '') }
 }
 
+const WRITE_METHODS = new Set(['post', 'put', 'patch', 'delete'])
+function isWrite(config): boolean {
+  return WRITE_METHODS.has(String(config?.method || 'get').toLowerCase())
+}
+
+// 這些寫入成功代表這個分頁的登入身分變了，要通知其他分頁
+const SESSION_CHANGING_WRITES = [
+  /^post \/auth\/(login|register|logout|guest|guest\/upgrade)$/,
+  /^post \/activities\/[^/]+\/guest-join$/,
+  /^post \/course-join\/guest$/,
+  /^delete \/account$/,
+]
+function changesSession(config): boolean {
+  if (!isWrite(config)) return false
+  const url = String(config.url || '').split('?')[0]
+  const key = `${String(config.method).toLowerCase()} ${url}`
+  return SESSION_CHANGING_WRITES.some(pattern => pattern.test(key))
+}
+
+// 同時有好幾個寫入被拒時共用同一次 /auth/me
+let sessionReread: Promise<{ id: string; csrf_token: string } | null> | null = null
+function rereadSession() {
+  sessionReread ??= http
+    .get('/auth/me')
+    .then(response => response.data as { id: string; csrf_token: string })
+    .catch((failure: unknown) => {
+      if (failure instanceof ApiError && failure.status !== 0 && failure.status < 500) return null // 未登入、訪客過期
+      throw failure
+    })
+    .finally(() => { sessionReread = null })
+  return sessionReread
+}
+
+/**
+ * 寫入被拒是因為 CSRF token 對不上（別的分頁登出又登入過）：重讀 /auth/me 拿新 token 重送一次，只一次。
+ * 重讀回來換了帳號就不重送——不能用新帳號送出舊帳號寫的內容；後端也不會把它降級成匿名（spec P14）。
+ */
+async function retryWithFreshCSRF(config) {
+  const expected = config.csrfAccount // 送出這筆請求時的帳號
+  let session: { id: string; csrf_token: string } | null
+  try {
+    session = await rereadSession()
+  } catch {
+    throw new SessionChangedError('refresh_failed')
+  }
+  if (!session?.csrf_token) throw new SessionChangedError('signed_out')
+  if (!expected || session.id !== expected) throw new SessionChangedError('switched')
+  setCSRF(session.csrf_token, session.id)
+  return http.request({ ...config, csrfRetried: true })
+}
+
 http.interceptors.response.use(
-  response => response,
+  response => {
+    if (changesSession(response.config)) announceSessionChange()
+    return response
+  },
   error => {
     const status = error.response?.status || 0
     const detail =
@@ -168,6 +251,9 @@ http.interceptors.response.use(
     const path = requestPath(error.config)
     recordApiError(failure, { method: error.config?.method, path })
     reportSessionLost(detail, path)
+    if (status === 403 && detail === 'SESSION_CSRF_REQUIRED' && isWrite(error.config) && !error.config.csrfRetried) {
+      return retryWithFreshCSRF(error.config)
+    }
     return Promise.reject(failure)
   },
 )

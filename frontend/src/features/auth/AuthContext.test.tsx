@@ -22,7 +22,7 @@ test('an account preference wins over the browser language and sets the csrf tok
   jest.mocked(api).mockResolvedValue({ ...base, locale: 'es' })
   render(<AuthProvider><Probe /></AuthProvider>)
   await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('ready:es'))
-  expect(setCSRF).toHaveBeenCalledWith('csrf-1')
+  expect(setCSRF).toHaveBeenCalledWith('csrf-1', 'u-1')
   expect(document.documentElement.lang).toBe('es')
 })
 
@@ -46,4 +46,23 @@ test('signing out returns to anonymous', async () => {
   await act(async () => { await auth.signOut() })
   expect(api).toHaveBeenCalledWith('/auth/logout', 'POST')
   expect(screen.getByTestId('probe')).toHaveTextContent('anonymous:none')
+})
+
+// fb011：登入 cookie 是整個瀏覽器共用的；別的分頁換了帳號，這個分頁要重新讀登入狀態，拿到對得上的 CSRF token
+test('another tab signing in or out makes this tab read the sign-in again', async () => {
+  jest.mocked(api).mockResolvedValueOnce({ ...base, locale: 'zh-Hant' })
+  render(<AuthProvider><Probe /></AuthProvider>)
+  await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('ready:zh-Hant'))
+  expect(api).toHaveBeenCalledTimes(1)
+
+  jest.mocked(api).mockResolvedValueOnce({ ...base, id: 'u-2', csrf_token: 'csrf-2', locale: 'en' })
+  // jsdom 沒有 BroadcastChannel，走 storage 事件的退路（只有別的分頁寫入時瀏覽器才會發這個事件）
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'socrates-session-changed', newValue: '1' })) })
+  await waitFor(() => expect(screen.getByTestId('probe')).toHaveTextContent('ready:en'))
+  expect(api).toHaveBeenLastCalledWith('/auth/me')
+  expect(setCSRF).toHaveBeenLastCalledWith('csrf-2', 'u-2')
+
+  // 不相干的 storage 變動不觸發
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'something-else', newValue: '1' })) })
+  expect(api).toHaveBeenCalledTimes(2)
 })

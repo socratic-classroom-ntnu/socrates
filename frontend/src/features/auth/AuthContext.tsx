@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, setCSRF } from '../../contract/classroomClient'
-import { onSessionLost } from '../../contract/sessionEvents'
+import { onSessionChangedElsewhere, onSessionLost } from '../../contract/sessionEvents'
 import type { components } from '../../contract/classroomTypes'
 import { publishDevAccount } from '../dev-console/devConsoleStore'
 import { applyLocale, currentLocale } from '../../i18n'
@@ -25,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account | null>(null)
 
   const replaceAccount = useCallback((view: Account) => {
-    setCSRF(view.csrf_token)
+    setCSRF(view.csrf_token, view.id)
     setAccount(view)
     setStatus('ready')
   }, [])
@@ -65,6 +65,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => { void refresh() }, [refresh])
   // 訪客過期或 session 失效：重新讀一次帳號，未登入時 RequireAuth 會帶著目前網址導到登入頁
   useEffect(() => onSessionLost(() => { void refresh() }), [refresh])
+  // 別的分頁登入、登出或換帳號：登入 cookie 是共用的，這個分頁的 CSRF token 已經對不上，重新讀一次（fb011）
+  useEffect(() => onSessionChangedElsewhere(() => { void refresh() }), [refresh])
   useEffect(() => { publishDevAccount(account) }, [account]) // 開發控制台沿用這次 /auth/me，不另外查詢
 
   const value = useMemo(

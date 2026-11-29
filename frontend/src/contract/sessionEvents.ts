@@ -15,3 +15,49 @@ export function reportSessionLost(code: unknown, path: string): void {
   if (/\/auth\/me(\?|$)/.test(path)) return
   listeners.forEach(listener => listener())
 }
+
+// 登入 cookie 整個瀏覽器共用，CSRF token 卻只在各分頁的記憶體裡：一個分頁登入、登出或換帳號，
+// 其他分頁要重新讀 /auth/me，不然手上的 token 已經對不上（fb011）。這裡只負責通知，不帶任何帳號資料。
+const SESSION_CHANNEL = 'socrates-session'
+const SESSION_STORAGE_KEY = 'socrates-session-changed'
+const changeListeners = new Set<() => void>()
+let channel: BroadcastChannel | null = null
+let wired = false
+
+function notifyChange() {
+  changeListeners.forEach(listener => listener())
+}
+
+function onStorage(event: StorageEvent) {
+  if (event.key === SESSION_STORAGE_KEY && event.newValue) notifyChange()
+}
+
+function wire() {
+  if (wired || typeof window === 'undefined') return
+  wired = true
+  if (typeof BroadcastChannel === 'function') {
+    channel = new BroadcastChannel(SESSION_CHANNEL)
+    channel.onmessage = notifyChange
+  } else {
+    window.addEventListener('storage', onStorage)
+  }
+}
+
+/** 這個分頁的登入身分變了（登入、登出、換帳號）：叫其他分頁重新讀登入狀態。自己的分頁不會收到。 */
+export function announceSessionChange(): void {
+  wire()
+  try {
+    if (channel) channel.postMessage('changed')
+    // storage 事件只有值真的改變時才發，所以每次寫不同的值
+    else localStorage.setItem(SESSION_STORAGE_KEY, `${Date.now()}:${Math.random()}`)
+  } catch {
+    // 私密視窗或封鎖網站資料時寫不進去：其他分頁送出時仍會靠 CSRF 重抓發現身分變了
+  }
+}
+
+/** 其他分頁的登入身分變了。 */
+export function onSessionChangedElsewhere(listener: () => void): () => void {
+  wire()
+  changeListeners.add(listener)
+  return () => { changeListeners.delete(listener) }
+}

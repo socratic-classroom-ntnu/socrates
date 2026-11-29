@@ -1,4 +1,4 @@
-import { ApiError, RECENT_API_ERROR_LIMIT, api, command, importYAML, recentApiErrors, recordApiError, setCSRF, typedApi } from './classroomClient';
+import { ApiError, RECENT_API_ERROR_LIMIT, SessionChangedError, api, command, importYAML, listFeedback, recentApiErrors, recordApiError, sendFeedback, setCSRF, typedApi } from './classroomClient';
 afterEach(() => jest.restoreAllMocks());
 test('typed client encodes path and required query values', async () => {
     const fn = jest.fn().mockResolvedValue({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ budget: 3 }) });
@@ -63,4 +63,115 @@ test('an empty 200 body also resolves to null', async () => {
 test('non-JSON 200 still rejects', async () => {
     globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, headers: { get: (name: string) => (name.toLowerCase() === 'content-type' ? 'text/html' : null) }, text: async () => '<html>' });
     await expect(api('/activities/a1')).rejects.toBeInstanceOf(ApiError);
+});
+
+// fb011：別的分頁登出又登入，瀏覽器共用的登入 cookie 換了，這個分頁記憶體裡的 CSRF token 對不上
+function json(status: number, body: unknown) {
+    return { ok: status >= 200 && status < 300, status, headers: { get: (name: string) => (name.toLowerCase() === 'content-type' ? 'application/json' : null) }, json: async () => body };
+}
+function csrfServer(handlers: Record<string, Array<ReturnType<typeof json>>>) {
+    const fn = jest.fn(async (url: string, init: RequestInit) => {
+        const key = `${init.method} ${url}`;
+        const queue = handlers[key];
+        if (!queue?.length) throw new Error('unexpected ' + key);
+        return queue.shift();
+    });
+    globalThis.fetch = fn as unknown as typeof fetch;
+    return fn;
+}
+const csrfRejected = () => json(403, { detail: 'SESSION_CSRF_REQUIRED' });
+
+test('a write rejected for a stale CSRF token reads the sign-in again and resends once with the new token', async () => {
+    setCSRF('old-token', 'u-1');
+    const fn = csrfServer({
+        'POST /api/v2/feedback': [csrfRejected(), json(201, { id: 'f-1' })],
+        'GET /api/v2/auth/me': [json(200, { id: 'u-1', csrf_token: 'new-token' })],
+    });
+    await expect(sendFeedback({ message: '轉圈', page: '/' } as never)).resolves.toEqual({ id: 'f-1' });
+    expect(fn).toHaveBeenCalledTimes(3);
+    const [first, , resent] = fn.mock.calls.map(call => call[1] as RequestInit & { headers: Record<string, string> });
+    expect(first.headers['X-CSRF-Token']).toBe('old-token');
+    expect(resent.headers['X-CSRF-Token']).toBe('new-token');
+    expect(JSON.parse(resent.body as string)).toEqual({ message: '轉圈', page: '/' });
+    // 之後的寫入直接用新 token
+    csrfServer({ 'POST /api/v2/feedback': [json(201, { id: 'f-2' })] });
+    await sendFeedback({ message: '再一次', page: '/' } as never);
+    expect((jest.mocked(globalThis.fetch).mock.calls[0][1] as { headers: Record<string, string> }).headers['X-CSRF-Token']).toBe('new-token');
+});
+
+test('when the sign-in now belongs to another account the write is not resent', async () => {
+    setCSRF('old-token', 'u-1');
+    const fn = csrfServer({
+        'POST /api/v2/feedback': [csrfRejected()],
+        'GET /api/v2/auth/me': [json(200, { id: 'u-2', csrf_token: 'someone-else' })],
+    });
+    const failure = await sendFeedback({ message: '舊帳號寫的', page: '/' } as never).catch(error => error);
+    expect(failure).toBeInstanceOf(SessionChangedError);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure).toMatchObject({ reason: 'switched', status: 403, detail: 'SESSION_CSRF_REQUIRED', message: '登入狀態已過期，請重新整理頁面。' });
+    expect(fn).toHaveBeenCalledTimes(2);
+    // 也不會拿新帳號的 token 去送下一筆
+    csrfServer({ 'POST /api/v2/feedback': [json(201, { id: 'f-3' })] });
+    await sendFeedback({ message: 'x', page: '/' } as never);
+    expect((jest.mocked(globalThis.fetch).mock.calls[0][1] as { headers: Record<string, string> }).headers['X-CSRF-Token']).toBe('old-token');
+});
+
+test('a tab that never knew whose token it held does not resend either', async () => {
+    setCSRF('old-token');
+    const fn = csrfServer({
+        'POST /api/v2/feedback': [csrfRejected()],
+        'GET /api/v2/auth/me': [json(200, { id: 'u-1', csrf_token: 'new-token' })],
+    });
+    await expect(api('/feedback', 'POST', { message: 'x' })).rejects.toMatchObject({ name: 'SessionChangedError', reason: 'switched' });
+    expect(fn).toHaveBeenCalledTimes(2);
+});
+
+test('a CSRF rejection is retried only once', async () => {
+    setCSRF('old-token', 'u-1');
+    const fn = csrfServer({
+        'POST /api/v2/feedback': [csrfRejected(), csrfRejected()],
+        'GET /api/v2/auth/me': [json(200, { id: 'u-1', csrf_token: 'new-token' })],
+    });
+    const failure = await api('/feedback', 'POST', { message: 'x' }).catch(error => error);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure).not.toBeInstanceOf(SessionChangedError);
+    expect(failure).toMatchObject({ status: 403, detail: 'SESSION_CSRF_REQUIRED' });
+    expect(fn).toHaveBeenCalledTimes(3);
+});
+
+test('signed out in the meantime, or the sign-in cannot be read, is told apart', async () => {
+    setCSRF('old-token', 'u-1');
+    csrfServer({
+        'POST /api/v2/feedback': [csrfRejected()],
+        'GET /api/v2/auth/me': [json(401, { detail: 'LOGIN_REQUIRED' })],
+    });
+    await expect(api('/feedback', 'POST', { message: 'x' })).rejects.toMatchObject({ name: 'SessionChangedError', reason: 'signed_out' });
+
+    setCSRF('old-token', 'u-1');
+    csrfServer({
+        'PUT /api/v2/account/locale': [csrfRejected()],
+        'GET /api/v2/auth/me': [json(503, { detail: 'down' })],
+    });
+    await expect(api('/account/locale', 'PUT', { locale: 'en' })).rejects.toMatchObject({ name: 'SessionChangedError', reason: 'refresh_failed' });
+});
+
+test('reads are not retried, and other 403s are left as they are', async () => {
+    setCSRF('old-token', 'u-1');
+    const fn = csrfServer({
+        'GET /api/v2/feedback?page=1': [csrfRejected()],
+        'POST /api/v2/feedback': [json(403, { detail: 'GUEST_NOT_ALLOWED' })],
+    });
+    await expect(listFeedback(1)).rejects.toMatchObject({ status: 403, detail: 'SESSION_CSRF_REQUIRED' });
+    await expect(api('/feedback', 'POST', { message: 'x' })).rejects.toMatchObject({ status: 403, detail: 'GUEST_NOT_ALLOWED' });
+    expect(fn).toHaveBeenCalledTimes(2);
+});
+
+test('several writes rejected together share one sign-in read', async () => {
+    setCSRF('old-token', 'u-1');
+    const fn = csrfServer({
+        'POST /api/v2/feedback': [csrfRejected(), csrfRejected(), json(201, { id: 'a' }), json(201, { id: 'b' })],
+        'GET /api/v2/auth/me': [json(200, { id: 'u-1', csrf_token: 'new-token' })],
+    });
+    await Promise.all([api('/feedback', 'POST', { message: 'a' }), api('/feedback', 'POST', { message: 'b' })]);
+    expect(fn.mock.calls.filter(call => call[0] === '/api/v2/auth/me')).toHaveLength(1);
 });

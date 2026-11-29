@@ -10,7 +10,21 @@ import { ACCEPT, isImageFile, prepareScreenshot, type PreparedScreenshot } from 
 
 type Kind = NonNullable<FeedbackCreate['kind']>
 const KINDS: Kind[] = ['problem', 'suggestion', 'other']
-type Status = 'idle' | 'sending' | 'failed' | 'limited'
+type Status = 'idle' | 'sending' | 'failed' | 'limited' | 'session'
+// 這個分頁的登入狀態已經不能用（別的分頁登出／換帳號，自動重抓也救不回）：只有重新整理能解（fb011）
+const SESSION_CODES = new Set(['SESSION_CSRF_REQUIRED', 'LOGIN_REQUIRED', 'GUEST_EXPIRED'])
+const ERROR_TEXT: Record<'failed' | 'limited' | 'session', string> = {
+  failed: 'failed',
+  limited: 'rateLimited',
+  session: 'common:errors.SESSION_CSRF_REQUIRED',
+}
+
+function failureStatus(error: unknown): Status {
+  if (!(error instanceof ApiError)) return 'failed'
+  if (error.status === 429) return 'limited'
+  if (typeof error.detail === 'string' && SESSION_CODES.has(error.detail)) return 'session'
+  return 'failed'
+}
 
 const imageIcon = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></svg>
 const crossIcon = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -104,7 +118,7 @@ export function FeedbackDialog({ phone, onClose, onSent }: { phone: boolean; onC
       })
       onSent()
     } catch (error) {
-      setStatus(error instanceof ApiError && error.status === 429 ? 'limited' : 'failed')
+      setStatus(failureStatus(error))
     }
   }
 
@@ -161,7 +175,7 @@ export function FeedbackDialog({ phone, onClose, onSent }: { phone: boolean; onC
         <label htmlFor="feedback-contact" className={styles.hint}><b>{t('contactLabel')}</b></label>
         <input id="feedback-contact" className={styles.contact} maxLength={200} placeholder={t('contactPlaceholder')} value={contact} disabled={sending} onChange={event => setContact(event.target.value)} />
       </>}
-      {(status === 'failed' || status === 'limited') && <FormError role="alert">{t(status === 'limited' ? 'rateLimited' : 'failed')}</FormError>}
+      {status !== 'idle' && status !== 'sending' && <FormError role="alert">{t(ERROR_TEXT[status])}</FormError>}
       {phone && actions}
     </div>
   </Dialog>

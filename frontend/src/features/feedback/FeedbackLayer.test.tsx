@@ -190,6 +190,61 @@ test('a stale sign-in says to reload the page and keeps the text', async () => {
   expect(send).toHaveBeenCalledTimes(4)
 })
 
+// fb011：視窗開著時別的分頁改登入另一個帳號，這個分頁會在背景跟著換；草稿是原本那個人寫的，不能用新帳號的名義送出
+test('if the account changed while the dialog was open, nothing is sent and the draft and screenshot stay', async () => {
+  auth.mockReturnValue({ status: 'ready', account: { id: 'a-1', kind: 'registered', username: 'mei' } })
+  const view = renderAt()
+  const dialog = await open()
+  const box = within(dialog).getByRole('textbox', { name: '回饋內容' })
+  fireEvent.change(box, { target: { value: 'A 寫的' } })
+  fireEvent.paste(box, { clipboardData: { files: [image()] } })
+  expect(await within(dialog).findByText('shot.png')).toBeInTheDocument()
+
+  auth.mockReturnValue({ status: 'ready', account: { id: 'b-2', kind: 'registered', username: 'lin' } })
+  view.rerender(<MemoryRouter initialEntries={['/learn/courses/c-1?code=ABC#x']}><FeedbackLayer /></MemoryRouter>)
+  fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+  expect(await within(dialog).findByText('登入狀態已過期，請重新整理頁面。')).toBeInTheDocument()
+  expect(send).not.toHaveBeenCalled()
+  expect(box).toHaveValue('A 寫的')
+  expect(within(dialog).getByText('shot.png')).toBeInTheDocument()
+  // 再按一次也一樣不送
+  fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+  await act(async () => undefined)
+  expect(send).not.toHaveBeenCalled()
+})
+
+test('signing in or out while the dialog is open also stops the send', async () => {
+  for (const [before, after] of [
+    [{ status: 'anonymous', account: null }, { status: 'ready', account: { id: 'b-2', kind: 'registered', username: 'lin' } }],
+    [{ status: 'ready', account: { id: 'a-1', kind: 'registered', username: 'mei' } }, { status: 'anonymous', account: null }],
+  ]) {
+    auth.mockReturnValue(before)
+    const view = renderAt()
+    const dialog = await open()
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '回饋內容' }), { target: { value: '草稿' } })
+    auth.mockReturnValue(after)
+    view.rerender(<MemoryRouter initialEntries={['/learn/courses/c-1?code=ABC#x']}><FeedbackLayer /></MemoryRouter>)
+    fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+    expect(await within(dialog).findByText('登入狀態已過期，請重新整理頁面。')).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: '回饋內容' })).toHaveValue('草稿')
+    view.unmount()
+  }
+  expect(send).not.toHaveBeenCalled()
+})
+
+test('the same account re-read in the background still sends', async () => {
+  send.mockResolvedValue({ id: 'f-1' })
+  const view = renderAt()
+  const dialog = await open()
+  fireEvent.change(within(dialog).getByRole('textbox', { name: '回饋內容' }), { target: { value: '轉圈' } })
+  // 同一個帳號重新讀回來（例如拿到新的 CSRF token）：物件換了、id 沒變
+  auth.mockReturnValue({ status: 'ready', account: { id: 'a-1', kind: 'registered', username: 'mei', csrf_token: 'new' } })
+  view.rerender(<MemoryRouter initialEntries={['/learn/courses/c-1?code=ABC#x']}><FeedbackLayer /></MemoryRouter>)
+  fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  expect(send.mock.calls[0][0].message).toBe('轉圈')
+})
+
 test('a send that never answers gives up and unlocks with the failure message', async () => {
   send.mockRejectedValue(new DOMException('aborted', 'AbortError'))
   renderAt()

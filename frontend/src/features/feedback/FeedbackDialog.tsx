@@ -47,6 +47,13 @@ export function FeedbackDialog({ phone, onClose, onSent }: { phone: boolean; onC
   // 每次選圖加一：較慢縮完的舊圖不能蓋掉後來選的新圖（新的取代舊的，P6）
   const pick = useRef(0)
   const sending = status === 'sending'
+  // 打開視窗時是誰（未登入＝空字串；還在讀登入狀態時先不記）。別的分頁換帳號後這個分頁會在背景跟著換，
+  // 視窗裡的草稿和截圖卻是原本那個人寫的：送出前帳號不同就不送，不能用別人的名義存檔（fb011）
+  const openedAs = useRef<string | null>(null)
+  const currentAccount = authStatus === 'ready' ? account?.id ?? '' : ''
+  useEffect(() => {
+    if (openedAs.current === null && authStatus !== 'loading') openedAs.current = currentAccount
+  }, [authStatus, currentAccount])
 
   async function attach(file: File | undefined) {
     if (!file) return
@@ -104,6 +111,10 @@ export function FeedbackDialog({ phone, onClose, onSent }: { phone: boolean; onC
   async function submit() {
     const text = message.trim()
     if (!text || sending || preparing || authStatus === 'loading') return
+    if (openedAs.current !== null && openedAs.current !== currentAccount) {
+      setStatus('session')
+      return
+    }
     setStatus('sending')
     try {
       await sendFeedback({

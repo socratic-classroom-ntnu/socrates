@@ -396,8 +396,14 @@ def start(db, account: Account, activity_id: str, at: float) -> dict:
 # ---- actions -------------------------------------------------------------------------------
 
 
-def _tutor_context(db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn) -> dict:
-    """Only this scenario's text, this student's answer and this scenario's dialogue."""
+def _tutor_context(
+    db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn, account: Account
+) -> dict:
+    """Only this scenario's text, this student's answer and this scenario's dialogue.
+
+    output_locale is what the student reads in: the iron rules' language check holds the reply
+    and the summary to its language and script (a zh-Hant reply has no Simplified characters).
+    """
     progress = a.progress[pending.scenario_index]
     messages = [m for m in _messages(db, row.id) if m.scenario_index == pending.scenario_index]
     context = {
@@ -408,6 +414,7 @@ def _tutor_context(db, row: SoloAttempt, a: AttemptState, pending: machine.Pendi
         # The first student message is the first answer, already given as answer.
         "history": [{"role": m.role, "text": m.text} for m in messages[1:]],
         "turn_index": pending.turn_index,
+        "output_locale": account.locale or DEFAULT_LOCALE,
     }
     # Keys only when they apply: the prompt ignores a missing key, as in the group dialogue.
     latest = next((m for m in reversed(messages) if m.role == "student"), None)
@@ -499,7 +506,7 @@ def begin_action(db, account: Account, attempt_id: str, action: str, body, at: f
         _store(row, cast(AttemptState, failed))
         return {"view": _attempt_view(db, row, at)}
     _store(row, new)
-    context = _tutor_context(db, row, new, pending)
+    context = _tutor_context(db, row, new, pending, account)
     messages, schema, _ = compile_program(db, PROGRAM, context)
     return {
         "attempt_id": row.id,

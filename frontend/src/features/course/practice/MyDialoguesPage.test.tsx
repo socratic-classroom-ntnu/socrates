@@ -397,24 +397,50 @@ describe('loading and card layout', () => {
     mockApi({ 'GET /solo/practice/bank': () => new Promise(() => {}), 'GET /solo/practice': () => new Promise(() => {}) })
     renderAt('/my-dialogues', '/my-dialogues', <MyDialoguesPage />)
     const panel = await screen.findByRole('region', { name: '我的對話' })
-    const busy = panel.querySelector('[aria-busy="true"]') as HTMLElement
-    expect(busy).toHaveTextContent('正在載入我的對話…')
-    expect(busy.querySelectorAll('.skeleton')).toHaveLength(2)
-    // 骨架只是畫面，報讀器聽到的是「載入中」那句
-    expect(busy.querySelector('.grid')).toHaveAttribute('aria-hidden', 'true')
+    expect(panel).toHaveAttribute('aria-busy', 'true')
+    expect(panel.querySelectorAll('.skeleton')).toHaveLength(2)
+    // 骨架只是畫面，報讀器聽到的是「載入中」那句；那句在忙碌區塊外，才會主動播報
+    expect(panel.querySelector('.grid')).toHaveAttribute('aria-hidden', 'true')
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('正在載入我的對話…')
+    expect(panel).not.toContainElement(status)
+  })
+
+  test('once everything is in, the skeleton and the loading text go away and the panel is no longer busy', async () => {
+    open([], 0)
+    expect(await screen.findByRole('heading', { name: '挑一個題目開始' })).toBeInTheDocument()
+    const panel = screen.getByRole('region', { name: '我的對話' })
+    expect(panel).toHaveAttribute('aria-busy', 'false')
+    expect(panel.querySelector('.skeleton')).toBeNull()
+    expect(screen.queryByText('正在載入我的對話…')).toBeNull()
+  })
+
+  test('when loading fails, the skeleton goes away and only the failure is left', async () => {
+    mockApi({
+      'GET /solo/practice/bank': BANK,
+      'GET /solo/practice': () => { throw new ApiError(500, 'BOOM') },
+    })
+    renderAt('/my-dialogues', '/my-dialogues', <MyDialoguesPage />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('我的對話沒有載入成功。')
+    const panel = screen.getByRole('region', { name: '我的對話' })
+    expect(panel).toHaveAttribute('aria-busy', 'false')
+    expect(panel.querySelector('.skeleton')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   test('a guest waiting for the bank sees the same skeleton', async () => {
     mockApi({ 'GET /auth/me': { ...signedIn, kind: 'guest', email: '' }, 'GET /solo/practice/bank': () => new Promise(() => {}) })
     renderAt('/my-dialogues', '/my-dialogues', <MyDialoguesPage />)
-    expect(await screen.findByText('正在載入我的對話…')).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent('正在載入我的對話…')
+    expect(screen.getByRole('region', { name: '我的對話' }).querySelectorAll('.skeleton')).toHaveLength(2)
   })
 
-  test('a topic card is named by its action and title; the long scenario is only its description', async () => {
+  test('a topic card is named by its action and title; its category and the long scenario are its description', async () => {
     const body = '一輛失控的電車正駛向五名工人。'.repeat(10)
     open([], 0, { 'GET /solo/practice/bank': [{ ...BANK[1], body }] })
     const card = await screen.findByRole('button', { name: '開始對話：電車難題' })
-    expect(card).toHaveAccessibleDescription(body)
+    // 名稱用了 aria-label，分類標籤要接進描述，報讀器才念得到
+    expect(card).toHaveAccessibleDescription(`生命與責任 ${body}`)
     expect(card).toHaveTextContent('生命與責任')
   })
 
@@ -446,8 +472,10 @@ describe('loading and card layout', () => {
       const head = card.querySelector('.cardHead') as HTMLElement
       // 標籤可以換到下一行，不再把標題擠窄；太長就省略
       expect(getComputedStyle(head).flexWrap).toBe('wrap')
+      // 標題的基準寬度是 12em：放不下標題加標籤時，換行的是標籤，不是把標題擠窄
+      expect(getComputedStyle(head.querySelector('b') as HTMLElement).flexBasis).toBe('12em')
       const pill = head.querySelector('.categoryPill') as HTMLElement
-      expect(getComputedStyle(pill).flexShrink).not.toBe('0')
+      expect(getComputedStyle(pill).maxWidth).toBe('100%')
       expect(getComputedStyle(pill).textOverflow).toBe('ellipsis')
       // 標題一行或三行，「開始對話」和「繼續對話」都貼齊卡片底部
       expect(getComputedStyle(card.querySelector('.start') as HTMLElement).marginTop).toBe('auto')

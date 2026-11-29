@@ -135,3 +135,78 @@ def test_locate_citation_gives_utf16_offsets():
     assert units.decode("utf-16-le") == "五個人"
     assert located.message_id == "msg-1"
     assert locate_citation(Citation(message_ref="m1", quote="六個人"), "msg-1", text) is None
+
+
+# ---- the solo tutor's script check (fb010) ----------------------------------------------------
+
+# The roles that keep #242's language check, letters-mostly-in-the-locale included.
+LANGUAGE_ROLES = (
+    "scenario_extension",
+    "activity_expansion",
+    "stance_classify",
+    "final_summary",
+    "radar_axis_naming",
+    "radar_dimensions",
+)
+MIXED = "你提到 John Stuart Mill 的 utilitarianism，你同意這個說法嗎？"
+STUDENT_ENGLISH = "你說「I would never push him myself」，親手做為什麼不一樣？"
+ALL_ENGLISH = "You said you would never push him. Why does acting yourself matter?"
+SIMPLIFIED = "我试着整理你的想法，这样说对吗？"
+TRADITIONAL = "我試著整理你的想法，這樣說對嗎？"
+
+
+def test_only_the_solo_tutor_uses_the_script_check():
+    routes = iron_rules.router()["roles"]
+    assert sorted(k for k, r in routes.items() if "language" in r["checks"]) == sorted(
+        LANGUAGE_ROLES
+    )
+    assert [k for k, r in routes.items() if "script" in r["checks"]] == ["solo_tutor"]
+
+
+@pytest.mark.parametrize(
+    ("text", "locale", "expected"),
+    [
+        (MIXED, "zh-Hant", True),
+        (STUDENT_ENGLISH, "zh-Hant", True),
+        ("第 3 個情境裡，Kant 會怎麼看？", "zh-TW", True),
+        (SIMPLIFIED, "zh-Hant", False),
+        ("你提到 Mill，这样说对吗？", "zh-Hant", False),
+        ("你說「这样不对」，為什麼？", "zh-Hant", True),
+        (SIMPLIFIED, "zh-Hans", True),
+        ("你提到 Mill，這樣說對嗎？", "zh-Hans", False),
+        # Other locales: the same as in_locale.
+        (ALL_ENGLISH, "en", True),
+        (TRADITIONAL, "en", False),
+        ("你认为亲手做比较严重。", "zh", True),
+    ],
+)
+def test_in_script(text, locale, expected):
+    assert iron_rules.in_script(text, locale) is expected
+
+
+@pytest.mark.parametrize("text", [MIXED, STUDENT_ENGLISH, TRADITIONAL])
+def test_the_solo_tutor_passes_english_names_and_the_students_english_words(text):
+    assert iron_rules.check("solo_tutor", {"reply_text": text}, context=CONTEXT) == ""
+
+
+@pytest.mark.parametrize(("text", "locale"), [(SIMPLIFIED, "zh-Hant"), (TRADITIONAL, "zh-Hans")])
+def test_the_solo_tutor_still_fails_the_other_script(text, locale):
+    result = {"reply_text": text}
+    assert iron_rules.check("solo_tutor", result, context={"output_locale": locale}) == (
+        "WRONG_LANGUAGE"
+    )
+
+
+@pytest.mark.parametrize("kind", LANGUAGE_ROLES)
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (TRADITIONAL, ""),
+        (SIMPLIFIED, "WRONG_LANGUAGE"),
+        (ALL_ENGLISH, "WRONG_LANGUAGE"),
+        # Letters mostly Latin is still the wrong language for these roles.
+        (MIXED, "WRONG_LANGUAGE"),
+    ],
+)
+def test_the_language_check_of_the_other_roles_is_unchanged(kind, text, expected):
+    assert iron_rules.check(kind, {"text": text}, context=CONTEXT) == expected

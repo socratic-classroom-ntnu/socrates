@@ -31,7 +31,9 @@ ROUTER = RULES_DIR / "ROUTER.json"
 PROGRAMS_PATH = Path("prompts/classroom/programs.json")
 # 不經過 programs.json 的呼叫點（其他觀點建議）也要有路由。
 DIRECT_ROLES = ("other_suggestion", "connection_probe")
-KNOWN_CHECKS = frozenset({"screen_input", "no_leak", "pull_back", "language", "citations"})
+KNOWN_CHECKS = frozenset(
+    {"screen_input", "no_leak", "pull_back", "language", "script", "citations"}
+)
 # Failing these twice is an error even for roles with a pull-back sentence: that sentence is
 # fixed Chinese text with no citations, so it cannot fix either.
 # Schema failures a reminder can fix: a required string left "" and a list with too few items.
@@ -264,6 +266,20 @@ def han_variant(locale: str) -> str | None:
     return None
 
 
+def _in_variant(text: str, variant: str) -> bool:
+    """No character only the other script has, outside quotes."""
+    other = _only_in("Hans" if variant == "Hant" else "Hant")
+    return not any(c in other for c in _QUOTED.sub("", text))
+
+
+def in_script(text: str, locale: str) -> bool:
+    """The ``script`` check, for a reply that may mix in other writing: for Chinese with a script
+    only the other script's own characters fail (outside quotes), so an English name, the
+    student's English words or digits in a zh-Hant reply pass. Other locales get ``in_locale``."""
+    variant = han_variant(locale)
+    return in_locale(text, locale) if variant is None else _in_variant(text, variant)
+
+
 def in_locale(text: str, locale: str) -> bool:
     """A script-level check: the letters are mostly in the locale's script.
 
@@ -280,10 +296,7 @@ def in_locale(text: str, locale: str) -> bool:
         if han < latin + kana + hangul:
             return False
         variant = han_variant(locale)
-        if variant is None:
-            return True
-        other = _only_in("Hans" if variant == "Hant" else "Hant")
-        return not any(c in other for c in _QUOTED.sub("", text))
+        return variant is None or _in_variant(text, variant)
     if language == "ja":
         return kana > 0 or han + kana + hangul + latin == 0
     if language == "ko":
@@ -336,8 +349,11 @@ def check(kind: str, result: JSON, hint: str = "", context: JSON | None = None) 
     if "no_leak" in checks and any(leaks(text) for text in _texts(result)):
         return "LEAKED_RULES"
     locale = (context or {}).get("output_locale")
-    if "language" in checks and isinstance(locale, str):
-        if not in_locale("".join(_locale_texts(result)), locale):
+    if isinstance(locale, str) and checks & {"language", "script"}:
+        written = "".join(_locale_texts(result))
+        if "language" in checks and not in_locale(written, locale):
+            return "WRONG_LANGUAGE"
+        if "script" in checks and not in_script(written, locale):
             return "WRONG_LANGUAGE"
     if "citations" in checks and next(_citations(result), None) is not None:
         cleaned = _drop_invalid(result, student_texts_by_ref(context))

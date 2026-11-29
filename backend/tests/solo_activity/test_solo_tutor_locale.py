@@ -92,6 +92,29 @@ def test_simplified_twice_never_reaches_the_student(client, tutor):
     assert tutor_texts(attempt_id) == []
 
 
+def test_an_english_name_in_a_traditional_reply_is_not_refused(client, tutor):
+    calls, replies = tutor
+    attempt_id = begin(client, "zh-Hant")
+    reply = {
+        **OPENING,
+        "reply_text": "這接近 John Stuart Mill 說的 the greatest happiness principle。你怎麼看？",
+    }
+    replies.append(reply)
+    answer(client, attempt_id)
+    assert len(calls) == 1
+    assert tutor_texts(attempt_id) == [reply["reply_text"]]
+
+
+def test_the_students_own_english_words_may_be_quoted(client, tutor):
+    calls, replies = tutor
+    attempt_id = begin(client, "zh-Hant")
+    reply = {**OPENING, "reply_text": "你說 I would never push him myself，親手做差在哪裡？"}
+    replies.append(reply)
+    answer(client, attempt_id, "I would never push him myself")
+    assert len(calls) == 1
+    assert tutor_texts(attempt_id) == [reply["reply_text"]]
+
+
 def test_a_zh_hans_student_may_be_answered_in_simplified(client, tutor):
     calls, replies = tutor
     attempt_id = begin(client, "zh-Hans")

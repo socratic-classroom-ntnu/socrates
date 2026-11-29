@@ -211,6 +211,7 @@ export function ProviderSettings() {
   const [formNote, setFormNote] = useState('')
   const [busy, setBusy] = useState(false)
 
+  // 重新讀取成功時不清掉狀態列：建立、換金鑰、保存之後都會先寫好結果再呼叫這裡，清掉的話「已保存」只會閃一下
   const refresh = useCallback(async () => {
     try {
       const [nextProfiles, nextSettings] = await Promise.all([
@@ -219,7 +220,6 @@ export function ProviderSettings() {
       ])
       setProfiles(nextProfiles)
       setSettings(nextSettings)
-      setNote('')
     } catch (error) {
       setNote(errorText(error))
     }

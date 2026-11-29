@@ -2,6 +2,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { DevConsole } from './DevConsole'
 import { publishDevAccount, publishDevView, clearDevView } from './devConsoleStore'
 import { api } from '../../contract/classroomClient'
+import { PublicConfigProvider, useFeatures } from '../../shared/publicConfig'
+
+// App 裡 DevConsole 掛在 PublicConfigProvider 裡面，debug_mode 讀的是 Provider 已經拿到的那一份
+const renderConsole = (extra?: JSX.Element) => render(<PublicConfigProvider><DevConsole/>{extra}</PublicConfigProvider>)
 
 type Reply = { status?: number; body: unknown }
 function serve(routes: Record<string, Reply>) {
@@ -26,7 +30,7 @@ test.each([
   ['absent', { search_scope: 'sites' }],
 ])('debug_mode %s renders nothing and asks for nothing else', async (_label, config) => {
   const fetchMock = serve({ '/api/v2/public-config': { body: config }, '/api/release': release })
-  const { container } = render(<DevConsole/>)
+  const { container } = renderConsole()
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
   await act(async () => { await Promise.resolve() })
   expect(container).toBeEmptyDOMElement()
@@ -38,7 +42,7 @@ test('debug_mode true shows the toggle; the drawer lists every section with real
   window.history.replaceState({}, '', '/classrooms/c1?mode=teacher')
   publishDevAccount({ id: 'acc-1', username: 'goose', verified: true, csrf_token: 'secret-token' })
   publishDevView('教室畫面', { id: 'c1', phase: 'arena' })
-  render(<DevConsole/>)
+  renderConsole()
 
   fireEvent.click(await screen.findByRole('button', { name: '開發控制台' }))
   const drawer = screen.getByRole('dialog', { name: '開發控制台（只在開發模式出現）' })
@@ -59,7 +63,7 @@ test('debug_mode true shows the toggle; the drawer lists every section with real
 test('Esc closes the drawer and returns focus to the toggle; Tab stays inside', async () => {
   serve({ '/api/v2/public-config': { body: { debug_mode: true } }, '/api/release': release })
   publishDevView('教室畫面', { id: 'c1' }) // 讓抽屜裡除了關閉鍵還有一個可聚焦的 summary
-  render(<DevConsole/>)
+  renderConsole()
   const toggle = await screen.findByRole('button', { name: '開發控制台' })
   fireEvent.click(toggle)
   const drawer = screen.getByRole('dialog')
@@ -82,11 +86,32 @@ test('a failed API call shows up in the recent error list', async () => {
     '/api/v2/classrooms/c9/commands': { status: 409, body: { detail: 'ACTION_ID_PAYLOAD_CONFLICT' } },
   })
   await expect(api('/classrooms/c9/commands', 'POST', {})).rejects.toMatchObject({ status: 409 })
-  render(<DevConsole/>)
+  renderConsole()
   fireEvent.click(await screen.findByRole('button', { name: '開發控制台' }))
   const list = screen.getByRole('list', { name: '最近的 API 錯誤列表' })
   const latest = within(list).getAllByRole('listitem')[0]
   expect(latest).toHaveTextContent('409')
   expect(latest).toHaveTextContent('POST /api/v2/classrooms/c9/commands')
   expect(latest).toHaveTextContent('ACTION_ID_PAYLOAD_CONFLICT')
+})
+
+// 每次載入頁面只請求一次 /public-config：功能開關與開發控制台共用同一份（原本 DevConsole 自己再打一次）
+test('the feature flags and the console share one /public-config request', async () => {
+  const fetchMock = serve({ '/api/v2/public-config': { body: { debug_mode: true, features: { group_mode: true } } }, '/api/release': release })
+  function GroupMode() {
+    const { status, features } = useFeatures()
+    return <p>{status === 'ready' && features.group_mode ? '多人模式開著' : '讀取中'}</p>
+  }
+  renderConsole(<GroupMode/>)
+  expect(await screen.findByRole('button', { name: '開發控制台' })).toBeInTheDocument()
+  expect(screen.getByText('多人模式開著')).toBeInTheDocument()
+  expect(urls(fetchMock)).toEqual(['/api/v2/public-config'])
+})
+
+test('outside the provider the console stays hidden and asks for nothing', async () => {
+  const fetchMock = serve({ '/api/v2/public-config': { body: { debug_mode: true } } })
+  const { container } = render(<DevConsole/>)
+  await act(async () => { await Promise.resolve() })
+  expect(container).toBeEmptyDOMElement()
+  expect(fetchMock).not.toHaveBeenCalled()
 })

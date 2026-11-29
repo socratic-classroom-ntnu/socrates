@@ -1,29 +1,23 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { ApiError, getPublicConfig, getRelease, recentApiErrors, RECENT_API_ERROR_LIMIT, subscribeApiErrors } from '../../contract/classroomClient'
+import { ApiError, getRelease, recentApiErrors, RECENT_API_ERROR_LIMIT, subscribeApiErrors } from '../../contract/classroomClient'
 import { devAccount, devViews, subscribeDevConsole } from './devConsoleStore'
+import { useFeatures } from '../../shared/publicConfig'
 import '../../styles/dev-console.css'
 
 // 開發控制台：只在後端 /public-config 的 debug_mode 為 true 時出現。
+// debug_mode 讀 PublicConfigProvider 已經拿到的那一份，不自己再請求（每次載入原本會打兩次 /public-config）。
 // 功能待產品決定，現在只放已經存在的真實資料：版本、登入帳號、路由、最近的 API 錯誤、目前教室畫面的原始資料。
 // debug_mode 為 false 或沒有這個欄位時什麼都不畫，也不再發任何請求。
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
 
 export function DevConsole() {
-  const [enabled, setEnabled] = useState(false)
+  const { debugMode } = useFeatures()
   const [open, setOpen] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    let live = true
-    Promise.resolve(getPublicConfig())
-      .then(config => { if (live && config?.debug_mode === true) setEnabled(true) })
-      .catch(() => undefined)
-    return () => { live = false }
-  }, [])
-
-  if (!enabled) return null
+  if (!debugMode) return null
   return <>
     <button ref={toggle} type="button" className="dev-console-toggle" aria-expanded={open} aria-controls="dev-console" onClick={() => setOpen(value => !value)}>開發控制台</button>
     {open && <DevConsoleDrawer onClose={() => { setOpen(false); toggle.current?.focus() }}/>}

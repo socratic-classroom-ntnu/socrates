@@ -15,6 +15,8 @@ export default {
     busy: '查詢中…',
     notFoundTitle: '找不到這個課程代碼',
     notFoundBody: '請再對照一次老師給的 8 碼課程代碼。如果確定沒打錯，請向老師確認代碼是否有更換。',
+    empty: '請輸入老師給的 8 碼課程代碼。',
+    format: '課程代碼是 8 碼英文字母或數字，請再對照一次老師給的代碼。',
   },
   scan: {
     intro: {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -14,7 +14,7 @@ import { TopicPicker } from './TopicPicker'
 import styles from './MyDialogues.module.css'
 
 export type Topic = components['schemas']['PracticeTopic']
-type Dialogue = components['schemas']['PracticeDialogue']
+export type Dialogue = components['schemas']['PracticeDialogue']
 type PracticeList = components['schemas']['PracticeList']
 
 // 訪客註冊升級頁由免註冊需求做（這裡只連過去）
@@ -79,11 +79,13 @@ export function MyDialoguesPage() {
   return <main className={styles.page + (phone ? ' ' + styles.phone : '')}>
     <h1 className={styles.title}>{t('title')}</h1>
     {phone && <JoinCodeForm variant="phone" />}
-    <section className={styles.panel} aria-label={t('title')}>
+    {/* 載入中這句放在忙碌區塊外：aria-busy 裡的內容報讀器會先不念，status 才會主動播報 */}
+    {loading && <p role="status" className="sr-only">{t('loading')}</p>}
+    <section className={styles.panel} aria-label={t('title')} aria-busy={loading}>
       {guest
         ? <GuestView topics={topics} loading={loading} failed={failed} />
         : <>
-          {loading && <div aria-busy="true" className={styles.loading} />}
+          {loading && <LoadingCards />}
           {failed && <FormError role="alert">{t('loadFailed')}</FormError>}
           {!loading && !failed && list.data && (list.data.dialogues.length === 0
             ? <FirstTime topics={topics} remaining={list.data.quota.remaining} busy={busy} onStart={start} />
@@ -93,6 +95,7 @@ export function MyDialoguesPage() {
     </section>
     {picking && list.data && <TopicPicker
       topics={allTopics}
+      dialogues={list.data.dialogues}
       remaining={list.data.quota.remaining}
       phone={phone}
       busy={busy}
@@ -115,6 +118,74 @@ function FirstTime({ topics, remaining, busy, onStart }: { topics: Topic[]; rema
   </>
 }
 
+type StatusFilter = 'all' | Dialogue['status']
+type CategoryFilter = 'all' | Topic['category']
+type Order = 'newest' | 'oldest'
+const CATEGORIES: Topic['category'][] = ['life', 'honesty', 'self', 'tech']
+
+/** The reader's own calendar day of a backend time, as the `yyyy-mm-dd` a date input gives. */
+function localDay(seconds: number): string {
+  const date = new Date(seconds * 1000)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/**
+ * 「最近的對話」的篩選與排序（使用者回饋 fb009）：狀態、標籤、開始日期區間，依開始時間新到舊或舊到新。
+ * 全部在前端做；後端一次給齊這個學生的練習對話。
+ */
+function useDialogueFilter(dialogues: Dialogue[]) {
+  const [status, setStatus] = useState<StatusFilter>('all')
+  const [category, setCategory] = useState<CategoryFilter>('all')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [order, setOrder] = useState<Order>('newest')
+  const shown = useMemo(() => dialogues
+    .filter(dialogue => status === 'all' || dialogue.status === status)
+    .filter(dialogue => category === 'all' || dialogue.category === category)
+    .filter(dialogue => {
+      const day = localDay(dialogue.created_at)
+      return (!from || day >= from) && (!to || day <= to)
+    })
+    .sort((a, b) => order === 'newest' ? b.created_at - a.created_at : a.created_at - b.created_at),
+  [dialogues, status, category, from, to, order])
+  const active = status !== 'all' || category !== 'all' || from !== '' || to !== ''
+  function clear() { setStatus('all'); setCategory('all'); setFrom(''); setTo('') }
+  return { shown, active, clear, status, setStatus, category, setCategory, from, setFrom, to, setTo, order, setOrder }
+}
+
+function DialogueFilters({ filter }: { filter: ReturnType<typeof useDialogueFilter> }) {
+  const { t } = useT('practice')
+  return <div className={styles.filters} role="group" aria-label={t('filter.label')}>
+    <label className={styles.filter}>{t('filter.status')}
+      <select value={filter.status} onChange={event => filter.setStatus(event.target.value as StatusFilter)}>
+        <option value="all">{t('filter.all')}</option>
+        <option value="in_progress">{t('inProgress')}</option>
+        <option value="completed">{t('completed')}</option>
+      </select>
+    </label>
+    <label className={styles.filter}>{t('filter.category')}
+      <select value={filter.category} onChange={event => filter.setCategory(event.target.value as CategoryFilter)}>
+        <option value="all">{t('filter.all')}</option>
+        {CATEGORIES.map(category => <option key={category} value={category}>{t(`category.${category}`)}</option>)}
+      </select>
+    </label>
+    <label className={styles.filter}>{t('filter.from')}
+      <input type="date" value={filter.from} max={filter.to || undefined} onChange={event => filter.setFrom(event.target.value)} />
+    </label>
+    <label className={styles.filter}>{t('filter.to')}
+      <input type="date" value={filter.to} min={filter.from || undefined} onChange={event => filter.setTo(event.target.value)} />
+    </label>
+    <label className={styles.filter}>{t('filter.order')}
+      <select value={filter.order} onChange={event => filter.setOrder(event.target.value as Order)}>
+        <option value="newest">{t('filter.newest')}</option>
+        <option value="oldest">{t('filter.oldest')}</option>
+      </select>
+    </label>
+    {filter.active && <button type="button" className={styles.linkButton} onClick={filter.clear}>{t('filter.clear')}</button>}
+  </div>
+}
+
 function WithDialogues({ data, topics, phone, busy, onStart, onPick }: {
   data: PracticeList; topics: Topic[]; phone: boolean; busy: boolean; onStart(topic: Topic): void; onPick(): void
 }) {
@@ -127,6 +198,7 @@ function WithDialogues({ data, topics, phone, busy, onStart, onPick }: {
     return phone ? pickFeatured(unstarted, FEATURED) : unstarted.slice(0, DESKTOP_MORE)
   }, [topics, dialogues, phone])
   const exhausted = quota.remaining <= 0
+  const filter = useDialogueFilter(dialogues)
   return <>
     <div className={styles.bar}>
       <h2 className={styles.recentTitle}>{t('recent')} <span className={styles.count}>{dialogues.length}</span></h2>
@@ -136,9 +208,13 @@ function WithDialogues({ data, topics, phone, busy, onStart, onPick }: {
       </span>
     </div>
     {exhausted && <p role="status" className={styles.quota}>{t('quotaUsed', { limit: quota.limit })}</p>}
-    <ul className={styles.grid} aria-label={t('recent')}>
-      {dialogues.map(dialogue => <li key={dialogue.activity_id}><DialogueCard dialogue={dialogue} /></li>)}
-    </ul>
+    <DialogueFilters filter={filter} />
+    {filter.active && <p role="status" className={styles.filterCount}>{t('filter.shown', { shown: filter.shown.length, total: dialogues.length })}</p>}
+    {filter.shown.length === 0
+      ? <p className={styles.noMatch}>{t('filter.none')}</p>
+      : <ul className={styles.grid} aria-label={t('recent')}>
+        {filter.shown.map(dialogue => <li key={dialogue.activity_id}><DialogueCard dialogue={dialogue} /></li>)}
+      </ul>}
     {more.length > 0 && <section className={styles.more} aria-labelledby="practice-more">
       <div className={styles.moreBar}>
         <h3 id="practice-more">{t('more')}</h3>
@@ -162,7 +238,7 @@ function DialogueCard({ dialogue }: { dialogue: Dialogue }) {
     </div>
     <div className={styles.cardBody}>
       <span className={styles.excerpt}>{dialogue.body}</span>
-      <span className={styles.date}>{formatDateTime(dialogue.created_at, locale, 'weekdayDate')}</span>
+      <span className={styles.date}>{t('startedAt', { at: formatDateTime(dialogue.created_at, locale, 'yearWeekdayDateTime') })}</span>
     </div>
     {done
       ? <ButtonLink variant="quiet" className={styles.action} to={to}>{t('review')}<span aria-hidden="true">→</span></ButtonLink>
@@ -170,23 +246,43 @@ function DialogueCard({ dialogue }: { dialogue: Dialogue }) {
   </article>
 }
 
+/** 題庫和列表還沒回來時的骨架卡：慢網路下看得出正在載入，而不是一片空白。只是畫面，報讀器聽的是頁面上的載入狀態 */
+function LoadingCards() {
+  return <div className={styles.loading}>
+    <div className={styles.grid} aria-hidden="true">
+      {[0, 1].map(index => <div key={index} className={`${styles.card} ${styles.skeleton}`}>
+        <span className={styles.skeletonTitle} />
+        <span className={styles.cardBody}><span className={styles.skeletonLine} /></span>
+        <span className={styles.skeletonAction} />
+      </div>)}
+    </div>
+  </div>
+}
+
 type CardState = 'open' | 'tomorrow' | 'locked'
 
 export function TopicCard({ topic, state, busy = false, onStart }: { topic: Topic; state: CardState; busy?: boolean; onStart?(topic: Topic): void }) {
   const { t } = useT('practice')
+  const categoryId = useId()
+  const bodyId = useId()
   const open = state === 'open'
-  const footer = open ? <>{t('startDialogue')}<span aria-hidden="true">→</span></> : t(state === 'locked' ? 'guestLocked' : 'tomorrow')
+  const waiting = t(state === 'locked' ? 'guestLocked' : 'tomorrow')
+  const footer = open ? <>{t('startDialogue')}<span aria-hidden="true">→</span></> : waiting
+  // 整張卡是一顆按鈕：名稱只放動作和標題，分類和情境全文改當描述，不然報讀器會把數百字當成按鈕名稱；
+  // 名稱用了 aria-label，卡片內文就不算進名稱，分類一定要接進描述才念得到
   return <button
     type="button"
     className={`${styles.card} ${styles.topic} ${open ? styles[`cat-${topic.category}`] : styles.disabledCard}`}
     disabled={!open || busy}
+    aria-label={open ? t('startTopic', { title: topic.title }) : t('waitingTopic', { title: topic.title, reason: waiting })}
+    aria-describedby={`${categoryId} ${bodyId}`}
     onClick={() => onStart?.(topic)}
   >
     <span className={styles.cardHead}>
       <b>{topic.title}</b>
-      <span className={`${styles.categoryPill} ${styles[`pill-${topic.category}`]}`}>{t(`category.${topic.category}`)}</span>
+      <span id={categoryId} className={`${styles.categoryPill} ${styles[`pill-${topic.category}`]}`}>{t(`category.${topic.category}`)}</span>
     </span>
-    <span className={styles.cardBody}><span className={styles.excerpt}>{topic.body}</span></span>
+    <span className={styles.cardBody}><span id={bodyId} className={styles.excerpt}>{topic.body}</span></span>
     <span className={open ? styles.start : styles.waiting}>{footer}</span>
   </button>
 }
@@ -201,7 +297,7 @@ function GuestView({ topics, loading, failed }: { topics: Topic[]; loading: bool
       <span className={styles.guestText}><b>{t('guestTitle')}</b><span>{t('guestBody')}</span></span>
       <ButtonLink variant="primary" className={styles.guestButton} to={GUEST_REGISTER}>{t('guestRegister')}</ButtonLink>
     </div>
-    {loading && <div aria-busy="true" className={styles.loading} />}
+    {loading && <LoadingCards />}
     {failed && <FormError role="alert">{t('loadFailed')}</FormError>}
     {!loading && !failed && <section aria-labelledby="practice-guest-topics" className={styles.more}>
       <h3 id="practice-guest-topics">{t('guestTopics')}</h3>

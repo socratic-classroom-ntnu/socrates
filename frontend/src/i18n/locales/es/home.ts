@@ -10,7 +10,7 @@ const home: Shape<typeof zhHant> = {
   learn: { title: 'Mis cursos', count: '{{count}}' },
   join: {
     label: 'Código del curso',
-    placeholder: 'Escribe el código de 8 caracteres',
+    placeholder: 'Código de 8 caracteres',
     phonePlaceholder: 'Código del curso',
     submit: 'Unirme al curso',
     phoneSubmit: 'Unirme',
@@ -18,6 +18,8 @@ const home: Shape<typeof zhHant> = {
     busy: 'Comprobando…',
     notFoundTitle: 'No encontramos este código',
     notFoundBody: 'Revisa otra vez el código de 8 caracteres que te dio tu docente. Si está bien escrito, pregúntale si el código cambió.',
+    empty: 'Escribe el código de 8 caracteres que te dio tu docente.',
+    format: 'El código del curso tiene 8 letras o números. Revisa otra vez el código que te dio tu docente.',
   },
   scan: {
     intro: {

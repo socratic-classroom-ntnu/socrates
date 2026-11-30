@@ -493,6 +493,26 @@ test('a wrong code shows the home page error above the field and keeps the camer
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+test('a typed code that is not 8 letters or numbers is explained above the field and not looked up', async () => {
+  const calls = mockApi({})
+  await playing()
+  const field = await typeCode('abc')
+  const alert = screen.getByRole('alert')
+  expect(alert).toHaveTextContent('課程代碼是 8 碼英文字母或數字，請再對照一次老師給的代碼。')
+  expect(alert.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(field).toHaveAttribute('aria-invalid', 'true')
+  expect(calls.some(call => call.key.startsWith('GET /course-join/preview'))).toBe(false)
+  expect(where()).toHaveTextContent('/scan')
+})
+
+test('a blank typed code says what to type', async () => {
+  const calls = mockApi({})
+  await playing()
+  await typeCode('  ')
+  expect(screen.getByRole('alert')).toHaveTextContent('請輸入老師給的 8 碼課程代碼。')
+  expect(calls.some(call => call.key.startsWith('GET /course-join/preview'))).toBe(false)
+})
+
 test('while typing in the field, a QR in view does not take the student away', async () => {
   jest.useFakeTimers()
   await playing()

@@ -10,7 +10,7 @@ const home: Shape<typeof zhHant> = {
   learn: { title: 'My courses', count: '{{count}}' },
   join: {
     label: 'Course code',
-    placeholder: 'Enter the 8-character course code',
+    placeholder: 'Enter 8-character code',
     phonePlaceholder: 'Enter course code',
     submit: 'Join course',
     phoneSubmit: 'Join',
@@ -18,6 +18,8 @@ const home: Shape<typeof zhHant> = {
     busy: 'Checking…',
     notFoundTitle: 'Course code not found',
     notFoundBody: 'Check the 8-character code from your teacher again. If it is typed correctly, ask your teacher whether the code has changed.',
+    empty: 'Enter the 8-character course code from your teacher.',
+    format: 'A course code is 8 letters or numbers. Check the code from your teacher again.',
   },
   scan: {
     intro: {

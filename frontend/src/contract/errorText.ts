@@ -96,6 +96,7 @@ const CODES: Record<string, string> = {
   ENROLL_CODE_NOT_FOUND: '找不到這個課程代碼，請確認後再輸入。',
   EXISTING_GROUP_ARGUMENT_REQUIRED: '要回應的那則原話已不存在，請重新選擇。',
   EXPANSION_LOCKED: '已有學生開始作答，立場空間不能再修改。',
+  EXPANSION_STALE: '產生立場空間的期間，敘述改過了；請用新的敘述再產生一次。',
   EXPANSION_UNAVAILABLE: '立場空間沒辦法產生：請確認 AI 連線可用後再試，或直接自己寫立場。',
   FEEDBACK_MESSAGE_REQUIRED: '請寫下回饋內容。',
   FEEDBACK_NOT_FOUND: '找不到這個頁面。',

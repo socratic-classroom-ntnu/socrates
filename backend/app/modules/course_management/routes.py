@@ -320,7 +320,9 @@ async def write_expansion(activity_id: str, request: Request):
         current, _ = account(db, request, mutation=True)
         activity = _teacher_activity(db, current, activity_id)
         at = activity_service.now()
-        activity = activity_service.set_expansion(db, activity, written, at)
+        activity = activity_service.set_expansion(
+            db, activity, written, at, written_from=prepared["context"]["narrative"]
+        )
         return activity_service.teacher_view(db, activity, at)
 
 

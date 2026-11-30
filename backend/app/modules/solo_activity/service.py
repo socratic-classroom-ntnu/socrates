@@ -904,7 +904,18 @@ async def write_stance(prepared: dict) -> None:
             "message_id": prepared["message_id"],
             "at": now(),
         }
-        updated = replace(progress, stances=[*progress.stances, entry])
+        # Two placements can run at once and finish in either order; the list follows the
+        # messages, so a slower call for an earlier message goes before the later placement.
+        stances = [*progress.stances, entry]
+        seq = dict(
+            db.execute(
+                select(SoloMessage.id, SoloMessage.seq).where(
+                    SoloMessage.id.in_([item["message_id"] for item in stances])
+                )
+            ).all()
+        )
+        stances.sort(key=lambda item: seq.get(item["message_id"], 0))
+        updated = replace(progress, stances=stances)
         _store(row, replace(a, progress=(*a.progress[:index], updated, *a.progress[index + 1 :])))
 
 
@@ -1065,9 +1076,26 @@ def summary_sources(db, attempt_id: str, digest: str) -> list[SoloSummarySource]
                 SoloSummarySource.attempt_id == attempt_id,
                 SoloSummarySource.summary_digest == digest,
             )
+            # "point" sorts before "step": the points' quotes, then the trajectory's, each in
+            # item order and then in the order the item cites them.
             .order_by(SoloSummarySource.part, SoloSummarySource.item_index, SoloSummarySource.seq)
         )
     )
+
+
+def kept_summary_sources(db, attempt_id: str) -> list[SoloSummarySource]:
+    """The quotes of the attempt's last written summary: the one the student kept.
+
+    The attempt's own digest is cleared once the student says 對 or 不太對, so it cannot find the
+    rows afterwards (review on #213); the summary written last is the one that stands, because a
+    summary written again after 不太對 always comes later than the one it replaces."""
+    latest = db.scalar(
+        select(SoloSummarySource.summary_digest)
+        .where(SoloSummarySource.attempt_id == attempt_id)
+        .order_by(SoloSummarySource.created_at.desc())
+        .limit(1)
+    )
+    return summary_sources(db, attempt_id, latest) if latest is not None else []
 
 
 def final_summaries(db, activity_id: str) -> list[dict]:

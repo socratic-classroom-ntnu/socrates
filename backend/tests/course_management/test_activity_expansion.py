@@ -123,6 +123,26 @@ def test_a_failed_call_keeps_the_stance_space_the_teacher_had(client, tutor):
     assert client.get(f"/api/v2/activities/{activity['id']}").json()["expansion"] == EXPANSION
 
 
+def test_a_narrative_saved_while_writing_keeps_the_old_stance_space_out(client, monkeypatch):
+    """The call can take two minutes. A stance space written from a narrative the teacher has
+    since replaced describes the wrong story, so it is not kept (EXPANSION_STALE)."""
+    _, _, activity = teacher_activity(client)
+    assert edit(client, activity["id"], EXPANSION).status_code == 200
+
+    async def generate(binding, messages, schema, on_delta):
+        # The teacher saves a new narrative while the stance space is being written.
+        with storage.transaction() as db:
+            row = db.get(Activity, activity["id"])
+            row.draft = {**row.draft, "scenario": "改過的敘述：電車改成救護車。"}
+        return json.loads(json.dumps(EDITED)), {"provider": binding["adapter"]}
+
+    monkeypatch.setattr(classroom_gateway, "generate", generate)
+    response = expand(client, activity["id"])
+    assert response.status_code == 409
+    assert response.json()["detail"] == "EXPANSION_STALE"
+    assert client.get(f"/api/v2/activities/{activity['id']}").json()["expansion"] == EXPANSION
+
+
 def test_the_teacher_edits_the_stance_space(client):
     _, _, activity = teacher_activity(client, ai=False)
     response = edit(client, activity["id"], EXPANSION)

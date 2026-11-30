@@ -143,11 +143,24 @@ def narrative_for_expansion(db, activity: Activity, at: float) -> str:
     return activity.draft["scenario"]
 
 
-def set_expansion(db, activity: Activity, expansion: ActivityExpansion, at: float) -> Activity:
+def set_expansion(
+    db,
+    activity: Activity,
+    expansion: ActivityExpansion,
+    at: float,
+    *,
+    written_from: str | None = None,
+) -> Activity:
     """Keep a stance space for the draft. The lock is taken and checked again here: a first
-    attempt may have locked the revision while the stance space was being written."""
+    attempt may have locked the revision while the stance space was being written.
+
+    ``written_from`` is the narrative a written stance space came from. The call takes up to two
+    minutes; if the teacher saved another narrative meanwhile, the stance space describes the old
+    one, so it is not kept (EXPANSION_STALE) and the teacher asks again."""
     row = _lock_row(db, activity.id)
     _require_unlocked(db, row, at)
+    if written_from is not None and row.draft["scenario"] != written_from:
+        raise DomainError("EXPANSION_STALE", 409)
     row.expansion = expansion.model_dump()
     row.updated_at = at
     return row

@@ -64,13 +64,21 @@ export function onSessionChangedElsewhere(listener: () => void): () => void {
 
 // 這個分頁發現登入身分在別處被換掉了（別的分頁登入、登出或換帳號）。分頁不會在背景改用新身分：
 // 畫面上打到一半的東西是原本那個人的，換過去就會用別人的名義存檔。標記之後所有寫入都在送出前擋下，
-// 頁面顯示「請重新整理」的提示；只有重新整理（重新載入整個分頁）會清掉這個標記。
+// 頁面顯示「請重新整理」的提示。重新整理會清掉標記；別的分頁又換回原本那個人時（例如登出後用同一個帳號
+// 登入），AuthContext 重讀確認是同一個人，也會清掉標記，打到一半的內容就不必靠重新整理才能送出。
 let switched = false
 const switchListeners = new Set<() => void>()
 
 export function markSessionSwitched(): void {
   if (switched) return
   switched = true
+  switchListeners.forEach(listener => listener())
+}
+
+/** 讀回來的又是這個分頁原本的身分：解除凍結，寫入照常送出、頁首提示收起來。 */
+export function clearSessionSwitched(): void {
+  if (!switched) return
+  switched = false
   switchListeners.forEach(listener => listener())
 }
 

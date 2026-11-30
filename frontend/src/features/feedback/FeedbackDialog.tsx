@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Dialog } from '../../components/Dialog'
-import { ApiError, sendFeedback, type FeedbackCreate } from '../../contract/classroomClient'
+import { ApiError, SessionChangedError, sendFeedback, type FeedbackCreate } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
 import { Button, Chip, ChipGroup, FormError } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
@@ -22,6 +22,8 @@ const ERROR_TEXT: Record<'failed' | 'limited' | 'session', string> = {
 function failureStatus(error: unknown): Status {
   if (!(error instanceof ApiError)) return 'failed'
   if (error.status === 429) return 'limited'
+  // 重讀登入狀態失敗或逾時：不代表換了人，稍後再送一次就好，不叫人重新整理（重新整理會弄丟草稿）
+  if (error instanceof SessionChangedError && error.reason === 'refresh_failed') return 'failed'
   if (typeof error.detail === 'string' && SESSION_CODES.has(error.detail)) return 'session'
   return 'failed'
 }

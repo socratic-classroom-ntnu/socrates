@@ -54,8 +54,10 @@ function open(page: ReactNode) {
 /** 同一個瀏覽器的另一個分頁登入、登出或換帳號（jsdom 沒有 BroadcastChannel，走 storage 事件）。 */
 async function otherTab(now: Answer) {
   me = now
+  const reads = () => sent.filter(call => call.key === 'GET /api/v2/auth/me').length
+  const before = reads()
   act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'socrates-session-changed', newValue: String(Math.random()) })) })
-  await waitFor(() => expect(sent.filter(call => call.key === 'GET /api/v2/auth/me').length).toBeGreaterThan(1))
+  await waitFor(() => expect(reads()).toBeGreaterThan(before))
 }
 
 const writes = () => sent.filter(call => !call.key.startsWith('GET '))
@@ -154,4 +156,32 @@ test('the same account read back keeps the display name save working', async () 
   await waitFor(() => expect(writes().map(call => call.key)).toEqual(['PATCH /api/v2/account/profile']))
   expect(writes()[0]).toMatchObject({ csrf: 'csrf-a2', body: { display_name: '小美的新名字' } })
   expect(screen.queryByText(BANNER)).toBeNull()
+})
+
+// 複審：別的分頁登出、再用同一個 A 登入。這個分頁不用重新整理（打好的內容會不見），提示收起、照常送出
+test('signing out and back in as the same account elsewhere lets the display name save go through', async () => {
+  await editDisplayName('小美的新名字')
+  await otherTab({ status: 401, body: { detail: 'LOGIN_REQUIRED' } })
+  expect(await screen.findByText(BANNER)).toBeInTheDocument()
+  await otherTab({ status: 200, body: { ...A, csrf_token: 'csrf-a3' } })
+  await waitFor(() => expect(screen.queryByText(BANNER)).toBeNull())
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '儲存變更' })) })
+  await waitFor(() => expect(writes().map(call => call.key)).toEqual(['PATCH /api/v2/account/profile']))
+  expect(writes()[0]).toMatchObject({ csrf: 'csrf-a3', body: { display_name: '小美的新名字' } })
+})
+
+test('B signing out and A signing back in elsewhere unfreezes the tab only once A is back', async () => {
+  await editDisplayName('小美的新名字')
+  await otherTab({ status: 200, body: B })
+  expect(await screen.findByText(BANNER)).toBeInTheDocument()
+  await otherTab({ status: 401, body: { detail: 'LOGIN_REQUIRED' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '儲存變更' })) })
+  await act(async () => undefined)
+  expect(writes()).toEqual([])
+  expect(screen.getByText(BANNER)).toBeInTheDocument()
+  await otherTab({ status: 200, body: { ...A, csrf_token: 'csrf-a4' } })
+  await waitFor(() => expect(screen.queryByText(BANNER)).toBeNull())
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '儲存變更' })) })
+  await waitFor(() => expect(writes().map(call => call.key)).toEqual(['PATCH /api/v2/account/profile']))
+  expect(writes()[0]).toMatchObject({ csrf: 'csrf-a4', body: { display_name: '小美的新名字' } })
 })

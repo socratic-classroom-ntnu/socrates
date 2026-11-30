@@ -87,10 +87,84 @@ test('another account signing in elsewhere does not take over this tab', async (
   expect(probe()).toHaveAttribute('data-account', 'u-1')
   expect(probe()).toHaveTextContent('ready:zh-Hant')
   expect(setCSRF).not.toHaveBeenCalled()
-  // 標了之後不再重讀，也不會被後來的通知換過去
+  // 標了之後仍會重讀，但還是 B 就維持標記，不會被換過去
+  jest.mocked(api).mockResolvedValueOnce({ ...base, id: 'u-2', csrf_token: 'csrf-2b', locale: 'en' })
   otherTab()
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(3))
   await act(async () => undefined)
-  expect(api).toHaveBeenCalledTimes(2)
+  expect(isSessionSwitched()).toBe(true)
+  expect(probe()).toHaveAttribute('data-account', 'u-1')
+  expect(setCSRF).not.toHaveBeenCalled()
+})
+
+// 複審：B 分頁登出、再用同一個 A 登入。A 分頁被標記後仍要收通知，讀回 A 就換上新 token 並解除標記，
+// 不必重新整理（總結修訂草稿只在 React state，一重整就沒了）
+test('signing out and back in as the same account elsewhere unfreezes this tab with the new token', async () => {
+  await signedInAs({ ...base, locale: 'zh-Hant' })
+  jest.mocked(api).mockRejectedValueOnce(new ApiError(401, 'LOGIN_REQUIRED'))
+  otherTab()
+  await waitFor(() => expect(isSessionSwitched()).toBe(true))
+  expect(setCSRF).not.toHaveBeenCalled()
+
+  jest.mocked(api).mockResolvedValueOnce({ ...base, csrf_token: 'csrf-again', locale: 'zh-Hant' })
+  otherTab()
+  await waitFor(() => expect(isSessionSwitched()).toBe(false))
+  expect(setCSRF).toHaveBeenCalledWith('csrf-again', 'u-1')
+  expect(probe()).toHaveAttribute('data-account', 'u-1')
+  expect(probe()).toHaveTextContent('ready:zh-Hant')
+})
+
+test('a tab switched to someone else stays frozen until its own account comes back', async () => {
+  await signedInAs({ ...base, locale: 'zh-Hant' })
+  jest.mocked(api).mockResolvedValueOnce({ ...base, id: 'u-2', csrf_token: 'csrf-2', locale: 'en' })
+  otherTab()
+  await waitFor(() => expect(isSessionSwitched()).toBe(true))
+  // B 登出：仍不是 A
+  jest.mocked(api).mockRejectedValueOnce(new ApiError(401, 'LOGIN_REQUIRED'))
+  otherTab()
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(3))
+  await act(async () => undefined)
+  expect(isSessionSwitched()).toBe(true)
+  expect(probe()).toHaveTextContent('ready:zh-Hant')
+  // 讀不到（網路錯誤）也不解除
+  jest.mocked(api).mockRejectedValueOnce(new ApiError(0, 'Network Error'))
+  otherTab()
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(4))
+  await act(async () => undefined)
+  expect(isSessionSwitched()).toBe(true)
+  expect(setCSRF).not.toHaveBeenCalled()
+  // A 回來了
+  jest.mocked(api).mockResolvedValueOnce({ ...base, csrf_token: 'csrf-a2', locale: 'zh-Hant' })
+  otherTab()
+  await waitFor(() => expect(isSessionSwitched()).toBe(false))
+  expect(setCSRF).toHaveBeenCalledWith('csrf-a2', 'u-1')
+})
+
+test('a signed-out tab is unfrozen when the browser is signed out again', async () => {
+  await signedInAs(null)
+  jest.mocked(api).mockResolvedValueOnce({ ...base, id: 'u-2', csrf_token: 'csrf-2', locale: 'en' })
+  otherTab()
+  await waitFor(() => expect(isSessionSwitched()).toBe(true))
+  jest.mocked(api).mockRejectedValueOnce(new ApiError(401, 'LOGIN_REQUIRED'))
+  otherTab()
+  await waitFor(() => expect(isSessionSwitched()).toBe(false))
+  expect(probe()).toHaveTextContent('anonymous:none')
+  expect(setCSRF).not.toHaveBeenCalled()
+})
+
+// 別的分頁登出又馬上登入：兩次重讀的結果可能倒著回來，較早那次（已登出）不能蓋掉較新那次（同一個 A）
+test('an older sign-in read that answers late does not override a newer one', async () => {
+  await signedInAs({ ...base, locale: 'zh-Hant' })
+  let answerFirst: (failure: unknown) => void = () => undefined
+  jest.mocked(api).mockImplementationOnce(() => new Promise((_, reject) => { answerFirst = reject }))
+  otherTab()
+  jest.mocked(api).mockResolvedValueOnce({ ...base, csrf_token: 'csrf-latest', locale: 'zh-Hant' })
+  otherTab()
+  await waitFor(() => expect(setCSRF).toHaveBeenCalledWith('csrf-latest', 'u-1'))
+  await act(async () => { answerFirst(new ApiError(401, 'LOGIN_REQUIRED')) })
+  await act(async () => undefined)
+  expect(isSessionSwitched()).toBe(false)
+  expect(probe()).toHaveAttribute('data-account', 'u-1')
 })
 
 test('signing out elsewhere marks this tab instead of dropping it to signed out', async () => {

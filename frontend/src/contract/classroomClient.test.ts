@@ -1,5 +1,5 @@
 import { isSessionSwitched, markSessionSwitched, resetSessionSwitched } from './sessionEvents';
-import { ApiError, RECENT_API_ERROR_LIMIT, SessionChangedError, api, command, importYAML, listFeedback, recentApiErrors, recordApiError, sendFeedback, setCSRF, typedApi } from './classroomClient';
+import { ApiError, RECENT_API_ERROR_LIMIT, SESSION_REREAD_TIMEOUT_MS, SessionChangedError, api, command, importYAML, listFeedback, recentApiErrors, recordApiError, sendFeedback, setCSRF, typedApi } from './classroomClient';
 afterEach(() => jest.restoreAllMocks());
 beforeEach(() => resetSessionSwitched());
 test('typed client encodes path and required query values', async () => {
@@ -215,4 +215,87 @@ test('the same account read back after a CSRF rejection does not mark the tab', 
     });
     await api('/feedback', 'POST', { message: 'x' });
     expect(isSessionSwitched()).toBe(false);
+});
+
+// 複審：共用的 /auth/me 重讀卡住時，寫入不能一直等下去——重讀有硬逾時，每筆寫入也會依自己的 signal 結束等待
+function hangingMe(handlers: Record<string, Array<ReturnType<typeof json>>>) {
+    const fn = jest.fn((url: string, init: RequestInit) => {
+        const key = `${init.method} ${url}`;
+        if (key === 'GET /api/v2/auth/me' && !handlers[key]?.length) return new Promise(() => undefined); // 永遠不回應，也不理會 signal
+        const queue = handlers[key];
+        if (!queue?.length) return Promise.reject(new Error('unexpected ' + key));
+        return Promise.resolve(queue.shift());
+    });
+    globalThis.fetch = fn as unknown as typeof fetch;
+    return fn;
+}
+const settle = async (ms: number) => { await jest.advanceTimersByTimeAsync(ms); };
+
+describe('a sign-in re-read that never answers', () => {
+    beforeEach(() => { jest.useFakeTimers(); });
+    afterEach(() => { jest.useRealTimers(); });
+
+    test('gives up after the hard timeout without marking the tab, and the next send reads again', async () => {
+        setCSRF('old-token', 'u-1');
+        const handlers = { 'POST /api/v2/feedback': [csrfRejected(), csrfRejected(), json(201, { id: 'f-2' })] } as Record<string, Array<ReturnType<typeof json>>>;
+        const fn = hangingMe(handlers);
+        let outcome: unknown = 'pending';
+        api('/feedback', 'POST', { message: 'x' }).then(value => { outcome = value; }, error => { outcome = error; });
+        await settle(SESSION_REREAD_TIMEOUT_MS - 1);
+        expect(outcome).toBe('pending');
+        await settle(1);
+        expect(outcome).toBeInstanceOf(SessionChangedError);
+        expect(outcome).toMatchObject({ reason: 'refresh_failed' });
+        expect(isSessionSwitched()).toBe(false);
+        // 中止了卡住的那次 /auth/me
+        const meCall = fn.mock.calls.find(call => call[0] === '/api/v2/auth/me')!;
+        expect((meCall[1] as RequestInit).signal?.aborted).toBe(true);
+
+        // 重送：重新讀一次（不是沿用卡住的那次），讀到同一個人就用新 token 送出
+        handlers['GET /api/v2/auth/me'] = [json(200, { id: 'u-1', csrf_token: 'new-token' })];
+        await expect(api('/feedback', 'POST', { message: 'x' })).resolves.toEqual({ id: 'f-2' });
+        expect(fn.mock.calls.filter(call => call[0] === '/api/v2/auth/me')).toHaveLength(2);
+        const last = fn.mock.calls[fn.mock.calls.length - 1][1] as { headers: Record<string, string> };
+        expect(last.headers['X-CSRF-Token']).toBe('new-token');
+    });
+
+    test("a write stops waiting when its own signal aborts, and others still share the read", async () => {
+        setCSRF('old-token', 'u-1');
+        let answerMe: (value: unknown) => void = () => undefined;
+        const posts = [csrfRejected(), csrfRejected(), json(201, { id: 'b' })];
+        const fn = jest.fn((url: string, init: RequestInit) => {
+            if (url === '/api/v2/auth/me') return new Promise(resolve => { answerMe = resolve; });
+            if (`${init.method} ${url}` === 'POST /api/v2/feedback') return Promise.resolve(posts.shift());
+            return Promise.reject(new Error('unexpected ' + url));
+        });
+        globalThis.fetch = fn as unknown as typeof fetch;
+        // 回饋：3 秒沒回應就放棄（正式是 30 秒）
+        let feedback: unknown = 'pending';
+        sendFeedback({ message: 'a', page: '/' } as never, 3_000).then(value => { feedback = value; }, error => { feedback = error; });
+        let other: unknown = 'pending';
+        api('/feedback', 'POST', { message: 'b' }).then(value => { other = value; }, error => { other = error; });
+        await settle(3_000);
+        expect(feedback).toBeInstanceOf(ApiError);
+        expect(feedback).not.toBeInstanceOf(SessionChangedError);
+        expect(feedback).toMatchObject({ status: 0 });
+        expect(other).toBe('pending');
+        expect(isSessionSwitched()).toBe(false);
+        // 共用的重讀還在：讀回同一個人，另一筆照常重送；放棄的那筆不會重送
+        answerMe(json(200, { id: 'u-1', csrf_token: 'new-token' }));
+        await settle(0);
+        expect(other).toEqual({ id: 'b' });
+        expect(fn.mock.calls.filter(call => call[0] === '/api/v2/auth/me')).toHaveLength(1);
+        const sentBodies = fn.mock.calls.filter(call => call[0] === '/api/v2/feedback').map(call => JSON.parse((call[1] as RequestInit).body as string).message);
+        expect(sentBodies).toEqual(['a', 'b', 'b']);
+    });
+
+    test('a write whose signal is already aborted does not wait at all', async () => {
+        setCSRF('old-token', 'u-1');
+        const controller = new AbortController();
+        globalThis.fetch = jest.fn(async (url: string) => {
+            if (url === '/api/v2/feedback') { controller.abort(); return csrfRejected(); }
+            return new Promise(() => undefined);
+        }) as unknown as typeof fetch;
+        await expect(typedApi('/feedback', 'POST', { body: { message: 'x', page: '/' } as never, signal: controller.signal })).rejects.toMatchObject({ status: 0 });
+    });
 });

@@ -1,4 +1,4 @@
-import axios from 'axios'
+import axios, { type GenericAbortSignal } from 'axios'
 import type { components, paths } from './classroomTypes'
 import { errorText } from './errorText'
 import { announceSessionChange, isSessionSwitched, markSessionSwitched, reportSessionLost } from './sessionEvents'
@@ -207,18 +207,56 @@ function changesSession(config): boolean {
   return SESSION_CHANGING_WRITES.some(pattern => pattern.test(key))
 }
 
+type SessionRead = { id: string; csrf_token: string } | null
+
+/** /auth/me 重讀最多等這麼久：卡住時寫入要能結束，回饋視窗才能取消或重送（fb011）。 */
+export const SESSION_REREAD_TIMEOUT_MS = 10_000
+
 // 同時有好幾個寫入被拒時共用同一次 /auth/me
-let sessionReread: Promise<{ id: string; csrf_token: string } | null> | null = null
-function rereadSession() {
-  sessionReread ??= http
-    .get('/auth/me')
+let sessionReread: Promise<SessionRead> | null = null
+function rereadSession(): Promise<SessionRead> {
+  if (sessionReread) return sessionReread
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // 硬逾時：不靠 fetch 理會 signal，時間到就放棄這次重讀（也順便中止請求）
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new ApiError(0, 'SESSION_REREAD_TIMEOUT'))
+    }, SESSION_REREAD_TIMEOUT_MS)
+  })
+  const read = http
+    .get('/auth/me', { signal: controller.signal })
     .then(response => response.data as { id: string; csrf_token: string })
     .catch((failure: unknown) => {
       if (failure instanceof ApiError && failure.status !== 0 && failure.status < 500) return null // 未登入、訪客過期
       throw failure
     })
-    .finally(() => { sessionReread = null })
-  return sessionReread
+  const shared = Promise.race([read, timedOut]).finally(() => {
+    clearTimeout(timer)
+    if (sessionReread === shared) sessionReread = null
+  })
+  sessionReread = shared
+  return shared
+}
+
+/** 和瀏覽器中止 fetch 時一樣是 status 0 的 ApiError：呼叫端照「沒送成功」處理，內容留著可以重送。 */
+function abortedError() {
+  return new ApiError(0, 'REQUEST_ABORTED')
+}
+
+/**
+ * 等共用的重讀，但這筆寫入自己的 signal 中止時（回饋的 30 秒計時、使用者取消）就不再等。
+ * 重讀本身不跟著中止：其他一起等的寫入還要用它的結果。
+ */
+function untilAborted<T>(work: Promise<T>, signal: GenericAbortSignal | undefined): Promise<T> {
+  if (!signal) return work
+  if (signal.aborted) return Promise.reject(abortedError())
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortedError())
+    signal.addEventListener?.('abort', onAbort)
+    work.then(resolve, reject).finally(() => signal.removeEventListener?.('abort', onAbort))
+  })
 }
 
 /**
@@ -227,10 +265,11 @@ function rereadSession() {
  */
 async function retryWithFreshCSRF(config) {
   const expected = config.csrfAccount // 送出這筆請求時的帳號
-  let session: { id: string; csrf_token: string } | null
+  let session: SessionRead
   try {
-    session = await rereadSession()
+    session = await untilAborted(rereadSession(), config.signal)
   } catch {
+    if (config.signal?.aborted) throw abortedError()
     throw new SessionChangedError('refresh_failed')
   }
   if (!session?.csrf_token) {

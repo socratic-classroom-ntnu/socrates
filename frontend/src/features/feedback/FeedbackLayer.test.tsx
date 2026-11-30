@@ -255,6 +255,23 @@ test('a send that never answers gives up and unlocks with the failure message', 
   expect(within(dialog).getByRole('textbox', { name: '回饋內容' })).toBeEnabled()
 })
 
+// 複審：/auth/me 重讀卡住或失敗時，不是換了人，只是這次沒送成：顯示「稍後再送」、解鎖，可以再送一次
+test('a sign-in re-read that fails or times out unlocks with the try-again message and can be sent again', async () => {
+  send.mockRejectedValueOnce(new SessionChangedError('refresh_failed')).mockResolvedValueOnce({ id: 'f-1' })
+  renderAt()
+  const dialog = await open()
+  const box = within(dialog).getByRole('textbox', { name: '回饋內容' })
+  fireEvent.change(box, { target: { value: '轉圈' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+  expect(await within(dialog).findByText('沒有送出去，請稍後再送一次。你寫的內容還在。')).toBeInTheDocument()
+  expect(within(dialog).queryByText('登入狀態已過期，請重新整理頁面。')).toBeNull()
+  expect(box).toBeEnabled()
+  expect(box).toHaveValue('轉圈')
+  fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  expect(send.mock.calls[1][0].message).toBe('轉圈')
+})
+
 test('on a computer a pasted or dropped image attaches, and a new one replaces the old', async () => {
   renderAt()
   const dialog = await open()

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, setCSRF } from '../../contract/classroomClient'
-import { isSessionSwitched, markSessionSwitched, onSessionChangedElsewhere, onSessionLost } from '../../contract/sessionEvents'
+import { clearSessionSwitched, isSessionSwitched, markSessionSwitched, onSessionChangedElsewhere, onSessionLost } from '../../contract/sessionEvents'
 import type { components } from '../../contract/classroomTypes'
 import { publishDevAccount } from '../dev-console/devConsoleStore'
 import { applyLocale, currentLocale } from '../../i18n'
@@ -45,23 +45,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => undefined)
   }, [replaceAccount])
 
+  // 每次重讀的編號：別的分頁登出又登入會連發好幾次通知，較早發出、較晚回來的結果不能蓋掉較新的
+  const latestRead = useRef(0)
+
   /**
    * 重新讀 /auth/me。讀回來的身分和這個分頁原本的不同（A→B、登入→登出、登出→登入），就**不**在背景換過去：
    * account 與 CSRF token 都留著原本的，把分頁標成「身分已切換」，寫入全部擋下、頁面提示重新整理（fb011）。
+   * 標記之後仍然照常重讀：讀回來又是原本那個人（例如別的分頁登出後用同一個帳號登入），就換上新 token、解除標記；
+   * 不是原本那個人就維持標記，什麼都不換。
    */
   const read = useCallback(async (reason: 'check' | 'lost' | 'elsewhere') => {
-    if (isSessionSwitched()) return
+    const mine = ++latestRead.current
     let next: Account | null
     try {
       next = await api('/auth/me')
     } catch (failure) {
+      if (mine !== latestRead.current) return
       // 網路斷了、伺服器錯誤：已經知道是誰時不據此改變身分，只有第一次讀取才當成未登入
       if (known.current !== null && (failure as { status?: unknown } | null)?.status !== 401) return
       next = null
     }
-    if (isSessionSwitched()) return
+    if (mine !== latestRead.current) return
     const before = known.current
     const after = next?.id ?? ''
+    if (isSessionSwitched()) {
+      if (before === null || after !== before) return
+      clearSessionSwitched()
+      if (next) adopt(next)
+      return
+    }
     // 別的分頁通知的：任何變化都算切換。這個分頁自己要求重讀的（refresh()、session 失效）：只有換成另一個人算切換；
     // 變成未登入（訪客過期、登入過期）照舊導到登入頁，未登入變成已登入（訪客加入遇到 ALREADY_SIGNED_IN）照舊沿用
     const switchedAway = reason === 'elsewhere' || (before !== '' && next !== null)

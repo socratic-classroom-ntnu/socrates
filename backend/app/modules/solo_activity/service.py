@@ -674,13 +674,16 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
     return await finish_action(follow, defer)
 
 
-async def _call_tutor(prepared: dict) -> tuple[PersonalTutorTurn, bool] | None:
+async def _call_tutor(
+    prepared: dict, unshown: tuple[str, ...] = ()
+) -> tuple[PersonalTutorTurn, bool] | None:
     """Each binding in order; every attempt is audited. None when all of them fail.
 
     The call goes through the iron rules: a reply that breaks them is generated once more,
     and a second failure is replaced by the role's pull-back sentence (docs/IRON-RULES.md).
     The flag says whether that happened; only the visible text is replaced, so the rest of
-    such a reply must not be used.
+    such a reply must not be used. ``unshown`` names the fields the student will not see (voice
+    reads its own reply, not reply_text): the language check skips them.
     """
 
     async def no_delta(_):
@@ -697,6 +700,7 @@ async def _call_tutor(prepared: dict) -> tuple[PersonalTutorTurn, bool] | None:
                     no_delta,
                     kind=PROGRAM,
                     context=prepared["context"],
+                    unshown=unshown,
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )

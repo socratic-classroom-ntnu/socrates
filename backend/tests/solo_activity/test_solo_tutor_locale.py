@@ -8,6 +8,8 @@ one is not shown (the turn fails and can be retried) rather than reaching the st
 
 import json
 
+import pytest
+
 from sqlalchemy import select
 
 from app.modules.identity_access.repositories import Account
@@ -129,3 +131,51 @@ def test_the_solo_tutor_prompt_writes_in_the_output_locale():
     template = spec["programs"]["solo_tutor"]["template"]
     assert "output_locale" in template
     assert "以繁體中文" not in template
+
+
+# ---- quoting the student's Chinese in another language (#256 review) -------------------------
+
+CHINESE_ANSWER = "不能主動害人，親手推他下去和讓火車撞到他不一樣，我做不到"
+QUOTING = {
+    **OPENING,
+    "reply_text": 'You said "親手推他下去和讓火車撞到他不一樣". Why does that matter to you?',
+    "summary": {
+        "current_position": "You would not push: 我做不到",
+        "reason_summary": "「不能主動害人，親手推他下去和讓火車撞到他不一樣」",
+        "relevant_conditions": ["親手推他下去"],
+        "unresolved_issue": "",
+        "principle_note": "",
+    },
+}
+QUOTING_ES = {
+    **QUOTING,
+    "reply_text": "Dijiste «親手推他下去和讓火車撞到他不一樣». ¿Por qué importa?",
+    "summary": {**QUOTING["summary"], "current_position": "No empujarías: 我做不到"},
+}
+
+
+@pytest.mark.parametrize(("locale", "reply"), [("en", QUOTING), ("es", QUOTING_ES)])
+def test_the_students_chinese_words_may_be_quoted_in_another_language(client, tutor, locale, reply):
+    calls, replies = tutor
+    attempt_id = begin(client, locale)
+    replies.append(reply)
+    view = answer(client, attempt_id, CHINESE_ANSWER)
+    assert view["state"] == "in_dialogue"
+    assert len(calls) == 1
+    # Shown and stored with the quotes as written.
+    assert tutor_texts(attempt_id) == [reply["reply_text"]]
+
+
+def test_chinese_the_student_never_wrote_is_still_the_wrong_language(client, tutor):
+    calls, replies = tutor
+    attempt_id = begin(client, "en")
+    # Chinese the model wrote itself, around a quote of the student: still not English.
+    invented = {
+        **QUOTING,
+        "reply_text": "你說「我做不到」，為什麼親手做和沒有阻止不一樣？",
+        "summary": {**QUOTING["summary"], "reason_summary": "你認為主動傷害無辜的人是錯的"},
+    }
+    replies.extend([invented, QUOTING])
+    answer(client, attempt_id, CHINESE_ANSWER)
+    assert len(calls) == 2
+    assert tutor_texts(attempt_id) == [QUOTING["reply_text"]]

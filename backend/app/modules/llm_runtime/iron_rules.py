@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections.abc import Awaitable, Callable, Iterator
 from functools import lru_cache
 from pathlib import Path
@@ -272,6 +273,55 @@ def _in_variant(text: str, variant: str) -> bool:
     return not any(c in other for c in _QUOTED.sub("", text))
 
 
+# A run of CJK writing (Han, kana, hangul, CJK and fullwidth punctuation) with nothing Latin in it.
+_CJK_RUN = re.compile(
+    r"[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3\uff00-\uffef]+"
+)
+# Any quoted span, in the marks of any language the student may be answered in.
+_ANY_QUOTED = re.compile(r'「[^」]*」|『[^』]*』|“[^”]*”|‘[^’]*’|«[^»]*»|"[^"]*"')
+_EDGE_PUNCTUATION = "\u3000-\u303f\uff00-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65"
+
+
+def _folded(text: str) -> str:
+    """Compared loosely: width forms folded and whitespace ignored."""
+    return "".join(unicodedata.normalize("NFKC", text).split())
+
+
+def student_said(context: JSON | None) -> list[str]:
+    """Everything this student wrote that the call was given: the solo tutor's answer and the
+    student's turns in history, and the caller's student_messages."""
+    context = context or {}
+    said = [context["answer"]] if isinstance(context.get("answer"), str) else []
+    said += [
+        str(m["text"])
+        for m in context.get("history") or []
+        if isinstance(m, dict) and m.get("role") == "student" and "text" in m
+    ]
+    return said + list(student_texts_by_ref(context).values())
+
+
+def without_student_quotes(text: str, said: list[str]) -> str:
+    """``text`` without the spans that are the student's own words, found in ``said``: quoted
+    spans, and runs of CJK writing quoted without marks. What is left is what the model wrote
+    itself. A span not in the student's words stays, so Chinese the model made up still counts."""
+    corpus = [_folded(s) for s in said if s]
+
+    def theirs(span: str) -> bool:
+        core = _folded(span)
+        return bool(core) and any(core in source for source in corpus)
+
+    def quoted(m: re.Match[str]) -> str:
+        return " " if theirs(m.group(0)[1:-1]) else m.group(0)
+
+    def run(m: re.Match[str]) -> str:
+        core = re.sub(f"^[{_EDGE_PUNCTUATION}]+|[{_EDGE_PUNCTUATION}]+$", "", m.group(0))
+        return " " if theirs(core) else m.group(0)
+
+    if not corpus:
+        return text
+    return _CJK_RUN.sub(run, _ANY_QUOTED.sub(quoted, text))
+
+
 def in_script(text: str, locale: str) -> bool:
     """The ``script`` check, for a reply that may mix in other writing: for Chinese with a script
     only the other script's own characters fail (outside quotes), so an English name, the
@@ -340,21 +390,31 @@ def student_texts_by_ref(context: JSON | None) -> dict[str, str]:
     return {str(m["ref"]): str(m["text"]) for m in messages if isinstance(m, dict) and "ref" in m}
 
 
-def check(kind: str, result: JSON, hint: str = "", context: JSON | None = None) -> str:
+def check(
+    kind: str,
+    result: JSON,
+    hint: str = "",
+    context: JSON | None = None,
+    unshown: tuple[str, ...] = (),
+) -> str:
     """回應不合鐵則時回傳原因代碼；合格回傳空字串。做哪些檢查由路由決定。
 
     語言與引用要用到呼叫端送的 context（output_locale、student_messages）；沒有就不檢查。
+    unshown 是這次呼叫不會給學生看的頂層欄位（語音模式的 reply_text），語言與字體檢查略過它們；
+    其他檢查照做。``script`` 只看模型自己寫的文字：能在學生原文裡核對到的引文先排除。
     """
     checks = set(role(kind).get("checks", []))
     if "no_leak" in checks and any(leaks(text) for text in _texts(result)):
         return "LEAKED_RULES"
     locale = (context or {}).get("output_locale")
     if isinstance(locale, str) and checks & {"language", "script"}:
-        written = "".join(_locale_texts(result))
-        if "language" in checks and not in_locale(written, locale):
+        shown = {k: v for k, v in result.items() if k not in unshown}
+        if "language" in checks and not in_locale("".join(_locale_texts(shown)), locale):
             return "WRONG_LANGUAGE"
-        if "script" in checks and not in_script(written, locale):
-            return "WRONG_LANGUAGE"
+        if "script" in checks:
+            own = without_student_quotes("\n".join(_locale_texts(shown)), student_said(context))
+            if not in_script(own, locale):
+                return "WRONG_LANGUAGE"
     if "citations" in checks and next(_citations(result), None) is not None:
         cleaned = _drop_invalid(result, student_texts_by_ref(context))
         # Some invalid citations are dropped; none surviving means the summary is not grounded.
@@ -474,6 +534,7 @@ async def guarded_generate(
     kind: str,
     context: JSON | None = None,
     generate: Generate | None = None,
+    unshown: tuple[str, ...] = (),
 ) -> tuple[JSON, JSON]:
     """以鐵則包住一次 provider 呼叫：前處理 → 產生（最多兩次）→ 檢查 → 才串流可見文字。"""
     from app.modules.ai_providers.service import ProviderSchemaMismatch
@@ -495,7 +556,7 @@ async def guarded_generate(
     short: list[tuple[str, str]] = []
     try:
         result, audit = await generate(binding, prompt, schema, hold)
-        reason = check(kind, result, hint, context)
+        reason = check(kind, result, hint, context, unshown)
     except ProviderSchemaMismatch as failure:
         short = fell_short(failure)
         if not short:
@@ -508,7 +569,7 @@ async def guarded_generate(
         note = short_note(short) if short else retry_note(reason)
         result, audit = await generate(binding, _note(prompt, note), schema, hold)
         audit = merge_usage(first, audit)
-        reason = check(kind, result, hint, context)
+        reason = check(kind, result, hint, context, unshown)
         if reason in TYPED_REASONS:
             raise IronRuleCheckFailed(kind, reason)
         if reason:

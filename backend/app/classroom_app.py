@@ -16,6 +16,7 @@ from app.modules.app_shell import models as _models  # noqa: F401  註冊所有�
 from app.modules.app_shell import wiring as _wiring  # noqa: F401  接上跨模組的 hook
 from app.modules.app_shell.contracts import ReadinessView
 from app.modules.app_shell.routes import include_classroom_routers
+from app.modules.platform import deception
 from app.modules.platform.errors import DomainError
 from app.modules.classroom_core.realtime import BUS
 from app.modules.platform.storage import engine, transaction
@@ -98,6 +99,8 @@ def create_app(legacy=False, background=True):
             for error in exc.errors()
         ]
         return JSONResponse({"detail": jsonable_encoder(errors)}, status_code=422)
+
+    deception.install_if_enabled(app)  # 先裝，讓 security_headers 包在外層
 
     @app.middleware("http")
     async def security_headers(request, call_next):

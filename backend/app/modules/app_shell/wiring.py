@@ -37,7 +37,9 @@ from app.modules.solo_activity.guest_records import HOOK as solo_guest_records
 
 # Every module that keeps a guest's records. Without one, logging in would leave that module's
 # records with the guest, and expiry would keep the guest's name there.
-REQUIRED_GUEST_HOOKS = frozenset({"course-management", "solo-activity", "notifications", "platform"})
+REQUIRED_GUEST_HOOKS = frozenset(
+    {"course-management", "solo-activity", "notifications", "platform"}
+)
 # Every module that keeps a student's answers in a course's activities. Without one, removing a
 # student from a course would leave that module's answers behind.
 REQUIRED_ENROLLMENT_HOOKS = frozenset({"solo-activity"})

@@ -18,6 +18,8 @@ const home: Shape<typeof zhHant> = {
     busy: '查询中…',
     notFoundTitle: '找不到这个课程代码',
     notFoundBody: '请再对照一次老师给的 8 位课程代码。如果确定没输错，请向老师确认代码是否已更换。',
+    empty: '请输入老师给的 8 位课程代码。',
+    format: '课程代码是 8 位英文字母或数字，请再对照一次老师给的代码。',
   },
   scan: {
     intro: {

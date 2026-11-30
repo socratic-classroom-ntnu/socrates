@@ -904,7 +904,18 @@ async def write_stance(prepared: dict) -> None:
             "message_id": prepared["message_id"],
             "at": now(),
         }
-        updated = replace(progress, stances=[*progress.stances, entry])
+        # Two placements can run at once and finish in either order; the list follows the
+        # messages, so a slower call for an earlier message goes before the later placement.
+        stances = [*progress.stances, entry]
+        seq = dict(
+            db.execute(
+                select(SoloMessage.id, SoloMessage.seq).where(
+                    SoloMessage.id.in_([item["message_id"] for item in stances])
+                )
+            ).all()
+        )
+        stances.sort(key=lambda item: seq.get(item["message_id"], 0))
+        updated = replace(progress, stances=stances)
         _store(row, replace(a, progress=(*a.progress[:index], updated, *a.progress[index + 1 :])))
 
 

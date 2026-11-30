@@ -6,8 +6,10 @@ Classification never holds the student up: it runs after the tutor's reply is sh
 or unusable one records nothing. Only the teacher's transcript reads the stances.
 """
 
+import asyncio
 import json
 
+from app.modules.solo_activity import service
 from tests.course_management.conftest import switch, user
 from tests.course_management.test_activities_api import act, create_activity
 from tests.course_management.test_activity_expansion import EXPANSION
@@ -104,6 +106,32 @@ def test_a_change_of_mind_is_placed_again_and_the_old_stance_stays(client, tutor
     stances = transcript(client, s)["scenarios"][0]["stances"]
     assert [item["stance_id"] for item in stances] == ["s2", "s1"]
     assert stances[0]["message_id"] != stances[1]["message_id"]
+
+
+def test_placements_that_finish_out_of_order_keep_the_message_order(client, tutor, monkeypatch):
+    """Review on #209: two placements can run at once. When the one for the earlier message
+    finishes last, it goes before the later one instead of after it."""
+    _, replies = tutor
+    s = setup(client)
+    attempt = ok(start(client, s["activity_id"]))
+    held: list[dict] = []
+
+    async def hold(prepared):
+        held.append(prepared)
+
+    monkeypatch.setattr(service, "write_deferred", hold)
+    replies.append(HOLDS)
+    answer(client, attempt["id"], "不能主動害人")
+    replies.append(SHIFTED)
+    answer(client, attempt["id"], "我其實改變想法了，救五個人比較重要")
+    assert [p["stance"] for p in held] == [True, True]
+    # The later message's placement finishes first, the earlier one's after it.
+    replies.append(PULL)
+    asyncio.run(service.write_stance(held[1]))
+    replies.append(REFUSE)
+    asyncio.run(service.write_stance(held[0]))
+    stances = transcript(client, s)["scenarios"][0]["stances"]
+    assert [item["stance_id"] for item in stances] == ["s2", "s1"]
 
 
 def test_no_position_yet_asks_for_no_placement(client, tutor):

@@ -97,6 +97,7 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
         await heard
         return VoiceStep(view=prepared["view"])
     called, heard_text = await asyncio.gather(service._call_tutor(prepared), heard)
+    placing: dict[str, Any] | None = None
     with transaction() as db:
         account = db.get(Account, prepared["account_id"])
         row = service._locked_attempt(db, account, prepared["attempt_id"])
@@ -120,11 +121,29 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
                     turn.observations.model_dump(),
                     meta={"move": turn.move},
                 )
+                # Same as a typed turn: the flags go on the student's message and a stated
+                # position is placed in the stance space.
+                service._keep_flags(db, row, turn)
+                placing = service._prepare_stance(db, row, new, turn, account, prepared["bindings"])
         if new is not None:
             service._store(row, new)
         view = service._attempt_view(db, row, service.now())
         found = point_of(db, account, prepared["attempt_id"], service.now())
-        return VoiceStep(view=view, say=found.expected if found is not None else None)
+        step = VoiceStep(view=view, say=found.expected if found is not None else None)
+    if placing is not None:
+        _place_later(placing)
+    return step
+
+
+# Placements run beside the conversation, as a typed turn's run after its reply is shown: the
+# relay does not wait for them. The set keeps each task referenced until it finishes.
+placements: set[asyncio.Task[None]] = set()
+
+
+def _place_later(placing: dict[str, Any]) -> None:
+    task = asyncio.get_running_loop().create_task(service.write_stance(placing))
+    placements.add(task)
+    task.add_done_callback(placements.discard)
 
 
 _SHOWN = ("current_position", "reason_summary", "relevant_conditions", "principle_note")

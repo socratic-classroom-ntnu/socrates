@@ -489,3 +489,34 @@ def test_after_the_teacher_ends_the_activity_voice_neither_opens_nor_writes(
         answered(attempt_id, step, "嗯……", replies, model=judged("unclear", ""), at=at)
     assert asked.value.code == "ACTIVITY_ENDED"
     assert messages(attempt_id) == before
+
+
+def test_a_spoken_turn_keeps_its_flags_and_places_the_stated_position(client, tutor):
+    """Review on #257: the typed path kept the flags and placed the position; the spoken path
+    did neither, so a student who only talked had no stance trail and no flags."""
+    from tests.solo_activity.test_solo_flags import flags
+    from tests.solo_activity.test_solo_stance import HOLDS, REFUSE, transcript
+    from tests.solo_activity.test_solo_stance import setup as stance_setup
+
+    _, replies = tutor
+    s = stance_setup(client)
+    attempt = ok(start(client, s["activity_id"]))
+    replies.extend([{**HOLDS, "flags": flags(gave_reason=1)}, REFUSE])
+    with storage.transaction() as db:
+        prepared = vt.begin_turn(db, _account(db), attempt["id"], "不能主動害人", 1_000_000.0)
+
+    async def spoken():
+        step = await vt.finish_turn(prepared, _now(HEARD))
+        await asyncio.gather(*vt.placements)
+        return step
+
+    asyncio.run(spoken())
+    with storage.transaction() as db:
+        student = db.scalars(
+            select(SoloMessage)
+            .where(SoloMessage.attempt_id == attempt["id"], SoloMessage.role == "student")
+            .order_by(SoloMessage.seq.desc())
+        ).first()
+        assert student.flags == flags(gave_reason=1)
+    stances = transcript(client, s)["scenarios"][0]["stances"]
+    assert [item["stance_id"] for item in stances] == ["s2"]

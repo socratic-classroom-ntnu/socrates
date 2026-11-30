@@ -104,7 +104,12 @@ def update_draft(db, activity: Activity, data: ActivityDraft) -> Activity:
     row = _lock_row(db, activity.id)
     if is_locked(db, row):
         raise DomainError("ACTIVITY_LOCKED", 409)
-    row.draft = data.model_dump()
+    draft = data.model_dump()
+    # The stance space, the tutor's goal and the probe hints were written for the narrative they
+    # came from; a new narrative clears them, so publishing never pairs it with the old ones.
+    if row.expansion is not None and (row.draft or {}).get("scenario") != draft.get("scenario"):
+        row.expansion = None
+    row.draft = draft
     # Activity.title is what students see; a published activity's name only changes on
     # publish or update_details, never by saving an unpublished draft.
     if row.published_at is None:

@@ -109,6 +109,10 @@
 .solo-stance-chip[data-option] { background: var(--stance); color: var(--stance-ink); }
 .solo-conversation { display: flex; min-width: 0; max-height: calc(100vh - 72px); flex-direction: column; padding: 28px 36px 24px; }
 .solo-timeline { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 18px; overflow-y: auto; padding: 0 14px 22px; }
+/* 右下角的意見回饋按鈕（features/feedback）：桌面 56px、離底 28px，手機 44px、離底 16px。
+   有輸入區時按鈕自己浮到輸入區上方（輸入區有 data-feedback-avoid）；沒有輸入區時（確認想法、下一個情境、回顧、已結束），
+   對話欄底部留出按鈕的高度，最底下那一排按鈕才不會被它蓋住。 */
+.solo-conversation:not(:has(> .solo-composer)) { padding-bottom: calc(28px + 56px + 12px + env(safe-area-inset-bottom)); }
 .solo-message { display: flex; max-width: 82%; gap: 10px; }
 /* 泡泡：蘇格拉底深綠底、Noto Serif；學生白底細框、霞鶩文楷（spec §4.9、設計稿 A1） */
 .solo-message > div { padding: 14px 18px; border-radius: 4px 16px 16px 16px; background: var(--ui-color-dark); color: #efebe0; }
@@ -198,6 +202,12 @@
 .solo-confirmed dd { margin: 2px 0 0; color: var(--ui-color-ink-soft); line-height: 1.65; }
 .solo-confirmed ul { margin: 0; padding-left: 1.2em; }
 .solo-confirmed--capped strong { color: var(--ui-color-muted); }
+/* 學生按「不太對」的那份整理：跟觀點卡同樣分列（fb005） */
+.solo-rejected dl { margin: 6px 0 0; }
+.solo-rejected dl > div + div { margin-top: 6px; }
+.solo-rejected dt { color: var(--ui-color-muted); font-size: 12px; font-weight: 700; }
+.solo-rejected dd { margin: 2px 0 0; line-height: 1.65; }
+.solo-rejected ul { margin: 0; padding-left: 1.2em; }
 /* 輸入區的位置換成深綠橫條 */
 .solo-review { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin: 0 14px 18px; padding: 20px 24px; border-radius: 14px; background: #2f4a3f; color: #fffdf8; }
 .solo-review h2 { margin: 0; color: #e8c46a; font-size: 13px; font-weight: 700; }
@@ -298,6 +308,8 @@
   .solo-review { margin: 0 12px 14px; padding: 16px; }
   .solo-review p { font-size: 18px; }
   .solo-ended { margin: 10px 12px; }
+  /* 手機的捲動區就是對話欄，按鈕貼在它底部：讓捲動區停在回饋按鈕上方，底下那一條只放回饋按鈕 */
+  .solo-conversation:not(:has(> .solo-composer)) { margin-bottom: calc(16px + 44px + 12px + env(safe-area-inset-bottom)); padding-bottom: 0; }
   .solo-action-status,
   .solo-action-error { margin: 10px 12px; }
 }

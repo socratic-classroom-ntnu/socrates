@@ -430,8 +430,14 @@ def _student_locale(account: Account) -> str:
     return account.locale or DEFAULT_LOCALE
 
 
-def _tutor_context(db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn) -> dict:
-    """Only this scenario's text, this student's answer and this scenario's dialogue."""
+def _tutor_context(
+    db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn, account: Account
+) -> dict:
+    """Only this scenario's text, this student's answer and this scenario's dialogue.
+
+    output_locale is what the student reads in: the iron rules' language check holds the reply
+    and the summary to its language and script (a zh-Hant reply has no Simplified characters).
+    """
     progress = a.progress[pending.scenario_index]
     messages = [m for m in _messages(db, row.id) if m.scenario_index == pending.scenario_index]
     context = {
@@ -443,6 +449,7 @@ def _tutor_context(db, row: SoloAttempt, a: AttemptState, pending: machine.Pendi
         # The first student message is the first answer, already given as answer.
         "history": [{"role": m.role, "text": m.text} for m in messages[1:]],
         "turn_index": pending.turn_index,
+        "output_locale": _student_locale(account),
     }
     # Keys only when they apply: the prompt ignores a missing key, as in the group dialogue.
     latest = next((m for m in reversed(messages) if m.role == "student"), None)
@@ -538,7 +545,7 @@ def begin_action(db, account: Account, attempt_id: str, action: str, body, at: f
         _store(row, cast(AttemptState, failed))
         return {"view": _attempt_view(db, row, at)}
     _store(row, new)
-    context = _tutor_context(db, row, new, pending)
+    context = _tutor_context(db, row, new, pending, account)
     messages, schema, _ = compile_program(db, PROGRAM, context)
     return {
         "attempt_id": row.id,
@@ -707,13 +714,16 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
     return await finish_action(follow, defer)
 
 
-async def _call_tutor(prepared: dict) -> tuple[SoloTurn, bool] | None:
+async def _call_tutor(
+    prepared: dict, unshown: tuple[str, ...] = ()
+) -> tuple[SoloTurn, bool] | None:
     """Each binding in order; every attempt is audited. None when all of them fail.
 
     The call goes through the iron rules: a reply that breaks them is generated once more,
     and a second failure is replaced by the role's pull-back sentence (docs/IRON-RULES.md).
     The flag says whether that happened; only the visible text is replaced, so the rest of
-    such a reply must not be used.
+    such a reply must not be used. ``unshown`` names the fields the student will not see (voice
+    reads its own reply, not reply_text): the language check skips them.
     """
 
     async def no_delta(_):
@@ -730,6 +740,7 @@ async def _call_tutor(prepared: dict) -> tuple[SoloTurn, bool] | None:
                     no_delta,
                     kind=PROGRAM,
                     context=prepared["context"],
+                    unshown=unshown,
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )

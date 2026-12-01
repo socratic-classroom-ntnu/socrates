@@ -694,3 +694,231 @@ def test_after_the_teacher_ends_the_activity_an_answer_at_a_summary_is_not_judge
     assert judged == []
     assert h.json[-1]["type"] == "to_typing" and h.json[-1]["reason"] == "ended"
     assert messages(attempt_id) == before
+
+
+# Fixed replay of the six confirmation journeys through the real relay and stored attempt.
+
+YES = {"faithful": True, "verdict": "agree", "quote": "對"}
+NO = {"faithful": True, "verdict": "disagree", "quote": "不太對"}
+UNCLEAR = {"faithful": True, "verdict": "unclear", "quote": ""}
+DISTORTED = {"faithful": False, "verdict": "agree", "quote": "對"}
+
+
+def replay_snapshot(attempt_id):
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, attempt_id)
+        rows = db.scalars(
+            select(SoloMessage)
+            .where(SoloMessage.attempt_id == attempt_id)
+            .order_by(SoloMessage.seq)
+        ).all()
+        notes = [
+            (m.meta or {})["voice_confirmation"]
+            for m in rows
+            if "voice_confirmation" in (m.meta or {})
+        ]
+        return {
+            "state": row.state,
+            "index": row.scenario_index,
+            "progress": row.progress,
+            "final": row.final,
+            "notes": notes,
+            "student_count": sum(m.role == "student" for m in rows),
+        }
+
+
+def replay_decisions(snapshot):
+    return [(a["point"], a["decision"]) for a in snapshot["notes"]]
+
+
+async def replay_read(h, text):
+    await said(h, vr.READ_VERBATIM.format(text))
+    await play(h, *socrates_says(text))
+
+
+async def replay_answer(h, replies, verdict, words, response="好的。", next_reply=None):
+    replies.append(dict(verdict))
+    if next_reply is not None:
+        replies.append(next_reply)
+    await play(h, *student_says(words), *socrates_says(response))
+
+
+def test_replay_agreement_advances_two_scenarios_and_submits_final(client, tutor, voice_on):
+    from app.modules.solo_activity.voice_readout import final_readout
+    from tests.solo_activity.test_solo_attempts_api import SECOND, add_scenario
+    from tests.solo_activity.test_solo_final_confirmation import FINAL
+
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    add_scenario(attempt_id, SECOND)
+    text = readout(MET["summary"], "zh-Hant")
+    final_text = final_readout(FINAL, "zh-Hant")
+
+    async def script():
+        await play(h, *to_confirming(h, replies))
+        await replay_read(h, text)
+        await replay_answer(h, replies, YES, "對")
+        assert len(h.lives) == 2 and h.lives[0].closed
+        assert SECOND in h.live.instruction
+        await replay_read(h, vr.NEXT_SCENARIO)
+        await play(h, *to_confirming(h, replies))
+        await replay_read(h, text)
+        await replay_answer(h, replies, YES, "對", next_reply=FINAL)
+        await replay_read(h, final_text)
+        await replay_answer(h, replies, YES, "對")
+
+    asyncio.run(with_relay(h, script))
+    result = replay_snapshot(attempt_id)
+    assert (result["state"], result["index"]) == ("completed", 1)
+    assert [p["status"] for p in result["progress"]] == ["goal_met", "goal_met"]
+    assert result["final"]["status"] == "confirmed"
+    assert replay_decisions(result) == [
+        ("scenario", "confirm"),
+        ("scenario", "confirm"),
+        ("final", "confirm"),
+    ]
+
+
+def test_replay_disagreement_returns_to_discussion_and_counts_retreat(client, tutor, voice_on):
+    from tests.solo_activity.test_solo_attempts_api import NOT_MET
+
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    text = readout(MET["summary"], "zh-Hant")
+
+    async def script():
+        await play(h, *to_confirming(h, replies))
+        await replay_read(h, text)
+        await replay_answer(h, replies, NO, "不太對", REPLY, NOT_MET)
+
+    asyncio.run(with_relay(h, script))
+    result = replay_snapshot(attempt_id)
+    assert result["state"] == "in_dialogue"
+    assert len(result["progress"][0]["rejected_at"]) == 1
+    assert replay_decisions(result) == [("scenario", "not_confirmed")]
+
+
+def test_replay_unclear_twice_asks_once_then_returns_to_discussion(client, tutor, voice_on):
+    from app.modules.solo_activity.voice_turns import ASK_AGAIN
+    from tests.solo_activity.test_solo_attempts_api import NOT_MET
+
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    text = readout(MET["summary"], "zh-Hant")
+
+    async def script():
+        await play(h, *to_confirming(h, replies))
+        await replay_read(h, text)
+        await replay_answer(h, replies, UNCLEAR, "嗯")
+        await replay_read(h, ASK_AGAIN["zh-Hant"])
+        await replay_answer(h, replies, UNCLEAR, "嗯", REPLY, NOT_MET)
+
+    asyncio.run(with_relay(h, script))
+    result = replay_snapshot(attempt_id)
+    assert result["state"] == "in_dialogue"
+    assert len(result["progress"][0]["rejected_at"]) == 1
+    assert replay_decisions(result) == [
+        ("scenario", "ask_again"),
+        ("scenario", "not_confirmed"),
+    ]
+
+
+def test_replay_distortion_twice_withdraws_without_retreat(client, tutor, voice_on):
+    from tests.solo_activity.test_solo_attempts_api import NOT_MET
+
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    text = readout(MET["summary"], "zh-Hant")
+    distorted = "你認為應該拉下拉桿。"
+
+    async def script():
+        await play(h, *to_confirming(h, replies))
+        await said(h, vr.READ_VERBATIM.format(text))
+        await play(h, *socrates_says(distorted))
+        await replay_answer(h, replies, DISTORTED, "對")
+        await said(h, vr.READ_VERBATIM.format(text))
+        await play(h, *socrates_says(distorted))
+        await replay_answer(h, replies, DISTORTED, "對", REPLY, NOT_MET)
+
+    asyncio.run(with_relay(h, script))
+    result = replay_snapshot(attempt_id)
+    assert result["state"] == "in_dialogue"
+    assert result["progress"][0]["rejected_at"] == []
+    assert replay_decisions(result) == [
+        ("scenario", "read_again"),
+        ("scenario", "withdraw"),
+    ]
+
+
+def test_replay_message_cap_acknowledges_without_student_confirmation(
+    client, tutor, voice_on, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from app.modules.platform import rate_limit
+    from app.modules.solo_activity.attempt_machine import MESSAGE_LIMIT
+    from app.modules.solo_activity.voice_readout import final_readout
+    from tests.solo_activity.test_solo_attempts_api import NOT_MET
+    from tests.solo_activity.test_solo_final_confirmation import FINAL
+
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    text = readout(NOT_MET["summary"], "zh-Hant")
+
+    clock = [1_000_020.0]  # A deterministic fixed-window start.
+    monkeypatch.setattr(rate_limit, "time", SimpleNamespace(time=lambda: clock[0]))
+
+    async def script():
+        for index in range(MESSAGE_LIMIT):
+            if index and index % 20 == 0:
+                clock[0] += 60.0
+            replies.append(NOT_MET)
+            await play(h, *student_says("不能主動害人"), *socrates_says(REPLY))
+        await said(h, vr.READ_VERBATIM.format(text))
+        before = replay_snapshot(attempt_id)
+        assert before["progress"][0]["status"] == "capped"
+        assert before["student_count"] == MESSAGE_LIMIT
+        replies.append(FINAL)
+        await replay_read(h, text)
+        await said(h, vr.READ_VERBATIM.format(final_readout(FINAL, "zh-Hant")))
+        after = replay_snapshot(attempt_id)
+        assert after["progress"][0]["status"] == "capped"
+        assert after["progress"][0]["capped_summary"] == before["progress"][0]["candidate_summary"]
+        assert after["progress"][0]["confirmed_summary"] is None
+        assert after["student_count"] == before["student_count"]
+        assert after["notes"] == before["notes"] == []
+
+    asyncio.run(with_relay(h, script))
+
+
+def test_replay_final_disagreement_rewrites_the_summary(client, tutor, voice_on):
+    from app.modules.solo_activity.voice_readout import final_readout
+    from tests.solo_activity.test_solo_final_confirmation import FINAL, NO_SCENARIO, SECOND
+
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    text = readout(MET["summary"], "zh-Hant")
+    first = final_readout(FINAL, "zh-Hant")
+    second = final_readout(SECOND, "zh-Hant")
+
+    async def script():
+        await play(h, *to_confirming(h, replies))
+        await replay_read(h, text)
+        replies.extend([YES, NO_SCENARIO, FINAL])
+        await play(h, *student_says("對"), *socrates_says("好的。"))
+        await replay_read(h, first)
+        before = replay_snapshot(attempt_id)
+        assert before["state"] == "reflecting"
+        await replay_answer(h, replies, NO, "不太對", next_reply=SECOND)
+        await said(h, vr.READ_VERBATIM.format(second))
+        after = replay_snapshot(attempt_id)
+        assert after["state"] == "reflecting"
+        assert after["final"]["rejections"] == 1
+        assert after["final"]["summary"]["final_position"] == SECOND["final_position"]
+        assert after["final"]["digest"] != before["final"]["digest"]
+        assert replay_decisions(after) == [
+            ("scenario", "confirm"),
+            ("final", "not_confirmed"),
+        ]
+
+    asyncio.run(with_relay(h, script))

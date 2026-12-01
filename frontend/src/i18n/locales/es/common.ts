@@ -7,6 +7,10 @@ const common: Shape<typeof zhHant> = {
   close: 'Cerrar',
   copied: 'Copiado',
   copyFailed: 'No se pudo copiar',
+  sessionSwitched: {
+    message: 'En otra pestaña de este navegador se inició sesión, se cerró sesión o se cambió de cuenta, así que la sesión de esta pestaña ha caducado. Vuelve a cargar la página. Antes, copia lo que aún no hayas enviado.',
+    reload: 'Volver a cargar',
+  },
   select: {
     searching: 'Buscando…',
   },

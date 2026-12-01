@@ -7,6 +7,10 @@ const common: Shape<typeof zhHant> = {
   close: 'Close',
   copied: 'Copied',
   copyFailed: 'Couldn\'t copy',
+  sessionSwitched: {
+    message: 'Someone signed in, signed out or switched accounts in another tab of this browser, so this tab\'s session has expired. Please reload the page. Copy anything you haven\'t sent yet first.',
+    reload: 'Reload',
+  },
   select: {
     searching: 'Searching…',
   },

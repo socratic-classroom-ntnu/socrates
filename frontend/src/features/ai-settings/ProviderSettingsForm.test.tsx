@@ -109,3 +109,11 @@ test('account defaults follow the adapter of the selected connection', async () 
   const put = jest.mocked(api).mock.calls.find(([path, method]) => path === '/ai-settings/account' && method === 'PUT')
   expect(new Set(Object.values(put[2].model_matrix))).toEqual(new Set(['gpt-4.1']))
 })
+
+// 保存後會重新讀取設定；讀取完成不能把「已保存」清掉，否則提示只閃一下
+test('the saved note stays after the settings are read again', async () => {
+  await act(async () => { render(<ProviderSettings />) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存帳號 AI 設定' })) })
+  expect(jest.mocked(api).mock.calls.filter(([path, method]) => path === '/ai-settings/account' && !method)).toHaveLength(2)
+  expect(screen.getByRole('status')).toHaveTextContent('帳號 AI 預設值已保存。')
+})

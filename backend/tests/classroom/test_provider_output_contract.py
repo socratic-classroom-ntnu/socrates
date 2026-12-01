@@ -186,6 +186,56 @@ def test_openrouter_gemini_4_thinks_by_effort_with_room_for_the_answer(monkeypat
     assert captured["max_tokens"] == 4200
 
 
+def _capture_openrouter(monkeypatch, model):
+    captured = {}
+
+    async def request(*_, **kwargs):
+        captured.update(kwargs["payload"])
+        return FakeResponse(
+            {
+                "choices": [
+                    {
+                        "message": {"content": json.dumps({"suggestion_text": "新的角度"})},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {},
+                "model": "google/gemini-4-argon",
+            }
+        )
+
+    monkeypatch.setattr(gateway, "_bounded_request", request)
+    asyncio.run(
+        gateway._openai_generate(
+            {**binding("openrouter"), "model": model},
+            [{"role": "user", "content": "test"}],
+            OtherSuggestionResult,
+        )
+    )
+    return captured
+
+
+@pytest.mark.parametrize("model", ["openrouter/auto", "openrouter/free", "@preset/classroom"])
+def test_openrouter_routers_that_may_pick_gemini_4_think_by_effort(monkeypatch, model):
+    """The router picks the upstream model per request, so a reasoning.max_tokens cap can land on
+    Gemini 4, which ignores it and runs out of room for the JSON."""
+    monkeypatch.setenv("CLASSROOM_MAX_OUTPUT_TOKENS", "200")
+    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", "4000")
+    captured = _capture_openrouter(monkeypatch, model)
+    assert captured["reasoning"] == {"exclude": True, "effort": "low"}
+    assert captured["max_tokens"] == 4200
+
+
+@pytest.mark.parametrize(
+    ("setting", "effort"),
+    [("high", "high"), ("Medium", "medium"), ("extreme", "low"), ("", "low")],
+)
+def test_reasoning_effort_follows_the_setting_and_falls_back_to_low(monkeypatch, setting, effort):
+    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT", setting)
+    captured = _capture_openrouter(monkeypatch, "google/gemini-4-argon")
+    assert captured["reasoning"] == {"exclude": True, "effort": effort}
+
+
 def test_openrouter_cut_off_at_the_token_cap_is_truncated_not_a_schema_mismatch(monkeypatch):
     async def request(*_, **__):
         return FakeResponse(
@@ -231,6 +281,51 @@ def test_gemini_thinking_has_its_own_budget_on_top_of_the_output(monkeypatch):
     assert result == {"suggestion_text": "新的角度"}
     assert captured["maxOutputTokens"] == 250
     assert captured["thinkingConfig"] == {"thinkingBudget": 50}
+
+
+def _capture_gemini(monkeypatch, model):
+    captured = {}
+
+    async def request(*_, **kwargs):
+        captured.update(kwargs["payload"]["generationConfig"])
+        return FakeResponse(gemini_body(json.dumps({"suggestion_text": "新的角度"})))
+
+    monkeypatch.setattr(gateway, "_bounded_request", request)
+    asyncio.run(
+        gateway._gemini_generate(
+            {**binding("gemini"), "model": model},
+            [{"role": "user", "content": "test"}],
+            OtherSuggestionResult,
+        )
+    )
+    return captured
+
+
+def test_gemini_4_thinks_by_level_because_it_rejects_a_thinking_budget(monkeypatch):
+    """Google's Gemini API returns 400 INVALID_ARGUMENT for thinkingBudget on Gemini 4; the
+    control is thinkingLevel, which has no token cap, so the request leaves room for it."""
+    monkeypatch.setenv("CLASSROOM_MAX_OUTPUT_TOKENS", "200")
+    monkeypatch.setenv("CLASSROOM_REASONING_MAX_TOKENS", "50")
+    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", "4000")
+    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT", "medium")
+    captured = _capture_gemini(monkeypatch, "gemini-4-argon")
+    assert captured["thinkingConfig"] == {"thinkingLevel": "MEDIUM"}
+    assert captured["maxOutputTokens"] == 4200
+
+
+def test_gemini_3_keeps_the_measured_thinking_budget(monkeypatch):
+    monkeypatch.setenv("CLASSROOM_MAX_OUTPUT_TOKENS", "200")
+    monkeypatch.setenv("CLASSROOM_REASONING_MAX_TOKENS", "50")
+    captured = _capture_gemini(monkeypatch, "gemini-3-flash-preview")
+    assert captured["thinkingConfig"] == {"thinkingBudget": 50}
+    assert captured["maxOutputTokens"] == 250
+
+
+def test_gemini_4_audit_records_the_effort_budget(monkeypatch):
+    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", "4000")
+    gemini4 = {**binding("gemini"), "model": "gemini-4-argon"}
+    audit = gateway._audit(gemini4, {}, None, 0.0)
+    assert audit["reasoning_budget_tokens"] == 4000
 
 
 def test_gemini_cut_off_at_the_token_cap_is_truncated_not_a_schema_mismatch(monkeypatch):

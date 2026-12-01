@@ -5503,6 +5503,11 @@
           "attempt_id": {
             "title": "Attempt Id",
             "type": "string"
+          },
+          "resumed": {
+            "default": false,
+            "title": "Resumed",
+            "type": "boolean"
           }
         },
         "required": [

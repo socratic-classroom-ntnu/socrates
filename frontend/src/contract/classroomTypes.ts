@@ -130,7 +130,7 @@ export interface components { schemas: {
   "PracticeList": { "dialogues": Array<components["schemas"]["PracticeDialogue"]>; "quota": components["schemas"]["PracticeQuota"] };
   "PracticeQuota": { "limit": number; "used_today": number; "remaining": number };
   "PracticeStart": { "bank_item_id": string };
-  "PracticeStarted": { "activity_id": string; "attempt_id": string };
+  "PracticeStarted": { "activity_id": string; "attempt_id": string; "resumed": boolean };
   "PracticeTopic": { "id": string; "title": string; "body": string; "category": "life" | "honesty" | "self" | "tech"; "recommended": boolean };
   "ProfileDeletedView": { "status": "DELETED"; "profile_id": string };
   "ProfileUpdate": { "display_name": string };
@@ -342,7 +342,7 @@ export interface requestComponents { schemas: {
   "PracticeList": { "dialogues": Array<requestComponents["schemas"]["PracticeDialogue"]>; "quota": requestComponents["schemas"]["PracticeQuota"] };
   "PracticeQuota": { "limit": number; "used_today": number; "remaining": number };
   "PracticeStart": { "bank_item_id": string };
-  "PracticeStarted": { "activity_id": string; "attempt_id": string };
+  "PracticeStarted": { "activity_id": string; "attempt_id": string; "resumed"?: boolean };
   "PracticeTopic": { "id": string; "title": string; "body": string; "category": "life" | "honesty" | "self" | "tech"; "recommended": boolean };
   "ProfileDeletedView": { "status": "DELETED"; "profile_id": string };
   "ProfileUpdate": { "display_name": string };

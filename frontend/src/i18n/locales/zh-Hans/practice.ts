@@ -31,6 +31,8 @@ export default {
   startedAt: '开始于 {{at}}',
   startAgain: '再开一段新对话',
   pastDialogue: '你在 {{at}} 聊过这题',
+  // fb023: a topic still in dialogue is only continued
+  ongoingDialogue: '你在 {{at}} 开始这段对话，还没聊完；聊完才能再开一段',
   filter: {
     label: '筛选最近的对话',
     status: '状态',

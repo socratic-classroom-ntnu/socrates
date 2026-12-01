@@ -59,3 +59,18 @@ def test_solo_tutor_is_a_request_program_under_the_iron_rules():
         messages, schema, _ = prompts.compile_program(db, "solo_tutor", {"answer": "x"})
     assert messages[0]["content"].startswith(iron_rules.rules_for("solo_tutor"))
     assert schema is prompts.SCHEMAS["PersonalTutorTurn"]
+
+
+def test_an_answer_off_the_question_is_no_position():
+    """fb021: an answer about something unrelated (「我覺得披薩很好吃」 on the footbridge) is not a
+    position, so it never becomes the summary's reason; the tutor asks for the question again."""
+    solo = _template("solo_tutor")
+    assert "回答跟這個情境的問題無關" in solo
+    assert "請他回到情境裡的問題" in solo
+
+
+def test_the_final_summary_does_not_invent_a_shift():
+    """fb021: the same reason under a reworded conclusion is no change, so no shift_reason."""
+    final = _template("final_summary")
+    assert "依據的理由相同不算改變" in final
+    assert "不要替他編出改變的原因" in final

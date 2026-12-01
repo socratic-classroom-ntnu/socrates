@@ -31,6 +31,8 @@ export default {
   startedAt: 'Empezado el {{at}}',
   startAgain: 'Empezar un diálogo nuevo',
   pastDialogue: 'Conversaste sobre esto el {{at}}',
+  // fb023: a topic still in dialogue is only continued
+  ongoingDialogue: 'Empezaste este diálogo el {{at}} y aún no lo terminas. Termínalo para empezar uno nuevo',
   filter: {
     label: 'Filtrar diálogos recientes',
     status: 'Estado',

@@ -176,5 +176,25 @@ const shell: Shape<typeof zhHant> = {
       body2: '要以学生身份参加，请退出后用学生账号登录或注册，再重新扫描。',
     },
   },
+  // 瀏覽器分頁標題的頁名（app/documentTitle.tsx）；有導覽項目的頁面直接用 nav 的名字
+  pageTitle: {
+    account: '个人设置',
+    login: '登录',
+    register: '注册',
+    verify: '验证电子邮件',
+    guestJoin: '以访客身份加入',
+    joinCourse: '加入课程',
+    joinActivity: '加入活动',
+    scan: '扫描 QR 码',
+    dialogue: '对话',
+    activity: '活动',
+    course: '课程',
+    projector: '投影画面',
+    editor: '编辑活动',
+    transcript: '学生对话记录',
+    analysis: '活动分析',
+    demo: '示范画面',
+    notFound: '找不到页面',
+  },
 };
 export default shell;

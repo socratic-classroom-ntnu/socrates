@@ -176,5 +176,25 @@ const shell: Shape<typeof zhHant> = {
       body2: 'To take part as a student, log out, sign in or sign up with a student account, and scan again.',
     },
   },
+  // 瀏覽器分頁標題的頁名（app/documentTitle.tsx）；有導覽項目的頁面直接用 nav 的名字
+  pageTitle: {
+    account: 'Account settings',
+    login: 'Log in',
+    register: 'Sign up',
+    verify: 'Verify email',
+    guestJoin: 'Join as a guest',
+    joinCourse: 'Join a course',
+    joinActivity: 'Join an activity',
+    scan: 'Scan QR code',
+    dialogue: 'Dialogue',
+    activity: 'Activity',
+    course: 'Course',
+    projector: 'Projector',
+    editor: 'Edit activity',
+    transcript: 'Student transcript',
+    analysis: 'Activity analysis',
+    demo: 'Demo',
+    notFound: 'Page not found',
+  },
 };
 export default shell;

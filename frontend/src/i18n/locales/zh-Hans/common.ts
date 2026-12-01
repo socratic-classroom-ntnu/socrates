@@ -7,6 +7,10 @@ const common: Shape<typeof zhHant> = {
   close: '关闭',
   copied: '已复制',
   copyFailed: '无法复制',
+  sessionSwitched: {
+    message: '这个浏览器在其他标签页登录、退出或切换了账号，这个标签页的登录状态已过期，请刷新页面。还没发送的内容请先复制下来。',
+    reload: '刷新',
+  },
   select: {
     searching: '搜索中…',
   },

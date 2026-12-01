@@ -117,7 +117,7 @@ export function ScanPage() {
               autoCapitalize="characters"
               spellCheck={false}
               maxLength={32}
-              aria-invalid={lookup.notFound ? true : undefined}
+              aria-invalid={lookup.invalid ? true : undefined}
               aria-describedby={lookup.failure ? 'scan-code-error' : undefined}
               onFocus={() => setTypingFocused(true)}
               onBlur={() => setTypingFocused(false)}

@@ -85,7 +85,7 @@ export function Auth({ onLogin }) {
         try {
             if (mode === 'login') {
                 const a = await api('/auth/login', 'POST', { login: name, password });
-                setCSRF(a.csrf_token);
+                setCSRF(a.csrf_token, a.id);
                 onLogin(a);
             }
             if (mode === 'register') {
@@ -100,7 +100,7 @@ export function Auth({ onLogin }) {
                     email: email.trim(),
                     password
                 });
-                setCSRF(account.csrf_token);
+                setCSRF(account.csrf_token, account.id);
                 onLogin(account);
             }
             if (mode === 'forgot') {

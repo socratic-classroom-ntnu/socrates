@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { ApiError } from '../../../contract/classroomClient'
 import { mockApi, renderAt, signedIn } from '../../../testing/pageHarness'
@@ -14,7 +15,7 @@ const BANK = [
   { id: 'lie-to-save-friend', title: '說謊救朋友', body: '你的朋友躲進了你家。你會說謊嗎？', category: 'honesty', recommended: true },
   { id: 'ship-of-theseus', title: '忒修斯之船', body: '全部換完之後，它還是同一艘船嗎？', category: 'self', recommended: true },
 ]
-// 比卡片放得下的還多：第一次進來和訪客只放其中六題
+// 比六題多：第一次進來和訪客全部列出，手機「還可以聊這些」只放其中六題
 const MANY = Array.from({ length: 10 }, (_, index) => ({
   id: `topic-${index + 1}`, title: `題目 ${index + 1}`, body: `第 ${index + 1} 題的情境。`, category: 'tech', recommended: true,
 }))
@@ -66,24 +67,20 @@ describe('first time (MyDialogFirst)', () => {
     await waitFor(() => expect(where()).toBe('/learn/activities/a-9/dialogue'))
   })
 
-  test('a larger bank shows six recommended topics, a new random six on each visit', async () => {
-    const random = jest.spyOn(Math, 'random').mockReturnValue(0)
+  test('a larger bank lists every recommended topic in bank order, the same on each visit', async () => {
+    const all = MANY.map(topic => topic.title)
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0.99)
     try {
       open([], 0, { 'GET /solo/practice/bank': [...MANY, NOT_RECOMMENDED] })
       await screen.findByRole('heading', { name: '挑一個題目開始' })
-      expect(cardTitles()).toEqual(['題目 1', '題目 2', '題目 3', '題目 4', '題目 5', '題目 6'])
+      // 不推薦的題目只留給挑題視窗
+      expect(cardTitles()).toEqual(all)
       cleanup()
 
-      random.mockReturnValue(0.99)
+      random.mockReturnValue(0)
       open([], 0, { 'GET /solo/practice/bank': [...MANY, NOT_RECOMMENDED] })
       await screen.findByRole('heading', { name: '挑一個題目開始' })
-      const titles = cardTitles()
-      expect(titles).toHaveLength(6)
-      expect(titles).toContain('題目 10')
-      expect(new Set(titles).size).toBe(6)
-      // Still in bank order, and never a topic kept for 看全部題目.
-      expect(titles).toEqual([...titles].sort((a, b) => Number(a.split(' ')[1]) - Number(b.split(' ')[1])))
-      expect(titles).not.toContain('不推薦的題目')
+      expect(cardTitles()).toEqual(all)
     } finally {
       random.mockRestore()
     }
@@ -101,7 +98,8 @@ describe('with dialogues (MyDialogList)', () => {
     expect(first).toHaveTextContent('語言模型與學校學習')
     expect(first).toHaveTextContent('對話中')
     expect(first).toHaveTextContent('請問在 2026 年')
-    expect(first).toHaveTextContent('11/13（五）')
+    // fb009：要看得出哪一年、幾點開始
+    expect(first).toHaveTextContent(/開始於 2026\/11\/13（五）\d{2}:\d{2}/)
     expect(within(first).getByRole('link', { name: /繼續對話/ })).toHaveAttribute('href', '/learn/activities/a-1/dialogue')
     expect(second).toHaveTextContent('已完成')
     expect(within(second).getByRole('link', { name: /看回顧/ })).toHaveAttribute('href', '/learn/activities/a-2/dialogue')
@@ -193,7 +191,8 @@ describe('guest (MyDialogGuest)', () => {
     renderAt('/my-dialogues', '/my-dialogues', <MyDialoguesPage />)
     expect(await screen.findByText('註冊帳號，就能隨時跟蘇格拉底練習')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '註冊帳號' })).toHaveAttribute('href', '/guest/register')
-    const locked = screen.getByRole('region', { name: '註冊後可以聊這些' })
+    // 邀請文字一開始就有；鎖住的題目要等題庫回來才畫出來，所以這裡要等。
+    const locked = await screen.findByRole('region', { name: '註冊後可以聊這些' })
     for (const card of within(locked).getAllByRole('button')) {
       expect(card).toBeDisabled()
       expect(card).toHaveTextContent('註冊後可以開始')
@@ -201,14 +200,15 @@ describe('guest (MyDialogGuest)', () => {
     expect(calls.some(call => call.key === 'GET /solo/practice')).toBe(false)
   })
 
-  test('a guest also sees at most six locked topics', async () => {
+  test('a guest sees every recommended topic locked, in bank order', async () => {
     mockApi({
       'GET /auth/me': { ...signedIn, kind: 'guest', email: '' },
-      'GET /solo/practice/bank': MANY,
+      'GET /solo/practice/bank': [...MANY, NOT_RECOMMENDED],
     })
     renderAt('/my-dialogues', '/my-dialogues', <MyDialoguesPage />)
     const locked = await screen.findByRole('region', { name: '註冊後可以聊這些' })
-    expect(within(locked).getAllByRole('button')).toHaveLength(6)
+    expect(within(locked).getAllByRole('button').map(card => card.querySelector('b')?.textContent))
+      .toEqual(MANY.map(topic => topic.title))
   })
 })
 
@@ -292,4 +292,198 @@ test('看全部題目 lists every topic; the cards only show the recommended one
   const picker = screen.getByRole('dialog', { name: '挑一個想聊的題目' })
   expect(within(picker).getByRole('option', { name: /不推薦的題目/ })).toBeInTheDocument()
   expect(screen.getByRole('region', { name: '還可以聊這些' })).not.toHaveTextContent('不推薦的題目')
+})
+
+// 使用者回饋 fb009：最近的對話依開始時間排，可以照狀態、標籤、開始日期篩
+describe('filtering and ordering recent dialogues', () => {
+  const DAY = 24 * 60 * 60
+  const three = () => [
+    dialogue({ activity_id: 'a-old', topic_id: 'trolley', title: '電車難題', category: 'life', status: 'completed', created_at: THURSDAY - 10 * DAY }),
+    dialogue({ activity_id: 'a-new', created_at: THURSDAY }),
+    dialogue({ activity_id: 'a-mid', topic_id: 'lie-to-save-friend', title: '說謊救朋友', category: 'honesty', created_at: THURSDAY - 5 * DAY }),
+  ]
+  const titles = () => within(screen.getByRole('list', { name: '最近的對話' })).getAllByRole('heading').map(heading => heading.textContent)
+  const day = (seconds: number) => {
+    const date = new Date(seconds * 1000)
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  }
+
+  test('newest start first by default, oldest first on request', async () => {
+    open(three(), 1)
+    await screen.findByRole('list', { name: '最近的對話' })
+    expect(titles()).toEqual(['語言模型與學校學習', '說謊救朋友', '電車難題'])
+    fireEvent.change(screen.getByLabelText('排序'), { target: { value: 'oldest' } })
+    expect(titles()).toEqual(['電車難題', '說謊救朋友', '語言模型與學校學習'])
+  })
+
+  test('status and tag narrow the list, and clearing brings everything back', async () => {
+    open(three(), 1)
+    await screen.findByRole('list', { name: '最近的對話' })
+    fireEvent.change(screen.getByLabelText('狀態'), { target: { value: 'completed' } })
+    expect(titles()).toEqual(['電車難題'])
+    expect(screen.getByText('符合的對話 1 段，共 3 段')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('狀態'), { target: { value: 'all' } })
+    fireEvent.change(screen.getByLabelText('標籤'), { target: { value: 'honesty' } })
+    expect(titles()).toEqual(['說謊救朋友'])
+    fireEvent.change(screen.getByLabelText('標籤'), { target: { value: 'self' } })
+    expect(screen.queryByRole('list', { name: '最近的對話' })).toBeNull()
+    expect(screen.getByText('沒有符合篩選的對話。')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '清除篩選' }))
+    expect(titles()).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: '清除篩選' })).toBeNull()
+  })
+
+  test('a start-date range keeps the dialogues started on those days, both ends included', async () => {
+    open(three(), 1)
+    await screen.findByRole('list', { name: '最近的對話' })
+    fireEvent.change(screen.getByLabelText('開始日期從'), { target: { value: day(THURSDAY - 5 * DAY) } })
+    expect(titles()).toEqual(['語言模型與學校學習', '說謊救朋友'])
+    fireEvent.change(screen.getByLabelText('到'), { target: { value: day(THURSDAY - 5 * DAY) } })
+    expect(titles()).toEqual(['說謊救朋友'])
+  })
+})
+
+// 使用者回饋 fb008：挑題時看得出哪些聊過，可以回去看，不是只能再開一段
+describe('topics already talked about, in the picker', () => {
+  test('a finished topic is marked and offers its review next to a new dialogue', async () => {
+    const calls = open([
+      dialogue({ activity_id: 'a-2', topic_id: 'trolley', title: '電車難題', category: 'life', status: 'completed' }),
+      dialogue({ activity_id: 'a-3', topic_id: 'ship-of-theseus', status: 'in_progress' }),
+    ], 2, { 'POST /solo/practice': { activity_id: 'a-9', attempt_id: 't-9' } })
+    fireEvent.click(await screen.findByRole('button', { name: '新對話' }))
+    const picker = screen.getByRole('dialog', { name: '挑一個想聊的題目' })
+    expect(within(picker).getByRole('option', { name: /電車難題/ })).toHaveTextContent('已完成')
+    expect(within(picker).getByRole('option', { name: /忒修斯之船/ })).toHaveTextContent('對話中')
+    expect(within(picker).getByRole('option', { name: /說謊救朋友/ })).not.toHaveTextContent(/已完成|對話中/)
+
+    fireEvent.click(within(picker).getByRole('option', { name: /電車難題/ }))
+    expect(within(picker).getByText(/你在 2026\/11\/13（五）\d{2}:\d{2} 聊過這題/)).toBeInTheDocument()
+    expect(within(picker).getByRole('link', { name: /看回顧/ })).toHaveAttribute('href', '/learn/activities/a-2/dialogue')
+    expect(within(picker).queryByRole('button', { name: '開始對話' })).toBeNull()
+
+    fireEvent.click(within(picker).getByRole('option', { name: /忒修斯之船/ }))
+    expect(within(picker).getByRole('link', { name: /繼續對話/ })).toHaveAttribute('href', '/learn/activities/a-3/dialogue')
+
+    fireEvent.click(within(picker).getByRole('option', { name: /電車難題/ }))
+    await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: '再開一段新對話' })) })
+    expect(calls.find(call => call.key === 'POST /solo/practice')?.body).toEqual({ bank_item_id: 'trolley' })
+    await waitFor(() => expect(where()).toBe('/learn/activities/a-9/dialogue'))
+  })
+
+  test('a topic never talked about still just starts', async () => {
+    open([dialogue({ activity_id: 'a-2', topic_id: 'trolley', status: 'completed' })], 1)
+    fireEvent.click(await screen.findByRole('button', { name: '新對話' }))
+    const picker = screen.getByRole('dialog', { name: '挑一個想聊的題目' })
+    fireEvent.click(within(picker).getByRole('option', { name: /說謊救朋友/ }))
+    expect(within(picker).getByRole('button', { name: '開始對話' })).toBeEnabled()
+    expect(within(picker).queryByRole('link', { name: /看回顧|繼續對話/ })).toBeNull()
+  })
+
+  test('on a phone the opened topic shows the same choice', async () => {
+    phone()
+    open([dialogue({ activity_id: 'a-2', topic_id: 'trolley', title: '電車難題', category: 'life', status: 'completed' })], 1)
+    fireEvent.click(await screen.findByRole('button', { name: /新對話/ }))
+    const picker = screen.getByRole('dialog', { name: '挑一個想聊的題目' })
+    const trolley = within(picker).getByRole('button', { name: /電車難題/ })
+    expect(trolley).toHaveTextContent('已完成')
+    fireEvent.click(trolley)
+    expect(within(picker).getByRole('link', { name: /看回顧/ })).toHaveAttribute('href', '/learn/activities/a-2/dialogue')
+    expect(within(picker).getByRole('button', { name: '再開一段新對話' })).toBeEnabled()
+  })
+})
+
+describe('loading and card layout', () => {
+  test('while the bank and list are on their way, skeleton cards and a loading text show instead of a blank panel', async () => {
+    mockApi({ 'GET /solo/practice/bank': () => new Promise(() => {}), 'GET /solo/practice': () => new Promise(() => {}) })
+    renderAt('/my-dialogues', '/my-dialogues', <MyDialoguesPage />)
+    const panel = await screen.findByRole('region', { name: '我的對話' })
+    expect(panel).toHaveAttribute('aria-busy', 'true')
+    expect(panel.querySelectorAll('.skeleton')).toHaveLength(2)
+    // 骨架只是畫面，報讀器聽到的是「載入中」那句；那句在忙碌區塊外，才會主動播報
+    expect(panel.querySelector('.grid')).toHaveAttribute('aria-hidden', 'true')
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('正在載入我的對話…')
+    expect(panel).not.toContainElement(status)
+  })
+
+  test('once everything is in, the skeleton and the loading text go away and the panel is no longer busy', async () => {
+    open([], 0)
+    expect(await screen.findByRole('heading', { name: '挑一個題目開始' })).toBeInTheDocument()
+    const panel = screen.getByRole('region', { name: '我的對話' })
+    expect(panel).toHaveAttribute('aria-busy', 'false')
+    expect(panel.querySelector('.skeleton')).toBeNull()
+    expect(screen.queryByText('正在載入我的對話…')).toBeNull()
+  })
+
+  test('when loading fails, the skeleton goes away and only the failure is left', async () => {
+    mockApi({
+      'GET /solo/practice/bank': BANK,
+      'GET /solo/practice': () => { throw new ApiError(500, 'BOOM') },
+    })
+    renderAt('/my-dialogues', '/my-dialogues', <MyDialoguesPage />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('我的對話沒有載入成功。')
+    const panel = screen.getByRole('region', { name: '我的對話' })
+    expect(panel).toHaveAttribute('aria-busy', 'false')
+    expect(panel.querySelector('.skeleton')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  test('a guest waiting for the bank sees the same skeleton', async () => {
+    mockApi({ 'GET /auth/me': { ...signedIn, kind: 'guest', email: '' }, 'GET /solo/practice/bank': () => new Promise(() => {}) })
+    renderAt('/my-dialogues', '/my-dialogues', <MyDialoguesPage />)
+    expect(await screen.findByRole('status')).toHaveTextContent('正在載入我的對話…')
+    expect(screen.getByRole('region', { name: '我的對話' }).querySelectorAll('.skeleton')).toHaveLength(2)
+  })
+
+  test('a topic card is named by its action and title; its category and the long scenario are its description', async () => {
+    const body = '一輛失控的電車正駛向五名工人。'.repeat(10)
+    open([], 0, { 'GET /solo/practice/bank': [{ ...BANK[1], body }] })
+    const card = await screen.findByRole('button', { name: '開始對話：電車難題' })
+    // 名稱用了 aria-label，分類標籤要接進描述，報讀器才念得到
+    expect(card).toHaveAccessibleDescription(`生命與責任 ${body}`)
+    expect(card).toHaveTextContent('生命與責任')
+  })
+
+  test('a card that cannot start says why in its name', async () => {
+    open([dialogue()], 5)
+    const more = await screen.findByRole('region', { name: '還可以聊這些' })
+    expect(within(more).getByRole('button', { name: '說謊救朋友：明天再來' })).toBeDisabled()
+  })
+
+  test('in English the card is named "Start: <title>" and the long category label is on the card', async () => {
+    mockApi({
+      'GET /auth/me': { ...signedIn, locale: 'en' },
+      'GET /solo/practice/bank': BANK,
+      'GET /solo/practice': { dialogues: [], quota: quota(0) },
+    })
+    renderAt('/my-dialogues', '/my-dialogues', <MyDialoguesPage />)
+    const card = await screen.findByRole('button', { name: 'Start: 電車難題' })
+    expect(within(card).getByText('Life and responsibility')).toHaveClass('categoryPill')
+  })
+
+  test('a long category label wraps under the title, and every card keeps its button at the bottom', async () => {
+    const stylesheet = document.createElement('style')
+    stylesheet.textContent = readFileSync(`${process.cwd()}/src/features/course/practice/MyDialogues.module.css`, 'utf8')
+    document.head.append(stylesheet)
+    try {
+      open([dialogue()], 1)
+      const more = await screen.findByRole('region', { name: '還可以聊這些' })
+      const card = within(more).getAllByRole('button', { name: /開始對話/ })[0]
+      const head = card.querySelector('.cardHead') as HTMLElement
+      // 標籤可以換到下一行，不再把標題擠窄；太長就省略
+      expect(getComputedStyle(head).flexWrap).toBe('wrap')
+      // 標題的基準寬度是 12em：放不下標題加標籤時，換行的是標籤，不是把標題擠窄
+      expect(getComputedStyle(head.querySelector('b') as HTMLElement).flexBasis).toBe('12em')
+      const pill = head.querySelector('.categoryPill') as HTMLElement
+      expect(getComputedStyle(pill).maxWidth).toBe('100%')
+      expect(getComputedStyle(pill).textOverflow).toBe('ellipsis')
+      // 標題一行或三行，「開始對話」和「繼續對話」都貼齊卡片底部
+      expect(getComputedStyle(card.querySelector('.start') as HTMLElement).marginTop).toBe('auto')
+      const resume = screen.getByRole('link', { name: /繼續對話/ })
+      expect(getComputedStyle(resume).marginTop).toBe('auto')
+      expect(getComputedStyle(resume.closest('li') as HTMLElement).display).toBe('flex')
+    } finally {
+      stylesheet.remove()
+    }
+  })
 })

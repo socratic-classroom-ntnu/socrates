@@ -29,6 +29,8 @@ export default {
   guestTopics: '註冊後可以聊這些',
   guestLocked: '註冊後可以開始',
   startedAt: '開始於 {{at}}',
+  // fb014: a completed dialogue's conclusion on its card
+  conclusion: '結論：{{text}}',
   startAgain: '再開一段新對話',
   pastDialogue: '你在 {{at}} 聊過這題',
   filter: {

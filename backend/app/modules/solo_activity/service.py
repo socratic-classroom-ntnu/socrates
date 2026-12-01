@@ -306,6 +306,24 @@ def _student_final(summary: dict) -> dict:
     }
 
 
+def conclusion(row: SoloAttempt) -> str | None:
+    """fb014: what a completed attempt concluded, in one line for 我的對話.
+
+    The kept final summary's final position; without one (finished without a summary), the last
+    reached scenario's confirmed position, or the capped summary the student acknowledged.
+    """
+    if row.state != "completed":
+        return None
+    a = _state(row)
+    if a.final.summary:
+        return a.final.summary["final_position"] or None
+    for progress in reversed(a.progress[: a.scenario_index + 1]):
+        summary = progress.confirmed_summary or progress.capped_summary
+        if summary:
+            return summary["current_position"] or None
+    return None
+
+
 def _attempt_brief(row: SoloAttempt) -> dict:
     """C2's progress: a status per scenario of the sequence so far, never any text."""
     a = _state(row)

@@ -67,6 +67,7 @@ def practice_list(db: Session, account: Account, at: float) -> dict:
                 "status": "completed" if attempt.state == "completed" else "in_progress",
                 "created_at": activity.created_at,
                 "updated_at": attempt.updated_at,
+                "conclusion": service.conclusion(attempt),
             }
         )
     rows.sort(key=lambda row: float(row["updated_at"] or 0.0), reverse=True)

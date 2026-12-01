@@ -96,9 +96,14 @@ export function StudentCoursePage() {
           <h3 className="learn-card__title">{card.title}</h3>
           <span className="learn-card__meta">{t('opensAt', { start: date(card.starts_at, 'dateTime') })}</span>
         </article>)}</div>}
+        {/* fb015: an ended activity still opens, so the student can read back their own dialogue
+            (the activity page offers 查看紀錄 when there is one, and says it has ended otherwise). */}
         {status === 'ended' && <ul className="learn-ended">{cards.map(card => <li key={card.id}>
-          <span className="learn-card__title">{card.title}</span>
-          <span className="learn-card__meta">{t('endedAt', { end: date(card.ends_at, 'date') })}</span>
+          <Link className="learn-card__whole" to={`/learn/activities/${card.id}`}>
+            <span className="learn-card__body"><span className="learn-card__title">{card.title}</span>
+              <span className="learn-card__meta">{t('endedAt', { end: date(card.ends_at, 'date') })}</span></span>
+            <span className="learn-card__chevron" aria-hidden="true">›</span>
+          </Link>
         </li>)}</ul>}
       </section>)}
     </>}

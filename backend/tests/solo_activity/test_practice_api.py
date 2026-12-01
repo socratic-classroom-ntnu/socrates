@@ -303,6 +303,36 @@ def test_only_a_completed_attempt_counts_as_completed(client, student, at):
     assert listing(client)["dialogues"][0]["status"] == "completed"
 
 
+def _summary(position: str) -> dict:
+    return {
+        "current_position": position,
+        "reason_summary": "理由",
+        "relevant_conditions": [],
+        "unresolved_issue": "",
+    }
+
+
+def test_a_completed_dialogue_lists_its_conclusion(client, student, at):
+    """fb014: the list shows what a finished dialogue concluded, so it need not be opened."""
+    started = start(client).json()
+    assert listing(client)["dialogues"][0]["conclusion"] is None
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, started["attempt_id"])
+        row.progress = [{**row.progress[0], "confirmed_summary": _summary("救五個人")}]
+    # Still in progress: no conclusion yet, even with a confirmed scenario.
+    assert listing(client)["dialogues"][0]["conclusion"] is None
+    with storage.transaction() as db:
+        db.get(SoloAttempt, started["attempt_id"]).state = "completed"
+    # Finished without a final summary: the last confirmed position.
+    assert listing(client)["dialogues"][0]["conclusion"] == "救五個人"
+    with storage.transaction() as db:
+        db.get(SoloAttempt, started["attempt_id"]).final = {
+            "summary": {"final_position": "看情況，但人數不是唯一的理由"},
+            "status": "confirmed",
+        }
+    assert listing(client)["dialogues"][0]["conclusion"] == "看情況，但人數不是唯一的理由"
+
+
 def test_a_removed_topic_still_lists_with_the_stored_name(client, student, at, monkeypatch):
     start(client, "trolley")
     monkeypatch.setattr(

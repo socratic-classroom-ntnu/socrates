@@ -239,6 +239,8 @@ function DialogueCard({ dialogue }: { dialogue: Dialogue }) {
     <div className={styles.cardBody}>
       <span className={styles.excerpt}>{dialogue.body}</span>
       <span className={styles.date}>{t('startedAt', { at: formatDateTime(dialogue.created_at, locale, 'yearWeekdayDateTime') })}</span>
+      {/* fb014: a finished dialogue says what it concluded, without opening it. */}
+      {done && dialogue.conclusion && <span className={styles.conclusion}>{t('conclusion', { text: dialogue.conclusion })}</span>}
     </div>
     {done
       ? <ButtonLink variant="quiet" className={styles.action} to={to}>{t('review')}<span aria-hidden="true">→</span></ButtonLink>

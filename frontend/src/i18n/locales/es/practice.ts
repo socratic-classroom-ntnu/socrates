@@ -29,6 +29,8 @@ export default {
   guestTopics: 'Al registrarte podrás conversar sobre',
   guestLocked: 'Regístrate para empezar',
   startedAt: 'Empezado el {{at}}',
+  // fb014: a completed dialogue's conclusion on its card
+  conclusion: 'Conclusión: {{text}}',
   startAgain: 'Empezar un diálogo nuevo',
   pastDialogue: 'Conversaste sobre esto el {{at}}',
   filter: {

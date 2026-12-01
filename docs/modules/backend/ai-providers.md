@@ -6,7 +6,10 @@
 
 - `CLASSROOM_MAX_OUTPUT_TOKENS`（預設 2048）是回應本身的額度，`CLASSROOM_REASONING_MAX_TOKENS`（預設 1024）是思考的額度。
 - OpenAI 類（含 OpenRouter）與 Gemini 的上限都是兩者相加；OpenRouter 另外帶 `reasoning.max_tokens`，Gemini 帶 `thinkingConfig.thinkingBudget`。Gemini 的思考也算在 `maxOutputTokens` 裡，只給輸出額度時回應會被截斷。
-- Gemini 回 `finishReason: MAX_TOKENS` 時丟 `PROVIDER_OUTPUT_TRUNCATED`（422），和 `PROVIDER_SCHEMA_MISMATCH`（格式不合）分開。
+- 思考不能用 token 數設上限的模型改用強度（effort）：OpenRouter 上的 Gemini 4 與會自己挑模型的 `openrouter/auto`、`openrouter/free`、`@preset/…` 帶 `reasoning.effort`；直連 Gemini 的 Gemini 4 帶 `thinkingConfig.thinkingLevel`（它不收 `thinkingBudget`，會回 400）。這些模型的思考額度改用 `CLASSROOM_REASONING_EFFORT_MAX_TOKENS`（預設 8192），上限一樣是兩者相加。
+- `CLASSROOM_REASONING_EFFORT` 設強度：`low`、`medium`、`high`，預設 `low`，其他值都當 `low`。
+- Gemini 3 仍用 `thinkingBudget`（3072／1024 實測穩定）。
+- OpenRouter 回 `finish_reason: length`、Gemini 回 `finishReason: MAX_TOKENS` 時丟 `PROVIDER_OUTPUT_TRUNCATED`（422），和 `PROVIDER_SCHEMA_MISMATCH`（格式不合）分開。
 
 ## 本地 embedding（雷達的向量路線）
 

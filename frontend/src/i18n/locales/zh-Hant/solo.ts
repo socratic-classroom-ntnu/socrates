@@ -47,6 +47,7 @@ export default {
   statusUpdated: '狀態已更新',
   next: {
     button: '下一個情境', scenarioLabel: '新的情境',
+    change: '這個情境改了：{{condition}}（{{before}} → {{after}}）',
     intuition: '換一個情境。先別急著想理由，你的第一個直覺是什麼？',
     progress: '我的進度', confirmed: '已確認', current: '進行中', capped: '尚未釐清',
   },

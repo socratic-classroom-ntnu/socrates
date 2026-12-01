@@ -47,6 +47,7 @@ export default {
   statusUpdated: 'The state has been updated',
   next: {
     button: 'Next scenario', scenarioLabel: 'A new scenario',
+    change: 'What changed: {{condition}} ({{before}} → {{after}})',
     intuition: 'A new scenario. Do not reach for reasons yet: what is your first instinct?',
     progress: 'My progress', confirmed: 'Confirmed', current: 'In progress', capped: 'Not settled yet',
   },

@@ -1528,6 +1528,45 @@ test('next scenario appends the new scenario verbatim and the fixed intuition pr
   expect(screen.getByLabelText('你的回答')).toBeEnabled()
 })
 
+test('from the second scenario on, the board starts folded: the conversation already shows it (fb019)', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': secondScenarioAttempt,
+  })
+  const toggle = await screen.findByRole('button', { name: '展開情境' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  const board = document.getElementById(toggle.getAttribute('aria-controls')!)!
+  expect(board.textContent).toBe(secondScenario)
+  expect(board).toHaveClass('solo-question__scenario--folded')
+
+  fireEvent.click(toggle)
+  expect(board).not.toHaveClass('solo-question__scenario--folded')
+})
+
+test('a new scenario says first what it changed, then the scenario itself (fb017)', async () => {
+  const changed = { ...secondScenarioAttempt.scenarios[1], change: { condition: '人數', before: '五個人', after: '一個人' } }
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': { ...secondScenarioAttempt, scenarios: [secondScenarioAttempt.scenarios[0], changed] },
+  })
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  const card = within(timeline).getByText('新的情境').closest('article')!
+  const paragraphs = card.querySelectorAll('p')
+  expect(paragraphs[0]).toHaveTextContent('這個情境改了：人數（五個人 → 一個人）')
+  expect(paragraphs[1].textContent).toBe(secondScenario)
+})
+
+test('a new scenario without a recorded change shows just the scenario (fb017)', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': { ...secondScenarioAttempt, scenarios: [secondScenarioAttempt.scenarios[0], { ...secondScenarioAttempt.scenarios[1], change: null }] },
+  })
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  const card = within(timeline).getByText('新的情境').closest('article')!
+  expect(card.querySelectorAll('p')).toHaveLength(1)
+  expect(within(card).queryByText(/這個情境改了/)).toBeNull()
+})
+
 test('progress lists only the scenarios reached', async () => {
   renderPage({
     'GET /solo/activities/a-1': activity,

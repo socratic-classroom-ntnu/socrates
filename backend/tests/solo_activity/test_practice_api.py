@@ -331,6 +331,38 @@ def test_a_completed_dialogue_lists_its_conclusion(client, student, at):
             "status": "confirmed",
         }
     assert listing(client)["dialogues"][0]["conclusion"] == "看情況，但人數不是唯一的理由"
+    assert listing(client)["dialogues"][0]["conclusion_unconfirmed"] is False
+
+
+def test_a_rejected_final_summary_is_not_the_conclusion(client, student, at):
+    """A final summary the student turned down and left (no status) is not shown as their
+    conclusion; the dialogue page does not show it either. The last confirmed position is."""
+    started = start(client).json()
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, started["attempt_id"])
+        row.progress = [{**row.progress[0], "confirmed_summary": _summary("救五個人")}]
+        row.state = "completed"
+        row.final = {"summary": {"final_position": "被他否定的整理"}, "rejections": 1}
+    dialogue = listing(client)["dialogues"][0]
+    assert dialogue["conclusion"] == "救五個人"
+    assert dialogue["conclusion_unconfirmed"] is False
+
+
+def test_a_final_summary_turned_down_twice_keeps_its_unconfirmed_mark(client, student, at):
+    """Turned down twice, the summary is kept as 未確認: the list shows it with that mark."""
+    started = start(client).json()
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, started["attempt_id"])
+        row.progress = [{**row.progress[0], "confirmed_summary": _summary("救五個人")}]
+        row.state = "completed"
+        row.final = {
+            "summary": {"final_position": "看情況"},
+            "rejections": 2,
+            "status": "unconfirmed",
+        }
+    dialogue = listing(client)["dialogues"][0]
+    assert dialogue["conclusion"] == "看情況"
+    assert dialogue["conclusion_unconfirmed"] is True
 
 
 def test_a_removed_topic_still_lists_with_the_stored_name(client, student, at, monkeypatch):

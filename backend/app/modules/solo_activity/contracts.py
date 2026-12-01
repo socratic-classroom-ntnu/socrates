@@ -496,6 +496,8 @@ class PracticeDialogue(View):
     # fb014: a completed dialogue's conclusion, so the list shows it without opening the dialogue.
     # None while in progress, and for one finished without any summary.
     conclusion: str | None = None
+    # The conclusion is a final summary turned down twice and kept as 未確認.
+    conclusion_unconfirmed: bool = False
 
 
 class PracticeQuota(View):

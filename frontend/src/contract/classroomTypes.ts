@@ -126,7 +126,7 @@ export interface components { schemas: {
   "OtherSuggestionView": { "suggestion_text": string; "suggestion_id": string; "suggestion_model"?: (string | null); "suggestion_provider": string; "provider_profile_id"?: (string | null); "classroom_owner_id"?: (string | null) };
   "PasswordResetView": { "status": "PASSWORD_RESET" };
   "PersonalSummaryView": { "current_position": string; "reason_summary": string; "relevant_conditions": Array<string>; "unresolved_issue": string; "principle_note": string; "sources"?: Array<components["schemas"]["CitationSourceView"]> };
-  "PracticeDialogue": { "activity_id": string; "attempt_id": string; "topic_id": string; "title": string; "body": string; "category": ("life" | "honesty" | "self" | "tech" | null); "status": "in_progress" | "completed"; "created_at": number; "updated_at": number; "conclusion"?: (string | null) };
+  "PracticeDialogue": { "activity_id": string; "attempt_id": string; "topic_id": string; "title": string; "body": string; "category": ("life" | "honesty" | "self" | "tech" | null); "status": "in_progress" | "completed"; "created_at": number; "updated_at": number; "conclusion"?: (string | null); "conclusion_unconfirmed": boolean };
   "PracticeList": { "dialogues": Array<components["schemas"]["PracticeDialogue"]>; "quota": components["schemas"]["PracticeQuota"] };
   "PracticeQuota": { "limit": number; "used_today": number; "remaining": number };
   "PracticeStart": { "bank_item_id": string };
@@ -338,7 +338,7 @@ export interface requestComponents { schemas: {
   "OtherSuggestionView": { "suggestion_text": string; "suggestion_id": string; "suggestion_model"?: (string | null); "suggestion_provider": string; "provider_profile_id"?: (string | null); "classroom_owner_id"?: (string | null) };
   "PasswordResetView": { "status": "PASSWORD_RESET" };
   "PersonalSummaryView": { "current_position": string; "reason_summary": string; "relevant_conditions": Array<string>; "unresolved_issue": string; "principle_note"?: string; "sources"?: Array<requestComponents["schemas"]["CitationSourceView"]> };
-  "PracticeDialogue": { "activity_id": string; "attempt_id": string; "topic_id": string; "title": string; "body": string; "category": ("life" | "honesty" | "self" | "tech" | null); "status": "in_progress" | "completed"; "created_at": number; "updated_at": number; "conclusion"?: (string | null) };
+  "PracticeDialogue": { "activity_id": string; "attempt_id": string; "topic_id": string; "title": string; "body": string; "category": ("life" | "honesty" | "self" | "tech" | null); "status": "in_progress" | "completed"; "created_at": number; "updated_at": number; "conclusion"?: (string | null); "conclusion_unconfirmed"?: boolean };
   "PracticeList": { "dialogues": Array<requestComponents["schemas"]["PracticeDialogue"]>; "quota": requestComponents["schemas"]["PracticeQuota"] };
   "PracticeQuota": { "limit": number; "used_today": number; "remaining": number };
   "PracticeStart": { "bank_item_id": string };

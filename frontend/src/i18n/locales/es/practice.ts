@@ -31,6 +31,8 @@ export default {
   startedAt: 'Empezado el {{at}}',
   // fb014: a completed dialogue's conclusion on its card
   conclusion: 'Conclusión: {{text}}',
+  // a final summary turned down twice, kept as 未確認
+  conclusionUnconfirmed: 'Conclusión (sin confirmar): {{text}}',
   startAgain: 'Empezar un diálogo nuevo',
   pastDialogue: 'Conversaste sobre esto el {{at}}',
   filter: {

@@ -5404,6 +5404,11 @@
             ],
             "title": "Conclusion"
           },
+          "conclusion_unconfirmed": {
+            "default": false,
+            "title": "Conclusion Unconfirmed",
+            "type": "boolean"
+          },
           "created_at": {
             "title": "Created At",
             "type": "number"

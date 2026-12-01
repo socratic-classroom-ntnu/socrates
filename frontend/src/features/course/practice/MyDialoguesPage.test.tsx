@@ -505,4 +505,10 @@ describe('fb014: a finished dialogue shows its conclusion', () => {
     const list = await screen.findByRole('list', { name: '最近的對話' })
     expect(within(list).queryByText(/^結論：/)).toBeNull()
   })
+
+  test('a conclusion kept as 未確認 says so on the card', async () => {
+    open([dialogue({ status: 'completed', conclusion: '看情況', conclusion_unconfirmed: true })], 1)
+    const list = await screen.findByRole('list', { name: '最近的對話' })
+    expect(within(list).getByText('結論（未確認）：看情況')).toBeInTheDocument()
+  })
 })

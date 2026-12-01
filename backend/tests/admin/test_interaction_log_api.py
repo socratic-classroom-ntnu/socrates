@@ -1,6 +1,7 @@
 """後台「分析紀錄」：每一個改變狀態的請求與每一次模型回覆都側錄下來，去識別化（platform/
 interaction_log.py），管理員在後台看摘要、下載完整紀錄。"""
 
+import asyncio
 import json
 import threading
 import time
@@ -10,6 +11,7 @@ import pytest
 from sqlalchemy import select
 
 from app.modules.identity_access import guests
+from app.modules.llm_runtime import iron_rules
 from app.modules.identity_access.repositories import Account
 from app.modules.platform import interaction_log
 from app.modules.platform.toggles import set_toggle
@@ -249,6 +251,39 @@ def test_records_past_the_retention_are_deleted(client, monkeypatch):
         for event in db.scalars(select(InteractionEvent)):
             event.at = time.time() - 2 * 86400
     assert interaction_log.purge() == 1 and events() == []
+
+
+def test_a_model_call_cut_off_by_its_timeout_is_still_recorded():
+    """asyncio.wait_for cancels a call past its timeout with CancelledError, which is not an
+    Exception: the call still leaves one event behind, and the timeout still reaches the caller
+    (review of #257)."""
+
+    async def stuck(binding, messages, schema, on_delta):
+        await asyncio.sleep(10)
+
+    async def call():
+        return await asyncio.wait_for(
+            iron_rules.guarded_generate(
+                {"provider": "fake", "model": "m"},
+                [{"role": "system", "content": "模板"}, {"role": "user", "content": "{}"}],
+                None,
+                on_delta,
+                kind="focused_tutor",
+                context={"argument": "不能主動害人"},
+                generate=stuck,
+            ),
+            0.05,
+        )
+
+    async def on_delta(_):
+        return None
+
+    with pytest.raises(asyncio.TimeoutError):
+        asyncio.run(call())
+    [cut] = events("model")
+    assert cut["name"] == "focused_tutor"
+    assert cut["outcome"] == "error:CancelledError"
+    assert cut["data"]["result"] is None
 
 
 def test_the_reply_does_not_wait_for_its_record(monkeypatch):

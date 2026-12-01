@@ -91,6 +91,8 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
         <article className="solo-scenario">
           <strong>{t('scenarioTitle', { number: scenario.index + 1 })}</strong>
           <span>{t('next.scenarioLabel')}</span>
+          {/* fb017: the new scenario mostly repeats the last one; say first what it changed. */}
+          {scenario.change && <p className="solo-scenario__change">{t('next.change', { condition: scenario.change.condition, before: scenario.change.before, after: scenario.change.after })}</p>}
           <p>{scenario.text}</p>
         </article>
         <article className="solo-message solo-message--tutor">

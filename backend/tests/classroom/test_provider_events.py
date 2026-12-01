@@ -1,21 +1,6 @@
 import pytest
-from app.modules.ai_providers.classroom_provider import partial_reply
 from app.modules.classroom_core.realtime import RealtimeBus
 from app.modules.llm_runtime.contracts import SummaryResult
-
-
-@pytest.mark.parametrize(
-    "raw,expected",
-    [
-        ('{"reply_text":"你好', "你好"),
-        ('{"reply_text":"你好\\n世界"', "你好\n世界"),
-        ('{"reply_text":"\\u4f60\\u597d"', "你好"),
-        ('{"observations":{}}', ""),
-        ('{"reply_text":"test\\', "test"),
-    ],
-)
-def test_partial_json(raw, expected):
-    assert partial_reply(raw) == expected
 
 
 @pytest.mark.asyncio

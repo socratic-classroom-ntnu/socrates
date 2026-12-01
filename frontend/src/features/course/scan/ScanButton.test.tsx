@@ -136,7 +136,7 @@ async function arriveWith(scanNotice: 'denied' | 'unavailable') {
   await screen.findByRole('button', { name: '掃描' })
   // 對話框畫出來的下一刻，它的 effect 才把焦點移進去、掛上 Esc 的監聽。機器忙的時候，這中間
   // 常常還沒跑完，這時按 Esc 會被忽略；等到焦點進了對話框才算開好。
-  const dialog = await screen.findByRole('dialog')
+  const dialog = await screen.findByRole('dialog', { name: scanNotice === 'denied' ? '需要相機權限' : '相機暫時無法開啟' })
   await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement))
 }
 

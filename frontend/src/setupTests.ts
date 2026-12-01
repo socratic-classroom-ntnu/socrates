@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { TextDecoder, TextEncoder } from 'node:util';
 import { vi } from './testkit';
 import { applyLocale } from './i18n';
@@ -27,6 +27,9 @@ jest.mock('react-router-dom', () => {
         BrowserRouter: (props) => createElement(actual.BrowserRouter, { future: ROUTER_FUTURE, ...props }),
     };
 });
+// findBy* / waitFor 預設只等 1 秒。整套一起跑（預設 16 個 worker）時，有些大頁面第一次畫出來要 1.3 秒左右，
+// 會剛好超時而失敗；單獨跑卻都過。這只是放寬「等多久才放棄」，等得到就立刻往下，不會讓測試變慢。
+configure({ asyncUtilTimeout: 4000 });
 // Tests read zh-Hant text unless they switch language themselves; jsdom reports en-US.
 beforeEach(async () => { localStorage.clear(); await applyLocale('zh-Hant'); localStorage.clear(); });
 afterEach(() => { cleanup(); jest.restoreAllMocks(); });

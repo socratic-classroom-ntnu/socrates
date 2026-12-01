@@ -7,7 +7,9 @@ through the typing path:
   (in parallel with the voice model's reply), so its observations and candidate summary, and
   policy.py's decision to ask for confirmation, are exactly those typing would get. What is
   stored on Socrates' side is what the student heard (the voice model's transcript), not the
-  tutor's own reply text.
+  tutor's own reply text. That reply text is never heard, so the iron rules' script check skips it
+  (the summary is still held to it), and what the student heard is stored even when the tutor's
+  turn fails: it is kept as a pulled-back turn, nothing the tutor reported is used.
 - At a confirmation point the backend offers (a scenario's summary, or the final summary), the
   next thing Socrates says is the readout built from that summary (voice_readout). The student's
   spoken answer is judged (voice_judge) and presses one of the two actions offered there, 對 or
@@ -96,15 +98,19 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
     if "view" in prepared:
         await heard
         return VoiceStep(view=prepared["view"])
-    called, heard_text = await asyncio.gather(service._call_tutor(prepared), heard)
+    # The student hears the voice model, never reply_text: only the summary is held to the script.
+    tutor = service._call_tutor(prepared, unshown=("reply_text",))
+    called, heard_text = await asyncio.gather(tutor, heard)
     with transaction() as db:
         account = db.get(Account, prepared["account_id"])
         row = service._locked_attempt(db, account, prepared["attempt_id"])
         a = service._state(row)
         key = prepared["key"]
-        if called is None:
+        if called is None and not heard_text.strip():
             new = machine.tutor_failed(a, key, "tutor_unavailable")
-        elif called[1]:
+        elif called is None or called[1]:
+            # Pulled back, or the tutor failed after the student already heard Socrates: what was
+            # heard is kept, and nothing the tutor reported is used.
             new = machine.apply_pulled_back_turn(a, key)
             if new is not None:
                 service._add_message(db, row, "tutor", heard_text)

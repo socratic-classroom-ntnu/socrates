@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useT } from '../../i18n/useT'
 import { can, currentScenario, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
+import { SummaryRows } from './SummaryRows'
 
 const FOLLOW_LATEST_THRESHOLD = 96
 // Matches the phone breakpoint in solo.css, where the whole conversation scrolls instead of the timeline.
@@ -70,13 +71,16 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
   // X2, or a reply that never came (stale wait): retry in the conversation instead of thinking.
   const offerRetry = can(view, 'retry') && !retrying
   let studentIndex = 0
-  // Earlier scenarios stay in the same conversation, collapsed to their confirmed viewpoint.
+  // Earlier scenarios stay in the same conversation, collapsed to the summary they ended with:
+  // the confirmed viewpoint, or for a capped one the summary the student acknowledged (fb004).
   const earlier = view.scenarios.filter(item => item.index < view.scenario_index)
   function confirmedCard(item: SoloScenario) {
-    if (!item.confirmed_summary) return null
-    return <article key={`confirmed-${item.id}`} className="solo-confirmed">
-      <strong><span aria-hidden="true">✓ </span>{t('review.confirmedCard', { number: item.index + 1 })}</strong>
-      <p>{item.confirmed_summary.reason_summary}</p>
+    const summary = item.confirmed_summary ?? item.capped_summary
+    if (!summary) return null
+    const confirmed = Boolean(item.confirmed_summary)
+    return <article key={`confirmed-${item.id}`} className={`solo-confirmed${confirmed ? '' : ' solo-confirmed--capped'}`}>
+      <strong>{confirmed && <span aria-hidden="true">✓ </span>}{t(confirmed ? 'review.confirmedCard' : 'review.cappedCard', { number: item.index + 1 })}</strong>
+      <SummaryRows summary={summary} />
     </article>
   }
 
@@ -126,7 +130,7 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
       <article className="solo-message solo-message--student solo-rejected">
         <div>
           <strong>{t('revise.echoTitle')}</strong>
-          <p>{rejectedText(view.rejected_summary, t)}</p>
+          <SummaryRows summary={view.rejected_summary} />
         </div>
       </article>
       <article className="solo-message solo-message--tutor">
@@ -168,12 +172,3 @@ function withoutConfirmingFollowUp(view: SoloAttemptView) {
   return messages
 }
 
-type Summary = NonNullable<SoloAttemptView['rejected_summary']>
-
-function rejectedText(summary: Summary, t: (key: string, options?: Record<string, unknown>) => string) {
-  const parts = [
-    t('revise.reason', { value: summary.reason_summary }),
-    summary.relevant_conditions.length > 0 && t('revise.conditions', { value: summary.relevant_conditions.join('；') }),
-  ]
-  return parts.filter(Boolean).join(t('revise.separator'))
-}

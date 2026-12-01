@@ -6,6 +6,7 @@ import { AuthProvider } from '../auth/AuthContext'
 import { applyLocale } from '../../i18n'
 import { readableText } from '../auth/testText'
 import { mockApi, signedIn, Where } from '../../testing/pageHarness'
+import { readSoloDraft, soloDraftKey } from './soloDraft'
 
 jest.mock('../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
@@ -41,7 +42,7 @@ type FakeRecognition = {
   interimResults: boolean
   onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null
   onend: (() => void) | null
-  onerror: (() => void) | null
+  onerror: ((event: { error: string }) => void) | null
   start(): void
   stop(): void
 }
@@ -239,6 +240,46 @@ test.each([
 
   fireEvent.click(await screen.findByRole('button', { name: voiceLabel }))
   expect(recognitionInstances[0].lang).toBe(expectedLanguage)
+})
+
+describe('when dictation stops without text it says why (PR-19)', () => {
+  async function pressMic() {
+    enableSpeechRecognition()
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': dialogueAttempt,
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '用說的' }))
+    return recognitionInstances[0]
+  }
+
+  test('a browser without a speech service (Helium) is told to use Chrome or Edge', async () => {
+    const recognition = await pressMic()
+    act(() => recognition.onerror?.({ error: 'network' }))
+    expect(screen.getByText((_, el) => el?.classList.contains('solo-composer__voice-note') ?? false)).toHaveTextContent('這個瀏覽器連不到語音辨識服務')
+    expect(screen.getByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  test('a blocked microphone says where to allow it', async () => {
+    const recognition = await pressMic()
+    act(() => recognition.onerror?.({ error: 'not-allowed' }))
+    expect(screen.getByText((_, el) => el?.classList.contains('solo-composer__voice-note') ?? false)).toHaveTextContent('麥克風沒有被允許')
+  })
+
+  test('ending with nothing heard says so, and the note clears on the next press', async () => {
+    const recognition = await pressMic()
+    act(() => recognition.onend?.())
+    expect(screen.getByText((_, el) => el?.classList.contains('solo-composer__voice-note') ?? false)).toHaveTextContent('沒有聽到聲音')
+    fireEvent.click(screen.getByRole('button', { name: '用說的' }))
+    expect(document.querySelector('.solo-composer__voice-note')).toBeNull()
+  })
+
+  test('a transcript leaves no note', async () => {
+    const recognition = await pressMic()
+    act(() => deliverTranscript(recognition, '我覺得要看情況。'))
+    act(() => recognition.onend?.())
+    expect(document.querySelector('.solo-composer__voice-note')).toBeNull()
+  })
 })
 
 test('voice button shows recording state, stops on a second press, and disables while waiting', async () => {
@@ -768,6 +809,27 @@ test('a send is marked saved once the server has it, before the reply', async ()
   expect(screen.getByRole('status')).toHaveTextContent('正在想你說的話…')
 })
 
+test('leaving the page while a send is open stops the saved check', async () => {
+  jest.useFakeTimers()
+  const calls = mockApi({
+    'GET /auth/me': signedIn,
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': dialogueAttempt,
+    'POST /solo/attempts/attempt-1/send_message': () => new Promise(() => undefined),
+  })
+  const { unmount } = render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+    <AuthProvider><AppRoutes /></AuthProvider>
+  </MemoryRouter>)
+  await act(async () => { await Promise.resolve(); await Promise.resolve() })
+
+  fireEvent.change(screen.getByLabelText('回答蘇格拉底'), { target: { value: '我先離開一下。' } })
+  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+  unmount()
+
+  await act(async () => { jest.advanceTimersByTime(1000); await Promise.resolve() })
+  expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(1)
+})
+
 test('awaiting state polls until it changes', async () => {
   jest.useFakeTimers()
   let reads = 0
@@ -887,6 +949,67 @@ test('stale action refreshes the view', async () => {
   await waitFor(() => expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(2))
 })
 
+// C7: once the activity ends nobody may answer; the page keeps the record and says why.
+test('a send refused because the activity ended turns the page read-only', async () => {
+  let ended = false
+  const calls = mockApi({
+    'GET /auth/me': signedIn,
+    'GET /solo/activities/a-1': () => ended ? { ...activity, status: 'ended' } : activity,
+    'GET /solo/attempts/attempt-1': () => ended ? { ...dialogueAttempt, available_actions: [] } : dialogueAttempt,
+    'POST /solo/attempts/attempt-1/send_message': () => { ended = true; throw new ApiError(409, 'ACTIVITY_ENDED') },
+  })
+  render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+    <AuthProvider><AppRoutes /></AuthProvider>
+  </MemoryRouter>)
+
+  fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '時間到了還想說。' } })
+  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+
+  expect(await screen.findByText('這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。')).toHaveAttribute('role', 'status')
+  expect(screen.queryByLabelText('回答蘇格拉底')).toBeNull()
+  expect(screen.queryByRole('button', { name: '送出回答' })).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+  // The record stays, and what the student had typed is still in the draft.
+  expect(screen.getByText('站在旁邊不行動，也是一種選擇嗎？')).toBeInTheDocument()
+  expect(readSoloDraft(soloDraftKey('attempt-1', 0))).toBe('時間到了還想說。')
+  expect(calls.filter(call => call.key === 'GET /solo/activities/a-1')).toHaveLength(2)
+  expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(2)
+})
+
+test('an ended activity shows the record with no composer, not even the paused one', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': { ...activity, status: 'ended' },
+    'GET /solo/attempts/attempt-1': {
+      ...savedTurn, state: 'tutor_unavailable', notice: 'tutor_unavailable', available_actions: [],
+    },
+  })
+
+  expect(await screen.findByText('這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。')).toBeInTheDocument()
+  expect(screen.getByText('我覺得沒有行動也算一種選擇。')).toBeInTheDocument()
+  expect(screen.queryByText('等蘇格拉底回應後，就可以繼續回答')).toBeNull()
+  expect(screen.queryByRole('button', { name: '重試' })).toBeNull()
+  expect(screen.queryByLabelText('回答蘇格拉底')).toBeNull()
+})
+
+test('the page reads the attempt again when the end time comes', async () => {
+  let ended = false
+  const endsAt = Date.now() / 1000 + 0.3
+  const calls = mockApi({
+    'GET /auth/me': signedIn,
+    'GET /solo/activities/a-1': () => ended ? { ...activity, status: 'ended', ends_at: endsAt } : { ...activity, ends_at: endsAt },
+    'GET /solo/attempts/attempt-1': () => ended ? { ...dialogueAttempt, available_actions: [] } : dialogueAttempt,
+  })
+  render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+    <AuthProvider><AppRoutes /></AuthProvider>
+  </MemoryRouter>)
+
+  expect(await screen.findByLabelText('回答蘇格拉底')).toBeInTheDocument()
+  ended = true
+  expect(await screen.findByText('這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。', undefined, { timeout: 4000 })).toBeInTheDocument()
+  expect(screen.queryByLabelText('回答蘇格拉底')).toBeNull()
+  expect(calls.filter(call => call.key === 'GET /solo/activities/a-1')).toHaveLength(2)
+})
+
 test('network failure refreshes the view', async () => {
   const calls = mockApi({
     'GET /auth/me': signedIn,
@@ -933,7 +1056,8 @@ test('confirming shows summary and both choices', async () => {
   expect(card).not.toContainElement(ask)
   expect(card).not.toHaveTextContent('我試著整理你的想法')
   expect(card.querySelector('.solo-stance-chip')).toBeNull()
-  expect(card).not.toHaveTextContent('立場')
+  // fb005: the card lists the 立場 the 「立場不太對」 button refers to, as its first row.
+  expect(within(card).getAllByRole('term').map(term => term.textContent)).toEqual(['立場', '理由', '條件'])
   expect(card).toHaveTextContent('主動介入會讓我直接承擔另一個人的死亡。')
   expect(screen.getByText('主動介入會讓我直接承擔另一個人的死亡。')).toBeInTheDocument()
   expect(screen.getByText('如果軌道上的人是我認識的人，我可能會改變選擇。')).toBeInTheDocument()
@@ -954,7 +1078,8 @@ test('a summary whose reason is still blank says so in grey and can still be ans
   const row = within(card).getByText('理由').closest('div')!
   const blank = within(row).getByText('（還沒說明）')
   expect(blank).toHaveClass('solo-viewpoint__blank')
-  expect(within(card).getAllByText('（還沒說明）')).toHaveLength(1)
+  // The blank fixture has no 立場 either, so that row says so too.
+  expect(within(card).getAllByText('（還沒說明）')).toHaveLength(2)
   expect(screen.getByRole('button', { name: '對，這就是我的想法' })).toBeEnabled()
   expect(screen.getByRole('button', { name: '不太對，我想再說清楚' })).toBeEnabled()
 })
@@ -970,7 +1095,7 @@ test('a capped scenario with nothing written yet shows the same grey words and k
     },
   })
   const card = await screen.findByRole('region', { name: /訊息已達上限/ })
-  expect(within(card).getByText('（還沒說明）')).toHaveClass('solo-viewpoint__blank')
+  for (const blank of within(card).getAllByText('（還沒說明）')) expect(blank).toHaveClass('solo-viewpoint__blank')
   expect(screen.getByRole('button', { name: '好，我知道了' })).toBeEnabled()
 })
 
@@ -990,7 +1115,8 @@ test('a reason of only blank space counts as not written', async () => {
     'GET /solo/attempts/attempt-1': { ...confirmingAttempt, candidate_summary: { ...blankSummary, reason_summary: '  \n ' } },
   })
   const card = await screen.findByRole('region', { name: '我試著整理你的想法，這樣說對嗎？' })
-  expect(within(card).getByText('（還沒說明）')).toBeInTheDocument()
+  const row = within(card).getByText('理由').closest('div')!
+  expect(within(row).getByText('（還沒說明）')).toBeInTheDocument()
 })
 
 test('a capped scenario says the limit was reached and is not agreed to as "my view"', async () => {
@@ -1143,16 +1269,20 @@ test('revising shows rejected summary and structured quick options (X1)', async 
 
   const timeline = await screen.findByRole('region', { name: '對話紀錄' })
   const echo = within(timeline).getByText('你覺得這段整理不太對').closest('article') as HTMLElement
-  expect(echo).not.toHaveTextContent('立場')
-  expect(echo).toHaveTextContent('理由：主動介入會讓我直接承擔另一個人的死亡。')
-  expect(echo).toHaveTextContent('條件：如果軌道上的人是我認識的人，我可能會改變選擇。')
+  // fb005: the summary they called off shows the same rows as the card (立場 first, conditions as a list),
+  // so each 「哪裡不太對」 button points at something on the screen.
+  expect(within(echo).getAllByRole('term').map(term => term.textContent)).toEqual(['立場', '理由', '條件'])
+  expect(within(echo).getByText('主動介入會讓我直接承擔另一個人的死亡。')).toBeInTheDocument()
+  expect(within(echo).getByRole('listitem')).toHaveTextContent('如果軌道上的人是我認識的人，我可能會改變選擇。')
+  expect(echo).not.toHaveTextContent('／')
   expect(within(timeline).getByText(/謝謝你說出來，是我沒抓準。是哪一部分不像你？/)).toBeInTheDocument()
   // The follow-up asked when the backend chose to confirm stays out while revising, too.
   expect(within(timeline).queryByText('那麼「選擇」對你來說是什麼？')).toBeNull()
   for (const name of ['立場不太對', '理由不太對', '條件不太對', '我其實改變想法了']) {
     expect(screen.getByRole('button', { name })).toBeInTheDocument()
   }
-  expect(screen.getByText('整理不對很正常')).toBeInTheDocument()
+  // fb002: no explanatory note in the left column while revising.
+  expect(screen.queryByText('整理不對很正常')).toBeNull()
 })
 
 test('quick option is single-select, cancellable, and sends revise_hint', async () => {
@@ -1275,14 +1405,17 @@ test('my answer card shows the first answer once it is stored', async () => {
   expect(card.querySelector('[data-option]')).toBeNull()
 })
 
-test('my answer card waits for the first answer', async () => {
+test('before the first answer there is no answer card and no note explaining the page (fb002)', async () => {
   renderPage({
     'GET /solo/activities/a-1': activity,
     'GET /solo/attempts/attempt-1': attempt,
   })
 
-  const card = await screen.findByRole('region', { name: '我的回答' })
-  expect(card).toHaveTextContent('送出第一個回答後會出現在這裡。')
+  await screen.findByRole('heading', { name: '情境 1' })
+  expect(screen.queryByRole('region', { name: '我的回答' })).toBeNull()
+  for (const note of ['情境由老師設定，蘇格拉底不會改寫它', '這段對話在做什麼', '為什麼要確認']) {
+    expect(screen.queryByText(note)).toBeNull()
+  }
 })
 
 test('revising flag false hides x1 panel', async () => {
@@ -1340,6 +1473,31 @@ test('next button absent without next_scenario action', async () => {
 
   await screen.findByText('情境 1 的觀點已確認')
   expect(screen.queryByRole('button', { name: /下一個情境/ })).toBeNull()
+})
+
+test('in the next scenario the earlier one keeps its whole confirmed summary (fb004)', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': secondScenarioAttempt,
+  })
+
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  const card = within(timeline).getByText('情境 1 的觀點已確認').closest('article')!
+  expect(within(card).getByText('主動介入會讓我直接承擔另一個人的死亡。')).toBeInTheDocument()
+  expect(within(card).getByText('如果軌道上的人是我認識的人，我可能會改變選擇。')).toBeInTheDocument()
+})
+
+test('a capped earlier scenario still shows the summary it ended with (fb004)', async () => {
+  const cappedFirst = { ...firstConfirmed, status: 'capped', confirmed_summary: null, capped_summary: confirmingAttempt.candidate_summary }
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': { ...secondScenarioAttempt, scenarios: [cappedFirst, secondScenarioAttempt.scenarios[1]] },
+  })
+
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  const card = within(timeline).getByText('情境 1 尚未釐清，這是當時的整理').closest('article')!
+  expect(within(card).getByText('主動介入會讓我直接承擔另一個人的死亡。')).toBeInTheDocument()
+  expect(within(timeline).queryByText('情境 1 的觀點已確認')).toBeNull()
 })
 
 test('next scenario appends the new scenario verbatim and the fixed intuition prompt', async () => {
@@ -1467,8 +1625,54 @@ test('a private practice dialogue goes back to my dialogues', async () => {
     'GET /solo/activities/a-1': { ...activity, title: '電車難題', practice: true },
     'GET /solo/attempts/attempt-1': { ...attempt, activity_title: '電車難題' },
   })
-  const back = await screen.findByRole('link', { name: '回到我的對話' })
-  expect(back).toHaveAttribute('href', '/my-dialogues')
+  // The logo and the text link (fb001) both lead there.
+  const back = await screen.findAllByRole('link', { name: '回到我的對話' })
+  expect(back.map(link => link.getAttribute('href'))).toEqual(['/my-dialogues', '/my-dialogues'])
+  expect(screen.queryByRole('link', { name: '回到課程' })).toBeNull()
+})
+
+test('the top bar has a 回到課程 link to the course page (fb001)', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': dialogueAttempt,
+  })
+  const back = await screen.findByRole('link', { name: '回到課程' })
+  expect(back).toHaveAttribute('href', '/learn/courses/c-1')
+})
+
+describe('Enter in the answer box (fb003)', () => {
+  function sendCalls(calls: Array<{ key: string }>) {
+    return calls.filter(call => call.key === 'POST /solo/attempts/attempt-1/send_message')
+  }
+  async function openBox() {
+    const calls = renderPageWithCalls({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': dialogueAttempt,
+      'POST /solo/attempts/attempt-1/send_message': () => new Promise(() => undefined),
+    })
+    const box = await screen.findByLabelText('回答蘇格拉底')
+    fireEvent.change(box, { target: { value: '我覺得沒有行動也算一種選擇。' } })
+    return { calls, box }
+  }
+
+  test('Enter sends the message', async () => {
+    const { calls, box } = await openBox()
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }) })
+    expect(sendCalls(calls)).toEqual([{ key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '我覺得沒有行動也算一種選擇。' } }])
+  })
+
+  test('Shift+Enter starts a new line instead of sending', async () => {
+    const { calls, box } = await openBox()
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter', shiftKey: true }) })
+    expect(sendCalls(calls)).toEqual([])
+  })
+
+  test('Enter that picks an input method candidate does not send', async () => {
+    const { calls, box } = await openBox()
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter', isComposing: true }) })
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 }) })
+    expect(sendCalls(calls)).toEqual([])
+  })
 })
 
 test('a failed summary says so and offers trying again', async () => {

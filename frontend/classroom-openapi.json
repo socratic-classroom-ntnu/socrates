@@ -1,6 +1,339 @@
 {
   "components": {
     "schemas": {
+      "AIConnectionInput": {
+        "description": "The form. No length or format limits here: a rejected value would be echoed back in\nFastAPI's 422, and the key must never be (classroom_app leaves `input` out on this path).\n`ai_connection.connection` checks every field and answers with an error code only.",
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "adapter",
+          "model"
+        ],
+        "title": "AIConnectionInput",
+        "type": "object"
+      },
+      "AIConnectionModeInput": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "system",
+              "own"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "AIConnectionModeInput",
+        "type": "object"
+      },
+      "AIConnectionModelsInput": {
+        "description": "Where to list models from; unchecked here for the same reason as AIConnectionInput.",
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          }
+        },
+        "required": [
+          "adapter"
+        ],
+        "title": "AIConnectionModelsInput",
+        "type": "object"
+      },
+      "AIConnectionModelsView": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelOption"
+            },
+            "title": "Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "title": "AIConnectionModelsView",
+        "type": "object"
+      },
+      "AIConnectionOwnView": {
+        "description": "The teacher's one connection. Never the key: only its last four characters.",
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "key_last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Last4"
+          },
+          "key_usable": {
+            "title": "Key Usable",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "adapter",
+          "model",
+          "base_url",
+          "name",
+          "key_last4",
+          "enabled",
+          "key_usable"
+        ],
+        "title": "AIConnectionOwnView",
+        "type": "object"
+      },
+      "AIConnectionSystemView": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "required": [
+          "available",
+          "model"
+        ],
+        "title": "AIConnectionSystemView",
+        "type": "object"
+      },
+      "AIConnectionTestView": {
+        "properties": {
+          "ok": {
+            "const": true,
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "title": "AIConnectionTestView",
+        "type": "object"
+      },
+      "AIConnectionUsageView": {
+        "description": "我的用量, in US dollars, for the teacher's connection in use (需求〈我的用量〉).\n\nstatus: \"ok\" (OpenRouter answered), \"unsupported\" (the service cannot be asked), \"failed\"\n(the query failed or timed out; nothing about the connection changed), \"none\" (no own\nconnection in use with a usable key: the page shows no usage).",
+        "properties": {
+          "adapter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adapter"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "limit_reset": {
+            "anyOf": [
+              {
+                "enum": [
+                  "daily",
+                  "weekly",
+                  "monthly"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Reset"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unsupported",
+              "failed",
+              "none"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "used": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used"
+          }
+        },
+        "required": [
+          "status",
+          "adapter",
+          "used",
+          "limit",
+          "remaining",
+          "limit_reset"
+        ],
+        "title": "AIConnectionUsageView",
+        "type": "object"
+      },
+      "AIConnectionView": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "system",
+              "own"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "own": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AIConnectionOwnView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "system": {
+            "$ref": "#/components/schemas/AIConnectionSystemView"
+          }
+        },
+        "required": [
+          "mode",
+          "system",
+          "own"
+        ],
+        "title": "AIConnectionView",
+        "type": "object"
+      },
       "AISettingsView": {
         "additionalProperties": false,
         "properties": {
@@ -124,6 +457,17 @@
             "title": "Authority State",
             "type": "string"
           },
+          "avatar_updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Updated At"
+          },
           "csrf_token": {
             "title": "Csrf Token",
             "type": "string"
@@ -167,7 +511,8 @@
             "enum": [
               "guest",
               "expired_guest",
-              "registered"
+              "registered",
+              "deleted"
             ],
             "title": "Kind",
             "type": "string"
@@ -441,6 +786,65 @@
           "enrolled_now"
         ],
         "title": "ActivityJoinResult",
+        "type": "object"
+      },
+      "ActivityNotice": {
+        "properties": {
+          "activity_id": {
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "activity_name": {
+            "title": "Activity Name",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "course_name": {
+            "title": "Course Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "pop_up": {
+            "title": "Pop Up",
+            "type": "boolean"
+          },
+          "read": {
+            "title": "Read",
+            "type": "boolean"
+          },
+          "time": {
+            "title": "Time",
+            "type": "number"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "activity",
+            "default": "activity",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "content",
+          "time",
+          "read",
+          "pop_up",
+          "course_name",
+          "activity_id",
+          "activity_name"
+        ],
+        "title": "ActivityNotice",
         "type": "object"
       },
       "ActivityStudentCard": {
@@ -1105,6 +1509,34 @@
             "title": "Id",
             "type": "string"
           },
+          "mark_message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mark Message Ids",
+            "type": "array"
+          },
+          "marks": {
+            "items": {
+              "enum": [
+                "danger_tendency",
+                "malicious_off_topic"
+              ],
+              "type": "string"
+            },
+            "title": "Marks",
+            "type": "array"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "nickname": {
             "title": "Nickname",
             "type": "string"
@@ -1122,7 +1554,10 @@
           "nickname",
           "confirmed",
           "confirmation_digest",
-          "timeline"
+          "timeline",
+          "metrics",
+          "marks",
+          "mark_message_ids"
         ],
         "title": "AnalysisPersonView",
         "type": "object"
@@ -1159,6 +1594,218 @@
           "cross_references"
         ],
         "title": "AnalysisTreeNodeView",
+        "type": "object"
+      },
+      "AnnouncementInput": {
+        "properties": {
+          "audience": {
+            "enum": [
+              "all",
+              "teacher",
+              "student"
+            ],
+            "title": "Audience",
+            "type": "string"
+          },
+          "content": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "maintenance_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenance Date"
+          },
+          "maintenance_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenance End"
+          },
+          "maintenance_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenance Start"
+          },
+          "title": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "audience",
+          "title",
+          "content"
+        ],
+        "title": "AnnouncementInput",
+        "type": "object"
+      },
+      "AnnouncementNotice": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "maintenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pop_up": {
+            "title": "Pop Up",
+            "type": "boolean"
+          },
+          "read": {
+            "title": "Read",
+            "type": "boolean"
+          },
+          "time": {
+            "title": "Time",
+            "type": "number"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "announcement",
+            "default": "announcement",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "content",
+          "time",
+          "read",
+          "pop_up",
+          "maintenance"
+        ],
+        "title": "AnnouncementNotice",
+        "type": "object"
+      },
+      "AnnouncementView": {
+        "properties": {
+          "audience": {
+            "enum": [
+              "all",
+              "teacher",
+              "student"
+            ],
+            "title": "Audience",
+            "type": "string"
+          },
+          "content": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "maintenance_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenance Date"
+          },
+          "maintenance_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenance End"
+          },
+          "maintenance_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenance Start"
+          },
+          "published_at": {
+            "title": "Published At",
+            "type": "number"
+          },
+          "published_by": {
+            "title": "Published By",
+            "type": "string"
+          },
+          "published_by_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published By Username"
+          },
+          "title": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "audience",
+          "title",
+          "content",
+          "id",
+          "published_by",
+          "published_by_username",
+          "published_at"
+        ],
+        "title": "AnnouncementView",
         "type": "object"
       },
       "AttachScript": {
@@ -1226,6 +1873,30 @@
           "classroom_id"
         ],
         "title": "AttachedScriptView",
+        "type": "object"
+      },
+      "AvatarUpload": {
+        "additionalProperties": false,
+        "description": "The cropped picture, shaped like a feedback screenshot: the browser sends JPEG.",
+        "properties": {
+          "data_base64": {
+            "title": "Data Base64",
+            "type": "string"
+          },
+          "mime": {
+            "enum": [
+              "image/jpeg",
+              "image/png"
+            ],
+            "title": "Mime",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mime",
+          "data_base64"
+        ],
+        "title": "AvatarUpload",
         "type": "object"
       },
       "BankImportResult": {
@@ -1492,6 +2163,44 @@
           "status"
         ],
         "title": "BankUnpublishResult",
+        "type": "object"
+      },
+      "ChangePasswordRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 32,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordRequest",
+        "type": "object"
+      },
+      "ChangePasswordView": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "const": "PASSWORD_CHANGED",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ChangePasswordView",
         "type": "object"
       },
       "ChartSemanticsView": {
@@ -2493,6 +3202,59 @@
         "title": "CredentialUpdate",
         "type": "object"
       },
+      "DeleteAccountCoursesView": {
+        "additionalProperties": false,
+        "properties": {
+          "can_delete": {
+            "title": "Can Delete",
+            "type": "boolean"
+          },
+          "courses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Courses",
+            "type": "array"
+          }
+        },
+        "required": [
+          "can_delete",
+          "courses"
+        ],
+        "title": "DeleteAccountCoursesView",
+        "type": "object"
+      },
+      "DeleteAccountRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "title": "DeleteAccountRequest",
+        "type": "object"
+      },
+      "DeleteAccountView": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "const": "ACCOUNT_DELETED",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "DeleteAccountView",
+        "type": "object"
+      },
       "DemoAccountView": {
         "properties": {
           "role": {
@@ -2612,11 +3374,213 @@
         "title": "DiscoveredModel",
         "type": "object"
       },
+      "EvalCaseView": {
+        "description": "One case of the eval set, with what the recorded runs of it scored (0–1; null = unmeasured).",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check"
+          },
+          "flags": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flags"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "leaked": {
+            "title": "Leaked",
+            "type": "integer"
+          },
+          "locale": {
+            "title": "Locale",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "move": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Move"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "schema": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema"
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "messages",
+          "locale",
+          "runs",
+          "schema",
+          "move",
+          "flags",
+          "check",
+          "language",
+          "leaked",
+          "notes"
+        ],
+        "title": "EvalCaseView",
+        "type": "object"
+      },
+      "EvalMeasureView": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "key": {
+            "enum": [
+              "schema",
+              "flags",
+              "move",
+              "check",
+              "language",
+              "citations"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          }
+        },
+        "required": [
+          "key",
+          "rate",
+          "count"
+        ],
+        "title": "EvalMeasureView",
+        "type": "object"
+      },
+      "EvalReportView": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCaseView"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "leaked": {
+            "title": "Leaked",
+            "type": "integer"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/EvalMeasureView"
+            },
+            "title": "Totals",
+            "type": "array"
+          },
+          "tutor_goal": {
+            "title": "Tutor Goal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario",
+          "tutor_goal",
+          "days",
+          "runs",
+          "leaked",
+          "totals",
+          "cases"
+        ],
+        "title": "EvalReportView",
+        "type": "object"
+      },
       "FeaturesView": {
         "description": "後台的功能開關目前的狀態（spec P9）。",
         "properties": {
           "group_mode": {
             "title": "Group Mode",
+            "type": "boolean"
+          },
+          "voice_mode": {
+            "default": false,
+            "title": "Voice Mode",
             "type": "boolean"
           }
         },
@@ -2714,7 +3678,8 @@
                 "enum": [
                   "registered",
                   "guest",
-                  "expired_guest"
+                  "expired_guest",
+                  "deleted"
                 ],
                 "type": "string"
               },
@@ -3692,6 +4657,55 @@
         "title": "GuestCourseJoin",
         "type": "object"
       },
+      "GuestExpiryNotice": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "guest_expires_at": {
+            "title": "Guest Expires At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "pop_up": {
+            "title": "Pop Up",
+            "type": "boolean"
+          },
+          "read": {
+            "title": "Read",
+            "type": "boolean"
+          },
+          "time": {
+            "title": "Time",
+            "type": "number"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "guest_expiry",
+            "default": "guest_expiry",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "content",
+          "time",
+          "read",
+          "pop_up",
+          "guest_expires_at"
+        ],
+        "title": "GuestExpiryNotice",
+        "type": "object"
+      },
       "GuestJoin": {
         "additionalProperties": false,
         "description": "Joining without registering: a nickname shown to the class and the interface language.",
@@ -3833,6 +4847,158 @@
           "script_id"
         ],
         "title": "ImportQuestion",
+        "type": "object"
+      },
+      "InteractionCountView": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "request",
+              "model"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_at": {
+            "title": "Last At",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "count",
+          "last_at"
+        ],
+        "title": "InteractionCountView",
+        "type": "object"
+      },
+      "InteractionExportView": {
+        "description": "Every record in the range, oldest first; the page saves them as JSON Lines.",
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/InteractionRecordView"
+            },
+            "title": "Records",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "records"
+        ],
+        "title": "InteractionExportView",
+        "type": "object"
+      },
+      "InteractionLogView": {
+        "description": "後台「分析紀錄」的摘要：每一種操作／模型程式各幾筆；完整紀錄用 export 下載。",
+        "properties": {
+          "counts": {
+            "items": {
+              "$ref": "#/components/schemas/InteractionCountView"
+            },
+            "title": "Counts",
+            "type": "array"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "subjects": {
+            "title": "Subjects",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "enabled",
+          "total",
+          "subjects",
+          "counts"
+        ],
+        "title": "InteractionLogView",
+        "type": "object"
+      },
+      "InteractionRecordView": {
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "number"
+          },
+          "data": {
+            "title": "Data",
+            "type": "object"
+          },
+          "kind": {
+            "enum": [
+              "request",
+              "model"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          }
+        },
+        "required": [
+          "at",
+          "kind",
+          "name",
+          "subject",
+          "outcome",
+          "latency_ms",
+          "data"
+        ],
+        "title": "InteractionRecordView",
         "type": "object"
       },
       "JoinPreview": {
@@ -4081,6 +5247,17 @@
             "title": "Authority State",
             "type": "string"
           },
+          "avatar_updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Updated At"
+          },
           "csrf_token": {
             "title": "Csrf Token",
             "type": "string"
@@ -4133,7 +5310,8 @@
             "enum": [
               "guest",
               "expired_guest",
-              "registered"
+              "registered",
+              "deleted"
             ],
             "title": "Kind",
             "type": "string"
@@ -4226,6 +5404,29 @@
           "message"
         ],
         "title": "MailRequestView",
+        "type": "object"
+      },
+      "MaintenanceWindow": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "start",
+          "end"
+        ],
+        "title": "MaintenanceWindow",
         "type": "object"
       },
       "MemberView": {
@@ -4383,6 +5584,19 @@
           "free"
         ],
         "title": "ModelOption",
+        "type": "object"
+      },
+      "NotificationReadInput": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "NotificationReadInput",
         "type": "object"
       },
       "Option": {
@@ -4784,6 +5998,22 @@
           "profile_id"
         ],
         "title": "ProfileDeletedView",
+        "type": "object"
+      },
+      "ProfileUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name"
+        ],
+        "title": "ProfileUpdate",
         "type": "object"
       },
       "ProfileView": {
@@ -6776,7 +8006,8 @@
             "enum": [
               "registered",
               "guest",
-              "expired_guest"
+              "expired_guest",
+              "deleted"
             ],
             "title": "Kind",
             "type": "string"
@@ -7424,7 +8655,8 @@
             "enum": [
               "registered",
               "guest",
-              "expired_guest"
+              "expired_guest",
+              "deleted"
             ],
             "title": "Kind",
             "type": "string"
@@ -7457,6 +8689,10 @@
       "SoloRosterSummaryView": {
         "additionalProperties": false,
         "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          },
           "expired_guests": {
             "title": "Expired Guests",
             "type": "integer"
@@ -7478,7 +8714,8 @@
           "total",
           "registered",
           "guests",
-          "expired_guests"
+          "expired_guests",
+          "deleted"
         ],
         "title": "SoloRosterSummaryView",
         "type": "object"
@@ -7545,6 +8782,16 @@
               }
             ],
             "title": "Answer"
+          },
+          "capped_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonalSummaryView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "change": {
             "anyOf": [
@@ -7652,7 +8899,8 @@
             "enum": [
               "registered",
               "guest",
-              "expired_guest"
+              "expired_guest",
+              "deleted"
             ],
             "title": "Kind",
             "type": "string"
@@ -8348,7 +9596,8 @@
             "enum": [
               "registered",
               "guest",
-              "expired_guest"
+              "expired_guest",
+              "deleted"
             ],
             "title": "Kind",
             "type": "string"
@@ -8860,6 +10109,145 @@
         ],
         "title": "Viewport",
         "type": "object"
+      },
+      "VoiceReportView": {
+        "properties": {
+          "costed": {
+            "title": "Costed",
+            "type": "boolean"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceSessionView"
+            },
+            "title": "Sessions",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/VoiceTotalsView"
+          }
+        },
+        "required": [
+          "days",
+          "costed",
+          "sessions",
+          "totals"
+        ],
+        "title": "VoiceReportView",
+        "type": "object"
+      },
+      "VoiceSessionView": {
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "number"
+          },
+          "audio_input_tokens": {
+            "title": "Audio Input Tokens",
+            "type": "integer"
+          },
+          "audio_output_tokens": {
+            "title": "Audio Output Tokens",
+            "type": "integer"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "endpoint": {
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "at",
+          "username",
+          "endpoint",
+          "model",
+          "input_tokens",
+          "output_tokens",
+          "audio_input_tokens",
+          "audio_output_tokens",
+          "cost"
+        ],
+        "title": "VoiceSessionView",
+        "type": "object"
+      },
+      "VoiceTotalsView": {
+        "properties": {
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sessions",
+          "input_tokens",
+          "output_tokens",
+          "cost"
+        ],
+        "title": "VoiceTotalsView",
+        "type": "object"
       }
     }
   },
@@ -8869,6 +10257,131 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v2/account": {
+      "delete": {
+        "operationId": "delete_account_api_v2_account_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccountView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Account"
+      }
+    },
+    "/api/v2/account/avatar": {
+      "delete": {
+        "operationId": "delete_account_avatar_api_v2_account_avatar_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete Account Avatar"
+      },
+      "get": {
+        "description": "The picture itself, for <img>: the page adds ?v=<avatar_updated_at> so a new one is read.\n\nTyped as bytes so the contract gate sees a response model; returning a Response skips it.",
+        "operationId": "get_account_avatar_api_v2_account_avatar_get",
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {},
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Account Avatar"
+      },
+      "put": {
+        "operationId": "put_account_avatar_api_v2_account_avatar_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvatarUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Account Avatar"
+      }
+    },
+    "/api/v2/account/deletion-check": {
+      "get": {
+        "description": "Check whether the current account can be deleted.",
+        "operationId": "check_account_deletion_api_v2_account_deletion_check_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccountCoursesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Check Account Deletion"
+      }
+    },
     "/api/v2/account/locale": {
       "put": {
         "operationId": "update_locale_api_v2_account_locale_put",
@@ -8905,6 +10418,82 @@
           }
         },
         "summary": "Update Locale"
+      }
+    },
+    "/api/v2/account/password": {
+      "put": {
+        "operationId": "update_password_api_v2_account_password_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangePasswordView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Password"
+      }
+    },
+    "/api/v2/account/profile": {
+      "patch": {
+        "operationId": "update_profile_api_v2_account_profile_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Profile"
       }
     },
     "/api/v2/activities/{activity_id}": {
@@ -9562,6 +11151,286 @@
         ]
       }
     },
+    "/api/v2/admin/announcements": {
+      "get": {
+        "operationId": "announcements_api_v2_admin_announcements_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AnnouncementView"
+                  },
+                  "title": "Response Announcements Api V2 Admin Announcements Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Announcements",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "publish_announcement_api_v2_admin_announcements_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Announcement",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/announcements/{announcement_id}": {
+      "delete": {
+        "operationId": "delete_announcement_api_v2_admin_announcements__announcement_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "announcement_id",
+            "required": true,
+            "schema": {
+              "title": "Announcement Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Announcement",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/interaction-log": {
+      "get": {
+        "operationId": "get_interaction_log_api_v2_admin_interaction_log_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InteractionLogView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Interaction Log",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/interaction-log/export": {
+      "get": {
+        "description": "Every record in the range, for improving prompts offline; the page saves it as JSON Lines.",
+        "operationId": "export_interaction_log_api_v2_admin_interaction_log_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InteractionExportView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Interaction Log",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/reports/eval": {
+      "get": {
+        "operationId": "get_eval_report_api_v2_admin_reports_eval_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalReportView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Eval Report",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/reports/voice": {
+      "get": {
+        "operationId": "get_voice_report_api_v2_admin_reports_voice_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceReportView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Voice Report",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v2/admin/system-ai": {
       "get": {
         "operationId": "get_system_ai_api_v2_admin_system_ai_get",
@@ -9834,6 +11703,215 @@
           }
         },
         "summary": "Update Account Settings"
+      }
+    },
+    "/api/v2/ai-settings/connection": {
+      "get": {
+        "operationId": "get_connection_api_v2_ai_settings_connection_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIConnectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Connection",
+        "tags": [
+          "ai-connection"
+        ]
+      },
+      "put": {
+        "description": "Test, and save only when the test passes; a failure leaves the connection as it was.",
+        "operationId": "put_connection_api_v2_ai_settings_connection_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIConnectionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIConnectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Connection",
+        "tags": [
+          "ai-connection"
+        ]
+      }
+    },
+    "/api/v2/ai-settings/connection/mode": {
+      "put": {
+        "description": "Switch between 系統提供 and the teacher's kept connection; nothing is sent to a provider.",
+        "operationId": "put_mode_api_v2_ai_settings_connection_mode_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIConnectionModeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIConnectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Mode",
+        "tags": [
+          "ai-connection"
+        ]
+      }
+    },
+    "/api/v2/ai-settings/connection/models": {
+      "post": {
+        "description": "The models the form's service offers; a blank key lists with the saved one.",
+        "operationId": "list_models_api_v2_ai_settings_connection_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIConnectionModelsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIConnectionModelsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Models",
+        "tags": [
+          "ai-connection"
+        ]
+      }
+    },
+    "/api/v2/ai-settings/connection/test": {
+      "post": {
+        "description": "Test only; nothing is saved.",
+        "operationId": "test_connection_api_v2_ai_settings_connection_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIConnectionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIConnectionTestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Connection",
+        "tags": [
+          "ai-connection"
+        ]
+      }
+    },
+    "/api/v2/ai-settings/connection/usage": {
+      "get": {
+        "description": "我的用量 of the teacher's connection in use; asked anew on every call (no polling).",
+        "operationId": "get_usage_api_v2_ai_settings_connection_usage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIConnectionUsageView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Usage",
+        "tags": [
+          "ai-connection"
+        ]
       }
     },
     "/api/v2/auth/forgot-password": {
@@ -12200,6 +14278,83 @@
           }
         },
         "summary": "Revision Metadata"
+      }
+    },
+    "/api/v2/notifications": {
+      "get": {
+        "operationId": "notifications_api_v2_notifications_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "discriminator": {
+                      "mapping": {
+                        "activity": "#/components/schemas/ActivityNotice",
+                        "announcement": "#/components/schemas/AnnouncementNotice",
+                        "guest_expiry": "#/components/schemas/GuestExpiryNotice"
+                      },
+                      "propertyName": "type"
+                    },
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/AnnouncementNotice"
+                      },
+                      {
+                        "$ref": "#/components/schemas/GuestExpiryNotice"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ActivityNotice"
+                      }
+                    ]
+                  },
+                  "title": "Response Notifications Api V2 Notifications Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v2/notifications/read": {
+      "post": {
+        "operationId": "mark_notification_read_api_v2_notifications_read_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationReadInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Notification Read",
+        "tags": [
+          "notifications"
+        ]
       }
     },
     "/api/v2/provider-profiles": {

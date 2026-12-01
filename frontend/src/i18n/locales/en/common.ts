@@ -7,6 +7,10 @@ const common: Shape<typeof zhHant> = {
   close: 'Close',
   copied: 'Copied',
   copyFailed: 'Couldn\'t copy',
+  sessionSwitched: {
+    message: 'Someone signed in, signed out or switched accounts in another tab of this browser, so this tab\'s session has expired. Please reload the page. Copy anything you haven\'t sent yet first.',
+    reload: 'Reload',
+  },
   select: {
     searching: 'Searching…',
   },
@@ -53,7 +57,6 @@ const common: Shape<typeof zhHant> = {
     analysis: 'Class analysis will live here: stance distribution, completions, and how many changed their stance.',
     aiAnalysis: 'AI analysis is still being built. It will later organize class-level patterns from confirmed viewpoints.',
     toCourse: 'Back to the course',
-    projector: 'Full-screen projection is still being built. For now, use the QR code in the invite window.',
   },
   dateTime: {
     chooseDate: 'Choose a date',

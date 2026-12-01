@@ -22,6 +22,7 @@ test('a trailing slash is fine', () => {
 test('the code is cleaned up the same way as the home page code field', () => {
   expect(parseScannedQr('https://socrates.example.org/join?code=%20knb6%20ze33%20', HERE)).toEqual({ kind: 'course', code: 'KNB6ZE33' })
   expect(parseScannedQr('https://socrates.example.org/join?code=knb6ze33', HERE)).toEqual({ kind: 'course', code: 'KNB6ZE33' })
+  expect(parseScannedQr('https://socrates.example.org/join?code=' + encodeURIComponent('ＫＮＢ６　ｚｅ３３'), HERE)).toEqual({ kind: 'course', code: 'KNB6ZE33' })
 })
 
 test('other parameters on the QR are ignored', () => {

@@ -8,6 +8,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from app.modules.llm_runtime import prompts
+from app.modules.platform import interaction_log
 from app.modules.course_management import service as course_service
 from app.modules.ai_providers import service as ai_service
 from app.modules.admin import service as admin_service
@@ -23,13 +24,16 @@ from app.modules.app_shell.llm_workers import (
     clock_loop,
     feedback_purge_loop,
     guest_expiry_loop,
+    interaction_log_purge_loop,
     llm_loop,
     mail_loop,
 )
 from app.modules.platform.env import env_int
 
-# 後台「系統 AI」: its 422s never quote the request body (spec P37).
+# Forms that carry an API key: their 422s never quote the request body (後台 spec P37).
 SYSTEM_AI_PATH = "/api/v2/admin/system-ai"
+AI_CONNECTION_PATH = "/api/v2/ai-settings/connection"
+KEY_FORM_PATHS = (SYSTEM_AI_PATH, AI_CONNECTION_PATH)
 
 
 @asynccontextmanager
@@ -43,6 +47,7 @@ async def lifespan(app):
         admin_service.ensure_builtin_admin(db)
     worker_count = max(1, env_int("CLASSROOM_LLM_WORKERS", 4))
     loops = [BUS.listen, BUS.sweep, clock_loop, mail_loop, guest_expiry_loop, feedback_purge_loop]
+    loops.append(interaction_log_purge_loop)
     loops += [llm_loop] * worker_count
     tasks = [asyncio.create_task(fn()) for fn in loops]
     try:
@@ -59,6 +64,7 @@ def create_app(legacy=False, background=True):
     prompts.validate_programs()
     _wiring.check_guest_hooks()
     _wiring.check_enrollment_hooks()
+    _wiring.check_account_hooks()
     # 題庫壞掉就讓服務起不來，跟 programs 一樣在部署當下發現
     course_service.install_practice_bank(course_service.PRACTICE_BANK_PATH)
     course_service.check_practice_settings()
@@ -89,15 +95,19 @@ def create_app(legacy=False, background=True):
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
-        """FastAPI's 422 quotes what was sent; on the 系統 AI form that may be an API key, so
-        those errors leave out `input` and `ctx` (後台 spec P37). Nothing here logs `exc`."""
-        if not request.url.path.startswith(SYSTEM_AI_PATH):
+        """FastAPI's 422 quotes what was sent; on a form with an API key (系統 AI, AI 連線設定)
+        that may be the key, so those errors leave out `input` and `ctx` (後台 spec P37).
+        Nothing here logs `exc`."""
+        if not request.url.path.startswith(KEY_FORM_PATHS):
             return await request_validation_exception_handler(request, exc)
         errors = [
             {key: value for key, value in error.items() if key not in ("input", "ctx")}
             for error in exc.errors()
         ]
         return JSONResponse({"detail": jsonable_encoder(errors)}, status_code=422)
+
+    # 後台「分析紀錄」: every change made through the API, de-identified (platform/interaction_log).
+    app.add_middleware(interaction_log.Middleware)
 
     @app.middleware("http")
     async def security_headers(request, call_next):

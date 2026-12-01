@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+import unicodedata
 from dataclasses import asdict, fields, replace
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
@@ -48,7 +49,13 @@ from app.modules.solo_activity.attempt_machine import (
     Scenario,
     ScenarioProgress,
 )
-from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
+from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage, SoloSummarySource
+
+# Public surface for other modules: the group class's analysis computes the same metrics.
+from app.modules.solo_activity.metrics import (
+    Judged as Judged,
+    student_metrics as student_metrics,
+)
 
 # Runs work after the response (the route's BackgroundTasks): the final summary, and placing a
 # stated position in the stance space. None runs it inline.
@@ -129,6 +136,11 @@ def _enrollment(
 
 def _status(activity: Activity, at: float) -> str:
     return status(cast(ActivityTimes, activity), at)
+
+
+def _ended(activity: Activity, at: float) -> bool:
+    """An ended activity (time up, or the teacher's 立即結束) takes no more answers, from anyone."""
+    return _status(activity, at) == "ended"
 
 
 def _own_attempt(db, activity_id: str, account_id: str) -> SoloAttempt | None:
@@ -247,6 +259,7 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
                 "answer": progress.answer,
                 "status": progress.status,
                 "confirmed_summary": progress.confirmed_summary,
+                "capped_summary": progress.capped_summary,
             }
         )
     confirming = a.state == "confirming"
@@ -289,7 +302,7 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
         "final_digest": final.digest if a.state == "reflecting" else None,
         "final_status": final.status if a.state == "completed" else None,
         "final_revised": final.rejections > 0,
-        "available_actions": machine.actions_for(a, at),
+        "available_actions": machine.actions_for(a, at, activity_ended=_ended(activity, at)),
     }
 
 
@@ -349,6 +362,7 @@ def ensure_available(db, account: Account, attempt_id: str, action: str, at: flo
     row = db.get(SoloAttempt, attempt_id)
     if row is None or row.account_id != account.id:
         raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+    _refuse_if_ended(db, row, at)
     if action not in machine.actions_for(_state(row), at):
         raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)
 
@@ -410,7 +424,11 @@ def _tutor_context(
     db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn, locale: str
 ) -> tuple[dict, dict]:
     """Only this scenario's text, this student's answer and this scenario's dialogue; and the
-    student's messages by the ref the summary quotes them with."""
+    student's messages by the ref the summary quotes them with.
+
+    output_locale is what the student reads in: the iron rules' script check holds the reply
+    and the summary to its language and script (a zh-Hant reply has no Simplified characters).
+    """
     progress = a.progress[pending.scenario_index]
     messages = [m for m in _messages(db, row.id) if m.scenario_index == pending.scenario_index]
     said = [m for m in messages if m.role == "student"]
@@ -480,9 +498,20 @@ def _final_transition(
     return new, pending
 
 
+def _refuse_if_ended(db, row: SoloAttempt, at: float) -> None:
+    """ACTIVITY_ENDED for any action once the activity has ended, before anything is saved."""
+    if _ended(db.get(Activity, row.activity_id), at):
+        raise DomainError("ACTIVITY_ENDED", 409)
+
+
 def begin_action(db, account: Account, attempt_id: str, action: str, body, at: float) -> dict:
-    """Tx1. Returns either the final view or what finish_action needs to call the provider."""
+    """Tx1. Returns either the final view or what finish_action needs to call the provider.
+
+    An ended activity refuses every action. A provider call already started before the end
+    still lands in Tx2: the student's message was accepted while the activity was open.
+    """
     row = _locked_attempt(db, account, attempt_id)
+    _refuse_if_ended(db, row, at)
     if action in ("retry_reflection_prompt", "continue_reflection"):
         new, final_pending = _final_transition(
             db, row, _state(row), action, body, at, _student_locale(account)
@@ -580,6 +609,7 @@ async def _call_program(prepared: dict, kind: str, schema, endpoint: str):
                     no_delta,
                     kind=kind,
                     context=prepared["context"],
+                    about=prepared.get("about"),
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )
@@ -625,6 +655,17 @@ def _located(citations, texts: dict) -> list[dict]:
     return located
 
 
+def _same_text(text: str) -> str:
+    """Scenario text compared loosely: width forms folded and whitespace ignored."""
+    return "".join(unicodedata.normalize("NFKC", text).split())
+
+
+def _repeats(scenario: str, context: dict) -> bool:
+    """Whether a written scenario is the one just confirmed or an earlier one, word for word."""
+    given = [context["scenario"], *context["earlier_scenarios"]]
+    return _same_text(scenario) in {_same_text(text) for text in given}
+
+
 async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
     """Write the scenario if it is still wanted; either way the student gets the current view.
 
@@ -634,6 +675,13 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
     called = await _call_program(
         prepared, EXTENSION_PROGRAM, ScenarioExtension, "solo.scenario_extension"
     )
+    if called is not None and _repeats(called[0].scenario, prepared["context"]):
+        # A "next" scenario that is one the student already had changes nothing: ask once more.
+        called = await _call_program(
+            prepared, EXTENSION_PROGRAM, ScenarioExtension, "solo.scenario_extension"
+        )
+        if called is not None and _repeats(called[0].scenario, prepared["context"]):
+            called = None
     with transaction() as db:
         account = db.get(Account, prepared["account_id"])
         row = _locked_attempt(db, account, prepared["attempt_id"])
@@ -661,13 +709,16 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
     return await finish_action(follow, defer)
 
 
-async def _call_tutor(prepared: dict) -> tuple[SoloTutorTurn, bool] | None:
+async def _call_tutor(
+    prepared: dict, unshown: tuple[str, ...] = ()
+) -> tuple[SoloTutorTurn, bool] | None:
     """Each binding in order; every attempt is audited. None when all of them fail.
 
     The call goes through the iron rules: a reply that breaks them is generated once more,
     and a second failure is replaced by the role's pull-back sentence (docs/IRON-RULES.md).
     The flag says whether that happened; only the visible text is replaced, so the rest of
-    such a reply must not be used.
+    such a reply must not be used. ``unshown`` names the fields the student will not see (voice
+    reads its own reply, not reply_text): the language check skips them.
     """
 
     async def no_delta(_):
@@ -684,6 +735,7 @@ async def _call_tutor(prepared: dict) -> tuple[SoloTutorTurn, bool] | None:
                     no_delta,
                     kind=PROGRAM,
                     context=prepared["context"],
+                    unshown=unshown,
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )
@@ -857,7 +909,18 @@ async def write_stance(prepared: dict) -> None:
             "message_id": prepared["message_id"],
             "at": now(),
         }
-        updated = replace(progress, stances=[*progress.stances, entry])
+        # Two placements can run at once and finish in either order; the list follows the
+        # messages, so a slower call for an earlier message goes before the later placement.
+        stances = [*progress.stances, entry]
+        seq = dict(
+            db.execute(
+                select(SoloMessage.id, SoloMessage.seq).where(
+                    SoloMessage.id.in_([item["message_id"] for item in stances])
+                )
+            ).all()
+        )
+        stances.sort(key=lambda item: seq.get(item["message_id"], 0))
+        updated = replace(progress, stances=stances)
         _store(row, replace(a, progress=(*a.progress[:index], updated, *a.progress[index + 1 :])))
 
 
@@ -988,7 +1051,64 @@ async def _finish_final(prepared: dict) -> dict:
             )
         if new is not None:
             _store(row, new)
+            if called is not None and new.final.summary is not None and new.final.digest:
+                _keep_sources(db, row.id, new.final.digest, new.final.summary)
         return _attempt_view(db, row, now())
+
+
+def _keep_sources(db, attempt_id: str, digest: str, summary: dict) -> None:
+    """One row per located quote of the summary just kept (solo_summary_sources)."""
+    for part, items in (
+        ("point", summary.get("points") or []),
+        ("step", summary.get("trajectory") or []),
+    ):
+        for item_index, item in enumerate(items):
+            for seq, source in enumerate(item.get("sources") or []):
+                db.add(
+                    SoloSummarySource(
+                        attempt_id=attempt_id,
+                        summary_digest=digest,
+                        part=part,
+                        item_index=item_index,
+                        seq=seq,
+                        message_id=source["message_id"],
+                        quote=source["quote"],
+                        start=source["start"],
+                        end=source["end"],
+                    )
+                )
+    db.flush()
+
+
+def summary_sources(db, attempt_id: str, digest: str) -> list[SoloSummarySource]:
+    """The quotes of one kept summary, in the order the summary cites them."""
+    return list(
+        db.scalars(
+            select(SoloSummarySource)
+            .where(
+                SoloSummarySource.attempt_id == attempt_id,
+                SoloSummarySource.summary_digest == digest,
+            )
+            # "point" sorts before "step": the points' quotes, then the trajectory's, each in
+            # item order and then in the order the item cites them.
+            .order_by(SoloSummarySource.part, SoloSummarySource.item_index, SoloSummarySource.seq)
+        )
+    )
+
+
+def kept_summary_sources(db, attempt_id: str) -> list[SoloSummarySource]:
+    """The quotes of the attempt's last written summary: the one the student kept.
+
+    The attempt's own digest is cleared once the student says 對 or 不太對, so it cannot find the
+    rows afterwards (review on #213); the summary written last is the one that stands, because a
+    summary written again after 不太對 always comes later than the one it replaces."""
+    latest = db.scalar(
+        select(SoloSummarySource.summary_digest)
+        .where(SoloSummarySource.attempt_id == attempt_id)
+        .order_by(SoloSummarySource.created_at.desc())
+        .limit(1)
+    )
+    return summary_sources(db, attempt_id, latest) if latest is not None else []
 
 
 def final_summaries(db, activity_id: str) -> list[dict]:

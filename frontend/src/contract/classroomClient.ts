@@ -1,7 +1,7 @@
-import axios from 'axios'
+import axios, { type GenericAbortSignal } from 'axios'
 import type { components, paths } from './classroomTypes'
 import { errorText } from './errorText'
-import { reportSessionLost } from './sessionEvents'
+import { announceSessionChange, isSessionSwitched, markSessionSwitched, reportSessionLost } from './sessionEvents'
 
 // The adapter retains the established fetch(url, init) boundary used by resident tests.
 function fetchAdapter(credentials: RequestCredentials) {
@@ -81,9 +81,21 @@ function fetchAdapter(credentials: RequestCredentials) {
 }
 
 let csrf = ''
+// 這個 token 屬於哪個帳號：CSRF 重抓後用來確認還是同一個人（空字串＝不知道／未登入）
+let csrfAccount = ''
 
-export function setCSRF(value) {
+export function setCSRF(value: string | null | undefined, accountId?: string | null) {
   csrf = value || ''
+  csrfAccount = (value && accountId) || ''
+}
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** 送出時 token 所屬的帳號；CSRF 重抓後比對用。 */
+    csrfAccount?: string
+    /** 已經因為 CSRF 重抓重送過一次，不再重試。 */
+    csrfRetried?: boolean
+  }
 }
 
 export class ApiError extends Error {
@@ -98,6 +110,24 @@ export class ApiError extends Error {
   }
 }
 
+export type SessionChangeReason = 'switched' | 'signed_out' | 'refresh_failed'
+
+/**
+ * 寫入請求被拒（SESSION_CSRF_REQUIRED），重抓登入狀態後也沒辦法安全地重送：帳號換人了、已經登出，或重抓失敗。
+ * detail 維持 SESSION_CSRF_REQUIRED，所以各頁既有的錯誤文案（登入狀態已過期，請重新整理頁面）直接適用。
+ */
+export class SessionChangedError extends ApiError {
+  reason: SessionChangeReason
+
+  constructor(reason: SessionChangeReason) {
+    super(403, 'SESSION_CSRF_REQUIRED')
+    this.name = 'SessionChangedError'
+    this.reason = reason
+  }
+}
+
+const WRITE_METHODS = new Set(['post', 'put', 'patch', 'delete'])
+
 export const http = axios.create({
   baseURL: '/api/v2',
   adapter: fetchAdapter('same-origin'),
@@ -106,9 +136,12 @@ export const http = axios.create({
 
 http.interceptors.request.use(config => {
   const method = (config.method || 'get').toLowerCase()
+  // 身分在別的分頁被換掉了：寫入一律不送出（瀏覽器的 cookie 已經是別人的）。讀取照常，畫面不會因此壞掉。
+  if (isSessionSwitched() && WRITE_METHODS.has(method)) throw new SessionChangedError('switched')
   if (!['get', 'head', 'options'].includes(method) && csrf) {
     config.headers['X-CSRF-Token'] = csrf
   }
+  config.csrfAccount = csrfAccount
   return config
 })
 
@@ -156,9 +189,109 @@ function requestPath(config): string {
   try { return axios.getUri(config) } catch { return String(config.url || '') }
 }
 
+function isWrite(config): boolean {
+  return WRITE_METHODS.has(String(config?.method || 'get').toLowerCase())
+}
+
+// 這些寫入成功代表這個分頁的登入身分變了，要通知其他分頁
+const SESSION_CHANGING_WRITES = [
+  /^post \/auth\/(login|register|logout|guest|guest\/upgrade)$/,
+  /^post \/activities\/[^/]+\/guest-join$/,
+  /^post \/course-join\/guest$/,
+  /^delete \/account$/,
+]
+function changesSession(config): boolean {
+  if (!isWrite(config)) return false
+  const url = String(config.url || '').split('?')[0]
+  const key = `${String(config.method).toLowerCase()} ${url}`
+  return SESSION_CHANGING_WRITES.some(pattern => pattern.test(key))
+}
+
+type SessionRead = { id: string; csrf_token: string } | null
+
+/** /auth/me 重讀最多等這麼久：卡住時寫入要能結束，回饋視窗才能取消或重送（fb011）。 */
+export const SESSION_REREAD_TIMEOUT_MS = 10_000
+
+// 同時有好幾個寫入被拒時共用同一次 /auth/me
+let sessionReread: Promise<SessionRead> | null = null
+function rereadSession(): Promise<SessionRead> {
+  if (sessionReread) return sessionReread
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // 硬逾時：不靠 fetch 理會 signal，時間到就放棄這次重讀（也順便中止請求）
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new ApiError(0, 'SESSION_REREAD_TIMEOUT'))
+    }, SESSION_REREAD_TIMEOUT_MS)
+  })
+  const read = http
+    .get('/auth/me', { signal: controller.signal })
+    .then(response => response.data as { id: string; csrf_token: string })
+    .catch((failure: unknown) => {
+      if (failure instanceof ApiError && failure.status !== 0 && failure.status < 500) return null // 未登入、訪客過期
+      throw failure
+    })
+  const shared = Promise.race([read, timedOut]).finally(() => {
+    clearTimeout(timer)
+    if (sessionReread === shared) sessionReread = null
+  })
+  sessionReread = shared
+  return shared
+}
+
+/** 和瀏覽器中止 fetch 時一樣是 status 0 的 ApiError：呼叫端照「沒送成功」處理，內容留著可以重送。 */
+function abortedError() {
+  return new ApiError(0, 'REQUEST_ABORTED')
+}
+
+/**
+ * 等共用的重讀，但這筆寫入自己的 signal 中止時（回饋的 30 秒計時、使用者取消）就不再等。
+ * 重讀本身不跟著中止：其他一起等的寫入還要用它的結果。
+ */
+function untilAborted<T>(work: Promise<T>, signal: GenericAbortSignal | undefined): Promise<T> {
+  if (!signal) return work
+  if (signal.aborted) return Promise.reject(abortedError())
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortedError())
+    signal.addEventListener?.('abort', onAbort)
+    work.then(resolve, reject).finally(() => signal.removeEventListener?.('abort', onAbort))
+  })
+}
+
+/**
+ * 寫入被拒是因為 CSRF token 對不上（別的分頁登出又登入過）：重讀 /auth/me 拿新 token 重送一次，只一次。
+ * 重讀回來換了帳號就不重送——不能用新帳號送出舊帳號寫的內容；後端也不會把它降級成匿名（spec P14）。
+ */
+async function retryWithFreshCSRF(config) {
+  const expected = config.csrfAccount // 送出這筆請求時的帳號
+  let session: SessionRead
+  try {
+    session = await untilAborted(rereadSession(), config.signal)
+  } catch {
+    if (config.signal?.aborted) throw abortedError()
+    throw new SessionChangedError('refresh_failed')
+  }
+  if (!session?.csrf_token) {
+    markSessionSwitched()
+    throw new SessionChangedError('signed_out')
+  }
+  if (!expected || session.id !== expected) {
+    markSessionSwitched()
+    throw new SessionChangedError('switched')
+  }
+  setCSRF(session.csrf_token, session.id)
+  return http.request({ ...config, csrfRetried: true })
+}
+
 http.interceptors.response.use(
-  response => response,
+  response => {
+    if (changesSession(response.config)) announceSessionChange()
+    return response
+  },
   error => {
+    // 送出前就擋下的寫入（身分已切換）：原樣交給呼叫端
+    if (error instanceof SessionChangedError) return Promise.reject(error)
     const status = error.response?.status || 0
     const detail =
       error.response?.data?.detail ??
@@ -168,6 +301,9 @@ http.interceptors.response.use(
     const path = requestPath(error.config)
     recordApiError(failure, { method: error.config?.method, path })
     reportSessionLost(detail, path)
+    if (status === 403 && detail === 'SESSION_CSRF_REQUIRED' && isWrite(error.config) && !error.config.csrfRetried) {
+      return retryWithFreshCSRF(error.config)
+    }
     return Promise.reject(failure)
   },
 )
@@ -360,14 +496,96 @@ export function listSystemAIModels(body: SystemAIModelsInput) {
   return typedApi('/admin/system-ai/models', 'POST', { body })
 }
 
+export type AIConnectionView = components['schemas']['AIConnectionView']
+export type AIConnectionInput = components['schemas']['AIConnectionInput']
+export type AIConnectionModelsInput = components['schemas']['AIConnectionModelsInput']
+export type AIConnectionUsageView = components['schemas']['AIConnectionUsageView']
+
+/** 老師的 AI 連線設定（一組連線、全部 AI 共用）：讀取只給末四碼；套用時後端先測、成功才存。 */
+export function getAIConnection() {
+  return typedApi('/ai-settings/connection', 'GET')
+}
+
+export function testAIConnection(body: AIConnectionInput) {
+  return typedApi('/ai-settings/connection/test', 'POST', { body })
+}
+
+export function applyAIConnection(body: AIConnectionInput) {
+  return typedApi('/ai-settings/connection', 'PUT', { body })
+}
+
+/** 系統提供＝停用自己的連線、金鑰保留；own＝切回保留的金鑰，不重新測試。 */
+export function setAIConnectionMode(mode: 'system' | 'own') {
+  return typedApi('/ai-settings/connection/mode', 'PUT', { body: { mode } })
+}
+
+/** 金鑰留空＝同服務同網址時用已存的。OpenRouter 只列支援 reasoning 的模型。 */
+export function listAIConnectionModels(body: AIConnectionModelsInput) {
+  return typedApi('/ai-settings/connection/models', 'POST', { body })
+}
+
+export function getAIConnectionUsage() {
+  return typedApi('/ai-settings/connection/usage', 'GET')
+}
+
+export type EvalReportView = components['schemas']['EvalReportView']
+export type EvalCaseView = components['schemas']['EvalCaseView']
+export type VoiceReportView = components['schemas']['VoiceReportView']
+
+/** 後台「報表」：QA 照題單在網站上作答後的評測，從紀錄算，不呼叫模型；days＝往回看幾天。 */
+export function getEvalReport(days: number) {
+  return typedApi('/admin/reports/eval', 'GET', { query: { days } })
+}
+
+/** 後台「報表」：每一場語音對話的 token 與估計費用（單價是部署設定）。 */
+export function getVoiceReport(days: number) {
+  return typedApi('/admin/reports/voice', 'GET', { query: { days } })
+}
+
+export type InteractionLogView = components['schemas']['InteractionLogView']
+
+/** 後台「分析紀錄」的摘要：每一種操作與模型程式各幾筆。 */
+export function getInteractionLog(days: number) {
+  return typedApi('/admin/interaction-log', 'GET', { query: { days } })
+}
+
+/** 這段時間的完整紀錄，整理成 JSON Lines（一筆一行）的檔案內容，給頁面存檔用。 */
+export async function interactionLogFile(days: number): Promise<Blob> {
+  const { records } = await typedApi('/admin/interaction-log/export', 'GET', { query: { days } })
+  const lines = records.map(record => JSON.stringify(record) + '\n')
+  return new Blob(lines, { type: 'application/x-ndjson' })
+}
+
 /** 部署版本（GET /api/release，不在 /api/v2 底下）。 */
 export async function getRelease() {
   const response = await http.get('/release', { baseURL: '/api' })
   return response.data
 }
 
-/** The live classroom event stream; the only place the app opens a WebSocket. */
+/** The live classroom event stream; one of the two places the app opens a WebSocket. */
 export function openClassroomSocket(roomId: string, mode: string, lastSeq: number): WebSocket {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
   return new WebSocket(`${scheme}://${location.host}/api/v2/classrooms/${roomId}/ws?mode=${mode}&last_seq=${lastSeq}`);
+}
+
+/** Solo voice mode: microphone audio out, Socrates' audio, captions and the attempt view in.
+ * The browser never talks to the voice model itself; the backend relays and checks everything. */
+export function openSoloVoiceSocket(attemptId: string): WebSocket {
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+  const socket = new WebSocket(`${scheme}://${location.host}/api/v2/solo/attempts/${encodeURIComponent(attemptId)}/voice`);
+  socket.binaryType = 'arraybuffer';
+  return socket;
+}
+
+export type DeleteAccountResponse = components['schemas']['DeleteAccountView']
+
+export function checkAccountDeletion(signal?: AbortSignal) {
+  return typedApi('/account/deletion-check', 'GET', { signal })
+}
+
+/** 刪除目前登入帳號；成功後由呼叫端清除前端登入狀態。 */
+export async function deleteAccount(
+  username: string,
+): Promise<DeleteAccountResponse> {
+  return typedApi('/account', 'DELETE', { body: { username } })
 }

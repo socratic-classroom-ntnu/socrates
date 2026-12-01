@@ -4,6 +4,10 @@ export default {
   close: '關閉',
   copied: '已複製',
   copyFailed: '無法複製',
+  sessionSwitched: {
+    message: '這個瀏覽器在其他分頁登入、登出或換了帳號，這個分頁的登入狀態已過期，請重新整理頁面。還沒送出的內容請先複製起來。',
+    reload: '重新整理',
+  },
   select: {
     searching: '搜尋中…',
   },
@@ -50,7 +54,6 @@ export default {
     analysis: '統計分析之後會放在這裡：立場分佈、完成人數和改變立場的人數。',
     aiAnalysis: 'AI 分析還在開發中，之後會從已確認的想法整理班級層級的脈絡。',
     toCourse: '回到課程',
-    projector: '全螢幕投影還在施工。現在可以先用邀請視窗裡的 QR code。',
   },
   dateTime: {
     chooseDate: '選擇日期',

@@ -1,6 +1,6 @@
 import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { ApiError, sendFeedback } from '../../contract/classroomClient'
+import { ApiError, SessionChangedError, sendFeedback } from '../../contract/classroomClient'
 import { applyLocale } from '../../i18n'
 import { useAuth } from '../auth/AuthContext'
 import { FeedbackLayer } from './FeedbackLayer'
@@ -9,7 +9,7 @@ import { prepareScreenshot } from './screenshot'
 
 jest.mock('../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
-  return { ApiError: actual.ApiError, sendFeedback: jest.fn() }
+  return { ApiError: actual.ApiError, SessionChangedError: actual.SessionChangedError, sendFeedback: jest.fn() }
 })
 jest.mock('../auth/AuthContext', () => ({ useAuth: jest.fn() }))
 jest.mock('./screenshot', () => {
@@ -173,6 +173,78 @@ test('a failure keeps the text and the screenshot and says so; too many sends sa
   expect(await within(dialog).findByText('送出太頻繁了，請過幾分鐘再送。你寫的內容還在。')).toBeInTheDocument()
 })
 
+// fb011：別的分頁登出又登入另一個帳號後，這個分頁的 token 對不上；自動重抓救不回時要說出原因，不是只說「失敗」
+test('a stale sign-in says to reload the page and keeps the text', async () => {
+  renderAt()
+  const dialog = await open()
+  const box = within(dialog).getByRole('textbox', { name: '回饋內容' })
+  fireEvent.change(box, { target: { value: '轉圈' } })
+  const reload = '登入狀態已過期，請重新整理頁面。'
+  for (const failure of [new SessionChangedError('switched'), new SessionChangedError('signed_out'), new ApiError(403, 'SESSION_CSRF_REQUIRED'), new ApiError(401, 'LOGIN_REQUIRED')]) {
+    send.mockRejectedValueOnce(failure)
+    fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+    expect(await within(dialog).findByText(reload)).toBeInTheDocument()
+    expect(within(dialog).queryByText('沒有送出去，請稍後再送一次。你寫的內容還在。')).toBeNull()
+    expect(box).toHaveValue('轉圈')
+  }
+  expect(send).toHaveBeenCalledTimes(4)
+})
+
+// fb011：視窗開著時別的分頁改登入另一個帳號，這個分頁會在背景跟著換；草稿是原本那個人寫的，不能用新帳號的名義送出
+test('if the account changed while the dialog was open, nothing is sent and the draft and screenshot stay', async () => {
+  auth.mockReturnValue({ status: 'ready', account: { id: 'a-1', kind: 'registered', username: 'mei' } })
+  const view = renderAt()
+  const dialog = await open()
+  const box = within(dialog).getByRole('textbox', { name: '回饋內容' })
+  fireEvent.change(box, { target: { value: 'A 寫的' } })
+  fireEvent.paste(box, { clipboardData: { files: [image()] } })
+  expect(await within(dialog).findByText('shot.png')).toBeInTheDocument()
+
+  auth.mockReturnValue({ status: 'ready', account: { id: 'b-2', kind: 'registered', username: 'lin' } })
+  view.rerender(<MemoryRouter initialEntries={['/learn/courses/c-1?code=ABC#x']}><FeedbackLayer /></MemoryRouter>)
+  fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+  expect(await within(dialog).findByText('登入狀態已過期，請重新整理頁面。')).toBeInTheDocument()
+  expect(send).not.toHaveBeenCalled()
+  expect(box).toHaveValue('A 寫的')
+  expect(within(dialog).getByText('shot.png')).toBeInTheDocument()
+  // 再按一次也一樣不送
+  fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+  await act(async () => undefined)
+  expect(send).not.toHaveBeenCalled()
+})
+
+test('signing in or out while the dialog is open also stops the send', async () => {
+  for (const [before, after] of [
+    [{ status: 'anonymous', account: null }, { status: 'ready', account: { id: 'b-2', kind: 'registered', username: 'lin' } }],
+    [{ status: 'ready', account: { id: 'a-1', kind: 'registered', username: 'mei' } }, { status: 'anonymous', account: null }],
+  ]) {
+    auth.mockReturnValue(before)
+    const view = renderAt()
+    const dialog = await open()
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '回饋內容' }), { target: { value: '草稿' } })
+    auth.mockReturnValue(after)
+    view.rerender(<MemoryRouter initialEntries={['/learn/courses/c-1?code=ABC#x']}><FeedbackLayer /></MemoryRouter>)
+    fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+    expect(await within(dialog).findByText('登入狀態已過期，請重新整理頁面。')).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: '回饋內容' })).toHaveValue('草稿')
+    view.unmount()
+  }
+  expect(send).not.toHaveBeenCalled()
+})
+
+test('the same account re-read in the background still sends', async () => {
+  send.mockResolvedValue({ id: 'f-1' })
+  const view = renderAt()
+  const dialog = await open()
+  fireEvent.change(within(dialog).getByRole('textbox', { name: '回饋內容' }), { target: { value: '轉圈' } })
+  // 同一個帳號重新讀回來（例如拿到新的 CSRF token）：物件換了、id 沒變
+  auth.mockReturnValue({ status: 'ready', account: { id: 'a-1', kind: 'registered', username: 'mei', csrf_token: 'new' } })
+  view.rerender(<MemoryRouter initialEntries={['/learn/courses/c-1?code=ABC#x']}><FeedbackLayer /></MemoryRouter>)
+  fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  expect(send.mock.calls[0][0].message).toBe('轉圈')
+})
+
 test('a send that never answers gives up and unlocks with the failure message', async () => {
   send.mockRejectedValue(new DOMException('aborted', 'AbortError'))
   renderAt()
@@ -181,6 +253,23 @@ test('a send that never answers gives up and unlocks with the failure message', 
   fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
   expect(await within(dialog).findByText('沒有送出去，請稍後再送一次。你寫的內容還在。')).toBeInTheDocument()
   expect(within(dialog).getByRole('textbox', { name: '回饋內容' })).toBeEnabled()
+})
+
+// 複審：/auth/me 重讀卡住或失敗時，不是換了人，只是這次沒送成：顯示「稍後再送」、解鎖，可以再送一次
+test('a sign-in re-read that fails or times out unlocks with the try-again message and can be sent again', async () => {
+  send.mockRejectedValueOnce(new SessionChangedError('refresh_failed')).mockResolvedValueOnce({ id: 'f-1' })
+  renderAt()
+  const dialog = await open()
+  const box = within(dialog).getByRole('textbox', { name: '回饋內容' })
+  fireEvent.change(box, { target: { value: '轉圈' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+  expect(await within(dialog).findByText('沒有送出去，請稍後再送一次。你寫的內容還在。')).toBeInTheDocument()
+  expect(within(dialog).queryByText('登入狀態已過期，請重新整理頁面。')).toBeNull()
+  expect(box).toBeEnabled()
+  expect(box).toHaveValue('轉圈')
+  fireEvent.click(within(dialog).getByRole('button', { name: '送出' }))
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  expect(send.mock.calls[1][0].message).toBe('轉圈')
 })
 
 test('on a computer a pasted or dropped image attaches, and a new one replaces the old', async () => {

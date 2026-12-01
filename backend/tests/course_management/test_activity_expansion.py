@@ -123,6 +123,26 @@ def test_a_failed_call_keeps_the_stance_space_the_teacher_had(client, tutor):
     assert client.get(f"/api/v2/activities/{activity['id']}").json()["expansion"] == EXPANSION
 
 
+def test_a_narrative_saved_while_writing_keeps_the_old_stance_space_out(client, monkeypatch):
+    """The call can take two minutes. A stance space written from a narrative the teacher has
+    since replaced describes the wrong story, so it is not kept (EXPANSION_STALE)."""
+    _, _, activity = teacher_activity(client)
+    assert edit(client, activity["id"], EXPANSION).status_code == 200
+
+    async def generate(binding, messages, schema, on_delta):
+        # The teacher saves a new narrative while the stance space is being written.
+        with storage.transaction() as db:
+            row = db.get(Activity, activity["id"])
+            row.draft = {**row.draft, "scenario": "改過的敘述：電車改成救護車。"}
+        return json.loads(json.dumps(EDITED)), {"provider": binding["adapter"]}
+
+    monkeypatch.setattr(classroom_gateway, "generate", generate)
+    response = expand(client, activity["id"])
+    assert response.status_code == 409
+    assert response.json()["detail"] == "EXPANSION_STALE"
+    assert client.get(f"/api/v2/activities/{activity['id']}").json()["expansion"] == EXPANSION
+
+
 def test_the_teacher_edits_the_stance_space(client):
     _, _, activity = teacher_activity(client, ai=False)
     response = edit(client, activity["id"], EXPANSION)
@@ -139,10 +159,26 @@ def test_the_teacher_edits_the_stance_space(client):
 def test_saving_the_draft_keeps_the_stance_space(client):
     _, _, activity = teacher_activity(client, ai=False)
     edit(client, activity["id"], EXPANSION)
-    body = draft(scenario="電車駛向五名工人，你可以推下橋上的一個人擋住它。")
+    body = draft(title="改過的標題")
     response = client.put(f"/api/v2/activities/{activity['id']}", json=body)
     assert response.status_code == 200, response.text
     assert response.json()["expansion"] == EXPANSION
+
+
+def test_a_new_narrative_clears_the_stance_space_it_was_not_written_for(client):
+    """Review on #257: a stance space written, then a new narrative saved and published, paired
+    the new narrative with the old stances, goal and hints."""
+    _, _, activity = teacher_activity(client, ai=False)
+    edit(client, activity["id"], EXPANSION)
+    body = draft(scenario="電車駛向五名工人，你可以推下橋上的一個人擋住它。")
+    response = client.put(f"/api/v2/activities/{activity['id']}", json=body)
+    assert response.status_code == 200, response.text
+    assert response.json()["expansion"] is None
+    assert act(client, activity["id"], "publish").status_code == 200
+    content = revision_content(activity["id"])
+    assert content["scenario"] == body["scenario"]
+    assert "stance_space" not in content
+    assert "tutor_goal" not in content
 
 
 def test_only_the_course_teacher_reaches_the_stance_space(client):

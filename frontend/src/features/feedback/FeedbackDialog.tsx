@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Dialog } from '../../components/Dialog'
-import { ApiError, sendFeedback, type FeedbackCreate } from '../../contract/classroomClient'
+import { ApiError, SessionChangedError, sendFeedback, type FeedbackCreate } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
 import { Button, Chip, ChipGroup, FormError } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
@@ -10,7 +10,23 @@ import { ACCEPT, isImageFile, prepareScreenshot, type PreparedScreenshot } from 
 
 type Kind = NonNullable<FeedbackCreate['kind']>
 const KINDS: Kind[] = ['problem', 'suggestion', 'other']
-type Status = 'idle' | 'sending' | 'failed' | 'limited'
+type Status = 'idle' | 'sending' | 'failed' | 'limited' | 'session'
+// 這個分頁的登入狀態已經不能用（別的分頁登出／換帳號，自動重抓也救不回）：只有重新整理能解（fb011）
+const SESSION_CODES = new Set(['SESSION_CSRF_REQUIRED', 'LOGIN_REQUIRED', 'GUEST_EXPIRED'])
+const ERROR_TEXT: Record<'failed' | 'limited' | 'session', string> = {
+  failed: 'failed',
+  limited: 'rateLimited',
+  session: 'common:errors.SESSION_CSRF_REQUIRED',
+}
+
+function failureStatus(error: unknown): Status {
+  if (!(error instanceof ApiError)) return 'failed'
+  if (error.status === 429) return 'limited'
+  // 重讀登入狀態失敗或逾時：不代表換了人，稍後再送一次就好，不叫人重新整理（重新整理會弄丟草稿）
+  if (error instanceof SessionChangedError && error.reason === 'refresh_failed') return 'failed'
+  if (typeof error.detail === 'string' && SESSION_CODES.has(error.detail)) return 'session'
+  return 'failed'
+}
 
 const imageIcon = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></svg>
 const crossIcon = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -33,6 +49,13 @@ export function FeedbackDialog({ phone, onClose, onSent }: { phone: boolean; onC
   // 每次選圖加一：較慢縮完的舊圖不能蓋掉後來選的新圖（新的取代舊的，P6）
   const pick = useRef(0)
   const sending = status === 'sending'
+  // 打開視窗時是誰（未登入＝空字串；還在讀登入狀態時先不記）。別的分頁換帳號後這個分頁會在背景跟著換，
+  // 視窗裡的草稿和截圖卻是原本那個人寫的：送出前帳號不同就不送，不能用別人的名義存檔（fb011）
+  const openedAs = useRef<string | null>(null)
+  const currentAccount = authStatus === 'ready' ? account?.id ?? '' : ''
+  useEffect(() => {
+    if (openedAs.current === null && authStatus !== 'loading') openedAs.current = currentAccount
+  }, [authStatus, currentAccount])
 
   async function attach(file: File | undefined) {
     if (!file) return
@@ -90,6 +113,10 @@ export function FeedbackDialog({ phone, onClose, onSent }: { phone: boolean; onC
   async function submit() {
     const text = message.trim()
     if (!text || sending || preparing || authStatus === 'loading') return
+    if (openedAs.current !== null && openedAs.current !== currentAccount) {
+      setStatus('session')
+      return
+    }
     setStatus('sending')
     try {
       await sendFeedback({
@@ -104,7 +131,7 @@ export function FeedbackDialog({ phone, onClose, onSent }: { phone: boolean; onC
       })
       onSent()
     } catch (error) {
-      setStatus(error instanceof ApiError && error.status === 429 ? 'limited' : 'failed')
+      setStatus(failureStatus(error))
     }
   }
 
@@ -161,7 +188,7 @@ export function FeedbackDialog({ phone, onClose, onSent }: { phone: boolean; onC
         <label htmlFor="feedback-contact" className={styles.hint}><b>{t('contactLabel')}</b></label>
         <input id="feedback-contact" className={styles.contact} maxLength={200} placeholder={t('contactPlaceholder')} value={contact} disabled={sending} onChange={event => setContact(event.target.value)} />
       </>}
-      {(status === 'failed' || status === 'limited') && <FormError role="alert">{t(status === 'limited' ? 'rateLimited' : 'failed')}</FormError>}
+      {status !== 'idle' && status !== 'sending' && <FormError role="alert">{t(ERROR_TEXT[status])}</FormError>}
       {phone && actions}
     </div>
   </Dialog>

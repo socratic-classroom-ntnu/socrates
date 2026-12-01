@@ -158,7 +158,11 @@ def _can_still_talk(current: ScenarioProgress) -> bool:
     return current.turn_index + 1 < MESSAGE_LIMIT
 
 
-def actions_for(a: AttemptState, now: float) -> list[SoloAction]:
+def actions_for(a: AttemptState, now: float, activity_ended: bool = False) -> list[SoloAction]:
+    """What the student may do now. Once the activity has ended nothing is offered, whatever
+    state the attempt was left in: the student may only read what they wrote."""
+    if activity_ended:
+        return []
     if a.state in ("awaiting_tutor", "awaiting_reflection_prompt"):
         stale = a.pending_since is not None and now - a.pending_since > STALE_SECONDS
         retry_action: SoloAction = (
@@ -404,6 +408,22 @@ def revise_viewpoint(a: AttemptState, now: float | None = None) -> AttemptState:
         rejected_summary=a.current.candidate_summary,
         rejected_at=a.current.rejected_at if now is None else [*a.current.rejected_at, now],
     )
+    return replace(a, state="in_dialogue", progress=progress)
+
+
+def withdraw_viewpoint(a: AttemptState, digest: str) -> AttemptState:
+    """Voice mode only: the summary being read goes back unconfirmed, without counting as 不太對.
+
+    The student did not hear it with its meaning intact (cut off, or read twice and bent). Nothing is
+    recorded as turned down and the revise hold does not start; the dialogue goes on and policy.py
+    decides as usual when to offer a summary again. Not an action the student is offered: the
+    voice relay calls it after its own checks. Only the summary currently shown may be withdrawn.
+    """
+    if a.state != "confirming":
+        raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)
+    if digest != a.current.summary_digest:
+        raise DomainError("SOLO_SUMMARY_STALE", 409)
+    progress = _with_current(a, candidate_summary=None, summary_digest=None)
     return replace(a, state="in_dialogue", progress=progress)
 
 

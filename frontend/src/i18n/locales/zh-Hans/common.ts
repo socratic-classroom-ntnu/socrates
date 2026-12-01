@@ -7,6 +7,10 @@ const common: Shape<typeof zhHant> = {
   close: '关闭',
   copied: '已复制',
   copyFailed: '无法复制',
+  sessionSwitched: {
+    message: '这个浏览器在其他标签页登录、退出或切换了账号，这个标签页的登录状态已过期，请刷新页面。还没发送的内容请先复制下来。',
+    reload: '刷新',
+  },
   select: {
     searching: '搜索中…',
   },
@@ -53,7 +57,6 @@ const common: Shape<typeof zhHant> = {
     analysis: '统计分析之后会放在这里：立场分布、完成人数和改变立场的人数。',
     aiAnalysis: 'AI 分析还在开发中，之后会从已确认的想法整理班级层级的脉络。',
     toCourse: '回到课程',
-    projector: '全屏投影还在建设中。现在可以先用邀请窗口里的二维码。',
   },
   dateTime: {
     chooseDate: '选择日期',

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
+import { ROUTER_FUTURE } from '../../../app/routerFuture'
 import { ApiError } from '../../../contract/classroomClient'
 import { Where, mockApi } from '../../../testing/pageHarness'
 import { loadQrDetector } from './qrDetector'
@@ -9,6 +10,7 @@ import { SCAN_INTERVAL_MS } from './useQrScanner'
 import { ScanPage } from './ScanPage'
 
 jest.mock('./qrDetector', () => ({ loadQrDetector: jest.fn() }))
+// 這裡自己 mock react-router-dom，蓋掉 setupTests 的預設，所以 MemoryRouter 要自己帶 future。
 // 記下每一次換頁的呼叫：同一個 tick 裡換兩次頁，React 只會 render 最後一次，從畫面上的網址數不出來
 const mockNavigations: unknown[][] = []
 jest.mock('react-router-dom', () => {
@@ -65,7 +67,7 @@ function Home() {
 
 function open() {
   mockNavigations.length = 0
-  return render(<MemoryRouter initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
+  return render(<MemoryRouter future={ROUTER_FUTURE} initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
     <Routes>
       <Route path="/scan" element={<ScanPage />} />
       <Route path="/" element={<Home />} />
@@ -328,7 +330,7 @@ test('after going to the join page, browser back does not return to the scan pag
   jest.useFakeTimers()
   detect.mockResolvedValue(COURSE_QR)
   getUserMedia.mockResolvedValue(fakeStream().stream)
-  render(<MemoryRouter initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
+  render(<MemoryRouter future={ROUTER_FUTURE} initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
     <Routes>
       <Route path="/scan" element={<ScanPage />} />
       <Route path="/join" element={<Home />} />
@@ -450,7 +452,7 @@ test('a correct code goes to the confirm page by replace and stops the camera', 
   mockApi({ 'GET /course-join/preview?code=KNB6ZE33': { course_id: 'c-9', already_enrolled: false } })
   const { stream, track } = fakeStream()
   getUserMedia.mockResolvedValue(stream)
-  render(<MemoryRouter initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
+  render(<MemoryRouter future={ROUTER_FUTURE} initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
     <Routes>
       <Route path="/scan" element={<ScanPage />} />
       <Route path="/join" element={<Home />} />
@@ -489,6 +491,26 @@ test('a wrong code shows the home page error above the field and keeps the camer
   expect(track.stop).not.toHaveBeenCalled()
   fireEvent.change(field, { target: { value: 'A' } })
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a typed code that is not 8 letters or numbers is explained above the field and not looked up', async () => {
+  const calls = mockApi({})
+  await playing()
+  const field = await typeCode('abc')
+  const alert = screen.getByRole('alert')
+  expect(alert).toHaveTextContent('課程代碼是 8 碼英文字母或數字，請再對照一次老師給的代碼。')
+  expect(alert.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(field).toHaveAttribute('aria-invalid', 'true')
+  expect(calls.some(call => call.key.startsWith('GET /course-join/preview'))).toBe(false)
+  expect(where()).toHaveTextContent('/scan')
+})
+
+test('a blank typed code says what to type', async () => {
+  const calls = mockApi({})
+  await playing()
+  await typeCode('  ')
+  expect(screen.getByRole('alert')).toHaveTextContent('請輸入老師給的 8 碼課程代碼。')
+  expect(calls.some(call => call.key.startsWith('GET /course-join/preview'))).toBe(false)
 })
 
 test('while typing in the field, a QR in view does not take the student away', async () => {

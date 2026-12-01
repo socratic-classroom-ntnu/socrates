@@ -308,6 +308,134 @@ describe('the stance track', () => {
   })
 })
 
+describe('the stop the teacher is looking at', () => {
+  // The yellow row is where the student is; the dark bar is where the teacher is reading. They are two marks.
+  const rowOf = async (number: number) => within(await track()).getAllByRole('listitem')[number - 1]
+  const viewed = (row: HTMLElement) => within(row).queryByText('正在檢視') !== null
+
+  // jsdom has no Element.scrollTo and no layout, so the scroller gets both: scenario 1 at 0, scenario 2 at 640.
+  async function openWithLayout() {
+    open(transcript({ attempt: confirming() }))
+    const c = await chat()
+    const scroll = within(c).getByTestId('transcript-scroll')
+    scroll.scrollTo = jest.fn()
+    const state = { top: 0, height: 2000, client: 400 }
+    Object.defineProperty(scroll, 'scrollHeight', { configurable: true, get: () => state.height })
+    Object.defineProperty(scroll, 'clientHeight', { configurable: true, get: () => state.client })
+    Object.defineProperty(scroll, 'scrollTop', { configurable: true, get: () => state.top, set: value => { state.top = value } })
+    ;[0, 640].forEach((top, index) => Object.defineProperty(c.querySelector(`[data-scenario="${index}"]`) as HTMLElement, 'offsetTop', { configurable: true, value: top }))
+    const scrollTo = async (top: number) => { state.top = top; fireEvent.scroll(scroll) }
+    return { scroll, scrollTo }
+  }
+
+  test('it starts on the stop the student is at', async () => {
+    open(transcript({ attempt: confirming() }))
+    await chat()
+    expect(viewed(await rowOf(2))).toBe(true)
+    expect(viewed(await rowOf(1))).toBe(false)
+  })
+
+  test('clicking a stop moves the mark there; the yellow stays with the student', async () => {
+    await openWithLayout()
+    fireEvent.click(within(await rowOf(1)).getByRole('button'))
+    expect(viewed(await rowOf(1))).toBe(true)
+    expect(viewed(await rowOf(2))).toBe(false)
+    expect(await rowOf(2)).toHaveAttribute('aria-current', 'step')
+    expect(await rowOf(1)).not.toHaveAttribute('aria-current')
+  })
+
+  test('scrolling the chat moves the mark to the scenario under the top of the view', async () => {
+    const { scrollTo } = await openWithLayout()
+    await scrollTo(0)
+    expect(viewed(await rowOf(1))).toBe(true)
+    await scrollTo(600) // scenario 2 starts at 640, inside the upper third of a 400px view
+    expect(viewed(await rowOf(2))).toBe(true)
+    expect(viewed(await rowOf(1))).toBe(false)
+    await scrollTo(300) // back up
+    expect(viewed(await rowOf(1))).toBe(true)
+  })
+
+  test('at the bottom the mark is on the latest scenario, however short it is', async () => {
+    const { scrollTo } = await openWithLayout()
+    await scrollTo(0)
+    await scrollTo(1600) // 2000 − 1600 − 400 = 0 from the bottom
+    expect(viewed(await rowOf(2))).toBe(true)
+  })
+
+  test('while a jump is still scrolling, the scrolling does not move the mark off the stop that was clicked', async () => {
+    const { scroll, scrollTo } = await openWithLayout()
+    await scrollTo(1600)
+    fireEvent.click(within(await rowOf(1)).getByRole('button'))
+    await scrollTo(900) // a frame of the smooth scroll, which would read as scenario 2
+    expect(viewed(await rowOf(1))).toBe(true)
+    // once it has stopped the reader is in charge again
+    fireEvent(scroll, new Event('scrollend'))
+    await scrollTo(700)
+    expect(viewed(await rowOf(2))).toBe(true)
+  })
+
+  test('a refresh does not pull the mark back to the stop the student is at', async () => {
+    jest.useFakeTimers()
+    open(() => transcript({ attempt: confirming() }))
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    const c = await chat()
+    ;(within(c).getByTestId('transcript-scroll') as HTMLElement).scrollTo = jest.fn()
+    fireEvent.click(within(await rowOf(1)).getByRole('button'))
+    await act(async () => { jest.advanceTimersByTime(10_000); await Promise.resolve(); await Promise.resolve() })
+    expect(viewed(await rowOf(1))).toBe(true)
+    expect(viewed(await rowOf(2))).toBe(false)
+  })
+})
+
+describe('the review is a stop too', () => {
+  // Scenario 1 at 0, scenario 2 at 640, the review at 1400, in a 2000px chat seen through a 400px view.
+  async function openCompleted() {
+    open(transcript({ attempt: completed() }))
+    const c = await chat()
+    const scroll = within(c).getByTestId('transcript-scroll')
+    const scrollTo = jest.fn()
+    scroll.scrollTo = scrollTo
+    const state = { top: 1600 }
+    Object.defineProperty(scroll, 'scrollHeight', { configurable: true, get: () => 2000 })
+    Object.defineProperty(scroll, 'clientHeight', { configurable: true, get: () => 400 })
+    Object.defineProperty(scroll, 'scrollTop', { configurable: true, get: () => state.top, set: value => { state.top = value } })
+    const starts = [c.querySelector('[data-scenario="0"]'), c.querySelector('[data-scenario="1"]'), c.querySelector('[data-review]')] as HTMLElement[]
+    ;[0, 640, 1400].forEach((top, index) => Object.defineProperty(starts[index], 'offsetTop', { configurable: true, value: top }))
+    const scrollBy = async (top: number) => { state.top = top; fireEvent.scroll(scroll) }
+    return { scroll, scrollTo, scrollBy }
+  }
+  const rows = async () => within(await track()).getAllByRole('listitem')
+  const reviewRow = async () => (await rows()).at(-1) as HTMLElement
+  const viewed = (row: HTMLElement) => within(row).queryByText('正在檢視') !== null
+
+  test('once the student is in the review, the mark starts on 回顧與反思', async () => {
+    open(transcript({ attempt: completed() }))
+    await chat()
+    expect(viewed(await reviewRow())).toBe(true)
+    expect((await rows()).slice(0, -1).some(viewed)).toBe(false)
+  })
+
+  test('clicking 回顧與反思 scrolls the chat to the review and moves the mark there', async () => {
+    const { scrollTo } = await openCompleted()
+    fireEvent.click(within((await rows())[0]).getByRole('button'))
+    expect(viewed(await reviewRow())).toBe(false)
+    fireEvent.click(within(await track()).getByRole('button', { name: /捲到回顧與反思/ }))
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 1400 - 12, behavior: 'smooth' })
+    expect(viewed(await reviewRow())).toBe(true)
+    expect(viewed((await rows())[0])).toBe(false)
+  })
+
+  test('scrolling down into the review moves the mark from the last scenario to 回顧與反思', async () => {
+    const { scrollBy } = await openCompleted()
+    await scrollBy(700) // scenario 2 is under the top of the view
+    expect(viewed((await rows())[1])).toBe(true)
+    expect(viewed(await reviewRow())).toBe(false)
+    await scrollBy(1300) // the review starts inside the upper third of the view
+    expect(viewed(await reviewRow())).toBe(true)
+    expect(viewed((await rows())[1])).toBe(false)
+  })
+})
+
 describe('09 not started, 10 loading, 11 failed', () => {
   test('09: no conversation, with the way back', async () => {
     open(transcript({ attempt: null }))
@@ -555,11 +683,20 @@ describe('reading the page without the Chinese punctuation', () => {
     expect(button).toHaveAccessibleName(/情境 1.*不拉拉桿.*捲到情境 1 的開頭/)
   })
 
-  test('English and Spanish use their own colon and separator', async () => {
+  test('the pending summary keeps the student card\'s order, with 未釐清 last (QA 07)', async () => {
+    const a = confirming()
+    a.candidate_summary = summary({ relevant_conditions: ['一'], unresolved_issue: '還沒想清楚', principle_note: '看結果' })
+    open(transcript({ attempt: a }))
+    const card = await screen.findByRole('region', { name: '目前的觀點摘要' })
+    expect(within(card).getAllByRole('term').map(term => term.textContent)).toEqual(['立場', '理由', '條件', '接近的想法', '未釐清'])
+  })
+
+  test('conditions are a list, as on the student\'s card, in any language', async () => {
     const a = confirming()
     a.candidate_summary = summary({ relevant_conditions: ['one', 'two'] })
     open(transcript({ attempt: a }), 'en')
-    expect(await screen.findByText('one; two')).toBeInTheDocument()
+    expect((await screen.findByText('one')).tagName).toBe('LI')
+    expect(screen.getByText('two').tagName).toBe('LI')
   })
 
   test('the final summary words each trajectory step with the locale\'s colon', async () => {

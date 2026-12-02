@@ -306,6 +306,26 @@ def _student_final(summary: dict) -> dict:
     }
 
 
+def conclusion(row: SoloAttempt) -> tuple[str | None, bool]:
+    """fb014: what a completed attempt concluded, in one line for 我的對話, and whether it is 未確認.
+
+    The final summary counts only when the dialogue page shows it too (``final.status`` set):
+    confirmed, or turned down twice and kept as 未確認. A summary the student turned down and
+    then left (no status) is not their conclusion; then the last reached scenario's confirmed
+    position, or the capped summary the student acknowledged.
+    """
+    if row.state != "completed":
+        return None, False
+    a = _state(row)
+    if a.final.summary and a.final.status is not None:
+        return a.final.summary["final_position"] or None, a.final.status == "unconfirmed"
+    for progress in reversed(a.progress[: a.scenario_index + 1]):
+        summary = progress.confirmed_summary or progress.capped_summary
+        if summary:
+            return summary["current_position"] or None, False
+    return None, False
+
+
 def _attempt_brief(row: SoloAttempt) -> dict:
     """C2's progress: a status per scenario of the sequence so far, never any text."""
     a = _state(row)

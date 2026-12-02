@@ -205,6 +205,10 @@ body:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-confirmed dd { margin: 2px 0 0; color: var(--ui-color-ink-soft); line-height: 1.65; }
 .solo-confirmed ul { margin: 0; padding-left: 1.2em; }
 .solo-confirmed--capped strong { color: var(--ui-color-muted); }
+/* fb015：前面情境的完整對話，從觀點卡上方的按鈕展開、收起 */
+.solo-earlier__toggle { align-self: flex-start; min-height: 36px; padding: 0 14px; border: 1px solid var(--ui-classroom-line); border-radius: 999px; background: var(--ui-classroom-paper); color: var(--ui-classroom-board-green); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.solo-earlier__toggle:focus-visible { outline: 2px solid var(--ui-classroom-board-green); outline-offset: 2px; }
+.solo-earlier { align-self: stretch; display: flex; flex-direction: column; gap: 18px; padding-left: 12px; border-left: 3px solid var(--ui-classroom-line); }
 /* 學生按「不太對」的那份整理：跟觀點卡同樣分列（fb005） */
 .solo-rejected dl { margin: 6px 0 0; }
 .solo-rejected dl > div + div { margin-top: 6px; }

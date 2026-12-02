@@ -197,7 +197,7 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
     }
     user(client, "fizzy", account_role="teacher")
     make_admin("fizzy")
-    row, fallback, voice = client.get("/api/v2/admin/toggles").json()
+    row, fallback, voice, interaction = client.get("/api/v2/admin/toggles").json()
     assert (voice["key"], voice["name"], voice["enabled"]) == ("voice_mode", "語音模式", False)
     assert row == {
         "key": "group_mode",
@@ -218,6 +218,12 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
         "updated_by_name": None,
         "disable_warning": "關掉後，沒設金鑰的老師，課程裡的學生對話會無法繼續，直到老師自己設好 AI 連線。之後可以再打開。",
     }
+    # 分析紀錄: off until an admin turns it on; turning it off asks first.
+    assert (interaction["key"], interaction["enabled"]) == ("interaction_log", False)
+    assert (
+        interaction["disable_warning"]
+        == "關掉後就不再側錄，已經存下的紀錄不受影響。之後可以再打開。"
+    )
     before = time.time()
     response = client.put("/api/v2/admin/toggles/group_mode", json={"enabled": True})
     assert response.status_code == 200, response.text

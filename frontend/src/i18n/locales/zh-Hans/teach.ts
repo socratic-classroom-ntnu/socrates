@@ -274,6 +274,7 @@ const teach: Shape<typeof zhHant> = {
       retry: '重试',
     },
   },
+
   live: {
     breadcrumbLabel: '活动路径',
     meta: '开放到 {{end}} · 实时更新',

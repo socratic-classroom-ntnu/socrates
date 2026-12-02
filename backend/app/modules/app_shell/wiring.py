@@ -31,12 +31,15 @@ from app.modules.identity_access.service import (
     registered_guest_hooks,
 )
 from app.modules.notifications.guest_records import HOOK as notification_guest_records
+from app.modules.platform.interaction_log import GUEST_HOOK as interaction_log_guest_records
 from app.modules.solo_activity.enrollment_records import HOOK as solo_enrollment_records
 from app.modules.solo_activity.guest_records import HOOK as solo_guest_records
 
 # Every module that keeps a guest's records. Without one, logging in would leave that module's
 # records with the guest, and expiry would keep the guest's name there.
-REQUIRED_GUEST_HOOKS = frozenset({"course-management", "solo-activity", "notifications"})
+REQUIRED_GUEST_HOOKS = frozenset(
+    {"course-management", "solo-activity", "notifications", "platform"}
+)
 # Every module that keeps a student's answers in a course's activities. Without one, removing a
 # student from a course would leave that module's answers behind.
 REQUIRED_ENROLLMENT_HOOKS = frozenset({"solo-activity"})
@@ -58,6 +61,8 @@ def install() -> None:
     register_guest_hook("course-management", course_guest_records)
     register_guest_hook("solo-activity", solo_guest_records)
     register_guest_hook("notifications", notification_guest_records)
+    # 後台「分析紀錄」: a guest's records follow them on login and are deleted when they expire.
+    register_guest_hook("platform", interaction_log_guest_records)
     register_enrollment_hook("solo-activity", solo_enrollment_records)
     register_account_hook("ai-providers", provider_account_records)
     register_account_hook("course-management", course_account_records)

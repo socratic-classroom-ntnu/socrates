@@ -60,6 +60,8 @@
 .cardBody { display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px solid var(--ui-color-line); min-width: 0; }
 .excerpt { font-size: 14px; color: var(--ui-color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .date { font-size: 14px; color: var(--ui-color-muted); }
+/* fb014: two lines at most, so cards in a row keep one height. */
+.conclusion { font-size: 14px; line-height: 1.5; color: var(--ui-color-ink-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .start { margin-top: auto; align-self: flex-end; display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 15px; font-weight: 700; color: var(--ui-color-primary); }
 .waiting { margin-top: auto; align-self: flex-end; display: flex; align-items: center; min-height: 40px; font-size: 14px; color: var(--ui-color-muted); }
 .action { margin-top: auto; align-self: flex-end; }

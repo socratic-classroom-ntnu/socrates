@@ -1487,6 +1487,53 @@ test('in the next scenario the earlier one keeps its whole confirmed summary (fb
   expect(within(card).getByText('如果軌道上的人是我認識的人，我可能會改變選擇。')).toBeInTheDocument()
 })
 
+test('fb015: the whole dialogue of an earlier scenario opens above its summary card, and folds again', async () => {
+  const messages = [
+    { id: 'm-1', scenario_index: 0, role: 'student', text: '主動介入和不介入不一樣。', created_at: 1 },
+    { id: 'm-2', scenario_index: 0, role: 'tutor', text: '站在旁邊不行動，也是一種選擇嗎？', created_at: 2 },
+    { id: 'm-3', scenario_index: 0, role: 'student', text: '是選擇，但責任比較輕。', created_at: 3 },
+    // The reply to the confirming turn, left out when the scenario closed.
+    { id: 'm-4', scenario_index: 0, role: 'tutor', text: '那責任的輕重從哪裡來？', created_at: 4 },
+    { id: 'm-5', scenario_index: 1, role: 'student', text: '這次我不推。', created_at: 5 },
+  ]
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': { ...secondScenarioAttempt, state: 'in_dialogue', messages },
+  })
+
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  // Folded at first: only the current scenario's dialogue shows.
+  expect(within(timeline).queryByText('是選擇，但責任比較輕。')).toBeNull()
+  expect(within(timeline).getByText('這次我不推。')).toBeInTheDocument()
+  const toggle = within(timeline).getByRole('button', { name: '看情境 1 的對話' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+  fireEvent.click(toggle)
+  const part = within(timeline).getByRole('region', { name: '情境 1 的對話' })
+  expect(Array.from(part.querySelectorAll('.solo-message p')).map(p => p.textContent)).toEqual([
+    '主動介入和不介入不一樣。', '站在旁邊不行動，也是一種選擇嗎？', '是選擇，但責任比較輕。',
+  ])
+  expect(within(part).getByText('我・第一個回答')).toBeInTheDocument()
+  expect(within(part).getByText(/一輛失控的電車正駛向五名工人。/)).toBeInTheDocument()
+  // The whole dialogue sits above the summary it ended with.
+  const card = within(timeline).getByText('情境 1 的觀點已確認').closest('article')!
+  expect(part.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  fireEvent.click(within(timeline).getByRole('button', { name: '收起情境 1 的對話' }))
+  expect(within(timeline).queryByRole('region', { name: '情境 1 的對話' })).toBeNull()
+})
+
+test('fb015: an earlier scenario without any message has no dialogue toggle', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': { ...secondScenarioAttempt, messages: [] },
+  })
+
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  expect(within(timeline).getByText('情境 1 的觀點已確認')).toBeInTheDocument()
+  expect(within(timeline).queryByRole('button', { name: /情境 1 的對話/ })).toBeNull()
+})
+
 test('a capped earlier scenario still shows the summary it ended with (fb004)', async () => {
   const cappedFirst = { ...firstConfirmed, status: 'capped', confirmed_summary: null, capped_summary: confirmingAttempt.candidate_summary }
   renderPage({

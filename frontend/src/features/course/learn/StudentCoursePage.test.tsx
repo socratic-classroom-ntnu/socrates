@@ -89,14 +89,19 @@ test('phone open card is a whole-card link without buttons', async () => {
   expect(screen.queryAllByRole('button').filter(button => button.closest('article'))).toHaveLength(0)
 })
 
-test('scheduled and ended cards have no link or button', async () => {
+test('scheduled cards have no link or button', async () => {
   open()
-  for (const name of ['即將開始', '已結束']) {
-    const region = await screen.findByRole('region', { name })
-    expect(within(region).queryAllByRole('link')).toHaveLength(0)
-    expect(within(region).queryAllByRole('button')).toHaveLength(0)
-  }
+  const region = await screen.findByRole('region', { name: '即將開始' })
+  expect(within(region).queryAllByRole('link')).toHaveLength(0)
+  expect(within(region).queryAllByRole('button')).toHaveLength(0)
   expect(section('即將開始')).toHaveTextContent('開放')
+})
+
+test('fb015: an ended activity links to its page, where the student reads back the dialogue', async () => {
+  open()
+  const region = await screen.findByRole('region', { name: '已結束' })
+  expect(within(region).getByRole('link', { name: /AI 作品能參賽嗎？/ })).toHaveAttribute('href', '/learn/activities/e1')
+  expect(within(region).queryAllByRole('button')).toHaveLength(0)
   expect(section('已結束')).toHaveTextContent('結束')
 })
 

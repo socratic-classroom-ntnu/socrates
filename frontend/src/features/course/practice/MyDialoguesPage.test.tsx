@@ -500,3 +500,28 @@ describe('loading and card layout', () => {
     }
   })
 })
+
+describe('fb014: a finished dialogue shows its conclusion', () => {
+  test('the completed card says what it concluded; an open one does not', async () => {
+    open([
+      dialogue({ activity_id: 'a-2', attempt_id: 't-2', topic_id: 'trolley', title: '電車難題', category: 'life', status: 'completed', conclusion: '看情況，但人數不是唯一的理由' }),
+      dialogue({ conclusion: null }),
+    ], 2)
+    const list = await screen.findByRole('list', { name: '最近的對話' })
+    const [done, going] = within(list).getAllByRole('article')
+    expect(within(done).getByText('結論：看情況，但人數不是唯一的理由')).toBeInTheDocument()
+    expect(within(going).queryByText(/^結論：/)).toBeNull()
+  })
+
+  test('a completed dialogue finished without any summary shows no conclusion line', async () => {
+    open([dialogue({ status: 'completed', conclusion: null })], 1)
+    const list = await screen.findByRole('list', { name: '最近的對話' })
+    expect(within(list).queryByText(/^結論：/)).toBeNull()
+  })
+
+  test('a conclusion kept as 未確認 says so on the card', async () => {
+    open([dialogue({ status: 'completed', conclusion: '看情況', conclusion_unconfirmed: true })], 1)
+    const list = await screen.findByRole('list', { name: '最近的對話' })
+    expect(within(list).getByText('結論（未確認）：看情況')).toBeInTheDocument()
+  })
+})

@@ -285,6 +285,7 @@ export default {
       retry: '重試',
     },
   },
+
   live: {
     breadcrumbLabel: '活動路徑',
     meta: '開放到 {{end}} · 即時更新',

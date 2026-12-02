@@ -285,6 +285,7 @@ const teach: Shape<typeof zhHant> = {
       retry: 'Reintentar',
     },
   },
+
   live: {
     breadcrumbLabel: 'Ruta de la actividad',
     meta: 'Abierta hasta {{end}} · actualización en directo',

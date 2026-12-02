@@ -9,7 +9,7 @@ Two routes give the same RadarView:
   either end, and a student's place on an axis is their standardised projection: 2 at the class
   mean, one point per standard deviation, held within 0 to 4. These scores carry no citations.
 - Fewer students, the model missing, or vectors with no spread: ``radar_dimensions`` sets four to
-  six dimensions from the activity, then ``radar_scoring`` scores each student 0 to 4 on each from
+  six dimensions from the activity and the class's anonymous summaries, then ``radar_scoring`` scores each student 0 to 4 on each from
   their final summary and their own words, quoting them; quotes not found verbatim are dropped.
 
 Only completed attempts on the activity's current revision that kept a final summary count. The
@@ -119,6 +119,8 @@ def _students(
         found.append(
             {
                 "student_id": enrollment.id,
+                # Whose words these are, for the side record only (never in the stored radar).
+                "account_id": enrollment.account_id,
                 "display_name": name,
                 "attempt_id": row.id,
                 "summary": final["summary"],
@@ -286,12 +288,14 @@ async def _vector_route(prepared: Doc) -> tuple[list[Doc], list[Doc]] | None:
 
 async def _scoring_route(prepared: Doc) -> tuple[list[Doc], list[Doc]] | None:
     """(dimensions, students) from the model; students it could not score are left out."""
+    # The class's own reasoning, so the dimensions split these students instead of restating one
+    # contrast from the activity text. Anonymous and sorted: no names, no order to read into.
+    context = {
+        **prepared["activity_context"],
+        "summaries": sorted(_pole_text(s["summary"]) for s in prepared["students"]),
+    }
     defined = await _call(
-        prepared,
-        DIMENSIONS_PROGRAM,
-        RadarDimensions,
-        prepared["activity_context"],
-        "solo.radar_dimensions",
+        prepared, DIMENSIONS_PROGRAM, RadarDimensions, context, "solo.radar_dimensions"
     )
     if defined is None:
         return None
@@ -324,7 +328,12 @@ async def _scoring_route(prepared: Doc) -> tuple[list[Doc], list[Doc]] | None:
         }
         async with gate:
             result = await _call(
-                prepared, SCORING_PROGRAM, RadarScores, context, "solo.radar_scoring"
+                prepared,
+                SCORING_PROGRAM,
+                RadarScores,
+                context,
+                "solo.radar_scoring",
+                about=[student["account_id"]],
             )
         if result is None:
             return None
@@ -353,9 +362,16 @@ async def _scoring_route(prepared: Doc) -> tuple[list[Doc], list[Doc]] | None:
 
 
 async def _call(
-    prepared: Doc, kind: str, schema: type[BaseModel], context: Doc, endpoint: str
+    prepared: Doc,
+    kind: str,
+    schema: type[BaseModel],
+    context: Doc,
+    endpoint: str,
+    about: list[str] | None = None,
 ) -> Any:
-    """One program through the owner's bindings; the validated result, or None."""
+    """One program through the owner's bindings; the validated result, or None. ``about``: whose
+    words the context carries (default: every student in the run), so the side record of the
+    call is deleted with any of them."""
     with transaction() as db:
         messages, compiled, _ = compile_program(db, kind, context)
     called = await service._call_program(
@@ -365,6 +381,9 @@ async def _call(
             "messages": messages,
             "schema": compiled,
             "context": context,
+            "about": about
+            if about is not None
+            else [s["account_id"] for s in prepared["students"]],
         },
         kind,
         schema,

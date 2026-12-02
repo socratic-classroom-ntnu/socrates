@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { api, ApiError } from '../../contract/classroomClient'
 import { useResource } from '../../contract/useResource'
 import { errorMessage } from '../../i18n/errors'
@@ -26,6 +26,8 @@ function attemptGone(error: unknown): boolean {
 
 export function SoloDialoguePage() {
   const { t } = useT('solo')
+  // fb023: 從挑題視窗開始，但這題還有沒聊完的對話，後端把學生帶回那一段（resumed）。
+  const resumed = (useLocation().state as { resumed?: boolean } | null)?.resumed === true
   const { activityId = '' } = useParams()
   const activity = useResource<SoloActivityView>(`/solo/activities/${activityId}`)
   const attemptId = activity.data?.attempt?.id ?? null
@@ -215,6 +217,7 @@ export function SoloDialoguePage() {
               onRevise={async () => { await perform('revise_viewpoint') }}
             />
           </>}
+        {resumed && !ended && <p className="solo-ended" role="status">{t('dialogue.resumed')}</p>}
         {ended && <p className="solo-ended" role="status">{t('dialogue.ended')}</p>}
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}
         {actionError && <p className="solo-action-error" role="alert">{errorMessage(t, actionError, 'solo')}</p>}

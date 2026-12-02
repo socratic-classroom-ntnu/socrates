@@ -67,6 +67,8 @@ def test_an_answer_off_the_question_is_no_position():
     solo = _template("solo_tutor")
     assert "回答跟這個情境的問題無關" in solo
     assert "請他回到情境裡的問題" in solo
+    # One question at a time (review of #269): off-topic and vague each get their own ask.
+    assert "reply_text 只問一件事" in solo
 
 
 def test_the_final_summary_does_not_invent_a_shift():

@@ -394,6 +394,18 @@ describe('topics already talked about, in the picker', () => {
     expect(within(picker).getByRole('button', { name: '再開一段新對話' })).toBeEnabled()
   })
 
+  test('fb023: an older unfinished dialogue wins over a newer finished one, as on the backend', async () => {
+    open([
+      dialogue({ activity_id: 'a-old', topic_id: 'ship-of-theseus', title: '忒修斯之船', category: 'identity', status: 'in_progress', created_at: THURSDAY - 2 * 86_400 }),
+      dialogue({ activity_id: 'a-new', topic_id: 'ship-of-theseus', title: '忒修斯之船', category: 'identity', status: 'completed', created_at: THURSDAY }),
+    ], 1)
+    fireEvent.click(await screen.findByRole('button', { name: /新對話/ }))
+    const picker = screen.getByRole('dialog', { name: '挑一個想聊的題目' })
+    fireEvent.click(within(picker).getByRole('option', { name: /忒修斯之船/ }))
+    expect(within(picker).getByRole('link', { name: /繼續對話/ })).toHaveAttribute('href', '/learn/activities/a-old/dialogue')
+    expect(within(picker).queryByRole('button', { name: '再開一段新對話' })).toBeNull()
+  })
+
   test('fb023: on a phone a topic still in dialogue offers only to continue it', async () => {
     phone()
     open([dialogue({ activity_id: 'a-3', topic_id: 'trolley', title: '電車難題', category: 'life', status: 'in_progress' })], 1)

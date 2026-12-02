@@ -103,6 +103,20 @@ test('dialogue shows scenario verbatim and the fixed opening', async () => {
   expect(screen.getByText(/小華，先讀一讀黑板上的情境/)).toBeInTheDocument()
 })
 
+test('fb023: brought back to an unfinished dialogue from the picker, the page says so', async () => {
+  mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt })
+  render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { resumed: true } }]}>
+    <AuthProvider><AppRoutes /><Where /></AuthProvider>
+  </MemoryRouter>)
+  expect(await screen.findByText('這題還有一段沒聊完的對話，已帶你回到那一段；聊完才能再開新的一段。')).toHaveAttribute('role', 'status')
+})
+
+test('opened the usual way, the page has no resumed notice', async () => {
+  renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt })
+  await screen.findByText(/小華，先讀一讀黑板上的情境/)
+  expect(screen.queryByText(/已帶你回到那一段/)).toBeNull()
+})
+
 test('every Socrates message carries the avatar, like the opening', async () => {
   const { container } = renderPage({
     'GET /solo/activities/a-1': { ...activity, attempt: { ...activity.attempt, state: 'in_dialogue' } },

@@ -96,6 +96,12 @@ def start_practice(db: Session, account: Account, bank_item_id: str, at: float) 
     if not bindings:
         raise DomainError("PRACTICE_UNAVAILABLE", 503)
     course = courses.ensure_practice_course(db, account, owner)
+    # Two starts at once (two tabs) both pass the check above; checked again under the course
+    # lock, the second one finds the first one's dialogue and goes there (review of #269).
+    courses.lock_practice_course(db, course)
+    ongoing = _ongoing(db, account, bank_item_id)
+    if ongoing is not None:
+        return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": True}
     activity = courses.create_practice_activity(db, course, item, at)
     attempt = service.start(db, account, activity.id, at)
     return {"activity_id": activity.id, "attempt_id": attempt["id"], "resumed": False}

@@ -6,14 +6,22 @@ import { Button, ButtonLink } from '../../../ui'
 import type { Dialogue, Topic } from './MyDialoguesPage'
 import styles from './MyDialogues.module.css'
 
-/** Each topic's most recent dialogue, so the picker can offer it back instead of only a new one. */
-function latestByTopic(dialogues: Dialogue[]): Map<string, Dialogue> {
-  const latest = new Map<string, Dialogue>()
+/**
+ * The dialogue the picker offers back for each topic: an unfinished one if there is any (the
+ * backend returns that same one when the topic is started again), otherwise the most recent.
+ * Picker and backend follow one rule, so the picker never offers a new dialogue that the backend
+ * would turn into an old one (review of #269).
+ */
+function offeredByTopic(dialogues: Dialogue[]): Map<string, Dialogue> {
+  const offered = new Map<string, Dialogue>()
+  const rank = (dialogue: Dialogue) => (dialogue.status === 'completed' ? 0 : 1)
   for (const dialogue of dialogues) {
-    const seen = latest.get(dialogue.topic_id)
-    if (!seen || dialogue.created_at > seen.created_at) latest.set(dialogue.topic_id, dialogue)
+    const seen = offered.get(dialogue.topic_id)
+    if (!seen || rank(dialogue) > rank(seen) || (rank(dialogue) === rank(seen) && dialogue.created_at > seen.created_at)) {
+      offered.set(dialogue.topic_id, dialogue)
+    }
   }
-  return latest
+  return offered
 }
 
 /**
@@ -29,7 +37,7 @@ export function TopicPicker({ topics, dialogues = [], remaining, phone, busy, on
   const [selected, setSelected] = useState<string | null>(phone ? null : topics[0]?.id ?? null)
   const current = topics.find(topic => topic.id === selected) ?? null
   const canStart = remaining > 0 && !busy
-  const latest = latestByTopic(dialogues)
+  const latest = offeredByTopic(dialogues)
   const past = current ? latest.get(current.id) : undefined
 
   const statusOf = (dialogue: Dialogue) => dialogue.status === 'completed'

@@ -259,6 +259,33 @@ def test_the_daily_count_runs_after_locking_the_private_course(client, student, 
     assert seen.index("lock") < seen.index("count")
 
 
+def test_the_ongoing_check_runs_again_after_locking_the_private_course(client, student, at):
+    """Two tabs pressing start at once both pass the first look; the look that decides runs after
+    the private course row is locked, so the second request finds the first one's dialogue
+    (review of #269). SQLite ignores FOR UPDATE, so this guards the order of statements."""
+    start(client)
+    finish_all()
+    seen = []
+
+    def record(state):
+        statement = state.statement
+        if not state.is_select:
+            return
+        tables = {t.name for t in statement.get_final_froms()}
+        if "courses" in tables and statement._for_update_arg is not None:
+            seen.append("lock")
+        elif "solo_attempts" in tables and "solo_attempts.state !=" in str(statement):
+            seen.append("ongoing")
+
+    event.listen(Session, "do_orm_execute", record)
+    try:
+        assert start(client).status_code == 201
+    finally:
+        event.remove(Session, "do_orm_execute", record)
+    assert "lock" in seen
+    assert seen.index("lock") < len(seen) - 1 - seen[::-1].index("ongoing")
+
+
 def test_two_first_requests_racing_leave_one_private_course(client, student, at, monkeypatch):
     start(client)
     lookup = course_practice.practice_course

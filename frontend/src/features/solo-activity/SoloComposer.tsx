@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useT } from '../../i18n/useT'
 import { clearSoloDraft, readSoloDraft, soloDraftKey, writeSoloDraft } from './soloDraft'
 import { can, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
@@ -32,6 +32,28 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
     updateText(next)
   })
 
+  // The tutor's reply re-enables the box: put the cursor back so the student can keep typing
+  // without touching the mouse. Only on a device with a mouse or trackpad (a touch screen would
+  // raise the keyboard by itself), and only after this student sent something.
+  const wasDisabled = useRef(false)
+  const sentRef = useRef(false)
+  const boxDisabled = pending || !canSend
+  useEffect(() => {
+    if (boxDisabled) {
+      wasDisabled.current = true
+      return
+    }
+    if (!wasDisabled.current) return
+    wasDisabled.current = false
+    if (!sentRef.current) return
+    sentRef.current = false
+    if (!window.matchMedia?.('(pointer: fine)').matches) return
+    // Do not pull the cursor away from another field the student has moved to meanwhile.
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active !== inputRef.current && active.matches('input, textarea, select, [contenteditable]')) return
+    inputRef.current?.focus()
+  }, [boxDisabled])
+
   // A1w: while the tutor is thinking the composer stays, disabled, saying the message is stored.
   const awaiting = view.state === 'awaiting_tutor'
   // The first message of a scenario is the student's own answer, in the same box.
@@ -49,7 +71,11 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
     if (!message || disabled) return
     const body: SoloSendMessageBody = { text: message }
     if (view.revising && reviseHint) body.revise_hint = reviseHint
+    // Dictation no longer stops by itself: end it, or later words would land after the send.
+    speech.stop()
+    sentRef.current = true
     const sent = await onSend(body)
+    if (!sent) sentRef.current = false
     if (sent) {
       clearSoloDraft(draftKey)
       setText('')
@@ -130,6 +156,7 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
       </button>}
     </div>
+    {speech.recording && <p className="solo-composer__hint solo-composer__listening" role="status">{t('composer.voiceListening')}</p>}
     {speech.note && !speech.recording && <p className="solo-composer__hint solo-composer__voice-note" role="status">{t(VOICE_NOTE[speech.note])}</p>}
     <p className="solo-composer__hint">{sending
       ? t('composer.sendingHint')

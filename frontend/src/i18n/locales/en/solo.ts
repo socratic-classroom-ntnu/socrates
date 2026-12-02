@@ -30,7 +30,7 @@ export default {
     label: 'Reply to Socrates', placeholder: 'Tell me your reasons, or what you are unsure about…', waitingPlaceholder: 'You can continue after Socrates replies', unavailablePlaceholder: 'You can keep answering once Socrates responds',
     answerLabel: 'Your answer', answerPlaceholder: 'Say in your own words what you would do and why…',
     answerHint: 'Just answer in your own words. You do not need to pick a side, and there is no standard answer. Your draft is saved automatically.',
-    send: 'Send reply', voice: 'Use voice', stopVoice: 'Stop recording', hint: 'There is no reply limit, so take your time. Your message is stored first, so it will not be lost if the connection drops.',
+    send: 'Send reply', voice: 'Use voice', stopVoice: 'Stop recording', voiceListening: 'Listening… press the microphone again when you are done.', hint: 'There is no reply limit, so take your time. Your message is stored first, so it will not be lost if the connection drops.',
     sendingHint: 'Sending your message…', savedHint: 'Your message is saved. The input will reopen after Socrates replies.',
   },
   unavailable: {

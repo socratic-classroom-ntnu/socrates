@@ -1866,3 +1866,116 @@ test('the sentence on the final summary sits in the review, not in the scenario 
   expect(within(timeline).queryByText('我其實有猶豫')).toBeNull()
   expect(screen.getByRole('list', { name: '你說哪裡不太對' })).toHaveTextContent('你說：「我其實有猶豫」')
 })
+
+// Q9: dictation used to stop at the first pause, and a reply left the cursor outside the box.
+describe('dictation keeps listening until the student ends it (#271)', () => {
+  async function startDictation() {
+    enableSpeechRecognition()
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': dialogueAttempt,
+      'POST /solo/attempts/attempt-1/send_message': { ...savedTurn },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '用說的' }))
+    return recognitionInstances[0]
+  }
+  const results = (...sentences: string[]) => sentences.map(transcript => [{ transcript }])
+
+  test('it asks for continuous recognition and tells the student to press again to finish', async () => {
+    const recognition = await startDictation()
+    expect(recognition.continuous).toBe(true)
+    expect(screen.getByText('正在聽…說完請再按一次麥克風結束。')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+    expect(screen.queryByText('正在聽…說完請再按一次麥克風結束。')).toBeNull()
+  })
+
+  test('a sentence spoken after a pause lands in the box too, and nothing is added twice', async () => {
+    const recognition = await startDictation()
+    act(() => recognition.onresult?.({ resultIndex: 0, results: results('我覺得要看情況，') }))
+    act(() => recognition.onresult?.({ resultIndex: 1, results: results('我覺得要看情況，', '因為後果不一樣。') }))
+    expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('我覺得要看情況， 因為後果不一樣。')
+  })
+
+  test('sending while it is still listening ends dictation, so later words do not land after the send', async () => {
+    const recognition = await startDictation()
+    act(() => recognition.onresult?.({ resultIndex: 0, results: results('這是我的理由。') }))
+    fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+    expect(await screen.findByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+  })
+})
+
+describe('after the tutor replies the cursor goes back to the box (#271)', () => {
+  const replied = {
+    ...dialogueAttempt,
+    messages: [
+      ...dialogueAttempt.messages,
+      { id: 'm-3', scenario_index: 0, role: 'student', text: '我覺得沒有行動也算一種選擇。', created_at: 3 },
+      { id: 'm-4', scenario_index: 0, role: 'tutor', text: '那責任來自哪裡？', created_at: 4 },
+    ],
+  }
+  async function sendAndReply() {
+    let finish: (value: unknown) => void = () => undefined
+    const pending = new Promise(resolve => { finish = resolve })
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': dialogueAttempt,
+      'POST /solo/attempts/attempt-1/send_message': () => pending,
+    })
+    fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '我覺得沒有行動也算一種選擇。' } })
+    fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+    expect(screen.getByLabelText('回答蘇格拉底')).toBeDisabled()
+    await act(async () => { finish(replied); await pending })
+    await screen.findByText('那責任來自哪裡？')
+    return screen.getByLabelText('回答蘇格拉底')
+  }
+  function pointer(fine: boolean) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({ matches: fine && query === '(pointer: fine)', media: query, addEventListener() {}, removeEventListener() {} }),
+    })
+  }
+  afterEach(() => { Reflect.deleteProperty(window, 'matchMedia') })
+
+  test('with a mouse, the box has the cursor again and the student can type at once', async () => {
+    pointer(true)
+    const input = await sendAndReply()
+    expect(input).toBeEnabled()
+    expect(input).toHaveFocus()
+  })
+
+  test('on a touch screen the keyboard is not brought up by itself', async () => {
+    pointer(false)
+    const input = await sendAndReply()
+    expect(input).toBeEnabled()
+    expect(input).not.toHaveFocus()
+  })
+
+  test('a reply does not pull the cursor away from another field the student moved to', async () => {
+    pointer(true)
+    const other = document.createElement('input')
+    document.body.appendChild(other)
+    try {
+      let finish: (value: unknown) => void = () => undefined
+      const pending = new Promise(resolve => { finish = resolve })
+      renderPage({
+        'GET /solo/activities/a-1': activity,
+        'GET /solo/attempts/attempt-1': dialogueAttempt,
+        'POST /solo/attempts/attempt-1/send_message': () => pending,
+      })
+      fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '我想一想。' } })
+      fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+      other.focus()
+      await act(async () => { finish(replied); await pending })
+      await screen.findByText('那責任來自哪裡？')
+      expect(other).toHaveFocus()
+    } finally {
+      other.remove()
+    }
+  })
+
+  test('opening the page does not focus the box by itself', async () => {
+    pointer(true)
+    renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': dialogueAttempt })
+    expect(await screen.findByLabelText('回答蘇格拉底')).not.toHaveFocus()
+  })
+})

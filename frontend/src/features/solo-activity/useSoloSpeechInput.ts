@@ -47,9 +47,13 @@ export function useSoloSpeechInput(locale: string, onTranscript: (transcript: st
     recognitionRef.current = null
   }, [])
 
+  function stop() {
+    recognitionRef.current?.stop()
+  }
+
   function toggle() {
     if (recording) {
-      recognitionRef.current?.stop()
+      stop()
       return
     }
     if (!Constructor) return
@@ -58,10 +62,14 @@ export function useSoloSpeechInput(locale: string, onTranscript: (transcript: st
     let heard = false
     let failed = false
     recognition.lang = speechLanguage(locale)
-    recognition.continuous = false
+    // Q9: single-shot recognition ended at the first pause (about half a second). Keep listening
+    // until the student presses the microphone again; with continuous recognition every sentence
+    // arrives as its own result, so only the results not seen yet are added to the box.
+    recognition.continuous = true
     recognition.interimResults = false
     recognition.onresult = event => {
       const transcript = Array.from(event.results)
+        .slice(event.resultIndex)
         .map(result => result[0]?.transcript ?? '')
         .join('')
         .trim()
@@ -93,5 +101,5 @@ export function useSoloSpeechInput(locale: string, onTranscript: (transcript: st
     }
   }
 
-  return { supported: Constructor !== null, recording, note, toggle }
+  return { supported: Constructor !== null, recording, note, toggle, stop }
 }

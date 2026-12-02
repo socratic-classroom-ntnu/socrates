@@ -15,6 +15,8 @@ interface SpeechRecognitionResultList {
 }
 
 interface SpeechRecognitionEvent extends Event {
+  /** The first result that changed in this event; with continuous recognition the earlier ones were delivered already. */
+  readonly resultIndex: number
   readonly results: SpeechRecognitionResultList
 }
 

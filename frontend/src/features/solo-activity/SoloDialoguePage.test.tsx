@@ -620,6 +620,35 @@ test('composer draft cleared after successful send', async () => {
   expect(await screen.findByLabelText('回答蘇格拉底')).toHaveValue('')
 })
 
+test('after the reply arrives the cursor is back in the box, ready for the next message', async () => {
+  // 送出後游標（黃宥傑 12-02）：the box is disabled while the tutor thinks and loses the cursor.
+  const sentView = {
+    ...dialogueAttempt,
+    messages: [
+      ...dialogueAttempt.messages,
+      { id: 'm-3', scenario_index: 0, role: 'student', text: '再補一句。', created_at: 3 },
+      { id: 'm-4', scenario_index: 0, role: 'tutor', text: '那如果換成你認識的人呢？', created_at: 4 },
+    ],
+  }
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': dialogueAttempt,
+    'POST /solo/attempts/attempt-1/send_message': sentView,
+  })
+  const input = await screen.findByLabelText('回答蘇格拉底')
+  fireEvent.change(input, { target: { value: '再補一句。' } })
+  const send = screen.getByRole('button', { name: '送出回答' })
+  send.focus()
+  fireEvent.click(send)
+  expect(await screen.findByText('那如果換成你認識的人呢？')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveFocus())
+})
+
+test('opening a dialogue does not grab the cursor on its own', async () => {
+  renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': dialogueAttempt })
+  expect(await screen.findByLabelText('回答蘇格拉底')).not.toHaveFocus()
+})
+
 test('timeline does not force scroll while the student reads older messages', async () => {
   const scrollTo = jest.fn()
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })

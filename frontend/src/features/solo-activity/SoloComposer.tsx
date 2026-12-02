@@ -27,9 +27,32 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
   const [reviseHint, setReviseHint] = useState<NonNullable<SoloSendMessageBody['revise_hint']> | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const canSend = can(view, 'send_message')
+  // What the box held when the microphone was pressed; null when not dictating. The dictation so
+  // far is shown after it, replaced at every update. Typing or sending ends it: a later guess must
+  // not overwrite what the student wrote, or refill a box that was just sent.
+  const dictationBase = useRef<string | null>(null)
   const speech = useSoloSpeechInput(locale, transcript => {
-    const next = text.trimEnd() ? `${text.trimEnd()} ${transcript}` : transcript
-    updateText(next)
+    const base = dictationBase.current
+    if (base === null) return
+    updateText(base.trimEnd() ? `${base.trimEnd()} ${transcript}` : transcript)
+  })
+  function toggleDictation() {
+    const starting = !speech.recording
+    if (starting) dictationBase.current = text
+    speech.toggle()
+    // Pressing the microphone moves the cursor to the button. Put it back at the end of the box,
+    // so the student sees it travel with the words and keeps it when dictation ends. On a touch
+    // screen, focusing would raise the keyboard over the dictation: inputmode=none gives the
+    // cursor without it (set here, before focusing, so the keyboard never flashes up); the effect
+    // below removes it when dictation is over, so typing works again.
+    const input = inputRef.current
+    if (!input) return
+    if (starting && !window.matchMedia?.('(pointer: fine)').matches) input.setAttribute('inputmode', 'none')
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+  }
+  useEffect(() => {
+    if (!speech.recording) inputRef.current?.removeAttribute('inputmode')
   })
 
   // The tutor's reply re-enables the box: put the cursor back so the student can keep typing
@@ -73,6 +96,7 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
     if (view.revising && reviseHint) body.revise_hint = reviseHint
     // Dictation no longer stops by itself: end it, or later words would land after the send.
     speech.stop()
+    dictationBase.current = null
     sentRef.current = true
     const sent = await onSend(body)
     if (!sent) sentRef.current = false
@@ -133,7 +157,7 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
         maxLength={4000}
         disabled={disabled}
         placeholder={disabled ? t('composer.waitingPlaceholder') : answering ? t('composer.answerPlaceholder') : t('composer.placeholder')}
-        onChange={event => updateText(event.target.value)}
+        onChange={event => { dictationBase.current = null; updateText(event.target.value) }}
         onKeyDown={event => {
           // fb003: Enter sends, Shift+Enter starts a new line. Enter that picks an IME candidate
           // (注音、拼音) is the input method's, not a send.
@@ -148,7 +172,7 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
         aria-label={speech.recording ? t('composer.stopVoice') : t('composer.voice')}
         aria-pressed={speech.recording}
         disabled={disabled}
-        onClick={speech.toggle}
+        onClick={toggleDictation}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
       </button>}

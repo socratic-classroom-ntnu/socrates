@@ -34,6 +34,7 @@ export function speechNote(code: string | undefined): SpeechNote {
   }
 }
 
+/** onTranscript gets everything heard since the microphone was pressed, each time it changes. */
 export function useSoloSpeechInput(locale: string, onTranscript: (transcript: string) => void) {
   const Constructor = recognitionConstructor()
   const recognitionRef = useRef<SpeechRecognition | null>(null)
@@ -63,13 +64,14 @@ export function useSoloSpeechInput(locale: string, onTranscript: (transcript: st
     let failed = false
     recognition.lang = speechLanguage(locale)
     // Q9: single-shot recognition ended at the first pause (about half a second). Keep listening
-    // until the student presses the microphone again; with continuous recognition every sentence
-    // arrives as its own result, so only the results not seen yet are added to the box.
+    // until the student presses the microphone again, and show the words while they are spoken
+    // (interim results), not only once the browser settles a sentence. Every event carries the
+    // whole dictation so far, final sentences and the current guess; the receiver replaces what it
+    // showed last time, so nothing is ever added twice.
     recognition.continuous = true
-    recognition.interimResults = false
+    recognition.interimResults = true
     recognition.onresult = event => {
       const transcript = Array.from(event.results)
-        .slice(event.resultIndex)
         .map(result => result[0]?.transcript ?? '')
         .join('')
         .trim()

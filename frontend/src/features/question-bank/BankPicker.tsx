@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../contract/classroomClient'
-import { BANK_PAGE_SIZE, BankTags, bankByline, bankSearchPath } from './bank'
+import { BANK_PAGE_SIZE, BankTags, bankSearchPath, useBankByline } from './bank'
+import { useT } from '../../i18n/useT'
 import type { BankItem, BankPage, BankQuestion } from './bank'
 import '../../styles/question-bank.css'
 
@@ -19,6 +20,8 @@ export function BankPicker({ onPick }: { onPick: (question: BankQuestion) => str
   const [preview, setPreview] = useState<BankItem | null>(null)
   const [note, setNote] = useState('')
   const request = useRef(0)
+  const { t } = useT('bank')
+  const bankByline = useBankByline()
 
   const load = useCallback(async () => {
     const revision = ++request.current
@@ -46,31 +49,31 @@ export function BankPicker({ onPick }: { onPick: (question: BankQuestion) => str
   const current = Math.floor(offset / BANK_PAGE_SIZE) + 1
   return <div className="sc-card bank-picker">
     <form role="search" className="bank-search" onSubmit={event => { event.preventDefault(); setOffset(0); setTerm(query.trim()) }}>
-      <label>搜尋題庫<input type="search" maxLength={200} value={query} placeholder="輸入標題、情境或標籤" onChange={event => setQuery(event.target.value)}/></label>
-      <button type="submit">搜尋</button>
+      <label>{t('search.label')}<input type="search" maxLength={200} value={query} placeholder={t('search.placeholder')} onChange={event => setQuery(event.target.value)}/></label>
+      <button type="submit">{t('search.submit')}</button>
     </form>
     {note && <p role="status">{note}</p>}
-    {preview?.question && <section className="bank-preview" aria-label="題庫題目預覽">
-      <small>{bankByline(preview)} · 版本 {preview.revision}</small>
+    {preview?.question && <section className="bank-preview" aria-label={t('picker.previewLabel')}>
+      <small>{bankByline(preview)} · {t('revision', { revision: preview.revision })}</small>
       <h3>{preview.question.title}</h3>
       <p className="bank-scenario">{preview.question.scenario}</p>
       <ol>{preview.question.options.map(option => <li key={option.id}>{option.text}</li>)}</ol>
       <BankTags tags={preview.tags}/>
       <div className="sc-row">
-        <button type="button" onClick={add}>加入草稿</button>
-        <button type="button" className="quiet" onClick={() => setPreview(null)}>關閉預覽</button>
+        <button type="button" onClick={add}>{t('picker.add')}</button>
+        <button type="button" className="quiet" onClick={() => setPreview(null)}>{t('closePreview')}</button>
       </div>
     </section>}
-    {!page && !note && <p>正在讀取題庫…</p>}
-    {page && !page.items.length && <p>{term ? '找不到符合的題目，換個關鍵字試試。' : '題庫還是空的。'}</p>}
+    {!page && !note && <p>{t('loading')}</p>}
+    {page && !page.items.length && <p>{term ? t('picker.noMatch') : t('picker.empty')}</p>}
     {page && page.items.length > 0 && <ul className="bank-picker-list">{page.items.map(item => <li key={item.id}>
-      <div><strong>{item.title}</strong><small>{bankByline(item)} · {item.option_count} 個選項</small><p>{item.scenario_excerpt}</p><BankTags tags={item.tags}/></div>
-      <button type="button" className="quiet" aria-label={`預覽題庫題目「${item.title}」`} aria-pressed={preview?.id === item.id} onClick={() => void open(item)}>預覽</button>
+      <div><strong>{item.title}</strong><small>{bankByline(item)} · {t('optionCount', { count: item.option_count })}</small><p>{item.scenario_excerpt}</p><BankTags tags={item.tags}/></div>
+      <button type="button" className="quiet" aria-label={t('picker.previewAria', { title: item.title })} aria-pressed={preview?.id === item.id} onClick={() => void open(item)}>{t('picker.preview')}</button>
     </li>)}</ul>}
-    {pages > 1 && <nav className="sc-row" aria-label="題庫分頁">
-      <button type="button" className="quiet" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - BANK_PAGE_SIZE))}>上一頁</button>
-      <span>第 {current}／{pages} 頁</span>
-      <button type="button" className="quiet" disabled={current >= pages} onClick={() => setOffset(offset + BANK_PAGE_SIZE)}>下一頁</button>
+    {pages > 1 && <nav className="sc-row" aria-label={t('pager.label')}>
+      <button type="button" className="quiet" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - BANK_PAGE_SIZE))}>{t('pager.prev')}</button>
+      <span>{t('pager.page', { current, pages })}</span>
+      <button type="button" className="quiet" disabled={current >= pages} onClick={() => setOffset(offset + BANK_PAGE_SIZE)}>{t('pager.next')}</button>
     </nav>}
   </div>
 }

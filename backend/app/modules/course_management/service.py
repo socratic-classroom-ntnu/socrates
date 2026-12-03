@@ -23,6 +23,7 @@ from app.modules.course_management.practice import (  # noqa: F401
     practice_course as practice_course,
     ensure_practice_course as ensure_practice_course,
     create_practice_activity as create_practice_activity,
+    lock_practice_course as lock_practice_course,
     practice_activities as practice_activities,
     created_today as practice_created_today,
     daily_limit as practice_daily_limit,

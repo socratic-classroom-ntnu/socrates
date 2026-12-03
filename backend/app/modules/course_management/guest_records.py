@@ -32,6 +32,14 @@ class CourseGuestRecords:
                     row.display_name = name
         db.flush()
 
+    def rename(self, db: Session, account_id: str, name: str) -> None:
+        # The enrollment's name column holds at most 40 characters.
+        db.execute(
+            update(Enrollment)
+            .where(Enrollment.account_id == account_id)
+            .values(display_name=name[:40])
+        )
+
     def forget_name(self, db: Session, guest_id: str) -> None:
         # display_name is required, so the name becomes empty rather than null.
         db.execute(

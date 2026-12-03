@@ -35,6 +35,8 @@ export default {
   conclusionUnconfirmed: 'Conclusion (unconfirmed): {{text}}',
   startAgain: 'Start a new dialogue',
   pastDialogue: 'You talked about this on {{at}}',
+  // fb023: a topic still in dialogue is only continued
+  ongoingDialogue: 'You started this dialogue on {{at}} and it isn\'t finished yet. Finish it to start a new one',
   filter: {
     label: 'Filter recent dialogues',
     status: 'Status',

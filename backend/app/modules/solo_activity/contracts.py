@@ -558,3 +558,5 @@ class PracticeStart(TrimmedModel):
 class PracticeStarted(View):
     activity_id: str
     attempt_id: str
+    # fb023: the topic was already in dialogue, so this is that dialogue, not a new one.
+    resumed: bool = False

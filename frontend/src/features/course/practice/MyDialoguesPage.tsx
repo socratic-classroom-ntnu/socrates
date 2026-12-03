@@ -57,7 +57,7 @@ export function MyDialoguesPage() {
     setError(null)
     try {
       const started = await api('/solo/practice', 'POST', { bank_item_id: topic.id })
-      navigate(`/learn/activities/${started.activity_id}/dialogue`)
+      navigate(`/learn/activities/${started.activity_id}/dialogue`, { state: { resumed: started.resumed } })
     } catch (failure) {
       setPicking(false)
       // 次數剛好用完：重讀額度，畫面上的提示會說明；其他錯誤直接說

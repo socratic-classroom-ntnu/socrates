@@ -14,7 +14,7 @@ export default {
     start: '开始对话', continue: '继续对话', viewRecord: '查看记录', endedReadOnly: '活动已结束，可以回头看自己的记录，但不能再回答。', closed: '这个活动目前不能开始。',
     saved: '对话会自动保存，离开后回来会接着上次的地方。',
   },
-  dialogue: { back: '回到活动页', backToCourse: '回到课程', backToPractice: '回到我的对话', logo: '问', subtitle: '和苏格拉底谈谈你的想法', count: '情境 {{current}}', ended: '这个活动已经结束，不能再回答。你写过的内容都还在，可以回头看。' },
+  dialogue: { back: '回到活动页', backToCourse: '回到课程', backToPractice: '回到我的对话', logo: '问', subtitle: '和苏格拉底谈谈你的想法', count: '情境 {{current}}', ended: '这个活动已经结束，不能再回答。你写过的内容都还在，可以回头看。', resumed: '这题还有一段没聊完的对话，已带你回到那一段；聊完才能再开新的一段。' },
   scenarioTitle: '情境 {{number}}',
   board: { expand: '展开情境', collapse: '收起情境' },
   myAnswer: '我的回答',
@@ -23,6 +23,8 @@ export default {
     opening: '{{name}}，先读一读黑板上的情境。如果此刻做决定的人是你，你会怎么做？用你自己的话说说看，打字或用说的都可以。没有标准答案，我想听的是你真正的想法。',
     saved: '已保存', thinking: '正在想你说的话…', hypothetical: '换个情境想想 · 不改变原题',
   },
+  // fb015: an earlier scenario's whole dialogue, folded under its summary card
+  earlier: { show: '看情境 {{number}} 的对话', hide: '收起情境 {{number}} 的对话', label: '情境 {{number}} 的对话' },
   composer: {
     voiceNetwork: '这个浏览器连不到语音识别服务（Helium、Brave 这类去掉 Google 服务的浏览器没有内置语音识别），请改用 Chrome 或 Edge，或直接打字。', voiceDenied: '麦克风没有被允许：请在地址栏左侧的网站设置允许麦克风，再按一次麦克风。', voiceNoMic: '找不到可用的麦克风，请确认麦克风已接上、没有被其他程序占用。', voiceNoSpeech: '没有听到声音，请靠近麦克风再按一次，也可以直接打字。', voiceLanguage: '这个浏览器的语音识别不支持这个语言，请改用 Chrome 或 Edge。', voiceOther: '语音输入中断了，打好的字都还在；可以再按一次麦克风，或直接打字。',
     label: '回答苏格拉底', placeholder: '说说你的理由，或者你在犹豫什么…', waitingPlaceholder: '苏格拉底回复后，就可以接着写', unavailablePlaceholder: '等苏格拉底回复后，就可以继续回答',
@@ -45,6 +47,7 @@ export default {
   statusUpdated: '状态已更新',
   next: {
     button: '下一个情境', scenarioLabel: '新的情境',
+    change: '这个情境改了：{{condition}}（{{before}} → {{after}}）',
     intuition: '换一个情境。先别急着想理由，你的第一个直觉是什么？',
     progress: '我的进度', confirmed: '已确认', current: '进行中', capped: '尚未厘清',
   },

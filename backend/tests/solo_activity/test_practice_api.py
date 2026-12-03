@@ -46,6 +46,18 @@ def start(client, topic="trolley"):
     return client.post("/api/v2/solo/practice", json={"bank_item_id": topic})
 
 
+def finish_all():
+    """Every dialogue so far finished, so the next start on a topic opens a new one (fb023)."""
+    with storage.transaction() as db:
+        for row in db.scalars(select(SoloAttempt)):
+            row.state = "completed"
+
+
+def start_new(client, topic="trolley"):
+    finish_all()
+    return start(client, topic)
+
+
 def listing(client):
     r = client.get("/api/v2/solo/practice")
     assert r.status_code == 200, r.text
@@ -145,10 +157,27 @@ def test_private_course_uses_custom_display_name_without_overwriting_existing_en
 
 
 def test_the_same_topic_can_be_started_again_in_the_same_private_course(client, student, at):
-    first, second = start(client).json(), start(client).json()
+    first = start(client).json()
+    finish_all()
+    second = start(client).json()
     assert first["activity_id"] != second["activity_id"]
+    assert (first["resumed"], second["resumed"]) == (False, False)
     assert count(Course) == 1
     assert count(Activity) == 2
+
+
+def test_a_topic_still_in_dialogue_goes_back_to_that_dialogue(client, student, at):
+    """fb023: starting a topic that is still in dialogue opens that dialogue again: no second
+    dialogue on it, and nothing off the day's limit."""
+    first = start(client).json()
+    again = start(client)
+    assert again.status_code == 201
+    assert again.json() == {**first, "resumed": True}
+    assert count(Activity) == 1
+    assert listing(client)["quota"]["used_today"] == 1
+    # Another topic is a new dialogue as before.
+    other = start(client, "ship-of-theseus").json()
+    assert other["resumed"] is False and other["activity_id"] != first["activity_id"]
 
 
 def test_an_unknown_topic_is_not_found(client, student, at):
@@ -175,8 +204,8 @@ def test_without_a_platform_connection_nothing_is_created_or_counted(client, at)
 
 def test_five_new_dialogues_a_day_then_429(client, student, at):
     for _ in range(5):
-        assert start(client).status_code == 201
-    r = start(client)
+        assert start_new(client).status_code == 201
+    r = start_new(client)
     assert (r.status_code, r.json()) == (429, {"detail": "PRACTICE_DAILY_LIMIT"})
     assert listing(client)["quota"] == {"limit": 5, "used_today": 5, "remaining": 0}
     assert count(Activity) == 5
@@ -184,21 +213,23 @@ def test_five_new_dialogues_a_day_then_429(client, student, at):
 
 def test_the_day_turns_at_taipei_midnight_not_utc(client, student, at):
     for _ in range(5):
-        start(client)
+        start_new(client)
     at["now"] = TAIPEI_NEXT_DAY
-    assert start(client).status_code == 201
+    assert start_new(client).status_code == 201
     assert listing(client)["quota"]["used_today"] == 1
 
 
 def test_the_limit_can_be_changed(client, student, at, monkeypatch):
     monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "2")
-    assert start(client).status_code == 201
-    assert start(client).status_code == 201
-    assert start(client).status_code == 429
+    assert start_new(client).status_code == 201
+    assert start_new(client).status_code == 201
+    assert start_new(client).status_code == 429
 
 
 def test_an_open_dialogue_keeps_going_after_the_limit(client, student, at):
-    started = [start(client).json() for _ in range(5)]
+    topics = ("trolley", "footbridge", "ship-of-theseus", "death-penalty", "llm-school")
+    started = [start(client, topic).json() for topic in topics]
+    assert start(client, "ai-actor").status_code == 429
     view = client.get(f"/api/v2/solo/attempts/{started[0]['attempt_id']}")
     assert view.status_code == 200
     assert "send_message" in view.json()["available_actions"]
@@ -221,11 +252,38 @@ def test_the_daily_count_runs_after_locking_the_private_course(client, student, 
 
     event.listen(Session, "do_orm_execute", record)
     try:
-        assert start(client).status_code == 201
+        assert start_new(client).status_code == 201
     finally:
         event.remove(Session, "do_orm_execute", record)
     assert "lock" in seen
     assert seen.index("lock") < seen.index("count")
+
+
+def test_the_ongoing_check_runs_again_after_locking_the_private_course(client, student, at):
+    """Two tabs pressing start at once both pass the first look; the look that decides runs after
+    the private course row is locked, so the second request finds the first one's dialogue
+    (review of #269). SQLite ignores FOR UPDATE, so this guards the order of statements."""
+    start(client)
+    finish_all()
+    seen = []
+
+    def record(state):
+        statement = state.statement
+        if not state.is_select:
+            return
+        tables = {t.name for t in statement.get_final_froms()}
+        if "courses" in tables and statement._for_update_arg is not None:
+            seen.append("lock")
+        elif "solo_attempts" in tables and "solo_attempts.state !=" in str(statement):
+            seen.append("ongoing")
+
+    event.listen(Session, "do_orm_execute", record)
+    try:
+        assert start(client).status_code == 201
+    finally:
+        event.remove(Session, "do_orm_execute", record)
+    assert "lock" in seen
+    assert seen.index("lock") < len(seen) - 1 - seen[::-1].index("ongoing")
 
 
 def test_two_first_requests_racing_leave_one_private_course(client, student, at, monkeypatch):
@@ -301,6 +359,68 @@ def test_only_a_completed_attempt_counts_as_completed(client, student, at):
     with storage.transaction() as db:
         db.get(SoloAttempt, started["attempt_id"]).state = "completed"
     assert listing(client)["dialogues"][0]["status"] == "completed"
+
+
+def _summary(position: str) -> dict:
+    return {
+        "current_position": position,
+        "reason_summary": "理由",
+        "relevant_conditions": [],
+        "unresolved_issue": "",
+    }
+
+
+def test_a_completed_dialogue_lists_its_conclusion(client, student, at):
+    """fb014: the list shows what a finished dialogue concluded, so it need not be opened."""
+    started = start(client).json()
+    assert listing(client)["dialogues"][0]["conclusion"] is None
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, started["attempt_id"])
+        row.progress = [{**row.progress[0], "confirmed_summary": _summary("救五個人")}]
+    # Still in progress: no conclusion yet, even with a confirmed scenario.
+    assert listing(client)["dialogues"][0]["conclusion"] is None
+    with storage.transaction() as db:
+        db.get(SoloAttempt, started["attempt_id"]).state = "completed"
+    # Finished without a final summary: the last confirmed position.
+    assert listing(client)["dialogues"][0]["conclusion"] == "救五個人"
+    with storage.transaction() as db:
+        db.get(SoloAttempt, started["attempt_id"]).final = {
+            "summary": {"final_position": "看情況，但人數不是唯一的理由"},
+            "status": "confirmed",
+        }
+    assert listing(client)["dialogues"][0]["conclusion"] == "看情況，但人數不是唯一的理由"
+    assert listing(client)["dialogues"][0]["conclusion_unconfirmed"] is False
+
+
+def test_a_rejected_final_summary_is_not_the_conclusion(client, student, at):
+    """A final summary the student turned down and left (no status) is not shown as their
+    conclusion; the dialogue page does not show it either. The last confirmed position is."""
+    started = start(client).json()
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, started["attempt_id"])
+        row.progress = [{**row.progress[0], "confirmed_summary": _summary("救五個人")}]
+        row.state = "completed"
+        row.final = {"summary": {"final_position": "被他否定的整理"}, "rejections": 1}
+    dialogue = listing(client)["dialogues"][0]
+    assert dialogue["conclusion"] == "救五個人"
+    assert dialogue["conclusion_unconfirmed"] is False
+
+
+def test_a_final_summary_turned_down_twice_keeps_its_unconfirmed_mark(client, student, at):
+    """Turned down twice, the summary is kept as 未確認: the list shows it with that mark."""
+    started = start(client).json()
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, started["attempt_id"])
+        row.progress = [{**row.progress[0], "confirmed_summary": _summary("救五個人")}]
+        row.state = "completed"
+        row.final = {
+            "summary": {"final_position": "看情況"},
+            "rejections": 2,
+            "status": "unconfirmed",
+        }
+    dialogue = listing(client)["dialogues"][0]
+    assert dialogue["conclusion"] == "看情況"
+    assert dialogue["conclusion_unconfirmed"] is True
 
 
 def test_a_removed_topic_still_lists_with_the_stored_name(client, student, at, monkeypatch):

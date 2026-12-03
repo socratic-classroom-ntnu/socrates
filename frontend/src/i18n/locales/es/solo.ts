@@ -14,7 +14,7 @@ export default {
     start: 'Iniciar diálogo', continue: 'Continuar diálogo', viewRecord: 'Ver tu diálogo', endedReadOnly: 'Esta actividad terminó. Puedes repasar tu diálogo, pero ya no puedes responder.', closed: 'Esta actividad no se puede iniciar ahora.',
     saved: 'El diálogo se guarda automáticamente para que puedas volver al mismo punto.',
   },
-  dialogue: { back: 'Volver a la actividad', backToCourse: 'Volver al curso', backToPractice: 'Volver a Mis diálogos', logo: 'S', subtitle: 'Explora tus ideas con Sócrates', count: 'Escenario {{current}}', ended: 'Esta actividad terminó, así que ya no puedes responder. Todo lo que escribiste sigue aquí para repasarlo.' },
+  dialogue: { back: 'Volver a la actividad', backToCourse: 'Volver al curso', backToPractice: 'Volver a Mis diálogos', logo: 'S', subtitle: 'Explora tus ideas con Sócrates', count: 'Escenario {{current}}', ended: 'Esta actividad terminó, así que ya no puedes responder. Todo lo que escribiste sigue aquí para repasarlo.', resumed: 'Todavía tienes un diálogo sin terminar sobre este tema, así que vuelves a él. Termínalo para empezar uno nuevo.' },
   scenarioTitle: 'Escenario {{number}}',
   board: { expand: 'Mostrar el escenario', collapse: 'Ocultar el escenario' },
   myAnswer: 'Mi respuesta',
@@ -23,6 +23,8 @@ export default {
     opening: '{{name}}, lee primero la situación de la pizarra. Si tuvieras que decidir ahora mismo, ¿qué harías? Cuéntamelo con tus palabras, escribiendo o usando la voz. No hay una respuesta estándar; quiero saber qué piensas de verdad.',
     saved: 'Guardado', thinking: 'Estoy pensando en lo que dijiste…', hypothetical: 'Prueba otro escenario · La pregunta original no cambia',
   },
+  // fb015: an earlier scenario's whole dialogue, folded under its summary card
+  earlier: { show: 'Ver el diálogo del escenario {{number}}', hide: 'Ocultar el diálogo del escenario {{number}}', label: 'Diálogo del escenario {{number}}' },
   composer: {
     voiceNetwork: 'Este navegador no puede usar un servicio de reconocimiento de voz (los navegadores sin servicios de Google, como Helium o Brave, no lo incluyen). Usa Chrome o Edge, o escribe.', voiceDenied: 'El micrófono no está permitido. Permítelo en la configuración del sitio, a la izquierda de la barra de direcciones, y vuelve a pulsar el micrófono.', voiceNoMic: 'No se encontró un micrófono. Comprueba que esté conectado y que otra aplicación no lo esté usando.', voiceNoSpeech: 'No se oyó nada. Acércate al micrófono y vuelve a intentarlo, o escribe.', voiceLanguage: 'El reconocimiento de voz de este navegador no admite este idioma. Usa Chrome o Edge.', voiceOther: 'La entrada por voz se detuvo. Lo que escribiste sigue aquí; vuelve a pulsar el micrófono o escribe.',
     label: 'Responder a Sócrates', placeholder: 'Cuéntame tus razones, o qué te hace dudar…', waitingPlaceholder: 'Podrás continuar cuando Sócrates responda', unavailablePlaceholder: 'Podrás seguir respondiendo cuando Sócrates responda',
@@ -45,6 +47,7 @@ export default {
   statusUpdated: 'El estado se actualizó',
   next: {
     button: 'Siguiente escenario', scenarioLabel: 'Un escenario nuevo',
+    change: 'Lo que cambió: {{condition}} ({{before}} → {{after}})',
     intuition: 'Un escenario nuevo. No busques razones todavía: ¿cuál es tu primera intuición?',
     progress: 'Mi progreso', confirmed: 'Confirmado', current: 'En curso', capped: 'Sin definir',
   },

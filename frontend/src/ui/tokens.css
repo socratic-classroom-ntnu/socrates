@@ -54,6 +54,7 @@
   --ui-classroom-line: #DDD5C6;
   --ui-classroom-board-green: #2F4A3F;
   --ui-classroom-gold: #E8C46A;
+  --ui-classroom-paper-bg: #F4F0E8; /* 單人對話頁的底色，也鋪到 body（fb013） */
   --ui-classroom-ink: #1E1C18;
   --ui-classroom-chalk: #EFEBE0;
   --ui-classroom-panel: #ECE6DA;

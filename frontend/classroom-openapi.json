@@ -5821,6 +5821,22 @@
             ],
             "title": "Category"
           },
+          "conclusion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conclusion"
+          },
+          "conclusion_unconfirmed": {
+            "default": false,
+            "title": "Conclusion Unconfirmed",
+            "type": "boolean"
+          },
           "created_at": {
             "title": "Created At",
             "type": "number"
@@ -5931,6 +5947,11 @@
           "attempt_id": {
             "title": "Attempt Id",
             "type": "string"
+          },
+          "resumed": {
+            "default": false,
+            "title": "Resumed",
+            "type": "boolean"
           }
         },
         "required": [

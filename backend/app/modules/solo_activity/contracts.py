@@ -531,6 +531,11 @@ class PracticeDialogue(View):
     status: Literal["in_progress", "completed"]  # completed only when the attempt is completed
     created_at: float
     updated_at: float  # the attempt's last update; the list is newest first
+    # fb014: a completed dialogue's conclusion, so the list shows it without opening the dialogue.
+    # None while in progress, and for one finished without any summary.
+    conclusion: str | None = None
+    # The conclusion is a final summary turned down twice and kept as 未確認.
+    conclusion_unconfirmed: bool = False
 
 
 class PracticeQuota(View):
@@ -553,3 +558,5 @@ class PracticeStart(TrimmedModel):
 class PracticeStarted(View):
     activity_id: str
     attempt_id: str
+    # fb023: the topic was already in dialogue, so this is that dialogue, not a new one.
+    resumed: bool = False

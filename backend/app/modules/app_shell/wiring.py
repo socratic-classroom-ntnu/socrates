@@ -27,6 +27,7 @@ from app.modules.course_management.guest_records import HOOK as course_guest_rec
 from app.modules.identity_access.service import (
     register_account_hook,
     register_guest_hook,
+    register_guest_rename_hook,
     registered_account_hooks,
     registered_guest_hooks,
 )
@@ -61,6 +62,7 @@ def install() -> None:
     register_guest_hook("course-management", course_guest_records)
     register_guest_hook("solo-activity", solo_guest_records)
     register_guest_hook("notifications", notification_guest_records)
+    register_guest_rename_hook("course-management", course_guest_records)
     # 後台「分析紀錄」: a guest's records follow them on login and are deleted when they expire.
     register_guest_hook("platform", interaction_log_guest_records)
     register_enrollment_hook("solo-activity", solo_enrollment_records)

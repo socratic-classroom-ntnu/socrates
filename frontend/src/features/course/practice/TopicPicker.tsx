@@ -6,20 +6,29 @@ import { Button, ButtonLink } from '../../../ui'
 import type { Dialogue, Topic } from './MyDialoguesPage'
 import styles from './MyDialogues.module.css'
 
-/** Each topic's most recent dialogue, so the picker can offer it back instead of only a new one. */
-function latestByTopic(dialogues: Dialogue[]): Map<string, Dialogue> {
-  const latest = new Map<string, Dialogue>()
+/**
+ * The dialogue the picker offers back for each topic: an unfinished one if there is any (the
+ * backend returns that same one when the topic is started again), otherwise the most recent.
+ * Picker and backend follow one rule, so the picker never offers a new dialogue that the backend
+ * would turn into an old one (review of #269).
+ */
+function offeredByTopic(dialogues: Dialogue[]): Map<string, Dialogue> {
+  const offered = new Map<string, Dialogue>()
+  const rank = (dialogue: Dialogue) => (dialogue.status === 'completed' ? 0 : 1)
   for (const dialogue of dialogues) {
-    const seen = latest.get(dialogue.topic_id)
-    if (!seen || dialogue.created_at > seen.created_at) latest.set(dialogue.topic_id, dialogue)
+    const seen = offered.get(dialogue.topic_id)
+    if (!seen || rank(dialogue) > rank(seen) || (rank(dialogue) === rank(seen) && dialogue.created_at > seen.created_at)) {
+      offered.set(dialogue.topic_id, dialogue)
+    }
   }
-  return latest
+  return offered
 }
 
 /**
  * 學生版挑題視窗（spec §10 M18；Figma M3／M3m）：電腦是 820 寬、左清單右預覽，
  * 手機是一次展開一題的清單。選好就直接開始，不能改題目。
  * 聊過的題目標出「已完成／對話中」，先給「看回顧／繼續對話」，再開新的一段放在旁邊（使用者回饋 fb008）。
+ * 還在對話中的題目只給「繼續對話」，聊完才能再開一段（fb023；後端同樣不另開）。
  */
 export function TopicPicker({ topics, dialogues = [], remaining, phone, busy, onStart, onClose }: {
   topics: Topic[]; dialogues?: Dialogue[]; remaining: number; phone: boolean; busy: boolean; onStart(topic: Topic): void; onClose(): void
@@ -28,7 +37,7 @@ export function TopicPicker({ topics, dialogues = [], remaining, phone, busy, on
   const [selected, setSelected] = useState<string | null>(phone ? null : topics[0]?.id ?? null)
   const current = topics.find(topic => topic.id === selected) ?? null
   const canStart = remaining > 0 && !busy
-  const latest = latestByTopic(dialogues)
+  const latest = offeredByTopic(dialogues)
   const past = current ? latest.get(current.id) : undefined
 
   const statusOf = (dialogue: Dialogue) => dialogue.status === 'completed'
@@ -38,8 +47,10 @@ export function TopicPicker({ topics, dialogues = [], remaining, phone, busy, on
     {t(dialogue.status === 'completed' ? 'review' : 'resume')}<span aria-hidden="true">→</span>
   </ButtonLink>
   const pastNote = (dialogue: Dialogue) => <p className={styles.pastNote}>
-    {statusOf(dialogue)}{t('pastDialogue', { at: formatDateTime(dialogue.created_at, locale, 'yearWeekdayDateTime') })}
+    {statusOf(dialogue)}{t(dialogue.status === 'completed' ? 'pastDialogue' : 'ongoingDialogue', { at: formatDateTime(dialogue.created_at, locale, 'yearWeekdayDateTime') })}
   </p>
+  // fb023: a topic still in dialogue is only continued; a new dialogue on it waits until that one is finished.
+  const canAgain = (dialogue: Dialogue | undefined) => !dialogue || dialogue.status === 'completed'
 
   if (phone) {
     return <Dialog title={t('pickerTitle')} description={t('pickerSub', { count: remaining })} onClose={onClose}>
@@ -59,9 +70,9 @@ export function TopicPicker({ topics, dialogues = [], remaining, phone, busy, on
               <p>{topic.body}</p>
               {before && pastNote(before)}
               {before && pastLink(before)}
-              <Button variant={before ? 'outline' : 'primary'} disabled={!canStart} onClick={() => onStart(topic)}>
+              {canAgain(before) && <Button variant={before ? 'outline' : 'primary'} disabled={!canStart} onClick={() => onStart(topic)}>
                 {t(before ? 'startAgain' : 'startDialogue')}{!before && <span aria-hidden="true">→</span>}
-              </Button>
+              </Button>}
             </div>}
           </li>
         })}
@@ -78,7 +89,7 @@ export function TopicPicker({ topics, dialogues = [], remaining, phone, busy, on
       <Button variant="quiet" onClick={onClose}>{t('cancel')}</Button>
       {past
         ? <>
-          <Button variant="outline" disabled={!canStart} onClick={() => current && onStart(current)}>{t('startAgain')}</Button>
+          {canAgain(past) && <Button variant="outline" disabled={!canStart} onClick={() => current && onStart(current)}>{t('startAgain')}</Button>}
           {pastLink(past)}
         </>
         : <Button variant="primary" disabled={!canStart || current === null} onClick={() => current && onStart(current)}>{t('startDialogue')}</Button>}

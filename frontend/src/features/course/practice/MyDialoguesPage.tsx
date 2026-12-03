@@ -57,7 +57,7 @@ export function MyDialoguesPage() {
     setError(null)
     try {
       const started = await api('/solo/practice', 'POST', { bank_item_id: topic.id })
-      navigate(`/learn/activities/${started.activity_id}/dialogue`)
+      navigate(`/learn/activities/${started.activity_id}/dialogue`, { state: { resumed: started.resumed } })
     } catch (failure) {
       setPicking(false)
       // 次數剛好用完：重讀額度，畫面上的提示會說明；其他錯誤直接說
@@ -239,6 +239,8 @@ function DialogueCard({ dialogue }: { dialogue: Dialogue }) {
     <div className={styles.cardBody}>
       <span className={styles.excerpt}>{dialogue.body}</span>
       <span className={styles.date}>{t('startedAt', { at: formatDateTime(dialogue.created_at, locale, 'yearWeekdayDateTime') })}</span>
+      {/* fb014: a finished dialogue says what it concluded, without opening it. */}
+      {done && dialogue.conclusion && <span className={styles.conclusion}>{t(dialogue.conclusion_unconfirmed ? 'conclusionUnconfirmed' : 'conclusion', { text: dialogue.conclusion })}</span>}
     </div>
     {done
       ? <ButtonLink variant="quiet" className={styles.action} to={to}>{t('review')}<span aria-hidden="true">→</span></ButtonLink>

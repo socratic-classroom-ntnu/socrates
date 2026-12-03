@@ -363,6 +363,9 @@ describe('topics already talked about, in the picker', () => {
 
     fireEvent.click(within(picker).getByRole('option', { name: /忒修斯之船/ }))
     expect(within(picker).getByRole('link', { name: /繼續對話/ })).toHaveAttribute('href', '/learn/activities/a-3/dialogue')
+    // fb023: a topic still in dialogue is only continued, never opened a second time.
+    expect(within(picker).getByText(/還沒聊完；聊完才能再開一段/)).toBeInTheDocument()
+    expect(within(picker).queryByRole('button', { name: '再開一段新對話' })).toBeNull()
 
     fireEvent.click(within(picker).getByRole('option', { name: /電車難題/ }))
     await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: '再開一段新對話' })) })
@@ -389,6 +392,28 @@ describe('topics already talked about, in the picker', () => {
     fireEvent.click(trolley)
     expect(within(picker).getByRole('link', { name: /看回顧/ })).toHaveAttribute('href', '/learn/activities/a-2/dialogue')
     expect(within(picker).getByRole('button', { name: '再開一段新對話' })).toBeEnabled()
+  })
+
+  test('fb023: an older unfinished dialogue wins over a newer finished one, as on the backend', async () => {
+    open([
+      dialogue({ activity_id: 'a-old', topic_id: 'ship-of-theseus', title: '忒修斯之船', category: 'identity', status: 'in_progress', created_at: THURSDAY - 2 * 86_400 }),
+      dialogue({ activity_id: 'a-new', topic_id: 'ship-of-theseus', title: '忒修斯之船', category: 'identity', status: 'completed', created_at: THURSDAY }),
+    ], 1)
+    fireEvent.click(await screen.findByRole('button', { name: /新對話/ }))
+    const picker = screen.getByRole('dialog', { name: '挑一個想聊的題目' })
+    fireEvent.click(within(picker).getByRole('option', { name: /忒修斯之船/ }))
+    expect(within(picker).getByRole('link', { name: /繼續對話/ })).toHaveAttribute('href', '/learn/activities/a-old/dialogue')
+    expect(within(picker).queryByRole('button', { name: '再開一段新對話' })).toBeNull()
+  })
+
+  test('fb023: on a phone a topic still in dialogue offers only to continue it', async () => {
+    phone()
+    open([dialogue({ activity_id: 'a-3', topic_id: 'trolley', title: '電車難題', category: 'life', status: 'in_progress' })], 1)
+    fireEvent.click(await screen.findByRole('button', { name: /新對話/ }))
+    const picker = screen.getByRole('dialog', { name: '挑一個想聊的題目' })
+    fireEvent.click(within(picker).getByRole('button', { name: /電車難題/ }))
+    expect(within(picker).getByRole('link', { name: /繼續對話/ })).toHaveAttribute('href', '/learn/activities/a-3/dialogue')
+    expect(within(picker).queryByRole('button', { name: '再開一段新對話' })).toBeNull()
   })
 })
 
@@ -485,5 +510,30 @@ describe('loading and card layout', () => {
     } finally {
       stylesheet.remove()
     }
+  })
+})
+
+describe('fb014: a finished dialogue shows its conclusion', () => {
+  test('the completed card says what it concluded; an open one does not', async () => {
+    open([
+      dialogue({ activity_id: 'a-2', attempt_id: 't-2', topic_id: 'trolley', title: '電車難題', category: 'life', status: 'completed', conclusion: '看情況，但人數不是唯一的理由' }),
+      dialogue({ conclusion: null }),
+    ], 2)
+    const list = await screen.findByRole('list', { name: '最近的對話' })
+    const [done, going] = within(list).getAllByRole('article')
+    expect(within(done).getByText('結論：看情況，但人數不是唯一的理由')).toBeInTheDocument()
+    expect(within(going).queryByText(/^結論：/)).toBeNull()
+  })
+
+  test('a completed dialogue finished without any summary shows no conclusion line', async () => {
+    open([dialogue({ status: 'completed', conclusion: null })], 1)
+    const list = await screen.findByRole('list', { name: '最近的對話' })
+    expect(within(list).queryByText(/^結論：/)).toBeNull()
+  })
+
+  test('a conclusion kept as 未確認 says so on the card', async () => {
+    open([dialogue({ status: 'completed', conclusion: '看情況', conclusion_unconfirmed: true })], 1)
+    const list = await screen.findByRole('list', { name: '最近的對話' })
+    expect(within(list).getByText('結論（未確認）：看情況')).toBeInTheDocument()
   })
 })

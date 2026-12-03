@@ -29,8 +29,14 @@ export default {
   guestTopics: 'After you sign up you can talk about',
   guestLocked: 'Sign up to start',
   startedAt: 'Started {{at}}',
+  // fb014: a completed dialogue's conclusion on its card
+  conclusion: 'Conclusion: {{text}}',
+  // a final summary turned down twice, kept as 未確認
+  conclusionUnconfirmed: 'Conclusion (unconfirmed): {{text}}',
   startAgain: 'Start a new dialogue',
   pastDialogue: 'You talked about this on {{at}}',
+  // fb023: a topic still in dialogue is only continued
+  ongoingDialogue: 'You started this dialogue on {{at}} and it isn\'t finished yet. Finish it to start a new one',
   filter: {
     label: 'Filter recent dialogues',
     status: 'Status',

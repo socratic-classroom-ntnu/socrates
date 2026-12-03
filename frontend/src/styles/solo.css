@@ -71,6 +71,8 @@
 
 /* 手機版沿用的三個底色，集中在這裡，不再另寫色碼 */
 .solo-dialogue { --solo-bg: #f4f0e8; --solo-line: #ddd5c6; --solo-paper: #fffdf8; min-height: 100vh; background: var(--solo-bg); }
+/* fb013：整頁截圖或捲過頭時，對話頁外面露出 body 的深色漸層，看起來像破圖；這一頁的底色鋪到 body。 */
+body:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-dialogue--message { display: grid; place-items: center; align-content: center; gap: 16px; }
 .solo-dialogue--message h1 { margin: 0; font-size: 24px; }
 .solo-dialogue__topbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 16px; min-height: 72px; padding: 10px 28px; border-bottom: 1px solid var(--solo-line); background: var(--solo-paper); }
@@ -161,6 +163,7 @@
 .solo-scenario strong { display: block; color: #e8c46a; font-size: 14px; }
 .solo-scenario span { display: block; margin-top: 4px; color: #c9c2b1; font-size: 12px; }
 .solo-scenario p { margin: 10px 0 0; white-space: pre-wrap; font-family: 'Noto Serif TC', serif; font-size: 17px; line-height: 1.7; }
+.solo-scenario p.solo-scenario__change { padding: 8px 12px; border-left: 3px solid var(--ui-classroom-gold); background: rgb(232 196 106 / 12%); color: var(--ui-classroom-gold); font-family: inherit; font-size: 15px; font-weight: 700; line-height: 1.6; }
 .solo-progress-list h2 { margin: 0 0 10px; font-size: 15px; }
 .solo-progress-list ol { margin: 0; padding: 0; list-style: none; }
 .solo-progress-list li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid #ddd5c6; }
@@ -202,6 +205,10 @@
 .solo-confirmed dd { margin: 2px 0 0; color: var(--ui-color-ink-soft); line-height: 1.65; }
 .solo-confirmed ul { margin: 0; padding-left: 1.2em; }
 .solo-confirmed--capped strong { color: var(--ui-color-muted); }
+/* fb015：前面情境的完整對話，從觀點卡上方的按鈕展開、收起 */
+.solo-earlier__toggle { align-self: flex-start; min-height: 36px; padding: 0 14px; border: 1px solid var(--ui-classroom-line); border-radius: 999px; background: var(--ui-classroom-paper); color: var(--ui-classroom-board-green); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.solo-earlier__toggle:focus-visible { outline: 2px solid var(--ui-classroom-board-green); outline-offset: 2px; }
+.solo-earlier { align-self: stretch; display: flex; flex-direction: column; gap: 18px; padding-left: 12px; border-left: 3px solid var(--ui-classroom-line); }
 /* 學生按「不太對」的那份整理：跟觀點卡同樣分列（fb005） */
 .solo-rejected dl { margin: 6px 0 0; }
 .solo-rejected dl > div + div { margin-top: 6px; }

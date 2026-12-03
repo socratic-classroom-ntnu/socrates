@@ -213,10 +213,17 @@ def created_today(db: Session, course: Course | None, at: float) -> int:
     )
 
 
+def lock_practice_course(db: Session, course: Course) -> None:
+    """Lock the student's private course row until the transaction ends. Every check that has to
+    hold until the new dialogue is written (the daily limit, an unfinished dialogue on the topic)
+    runs after this, so two requests at once cannot both pass it."""
+    db.scalar(select(Course).where(Course.id == course.id).with_for_update())
+
+
 def create_practice_activity(db: Session, course: Course, item: BankItem, at: float) -> Activity:
     """One dialogue = one activity, published at once. The course row is locked first so two
     requests cannot both pass the daily limit."""
-    db.scalar(select(Course).where(Course.id == course.id).with_for_update())
+    lock_practice_course(db, course)
     if created_today(db, course, at) >= daily_limit():
         raise DomainError("PRACTICE_DAILY_LIMIT", 429)
     draft = ActivityDraft(

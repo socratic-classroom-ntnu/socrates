@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { Route } from 'react-router-dom'
 import { AppShell } from '../../../app/AppShell'
 import { ApiError } from '../../../contract/classroomClient'
@@ -89,14 +89,19 @@ test('phone open card is a whole-card link without buttons', async () => {
   expect(screen.queryAllByRole('button').filter(button => button.closest('article'))).toHaveLength(0)
 })
 
-test('scheduled and ended cards have no link or button', async () => {
+test('scheduled cards have no link or button', async () => {
   open()
-  for (const name of ['即將開始', '已結束']) {
-    const region = await screen.findByRole('region', { name })
-    expect(within(region).queryAllByRole('link')).toHaveLength(0)
-    expect(within(region).queryAllByRole('button')).toHaveLength(0)
-  }
+  const region = await screen.findByRole('region', { name: '即將開始' })
+  expect(within(region).queryAllByRole('link')).toHaveLength(0)
+  expect(within(region).queryAllByRole('button')).toHaveLength(0)
   expect(section('即將開始')).toHaveTextContent('開放')
+})
+
+test('fb015: an ended activity links to its page, where the student reads back the dialogue', async () => {
+  open()
+  const region = await screen.findByRole('region', { name: '已結束' })
+  expect(within(region).getByRole('link', { name: /AI 作品能參賽嗎？/ })).toHaveAttribute('href', '/learn/activities/e1')
+  expect(within(region).queryAllByRole('button')).toHaveLength(0)
   expect(section('已結束')).toHaveTextContent('結束')
 })
 
@@ -164,10 +169,6 @@ test('the phone top bar goes back to home', async () => {
   mockApi({ 'GET /courses/c-1?role=student': course, 'GET /courses/c-1/activities?role=student': { role: 'student', items } })
   renderAt('/learn/courses/c-1', '/unused', null, <Route element={<AppShell />}><Route path="/learn/courses/:courseId" element={<StudentCoursePage />} /></Route>)
   // 底部導覽也有一個「首頁」，一開始就在；頂部列的返回連結要等頁面把返回目標設好才出現，所以要等的是頂部列那一個。
-  const back = await waitFor(() => {
-    const link = screen.getAllByRole('link', { name: '首頁' }).find(candidate => candidate.closest('header'))
-    if (!link) throw new Error('the top bar has no 首頁 link yet')
-    return link
-  })
+  const back = await within(await screen.findByRole('banner')).findByRole('link', { name: '首頁' })
   expect(back).toHaveAttribute('href', '/')
 })

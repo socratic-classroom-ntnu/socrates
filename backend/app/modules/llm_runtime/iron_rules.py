@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -561,7 +562,9 @@ async def guarded_generate(
             generate=generate,
             unshown=unshown,
         )
-    except Exception as error:
+    except (Exception, asyncio.CancelledError) as error:
+        # A caller's asyncio.wait_for that times out cancels this call with CancelledError, a
+        # BaseException: record that too, once, then let the cancellation go on (review of #257).
         interaction_log.record_model_later(
             kind=kind, binding=binding, context=context, started=started, error=error, about=about
         )

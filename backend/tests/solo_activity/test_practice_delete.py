@@ -197,6 +197,7 @@ async def test_voice_first_student_turn_uses_practice_quota_once(
 
 def new_relay(student, opened, at):
     messages = []
+    audio_out = []
     live = FakeLive("", "zh-Hant")
 
     async def open_live(_instruction, _locale):
@@ -205,8 +206,8 @@ def new_relay(student, opened, at):
     async def send_json(message):
         messages.append(message)
 
-    async def send_audio(_audio):
-        pass
+    async def send_audio(audio):
+        audio_out.append(audio)
 
     relay = voice_relay.VoiceRelay(
         account_id=student["id"],
@@ -216,7 +217,7 @@ def new_relay(student, opened, at):
         send_audio=send_audio,
         clock=lambda: at["now"],
     )
-    return relay, live, messages
+    return relay, live, messages, audio_out
 
 
 @pytest.mark.asyncio
@@ -226,7 +227,7 @@ async def test_voice_refuses_next_operation_without_caption(
 ):
     monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "1")
     opened = start(client).json()
-    relay, live, messages = new_relay(student, opened, at)
+    relay, live, messages, _ = new_relay(student, opened, at)
     await relay.start()
     assert listing(client)["quota"]["used_today"] == 0
     if refusal == "practice_quota":
@@ -250,6 +251,39 @@ async def test_voice_refuses_next_operation_without_caption(
                 db.scalar(select(SoloMessage).where(SoloMessage.attempt_id == opened["attempt_id"]))
                 is None
             )
+    finally:
+        await relay.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("direction", ["microphone", "buffered_reply"])
+async def test_deleted_practice_stops_forwarding_audio_before_the_next_poll(
+    client, student, at, direction
+):
+    opened = start(client).json()
+    relay, live, messages, audio_out = new_relay(student, opened, at)
+    await relay.start()
+    try:
+        if direction == "microphone":
+            await relay.from_browser(b"before deletion")
+            assert live.audio_in == [b"before deletion"]
+        else:
+            await relay._on_event(voice_relay.LiveEvent("audio", b"a" * 1000))
+            await relay._on_event(voice_relay.LiveEvent("audio", b"b" * 30000))
+            await relay._on_event(voice_relay.LiveEvent("output_text", "你會怎麼想？"))
+            assert audio_out == [b"a" * 1000]
+
+        # Finish the delete before trying to forward more audio. No watcher is running.
+        assert delete(client, opened["attempt_id"]).status_code == 204
+        if direction == "microphone":
+            await relay.from_browser(b"after deletion")
+            assert live.audio_in == [b"before deletion"]
+        else:
+            await relay._release(whole=True)
+            assert audio_out == [b"a" * 1000]
+        assert [message["reason"] for message in messages if message["type"] == "to_typing"] == [
+            "unavailable"
+        ]
     finally:
         await relay.close()
 

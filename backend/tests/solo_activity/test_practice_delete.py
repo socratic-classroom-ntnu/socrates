@@ -1,12 +1,17 @@
 """Private practice deletion retains records and revokes access."""
 
+import asyncio
 import time
 
+import pytest
 from sqlalchemy import select
 
+from app.modules.ai_providers import classroom_gateway
 from app.modules.course_management.repositories import Activity, ActivityRevision
 from app.modules.identity_access.repositories import Account
 from app.modules.platform import storage
+from app.modules.platform.errors import DomainError
+from app.modules.solo_activity import service, voice_relay, voice_turns
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage, SoloSummarySource
 from tests.course_management.conftest import user
 from tests.solo_activity.test_practice_api import (
@@ -15,7 +20,13 @@ from tests.solo_activity.test_practice_api import (
     speak,
     start,
 )
-from tests.solo_activity.test_solo_attempts_api import do, setup, start as start_course_attempt
+from tests.solo_activity.test_solo_attempts_api import (
+    NOT_MET,
+    do,
+    setup,
+    start as start_course_attempt,
+)
+from tests.solo_activity.test_solo_voice_relay import FakeLive
 
 NOT_FOUND = (404, {"detail": "SOLO_ATTEMPT_NOT_FOUND"})
 
@@ -157,3 +168,168 @@ def test_completed_private_practice_can_be_deleted(client, student, at, tutor):
     assert listing(client)["dialogues"][0]["available_actions"] == ["delete"]
     assert delete(client, opened["attempt_id"]).status_code == 204
     assert listing(client)["dialogues"] == []
+
+
+def prepare_turn(account_id, attempt_id, timestamp):
+    with storage.transaction() as db:
+        account = db.get(Account, account_id)
+        return voice_turns.begin_turn(db, account, attempt_id, "不能主動害人", timestamp)
+
+
+async def heard():
+    return "你會怎麼區分主動和被動？"
+
+
+@pytest.mark.asyncio
+async def test_voice_first_student_turn_uses_practice_quota_once(
+    client, student, at, tutor, monkeypatch
+):
+    monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "1")
+    opened = start(client).json()
+    assert listing(client)["quota"]["used_today"] == 0
+    for _ in range(2):
+        tutor[1].append(NOT_MET)
+        prepared = prepare_turn(student["id"], opened["attempt_id"], at["now"])
+        step = await voice_turns.finish_turn(prepared, heard())
+        assert step.view["messages"][-1]["text"] == await heard()
+        assert listing(client)["quota"]["used_today"] == 1
+
+
+def new_relay(student, opened, at):
+    messages = []
+    live = FakeLive("", "zh-Hant")
+
+    async def open_live(_instruction, _locale):
+        return live
+
+    async def send_json(message):
+        messages.append(message)
+
+    async def send_audio(_audio):
+        pass
+
+    relay = voice_relay.VoiceRelay(
+        account_id=student["id"],
+        attempt_id=opened["attempt_id"],
+        open_live=open_live,
+        send_json=send_json,
+        send_audio=send_audio,
+        clock=lambda: at["now"],
+    )
+    return relay, live, messages
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("refusal", ["practice_quota", "unavailable"])
+async def test_voice_refuses_next_operation_without_caption(
+    client, student, at, tutor, monkeypatch, refusal
+):
+    monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "1")
+    opened = start(client).json()
+    relay, live, messages = new_relay(student, opened, at)
+    await relay.start()
+    assert listing(client)["quota"]["used_today"] == 0
+    if refusal == "practice_quota":
+        other = start(client, "ship-of-theseus").json()
+        speak(client, tutor, other)
+    else:
+        assert delete(client, opened["attempt_id"]).status_code == 204
+    await live.queue.put(voice_relay.LiveEvent("input_text", "不能主動害人"))
+    await live.queue.put(voice_relay.LiveEvent("output_text", "這句不應播出。"))
+    try:
+        assert await asyncio.wait_for(relay.run(), timeout=3) == refusal
+        assert messages == [
+            {
+                "type": "to_typing",
+                "reason": refusal,
+                "text": voice_relay.TO_TYPING_TEXT[refusal],
+            }
+        ]
+        with storage.transaction() as db:
+            assert (
+                db.scalar(select(SoloMessage).where(SoloMessage.attempt_id == opened["attempt_id"]))
+                is None
+            )
+    finally:
+        await relay.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["text", "voice", "extension", "final"])
+async def test_delete_while_provider_is_running_blocks_completion(
+    client, student, at, monkeypatch, kind
+):
+    entered, released = asyncio.Event(), asyncio.Event()
+    calls = 0
+
+    async def generate(_binding, _messages, _schema, _on_delta):
+        nonlocal calls
+        calls += 1
+        entered.set()
+        await asyncio.wait_for(released.wait(), timeout=3)
+        if kind in ("extension", "final"):
+            raise RuntimeError("scripted failure")
+        return NOT_MET, {}
+
+    monkeypatch.setattr(classroom_gateway, "generate", generate)
+    opened = start(client).json()
+    prepared = prepare_turn(student["id"], opened["attempt_id"], at["now"])
+    if kind == "voice":
+        completion = voice_turns.finish_turn(prepared, heard())
+    else:
+        if kind in ("extension", "final"):
+            prepared[kind] = True
+        completion = service.finish_action(prepared)
+    task = asyncio.create_task(completion)
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=3)
+        assert delete(client, opened["attempt_id"]).status_code == 204
+    finally:
+        released.set()
+    with pytest.raises(DomainError, match="SOLO_ATTEMPT_NOT_FOUND"):
+        await asyncio.wait_for(task, timeout=3)
+    assert calls == 1
+    assert count(SoloMessage) == 1
+    assert listing(client)["quota"]["used_today"] == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["text", "stance", "final", "voice_placement"])
+async def test_deleted_attempt_does_not_launch_a_prepared_provider_call(
+    client, student, at, tutor, kind
+):
+    opened = start(client).json()
+    prepared = prepare_turn(student["id"], opened["attempt_id"], at["now"])
+    assert delete(client, opened["attempt_id"]).status_code == 204
+    if kind == "text":
+        with pytest.raises(DomainError, match="SOLO_ATTEMPT_NOT_FOUND"):
+            await service.finish_action(prepared)
+    elif kind == "voice_placement":
+        voice_turns._place_later({**prepared, "stance": True})
+        await asyncio.gather(*voice_turns.placements)
+    else:
+        await service.write_deferred({**prepared, kind: True})
+    assert tutor[0] == []
+    assert count(SoloMessage) == 1
+
+
+@pytest.mark.asyncio
+async def test_deletion_between_iron_rule_generations_prevents_retry(
+    client, student, at, monkeypatch
+):
+    opened = start(client).json()
+    prepared = prepare_turn(student["id"], opened["attempt_id"], at["now"])
+    calls = 0
+
+    async def generate(_binding, _messages, _schema, _on_delta):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            assert delete(client, opened["attempt_id"]).status_code == 204
+        return {**NOT_MET, "guard": "off_topic", "reply_text": "這是我的回答。"}, {}
+
+    monkeypatch.setattr(classroom_gateway, "generate", generate)
+    with pytest.raises(DomainError, match="SOLO_ATTEMPT_NOT_FOUND"):
+        await service.finish_action(prepared)
+    assert calls == 1
+    assert count(SoloMessage) == 1

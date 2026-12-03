@@ -53,9 +53,10 @@ def test_switched_off_says_voice_mode_is_off(client, tutor, voice_on):
     assert closed.value.code == 4403
 
 
-def test_someone_elses_attempt_is_closed_without_a_reason(client, tutor, voice_on):
+def test_missing_attempt_is_reported_as_unavailable(client, tutor, voice_on):
     setup(client)
     with connect(client, "not-an-attempt") as ws:
+        assert ws.receive_json()["reason"] == "unavailable"
         with pytest.raises(WebSocketDisconnect) as closed:
             ws.receive_json()
     assert closed.value.code in (4403, 4409)

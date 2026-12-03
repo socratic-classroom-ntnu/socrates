@@ -192,13 +192,6 @@ def get_student_attempt(
 # ---- voice mode ---------------------------------------------------------------------------
 
 
-# Refusals the student can act on: they end voice mode with the reason, like ending mid-session.
-REFUSED: dict[str, voice_relay.ToTyping] = {
-    "VOICE_TIME_USED_UP": "quota",
-    "VOICE_MODE_DISABLED": "disabled",
-}
-
-
 @router.websocket("/attempts/{attempt_id}/voice")
 async def voice(ws: WebSocket, attempt_id: str):
     """The browser's only voice connection: microphone audio in; Socrates' audio, captions and
@@ -219,7 +212,7 @@ async def voice(ws: WebSocket, attempt_id: str):
         # Accept first: a socket closed before it is accepted reaches the browser as a bare
         # failure, so it could only say 「語音服務出錯了」. Out of time or switched off says so.
         await ws.accept()
-        why = REFUSED.get(exc.code)
+        why = voice_relay.REFUSED.get(exc.code)
         if why is not None:
             await ws.send_json(
                 {"type": "to_typing", "reason": why, "text": voice_relay.TO_TYPING_TEXT[why]}
@@ -245,6 +238,14 @@ async def voice(ws: WebSocket, attempt_id: str):
     )
     try:
         await relay.start()
+    except DomainError as refused:
+        why = voice_relay.REFUSED.get(refused.code, "error")
+        await ws.send_json(
+            {"type": "to_typing", "reason": why, "text": voice_relay.TO_TYPING_TEXT[why]}
+        )
+        await relay.close()
+        await ws.close()
+        return
     except Exception:  # noqa: BLE001 — no voice session: the student keeps typing
         await ws.send_json(
             {"type": "to_typing", "reason": "error", "text": voice_relay.TO_TYPING_TEXT["error"]}

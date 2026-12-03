@@ -162,8 +162,10 @@ def _own_attempt(db, activity_id: str, account_id: str) -> SoloAttempt | None:
     )
 
 
-def _locked_attempt(db, account: Account, attempt_id: str) -> SoloAttempt:
+def _locked_attempt(db, account: Account | None, attempt_id: str) -> SoloAttempt:
     """Someone else's attempt is indistinguishable from a missing one, for teachers too."""
+    if account is None:
+        raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
     practice_records.lock_for_attempt(db, account, attempt_id)
     row = db.scalar(
         select(SoloAttempt)
@@ -645,6 +647,18 @@ def _prepare_extension(db, row: SoloAttempt, a: AttemptState, account: Account) 
     }
 
 
+def ensure_prepared_attempt_visible(prepared: dict) -> None:
+    # The teacher's activity-level radar also calls _call_program without an attempt.
+    attempt_id = prepared.get("attempt_id")
+    if attempt_id is None:
+        return
+    with transaction() as db:
+        row = db.get(SoloAttempt, attempt_id)
+        if row is None or row.account_id != prepared["account_id"]:
+            raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+        practice_records.ensure_visible(db, row)
+
+
 async def _call_program(prepared: dict, kind: str, schema, endpoint: str):
     """Each binding in order, every attempt audited. Returns (validated result, binding), or None
     when none of them gave a usable one: any failure is a missing result, never a stuck student."""
@@ -664,11 +678,14 @@ async def _call_program(prepared: dict, kind: str, schema, endpoint: str):
                     kind=kind,
                     context=prepared["context"],
                     about=prepared.get("about"),
+                    before_generate=lambda: ensure_prepared_attempt_visible(prepared),
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )
             validated = schema.model_validate(result)
         except Exception as exc:  # noqa: BLE001 — see the docstring
+            if isinstance(exc, DomainError) and exc.code == "SOLO_ATTEMPT_NOT_FOUND":
+                raise
             reason = (
                 getattr(exc, "reason", None)
                 or getattr(exc, "code", None)
@@ -790,11 +807,14 @@ async def _call_tutor(
                     kind=PROGRAM,
                     context=prepared["context"],
                     unshown=unshown,
+                    before_generate=lambda: ensure_prepared_attempt_visible(prepared),
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )
             turn = SoloTurn.model_validate(result)
         except Exception as exc:  # noqa: BLE001 — any provider failure leaves the turn retryable
+            if isinstance(exc, DomainError) and exc.code == "SOLO_ATTEMPT_NOT_FOUND":
+                raise
             reason = (
                 getattr(exc, "reason", None)
                 or getattr(exc, "code", None)
@@ -833,6 +853,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
         # may outlast the ingress or the browser: the summary is written after the response, and
         # the page re-reads the attempt while it is awaiting_reflection_prompt.
         if defer is not None:
+            ensure_prepared_attempt_visible(prepared)
             defer(prepared)
             return prepared["waiting_view"]
         return await _finish_final(prepared)
@@ -945,14 +966,14 @@ async def write_stance(prepared: dict) -> None:
     called = await _call_program(
         prepared, STANCE_PROGRAM, StanceClassification, "solo.stance_classify"
     )
-    if called is None:
-        return
-    placed, _ = called
-    if placed.stance_id is None or placed.stance_id not in prepared["stance_ids"]:
-        return
     with transaction() as db:
         account = db.get(Account, prepared["account_id"])
         row = _locked_attempt(db, account, prepared["attempt_id"])
+        if called is None:
+            return
+        placed, _ = called
+        if placed.stance_id is None or placed.stance_id not in prepared["stance_ids"]:
+            return
         a = _state(row)
         index = prepared["scenario_index"]
         progress = a.progress[index]
@@ -981,10 +1002,14 @@ async def write_stance(prepared: dict) -> None:
 
 async def write_deferred(prepared: dict) -> None:
     """The route's background work: a stance placement or the final summary."""
-    if prepared.get("stance"):
-        await write_stance(prepared)
-    else:
-        await write_final(prepared)
+    try:
+        if prepared.get("stance"):
+            await write_stance(prepared)
+        else:
+            await write_final(prepared)
+    except DomainError as refused:
+        if refused.code != "SOLO_ATTEMPT_NOT_FOUND":
+            raise
 
 
 # ---- the final summary (O6) ---------------------------------------------------------------
@@ -1076,10 +1101,7 @@ def _stored_final(summary: FinalSummary, texts: dict) -> dict:
 async def write_final(prepared: dict) -> None:
     """The final summary after the response: an attempt that is gone (merged into an account,
     say) or a provider that fails leaves nothing to report; the student's page reads the result."""
-    try:
-        await _finish_final(prepared)
-    except DomainError:
-        pass
+    await _finish_final(prepared)
 
 
 async def _finish_final(prepared: dict) -> dict:

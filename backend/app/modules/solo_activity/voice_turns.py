@@ -87,7 +87,7 @@ def begin_turn(db: Any, account: Account, attempt_id: str, said: str, at: float)
     prepared: dict[str, Any] = service.begin_action(
         db, account, attempt_id, "send_message", SendMessageBody(text=said), at
     )
-    return prepared
+    return {**prepared, "account_id": account.id, "attempt_id": attempt_id}
 
 
 async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceStep:
@@ -97,6 +97,7 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
     """
     if "view" in prepared:
         await heard
+        service.ensure_prepared_attempt_visible(prepared)
         return VoiceStep(view=prepared["view"])
     # The student hears the voice model, never reply_text: only the summary is held to the script.
     tutor = service._call_tutor(prepared, unshown=("reply_text",))
@@ -147,7 +148,7 @@ placements: set[asyncio.Task[None]] = set()
 
 
 def _place_later(placing: dict[str, Any]) -> None:
-    task = asyncio.get_running_loop().create_task(service.write_stance(placing))
+    task = asyncio.get_running_loop().create_task(service.write_deferred(placing))
     placements.add(task)
     task.add_done_callback(placements.discard)
 

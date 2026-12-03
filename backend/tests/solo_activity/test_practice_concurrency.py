@@ -1,13 +1,15 @@
 """Concurrent private practice writes using real PostgreSQL row locks."""
 
+import asyncio
 import os
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier, Event
+from threading import Barrier, Event, get_ident
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import event, select, text
 from sqlalchemy.engine import make_url
 
+from app.modules.ai_providers import classroom_gateway
 from app.modules.identity_access.repositories import Account
 from app.modules.platform import storage
 from app.modules.platform.errors import DomainError
@@ -15,6 +17,7 @@ from app.modules.solo_activity import practice, service
 from app.modules.solo_activity.contracts import SendMessageBody
 from app.modules.solo_activity.repositories import SoloMessage
 from tests.solo_activity.conftest import TAIPEI_LATE
+from tests.solo_activity.test_solo_attempts_api import NOT_MET
 from tests.solo_activity.test_practice_api import (
     listing,
     start,
@@ -140,3 +143,63 @@ def test_first_message_and_delete_follow_course_lock_order(postgres_student, del
             )
         ).all()
         assert kept == ([] if delete_first else ["不能主動害人"])
+
+
+def test_tutor_completion_rechecks_deletion_after_waiting_for_course_lock(
+    postgres_student, monkeypatch
+):
+    client, account_id = postgres_student
+    attempt_id = start(client).json()["attempt_id"]
+    with storage.transaction() as db:
+        account = db.get(Account, account_id)
+        prepared = service.begin_action(
+            db,
+            account,
+            attempt_id,
+            "send_message",
+            SendMessageBody(text="不能主動害人"),
+            TAIPEI_LATE,
+        )
+
+    provider_started, allow_reply, completion_lock = Event(), Event(), Event()
+    completing_thread = None
+
+    async def generate(_binding, _messages, _schema, _on_delta):
+        nonlocal completing_thread
+        completing_thread = get_ident()
+        provider_started.set()
+        assert await asyncio.to_thread(allow_reply.wait, 5)
+        return NOT_MET, {}
+
+    def observe(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if (
+            get_ident() == completing_thread
+            and "FROM courses" in statement
+            and "FOR UPDATE" in statement
+        ):
+            completion_lock.set()
+
+    monkeypatch.setattr(classroom_gateway, "generate", generate)
+    engine = storage.engine()
+    event.listen(engine, "before_cursor_execute", observe)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            completion = executor.submit(asyncio.run, service.finish_action(prepared))
+            try:
+                assert provider_started.wait(timeout=5)
+                with storage.transaction() as db:
+                    account = db.get(Account, account_id)
+                    practice.delete_practice(db, account, attempt_id)
+                    allow_reply.set()
+                    assert completion_lock.wait(timeout=5)
+            finally:
+                allow_reply.set()
+            with pytest.raises(DomainError, match="SOLO_ATTEMPT_NOT_FOUND"):
+                completion.result(timeout=10)
+    finally:
+        event.remove(engine, "before_cursor_execute", observe)
+    with storage.transaction() as db:
+        assert db.execute(select(SoloMessage.role, SoloMessage.text)).all() == [
+            ("student", "不能主動害人")
+        ]
+    assert listing(client)["quota"]["used_today"] == 1

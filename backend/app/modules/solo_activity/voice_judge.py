@@ -65,6 +65,7 @@ def prepare(
     messages, schema, _ = service.compile_program(db, PROGRAM, context)
     return {
         "account_id": account.id,
+        "attempt_id": row.id,
         "bindings": bindings,
         "messages": messages,
         "schema": schema,

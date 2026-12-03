@@ -78,7 +78,7 @@ export function SoloActivityPage() {
             <Link to={`/learn/courses/${data.course_id}`}>{data.course_name}</Link></>}
       </nav>
       <div className="solo-activity__title">
-        <Link className="solo-activity__back" to={practice ? '/my-dialogues' : `/learn/courses/${data.course_id}`} aria-label={t('activity.backToCourse')} title={t('activity.backToCourse')}>
+        <Link className="solo-activity__back" to={practice ? '/my-dialogues' : `/learn/courses/${data.course_id}`} aria-label={t(practice ? 'dialogue.backToPractice' : 'activity.backToCourse')} title={t(practice ? 'dialogue.backToPractice' : 'activity.backToCourse')}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
         </Link>
         <h1>{data.title}</h1>

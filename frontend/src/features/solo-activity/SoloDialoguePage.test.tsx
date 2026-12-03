@@ -1759,12 +1759,14 @@ test('the review offers writing the summary or finishing, as the backend allows'
 test('a private practice dialogue goes back to my dialogues', async () => {
   renderPage({
     'GET /solo/activities/a-1': { ...activity, title: '電車難題', practice: true },
-    'GET /solo/attempts/attempt-1': { ...attempt, activity_title: '電車難題' },
+    'GET /solo/attempts/attempt-1': { ...attempt, activity_title: '電車難題', course_name: '我的對話' },
   })
   // The logo and the text link (fb001) both lead there.
   const back = await screen.findAllByRole('link', { name: '回到我的練習' })
   expect(back.map(link => link.getAttribute('href'))).toEqual(['/my-dialogues', '/my-dialogues'])
   expect(screen.queryByRole('link', { name: '回到課程' })).toBeNull()
+  expect(screen.getByText('我的練習 ·')).toBeInTheDocument()
+  expect(screen.queryByText('我的對話 ·')).not.toBeInTheDocument()
 })
 
 test('the top bar has a 回到課程 link to the course page (fb001)', async () => {

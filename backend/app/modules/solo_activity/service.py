@@ -559,7 +559,16 @@ def _refuse_if_ended(db, row: SoloAttempt, at: float) -> None:
         raise DomainError("ACTIVITY_ENDED", 409)
 
 
-def begin_action(db, account: Account, attempt_id: str, action: str, body, at: float) -> dict:
+def begin_action(
+    db,
+    account: Account,
+    attempt_id: str,
+    action: str,
+    body,
+    at: float,
+    *,
+    practice_clock: Callable[[], float] | None = None,
+) -> dict:
     """Tx1. Returns either the final view or what finish_action needs to call the provider.
 
     An ended activity refuses every action. A provider call already started before the end
@@ -576,7 +585,9 @@ def begin_action(db, account: Account, attempt_id: str, action: str, body, at: f
             return {"view": _attempt_view(db, row, at)}
         return _prepare_final(db, row, new, final_pending, account, at)
     if action == "send_message":
-        practice_records.ensure_first_message_allowed(db, account, row, at)
+        at = practice_records.ensure_first_message_allowed(
+            db, account, row, at, clock=practice_clock
+        )
     new, pending = _transition(db, row, _state(row), action, body, at, _student_locale(account))
     if pending is None:
         _store(row, new)

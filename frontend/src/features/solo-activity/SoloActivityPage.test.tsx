@@ -257,7 +257,7 @@ describe('a private practice activity', () => {
     const path = await screen.findByRole('navigation', { name: '課程路徑' }, { timeout: 5000 })
     expect(within(path).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')]))
       .toEqual([['我的練習', '/my-dialogues']])
-    expect(screen.getByRole('link', { name: '返回上一層' })).toHaveAttribute('href', '/my-dialogues')
+    expect(screen.getByRole('link', { name: '回到我的練習' })).toHaveAttribute('href', '/my-dialogues')
   })
 
   test('the sidebar marks my dialogues, not home', async () => {

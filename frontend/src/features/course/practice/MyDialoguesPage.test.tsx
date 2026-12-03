@@ -612,3 +612,23 @@ describe('private practice deletion', () => {
     else expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
+
+test('after deleting the last practice, a non-recommended topic is still available to reopen', async () => {
+  let reads = 0
+  const record = dialogue({ title: NOT_RECOMMENDED.title, topic_id: NOT_RECOMMENDED.id })
+  const calls = open([], 1, {
+    'GET /solo/practice/bank': [...BANK, NOT_RECOMMENDED],
+    'GET /solo/practice': () => ({ dialogues: ++reads === 1 ? [record] : [], quota: quota(1) }),
+    'DELETE /solo/practice/t-1': null,
+    'POST /solo/practice': { activity_id: 'a-9', attempt_id: 't-9', resumed: false },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: '管理練習：不推薦的題目' }))
+  fireEvent.click(screen.getByRole('menuitem'))
+  await screen.findByRole('heading', { name: '挑一個題目開始' })
+  fireEvent.click(screen.getByRole('button', { name: '看全部題目' }))
+  const picker = screen.getByRole('dialog')
+  fireEvent.click(within(picker).getByRole('option', { name: /不推薦的題目/ }))
+  fireEvent.click(within(picker).getByRole('button', { name: '開始練習' }))
+  await waitFor(() => expect(where()).toBe('/learn/activities/a-9/dialogue'))
+  expect(calls.find(call => call.key === 'POST /solo/practice')?.body).toEqual({ bank_item_id: NOT_RECOMMENDED.id })
+})

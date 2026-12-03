@@ -174,7 +174,7 @@ export function SoloDialoguePage() {
         <svg className="solo-dialogue__chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
       </Link>
       <div className="solo-dialogue__course">
-        <strong><span className="solo-dialogue__course-name">{view.course_name} · </span>{view.activity_title}</strong>
+        <strong><span className="solo-dialogue__course-name">{activity.data.practice ? t('shell:nav.dialogues') : view.course_name} · </span>{view.activity_title}</strong>
         <span>{t('dialogue.subtitle')}</span>
       </div>
       {/* fb001: a plain way out besides the logo; a practice dialogue goes back to 我的練習 */}

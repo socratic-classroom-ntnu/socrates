@@ -78,7 +78,9 @@ def practice_list(db: Session, account: Account, at: float) -> dict:
     return {"dialogues": rows, "quota": _quota(practice_records.used_today(db, account.id, at))}
 
 
-def start_practice(db: Session, account: Account, bank_item_id: str, at: float) -> dict:
+def start_practice(
+    db: Session, account: Account, bank_item_id: str, at: float | None = None
+) -> dict:
     """Check everything before writing anything: no platform connection or an unknown topic
     creates nothing and costs nothing from the day's limit."""
     _require_student(account)
@@ -96,6 +98,7 @@ def start_practice(db: Session, account: Account, bank_item_id: str, at: float) 
     ongoing = _ongoing(db, account, bank_item_id)
     if ongoing is not None and practice_records.started_at(db, ongoing.id) is not None:
         return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": True}
+    at = service.now() if at is None else at
     practice_records.ensure_quota(db, account.id, at)
     if ongoing is not None:
         return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": False}

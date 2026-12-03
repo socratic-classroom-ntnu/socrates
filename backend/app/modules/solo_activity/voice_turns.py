@@ -23,7 +23,7 @@ as ``spoken`` with the transcript of what was actually heard.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -82,10 +82,24 @@ def locale_of(account: Account) -> str:
     return str(account.locale or service.DEFAULT_LOCALE)
 
 
-def begin_turn(db: Any, account: Account, attempt_id: str, said: str, at: float) -> dict[str, Any]:
+def begin_turn(
+    db: Any,
+    account: Account,
+    attempt_id: str,
+    said: str,
+    at: float,
+    *,
+    practice_clock: Callable[[], float] | None = None,
+) -> dict[str, Any]:
     """Tx1 of one exchange: what the student said, as an ordinary message."""
     prepared: dict[str, Any] = service.begin_action(
-        db, account, attempt_id, "send_message", SendMessageBody(text=said), at
+        db,
+        account,
+        attempt_id,
+        "send_message",
+        SendMessageBody(text=said),
+        at,
+        practice_clock=practice_clock,
     )
     return {**prepared, "account_id": account.id, "attempt_id": attempt_id}
 

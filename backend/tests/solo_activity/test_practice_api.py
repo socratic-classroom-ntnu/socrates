@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.modules.course_management import practice as course_practice
 from app.modules.course_management.repositories import Activity, Course, Enrollment
 from app.modules.platform import storage
+from app.modules.solo_activity import service
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from tests.course_management.conftest import user
 from tests.solo_activity.conftest import TAIPEI_LATE, TAIPEI_NEXT_DAY, prepare_practice
@@ -276,6 +277,58 @@ def test_opened_yesterday_started_today_counts_today(client, student, at, tutor)
     assert listing(client)["quota"]["used_today"] == 1
     at["now"] = TAIPEI_LATE
     assert listing(client)["quota"]["used_today"] == 0
+
+
+def test_opening_uses_new_day_if_course_lock_wait_crosses_midnight(
+    client, student, at, tutor, monkeypatch
+):
+    monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "1")
+    opened = start(client).json()
+    speak(client, tutor, opened)
+    assert listing(client)["quota"]["remaining"] == 0
+
+    from app.modules.course_management import service as courses
+
+    lock = courses.lock_practice_course
+
+    def cross_midnight(db, course):
+        lock(db, course)
+        at["now"] = TAIPEI_NEXT_DAY
+
+    monkeypatch.setattr(courses, "lock_practice_course", cross_midnight)
+    response = start(client, "ship-of-theseus")
+    assert response.status_code == 201, response.text
+    assert listing(client)["quota"]["used_today"] == 0
+
+
+def test_first_message_uses_new_day_if_course_lock_wait_crosses_midnight(
+    client, student, at, tutor, monkeypatch
+):
+    monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "1")
+    pending = start(client).json()
+    other = start(client, "ship-of-theseus").json()
+    speak(client, tutor, other)
+    assert listing(client)["quota"]["remaining"] == 0
+
+    locked_attempt = service._locked_attempt
+
+    def cross_midnight(db, account, attempt_id):
+        row = locked_attempt(db, account, attempt_id)
+        if row.id == pending["attempt_id"]:
+            at["now"] = TAIPEI_NEXT_DAY
+        return row
+
+    monkeypatch.setattr(service, "_locked_attempt", cross_midnight)
+    speak(client, tutor, pending)
+    assert listing(client)["quota"]["used_today"] == 1
+    with storage.transaction() as db:
+        first = db.scalar(
+            select(SoloMessage).where(
+                SoloMessage.attempt_id == pending["attempt_id"],
+                SoloMessage.role == "student",
+            )
+        )
+        assert first.created_at == TAIPEI_NEXT_DAY
 
 
 def test_started_practice_continues_tomorrow_without_new_usage(client, student, at, tutor):

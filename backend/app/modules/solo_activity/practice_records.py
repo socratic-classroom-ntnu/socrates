@@ -1,5 +1,7 @@
 """First student messages define when private practice starts and uses quota."""
 
+from collections.abc import Callable
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -72,13 +74,22 @@ def ensure_quota(db: Session, account_id: str, at: float) -> None:
 
 
 def ensure_first_message_allowed(
-    db: Session, account: Account, row: SoloAttempt, at: float
-) -> None:
+    db: Session,
+    account: Account,
+    row: SoloAttempt,
+    at: float,
+    *,
+    clock: Callable[[], float] | None = None,
+) -> float:
     if (
-        private_course_for_attempt(db, account.id, row.id) is not None
-        and started_at(db, row.id) is None
+        private_course_for_attempt(db, account.id, row.id) is None
+        or started_at(db, row.id) is not None
     ):
-        ensure_quota(db, account.id, at)
+        return at
+    # Sample after the Course lock: a first message queued before midnight may belong to tomorrow.
+    accepted_at = clock() if clock is not None else at
+    ensure_quota(db, account.id, accepted_at)
+    return accepted_at
 
 
 def ensure_visible(db: Session, row: SoloAttempt) -> None:

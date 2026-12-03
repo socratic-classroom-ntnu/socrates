@@ -115,7 +115,8 @@ export function MyDialoguesPage() {
           {loading && <LoadingCards />}
           {failed && <FormError role="alert">{t('loadFailed')}</FormError>}
           {!loading && !failed && data && (data.dialogues.length === 0
-            ? <FirstTime topics={topics} quota={data.quota} busy={busy} onStart={start} />
+            ? <FirstTime topics={topics} quota={data.quota} busy={busy} onStart={start}
+                onPick={allTopics.length > topics.length ? () => setPicking(true) : undefined} />
             : <WithDialogues data={data} topics={topics} phone={phone} busy={busy} onStart={start}
                 onPick={() => setPicking(true)} deletingIds={deletingIds} onRemove={remove} />)}
           {deleteFailed && <FormError role="alert">{t('deleteFailed')}</FormError>}
@@ -135,7 +136,9 @@ export function MyDialoguesPage() {
   </main>
 }
 
-function FirstTime({ topics, quota, busy, onStart }: { topics: Topic[]; quota: PracticeList['quota']; busy: boolean; onStart(topic: Topic): void }) {
+function FirstTime({ topics, quota, busy, onStart, onPick }: {
+  topics: Topic[]; quota: PracticeList['quota']; busy: boolean; onStart(topic: Topic): void; onPick?(): void
+}) {
   const { t } = useT('practice')
   return <>
     <div className={styles.board}>
@@ -143,6 +146,7 @@ function FirstTime({ topics, quota, busy, onStart }: { topics: Topic[]; quota: P
       <h2>{t('start')}</h2>
     </div>
     {quota.remaining <= 0 && <p role="status" className={styles.quota}>{t('quotaUsed', { limit: quota.limit })}</p>}
+    {onPick && <Button variant="quiet" className={styles.pickAll} disabled={quota.remaining <= 0} aria-haspopup="dialog" onClick={onPick}>{t('seeAll')}</Button>}
     <div className={styles.grid}>
       {topics.map(topic => <TopicCard key={topic.id} topic={topic} state={quota.remaining > 0 ? 'open' : 'tomorrow'} busy={busy} onStart={onStart} />)}
     </div>

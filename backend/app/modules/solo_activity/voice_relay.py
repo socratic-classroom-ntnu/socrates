@@ -351,7 +351,9 @@ class VoiceRelay:
         said, self.said = to_script(self.said.strip(), self.locale), ""
         if self.phase == "dialogue" or self.point is None:
             prepared = await self._db(
-                lambda db, acc: voice_turns.begin_turn(db, acc, self.attempt_id, said, self.clock())
+                lambda db, acc: voice_turns.begin_turn(
+                    db, acc, self.attempt_id, said, self.clock(), practice_clock=self.clock
+                )
             )
             await self._ensure_visible()
             await self.send_json({"type": "student", "text": said})
@@ -651,7 +653,14 @@ class VoiceRelay:
             await self._end("quota")
 
 
-def available(db: Any, account: Account, attempt_id: str, at: float) -> machine.AttemptState:
+def available(
+    db: Any,
+    account: Account,
+    attempt_id: str,
+    at: float,
+    *,
+    practice_clock: Callable[[], float] | None = None,
+) -> machine.AttemptState:
     """The attempt voice can join: the student's own, talking or at a point voice settles (a
     summary to confirm, or the final summary), time left today."""
     row = service._locked_attempt(db, account, attempt_id)
@@ -665,7 +674,7 @@ def available(db: Any, account: Account, attempt_id: str, at: float) -> machine.
     if "send_message" not in actions and a.state not in ("confirming", "reflecting", "reviewing"):
         raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)
     if "send_message" in actions:
-        practice_records.ensure_first_message_allowed(db, account, row, at)
+        practice_records.ensure_first_message_allowed(db, account, row, at, clock=practice_clock)
     if voice_usage.remaining(db, account.id, at) <= 0:
         raise DomainError("VOICE_TIME_USED_UP", 429)
     state: machine.AttemptState = a

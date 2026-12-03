@@ -69,7 +69,7 @@ def get_practice(request: Request):
 def start_practice(body: PracticeStart, request: Request):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        return practice.start_practice(db, current, body.bank_item_id, service.now())
+        return practice.start_practice(db, current, body.bank_item_id)
 
 
 @router.delete("/practice/{attempt_id}", status_code=204)
@@ -121,7 +121,9 @@ async def act_on_attempt(
         )
     with transaction() as db:
         current, _ = account(db, request, mutation=True, allow_guest=True)
-        prepared = service.begin_action(db, current, attempt_id, action, body, service.now())
+        prepared = service.begin_action(
+            db, current, attempt_id, action, body, service.now(), practice_clock=service.now
+        )
     return await service.finish_action(
         prepared, lambda later: background.add_task(service.write_deferred, later)
     )
@@ -204,7 +206,7 @@ async def voice(ws: WebSocket, attempt_id: str):
         def identify() -> str:
             with transaction() as db:
                 who, _ = auth.identity(db, ws.cookies.get(auth.COOKIE))
-                voice_relay.available(db, who, attempt_id, time.time())
+                voice_relay.available(db, who, attempt_id, time.time(), practice_clock=time.time)
                 return who.id
 
         account_id = await asyncio.to_thread(identify)

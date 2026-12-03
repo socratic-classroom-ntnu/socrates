@@ -77,4 +77,12 @@ describe('in English (feedback fb029: these pages stayed in Chinese)', () => {
   expect(screen.getByRole('navigation',{name:'Breadcrumb'})).toHaveTextContent('My courses')
   expect(screen.getByRole('option',{name:'科技倫理 (1 question)'})).toBeInTheDocument()
  })
+ test('a class with one question and one group is counted in the singular', async () => {
+  const lesson = (id, questions, groups) => ({lesson_id:id,room_id:'room-'+id,created_at:1764720000,title:'第 '+id+' 堂',question_count:questions,group_count:groups,phase:'finished'})
+  jest.mocked(api).mockImplementation(async (path) => path === '/library/classrooms/course1' ? {...workspace,lessons:[lesson('1',1,1),lesson('2',2,3)]} : path === '/scripts' ? [script] : [])
+  render(<ClassroomLibrary initialSelected="course1" />)
+  fireEvent.click(await screen.findByRole('button',{name:'Class history'}))
+  expect(screen.getByRole('heading',{name:'第 1 堂'}).closest('a')).toHaveTextContent(/1 question · 1 group ·/)
+  expect(screen.getByRole('heading',{name:'第 2 堂'}).closest('a')).toHaveTextContent(/2 questions · 3 groups ·/)
+ })
 })

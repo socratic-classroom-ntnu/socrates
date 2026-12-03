@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useT } from '../../i18n/useT'
+import { afterEdit, applyResults, newDictation, type Dictation, type SpeechSegment } from './dictationPlacement'
 import { clearSoloDraft, readSoloDraft, soloDraftKey, writeSoloDraft } from './soloDraft'
 import { can, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { useSoloSpeechInput, type SpeechNote } from './useSoloSpeechInput'
@@ -27,33 +29,88 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
   const [reviseHint, setReviseHint] = useState<NonNullable<SoloSendMessageBody['revise_hint']> | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const canSend = can(view, 'send_message')
-  // What the box held when the microphone was pressed; null when not dictating. The dictation so
-  // far is shown after it, replaced at every update. Typing or sending ends it: a later guess must
-  // not overwrite what the student wrote, or refill a box that was just sent.
-  const dictationBase = useRef<string | null>(null)
-  const speech = useSoloSpeechInput(locale, transcript => {
-    const base = dictationBase.current
-    if (base === null) return
-    updateText(base.trimEnd() ? `${base.trimEnd()} ${transcript}` : transcript)
+  // Where the spoken words sit in the box; null when not dictating. They go at the student's
+  // cursor, a guess that is still changing is replaced in place, and typing or moving the cursor
+  // while the microphone listens neither stops it nor loses words. Sending ends it: a later guess
+  // must not refill a box that was just sent.
+  const dictation = useRef<Dictation | null>(null)
+  // The cursor as last seen, for when the box is not focused (reading it from a box that is not
+  // focused is not reliable once its text was changed from code).
+  const caretRef = useRef(0)
+  // An input method (注音, 拼音) is composing in the box: setting the text from code now would cut
+  // the composition off, so what is heard waits and is placed once the composition is done.
+  const composing = useRef(false)
+  const waiting = useRef<SpeechSegment[] | null>(null)
+  function place(segments: SpeechSegment[]) {
+    const state = dictation.current
+    const input = inputRef.current
+    if (!state || !input) return
+    const caret = document.activeElement === input ? (input.selectionStart ?? input.value.length) : caretRef.current
+    const placed = applyResults(state, input.value, caret, segments)
+    dictation.current = placed.state
+    caretRef.current = placed.caret
+    // Draw now: the browser moves the cursor to the end whenever the text is set from code, so it
+    // is put back right away, and the next event finds the box already up to date.
+    flushSync(() => updateText(placed.text))
+    if (document.activeElement === input) input.setSelectionRange(placed.caret, placed.caret)
+  }
+  // Which listening session the dictation state belongs to: the browser ends one by itself after
+  // a while and the next starts counting sentences from the beginning.
+  const sessionRef = useRef(0)
+  const speech = useSoloSpeechInput(locale, (segments, session) => {
+    if (session !== sessionRef.current) {
+      sessionRef.current = session
+      if (dictation.current) dictation.current = newDictation()
+    }
+    if (composing.current) waiting.current = segments
+    else place(segments)
   })
+  function compositionDone() {
+    composing.current = false
+    // After this event the input method has written its final text into the box.
+    window.setTimeout(() => {
+      const segments = waiting.current
+      waiting.current = null
+      if (segments && !composing.current) place(segments)
+    }, 0)
+  }
+  // Some input methods and browsers never report the end of a composition (the box loses focus in
+  // the middle of it): the next input event or a blur says it is over, so spoken words are never
+  // held back for good.
+  function noCompositionNow() {
+    if (composing.current) compositionDone()
+  }
   function toggleDictation() {
     const starting = !speech.recording
-    if (starting) dictationBase.current = text
-    speech.toggle()
-    // Pressing the microphone moves the cursor to the button. Put it back at the end of the box,
-    // so the student sees it travel with the words and keeps it when dictation ends. On a touch
-    // screen, focusing would raise the keyboard over the dictation: inputmode=none gives the
-    // cursor without it (set here, before focusing, so the keyboard never flashes up); the effect
-    // below removes it when dictation is over, so typing works again.
     const input = inputRef.current
+    if (starting) {
+      dictation.current = newDictation()
+      sessionRef.current = 0
+      caretRef.current = input?.selectionStart ?? text.length
+    }
+    speech.toggle()
+    // Pressing the microphone moves the cursor to the button. Put it back where it was, so the
+    // student sees it travel with the words and keeps it when dictation ends. On a touch screen,
+    // focusing would raise the keyboard over the dictation: inputmode=none gives the cursor
+    // without it (set here, before focusing, so the keyboard never flashes up); tapping the box
+    // or the end of dictation brings it back, so typing works again.
     if (!input) return
     if (starting && !window.matchMedia?.('(pointer: fine)').matches) input.setAttribute('inputmode', 'none')
     input.focus()
-    input.setSelectionRange(input.value.length, input.value.length)
+    input.setSelectionRange(caretRef.current, caretRef.current)
   }
   useEffect(() => {
     if (!speech.recording) inputRef.current?.removeAttribute('inputmode')
   })
+  // Tapping the box while it listens means the student wants to type: let the keyboard up. Focus
+  // again so the phone notices the input mode changed; listening goes on.
+  function wantKeyboard() {
+    const input = inputRef.current
+    if (!speech.recording || !input?.hasAttribute('inputmode')) return
+    input.removeAttribute('inputmode')
+    input.blur()
+    input.focus()
+  }
 
   // The tutor's reply re-enables the box: put the cursor back so the student can keep typing
   // without touching the mouse. Only on a device with a mouse or trackpad (a touch screen would
@@ -96,7 +153,8 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
     if (view.revising && reviseHint) body.revise_hint = reviseHint
     // Dictation no longer stops by itself: end it, or later words would land after the send.
     speech.stop()
-    dictationBase.current = null
+    dictation.current = null
+    waiting.current = null
     sentRef.current = true
     const sent = await onSend(body)
     if (!sent) sentRef.current = false
@@ -157,7 +215,17 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
         maxLength={4000}
         disabled={disabled}
         placeholder={disabled ? t('composer.waitingPlaceholder') : answering ? t('composer.answerPlaceholder') : t('composer.placeholder')}
-        onChange={event => { dictationBase.current = null; updateText(event.target.value) }}
+        onChange={event => {
+          if (dictation.current) dictation.current = afterEdit(dictation.current, text, event.target.value)
+          caretRef.current = event.target.selectionStart
+          if (!(event.nativeEvent as InputEvent).isComposing) noCompositionNow()
+          updateText(event.target.value)
+        }}
+        onSelect={event => { caretRef.current = event.currentTarget.selectionStart }}
+        onClick={wantKeyboard}
+        onBlur={noCompositionNow}
+        onCompositionStart={() => { composing.current = true }}
+        onCompositionEnd={compositionDone}
         onKeyDown={event => {
           // fb003: Enter sends, Shift+Enter starts a new line. Enter that picks an IME candidate
           // (注音、拼音) is the input method's, not a send.

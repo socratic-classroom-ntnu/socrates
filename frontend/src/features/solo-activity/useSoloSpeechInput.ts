@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { SpeechSegment } from './dictationPlacement'
 
 type SpeechRecognitionConstructor = new () => SpeechRecognition
 
@@ -18,6 +19,22 @@ export function speechLanguage(locale: string): string {
   return 'zh-TW'
 }
 
+// A listening session that ends within this long of starting did not really run.
+const QUICK_MS = 1500
+// After a session that died at once, wait before starting the next: the browser may not have let go
+// of the microphone yet. After this many in a row, give up and say so.
+const RETRY_AFTER_MS = [300, 1000, 2000]
+
+/** Set localStorage 'speechDebug' to '1' to log what the browser's recognizer reports (console,
+ * level debug): for finding out why a real microphone stops. */
+function trace(event: string, detail?: unknown) {
+  try {
+    if (localStorage.getItem('speechDebug') === '1') console.debug('[speech]', new Date().toISOString().slice(11, 23), event, detail ?? '')
+  } catch {
+    // no storage: no trace
+  }
+}
+
 /** Why the last dictation stopped without text, for a note under the box (PR-19: in Helium the
  * microphone switched off at once and said nothing). */
 export type SpeechNote = 'network' | 'denied' | 'noMic' | 'noSpeech' | 'language' | 'other'
@@ -34,21 +51,37 @@ export function speechNote(code: string | undefined): SpeechNote {
   }
 }
 
-/** onTranscript gets everything heard since the microphone was pressed, each time it changes. */
-export function useSoloSpeechInput(locale: string, onTranscript: (transcript: string) => void) {
+/** onHeard gets everything heard in the current listening session, sentence by sentence, each time
+ * it changes. The browser ends a session by itself after a while (about a minute, or after some
+ * silence); the hook then listens again, as a new `session` whose sentences count from the start.
+ * Only the student's own second press ends dictation. */
+export function useSoloSpeechInput(locale: string, onHeard: (segments: SpeechSegment[], session: number) => void) {
   const Constructor = recognitionConstructor()
   const recognitionRef = useRef<SpeechRecognition | null>(null)
-  const transcriptRef = useRef(onTranscript)
+  const heardRef = useRef(onHeard)
+  const wantedRef = useRef(false)
+  const retryRef = useRef<number | null>(null)
   const [recording, setRecording] = useState(false)
   const [note, setNote] = useState<SpeechNote | null>(null)
-  transcriptRef.current = onTranscript
+  heardRef.current = onHeard
 
   useEffect(() => () => {
+    wantedRef.current = false
+    if (retryRef.current !== null) window.clearTimeout(retryRef.current)
     recognitionRef.current?.stop()
     recognitionRef.current = null
   }, [])
 
   function stop() {
+    wantedRef.current = false
+    if (retryRef.current !== null) {
+      // Between two sessions, waiting to start the next: nothing is running, so end it here.
+      window.clearTimeout(retryRef.current)
+      retryRef.current = null
+      recognitionRef.current = null
+      setRecording(false)
+      return
+    }
     recognitionRef.current?.stop()
   }
 
@@ -62,41 +95,88 @@ export function useSoloSpeechInput(locale: string, onTranscript: (transcript: st
     const recognition = new Constructor()
     let heard = false
     let failed = false
+    let session = 0
+    let startedAt = Date.now()
+    let sessionHeard = false
+    let quickEnds = 0
     recognition.lang = speechLanguage(locale)
     // Q9: single-shot recognition ended at the first pause (about half a second). Keep listening
     // until the student presses the microphone again, and show the words while they are spoken
-    // (interim results), not only once the browser settles a sentence. Every event carries the
-    // whole dictation so far, final sentences and the current guess; the receiver replaces what it
-    // showed last time, so nothing is ever added twice.
+    // (interim results), not only once the browser settles a sentence. Every event carries all the
+    // sentences so far, the finished ones and the current guess; the receiver keeps track of where
+    // each one sits in the box, so nothing is ever added twice.
     recognition.continuous = true
     recognition.interimResults = true
     recognition.onresult = event => {
-      const transcript = Array.from(event.results)
-        .map(result => result[0]?.transcript ?? '')
-        .join('')
-        .trim()
-      if (transcript) {
+      trace('result', Array.from(event.results).map(result => `${result.isFinal ? 'F' : 'i'}:${result[0]?.transcript ?? ''}`))
+      const segments = Array.from(event.results).map(result => ({
+        transcript: result[0]?.transcript ?? '',
+        isFinal: result.isFinal === true,
+      }))
+      if (segments.some(segment => segment.transcript.trim())) {
         heard = true
-        transcriptRef.current(transcript)
+        sessionHeard = true
+        heardRef.current(segments, session)
+      }
+    }
+    function giveUp(note: SpeechNote | null) {
+      wantedRef.current = false
+      recognitionRef.current = null
+      setRecording(false)
+      if (note) setNote(note)
+    }
+    function startAgain(): boolean {
+      try {
+        session += 1
+        startedAt = Date.now()
+        sessionHeard = false
+        trace('start', { session })
+        recognition.start()
+        return true
+      } catch {
+        return false
       }
     }
     recognition.onend = () => {
-      recognitionRef.current = null
-      setRecording(false)
-      if (!heard && !failed) setNote('noSpeech')
+      trace('end', { session, lasted: Date.now() - startedAt, sessionHeard, wanted: wantedRef.current, failed })
+      // The browser ends a listening session by itself, after about a minute or after a stretch of
+      // silence (for instance while the student types). Dictation is the student's to end: listen
+      // again, unless it failed or never got going.
+      if (!wantedRef.current || failed) return giveUp(!heard && !failed ? 'noSpeech' : null)
+      const lasted = Date.now() - startedAt
+      if (!heard && lasted < QUICK_MS) return giveUp('noSpeech')
+      quickEnds = sessionHeard || lasted >= QUICK_MS ? 0 : quickEnds + 1
+      if (quickEnds > RETRY_AFTER_MS.length) return giveUp('other')
+      if (quickEnds === 0) {
+        if (!startAgain()) giveUp('other')
+        return
+      }
+      retryRef.current = window.setTimeout(() => {
+        retryRef.current = null
+        if (!wantedRef.current || recognitionRef.current !== recognition) return
+        if (!startAgain()) giveUp('other')
+      }, RETRY_AFTER_MS[quickEnds - 1])
     }
     recognition.onerror = event => {
+      trace('error', event.error)
+      // Silence is not a failure once the session has run for a while; the end that follows
+      // listens again.
+      if ((event.error === 'no-speech' || event.error === 'aborted') && wantedRef.current && (heard || Date.now() - startedAt >= QUICK_MS)) return
       failed = true
+      wantedRef.current = false
       recognitionRef.current = null
       setRecording(false)
       setNote(speechNote(event.error))
     }
     recognitionRef.current = recognition
+    wantedRef.current = true
     setNote(null)
     setRecording(true)
     try {
+      trace('start', { session })
       recognition.start()
     } catch {
+      wantedRef.current = false
       recognitionRef.current = null
       setRecording(false)
       setNote('other')

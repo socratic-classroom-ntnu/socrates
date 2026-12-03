@@ -43,6 +43,7 @@ type FakeRecognition = {
   onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null
   onend: (() => void) | null
   onerror: ((event: { error: string }) => void) | null
+  starts: number
   start(): void
   stop(): void
 }
@@ -58,7 +59,8 @@ function enableSpeechRecognition() {
     onend: FakeRecognition['onend'] = null
     onerror: FakeRecognition['onerror'] = null
     constructor() { recognitionInstances.push(this) }
-    start() {}
+    starts = 0
+    start() { this.starts += 1 }
     stop() { this.onend?.() }
   }
   Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: Recognition })
@@ -1913,15 +1915,125 @@ describe('dictation keeps listening until the student ends it (#271)', () => {
     fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '先打一點。' } })
     fireEvent.click(screen.getByRole('button', { name: '用說的' }))
     act(() => deliverTranscript(recognitionInstances[0], '再說後面。'))
-    expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('先打一點。 再說後面。')
+    // 中文接中文不加空白（審查意見 3）
+    expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('先打一點。再說後面。')
   })
 
-  test('typing while dictating wins: a later guess does not overwrite the typing', async () => {
-    const recognition = await startDictation()
-    act(() => recognition.onresult?.({ resultIndex: 0, results: results('我覺') }))
-    fireEvent.change(screen.getByLabelText('回答蘇格拉底'), { target: { value: '我覺，我自己改的' } })
-    act(() => recognition.onresult?.({ resultIndex: 0, results: results('我覺得') }))
-    expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('我覺，我自己改的')
+  describe('typing and moving the cursor while it listens (review of #279)', () => {
+    const spoken = (...sentences: Array<[string, boolean]>) =>
+      sentences.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal }))
+    const box = () => screen.getByLabelText('回答蘇格拉底') as HTMLTextAreaElement
+    const fine = () => Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({ matches: query === '(pointer: fine)', media: query, addEventListener() {}, removeEventListener() {} }),
+    })
+    afterEach(() => { Reflect.deleteProperty(window, 'matchMedia') })
+
+    async function dictateInto(typed: string, cursor: number) {
+      fine()
+      enableSpeechRecognition()
+      renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': dialogueAttempt })
+      fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: typed } })
+      box().setSelectionRange(cursor, cursor)
+      fireEvent.click(screen.getByRole('button', { name: '用說的' }))
+      return recognitionInstances[0]
+    }
+    const stillRecording = () => expect(screen.getByRole('button', { name: '停止錄音' })).toBeInTheDocument()
+
+    test('the words go where the cursor was when the microphone was pressed, and the cursor ends up after them', async () => {
+      const recognition = await dictateInto('前面後面', 2)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['中間', false]) }))
+      expect(box()).toHaveValue('前面中間後面')
+      expect(box().selectionStart).toBe(4)
+      expect(box()).toHaveFocus()
+    })
+
+    test('typing while dictating keeps listening, and the next sentence goes after what was typed', async () => {
+      const recognition = await dictateInto('', 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      fireEvent.change(box(), { target: { value: '第一句。我自己打的' } })
+      stillRecording()
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['第一句。', true], ['第二句。', false]) }))
+      expect(box()).toHaveValue('第一句。我自己打的第二句。')
+      stillRecording()
+    })
+
+    test('words spoken after the student typed go after what was typed, and the sentence goes on from there', async () => {
+      const recognition = await dictateInto('', 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺', false]) }))
+      fireEvent.change(box(), { target: { value: '我覺！' } })
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      expect(box()).toHaveValue('我覺！得')
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得要看', false]) }))
+      expect(box()).toHaveValue('我覺！得要看')
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['我覺得要看。', true], ['然後', false]) }))
+      expect(box()).toHaveValue('我覺！得要看。然後')
+      stillRecording()
+    })
+
+    test('typing inside the words that are shown does not make the rest of the sentence disappear', async () => {
+      const recognition = await dictateInto('', 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      fireEvent.change(box(), { target: { value: '我覺的' } })
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得要看', false]) }))
+      expect(box()).toHaveValue('我覺的要看')
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得要看情況', false]) }))
+      expect(box()).toHaveValue('我覺的要看情況')
+      stillRecording()
+    })
+
+    test('clicking in the middle of a sentence sends what is spoken next to the cursor', async () => {
+      const recognition = await dictateInto('', 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      box().setSelectionRange(0, 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得要看', false]) }))
+      expect(box()).toHaveValue('要看我覺得')
+      expect(box().selectionStart).toBe(2)
+    })
+
+    test('while an input method is composing, the box is left alone and the words are placed afterwards', async () => {
+      const recognition = await dictateInto('', 0)
+      fireEvent.compositionStart(box())
+      fireEvent.input(box(), { target: { value: 'ㄋㄧ' }, isComposing: true })
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      // writing into the box now would cut the composition off
+      expect(box()).toHaveValue('ㄋㄧ')
+      fireEvent.change(box(), { target: { value: '你' } })
+      fireEvent.compositionEnd(box())
+      await waitFor(() => expect(box()).toHaveValue('你我覺得'))
+      stillRecording()
+    })
+
+    test('moving the cursor elsewhere sends the next sentence there', async () => {
+      const recognition = await dictateInto('後面', 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      expect(box()).toHaveValue('第一句。後面')
+      box().setSelectionRange(box().value.length, box().value.length)
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['第一句。', true], ['第二句。', false]) }))
+      expect(box()).toHaveValue('第一句。後面第二句。')
+    })
+
+    test('a space is kept between alphabetic words but not around Chinese', async () => {
+      const recognition = await dictateInto('hello world', 5)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['big', false]) }))
+      expect(box()).toHaveValue('hello big world')
+    })
+
+    test('on a touch screen, tapping the box while it listens brings the keyboard back and keeps listening', async () => {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        value: (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }),
+      })
+      enableSpeechRecognition()
+      renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': dialogueAttempt })
+      fireEvent.click(await screen.findByRole('button', { name: '用說的' }))
+      expect(box()).toHaveAttribute('inputmode', 'none')
+      fireEvent.click(box())
+      expect(box()).not.toHaveAttribute('inputmode')
+      stillRecording()
+      act(() => recognitionInstances[0].onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      expect(box()).toHaveValue('我覺得')
+    })
   })
 
   test('a late result after sending does not refill the emptied box', async () => {
@@ -1984,6 +2096,116 @@ describe('dictation keeps listening until the student ends it (#271)', () => {
       pointer(true)
       await startDictation()
       expect(box()).not.toHaveAttribute('inputmode')
+    })
+  })
+
+  // Chrome ends a continuous session by itself after roughly 40-60 seconds (and after a stretch of
+  // silence, e.g. while the student types). The microphone must not look or act stopped: only the
+  // student's own second press ends dictation.
+  describe('the browser ends the session by itself', () => {
+    let now = 1_000_000
+    beforeEach(() => { now = 1_000_000; jest.spyOn(Date, 'now').mockImplementation(() => now) })
+    const pass = (seconds: number) => { now += seconds * 1000 }
+    const spoken = (...sentences: Array<[string, boolean]>) =>
+      sentences.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal }))
+    const box = () => screen.getByLabelText('回答蘇格拉底') as HTMLTextAreaElement
+
+    test('after a minute of dictation it listens again by itself and the button still says recording', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      pass(55)
+      act(() => recognition.onend?.())
+      expect(recognition.starts).toBe(2)
+      expect(screen.getByRole('button', { name: '停止錄音' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByText('正在聽…說完請再按一次麥克風結束。')).toBeInTheDocument()
+      expect(document.querySelector('.solo-composer__voice-note')).toBeNull()
+    })
+
+    test('a new session starts counting sentences from the beginning without overwriting the earlier text', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      pass(55)
+      act(() => recognition.onend?.())
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第二句', false]) }))
+      expect(box()).toHaveValue('第一句。第二句')
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第二句。', true], ['第三句', false]) }))
+      expect(box()).toHaveValue('第一句。第二句。第三句')
+    })
+
+    test('a stretch of silence (the student is typing) ends the session; it listens again too', async () => {
+      const recognition = await startDictation()
+      pass(9)
+      act(() => recognition.onerror?.({ error: 'no-speech' }))
+      expect(screen.getByRole('button', { name: '停止錄音' })).toBeInTheDocument()
+      act(() => recognition.onend?.())
+      expect(recognition.starts).toBe(2)
+      expect(screen.getByRole('button', { name: '停止錄音' })).toHaveAttribute('aria-pressed', 'true')
+      expect(document.querySelector('.solo-composer__voice-note')).toBeNull()
+    })
+
+    test('pressing the button after a restart really stops it, and it does not start again', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      pass(55)
+      act(() => recognition.onend?.())
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(screen.getByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+      expect(recognition.starts).toBe(2)
+    })
+
+    test('a restarted session that dies at once is tried again after a short wait, not given up on', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      act(() => recognition.onend?.())
+      expect(recognition.starts).toBe(2)
+      // the new session dies straight away (the browser had not let go of the microphone yet)
+      act(() => recognition.onend?.())
+      expect(screen.getByRole('button', { name: '停止錄音' })).toHaveAttribute('aria-pressed', 'true')
+      await waitFor(() => expect(recognition.starts).toBe(3))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第二句', false]) }))
+      expect(box()).toHaveValue('第一句。第二句')
+    })
+
+    test('pressing stop while it waits to try again stops it for good', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      act(() => recognition.onend?.())
+      act(() => recognition.onend?.())
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(screen.getByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+      await new Promise(resolve => setTimeout(resolve, 600))
+      expect(recognition.starts).toBe(2)
+    })
+
+    test('a session that keeps dying at once is given up on, and it says so instead of going quiet', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      for (let i = 0; i < 6; i++) act(() => recognition.onend?.())
+      expect(recognition.starts).toBeLessThan(5)
+      expect(screen.getByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+      expect(document.querySelector('.solo-composer__voice-note')).toHaveTextContent('語音輸入中斷了')
+    })
+
+    test('an input method that never reported its end does not hold the spoken words back for good', async () => {
+      const recognition = await startDictation()
+      fireEvent.compositionStart(box())
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      expect(box()).toHaveValue('')
+      // the box lost focus (or the next keystroke said no composition is going on): no end event came
+      fireEvent.blur(box())
+      await waitFor(() => expect(box()).toHaveValue('我覺得'))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得要看', false]) }))
+      expect(box()).toHaveValue('我覺得要看')
+    })
+
+    test('a real error such as a blocked microphone still stops it and says why', async () => {
+      const recognition = await startDictation()
+      pass(30)
+      act(() => recognition.onerror?.({ error: 'not-allowed' }))
+      act(() => recognition.onend?.())
+      expect(recognition.starts).toBe(1)
+      expect(screen.getByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+      expect(document.querySelector('.solo-composer__voice-note')).toHaveTextContent('麥克風沒有被允許')
     })
   })
 

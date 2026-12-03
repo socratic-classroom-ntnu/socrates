@@ -43,8 +43,8 @@ from app.modules.llm_runtime.service import compile_program, guarded_generate, l
 from app.modules.platform.errors import DomainError
 from app.modules.platform.rate_limit import enforce_rate_limit
 from app.modules.platform.storage import transaction
-from app.modules.solo_activity import practice_records
 from app.modules.solo_activity import attempt_machine as machine
+from app.modules.solo_activity import practice_records
 from app.modules.solo_activity.attempt_machine import (
     AttemptState,
     FinalProgress,
@@ -171,8 +171,9 @@ def _locked_attempt(db, account: Account, attempt_id: str) -> SoloAttempt:
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if row is None or row.account_id != account.id:
+    if row is None:
         raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+    practice_records.ensure_visible(db, row)
     return row
 
 
@@ -403,6 +404,7 @@ def ensure_available(db, account: Account, attempt_id: str, action: str, at: flo
     row = db.get(SoloAttempt, attempt_id)
     if row is None or row.account_id != account.id:
         raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+    practice_records.ensure_visible(db, row)
     _refuse_if_ended(db, row, at)
     if action not in machine.actions_for(_state(row), at):
         raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)
@@ -412,6 +414,7 @@ def attempt_view(db, account: Account, attempt_id: str, at: float) -> dict:
     row = db.get(SoloAttempt, attempt_id)
     if row is None or row.account_id != account.id:
         raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+    practice_records.ensure_visible(db, row)
     return _attempt_view(db, row, at)
 
 
@@ -427,6 +430,11 @@ def start(db, account: Account, activity_id: str, at: float) -> dict:
     """
     activity, _ = _published_activity(db, activity_id)
     course = db.get(Course, activity.course_id)
+    if course.practice_account_id is not None:
+        if course.practice_account_id != account.id:
+            raise DomainError("ACTIVITY_NOT_FOUND", 404)
+        activities.lock_practice_course(db, course)
+        activity, _ = _published_activity(db, activity_id)
     # Locked: a removal at the same moment must not leave an attempt without an enrollment.
     _enrollment(db, account, course, "ACTIVITY_NOT_FOUND", lock=True)
     row = _own_attempt(db, activity.id, account.id)

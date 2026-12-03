@@ -71,6 +71,7 @@ def practice_list(db: Session, account: Account, at: float) -> dict:
                 "updated_at": attempt.updated_at,
                 "conclusion": concluded,
                 "conclusion_unconfirmed": unconfirmed,
+                "available_actions": ["delete"],
             }
         )
     rows.sort(key=lambda row: float(row["updated_at"] or 0.0), reverse=True)
@@ -137,3 +138,11 @@ def _ongoing(db: Session, account: Account, bank_item_id: str) -> SoloAttempt | 
         .order_by(has_student_message.desc(), SoloAttempt.updated_at.desc())
         .limit(1)
     )
+
+
+def delete_practice(db: Session, account: Account, attempt_id: str) -> None:
+    _require_student(account)
+    if practice_records.private_course_for_attempt(db, account.id, attempt_id) is None:
+        raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+    row = service._locked_attempt(db, account, attempt_id)
+    courses.delete_activity(db, courses.get_activity(db, row.activity_id))

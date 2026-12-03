@@ -47,7 +47,7 @@ def used_today(db: Session, account_id: str, at: float) -> int:
     return db.scalar(select(func.count()).select_from(started_today)) or 0
 
 
-def _private_course(db: Session, account_id: str, attempt_id: str) -> Course | None:
+def private_course_for_attempt(db: Session, account_id: str, attempt_id: str) -> Course | None:
     return db.scalar(
         select(Course)
         .join(Activity, Activity.course_id == Course.id)
@@ -61,7 +61,7 @@ def _private_course(db: Session, account_id: str, attempt_id: str) -> Course | N
 
 
 def lock_for_attempt(db: Session, account: Account, attempt_id: str) -> None:
-    course = _private_course(db, account.id, attempt_id)
+    course = private_course_for_attempt(db, account.id, attempt_id)
     if course is not None:
         courses.lock_practice_course(db, course)
 
@@ -74,5 +74,19 @@ def ensure_quota(db: Session, account_id: str, at: float) -> None:
 def ensure_first_message_allowed(
     db: Session, account: Account, row: SoloAttempt, at: float
 ) -> None:
-    if _private_course(db, account.id, row.id) is not None and started_at(db, row.id) is None:
+    if (
+        private_course_for_attempt(db, account.id, row.id) is not None
+        and started_at(db, row.id) is None
+    ):
         ensure_quota(db, account.id, at)
+
+
+def ensure_visible(db: Session, row: SoloAttempt) -> None:
+    # Read the column directly; an Activity in this session's identity map can predate deletion.
+    deleted = db.scalar(
+        select(Activity.deleted)
+        .join(Course, Course.id == Activity.course_id)
+        .where(Activity.id == row.activity_id, Course.practice_account_id.is_not(None))
+    )
+    if deleted:
+        raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)

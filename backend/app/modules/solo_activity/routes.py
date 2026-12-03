@@ -10,7 +10,15 @@ import asyncio
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Body, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Request,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.exceptions import RequestValidationError
 
 from app.modules.ai_providers.service import open_voice_session
@@ -62,6 +70,14 @@ def start_practice(body: PracticeStart, request: Request):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
         return practice.start_practice(db, current, body.bank_item_id, service.now())
+
+
+@router.delete("/practice/{attempt_id}", status_code=204)
+def delete_practice(attempt_id: str, request: Request) -> Response:
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        practice.delete_practice(db, current, attempt_id)
+    return Response(status_code=204)
 
 
 @router.get("/activities/{activity_id}", response_model=SoloActivityView)

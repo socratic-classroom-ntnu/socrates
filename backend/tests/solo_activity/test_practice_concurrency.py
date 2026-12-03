@@ -2,10 +2,10 @@
 
 import os
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
 
 from app.modules.identity_access.repositories import Account
@@ -13,6 +13,7 @@ from app.modules.platform import storage
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity import practice, service
 from app.modules.solo_activity.contracts import SendMessageBody
+from app.modules.solo_activity.repositories import SoloMessage
 from tests.solo_activity.conftest import TAIPEI_LATE
 from tests.solo_activity.test_practice_api import (
     listing,
@@ -100,3 +101,42 @@ def test_two_parallel_starts_reuse_the_same_empty_attempt(postgres_student):
     assert first == second
     assert first["resumed"] is False
     assert listing(client)["quota"]["used_today"] == 0
+
+
+@pytest.mark.parametrize("delete_first", [True, False])
+def test_first_message_and_delete_follow_course_lock_order(postgres_student, delete_first):
+    client, account_id = postgres_student
+    attempt_id = start(client).json()["attempt_id"]
+    acquired = Event()
+
+    def remove(db, account):
+        practice.delete_practice(db, account, attempt_id)
+        return "deleted"
+
+    def first(db, account):
+        operation = remove if delete_first else send(attempt_id)
+        result = operation(db, account)
+        acquired.set()
+        return result
+
+    def second(db, account):
+        assert acquired.wait(timeout=5)
+        operation = send(attempt_id) if delete_first else remove
+        return operation(db, account)
+
+    result = race(account_id, first, second)
+    after = listing(client)
+    assert after["dialogues"] == []
+    if delete_first:
+        assert result == ["deleted", "SOLO_ATTEMPT_NOT_FOUND"]
+        assert after["quota"]["used_today"] == 0
+    else:
+        assert result == ["accepted", "deleted"]
+        assert after["quota"]["used_today"] == 1
+    with storage.transaction() as db:
+        kept = db.scalars(
+            select(SoloMessage.text).where(
+                SoloMessage.attempt_id == attempt_id, SoloMessage.role == "student"
+            )
+        ).all()
+        assert kept == ([] if delete_first else ["不能主動害人"])

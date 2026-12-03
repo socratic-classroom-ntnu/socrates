@@ -5800,6 +5800,14 @@
             "title": "Attempt Id",
             "type": "string"
           },
+          "available_actions": {
+            "items": {
+              "const": "delete",
+              "type": "string"
+            },
+            "title": "Available Actions",
+            "type": "array"
+          },
           "body": {
             "title": "Body",
             "type": "string"
@@ -5871,7 +5879,8 @@
           "category",
           "status",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "available_actions"
         ],
         "title": "PracticeDialogue",
         "type": "object"
@@ -15550,6 +15559,41 @@
           }
         },
         "summary": "Get Practice Bank",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/practice/{attempt_id}": {
+      "delete": {
+        "operationId": "delete_practice_api_v2_solo_practice__attempt_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Practice",
         "tags": [
           "solo"
         ]

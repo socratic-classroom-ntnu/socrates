@@ -6,6 +6,7 @@ internal files.
 
 from app.modules.course_management.activities import (  # noqa: F401
     current_revision as current_revision,
+    delete as delete_activity,
     get_activity as get_activity,
     lock_current_revision as lock_current_revision,
 )

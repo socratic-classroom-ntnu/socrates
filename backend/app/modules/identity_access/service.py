@@ -32,5 +32,6 @@ from app.modules.identity_access.guests import (  # noqa: E402
     expire_guests as expire_guests,
     merge_guest_records as merge_guest_records,
     register_guest_hook as register_guest_hook,
+    register_guest_rename_hook as register_guest_rename_hook,
     registered_guest_hooks as registered_guest_hooks,
 )

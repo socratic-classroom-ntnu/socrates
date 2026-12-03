@@ -11,16 +11,28 @@ import time
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.modules.identity_access.contracts import GuestMerge, GuestRecordHook
+from app.modules.identity_access.contracts import GuestMerge, GuestRecordHook, GuestRenameHook
 from app.modules.identity_access.repositories import Account, LoginSession
 from app.modules.platform.storage import digest, transaction
 
 logger = logging.getLogger(__name__)
 GUEST_HOOKS: dict[str, GuestRecordHook] = {}
+GUEST_RENAME_HOOKS: dict[str, GuestRenameHook] = {}
 
 
 def register_guest_hook(module: str, hook: GuestRecordHook) -> None:
     GUEST_HOOKS[module] = hook
+
+
+def register_guest_rename_hook(module: str, hook: GuestRenameHook) -> None:
+    GUEST_RENAME_HOOKS[module] = hook
+
+
+def rename_guest_records(db: Session, account_id: str, name: str) -> None:
+    """A guest registered and kept its account id: every module that stored its nickname shows
+    the account's name instead. Runs in the registration's transaction."""
+    for hook in GUEST_RENAME_HOOKS.values():
+        hook.rename(db, account_id, name)
 
 
 def registered_guest_hooks() -> set[str]:

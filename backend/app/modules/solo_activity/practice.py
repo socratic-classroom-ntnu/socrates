@@ -83,6 +83,11 @@ def start_practice(db: Session, account: Account, bank_item_id: str, at: float) 
     item = courses.practice_bank_item(bank_item_id)
     if item is None:
         raise DomainError("PRACTICE_TOPIC_NOT_FOUND", 404)
+    # fb023: a topic already in dialogue goes back to that dialogue: no second one, nothing off
+    # the day's limit. A new dialogue on the topic is offered only once the last one is finished.
+    ongoing = _ongoing(db, account, bank_item_id)
+    if ongoing is not None:
+        return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": True}
     owner = courses.practice_owner(db)
     # A key that no longer decrypts counts as no connection here too (後台 spec P30, P34).
     if usable_platform_profile(db, owner.id) is None:
@@ -91,6 +96,30 @@ def start_practice(db: Session, account: Account, bank_item_id: str, at: float) 
     if not bindings:
         raise DomainError("PRACTICE_UNAVAILABLE", 503)
     course = courses.ensure_practice_course(db, account, owner)
+    # Two starts at once (two tabs) both pass the check above; checked again under the course
+    # lock, the second one finds the first one's dialogue and goes there (review of #269).
+    courses.lock_practice_course(db, course)
+    ongoing = _ongoing(db, account, bank_item_id)
+    if ongoing is not None:
+        return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": True}
     activity = courses.create_practice_activity(db, course, item, at)
     attempt = service.start(db, account, activity.id, at)
-    return {"activity_id": activity.id, "attempt_id": attempt["id"]}
+    return {"activity_id": activity.id, "attempt_id": attempt["id"], "resumed": False}
+
+
+def _ongoing(db: Session, account: Account, bank_item_id: str) -> SoloAttempt | None:
+    """The student's unfinished dialogue on this topic, the most recent if there are several."""
+    course = courses.practice_course(db, account.id)
+    ids = [a.id for a in courses.practice_activities(db, course) if a.bank_item_id == bank_item_id]
+    if not ids:
+        return None
+    return db.scalar(
+        select(SoloAttempt)
+        .where(
+            SoloAttempt.account_id == account.id,
+            SoloAttempt.activity_id.in_(ids),
+            SoloAttempt.state != "completed",
+        )
+        .order_by(SoloAttempt.updated_at.desc())
+        .limit(1)
+    )

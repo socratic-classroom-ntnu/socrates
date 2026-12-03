@@ -29,8 +29,17 @@ def postgres_student(request, monkeypatch):
     url = os.getenv("CLASSROOM_TEST_DATABASE_URL")
     if not url or make_url(url).get_backend_name() != "postgresql":
         pytest.skip("requires the explicitly selected disposable PostgreSQL test database")
-    if make_url(url) != make_url(os.environ["DATABASE_URL"]):
+    classroom_url = make_url(url)
+    test_url = make_url(os.environ["DATABASE_URL"])
+    database = test_url.database or ""
+    if not database.endswith("_test") or classroom_url not in (
+        test_url,
+        test_url.set(database=database.removesuffix("_test")),
+    ):
         pytest.fail("classroom row-lock tests require the root fixture's isolated test database")
+    # CI gives both fixtures the same base URL. Use the database the root fixture created,
+    # rather than letting the classroom fixture clear the base database.
+    monkeypatch.setenv("CLASSROOM_TEST_DATABASE_URL", os.environ["DATABASE_URL"])
     monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "1")
     request.getfixturevalue("at")
     client = request.getfixturevalue("client")

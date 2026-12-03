@@ -1,45 +1,16 @@
 """學生「我的對話」的 API（spec §10 M10–M16）：從題庫開對話、列表、每日上限、身分阻擋。"""
 
-from datetime import datetime, timezone
-
 import pytest
 from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
-from app.modules.ai_providers import service as ai_service
-from app.modules.app_shell import practice_startup
 from app.modules.course_management import practice as course_practice
 from app.modules.course_management.repositories import Activity, Course, Enrollment
 from app.modules.platform import storage
-from app.modules.solo_activity import service as solo_service
-from app.modules.solo_activity.repositories import SoloAttempt
+from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from tests.course_management.conftest import user
-
-KEY = {
-    "SOCRATES_PRACTICE_LLM_API_KEY": "sk-or-v1-platform-key-0001",
-    "SOCRATES_PRACTICE_LLM_MODEL": "m",
-}
-# 2026-11-15 15:00 UTC＝台北 23:00；16:30 UTC＝台北隔天 00:30，但 UTC 仍是同一天
-TAIPEI_LATE = datetime(2026, 11, 15, 15, 0, tzinfo=timezone.utc).timestamp()
-TAIPEI_NEXT_DAY = datetime(2026, 11, 15, 16, 30, tzinfo=timezone.utc).timestamp()
-
-
-def prepare(config=KEY):
-    cfg = ai_service.platform_profile_config(config) if config else None
-    practice_startup.prepare_practice(lambda: cfg)
-
-
-@pytest.fixture
-def at(monkeypatch):
-    clock = {"now": TAIPEI_LATE}
-    monkeypatch.setattr(solo_service, "now", lambda: clock["now"])
-    return clock
-
-
-@pytest.fixture
-def student(client):
-    prepare()
-    return user(client, "ming")
+from tests.solo_activity.conftest import TAIPEI_LATE, TAIPEI_NEXT_DAY, prepare_practice
+from tests.solo_activity.test_solo_attempts_api import NOT_MET, do
 
 
 def start(client, topic="trolley"):
@@ -67,6 +38,25 @@ def listing(client):
 def count(model):
     with storage.transaction() as db:
         return db.scalar(select(func.count()).select_from(model))
+
+
+def record_message(attempt_id, timestamp, *, role="student"):
+    with storage.transaction() as db:
+        previous = db.scalar(
+            select(func.count())
+            .select_from(SoloMessage)
+            .where(SoloMessage.attempt_id == attempt_id)
+        )
+        db.add(
+            SoloMessage(
+                attempt_id=attempt_id,
+                seq=previous + 1,
+                scenario_index=0,
+                role=role,
+                text="我想先考慮後果。",
+                created_at=timestamp,
+            )
+        )
 
 
 # ---- 題庫 ----
@@ -166,18 +156,25 @@ def test_the_same_topic_can_be_started_again_in_the_same_private_course(client, 
     assert count(Activity) == 2
 
 
-def test_a_topic_still_in_dialogue_goes_back_to_that_dialogue(client, student, at):
-    """fb023: starting a topic that is still in dialogue opens that dialogue again: no second
-    dialogue on it, and nothing off the day's limit."""
+def test_empty_attempt_is_reused_without_resumed_notice(client, student, at):
     first = start(client).json()
+    again = start(client)
+    assert again.status_code == 201
+    assert again.json() == first
+    assert first["resumed"] is False
+    assert count(Activity) == 1
+    assert listing(client)["quota"]["used_today"] == 0
+
+
+def test_started_attempt_resumes_at_zero_quota(client, student, at, tutor, monkeypatch):
+    monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "1")
+    first = start(client).json()
+    speak(client, tutor, first)
+    assert listing(client)["quota"]["remaining"] == 0
     again = start(client)
     assert again.status_code == 201
     assert again.json() == {**first, "resumed": True}
     assert count(Activity) == 1
-    assert listing(client)["quota"]["used_today"] == 1
-    # Another topic is a new dialogue as before.
-    other = start(client, "ship-of-theseus").json()
-    assert other["resumed"] is False and other["activity_id"] != first["activity_id"]
 
 
 def test_an_unknown_topic_is_not_found(client, student, at):
@@ -191,7 +188,7 @@ def test_a_malformed_start_is_rejected(client, student, body):
 
 
 def test_without_a_platform_connection_nothing_is_created_or_counted(client, at):
-    prepare(None)
+    prepare_practice(None)
     user(client, "ming")
     r = start(client)
     assert (r.status_code, r.json()) == (503, {"detail": "PRACTICE_UNAVAILABLE"})
@@ -202,61 +199,100 @@ def test_without_a_platform_connection_nothing_is_created_or_counted(client, at)
 # ---- 每日上限（台北時間的一天） ----
 
 
-def test_five_new_dialogues_a_day_then_429(client, student, at):
+def speak(client, tutor, attempt):
+    tutor[1].append(NOT_MET)
+    response = do(client, attempt["attempt_id"], "send_message", {"text": "不能主動害人"})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_five_new_dialogues_a_day_then_429(client, student, at, tutor):
     for _ in range(5):
-        assert start_new(client).status_code == 201
-    r = start_new(client)
-    assert (r.status_code, r.json()) == (429, {"detail": "PRACTICE_DAILY_LIMIT"})
+        response = start_new(client)
+        assert response.status_code == 201, response.text
+        speak(client, tutor, response.json())
+    response = start_new(client)
+    assert (response.status_code, response.json()) == (429, {"detail": "PRACTICE_DAILY_LIMIT"})
     assert listing(client)["quota"] == {"limit": 5, "used_today": 5, "remaining": 0}
     assert count(Activity) == 5
 
 
-def test_the_day_turns_at_taipei_midnight_not_utc(client, student, at):
-    for _ in range(5):
-        start_new(client)
-    at["now"] = TAIPEI_NEXT_DAY
-    assert start_new(client).status_code == 201
+def test_first_message_counts_once_and_followups_are_free(client, student, at, tutor):
+    opened = start(client).json()
+    assert listing(client)["quota"]["used_today"] == 0
+    speak(client, tutor, opened)
+    assert listing(client)["quota"]["used_today"] == 1
+    speak(client, tutor, opened)
     assert listing(client)["quota"]["used_today"] == 1
 
 
-def test_the_limit_can_be_changed(client, student, at, monkeypatch):
-    monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "2")
-    assert start_new(client).status_code == 201
-    assert start_new(client).status_code == 201
-    assert start_new(client).status_code == 429
+def test_first_message_provider_failure_still_counts(client, student, at, tutor):
+    opened = start(client).json()
+    tutor[1].append(RuntimeError("provider unavailable"))
+    response = do(client, opened["attempt_id"], "send_message", {"text": "不能主動害人"})
+    assert response.status_code == 200, response.text
+    assert "retry" in response.json()["available_actions"]
+    assert listing(client)["quota"]["used_today"] == 1
+    with storage.transaction() as db:
+        kept = db.scalar(select(SoloMessage).where(SoloMessage.role == "student"))
+        assert kept.text == "不能主動害人"
+        assert kept.created_at == at["now"]
+    tutor[1].append(NOT_MET)
+    assert do(client, opened["attempt_id"], "retry").status_code == 200
+    assert listing(client)["quota"]["used_today"] == 1
 
 
-def test_an_open_dialogue_keeps_going_after_the_limit(client, student, at):
-    topics = ("trolley", "footbridge", "ship-of-theseus", "death-penalty", "llm-school")
-    started = [start(client, topic).json() for topic in topics]
+def test_empty_attempt_is_not_free_continuation_at_zero_quota(
+    client, student, at, tutor, monkeypatch
+):
+    monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "1")
+    opened = start(client).json()
+    competing = start(client, "ship-of-theseus")
+    assert competing.status_code == 201, competing.text
+    speak(client, tutor, competing.json())
+    assert start(client).status_code == 429
     assert start(client, "ai-actor").status_code == 429
-    view = client.get(f"/api/v2/solo/attempts/{started[0]['attempt_id']}")
-    assert view.status_code == 200
-    assert "send_message" in view.json()["available_actions"]
+    before = client.get(f"/api/v2/solo/attempts/{opened['attempt_id']}").json()
+    response = do(client, opened["attempt_id"], "send_message", {"text": "不能主動害人"})
+    assert (response.status_code, response.json()) == (429, {"detail": "PRACTICE_DAILY_LIMIT"})
+    assert len(tutor[0]) == 1
+    assert client.get(f"/api/v2/solo/attempts/{opened['attempt_id']}").json() == before
+    assert listing(client)["quota"]["used_today"] == 1
 
 
-def test_the_daily_count_runs_after_locking_the_private_course(client, student, at):
-    """SQLite 不認 FOR UPDATE，並行也測不出來；改成守住「先鎖私人課程那一列、再數今天的對話」的順序（M11）。"""
-    start(client)
-    seen = []
+def test_rejected_first_message_does_not_count_or_call_provider(client, student, at, tutor):
+    opened = start(client).json()
+    response = do(client, opened["attempt_id"], "send_message", {"text": ""})
+    assert response.status_code == 422
+    assert listing(client)["quota"]["used_today"] == 0
+    assert tutor[0] == []
+    assert count(SoloMessage) == 0
 
-    def record(state):
-        statement = state.statement
-        if not state.is_select:
-            return
-        tables = {t.name for t in statement.get_final_froms()}
-        if "courses" in tables and statement._for_update_arg is not None:
-            seen.append("lock")
-        elif "activities" in tables and "count" in str(statement).lower():
-            seen.append("count")
 
-    event.listen(Session, "do_orm_execute", record)
-    try:
-        assert start_new(client).status_code == 201
-    finally:
-        event.remove(Session, "do_orm_execute", record)
-    assert "lock" in seen
-    assert seen.index("lock") < seen.index("count")
+def test_opened_yesterday_started_today_counts_today(client, student, at, tutor):
+    opened = start(client).json()
+    at["now"] = TAIPEI_NEXT_DAY
+    speak(client, tutor, opened)
+    assert listing(client)["quota"]["used_today"] == 1
+    at["now"] = TAIPEI_LATE
+    assert listing(client)["quota"]["used_today"] == 0
+
+
+def test_started_practice_continues_tomorrow_without_new_usage(client, student, at, tutor):
+    opened = start(client).json()
+    speak(client, tutor, opened)
+    at["now"] = TAIPEI_NEXT_DAY
+    speak(client, tutor, opened)
+    assert listing(client)["quota"]["used_today"] == 0
+
+
+def test_the_limit_can_be_changed(client, student, at, tutor, monkeypatch):
+    monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "2")
+    for _ in range(2):
+        response = start_new(client)
+        assert response.status_code == 201, response.text
+        speak(client, tutor, response.json())
+    assert start_new(client).status_code == 429
 
 
 def test_the_ongoing_check_runs_again_after_locking_the_private_course(client, student, at):
@@ -331,8 +367,10 @@ def test_five_code_collisions_give_up(client, student, at, monkeypatch):
 
 def test_the_list_resolves_titles_and_puts_the_latest_answered_first(client, student, at):
     older = start(client, "trolley").json()
+    record_message(older["attempt_id"], at["now"])
     at["now"] = TAIPEI_LATE + 60
     newer = start(client, "ship-of-theseus").json()
+    record_message(newer["attempt_id"], at["now"])
     # 回到較舊的那段繼續作答：它的作答更新時間變新，排到最前（直接改時間，不呼叫 LLM）
     with storage.transaction() as db:
         newest = db.scalar(select(func.max(SoloAttempt.updated_at)))
@@ -353,6 +391,7 @@ def test_the_list_resolves_titles_and_puts_the_latest_answered_first(client, stu
 
 def test_only_a_completed_attempt_counts_as_completed(client, student, at):
     started = start(client).json()
+    record_message(started["attempt_id"], at["now"])
     with storage.transaction() as db:
         db.get(SoloAttempt, started["attempt_id"]).state = "reviewing"
     assert listing(client)["dialogues"][0]["status"] == "in_progress"
@@ -373,6 +412,7 @@ def _summary(position: str) -> dict:
 def test_a_completed_dialogue_lists_its_conclusion(client, student, at):
     """fb014: the list shows what a finished dialogue concluded, so it need not be opened."""
     started = start(client).json()
+    record_message(started["attempt_id"], at["now"])
     assert listing(client)["dialogues"][0]["conclusion"] is None
     with storage.transaction() as db:
         row = db.get(SoloAttempt, started["attempt_id"])
@@ -396,6 +436,7 @@ def test_a_rejected_final_summary_is_not_the_conclusion(client, student, at):
     """A final summary the student turned down and left (no status) is not shown as their
     conclusion; the dialogue page does not show it either. The last confirmed position is."""
     started = start(client).json()
+    record_message(started["attempt_id"], at["now"])
     with storage.transaction() as db:
         row = db.get(SoloAttempt, started["attempt_id"])
         row.progress = [{**row.progress[0], "confirmed_summary": _summary("救五個人")}]
@@ -409,6 +450,7 @@ def test_a_rejected_final_summary_is_not_the_conclusion(client, student, at):
 def test_a_final_summary_turned_down_twice_keeps_its_unconfirmed_mark(client, student, at):
     """Turned down twice, the summary is kept as 未確認: the list shows it with that mark."""
     started = start(client).json()
+    record_message(started["attempt_id"], at["now"])
     with storage.transaction() as db:
         row = db.get(SoloAttempt, started["attempt_id"])
         row.progress = [{**row.progress[0], "confirmed_summary": _summary("救五個人")}]
@@ -424,7 +466,8 @@ def test_a_final_summary_turned_down_twice_keeps_its_unconfirmed_mark(client, st
 
 
 def test_a_removed_topic_still_lists_with_the_stored_name(client, student, at, monkeypatch):
-    start(client, "trolley")
+    opened = start(client, "trolley").json()
+    record_message(opened["attempt_id"], at["now"])
     monkeypatch.setattr(
         course_practice, "_bank", tuple(i for i in course_practice.bank() if i.id != "trolley")
     )
@@ -435,7 +478,8 @@ def test_a_removed_topic_still_lists_with_the_stored_name(client, student, at, m
 
 
 def test_editing_a_topic_does_not_rewrite_what_was_discussed(client, student, at, monkeypatch):
-    start(client, "trolley")
+    opened = start(client, "trolley").json()
+    record_message(opened["attempt_id"], at["now"])
     edited = tuple(
         i.model_copy(update={"body": "改寫過的情境"}) if i.id == "trolley" else i
         for i in course_practice.bank()
@@ -455,7 +499,7 @@ def test_display_title_cuts_at_twenty_characters():
 
 
 def test_a_guest_cannot_list_or_start(client, at):
-    prepare()
+    prepare_practice()
     r = client.post("/api/v2/auth/guest", json={"nickname": "海獺", "locale": "zh-Hant"})
     client.headers["X-CSRF-Token"] = r.json()["csrf_token"]
     for response in (client.get("/api/v2/solo/practice"), start(client)):
@@ -464,7 +508,7 @@ def test_a_guest_cannot_list_or_start(client, at):
 
 
 def test_a_teacher_account_cannot_list_or_start(client, at):
-    prepare()
+    prepare_practice()
     user(client, "owner", account_role="teacher")
     for response in (client.get("/api/v2/solo/practice"), start(client)):
         assert (response.status_code, response.json()) == (
@@ -489,7 +533,7 @@ def test_a_platform_key_that_no_longer_decrypts_is_unavailable(client, at):
     """Same answer as no connection (後台 spec P30, P34), not a decryption error."""
     from app.modules.ai_providers.repositories import ProviderProfile
 
-    prepare()
+    prepare_practice()
     with storage.transaction() as db:
         db.scalar(
             select(ProviderProfile)

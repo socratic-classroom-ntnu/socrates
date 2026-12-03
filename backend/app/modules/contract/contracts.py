@@ -116,7 +116,7 @@ REASON_CODES: dict[str, tuple[str, ...]] = {
     "PERSONAL_RETRY_REQUIRED": ("group_dialogue",),
     "PERSONAL_TURN_REQUIRED": ("group_dialogue",),
     "PERSONAL_WINDOW_CLOSED": ("group_dialogue",),
-    "PRACTICE_DAILY_LIMIT": ("course_management",),
+    "PRACTICE_DAILY_LIMIT": ("solo_activity",),
     "PRACTICE_TOPIC_NOT_FOUND": ("solo_activity",),
     "PRACTICE_UNAVAILABLE": ("solo_activity",),
     "PREVIEW_REQUIRED": ("classroom_core",),

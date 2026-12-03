@@ -43,6 +43,7 @@ from app.modules.llm_runtime.service import compile_program, guarded_generate, l
 from app.modules.platform.errors import DomainError
 from app.modules.platform.rate_limit import enforce_rate_limit
 from app.modules.platform.storage import transaction
+from app.modules.solo_activity import practice_records
 from app.modules.solo_activity import attempt_machine as machine
 from app.modules.solo_activity.attempt_machine import (
     AttemptState,
@@ -163,9 +164,10 @@ def _own_attempt(db, activity_id: str, account_id: str) -> SoloAttempt | None:
 
 def _locked_attempt(db, account: Account, attempt_id: str) -> SoloAttempt:
     """Someone else's attempt is indistinguishable from a missing one, for teachers too."""
+    practice_records.lock_for_attempt(db, account, attempt_id)
     row = db.scalar(
         select(SoloAttempt)
-        .where(SoloAttempt.id == attempt_id)
+        .where(SoloAttempt.id == attempt_id, SoloAttempt.account_id == account.id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
@@ -209,7 +211,15 @@ def _store(row: SoloAttempt, a: AttemptState) -> None:
 
 
 def _add_message(
-    db, row: SoloAttempt, role: str, text: str, observations=None, meta=None, locale=None
+    db,
+    row: SoloAttempt,
+    role: str,
+    text: str,
+    observations=None,
+    meta=None,
+    locale=None,
+    *,
+    created_at: float | None = None,
 ) -> None:
     """The attempt row is locked, so the next seq cannot race. ``locale`` is the language the
     student chose when writing; the text itself is kept exactly as written, never translated."""
@@ -224,6 +234,7 @@ def _add_message(
             observations=observations,
             meta=meta,
             locale=locale,
+            created_at=created_at,
         )
     )
     db.flush()
@@ -486,7 +497,7 @@ def _transition(db, row: SoloAttempt, a: AttemptState, action: str, body, at: fl
         message = cast("SendMessageBody", body)
         new, pending = machine.send_message(a, message.text, at, revise_hint=message.revise_hint)
         meta = {"revise_hint": message.revise_hint} if message.revise_hint is not None else None
-        _add_message(db, row, "student", message.text, meta=meta, locale=locale)
+        _add_message(db, row, "student", message.text, meta=meta, locale=locale, created_at=at)
         return new, pending
     if action == "retry":
         enforce_rate_limit(db, f"solo:{row.id}", 20, 60, error_code="RATE_LIMITED")
@@ -520,7 +531,15 @@ def _final_transition(
         raise DomainError("SOLO_REVISE_HINT_INVALID", 422)
     new, pending = machine.continue_reflection(a, at)
     # The sentence is the student's own words: kept, and quotable by the next summary.
-    _add_message(db, row, "student", message.text, meta={"final_feedback": True}, locale=locale)
+    _add_message(
+        db,
+        row,
+        "student",
+        message.text,
+        meta={"final_feedback": True},
+        locale=locale,
+        created_at=at,
+    )
     return new, pending
 
 
@@ -546,6 +565,8 @@ def begin_action(db, account: Account, attempt_id: str, action: str, body, at: f
             _store(row, new)
             return {"view": _attempt_view(db, row, at)}
         return _prepare_final(db, row, new, final_pending, account, at)
+    if action == "send_message":
+        practice_records.ensure_first_message_allowed(db, account, row, at)
     new, pending = _transition(db, row, _state(row), action, body, at, _student_locale(account))
     if pending is None:
         _store(row, new)

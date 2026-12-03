@@ -5,14 +5,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -194,22 +194,12 @@ def check_settings() -> None:
         raise ValueError(f"SOCRATES_PRACTICE_TIMEZONE is not a known time zone: {exc}") from exc
 
 
-def _day_start(at: float) -> float:
+def day_bounds(at: float) -> tuple[float, float]:
     zone = _zone()
-    local = datetime.fromtimestamp(at, zone)
-    return local.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-
-
-def created_today(db: Session, course: Course | None, at: float) -> int:
-    if course is None:
-        return 0
-    return int(
-        db.scalar(
-            select(func.count())
-            .select_from(Activity)
-            .where(Activity.course_id == course.id, Activity.created_at >= _day_start(at))
-        )
-        or 0
+    day = datetime.fromtimestamp(at, zone).date()
+    return (
+        datetime.combine(day, time.min, zone).timestamp(),
+        datetime.combine(day + timedelta(days=1), time.min, zone).timestamp(),
     )
 
 
@@ -221,11 +211,7 @@ def lock_practice_course(db: Session, course: Course) -> None:
 
 
 def create_practice_activity(db: Session, course: Course, item: BankItem, at: float) -> Activity:
-    """One dialogue = one activity, published at once. The course row is locked first so two
-    requests cannot both pass the daily limit."""
-    lock_practice_course(db, course)
-    if created_today(db, course, at) >= daily_limit():
-        raise DomainError("PRACTICE_DAILY_LIMIT", 429)
+    """Create and publish one activity within the caller's private course lock."""
     draft = ActivityDraft(
         title=item.title, scenario=item.body, starts_at=at, ends_at=PRACTICE_ENDS_AT
     )

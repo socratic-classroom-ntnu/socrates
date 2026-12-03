@@ -1,13 +1,14 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ApiError, api } from '../../../contract/classroomClient'
+import { ApiError, api, typedApi } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
 import { useResource } from '../../../contract/useResource'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { useIsPhone } from '../../../shared/useIsPhone'
-import { Button, ButtonLink, FormError } from '../../../ui'
+import { Button, ButtonLink, FormError, iconButtonClass } from '../../../ui'
+import { Menu } from '../../../components/Menu'
 import { useAuth } from '../../auth/AuthContext'
 import { JoinCodeForm } from '../home/JoinCodeForm'
 import { TopicPicker } from './TopicPicker'
@@ -37,8 +38,8 @@ function pickFeatured(topics: Topic[], count: number): Topic[] {
 }
 
 /**
- * 學生「我的對話」（spec §10 M15、M17、M19；畫布 MyDialogFirst／List／Quota／Guest＋Phone）。
- * 卡片的狀態（對話中／已完成）由後端給，前端不從作答狀態推導。
+ * 學生「我的練習」（spec §10 M15、M17、M19；畫布 MyDialogFirst／List／Quota／Guest＋Phone）。
+ * 卡片的狀態（練習中／已完成）由後端給，前端不從作答狀態推導。
  */
 export function MyDialoguesPage() {
   const { t } = useT('practice')
@@ -51,6 +52,28 @@ export function MyDialoguesPage() {
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const [deleteFailed, setDeleteFailed] = useState(false)
+  const deleting = useRef(new Set<string>())
+  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(new Set())
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set())
+
+  async function remove(attemptId: string) {
+    if (deleting.current.has(attemptId)) return
+    deleting.current.add(attemptId)
+    setDeletingIds(new Set(deleting.current))
+    setDeleteFailed(false)
+    try {
+      await typedApi('/solo/practice/{attempt_id}', 'DELETE', { path: { attempt_id: attemptId } })
+    } catch {
+      setDeleteFailed(true)
+      return
+    } finally {
+      deleting.current.delete(attemptId)
+      setDeletingIds(new Set(deleting.current))
+    }
+    setRemovedIds(previous => new Set(previous).add(attemptId))
+    await list.reload()
+  }
 
   async function start(topic: Topic) {
     setBusy(true)
@@ -73,6 +96,10 @@ export function MyDialoguesPage() {
   // Kept while the bank is the same, so the random picks below hold for the whole visit.
   const topics = useMemo(() => (bank.data ?? []).filter(topic => topic.recommended), [bank.data])
   // 題庫和列表都要回來才畫；任一支失敗就說沒載入成功，不留一片空白
+  const data = useMemo(() => list.data && {
+    ...list.data,
+    dialogues: list.data.dialogues.filter(dialogue => !removedIds.has(dialogue.attempt_id)),
+  }, [list.data, removedIds])
   const loading = (bank.loading && !bank.data) || (!guest && list.loading && !list.data)
   const failed = !loading && (!bank.data || (!guest && !list.data))
 
@@ -87,16 +114,19 @@ export function MyDialoguesPage() {
         : <>
           {loading && <LoadingCards />}
           {failed && <FormError role="alert">{t('loadFailed')}</FormError>}
-          {!loading && !failed && list.data && (list.data.dialogues.length === 0
-            ? <FirstTime topics={topics} remaining={list.data.quota.remaining} busy={busy} onStart={start} />
-            : <WithDialogues data={list.data} topics={topics} phone={phone} busy={busy} onStart={start} onPick={() => setPicking(true)} />)}
+          {!loading && !failed && data && (data.dialogues.length === 0
+            ? <FirstTime topics={topics} quota={data.quota} busy={busy} onStart={start} />
+            : <WithDialogues data={data} topics={topics} phone={phone} busy={busy} onStart={start}
+                onPick={() => setPicking(true)} deletingIds={deletingIds} onRemove={remove} />)}
+          {deleteFailed && <FormError role="alert">{t('deleteFailed')}</FormError>}
+          {data && list.error !== null && <FormError role="alert">{t('refreshFailed')}</FormError>}
           {error !== null && <FormError role="alert">{errorMessage(t, error)}</FormError>}
         </>}
     </section>
-    {picking && list.data && <TopicPicker
+    {picking && data && <TopicPicker
       topics={allTopics}
-      dialogues={list.data.dialogues}
-      remaining={list.data.quota.remaining}
+      dialogues={data.dialogues}
+      remaining={data.quota.remaining}
       phone={phone}
       busy={busy}
       onStart={start}
@@ -105,15 +135,16 @@ export function MyDialoguesPage() {
   </main>
 }
 
-function FirstTime({ topics, remaining, busy, onStart }: { topics: Topic[]; remaining: number; busy: boolean; onStart(topic: Topic): void }) {
+function FirstTime({ topics, quota, busy, onStart }: { topics: Topic[]; quota: PracticeList['quota']; busy: boolean; onStart(topic: Topic): void }) {
   const { t } = useT('practice')
   return <>
     <div className={styles.board}>
       <span className={styles.seal} aria-hidden="true">問</span>
       <h2>{t('start')}</h2>
     </div>
+    {quota.remaining <= 0 && <p role="status" className={styles.quota}>{t('quotaUsed', { limit: quota.limit })}</p>}
     <div className={styles.grid}>
-      {topics.map(topic => <TopicCard key={topic.id} topic={topic} state={remaining > 0 ? 'open' : 'tomorrow'} busy={busy} onStart={onStart} />)}
+      {topics.map(topic => <TopicCard key={topic.id} topic={topic} state={quota.remaining > 0 ? 'open' : 'tomorrow'} busy={busy} onStart={onStart} />)}
     </div>
   </>
 }
@@ -186,8 +217,9 @@ function DialogueFilters({ filter }: { filter: ReturnType<typeof useDialogueFilt
   </div>
 }
 
-function WithDialogues({ data, topics, phone, busy, onStart, onPick }: {
+function WithDialogues({ data, topics, phone, busy, onStart, onPick, deletingIds, onRemove }: {
   data: PracticeList; topics: Topic[]; phone: boolean; busy: boolean; onStart(topic: Topic): void; onPick(): void
+  deletingIds: ReadonlySet<string>; onRemove(attemptId: string): void
 }) {
   const { t } = useT('practice')
   const { quota, dialogues } = data
@@ -213,7 +245,7 @@ function WithDialogues({ data, topics, phone, busy, onStart, onPick }: {
     {filter.shown.length === 0
       ? <p className={styles.noMatch}>{t('filter.none')}</p>
       : <ul className={styles.grid} aria-label={t('recent')}>
-        {filter.shown.map(dialogue => <li key={dialogue.activity_id}><DialogueCard dialogue={dialogue} /></li>)}
+        {filter.shown.map(dialogue => <li key={dialogue.activity_id}><DialogueCard dialogue={dialogue} deleting={deletingIds.has(dialogue.attempt_id)} onRemove={onRemove} /></li>)}
       </ul>}
     {more.length > 0 && <section className={styles.more} aria-labelledby="practice-more">
       <div className={styles.moreBar}>
@@ -227,14 +259,30 @@ function WithDialogues({ data, topics, phone, busy, onStart, onPick }: {
   </>
 }
 
-function DialogueCard({ dialogue }: { dialogue: Dialogue }) {
+function DialogueCard({ dialogue, deleting, onRemove }: { dialogue: Dialogue; deleting: boolean; onRemove(attemptId: string): void }) {
   const { t, locale } = useT('practice')
   const done = dialogue.status === 'completed'
   const to = `/learn/activities/${dialogue.activity_id}/dialogue`
   return <article className={`${styles.card} ${styles[`cat-${dialogue.category ?? 'none'}`]}`}>
-    <div className={styles.cardHead}>
-      <h3>{dialogue.title}</h3>
-      <span className={done ? styles.pillDone : styles.pillOpen}>{t(done ? 'completed' : 'inProgress')}</span>
+    <div className={styles.dialogueHead}>
+      <div className={styles.cardHead}>
+        <h3>{dialogue.title}</h3>
+        <span className={done ? styles.pillDone : styles.pillOpen}>{t(done ? 'completed' : 'inProgress')}</span>
+      </div>
+      {dialogue.available_actions.includes('delete') && <Menu
+        label={t('manage', { title: dialogue.title })}
+        trigger={<span aria-hidden="true">⋮</span>}
+        align="end"
+        triggerClassName={iconButtonClass('quiet')}
+        disabled={deleting}
+        items={[{
+          key: 'delete',
+          label: t('delete'),
+          ariaLabel: t('deleteNamed', { title: dialogue.title }),
+          danger: true,
+          onSelect: () => onRemove(dialogue.attempt_id),
+        }]}
+      />}
     </div>
     <div className={styles.cardBody}>
       <span className={styles.excerpt}>{dialogue.body}</span>

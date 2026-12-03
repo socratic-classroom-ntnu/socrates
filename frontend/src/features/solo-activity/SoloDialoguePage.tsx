@@ -19,7 +19,7 @@ const SAVE_CHECK_MS = 1000
 // setTimeout holds a signed 32-bit delay; a later end time is checked again when the page reloads.
 const MAX_TIMER_MS = 2 ** 31 - 1
 
-/** P9: the teacher removed the student from the course, and this attempt with it. */
+/** A removed course attempt or a soft-deleted private practice. */
 function attemptGone(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404 && error.detail === 'SOLO_ATTEMPT_NOT_FOUND'
 }
@@ -66,7 +66,13 @@ export function SoloDialoguePage() {
     return () => window.clearInterval(timer)
   }, [attempt, pendingAction, view])
 
-  if (attemptGone(attempt.error) || attemptGone(actionError)) return <Navigate to="/" replace />
+  if (attemptGone(attempt.error) || attemptGone(actionError)) {
+    if (!activity.data?.practice) return <Navigate to="/" replace />
+    return <main className="solo-dialogue solo-dialogue--message">
+      <h1>{t('practiceUnavailable')}</h1>
+      <ButtonLink variant="outline" to="/my-dialogues">{t('dialogue.backToPractice')}</ButtonLink>
+    </main>
+  }
   if (activity.loading && !activity.data) return <main className="solo-dialogue" aria-busy="true" />
   if (!activity.data) {
     const notFound = activity.error instanceof ApiError && activity.error.status === 404
@@ -157,7 +163,7 @@ export function SoloDialoguePage() {
 
   return <main className="solo-dialogue">
     <header className="solo-dialogue__topbar">
-      {/* 我的對話的私人活動直接回「我的對話」（spec §10 M16） */}
+      {/* 我的練習的私人活動直接回「我的練習」（spec §10 M16） */}
       <Link
         className="solo-dialogue__brand"
         to={activity.data.practice ? '/my-dialogues' : `/learn/activities/${activityId}`}
@@ -171,7 +177,7 @@ export function SoloDialoguePage() {
         <strong><span className="solo-dialogue__course-name">{view.course_name} · </span>{view.activity_title}</strong>
         <span>{t('dialogue.subtitle')}</span>
       </div>
-      {/* fb001: a plain way out besides the logo; a practice dialogue goes back to 我的對話 */}
+      {/* fb001: a plain way out besides the logo; a practice dialogue goes back to 我的練習 */}
       <Link className="solo-dialogue__exit" to={activity.data.practice ? '/my-dialogues' : `/learn/courses/${view.course_id}`}>
         {t(activity.data.practice ? 'dialogue.backToPractice' : 'dialogue.backToCourse')}
       </Link>

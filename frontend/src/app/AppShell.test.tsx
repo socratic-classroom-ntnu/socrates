@@ -112,7 +112,7 @@ test('a student sidebar lists notifications after my dialogues', async () => {
   const nav = await screen.findByRole('navigation', { name: '主選單' })
   expect(within(within(nav).getByRole('list')).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
     ['首頁', '/'],
-    ['我的對話', '/my-dialogues'],
+    ['我的練習', '/my-dialogues'],
     ['通知中心', '/notifications'],
   ])
 })
@@ -120,11 +120,11 @@ test('a student sidebar lists notifications after my dialogues', async () => {
 test('my dialogues is marked on its own page', async () => {
   asStudent()
   open('/my-dialogues')
-  expect(await screen.findByRole('link', { name: '我的對話' })).toHaveAttribute('aria-current', 'page')
+  expect(await screen.findByRole('link', { name: '我的練習' })).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('link', { name: '首頁' })).not.toHaveAttribute('aria-current')
 })
 
-// M20：私人活動頁（網址還是 /learn/activities/…）由頁面告訴外框它屬於「我的對話」
+// M20：私人活動頁（網址還是 /learn/activities/…）由頁面告訴外框它屬於「我的練習」
 function PracticeActivity() {
   useShellActive('dialogues')
   return <p>practice-activity</p>
@@ -133,7 +133,7 @@ function PracticeActivity() {
 test('a page can mark my dialogues even under /learn', async () => {
   asStudent()
   open('/learn/activities/a-1', <PracticeActivity />)
-  expect(await screen.findByRole('link', { name: '我的對話' })).toHaveAttribute('aria-current', 'page')
+  expect(await screen.findByRole('link', { name: '我的練習' })).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('link', { name: '首頁' })).not.toHaveAttribute('aria-current')
 })
 
@@ -313,7 +313,7 @@ test('a student never gets group classes, even with group mode on', async () => 
   asStudent()
   open('/', undefined, GROUP_MODE_ON)
   const nav = await screen.findByRole('navigation', { name: '主選單' })
-  expect(within(nav).getByRole('link', { name: '我的對話' })).toBeInTheDocument()
+  expect(within(nav).getByRole('link', { name: '我的練習' })).toBeInTheDocument()
   expect(within(nav).queryByRole('link', { name: '分組課' })).toBeNull()
 })
 
@@ -357,7 +357,7 @@ describe('student phone', () => {
     const nav = await screen.findByRole('navigation', { name: '主選單' })
     expect(within(nav).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
       ['首頁', '/'],
-      ['我的對話', '/my-dialogues'],
+      ['我的練習', '/my-dialogues'],
       ['通知', '/notifications'],
     ])
     expect(within(nav).getByRole('link', { name: '首頁' })).toHaveAttribute('aria-current', 'page')

@@ -108,7 +108,7 @@ test('fb023: brought back to an unfinished dialogue from the picker, the page sa
   render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { resumed: true } }]}>
     <AuthProvider><AppRoutes /><Where /></AuthProvider>
   </MemoryRouter>)
-  expect(await screen.findByText('這題還有一段沒聊完的對話，已帶你回到那一段；聊完才能再開新的一段。')).toHaveAttribute('role', 'status')
+  expect(await screen.findByText('這題還有一段未完成的練習，已帶你回到那一段。完成後可以再開一段。')).toHaveAttribute('role', 'status')
 })
 
 function ResumedState() {
@@ -1755,14 +1755,14 @@ test('the review offers writing the summary or finishing, as the backend allows'
 })
 
 
-// 我的對話的私人活動（spec §10 M16）：左上返回直接回「我的對話」，頂欄是題目短標題
+// 我的練習的私人活動（spec §10 M16）：左上返回直接回「我的練習」，頂欄是題目短標題
 test('a private practice dialogue goes back to my dialogues', async () => {
   renderPage({
     'GET /solo/activities/a-1': { ...activity, title: '電車難題', practice: true },
     'GET /solo/attempts/attempt-1': { ...attempt, activity_title: '電車難題' },
   })
   // The logo and the text link (fb001) both lead there.
-  const back = await screen.findAllByRole('link', { name: '回到我的對話' })
+  const back = await screen.findAllByRole('link', { name: '回到我的練習' })
   expect(back.map(link => link.getAttribute('href'))).toEqual(['/my-dialogues', '/my-dialogues'])
   expect(screen.queryByRole('link', { name: '回到課程' })).toBeNull()
 })
@@ -1915,4 +1915,27 @@ test('the sentence on the final summary sits in the review, not in the scenario 
   const timeline = await screen.findByRole('region', { name: '對話紀錄' })
   expect(within(timeline).queryByText('我其實有猶豫')).toBeNull()
   expect(screen.getByRole('list', { name: '你說哪裡不太對' })).toHaveTextContent('你說：「我其實有猶豫」')
+})
+
+test('a private first answer rejected for quota stays in the composer', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': { ...activity, practice: true },
+    'GET /solo/attempts/attempt-1': attempt,
+    'POST /solo/attempts/attempt-1/send_message': () => { throw new ApiError(429, 'PRACTICE_DAILY_LIMIT') },
+  })
+  const text = '我會先考慮有多少人受影響。'
+  fireEvent.change(await screen.findByLabelText('你的回答'), { target: { value: text } })
+  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('今天的新練習次數用完了')
+  expect(screen.getByLabelText('你的回答')).toHaveValue(text)
+  expect(screen.queryByText('已保存')).not.toBeInTheDocument()
+})
+
+test('a deleted private practice offers a return to My practice', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': { ...activity, practice: true },
+    'GET /solo/attempts/attempt-1': () => { throw new ApiError(404, 'SOLO_ATTEMPT_NOT_FOUND') },
+  })
+  expect(await screen.findByRole('heading', { name: '這筆練習已無法使用。' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '回到我的練習' })).toHaveAttribute('href', '/my-dialogues')
 })

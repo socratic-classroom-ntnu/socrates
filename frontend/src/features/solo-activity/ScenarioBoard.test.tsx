@@ -7,7 +7,10 @@ const firstScenario: SoloScenario = {
   status: 'in_progress', confirmed_summary: null,
 }
 
-test.each([1, 2])('unanswered scenario %i starts collapsed and can be toggled manually', index => {
+test.each([
+  { number: 2, index: 1 },
+  { number: 3, index: 2 },
+])('unanswered scenario $number starts collapsed and can be toggled manually', ({ index }) => {
   render(<ScenarioBoard scenario={{ ...firstScenario, id: `s${index + 1}`, index }} />)
 
   const toggle = screen.getByRole('button', { name: '展開情境' })

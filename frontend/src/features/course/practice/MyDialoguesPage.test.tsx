@@ -545,6 +545,10 @@ describe('fb014: a finished dialogue shows its conclusion', () => {
   })
 })
 
+function confirmPracticeDeletion() {
+  fireEvent.click(within(screen.getByRole('dialog', { name: '刪除練習' })).getByRole('button', { name: '確認刪除' }))
+}
+
 describe('private practice deletion', () => {
   test('only the offered action is available, with a danger menu and keyboard focus on phone', async () => {
     phone()
@@ -563,6 +567,22 @@ describe('private practice deletion', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
+  test('cancelling the delete confirmation preserves the card and sends no request', async () => {
+    const calls = open([dialogue()], 1)
+    const trigger = await screen.findByRole('button', { name: '管理練習：語言模型與學校學習' })
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByRole('menuitem'))
+    const confirmation = screen.getByRole('dialog', { name: '刪除練習' })
+    expect(within(confirmation).getByText(/確定要刪除練習「語言模型與學校學習」/)).toBeInTheDocument()
+    expect(within(confirmation).getByText(/已使用的額度也不會退還/)).toBeInTheDocument()
+    const cancel = within(confirmation).getByRole('button', { name: '取消' })
+    expect(cancel).toHaveFocus()
+    fireEvent.click(cancel)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+    expect(calls.filter(call => call.key.startsWith('DELETE'))).toHaveLength(0)
+  })
+
   test('delete keeps other cards enabled, removes the card and refreshes quota', async () => {
     let succeed!: () => void
     let reads = 0
@@ -575,6 +595,8 @@ describe('private practice deletion', () => {
     const trigger = await screen.findByRole('button', { name: '管理練習：語言模型與學校學習' })
     fireEvent.click(trigger)
     fireEvent.keyDown(screen.getByRole('menuitem'), { key: 'Enter' })
+    expect(calls.filter(call => call.key.startsWith('DELETE'))).toHaveLength(0)
+    confirmPracticeDeletion()
     expect(trigger).toBeDisabled()
     expect(screen.getByRole('button', { name: '管理練習：電車難題' })).toBeEnabled()
     fireEvent.click(trigger)
@@ -589,6 +611,7 @@ describe('private practice deletion', () => {
     open([dialogue()], 1, { 'DELETE /solo/practice/t-1': () => { throw new ApiError(500, 'error') } })
     fireEvent.click(await screen.findByRole('button', { name: '管理練習：語言模型與學校學習' }))
     fireEvent.click(screen.getByRole('menuitem'))
+    confirmPracticeDeletion()
     expect(await screen.findByRole('alert')).toHaveTextContent('練習未能刪除')
     expect(screen.getByRole('button', { name: '管理練習：語言模型與學校學習' })).toBeEnabled()
   })
@@ -605,6 +628,7 @@ describe('private practice deletion', () => {
     })
     fireEvent.click(await screen.findByRole('button', { name: '管理練習：語言模型與學校學習' }))
     fireEvent.click(screen.getByRole('menuitem'))
+    confirmPracticeDeletion()
     expect(await screen.findByRole('heading', { name: '挑一個題目開始' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '管理練習：語言模型與學校學習' })).not.toBeInTheDocument()
     expect(screen.getByText(/今天的 5 次新練習用完了/)).toBeInTheDocument()
@@ -624,6 +648,7 @@ test('after deleting the last practice, a non-recommended topic is still availab
   })
   fireEvent.click(await screen.findByRole('button', { name: '管理練習：不推薦的題目' }))
   fireEvent.click(screen.getByRole('menuitem'))
+  confirmPracticeDeletion()
   await screen.findByRole('heading', { name: '挑一個題目開始' })
   fireEvent.click(screen.getByRole('button', { name: '看全部題目' }))
   const picker = screen.getByRole('dialog')

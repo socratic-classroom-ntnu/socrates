@@ -3,6 +3,12 @@ export default {
   manage: 'Gestionar práctica: {{title}}',
   delete: 'Eliminar',
   deleteNamed: 'Eliminar: {{title}}',
+  deleteDialog: {
+    title: 'Eliminar práctica',
+    question: '¿Quieres eliminar la práctica «{{title}}»?',
+    body: 'La práctica desaparecerá de la lista y ya no podrás abrirla. No recuperarás el cupo que ya usaste.',
+    confirm: 'Confirmar eliminación',
+  },
   deleteFailed: 'No se pudo eliminar la práctica. Inténtalo de nuevo.',
   refreshFailed: 'No se pudo actualizar la lista de prácticas. Recarga la página para intentarlo de nuevo.',
   start: 'Elige un tema para empezar',

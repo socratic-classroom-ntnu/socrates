@@ -3,6 +3,12 @@ export default {
   manage: 'Manage practice: {{title}}',
   delete: 'Delete',
   deleteNamed: 'Delete: {{title}}',
+  deleteDialog: {
+    title: 'Delete practice',
+    question: 'Delete the practice “{{title}}”?',
+    body: 'This practice will disappear from your list and you will no longer be able to open it. Your used quota will not be restored.',
+    confirm: 'Confirm deletion',
+  },
   deleteFailed: 'Could not delete the practice. Try again.',
   refreshFailed: 'Could not refresh your practice list. Reload the page to try again.',
   start: 'Pick a topic to start',

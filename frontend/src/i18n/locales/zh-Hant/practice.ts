@@ -3,6 +3,12 @@ export default {
   manage: '管理練習：{{title}}',
   delete: '刪除',
   deleteNamed: '刪除：{{title}}',
+  deleteDialog: {
+    title: '刪除練習',
+    question: '確定要刪除練習「{{title}}」嗎？',
+    body: '刪除後，這筆練習會從列表移除，也無法再開啟。已使用的額度也不會退還。',
+    confirm: '確認刪除',
+  },
   deleteFailed: '練習未能刪除，請再試一次。',
   refreshFailed: '練習列表未能更新，請重新整理頁面。',
   start: '挑一個題目開始',

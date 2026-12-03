@@ -8,6 +8,7 @@ import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { useIsPhone } from '../../../shared/useIsPhone'
 import { Button, ButtonLink, FormError, iconButtonClass } from '../../../ui'
+import { Dialog } from '../../../components/Dialog'
 import { Menu } from '../../../components/Menu'
 import { useAuth } from '../../auth/AuthContext'
 import { JoinCodeForm } from '../home/JoinCodeForm'
@@ -53,6 +54,7 @@ export function MyDialoguesPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [deleteFailed, setDeleteFailed] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<Dialogue | null>(null)
   const deleting = useRef(new Set<string>())
   const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(new Set())
   const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set())
@@ -118,12 +120,27 @@ export function MyDialoguesPage() {
             ? <FirstTime topics={topics} quota={data.quota} busy={busy} onStart={start}
                 onPick={allTopics.length > topics.length ? () => setPicking(true) : undefined} />
             : <WithDialogues data={data} topics={topics} phone={phone} busy={busy} onStart={start}
-                onPick={() => setPicking(true)} deletingIds={deletingIds} onRemove={remove} />)}
+                onPick={() => setPicking(true)} deletingIds={deletingIds} onRemove={setPendingDelete} />)}
           {deleteFailed && <FormError role="alert">{t('deleteFailed')}</FormError>}
           {data && list.error !== null && <FormError role="alert">{t('refreshFailed')}</FormError>}
           {error !== null && <FormError role="alert">{errorMessage(t, error)}</FormError>}
         </>}
     </section>
+    {pendingDelete && <Dialog
+      title={t('deleteDialog.title')}
+      tone="danger"
+      onClose={() => setPendingDelete(null)}
+      footer={<>
+        <Button variant="quiet" data-autofocus onClick={() => setPendingDelete(null)}>{t('cancel')}</Button>
+        <Button variant="danger" onClick={() => {
+          setPendingDelete(null)
+          void remove(pendingDelete.attempt_id)
+        }}>{t('deleteDialog.confirm')}</Button>
+      </>}
+    >
+      <p className="dialog__question">{t('deleteDialog.question', { title: pendingDelete.title })}</p>
+      <p className="dialog__text">{t('deleteDialog.body')}</p>
+    </Dialog>}
     {picking && data && <TopicPicker
       topics={allTopics}
       dialogues={data.dialogues}
@@ -223,7 +240,7 @@ function DialogueFilters({ filter }: { filter: ReturnType<typeof useDialogueFilt
 
 function WithDialogues({ data, topics, phone, busy, onStart, onPick, deletingIds, onRemove }: {
   data: PracticeList; topics: Topic[]; phone: boolean; busy: boolean; onStart(topic: Topic): void; onPick(): void
-  deletingIds: ReadonlySet<string>; onRemove(attemptId: string): void
+  deletingIds: ReadonlySet<string>; onRemove(dialogue: Dialogue): void
 }) {
   const { t } = useT('practice')
   const { quota, dialogues } = data
@@ -263,7 +280,7 @@ function WithDialogues({ data, topics, phone, busy, onStart, onPick, deletingIds
   </>
 }
 
-function DialogueCard({ dialogue, deleting, onRemove }: { dialogue: Dialogue; deleting: boolean; onRemove(attemptId: string): void }) {
+function DialogueCard({ dialogue, deleting, onRemove }: { dialogue: Dialogue; deleting: boolean; onRemove(dialogue: Dialogue): void }) {
   const { t, locale } = useT('practice')
   const done = dialogue.status === 'completed'
   const to = `/learn/activities/${dialogue.activity_id}/dialogue`
@@ -284,7 +301,7 @@ function DialogueCard({ dialogue, deleting, onRemove }: { dialogue: Dialogue; de
           label: t('delete'),
           ariaLabel: t('deleteNamed', { title: dialogue.title }),
           danger: true,
-          onSelect: () => onRemove(dialogue.attempt_id),
+          onSelect: () => onRemove(dialogue),
         }]}
       />}
     </div>

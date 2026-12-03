@@ -678,7 +678,7 @@ async def _call_program(prepared: dict, kind: str, schema, endpoint: str):
                     kind=kind,
                     context=prepared["context"],
                     about=prepared.get("about"),
-                    before_generate=lambda: ensure_prepared_attempt_visible(prepared),
+                    before_call=lambda: ensure_prepared_attempt_visible(prepared),
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )
@@ -807,7 +807,7 @@ async def _call_tutor(
                     kind=PROGRAM,
                     context=prepared["context"],
                     unshown=unshown,
-                    before_generate=lambda: ensure_prepared_attempt_visible(prepared),
+                    before_call=lambda: ensure_prepared_attempt_visible(prepared),
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )

@@ -23,6 +23,8 @@ export default {
     opening: '{{name}}，先读一读黑板上的情境。如果此刻做决定的人是你，你会怎么做？用你自己的话说说看，打字或用说的都可以。没有标准答案，我想听的是你真正的想法。',
     saved: '已保存', thinking: '正在想你说的话…', hypothetical: '换个情境想想 · 不改变原题',
   },
+  // fb015: an earlier scenario's whole dialogue, folded under its summary card
+  earlier: { show: '看情境 {{number}} 的对话', hide: '收起情境 {{number}} 的对话', label: '情境 {{number}} 的对话' },
   composer: {
     voiceNetwork: '这个浏览器连不到语音识别服务（Helium、Brave 这类去掉 Google 服务的浏览器没有内置语音识别），请改用 Chrome 或 Edge，或直接打字。', voiceDenied: '麦克风没有被允许：请在地址栏左侧的网站设置允许麦克风，再按一次麦克风。', voiceNoMic: '找不到可用的麦克风，请确认麦克风已接上、没有被其他程序占用。', voiceNoSpeech: '没有听到声音，请靠近麦克风再按一次，也可以直接打字。', voiceLanguage: '这个浏览器的语音识别不支持这个语言，请改用 Chrome 或 Edge。', voiceOther: '语音输入中断了，打好的字都还在；可以再按一次麦克风，或直接打字。',
     label: '回答苏格拉底', placeholder: '说说你的理由，或者你在犹豫什么…', waitingPlaceholder: '苏格拉底回复后，就可以接着写', unavailablePlaceholder: '等苏格拉底回复后，就可以继续回答',
@@ -45,6 +47,7 @@ export default {
   statusUpdated: '状态已更新',
   next: {
     button: '下一个情境', scenarioLabel: '新的情境',
+    change: '这个情境改了：{{condition}}（{{before}} → {{after}}）',
     intuition: '换一个情境。先别急着想理由，你的第一个直觉是什么？',
     progress: '我的进度', confirmed: '已确认', current: '进行中', capped: '尚未厘清',
   },

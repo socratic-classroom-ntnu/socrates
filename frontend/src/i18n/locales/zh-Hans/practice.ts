@@ -29,6 +29,10 @@ export default {
   guestTopics: '注册后可以聊这些',
   guestLocked: '注册后可以开始',
   startedAt: '开始于 {{at}}',
+  // fb014: a completed dialogue's conclusion on its card
+  conclusion: '结论：{{text}}',
+  // a final summary turned down twice, kept as 未確認
+  conclusionUnconfirmed: '结论（未确认）：{{text}}',
   startAgain: '再开一段新对话',
   pastDialogue: '你在 {{at}} 聊过这题',
   filter: {

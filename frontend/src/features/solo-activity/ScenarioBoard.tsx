@@ -13,12 +13,14 @@ type Props = {
 // the page does (who wrote the scenario, what the dialogue is for, why confirm) are gone.
 export function ScenarioBoard({ scenario, progress = null, voice = null }: Props) {
   const { t } = useT('solo')
-  // A0m／A1m: on a phone only the unanswered first scenario starts open, then folds to its title so the
+  // A0m／A1m: on a phone the board is open for the first answer, then folds to its title so the
   // conversation has the room. Desktop always shows the text and hides the toggle (solo.css).
+  // fb019: from the second scenario on, the conversation itself opens with the new scenario's
+  // text, so the board starts folded there too (the toggle still opens it).
   const answered = Boolean(scenario.answer)
-  const defaultOpen = !answered && scenario.index === 0
-  const [open, setOpen] = useState(defaultOpen)
-  useEffect(() => { setOpen(defaultOpen) }, [scenario.id, defaultOpen])
+  const unfolded = !answered && scenario.index === 0
+  const [open, setOpen] = useState(unfolded)
+  useEffect(() => { setOpen(unfolded) }, [scenario.id, unfolded])
   return <aside className="solo-question">
     <section className="solo-question__board" aria-labelledby="solo-scenario-title">
       <div className="solo-question__head">

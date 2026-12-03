@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useT } from '../../i18n/useT'
 import { clearSoloDraft, readSoloDraft, soloDraftKey, writeSoloDraft } from './soloDraft'
 import { can, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
@@ -27,15 +27,6 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
   const [reviseHint, setReviseHint] = useState<NonNullable<SoloSendMessageBody['revise_hint']> | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const canSend = can(view, 'send_message')
-  // 送出後游標（使用者回饋）：等回覆時輸入框停用，瀏覽器就把游標移走；回覆來了、輸入框
-  // 再可用時，把游標放回去，學生可以接著打字，不用再點一次。只在這個輸入框剛送出過時才放回。
-  const sentRef = useRef(false)
-  const ready = canSend && !pending
-  useEffect(() => {
-    if (!ready || !sentRef.current) return
-    sentRef.current = false
-    inputRef.current?.focus()
-  }, [ready])
   const speech = useSoloSpeechInput(locale, transcript => {
     const next = text.trimEnd() ? `${text.trimEnd()} ${transcript}` : transcript
     updateText(next)
@@ -60,7 +51,6 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
     if (view.revising && reviseHint) body.revise_hint = reviseHint
     const sent = await onSend(body)
     if (sent) {
-      sentRef.current = true
       clearSoloDraft(draftKey)
       setText('')
       // The composer outlives the confirmation that follows; a later 不太對 starts fresh.

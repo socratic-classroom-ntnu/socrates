@@ -20,7 +20,7 @@ from app.modules.identity_access.email_delivery import (
 )
 from app.modules.platform.errors import DomainError
 from app.modules.identity_access import avatar
-from app.modules.identity_access.guests import merge_guest_records
+from app.modules.identity_access.guests import merge_guest_records, rename_guest_records
 from app.modules.identity_access.repositories import Account, EmailToken, LoginSession, Mail
 from app.modules.platform.storage import digest, transaction
 
@@ -451,6 +451,8 @@ def upgrade_guest(db, account, session, body):
     account.guest_expires_at = None
     session.expires_at = min(session.expires_at, now + SESSION_SECONDS)
     db.flush()
+    # The courses still show the nickname the guest joined with.
+    rename_guest_records(db, account.id, display_name(account))
     result = account_view(db, account, session.csrf_token)
     result["verification_delivery"] = queue_token(db, account, "verify")
     return result

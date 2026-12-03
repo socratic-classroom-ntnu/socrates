@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { ApiError } from '../../contract/classroomClient'
 import { AppRoutes } from '../../app/routes'
 import { AuthProvider } from '../auth/AuthContext'
@@ -101,6 +101,56 @@ test('dialogue shows scenario verbatim and the fixed opening', async () => {
   const renderedScenario = await screen.findByText((_, node) => node?.textContent === scenario)
   expect(renderedScenario.textContent).toBe(scenario)
   expect(screen.getByText(/小華，先讀一讀黑板上的情境/)).toBeInTheDocument()
+})
+
+test('fb023: brought back to an unfinished dialogue from the picker, the page says so', async () => {
+  mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt })
+  render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { resumed: true } }]}>
+    <AuthProvider><AppRoutes /><Where /></AuthProvider>
+  </MemoryRouter>)
+  expect(await screen.findByText('這題還有一段沒聊完的對話，已帶你回到那一段；聊完才能再開新的一段。')).toHaveAttribute('role', 'status')
+})
+
+function ResumedState() {
+  const state = useLocation().state as { resumed?: boolean } | null
+  return <output data-testid="resumed-state">{String(state?.resumed ?? null)}</output>
+}
+
+function renderResumed(routes: Record<string, unknown> = {}) {
+  const calls = mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt, ...routes })
+  render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { resumed: true } }]}>
+    <AuthProvider><AppRoutes /><ResumedState /></AuthProvider>
+  </MemoryRouter>)
+  return calls
+}
+
+test('fb023: the resumed notice sits right above the answer box, below the conversation', async () => {
+  renderResumed()
+  const notice = await screen.findByText(/已帶你回到那一段/)
+  const opening = screen.getByText(/小華，先讀一讀黑板上的情境/)
+  const box = screen.getByLabelText('你的回答')
+  expect(opening.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(notice.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  // The feedback button floats above it, as it does above the answer box (features/feedback/placement.ts).
+  expect(notice).toHaveAttribute('data-feedback-avoid')
+})
+
+test('fb023: the resumed notice goes away once the first message is sent, and stays away', async () => {
+  renderResumed({ 'POST /solo/attempts/attempt-1/send_message': { ...attempt, state: 'awaiting_tutor', available_actions: [] } })
+  await screen.findByText(/已帶你回到那一段/)
+
+  fireEvent.change(screen.getByLabelText('你的回答'), { target: { value: '主動介入和不介入不一樣。' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
+
+  expect(screen.queryByText(/已帶你回到那一段/)).toBeNull()
+  // The history entry no longer says resumed, so a reload does not bring the notice back.
+  expect(screen.getByTestId('resumed-state')).toHaveTextContent('null')
+})
+
+test('opened the usual way, the page has no resumed notice', async () => {
+  renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt })
+  await screen.findByText(/小華，先讀一讀黑板上的情境/)
+  expect(screen.queryByText(/已帶你回到那一段/)).toBeNull()
 })
 
 test('every Socrates message carries the avatar, like the opening', async () => {

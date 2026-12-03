@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../../contract/classroomClient'
 import { useResource } from '../../contract/useResource'
 import { errorMessage } from '../../i18n/errors'
@@ -26,6 +26,11 @@ function attemptGone(error: unknown): boolean {
 
 export function SoloDialoguePage() {
   const { t } = useT('solo')
+  // fb023: 從挑題視窗開始，但這題還有沒聊完的對話，後端把學生帶回那一段（resumed）。
+  // 學生送出訊息後就拿掉：連同瀏覽紀錄裡的 state 一起清掉，重新整理也不會再出現。
+  const location = useLocation()
+  const navigate = useNavigate()
+  const resumed = (location.state as { resumed?: boolean } | null)?.resumed === true
   const { activityId = '' } = useParams()
   const activity = useResource<SoloActivityView>(`/solo/activities/${activityId}`)
   const attemptId = activity.data?.attempt?.id ?? null
@@ -139,6 +144,7 @@ export function SoloDialoguePage() {
 
   /** The first message of a scenario is the student's own answer; the same action carries it. */
   async function sendMessage(body: SoloSendMessageBody) {
+    if (resumed) navigate(location.pathname + location.search, { replace: true, state: null })
     return sendWithSaveCheck('send_message', body, { text: body.text, first: view!.state === 'answering' })
   }
 
@@ -192,6 +198,9 @@ export function SoloDialoguePage() {
               retrying={pendingAction === 'retry'}
               onRetry={() => { void perform('retry') }}
             />
+            {/* fb023: right above the answer box, where the student is about to write.
+                data-feedback-avoid: the feedback button floats above it, as above the answer box. */}
+            {resumed && !ended && <p className="solo-ended" role="status" data-feedback-avoid="">{t('dialogue.resumed')}</p>}
             {/* Ended: no voice mode, and not even the "answering resumes later" note of a paused composer. */}
             {!ended && <VoiceMode view={view} onView={setView} slot={voiceSlot} />}
             {!ended && <SoloComposer

@@ -11,7 +11,7 @@ or ends after a confirmation is decided only by its ``should_conclude``, called 
 
 Turn counting matches the group personal dialogue: the call after the first answer is turn 0
 (the opening follow-up), and each student message adds one. ``should_advance`` is given the turn
-index as its completed-turn count, so its floor keeps turn 0 from ever confirming.
+index as its completed-turn count; for a solo activity its floor is policy.MIN_SOLO_TURNS (fb024).
 """
 
 from __future__ import annotations
@@ -272,6 +272,7 @@ def apply_tutor_turn(a: AttemptState, key: str, turn: PersonalTutorTurn) -> Atte
         turn_count=turn_index,
         turns_since_shift=None if last_shift is None else turn_index - last_shift,
         turns_since_revise=None if last_revise is None else turn_index - last_revise,
+        solo=True,
     )
     summary = turn.summary.model_dump()
     # A summary with a blank in it is never offered while there is still a message to talk with,

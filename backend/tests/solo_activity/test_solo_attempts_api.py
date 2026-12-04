@@ -5,10 +5,13 @@ import json
 import time
 from dataclasses import asdict
 
+import pytest
+
 from sqlalchemy import func, select
 
 from app.modules.ai_providers.service import ProviderWait
 from app.modules.identity_access.repositories import Account
+from app.modules.llm_runtime.policy import MIN_SOLO_TURNS
 from app.modules.platform import storage as storage
 from app.modules.solo_activity.attempt_machine import ScenarioProgress
 from app.modules.solo_activity.contracts import SendMessageBody
@@ -471,6 +474,23 @@ def to_confirming(client, attempt_id, replies):
     view = ok(do(client, attempt_id, "send_message", {"text": "因為是我親手造成的"}))
     assert view["state"] == "confirming"
     return view
+
+
+@pytest.mark.real_solo_floor
+def test_a_scenario_is_confirmed_only_after_three_replies(client, tutor):
+    """fb024: past the opening follow-up the student replies MIN_SOLO_TURNS times before the
+    summary card can come up, even when the tutor reports every condition met from the start."""
+    _, replies = tutor
+    attempt = ok(start(client, setup(client)["activity_id"]))
+    replies.append(OPENING)
+    answer(client, attempt["id"])
+    for n in range(1, MIN_SOLO_TURNS):
+        replies.append(MET)
+        view = ok(do(client, attempt["id"], "send_message", {"text": f"第 {n} 則"}))
+        assert view["state"] == "in_dialogue", n
+    replies.append(MET)
+    view = ok(do(client, attempt["id"], "send_message", {"text": "第三則"}))
+    assert view["state"] == "confirming"
 
 
 def settled(client, attempt_id, view):

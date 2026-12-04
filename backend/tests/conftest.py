@@ -90,3 +90,9 @@ def _group_mode_on_for_existing_tests(monkeypatch):
     monkeypatch.setitem(
         toggles.DB_TOGGLES, "group_mode", replace(toggles.DB_TOGGLES["group_mode"], default=True)
     )
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers", "real_solo_floor: run with the real solo turn floor (MIN_SOLO_TURNS, fb024)"
+    )

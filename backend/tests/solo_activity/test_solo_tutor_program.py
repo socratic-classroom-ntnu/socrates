@@ -61,6 +61,23 @@ def test_solo_tutor_is_a_request_program_under_the_iron_rules():
     assert schema is prompts.SCHEMAS["PersonalTutorTurn"]
 
 
+def test_the_tutor_challenges_the_reason_before_it_counts_as_tested():
+    """fb024: at least one turn brings the strongest objection or a close counterexample, without
+    pushing the student to give up their principle."""
+    solo = _template("solo_tutor")
+    assert "至少要有一輪提出對他的理由最有力的反駁" in solo
+    assert "不是逼他放棄原則" in solo
+
+
+def test_a_hypothetical_says_when_it_goes_back_and_spells_out_its_condition():
+    """fb027: back to the original scenario is said out loud; fb028: no bare 「這個情境」."""
+    solo = _template("solo_tutor")
+    assert "延伸情境只問一輪" in solo
+    assert "第一句明講「回到原本的情境」" in solo
+    assert "不可只說「這個情境」「這種情況」" in solo
+    assert "提出延伸情境的那一則可到 120 字" in solo
+
+
 def test_an_answer_off_the_question_is_no_position():
     """fb021: an answer about something unrelated (「我覺得披薩很好吃」 on the footbridge) is not a
     position, so it never becomes the summary's reason; the tutor asks for the question again."""

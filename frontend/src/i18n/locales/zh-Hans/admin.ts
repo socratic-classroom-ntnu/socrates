@@ -65,6 +65,7 @@ export default {
     confirmTitle: "关闭{{name}}？",
     confirm: "关闭{{name}}",
     cancel: "取消",
+    blocked: { SYSTEM_AI_NOT_CONFIGURED: "先到「系统 AI」设好连接才能打开" },
   },
   systemAI: {
     pickModel: "选择模型",

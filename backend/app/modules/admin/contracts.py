@@ -8,6 +8,10 @@ from app.modules.ai_connection.contracts import ModelOption
 from app.modules.platform.model_base import TrimmedModel
 
 
+# Why a switch cannot be turned on yet: the 系統 AI fallback needs the 系統 AI set up first.
+EnableBlocked = Literal["SYSTEM_AI_NOT_CONFIGURED"]
+
+
 class ToggleView(BaseModel):
     key: str
     name: str
@@ -18,6 +22,8 @@ class ToggleView(BaseModel):
     updated_by_name: str | None
     # Asked before turning the switch off; null = no confirmation (spec P35).
     disable_warning: str | None
+    # Why the switch cannot be turned on right now (the 後台 greys it out); null = it can.
+    enable_blocked: EnableBlocked | None
 
 
 class ToggleUpdate(TrimmedModel):

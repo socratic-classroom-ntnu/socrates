@@ -184,6 +184,7 @@ const CODES: Record<string, string> = {
   SYSTEM_AI_BASE_URL_NOT_ALLOWED: '只有自訂相容服務需要填服務網址。',
   SYSTEM_AI_BASE_URL_REQUIRED: '自訂相容服務要填服務網址。',
   SYSTEM_AI_CHANGED: '系統 AI 剛被更新，請重新整理後再試。',
+  SYSTEM_AI_NOT_CONFIGURED: '還沒設定系統 AI，請先到「系統 AI」設好連線再打開。',
   SYSTEM_AI_KEY_INVALID: '金鑰無效：服務不接受這把金鑰，請確認有沒有貼完整。',
   SYSTEM_AI_KEY_MALFORMED: '金鑰格式不對，請確認沒有多貼空白或引號。',
   SYSTEM_AI_KEY_REQUIRED: '請貼上金鑰。',

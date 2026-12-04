@@ -67,6 +67,7 @@ export default {
     confirmTitle: "Turn off {{name}}?",
     confirm: "Turn off {{name}}",
     cancel: "Cancel",
+    blocked: { SYSTEM_AI_NOT_CONFIGURED: "Set up the connection under System AI before turning this on" },
   },
   systemAI: {
     pickModel: "Choose a model",

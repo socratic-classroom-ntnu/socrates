@@ -67,6 +67,7 @@ export default {
     confirmTitle: "¿Desactivar {{name}}?",
     confirm: "Desactivar {{name}}",
     cancel: "Cancelar",
+    blocked: { SYSTEM_AI_NOT_CONFIGURED: "Configura la conexión en IA del sistema antes de activarlo" },
   },
   systemAI: {
     pickModel: "Elige un modelo",

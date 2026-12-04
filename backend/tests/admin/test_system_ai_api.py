@@ -132,8 +132,52 @@ def test_a_connection_from_before_the_back_office_reads_as_the_deploy_setting(cl
 
 
 def test_the_fallback_switch_is_reported(client, admin):
+    from_env()
     client.put("/api/v2/admin/toggles/system_ai_fallback", json={"enabled": True})
     assert client.get(PATH).json()["fallback_enabled"] is True
+
+
+# ---- 沒設系統 AI 時不能打開「老師沒設金鑰時用系統 AI」-------------------------------------------
+
+TOGGLE = "/api/v2/admin/toggles/system_ai_fallback"
+
+
+def fallback_row(client):
+    return next(
+        r for r in client.get("/api/v2/admin/toggles").json() if r["key"] == "system_ai_fallback"
+    )
+
+
+def test_the_fallback_cannot_be_turned_on_before_the_system_ai_is_set_up(client, admin):
+    assert fallback_row(client)["enable_blocked"] == "SYSTEM_AI_NOT_CONFIGURED"
+    response = client.put(TOGGLE, json={"enabled": True})
+    assert (response.status_code, response.json()["detail"]) == (409, "SYSTEM_AI_NOT_CONFIGURED")
+    assert fallback_row(client)["enabled"] is False
+
+
+def test_a_disabled_connection_still_blocks_the_fallback(client, admin):
+    from_env()
+    with storage.transaction() as db:
+        db.scalar(select(ProviderProfile)).enabled = False
+    assert client.put(TOGGLE, json={"enabled": True}).status_code == 409
+
+
+def test_once_the_system_ai_is_set_up_the_fallback_can_be_turned_on(client, admin):
+    from_env()
+    assert fallback_row(client)["enable_blocked"] is None
+    response = client.put(TOGGLE, json={"enabled": True})
+    assert response.status_code == 200, response.text
+    assert response.json()["enabled"] is True
+
+
+def test_a_fallback_left_on_without_a_system_ai_can_still_be_turned_off(client, admin):
+    from_env()
+    client.put(TOGGLE, json={"enabled": True})
+    with storage.transaction() as db:
+        db.scalar(select(ProviderProfile)).enabled = False
+    response = client.put(TOGGLE, json={"enabled": False})
+    assert response.status_code == 200, response.text
+    assert response.json()["enabled"] is False
 
 
 # ---- 測試連線 --------------------------------------------------------------------------------

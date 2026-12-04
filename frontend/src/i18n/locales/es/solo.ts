@@ -30,7 +30,7 @@ export default {
     label: 'Responder a Sócrates', placeholder: 'Cuéntame tus razones, o qué te hace dudar…', waitingPlaceholder: 'Podrás continuar cuando Sócrates responda', unavailablePlaceholder: 'Podrás seguir respondiendo cuando Sócrates responda',
     answerLabel: 'Tu respuesta', answerPlaceholder: 'Cuenta con tus palabras qué harías y por qué…',
     answerHint: 'Responde con tus palabras. No hace falta elegir un bando y no hay una respuesta estándar. El borrador se guarda automáticamente.',
-    send: 'Enviar respuesta', voice: 'Usar la voz', stopVoice: 'Detener la grabación', hint: 'No hay límite de respuestas; tómate tu tiempo. Tu mensaje se guarda primero, así que no se pierde si se corta la conexión.',
+    send: 'Enviar respuesta', voice: 'Usar la voz', stopVoice: 'Detener la grabación', voiceListening: 'Escuchando… vuelve a pulsar el micrófono cuando termines.', hint: 'No hay límite de respuestas; tómate tu tiempo. Tu mensaje se guarda primero, así que no se pierde si se corta la conexión.',
     sendingHint: 'Enviando tu mensaje…', savedHint: 'Tu mensaje está guardado. El campo se abrirá de nuevo cuando Sócrates responda.',
   },
   unavailable: {

@@ -31,7 +31,7 @@ export default {
     label: '回答苏格拉底', placeholder: '说说你的理由，或者你在犹豫什么…', waitingPlaceholder: '苏格拉底回复后，就可以接着写', unavailablePlaceholder: '等苏格拉底回复后，就可以继续回答',
     answerLabel: '你的回答', answerPlaceholder: '用你自己的话说说，你会怎么做、为什么…',
     answerHint: '用自己的话回答就好，不用选立场，也没有标准答案。草稿会自动保存。',
-    send: '发送回答', voice: '用说的', stopVoice: '停止录音', hint: '不限回复次数，慢慢想就好。消息会先存下来，网络断了也不会丢失。',
+    send: '发送回答', voice: '用说的', stopVoice: '停止录音', voiceListening: '正在听…说完请再按一次麦克风结束。', hint: '不限回复次数，慢慢想就好。消息会先存下来，网络断了也不会丢失。',
     sendingHint: '消息正在发送，请稍候。', savedHint: '你的消息已经保存。苏格拉底回复后，输入框会重新打开。',
   },
   unavailable: {

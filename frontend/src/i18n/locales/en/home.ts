@@ -36,9 +36,9 @@ const home: Shape<typeof zhHant> = {
     denied: {
       title: 'Camera access needed',
       body: 'Allow this site to use the camera to scan the QR code from your teacher. You can also enter a code instead.',
-      iphoneTitle: 'iPhone (Safari)',
+      iphoneTitle: 'Safari (iPhone)',
       iphoneSteps: 'In the address bar, tap the Page Menu button > Website Settings > Camera > Allow, then reload the page.',
-      androidTitle: 'Android (Chrome)',
+      androidTitle: 'Chrome (Android)',
       androidSteps: 'In the address bar, tap View site information > Permissions > Camera > Allow, then reload the page.',
     },
     unavailable: {

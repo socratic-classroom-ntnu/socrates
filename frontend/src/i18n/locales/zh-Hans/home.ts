@@ -36,9 +36,9 @@ const home: Shape<typeof zhHant> = {
     denied: {
       title: '需要相机权限',
       body: '允许此网站使用相机，才能扫描老师提供的二维码。也可以改用输入代码。',
-      iphoneTitle: 'iPhone（Safari）',
+      iphoneTitle: 'Safari（iPhone）',
       iphoneSteps: '地址栏的网站菜单 → 网站设置 → 相机 → 允许，然后刷新页面。',
-      androidTitle: 'Android（Chrome）',
+      androidTitle: 'Chrome（Android）',
       androidSteps: '地址栏的查看网站信息 → 权限 → 相机 → 允许，然后刷新页面。',
     },
     unavailable: {

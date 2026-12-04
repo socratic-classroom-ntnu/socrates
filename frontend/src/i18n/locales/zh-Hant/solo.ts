@@ -31,7 +31,7 @@ export default {
     label: '回答蘇格拉底', placeholder: '說說你的理由，或者你在猶豫什麼…', waitingPlaceholder: '蘇格拉底回覆後，就可以接著寫', unavailablePlaceholder: '等蘇格拉底回應後，就可以繼續回答',
     answerLabel: '你的回答', answerPlaceholder: '用你自己的話說說，你會怎麼做、為什麼…',
     answerHint: '用自己的話回答就好，不用選立場，也沒有標準答案。草稿會自動保存。',
-    send: '送出回答', voice: '用說的', stopVoice: '停止錄音', hint: '不限回覆次數，慢慢想就好。訊息會先存下來，網路斷了也不會不見。',
+    send: '送出回答', voice: '用說的', stopVoice: '停止錄音', voiceListening: '正在聽…說完請再按一次麥克風結束。', hint: '不限回覆次數，慢慢想就好。訊息會先存下來，網路斷了也不會不見。',
     sendingHint: '訊息正在送出，請稍候。', savedHint: '你的訊息已經存好了。蘇格拉底回覆後，輸入框會重新打開。',
   },
   unavailable: {

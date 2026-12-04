@@ -33,9 +33,9 @@ export default {
     denied: {
       title: '需要相機權限',
       body: '允許此網站使用相機，才能掃描老師提供的 QR。也可以改用輸入代碼。',
-      iphoneTitle: 'iPhone（Safari）',
+      iphoneTitle: 'Safari（iPhone）',
       iphoneSteps: '網址列的網站選單 → 網站設定 → 相機 → 允許，再重新整理。',
-      androidTitle: 'Android（Chrome）',
+      androidTitle: 'Chrome（Android）',
       androidSteps: '網址列的網站資訊 → 權限 → 相機 → 允許，再重新整理。',
     },
     unavailable: {

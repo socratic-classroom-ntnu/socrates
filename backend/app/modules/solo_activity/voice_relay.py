@@ -228,30 +228,15 @@ class VoiceRelay:
         elif state == "reviewing":
             await self._after_point({"state": state})
 
-    async def _can_forward_audio(self) -> bool:
-        if self.ended is not None or self.stopped:
-            return False
-        try:
-            await self._ensure_visible()
-        except DomainError as refused:
-            if refused.code != "SOLO_ATTEMPT_NOT_FOUND":
-                raise
-            await self._end("unavailable")
-            return False
-        # The watcher or socket cleanup can end the relay during the database read.
-        return self.ended is None and not self.stopped
-
     async def from_browser(self, pcm: bytes) -> None:
         await self._tick()
-        live = self.live
-        if live is not None and await self._can_forward_audio() and live is self.live:
-            await live.send_audio(pcm)
+        if self.live is not None and self.ended is None and not self.stopped:
+            await self.live.send_audio(pcm)
 
     async def watch(
         self, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, every: float = 1.0
     ) -> None:
-        """The time limits on their own clock: they hold even when neither the browser nor the
-        voice model sends anything. Returns once voice mode has ended."""
+        """Check deletion and time limits even when neither socket sends anything."""
         while self.ended is None and not self.stopped:
             await sleep(every)
             try:
@@ -463,7 +448,7 @@ class VoiceRelay:
         t = self.turn
         allowed = float("inf") if whole else t.allowed_bytes
         while t.held and t.released_bytes + len(t.held[0]) <= allowed:
-            if not await self._can_forward_audio():
+            if self.ended is not None or self.stopped:
                 t.held.clear()
                 return
             chunk = t.held.pop(0)

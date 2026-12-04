@@ -132,17 +132,21 @@ def test_deleted_practice_rejects_activity_attempt_and_action_urls(client, stude
     opened = start(client).json()
     attempt_id, activity_id = opened["attempt_id"], opened["activity_id"]
     assert delete(client, attempt_id).status_code == 204
-    for response in (
-        client.get(f"/api/v2/solo/activities/{activity_id}"),
-        start_course_attempt(client, activity_id),
-    ):
-        assert (response.status_code, response.json()) == (404, {"detail": "ACTIVITY_NOT_FOUND"})
+    activity_url = f"/api/v2/solo/activities/{activity_id}"
+    response = client.get(activity_url)
+    assert (response.status_code, response.json()) == (404, {"detail": "PRACTICE_ACTIVITY_DELETED"})
+    response = start_course_attempt(client, activity_id)
+    assert (response.status_code, response.json()) == (404, {"detail": "ACTIVITY_NOT_FOUND"})
     for response in (
         client.get(f"/api/v2/solo/attempts/{attempt_id}"),
         do(client, attempt_id, "send_message", {"text": "不能主動害人"}),
         do(client, attempt_id, "send_message"),
     ):
         assert (response.status_code, response.json()) == NOT_FOUND
+    user(client, "otherstudent")
+    for url in (activity_url, "/api/v2/solo/activities/missing"):
+        response = client.get(url)
+        assert (response.status_code, response.json()) == (404, {"detail": "ACTIVITY_NOT_FOUND"})
 
 
 def test_deleted_unfinished_topic_creates_new_attempt_with_resumed_false(
@@ -257,30 +261,50 @@ async def test_voice_refuses_next_operation_without_caption(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("direction", ["microphone", "buffered_reply"])
-async def test_deleted_practice_stops_forwarding_audio_before_the_next_poll(
-    client, student, at, direction
+async def test_audio_chunks_skip_visibility_reads_and_stop_after_deletion_poll(
+    client, student, at, direction, monkeypatch
 ):
     opened = start(client).json()
     relay, live, messages, audio_out = new_relay(student, opened, at)
     await relay.start()
+    checks = 0
+    ensure_visible = relay._ensure_visible
+
+    async def check():
+        nonlocal checks
+        checks += 1
+        await ensure_visible()
+
+    monkeypatch.setattr(relay, "_ensure_visible", check)
     try:
         if direction == "microphone":
             await relay.from_browser(b"before deletion")
-            assert live.audio_in == [b"before deletion"]
+            await relay.from_browser(b"more audio")
+            assert live.audio_in == [b"before deletion", b"more audio"]
+            assert checks == 0
         else:
             await relay._on_event(voice_relay.LiveEvent("audio", b"a" * 1000))
+            await relay._on_event(voice_relay.LiveEvent("audio", b"b" * 1000))
             await relay._on_event(voice_relay.LiveEvent("audio", b"b" * 30000))
             await relay._on_event(voice_relay.LiveEvent("output_text", "你會怎麼想？"))
-            assert audio_out == [b"a" * 1000]
+            assert audio_out == [b"a" * 1000, b"b" * 1000]
+            assert checks == 1  # The caption is checked once, regardless of the audio chunks.
 
-        # Finish the delete before trying to forward more audio. No watcher is running.
         assert delete(client, opened["attempt_id"]).status_code == 204
+        before_poll = checks
+
+        async def poll(delay):
+            assert delay == 1.0
+
+        await asyncio.wait_for(relay.watch(sleep=poll), timeout=3)
+        assert checks == before_poll + 1
         if direction == "microphone":
             await relay.from_browser(b"after deletion")
-            assert live.audio_in == [b"before deletion"]
+            assert live.audio_in == [b"before deletion", b"more audio"]
         else:
             await relay._release(whole=True)
-            assert audio_out == [b"a" * 1000]
+            assert audio_out == [b"a" * 1000, b"b" * 1000]
+        assert checks == before_poll + 1
         assert [message["reason"] for message in messages if message["type"] == "to_typing"] == [
             "unavailable"
         ]

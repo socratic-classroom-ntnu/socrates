@@ -385,7 +385,14 @@ def _attempt_brief(row: SoloAttempt) -> dict:
 
 
 def activity_view(db, account: Account, activity_id: str, at: float) -> dict:
-    activity, _ = _published_activity(db, activity_id)
+    try:
+        activity, _ = _published_activity(db, activity_id)
+    except DomainError as error:
+        if error.code == "ACTIVITY_NOT_FOUND" and practice_records.is_deleted_for_owner(
+            db, account.id, activity_id
+        ):
+            raise DomainError("PRACTICE_ACTIVITY_DELETED", 404) from error
+        raise
     course = db.get(Course, activity.course_id)
     _enrollment(db, account, course, "ACTIVITY_NOT_FOUND")
     row = _own_attempt(db, activity.id, account.id)

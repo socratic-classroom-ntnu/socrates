@@ -68,6 +68,23 @@ def lock_for_attempt(db: Session, account: Account, attempt_id: str) -> None:
         courses.lock_practice_course(db, course)
 
 
+def is_deleted_for_owner(db: Session, account_id: str, activity_id: str) -> bool:
+    return (
+        db.scalar(
+            select(Activity.id)
+            .join(Course, Course.id == Activity.course_id)
+            .join(SoloAttempt, SoloAttempt.activity_id == Activity.id)
+            .where(
+                Activity.id == activity_id,
+                Activity.deleted.is_(True),
+                Course.practice_account_id == account_id,
+                SoloAttempt.account_id == account_id,
+            )
+        )
+        is not None
+    )
+
+
 def ensure_quota(db: Session, account_id: str, at: float) -> None:
     if used_today(db, account_id, at) >= courses.practice_daily_limit():
         raise DomainError("PRACTICE_DAILY_LIMIT", 429)

@@ -66,13 +66,16 @@ export function SoloDialoguePage() {
     return () => window.clearInterval(timer)
   }, [attempt, pendingAction, view])
 
-  if (attemptGone(attempt.error) || attemptGone(actionError)) {
-    if (!activity.data?.practice) return <Navigate to="/" replace />
+  const missingAttempt = attemptGone(attempt.error) || attemptGone(actionError)
+  const deletedActivity = activity.error instanceof ApiError && activity.error.status === 404
+    && activity.error.detail === 'PRACTICE_ACTIVITY_DELETED'
+  if (deletedActivity || (missingAttempt && activity.data?.practice)) {
     return <main className="solo-dialogue solo-dialogue--message">
       <h1>{t('practiceUnavailable')}</h1>
       <ButtonLink variant="outline" to="/my-dialogues">{t('dialogue.backToPractice')}</ButtonLink>
     </main>
   }
+  if (missingAttempt) return <Navigate to="/" replace />
   if (activity.loading && !activity.data) return <main className="solo-dialogue" aria-busy="true" />
   if (!activity.data) {
     const notFound = activity.error instanceof ApiError && activity.error.status === 404

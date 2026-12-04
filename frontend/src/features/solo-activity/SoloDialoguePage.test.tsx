@@ -1935,7 +1935,15 @@ test('a private first answer rejected for quota stays in the composer', async ()
   expect(screen.queryByText('已保存')).not.toBeInTheDocument()
 })
 
-test('a deleted private practice offers a return to My practice', async () => {
+test('an old link to a deleted private practice offers a return to My practice', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': () => { throw new ApiError(404, 'PRACTICE_ACTIVITY_DELETED') },
+  })
+  expect(await screen.findByRole('heading', { name: '這筆練習已無法使用。' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '回到我的練習' })).toHaveAttribute('href', '/my-dialogues')
+})
+
+test('a private practice deleted after the activity loaded offers a return to My practice', async () => {
   renderPage({
     'GET /solo/activities/a-1': { ...activity, practice: true },
     'GET /solo/attempts/attempt-1': () => { throw new ApiError(404, 'SOLO_ATTEMPT_NOT_FOUND') },

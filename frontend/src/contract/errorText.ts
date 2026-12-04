@@ -17,6 +17,7 @@ const CODES: Record<string, string> = {
   PRACTICE_DAILY_LIMIT: '今天的新對話次數用完了，明天再來。之前的對話可以繼續。',
   PRACTICE_TOPIC_NOT_FOUND: '找不到這個題目，請重新整理後再選一次。',
   PRACTICE_UNAVAILABLE: '練習暫時無法使用，請稍後再試。',
+  PRACTICE_ACTIVITY_DELETED: '這筆練習已無法使用。',
   ALREADY_SIGNED_IN: '這個裝置已經登入了，會用目前的身分繼續加入。',
   ACTION_SCOPE_REQUIRED: '這個操作不適用於目前的對象。',
   ACTIVITY_ACTION_UNAVAILABLE: '活動狀態已更新，請重新整理後再試。',

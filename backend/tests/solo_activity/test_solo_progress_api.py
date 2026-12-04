@@ -1,7 +1,6 @@
 """T5 live progress: owner-only, status and turn counts only, never what anyone wrote."""
 
 import json
-import time
 
 import pytest
 from sqlalchemy import select
@@ -26,7 +25,7 @@ from tests.solo_activity.test_solo_attempts_api import (
     start_and_answer,
     to_confirming,
 )
-from tests.solo_activity.test_solo_roster_api import set_times
+from tests.solo_activity.test_solo_roster_api import set_times, touch
 
 
 def progress(client, activity_id):
@@ -39,7 +38,7 @@ def start_with_two_scenarios(client, activity_id):
     return attempt
 
 
-def set_attempt(attempt_id, state, scenario_index, turn=0, updated_at=None):
+def set_attempt(attempt_id, state, scenario_index, turn=0):
     """Put an attempt straight into a state; the state machine has its own tests."""
     with storage.transaction() as db:
         row = db.get(SoloAttempt, attempt_id)
@@ -48,8 +47,6 @@ def set_attempt(attempt_id, state, scenario_index, turn=0, updated_at=None):
         entries = [dict(entry) for entry in row.progress]
         entries[scenario_index]["turn_index"] = turn
         row.progress = entries
-        if updated_at is not None:
-            row.updated_at = updated_at
 
 
 def student_row(view, display_name):
@@ -195,7 +192,7 @@ def test_attention_after_300_seconds(client, tutor, monkeypatch):
     join(client, s["course"], "review")
     review_attempt = start_and_answer(client, s["activity_id"], tutor)
     add_scenario(review_attempt["id"], SECOND)
-    set_attempt(review_attempt["id"], "completed", 1, updated_at=time.time() - 3600)
+    set_attempt(review_attempt["id"], "completed", 1)
     with storage.transaction() as db:
         last_message = max(
             db.scalars(
@@ -205,6 +202,7 @@ def test_attention_after_300_seconds(client, tutor, monkeypatch):
         row = db.get(SoloAttempt, attempt["id"])
         # The attempt row looks stale, but the latest message is recent: the later one counts.
         row.updated_at = last_message - 1000
+    touch(review_attempt["id"], last_message - 3600)
 
     switch(client, s["teacher"])
     monkeypatch.setattr(solo_progress, "now", lambda: last_message + 299)
@@ -219,7 +217,9 @@ def test_attention_after_300_seconds(client, tutor, monkeypatch):
     view = ok(progress(client, s["activity_id"]))
     assert student_row(view, "student同學")["attention"] is True
     # Done students are never waiting on anyone, however long ago they acted.
-    assert student_row(view, "review同學")["attention"] is False
+    completed = student_row(view, "review同學")
+    assert completed["last_activity_at"] == last_message - 3600
+    assert completed["attention"] is False
     assert view["summary"]["attention"] == 1
 
 

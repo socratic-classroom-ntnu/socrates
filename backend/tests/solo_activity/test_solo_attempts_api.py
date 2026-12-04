@@ -121,6 +121,13 @@ def answer(client, attempt_id, text="不能主動害人"):
     return ok(do(client, attempt_id, "send_message", {"text": text}))
 
 
+def start_and_answer(client, activity_id, tutor):
+    attempt = ok(start(client, activity_id))
+    _, replies = tutor
+    replies.append(OPENING)
+    return answer(client, attempt["id"])
+
+
 def add_scenario(attempt_id, text, scenario_id="s2"):
     """What scenario extension will do (O5): append the next scenario to the attempt's sequence."""
     with storage.transaction() as db:

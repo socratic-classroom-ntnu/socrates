@@ -1,10 +1,8 @@
 """The course owner's roster (the 學生 tab): every enrolled student with their 最近活動 and 活動進度.
 
-最近活動 is worked out as on the live page (progress.py): for each of the student's attempts in the
-course, the later of its last update and its last message, and the latest of those; attempts in
-soft-deleted activities still count, being the student's answers all the same. 活動進度 counts the
-completed attempts among the activities open or ended now, and never any other activity, so it is
-never more than counted_activities.
+最近活動 is worked out as on the live page (progress.py): the latest update or message from any
+started attempt in the course. Started attempts in soft-deleted activities still count.
+活動進度 counts completed attempts among the activities open or ended now.
 """
 
 from typing import Any, cast
@@ -17,6 +15,7 @@ from app.modules.course_management.repositories import Activity, Course, Enrollm
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity.guest_records import student_kinds
+from app.modules.solo_activity.practice_records import first_student_times
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 
 COUNTED_STATUSES = frozenset({"open", "ended"})
@@ -62,10 +61,12 @@ def roster_view(db: Session, account: Account, course_id: str, at: float) -> dic
             )
         )
     )
+    first_messages = first_student_times(db, [row.id for row in attempts])
+    started = [row for row in attempts if row.id in first_messages]
     last_message: dict[str, float] = dict(
         db.execute(
             select(SoloMessage.attempt_id, func.max(SoloMessage.created_at))
-            .where(SoloMessage.attempt_id.in_([row.id for row in attempts]))
+            .where(SoloMessage.attempt_id.in_([row.id for row in started]))
             .group_by(SoloMessage.attempt_id)
         )
         .tuples()
@@ -73,7 +74,7 @@ def roster_view(db: Session, account: Account, course_id: str, at: float) -> dic
     )
     last_at: dict[str, float] = {}
     completed: dict[str, int] = {}
-    for row in attempts:
+    for row in started:
         latest = max(row.updated_at, last_message.get(row.id) or row.updated_at)
         last_at[row.account_id] = max(latest, last_at.get(row.account_id, latest))
         if row.activity_id in counted and row.state == "completed":

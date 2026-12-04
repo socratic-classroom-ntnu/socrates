@@ -17,6 +17,7 @@ from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity.guest_records import student_kinds
 from app.modules.solo_activity.metrics import Judged, student_metrics
+from app.modules.solo_activity.practice_records import first_student_times
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from app.modules.solo_activity.service import REVIEW_STATES, final_status, review_status
 
@@ -113,6 +114,7 @@ def progress_view(db, account: Account, activity_id: str, at: float) -> dict:
         row.account_id: row
         for row in db.scalars(select(SoloAttempt).where(SoloAttempt.activity_id == activity.id))
     }
+    first_messages = first_student_times(db, [row.id for row in attempts.values()])
     last_message = dict(
         db.execute(
             select(SoloMessage.attempt_id, func.max(SoloMessage.created_at))
@@ -128,6 +130,8 @@ def progress_view(db, account: Account, activity_id: str, at: float) -> dict:
     students = []
     for enrollment in enrolled:
         row = attempts.get(enrollment.account_id)
+        if row is not None and row.id not in first_messages:
+            row = None
         cells = _cells(row)
         if row is None:
             overall, last_at = "not_started", None

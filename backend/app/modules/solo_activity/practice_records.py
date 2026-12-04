@@ -1,4 +1,4 @@
-"""First student messages define when private practice starts and uses quota."""
+"""First student messages define when attempts start and private practice uses quota."""
 
 from collections.abc import Callable
 

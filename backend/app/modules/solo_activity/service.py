@@ -665,16 +665,20 @@ def _prepare_extension(db, row: SoloAttempt, a: AttemptState, account: Account) 
     }
 
 
-def ensure_prepared_attempt_visible(prepared: dict) -> None:
+async def ensure_prepared_attempt_visible(prepared: dict) -> None:
     # The teacher's activity-level radar also calls _call_program without an attempt.
     attempt_id = prepared.get("attempt_id")
     if attempt_id is None:
         return
-    with transaction() as db:
-        row = db.get(SoloAttempt, attempt_id)
-        if row is None or row.account_id != prepared["account_id"]:
-            raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
-        practice_records.ensure_visible(db, row)
+
+    def check() -> None:
+        with transaction() as db:
+            row = db.get(SoloAttempt, attempt_id)
+            if row is None or row.account_id != prepared["account_id"]:
+                raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+            practice_records.ensure_visible(db, row)
+
+    await asyncio.to_thread(check)
 
 
 async def _call_program(prepared: dict, kind: str, schema, endpoint: str):
@@ -871,7 +875,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
         # may outlast the ingress or the browser: the summary is written after the response, and
         # the page re-reads the attempt while it is awaiting_reflection_prompt.
         if defer is not None:
-            ensure_prepared_attempt_visible(prepared)
+            await ensure_prepared_attempt_visible(prepared)
             defer(prepared)
             return prepared["waiting_view"]
         return await _finish_final(prepared)

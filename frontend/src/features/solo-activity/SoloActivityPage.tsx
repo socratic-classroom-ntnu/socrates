@@ -8,7 +8,7 @@ import { formatDateTime } from '../../i18n/format'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import '../../styles/solo.css'
-import type { SoloActivityView } from './soloView'
+import { isDeletedPracticeActivity, type SoloActivityView } from './soloView'
 
 const SCENARIO_NOTE = { confirmed: 'confirmed', capped: 'capped', in_dialogue: 'inDialogue' } as const
 
@@ -20,13 +20,18 @@ export function SoloActivityPage() {
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<unknown>(null)
   // 我的對話的私人活動（spec §10 M16、M20）：沒有課程頁可回，所有返回都回「我的對話」，導覽也亮它
-  const practice = activity.data?.practice === true
+  const deletedPractice = isDeletedPracticeActivity(activity.error)
+  const practice = deletedPractice || activity.data?.practice === true
   useShellBack(
     practice ? '/my-dialogues' : activity.data ? `/learn/courses/${activity.data.course_id}` : '/',
     practice ? t('shell:nav.dialogues') : t('activity.back'),
   )
   useShellActive(practice ? 'dialogues' : null)
 
+  if (deletedPractice) return <main className="solo-activity solo-activity--message">
+    <h1>{t('practiceUnavailable')}</h1>
+    <ButtonLink variant="outline" to="/my-dialogues">{t('dialogue.backToPractice')}</ButtonLink>
+  </main>
   if (activity.loading && !activity.data) return <main className="solo-activity" aria-busy="true" />
   if (!activity.data) {
     const notFound = activity.error instanceof ApiError && activity.error.status === 404

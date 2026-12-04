@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from threading import get_ident
 
 import pytest
 from sqlalchemy import select
@@ -369,6 +370,78 @@ async def test_deleted_attempt_does_not_launch_a_prepared_provider_call(
         await service.write_deferred({**prepared, kind: True})
     assert tutor[0] == []
     assert count(SoloMessage) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("paused_at", ["visibility_read", "provider_open"])
+async def test_voice_does_not_keep_a_new_model_after_watcher_notices_deletion(
+    client, student, at, monkeypatch, paused_at
+):
+    opened = start(client).json()
+    relay, live, messages, _ = new_relay(student, opened, at)
+    await relay.start()
+    paused = asyncio.Event()
+    resume = asyncio.Event()
+    ensure_visible = relay._ensure_visible
+    next_live = FakeLive("", "zh-Hant")
+    opened_again = False
+
+    async def pause():
+        paused.set()
+        await resume.wait()
+
+    async def open_next(_instruction, _locale):
+        nonlocal opened_again
+        opened_again = True
+        if paused_at == "provider_open":
+            await pause()
+        return next_live
+
+    async def pause_after_read():
+        await ensure_visible()
+        if paused_at == "visibility_read":
+            await pause()
+
+    async def poll(_delay):
+        pass
+
+    monkeypatch.setattr(relay, "_ensure_visible", pause_after_read)
+    monkeypatch.setattr(relay, "open_live", open_next)
+    opening = asyncio.create_task(relay._open("下一個情境"))
+    try:
+        await asyncio.wait_for(paused.wait(), timeout=3)
+        assert delete(client, opened["attempt_id"]).status_code == 204
+        await asyncio.wait_for(relay.watch(sleep=poll), timeout=3)
+        assert messages[-1]["reason"] == "unavailable"
+    finally:
+        resume.set()
+        result = await asyncio.wait_for(opening, timeout=3)
+        await relay.close()
+    assert result is None
+    assert opened_again == (paused_at == "provider_open")
+    assert next_live.closed == opened_again
+    assert live.closed
+
+
+@pytest.mark.asyncio
+async def test_provider_visibility_query_runs_off_the_event_loop(
+    client, student, at, tutor, monkeypatch
+):
+    opened = start(client).json()
+    prepared = prepare_turn(student["id"], opened["attempt_id"], at["now"])
+    loop_thread = get_ident()
+    checked_on = []
+    ensure_visible = service.practice_records.ensure_visible
+
+    def check(db, row):
+        checked_on.append(get_ident())
+        ensure_visible(db, row)
+
+    monkeypatch.setattr(service.practice_records, "ensure_visible", check)
+    tutor[1].append(NOT_MET)
+    assert await service._call_tutor(prepared) is not None
+    assert len(checked_on) == 1
+    assert checked_on[0] != loop_thread
 
 
 @pytest.mark.asyncio

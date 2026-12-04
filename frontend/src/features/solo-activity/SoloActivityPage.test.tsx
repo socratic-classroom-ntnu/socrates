@@ -231,6 +231,14 @@ test('an ended activity with an attempt offers the record, not continuing (C7)',
   await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/learn/activities/a-1/dialogue'))
 })
 
+test('opening the overview of a deleted practice offers a return to My practice', async () => {
+  mockApi({ 'GET /solo/activities/a-1': () => { throw new ApiError(404, 'PRACTICE_ACTIVITY_DELETED') } })
+  renderPage()
+
+  expect(await screen.findByRole('heading', { name: '這筆練習已無法使用。' })).toBeInTheDocument()
+  expect(within(screen.getByRole('main')).getByRole('link', { name: '回到我的練習' })).toHaveAttribute('href', '/my-dialogues')
+})
+
 test('unknown activity shows not found', async () => {
   mockApi({ 'GET /solo/activities/a-1': () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') } })
   renderPage()

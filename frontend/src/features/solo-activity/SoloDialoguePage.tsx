@@ -11,7 +11,7 @@ import { ScenarioBoard } from './ScenarioBoard'
 import { SoloComposer } from './SoloComposer'
 import { SoloProgress } from './SoloProgress'
 import { SoloTimeline } from './SoloTimeline'
-import { can, currentScenario, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
+import { can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
 import { VoiceMode } from './voice/VoiceMode'
 
@@ -67,9 +67,7 @@ export function SoloDialoguePage() {
   }, [attempt, pendingAction, view])
 
   const missingAttempt = attemptGone(attempt.error) || attemptGone(actionError)
-  const deletedActivity = activity.error instanceof ApiError && activity.error.status === 404
-    && activity.error.detail === 'PRACTICE_ACTIVITY_DELETED'
-  if (deletedActivity || (missingAttempt && activity.data?.practice)) {
+  if (isDeletedPracticeActivity(activity.error) || (missingAttempt && activity.data?.practice)) {
     return <main className="solo-dialogue solo-dialogue--message">
       <h1>{t('practiceUnavailable')}</h1>
       <ButtonLink variant="outline" to="/my-dialogues">{t('dialogue.backToPractice')}</ButtonLink>

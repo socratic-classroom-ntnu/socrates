@@ -95,6 +95,23 @@ describe('first time (MyDialogFirst)', () => {
 })
 
 describe('with dialogues (MyDialogList)', () => {
+  test('continues and reviews practices when an older backend omits available actions', async () => {
+    function legacyDialogue(extra: Partial<Dialogue> = {}) {
+      const record: Partial<Dialogue> = dialogue(extra)
+      delete record.available_actions
+      return record
+    }
+
+    open([
+      legacyDialogue(),
+      legacyDialogue({ activity_id: 'a-2', attempt_id: 't-2', status: 'completed' }),
+    ], 2)
+    const list = await screen.findByRole('list', { name: '最近的練習' })
+    expect(within(list).getByRole('link', { name: /繼續練習/ })).toHaveAttribute('href', '/learn/activities/a-1/dialogue')
+    expect(within(list).getByRole('link', { name: /看回顧/ })).toHaveAttribute('href', '/learn/activities/a-2/dialogue')
+    expect(within(list).queryByRole('button', { name: /管理練習/ })).not.toBeInTheDocument()
+  })
+
   test('dialogue cards show the topic, status, date and the right link', async () => {
     open([
       dialogue(),

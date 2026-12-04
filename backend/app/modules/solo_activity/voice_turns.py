@@ -111,7 +111,7 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
     """
     if "view" in prepared:
         await heard
-        service.ensure_prepared_attempt_visible(prepared)
+        await service.ensure_prepared_attempt_visible(prepared)
         return VoiceStep(view=prepared["view"])
     # The student hears the voice model, never reply_text: only the summary is held to the script.
     tutor = service._call_tutor(prepared, unshown=("reply_text",))

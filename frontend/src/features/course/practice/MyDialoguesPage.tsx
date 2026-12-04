@@ -283,6 +283,8 @@ function WithDialogues({ data, topics, phone, busy, onStart, onPick, deletingIds
 function DialogueCard({ dialogue, deleting, onRemove }: { dialogue: Dialogue; deleting: boolean; onRemove(dialogue: Dialogue): void }) {
   const { t, locale } = useT('practice')
   const done = dialogue.status === 'completed'
+  // During a rolling deploy an older backend can still omit the action list.
+  const canDelete = dialogue.available_actions?.includes('delete')
   const to = `/learn/activities/${dialogue.activity_id}/dialogue`
   return <article className={`${styles.card} ${styles[`cat-${dialogue.category ?? 'none'}`]}`}>
     <div className={styles.dialogueHead}>
@@ -290,7 +292,7 @@ function DialogueCard({ dialogue, deleting, onRemove }: { dialogue: Dialogue; de
         <h3>{dialogue.title}</h3>
         <span className={done ? styles.pillDone : styles.pillOpen}>{t(done ? 'completed' : 'inProgress')}</span>
       </div>
-      {dialogue.available_actions.includes('delete') && <Menu
+      {canDelete && <Menu
         label={t('manage', { title: dialogue.title })}
         trigger={<span aria-hidden="true">⋮</span>}
         align="end"

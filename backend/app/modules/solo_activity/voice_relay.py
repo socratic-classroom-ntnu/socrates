@@ -209,20 +209,27 @@ class VoiceRelay:
 
     async def _ensure_visible(self) -> None:
         if self.practice:
-            await asyncio.to_thread(
-                service.ensure_prepared_attempt_visible,
-                {"account_id": self.account_id, "attempt_id": self.attempt_id},
+            await service.ensure_prepared_attempt_visible(
+                {"account_id": self.account_id, "attempt_id": self.attempt_id}
             )
 
-    async def _open(self, scenario: str) -> LiveSession:
+    async def _open(self, scenario: str) -> LiveSession | None:
         await self._ensure_visible()
-        return await self.open_live(system_instruction(scenario, self.locale), self.locale)
+        if self.ended is not None or self.stopped:
+            return None
+        live = await self.open_live(system_instruction(scenario, self.locale), self.locale)
+        if self.ended is not None or self.stopped:
+            await live.close()
+            return None
+        return live
 
     # ---- the session ------------------------------------------------------------------------
 
     async def start(self) -> None:
         state, scenario = await self._scenario()
         self.live = await self._open(scenario)
+        if self.live is None:
+            return
         if state in ("confirming", "reflecting"):
             await self._read_point()
         elif state == "reviewing":
@@ -262,9 +269,9 @@ class VoiceRelay:
 
     async def run(self) -> ToTyping:
         """Relays the voice model's events until voice mode ends; returns why."""
-        assert self.live is not None
         while self.ended is None and not self.stopped:
             live = self.live
+            assert live is not None
             async for event in live.events():
                 try:
                     await self._on_event(event)
@@ -633,7 +640,10 @@ class VoiceRelay:
         await self._view(out.get("view"))
         old = self.live
         _, scenario = await self._scenario()
-        self.live = await self._open(scenario)
+        live = await self._open(scenario)
+        if live is None:
+            return
+        self.live = live
         self._leave_point()
         if old is not None:
             self._keep_usage(old)

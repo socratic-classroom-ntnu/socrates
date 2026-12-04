@@ -215,6 +215,8 @@ DYNAMIC_REASON_CODES: tuple[str, ...] = (
     "SYSTEM_AI_MODEL_INVALID",
     "SYSTEM_AI_MODEL_NOT_FOUND",
     "SYSTEM_AI_MODEL_REQUIRED",
+    # Turning on 「老師沒設金鑰時用系統 AI」 before the 系統 AI is set up (admin/service.py _ENABLE_NEEDS).
+    "SYSTEM_AI_NOT_CONFIGURED",
     "SYSTEM_AI_QUOTA",
     "SYSTEM_AI_TIMEOUT",
     "SYSTEM_AI_UNREACHABLE",

@@ -207,6 +207,7 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
         "updated_at": None,
         "updated_by_name": None,
         "disable_warning": "關掉後，多人模式的網址和功能都不能使用，正在進行中的也會無法繼續。之後可以再打開。",
+        "enable_blocked": None,
     }
     # 後台 spec P35: off by default, and turning it off asks first with its own warning.
     assert fallback == {
@@ -217,6 +218,8 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
         "updated_at": None,
         "updated_by_name": None,
         "disable_warning": "關掉後，沒設金鑰的老師，課程裡的學生對話會無法繼續，直到老師自己設好 AI 連線。之後可以再打開。",
+        # 系統 AI 還沒設好，打不開（後台的開關會停用）。
+        "enable_blocked": "SYSTEM_AI_NOT_CONFIGURED",
     }
     # 分析紀錄: off until an admin turns it on; turning it off asks first.
     assert (interaction["key"], interaction["enabled"]) == ("interaction_log", False)

@@ -9713,6 +9713,18 @@
             ],
             "title": "Disable Warning"
           },
+          "enable_blocked": {
+            "anyOf": [
+              {
+                "const": "SYSTEM_AI_NOT_CONFIGURED",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enable Blocked"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -9755,7 +9767,8 @@
           "enabled",
           "updated_at",
           "updated_by_name",
-          "disable_warning"
+          "disable_warning",
+          "enable_blocked"
         ],
         "title": "ToggleView",
         "type": "object"

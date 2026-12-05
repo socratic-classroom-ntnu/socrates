@@ -136,7 +136,7 @@ test('with the switch on, teacher courses say in use', async () => {
 test('nothing set up yet: the warning and an empty form without cancel', async () => {
   get.mockResolvedValue(empty)
   renderAt()
-  expect(await screen.findByText('還沒設定系統 AI。學生的「我的對話」現在不能用；功能開關「老師沒設金鑰時用系統 AI」打開了也沒有作用。')).toBeInTheDocument()
+  expect(await screen.findByText('還沒設定系統 AI。學生的「我的練習」現在不能用；功能開關「老師沒設金鑰時用系統 AI」打開了也沒有作用。')).toBeInTheDocument()
   const form = screen.getByRole('form', { name: '設定系統 AI 連線' })
   expect(modelField()).toHaveTextContent('選擇模型')
   expect(modelField()).toBeDisabled()

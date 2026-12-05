@@ -56,10 +56,14 @@ export function VoiceMode({ view, onView, slot = null }: {
   const { features } = useFeatures()
   const voice = useSoloVoice(view, onView)
   const [full, setFull] = useState(false)
-  const offered = features.voice_mode === true && micAllowed(view)
+  const unavailable = voice.ended?.reason === 'unavailable'
+  const offered = features.voice_mode === true && micAllowed(view) && !unavailable
 
   if (!voice.active) {
-    const note = voice.error ? t(`voice.${voice.error}`) : voice.ended?.text
+    const message = unavailable ? t('practiceUnavailable')
+      : voice.ended?.reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
+      : voice.ended?.text
+    const note = voice.error ? t(`voice.${voice.error}`) : message
     if (!offered && !note) return null
     return <div className="solo-voice-entry">
       {offered && <button

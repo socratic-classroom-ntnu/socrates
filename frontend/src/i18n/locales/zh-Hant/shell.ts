@@ -133,7 +133,7 @@ export default {
     admin: '後台',
     label: '主選單',
     home: '首頁',
-    dialogues: '我的對話',
+    dialogues: '我的練習',
     groups: '分組課',
     me: '我',
     bank: '個人題庫',

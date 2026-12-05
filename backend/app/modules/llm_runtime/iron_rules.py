@@ -540,6 +540,7 @@ async def guarded_generate(
     generate: Generate | None = None,
     about: list[str] | None = None,
     unshown: tuple[str, ...] = (),
+    before_call: Callable[[], Awaitable[None]] | None = None,
 ) -> tuple[JSON, JSON]:
     """以鐵則包住一次 provider 呼叫，並把這次呼叫與完整回覆側錄進後台「分析紀錄」。
 
@@ -556,6 +557,7 @@ async def guarded_generate(
             context=context,
             generate=generate,
             unshown=unshown,
+            before_call=before_call,
         )
     except (Exception, asyncio.CancelledError) as error:
         # A caller's asyncio.wait_for that times out cancels this call with CancelledError, a
@@ -586,6 +588,7 @@ async def _guarded_call(
     context: JSON | None,
     generate: Generate | None,
     unshown: tuple[str, ...],
+    before_call: Callable[[], Awaitable[None]] | None,
 ) -> tuple[JSON, JSON]:
     """以鐵則包住一次 provider 呼叫：前處理 → 產生（最多兩次）→ 檢查 → 才串流可見文字。"""
     from app.modules.ai_providers.service import ProviderSchemaMismatch
@@ -605,6 +608,8 @@ async def _guarded_call(
         prompt = _note(prompt, OVERRIDE_NOTE)
     reasons: list[str] = []
     short: list[tuple[str, str]] = []
+    if before_call is not None:
+        await before_call()
     try:
         result, audit = await generate(binding, prompt, schema, hold)
         reason = check(kind, result, hint, context, unshown)
@@ -618,6 +623,8 @@ async def _guarded_call(
         reasons.append(reason)
         first = audit
         note = short_note(short) if short else retry_note(reason)
+        if before_call is not None:
+            await before_call()
         result, audit = await generate(binding, _note(prompt, note), schema, hold)
         audit = merge_usage(first, audit)
         reason = check(kind, result, hint, context, unshown)

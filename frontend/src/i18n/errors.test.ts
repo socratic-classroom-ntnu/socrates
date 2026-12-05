@@ -4,10 +4,10 @@ import i18n from '.'
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options)
 
-// 錯誤碼有自己的句子時，句子優先；HTTP 狀態只是沒有句子時的退路（我的對話的每日上限是 429）
+// 錯誤碼有自己的句子時，句子優先；HTTP 狀態只是沒有句子時的退路（我的練習的每日上限是 429）
 describe('errorMessage', () => {
   test('a code with its own sentence wins over the 429 fallback', () => {
-    expect(errorMessage(t, new ApiError(429, 'PRACTICE_DAILY_LIMIT'))).toBe('今天的新對話次數用完了，明天再來。之前的對話可以繼續。')
+    expect(errorMessage(t, new ApiError(429, 'PRACTICE_DAILY_LIMIT'))).toBe('今天的新練習次數用完了，明天再來。之前的練習可以繼續。')
   })
 
   test('a plain 429 still reads as too many requests', () => {

@@ -44,6 +44,7 @@ from app.modules.platform.errors import DomainError
 from app.modules.platform.rate_limit import enforce_rate_limit
 from app.modules.platform.storage import transaction
 from app.modules.solo_activity import attempt_machine as machine
+from app.modules.solo_activity import practice_records
 from app.modules.solo_activity.attempt_machine import (
     AttemptState,
     FinalProgress,
@@ -161,16 +162,20 @@ def _own_attempt(db, activity_id: str, account_id: str) -> SoloAttempt | None:
     )
 
 
-def _locked_attempt(db, account: Account, attempt_id: str) -> SoloAttempt:
+def _locked_attempt(db, account: Account | None, attempt_id: str) -> SoloAttempt:
     """Someone else's attempt is indistinguishable from a missing one, for teachers too."""
+    if account is None:
+        raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+    practice_records.lock_for_attempt(db, account, attempt_id)
     row = db.scalar(
         select(SoloAttempt)
-        .where(SoloAttempt.id == attempt_id)
+        .where(SoloAttempt.id == attempt_id, SoloAttempt.account_id == account.id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if row is None or row.account_id != account.id:
+    if row is None:
         raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+    practice_records.ensure_visible(db, row)
     return row
 
 
@@ -209,7 +214,15 @@ def _store(row: SoloAttempt, a: AttemptState) -> None:
 
 
 def _add_message(
-    db, row: SoloAttempt, role: str, text: str, observations=None, meta=None, locale=None
+    db,
+    row: SoloAttempt,
+    role: str,
+    text: str,
+    observations=None,
+    meta=None,
+    locale=None,
+    *,
+    created_at: float | None = None,
 ) -> None:
     """The attempt row is locked, so the next seq cannot race. ``locale`` is the language the
     student chose when writing; the text itself is kept exactly as written, never translated."""
@@ -224,6 +237,7 @@ def _add_message(
             observations=observations,
             meta=meta,
             locale=locale,
+            created_at=created_at,
         )
     )
     db.flush()
@@ -371,7 +385,14 @@ def _attempt_brief(row: SoloAttempt) -> dict:
 
 
 def activity_view(db, account: Account, activity_id: str, at: float) -> dict:
-    activity, _ = _published_activity(db, activity_id)
+    try:
+        activity, _ = _published_activity(db, activity_id)
+    except DomainError as error:
+        if error.code == "ACTIVITY_NOT_FOUND" and practice_records.is_deleted_for_owner(
+            db, account.id, activity_id
+        ):
+            raise DomainError("PRACTICE_ACTIVITY_DELETED", 404) from error
+        raise
     course = db.get(Course, activity.course_id)
     _enrollment(db, account, course, "ACTIVITY_NOT_FOUND")
     row = _own_attempt(db, activity.id, account.id)
@@ -392,6 +413,7 @@ def ensure_available(db, account: Account, attempt_id: str, action: str, at: flo
     row = db.get(SoloAttempt, attempt_id)
     if row is None or row.account_id != account.id:
         raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+    practice_records.ensure_visible(db, row)
     _refuse_if_ended(db, row, at)
     if action not in machine.actions_for(_state(row), at):
         raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)
@@ -401,6 +423,7 @@ def attempt_view(db, account: Account, attempt_id: str, at: float) -> dict:
     row = db.get(SoloAttempt, attempt_id)
     if row is None or row.account_id != account.id:
         raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+    practice_records.ensure_visible(db, row)
     return _attempt_view(db, row, at)
 
 
@@ -416,6 +439,11 @@ def start(db, account: Account, activity_id: str, at: float) -> dict:
     """
     activity, _ = _published_activity(db, activity_id)
     course = db.get(Course, activity.course_id)
+    if course.practice_account_id is not None:
+        if course.practice_account_id != account.id:
+            raise DomainError("ACTIVITY_NOT_FOUND", 404)
+        activities.lock_practice_course(db, course)
+        activity, _ = _published_activity(db, activity_id)
     # Locked: a removal at the same moment must not leave an attempt without an enrollment.
     _enrollment(db, account, course, "ACTIVITY_NOT_FOUND", lock=True)
     row = _own_attempt(db, activity.id, account.id)
@@ -486,7 +514,7 @@ def _transition(db, row: SoloAttempt, a: AttemptState, action: str, body, at: fl
         message = cast("SendMessageBody", body)
         new, pending = machine.send_message(a, message.text, at, revise_hint=message.revise_hint)
         meta = {"revise_hint": message.revise_hint} if message.revise_hint is not None else None
-        _add_message(db, row, "student", message.text, meta=meta, locale=locale)
+        _add_message(db, row, "student", message.text, meta=meta, locale=locale, created_at=at)
         return new, pending
     if action == "retry":
         enforce_rate_limit(db, f"solo:{row.id}", 20, 60, error_code="RATE_LIMITED")
@@ -520,7 +548,15 @@ def _final_transition(
         raise DomainError("SOLO_REVISE_HINT_INVALID", 422)
     new, pending = machine.continue_reflection(a, at)
     # The sentence is the student's own words: kept, and quotable by the next summary.
-    _add_message(db, row, "student", message.text, meta={"final_feedback": True}, locale=locale)
+    _add_message(
+        db,
+        row,
+        "student",
+        message.text,
+        meta={"final_feedback": True},
+        locale=locale,
+        created_at=at,
+    )
     return new, pending
 
 
@@ -530,7 +566,16 @@ def _refuse_if_ended(db, row: SoloAttempt, at: float) -> None:
         raise DomainError("ACTIVITY_ENDED", 409)
 
 
-def begin_action(db, account: Account, attempt_id: str, action: str, body, at: float) -> dict:
+def begin_action(
+    db,
+    account: Account,
+    attempt_id: str,
+    action: str,
+    body,
+    at: float,
+    *,
+    practice_clock: Callable[[], float] | None = None,
+) -> dict:
     """Tx1. Returns either the final view or what finish_action needs to call the provider.
 
     An ended activity refuses every action. A provider call already started before the end
@@ -546,6 +591,10 @@ def begin_action(db, account: Account, attempt_id: str, action: str, body, at: f
             _store(row, new)
             return {"view": _attempt_view(db, row, at)}
         return _prepare_final(db, row, new, final_pending, account, at)
+    if action == "send_message":
+        at = practice_records.ensure_first_message_allowed(
+            db, account, row, at, clock=practice_clock
+        )
     new, pending = _transition(db, row, _state(row), action, body, at, _student_locale(account))
     if pending is None:
         _store(row, new)
@@ -616,6 +665,22 @@ def _prepare_extension(db, row: SoloAttempt, a: AttemptState, account: Account) 
     }
 
 
+async def ensure_prepared_attempt_visible(prepared: dict) -> None:
+    # The teacher's activity-level radar also calls _call_program without an attempt.
+    attempt_id = prepared.get("attempt_id")
+    if attempt_id is None:
+        return
+
+    def check() -> None:
+        with transaction() as db:
+            row = db.get(SoloAttempt, attempt_id)
+            if row is None or row.account_id != prepared["account_id"]:
+                raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+            practice_records.ensure_visible(db, row)
+
+    await asyncio.to_thread(check)
+
+
 async def _call_program(prepared: dict, kind: str, schema, endpoint: str):
     """Each binding in order, every attempt audited. Returns (validated result, binding), or None
     when none of them gave a usable one: any failure is a missing result, never a stuck student."""
@@ -635,11 +700,14 @@ async def _call_program(prepared: dict, kind: str, schema, endpoint: str):
                     kind=kind,
                     context=prepared["context"],
                     about=prepared.get("about"),
+                    before_call=lambda: ensure_prepared_attempt_visible(prepared),
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )
             validated = schema.model_validate(result)
         except Exception as exc:  # noqa: BLE001 — see the docstring
+            if isinstance(exc, DomainError) and exc.code == "SOLO_ATTEMPT_NOT_FOUND":
+                raise
             reason = (
                 getattr(exc, "reason", None)
                 or getattr(exc, "code", None)
@@ -761,11 +829,14 @@ async def _call_tutor(
                     kind=PROGRAM,
                     context=prepared["context"],
                     unshown=unshown,
+                    before_call=lambda: ensure_prepared_attempt_visible(prepared),
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )
             turn = SoloTurn.model_validate(result)
         except Exception as exc:  # noqa: BLE001 — any provider failure leaves the turn retryable
+            if isinstance(exc, DomainError) and exc.code == "SOLO_ATTEMPT_NOT_FOUND":
+                raise
             reason = (
                 getattr(exc, "reason", None)
                 or getattr(exc, "code", None)
@@ -804,6 +875,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
         # may outlast the ingress or the browser: the summary is written after the response, and
         # the page re-reads the attempt while it is awaiting_reflection_prompt.
         if defer is not None:
+            await ensure_prepared_attempt_visible(prepared)
             defer(prepared)
             return prepared["waiting_view"]
         return await _finish_final(prepared)
@@ -916,14 +988,14 @@ async def write_stance(prepared: dict) -> None:
     called = await _call_program(
         prepared, STANCE_PROGRAM, StanceClassification, "solo.stance_classify"
     )
-    if called is None:
-        return
-    placed, _ = called
-    if placed.stance_id is None or placed.stance_id not in prepared["stance_ids"]:
-        return
     with transaction() as db:
         account = db.get(Account, prepared["account_id"])
         row = _locked_attempt(db, account, prepared["attempt_id"])
+        if called is None:
+            return
+        placed, _ = called
+        if placed.stance_id is None or placed.stance_id not in prepared["stance_ids"]:
+            return
         a = _state(row)
         index = prepared["scenario_index"]
         progress = a.progress[index]
@@ -952,10 +1024,14 @@ async def write_stance(prepared: dict) -> None:
 
 async def write_deferred(prepared: dict) -> None:
     """The route's background work: a stance placement or the final summary."""
-    if prepared.get("stance"):
-        await write_stance(prepared)
-    else:
-        await write_final(prepared)
+    try:
+        if prepared.get("stance"):
+            await write_stance(prepared)
+        else:
+            await write_final(prepared)
+    except DomainError as refused:
+        if refused.code != "SOLO_ATTEMPT_NOT_FOUND":
+            raise
 
 
 # ---- the final summary (O6) ---------------------------------------------------------------
@@ -1047,10 +1123,7 @@ def _stored_final(summary: FinalSummary, texts: dict) -> dict:
 async def write_final(prepared: dict) -> None:
     """The final summary after the response: an attempt that is gone (merged into an account,
     say) or a provider that fails leaves nothing to report; the student's page reads the result."""
-    try:
-        await _finish_final(prepared)
-    except DomainError:
-        pass
+    await _finish_final(prepared)
 
 
 async def _finish_final(prepared: dict) -> dict:

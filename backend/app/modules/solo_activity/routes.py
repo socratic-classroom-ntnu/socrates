@@ -10,7 +10,15 @@ import asyncio
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Body, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Request,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.exceptions import RequestValidationError
 
 from app.modules.ai_providers.service import open_voice_session
@@ -61,7 +69,15 @@ def get_practice(request: Request):
 def start_practice(body: PracticeStart, request: Request):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        return practice.start_practice(db, current, body.bank_item_id, service.now())
+        return practice.start_practice(db, current, body.bank_item_id)
+
+
+@router.delete("/practice/{attempt_id}", status_code=204)
+def delete_practice(attempt_id: str, request: Request) -> Response:
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        practice.delete_practice(db, current, attempt_id)
+    return Response(status_code=204)
 
 
 @router.get("/activities/{activity_id}", response_model=SoloActivityView)
@@ -105,7 +121,9 @@ async def act_on_attempt(
         )
     with transaction() as db:
         current, _ = account(db, request, mutation=True, allow_guest=True)
-        prepared = service.begin_action(db, current, attempt_id, action, body, service.now())
+        prepared = service.begin_action(
+            db, current, attempt_id, action, body, service.now(), practice_clock=service.now
+        )
     return await service.finish_action(
         prepared, lambda later: background.add_task(service.write_deferred, later)
     )
@@ -176,13 +194,6 @@ def get_student_attempt(
 # ---- voice mode ---------------------------------------------------------------------------
 
 
-# Refusals the student can act on: they end voice mode with the reason, like ending mid-session.
-REFUSED: dict[str, voice_relay.ToTyping] = {
-    "VOICE_TIME_USED_UP": "quota",
-    "VOICE_MODE_DISABLED": "disabled",
-}
-
-
 @router.websocket("/attempts/{attempt_id}/voice")
 async def voice(ws: WebSocket, attempt_id: str):
     """The browser's only voice connection: microphone audio in; Socrates' audio, captions and
@@ -195,7 +206,7 @@ async def voice(ws: WebSocket, attempt_id: str):
         def identify() -> str:
             with transaction() as db:
                 who, _ = auth.identity(db, ws.cookies.get(auth.COOKIE))
-                voice_relay.available(db, who, attempt_id, time.time())
+                voice_relay.available(db, who, attempt_id, time.time(), practice_clock=time.time)
                 return who.id
 
         account_id = await asyncio.to_thread(identify)
@@ -203,7 +214,7 @@ async def voice(ws: WebSocket, attempt_id: str):
         # Accept first: a socket closed before it is accepted reaches the browser as a bare
         # failure, so it could only say 「語音服務出錯了」. Out of time or switched off says so.
         await ws.accept()
-        why = REFUSED.get(exc.code)
+        why = voice_relay.REFUSED.get(exc.code)
         if why is not None:
             await ws.send_json(
                 {"type": "to_typing", "reason": why, "text": voice_relay.TO_TYPING_TEXT[why]}
@@ -229,6 +240,14 @@ async def voice(ws: WebSocket, attempt_id: str):
     )
     try:
         await relay.start()
+    except DomainError as refused:
+        why = voice_relay.REFUSED.get(refused.code, "error")
+        await ws.send_json(
+            {"type": "to_typing", "reason": why, "text": voice_relay.TO_TYPING_TEXT[why]}
+        )
+        await relay.close()
+        await ws.close()
+        return
     except Exception:  # noqa: BLE001 — no voice session: the student keeps typing
         await ws.send_json(
             {"type": "to_typing", "reason": "error", "text": voice_relay.TO_TYPING_TEXT["error"]}

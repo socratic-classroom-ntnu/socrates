@@ -1,7 +1,6 @@
 """T5 live progress: owner-only, status and turn counts only, never what anyone wrote."""
 
 import json
-import time
 
 import pytest
 from sqlalchemy import select
@@ -23,9 +22,10 @@ from tests.solo_activity.test_solo_attempts_api import (
     ok,
     setup,
     start,
+    start_and_answer,
     to_confirming,
 )
-from tests.solo_activity.test_solo_roster_api import set_times
+from tests.solo_activity.test_solo_roster_api import set_times, touch
 
 
 def progress(client, activity_id):
@@ -38,7 +38,7 @@ def start_with_two_scenarios(client, activity_id):
     return attempt
 
 
-def set_attempt(attempt_id, state, scenario_index, turn=0, updated_at=None):
+def set_attempt(attempt_id, state, scenario_index, turn=0):
     """Put an attempt straight into a state; the state machine has its own tests."""
     with storage.transaction() as db:
         row = db.get(SoloAttempt, attempt_id)
@@ -47,8 +47,6 @@ def set_attempt(attempt_id, state, scenario_index, turn=0, updated_at=None):
         entries = [dict(entry) for entry in row.progress]
         entries[scenario_index]["turn_index"] = turn
         row.progress = entries
-        if updated_at is not None:
-            row.updated_at = updated_at
 
 
 def student_row(view, display_name):
@@ -118,7 +116,6 @@ def test_no_message_text_or_summary_leaks(client, tutor):
 
 
 CELL_CASES = [
-    ("answering", 0, 0, [("answering", None)], "in_progress"),
     ("awaiting_tutor", 0, 2, [("in_dialogue", 2)], "in_progress"),
     ("tutor_unavailable", 0, 1, [("in_dialogue", 1)], "in_progress"),
     ("in_dialogue", 0, 3, [("in_dialogue", 3)], "in_progress"),
@@ -137,7 +134,8 @@ CELL_CASES = [
 @pytest.mark.parametrize(("state", "index", "turn", "cells", "overall"), CELL_CASES)
 def test_cells_follow_attempt_state(client, tutor, state, index, turn, cells, overall):
     s = setup(client)
-    attempt = start_with_two_scenarios(client, s["activity_id"])
+    attempt = start_and_answer(client, s["activity_id"], tutor)
+    add_scenario(attempt["id"], SECOND)
     set_attempt(attempt["id"], state, index, turn=turn)
 
     switch(client, s["teacher"])
@@ -150,11 +148,14 @@ def test_cells_follow_attempt_state(client, tutor, state, index, turn, cells, ov
 
 def test_summary_counts(client, tutor):
     s = setup(client)
-    dialogue = start_with_two_scenarios(client, s["activity_id"])
+    dialogue = start_and_answer(client, s["activity_id"], tutor)
+    add_scenario(dialogue["id"], SECOND)
     join(client, s["course"], "between")
-    between_attempt = start_with_two_scenarios(client, s["activity_id"])
+    between_attempt = start_and_answer(client, s["activity_id"], tutor)
+    add_scenario(between_attempt["id"], SECOND)
     join(client, s["course"], "review")
-    review_attempt = start_with_two_scenarios(client, s["activity_id"])
+    review_attempt = start_and_answer(client, s["activity_id"], tutor)
+    add_scenario(review_attempt["id"], SECOND)
     join(client, s["course"], "idle")
     set_attempt(dialogue["id"], "in_dialogue", 0, turn=2)
     set_attempt(between_attempt["id"], "between_scenarios", 0)
@@ -189,13 +190,19 @@ def test_attention_after_300_seconds(client, tutor, monkeypatch):
     replies.append(OPENING)
     answer(client, attempt["id"])
     join(client, s["course"], "review")
-    review_attempt = start_with_two_scenarios(client, s["activity_id"])
-    set_attempt(review_attempt["id"], "completed", 1, updated_at=time.time() - 3600)
+    review_attempt = start_and_answer(client, s["activity_id"], tutor)
+    add_scenario(review_attempt["id"], SECOND)
+    set_attempt(review_attempt["id"], "completed", 1)
     with storage.transaction() as db:
-        last_message = max(db.scalars(select(SoloMessage.created_at)))
+        last_message = max(
+            db.scalars(
+                select(SoloMessage.created_at).where(SoloMessage.attempt_id == attempt["id"])
+            )
+        )
         row = db.get(SoloAttempt, attempt["id"])
         # The attempt row looks stale, but the latest message is recent: the later one counts.
         row.updated_at = last_message - 1000
+    touch(review_attempt["id"], last_message - 3600)
 
     switch(client, s["teacher"])
     monkeypatch.setattr(solo_progress, "now", lambda: last_message + 299)
@@ -210,7 +217,9 @@ def test_attention_after_300_seconds(client, tutor, monkeypatch):
     view = ok(progress(client, s["activity_id"]))
     assert student_row(view, "student同學")["attention"] is True
     # Done students are never waiting on anyone, however long ago they acted.
-    assert student_row(view, "review同學")["attention"] is False
+    completed = student_row(view, "review同學")
+    assert completed["last_activity_at"] == last_message - 3600
+    assert completed["attention"] is False
     assert view["summary"]["attention"] == 1
 
 
@@ -255,6 +264,36 @@ def test_enrolled_without_attempt_is_not_started(client, tutor):
     assert row["review_status"] == "not_started"
     assert row["last_activity_at"] is None
     assert row["attention"] is False
+
+
+def test_opened_attempt_without_student_message_is_not_started(client, tutor, monkeypatch):
+    s = setup(client)
+    attempt = ok(start(client, s["activity_id"]))
+    with storage.transaction() as db:
+        opened_at = db.get(SoloAttempt, attempt["id"]).updated_at
+
+    switch(client, s["teacher"])
+    monkeypatch.setattr(solo_progress, "now", lambda: opened_at + 301)
+    view = ok(progress(client, s["activity_id"]))
+    (row,) = view["students"]
+    assert view["summary"] == {"enrolled": 1, "started": 0, "done": 0, "attention": 0}
+    assert row["overall"] == "not_started"
+    assert row["cells"] == []
+    assert row["review_status"] == "not_started"
+    assert row["last_activity_at"] is None
+    assert row["attention"] is False
+
+
+def test_first_student_message_marks_attempt_in_progress(client, tutor):
+    s = setup(client)
+    start_and_answer(client, s["activity_id"], tutor)
+
+    switch(client, s["teacher"])
+    view = ok(progress(client, s["activity_id"]))
+    (row,) = view["students"]
+    assert view["summary"] == {"enrolled": 1, "started": 1, "done": 0, "attention": 0}
+    assert row["overall"] == "in_progress"
+    assert row["last_activity_at"] is not None
 
 
 def test_draft_activity_reads_as_draft(client):

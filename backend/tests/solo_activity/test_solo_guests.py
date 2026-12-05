@@ -18,7 +18,14 @@ from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from tests.classroom.test_guest_accounts import UPGRADE
 from tests.course_management.conftest import switch
 from tests.course_management.test_guest_join import as_guest, guest_join, leave
-from tests.solo_activity.test_solo_attempts_api import OPENING, answer, ok, setup, start
+from tests.solo_activity.test_solo_attempts_api import (
+    OPENING,
+    answer,
+    ok,
+    setup,
+    start,
+    start_and_answer,
+)
 
 
 def course_code(s) -> str:
@@ -97,7 +104,7 @@ def test_a_guest_already_in_keeps_answering_after_guests_are_turned_off(client, 
 def test_the_teacher_sees_who_is_a_guest(client, tutor):
     s = setup(client)
     guest = join_as_guest(client, s)
-    ok(start(client, s["activity_id"]))
+    start_and_answer(client, s["activity_id"], tutor)
     as_teacher(client, s)
     course_id = s["course"]["id"]
     for view in ("progress", "analysis"):
@@ -116,11 +123,11 @@ def test_expired_guests_are_numbered_by_when_they_joined_and_only_among_themselv
     s = setup(client)
     course_id = s["course"]["id"]
     first = join_as_guest(client, s, "一號")
-    ok(start(client, s["activity_id"]))
+    start_and_answer(client, s["activity_id"], tutor)
     live = join_as_guest(client, s, "還在")
-    ok(start(client, s["activity_id"]))
+    start_and_answer(client, s["activity_id"], tutor)
     second = join_as_guest(client, s, "二號")
-    ok(start(client, s["activity_id"]))
+    start_and_answer(client, s["activity_id"], tutor)
     # Past guest_expires_at but the daily job has not run: already expired.
     expire(first["id"])
     expire(second["id"])

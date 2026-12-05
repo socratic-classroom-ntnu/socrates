@@ -1,4 +1,4 @@
-/* 學生「我的對話」（畫布 MyDialogFirst／List／Quota／Picker／Guest＋Phone） */
+/* 學生「我的練習」（畫布 MyDialogFirst／List／Quota／Picker／Guest＋Phone） */
 .page { box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 22px; }
 .phone { padding: 18px 16px 24px; gap: 14px; }
 .title { margin: 0; font-size: 30px; font-weight: 700; color: var(--ui-color-ink); }
@@ -27,6 +27,7 @@
   display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-radius: 12px;
   background: var(--ui-color-dark); color: var(--ui-color-panel);
 }
+.pickAll { align-self: flex-end; }
 .board h2 { margin: 0; font-size: 22px; font-weight: 700; }
 .seal {
   flex-shrink: 0; width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--ui-color-warning-soft);
@@ -57,6 +58,7 @@
 /* 標題至少留 12em；英文的分類標籤很長（Life and responsibility），放不下就換到下一行，不再把標題擠成好幾行 */
 .cardHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .cardHead h3, .cardHead b { flex: 1 1 12em; margin: 0; min-width: 0; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.dialogueHead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
 .cardBody { display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px solid var(--ui-color-line); min-width: 0; }
 .excerpt { font-size: 14px; color: var(--ui-color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .date { font-size: 14px; color: var(--ui-color-muted); }

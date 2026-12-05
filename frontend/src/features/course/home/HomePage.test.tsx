@@ -91,9 +91,9 @@ test('a student with no courses sees the empty state and the code form', async (
   open({})
   expect(await screen.findByRole('heading', { name: '還沒有加入任何課程' })).toBeInTheDocument()
   expect(screen.getByText('輸入老師給的代碼加入課程。')).toBeInTheDocument()
-  // 畫布 MyCoursesEmpty：也可以先到我的對話練習
-  expect(screen.getByText('也可以先到「我的對話」練習。')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /去我的對話/ })).toHaveAttribute('href', '/my-dialogues')
+  // 畫布 MyCoursesEmpty：也可以先到我的練習練習
+  expect(screen.getByText('也可以先到「我的練習」練習。')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /去我的練習/ })).toHaveAttribute('href', '/my-dialogues')
   expect(screen.getByLabelText('課程代碼')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '掃描' })).toBeNull()
   // 沒有課時標題不帶數量，加入課程照樣在標題列

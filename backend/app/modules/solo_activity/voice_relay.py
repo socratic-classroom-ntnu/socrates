@@ -28,6 +28,7 @@ import asyncio
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
@@ -41,11 +42,26 @@ from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
 from app.modules.platform.toggles import voice_mode_ready
 from app.modules.solo_activity import attempt_machine as machine
-from app.modules.solo_activity import service, voice_judge, voice_turns, voice_usage
+from app.modules.solo_activity import (
+    practice_records,
+    service,
+    voice_judge,
+    voice_turns,
+    voice_usage,
+)
 from app.modules.solo_activity.voice_readout import to_script
 from app.modules.solo_activity.voice_turns import Point, VoiceStep
 
-ToTyping = Literal["done", "ended", "quota", "disabled", "idle", "error"]
+ToTyping = Literal[
+    "done", "ended", "quota", "practice_quota", "unavailable", "disabled", "idle", "error"
+]
+REFUSED: dict[str, ToTyping] = {
+    "ACTIVITY_ENDED": "ended",
+    "VOICE_TIME_USED_UP": "quota",
+    "VOICE_MODE_DISABLED": "disabled",
+    "PRACTICE_DAILY_LIMIT": "practice_quota",
+    "SOLO_ATTEMPT_NOT_FOUND": "unavailable",
+}
 
 # The used time is settled at least this often while audio comes in, so the daily limit holds even
 # when no turn finishes; this long without anyone speaking ends voice mode.
@@ -71,6 +87,8 @@ TO_TYPING_TEXT: dict[ToTyping, str] = {
     "done": "這次的討論完成了，最後的整理在畫面上。",
     "ended": "老師已經結束這個活動，語音先停在這裡。",
     "quota": voice_usage.USED_UP,
+    "practice_quota": "今天的新練習額度用完，無法開始這筆練習。",
+    "unavailable": "這筆練習已無法使用。",
     "disabled": "語音模式已關閉，可以繼續打字。",
     "idle": "一段時間沒有聽到你說話，先切回打字。",
     "error": "語音服務暫時無法使用，可以繼續打字。",
@@ -163,6 +181,7 @@ class VoiceRelay:
         self.stopped = False
         # Token usage each voice model session reported, for the cost readback (one per scenario).
         self.usage: list[dict[str, Any]] = []
+        self.practice = False
 
     # ---- database work, off the event loop ----------------------------------------------------
 
@@ -174,22 +193,43 @@ class VoiceRelay:
         return await asyncio.to_thread(run)
 
     async def _scenario(self) -> tuple[str, str]:
-        def read(db: Any, account: Account) -> tuple[str, str, str]:
+        def read(db: Any, account: Account) -> tuple[str, str, str, bool]:
             row = service._locked_attempt(db, account, self.attempt_id)
             a = service._state(row)
-            return a.state, a.progress[a.scenario_index].text, voice_turns.locale_of(account)
+            private = practice_records.private_course_for_attempt(db, account.id, row.id)
+            return (
+                a.state,
+                a.progress[a.scenario_index].text,
+                voice_turns.locale_of(account),
+                private is not None,
+            )
 
-        state, scenario, self.locale = await self._db(read)
+        state, scenario, self.locale, self.practice = await self._db(read)
         return state, scenario
 
-    async def _open(self, scenario: str) -> LiveSession:
-        return await self.open_live(system_instruction(scenario, self.locale), self.locale)
+    async def _ensure_visible(self) -> None:
+        if self.practice:
+            await service.ensure_prepared_attempt_visible(
+                {"account_id": self.account_id, "attempt_id": self.attempt_id}
+            )
+
+    async def _open(self, scenario: str) -> LiveSession | None:
+        await self._ensure_visible()
+        if self.ended is not None or self.stopped:
+            return None
+        live = await self.open_live(system_instruction(scenario, self.locale), self.locale)
+        if self.ended is not None or self.stopped:
+            await live.close()
+            return None
+        return live
 
     # ---- the session ------------------------------------------------------------------------
 
     async def start(self) -> None:
         state, scenario = await self._scenario()
         self.live = await self._open(scenario)
+        if self.live is None:
+            return
         if state in ("confirming", "reflecting"):
             await self._read_point()
         elif state == "reviewing":
@@ -197,16 +237,22 @@ class VoiceRelay:
 
     async def from_browser(self, pcm: bytes) -> None:
         await self._tick()
-        if self.live is not None and self.ended is None:
+        if self.live is not None and self.ended is None and not self.stopped:
             await self.live.send_audio(pcm)
 
     async def watch(
         self, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep, every: float = 1.0
     ) -> None:
-        """The time limits on their own clock: they hold even when neither the browser nor the
-        voice model sends anything. Returns once voice mode has ended."""
+        """Check deletion and time limits even when neither socket sends anything."""
         while self.ended is None and not self.stopped:
             await sleep(every)
+            try:
+                await self._ensure_visible()
+            except DomainError as refused:
+                if refused.code != "SOLO_ATTEMPT_NOT_FOUND":
+                    raise
+                await self._end("unavailable")
+                return
             await self._tick()
 
     async def _tick(self) -> None:
@@ -223,18 +269,17 @@ class VoiceRelay:
 
     async def run(self) -> ToTyping:
         """Relays the voice model's events until voice mode ends; returns why."""
-        assert self.live is not None
         while self.ended is None and not self.stopped:
             live = self.live
+            assert live is not None
             async for event in live.events():
                 try:
                     await self._on_event(event)
                 except DomainError as refused:
-                    # 立即結束 while voice was open: the next step is refused before anything is
-                    # written; the student is told why instead of the voice just going quiet.
-                    if refused.code != "ACTIVITY_ENDED":
+                    why = REFUSED.get(refused.code)
+                    if why is None:
                         raise
-                    await self._end("ended")
+                    await self._end(why)
                 if self.ended is not None or live is not self.live:
                     break
             else:
@@ -247,6 +292,10 @@ class VoiceRelay:
     async def close(self) -> None:
         """The browser left: count the time, end the voice model session, say nothing more."""
         self.stopped = True
+        if self.ended == "unavailable" and self.pending is not None:
+            self.pending.cancel()
+            with suppress(asyncio.CancelledError):
+                await self.pending
         await self._count_time()
         if self.live is not None:
             self._keep_usage(self.live)
@@ -283,6 +332,7 @@ class VoiceRelay:
         if event.kind in ("input_text", "output_text", "audio"):
             self.active_at = self.clock()
         if event.kind == "input_text":
+            await self._ensure_visible()
             self.said += str(event.data)
         elif event.kind in ("audio", "output_text") and self.said.strip() and self.pending is None:
             await self._student_finished()
@@ -305,12 +355,18 @@ class VoiceRelay:
     async def _student_finished(self) -> None:
         """The voice model began answering: the student's sentence is complete."""
         said, self.said = to_script(self.said.strip(), self.locale), ""
-        await self.send_json({"type": "student", "text": said})
         if self.phase == "dialogue" or self.point is None:
-            await self._begin_exchange(
-                lambda db, acc: voice_turns.begin_turn(db, acc, self.attempt_id, said, self.clock())
+            prepared = await self._db(
+                lambda db, acc: voice_turns.begin_turn(
+                    db, acc, self.attempt_id, said, self.clock(), practice_clock=self.clock
+                )
             )
+            await self._ensure_visible()
+            await self.send_json({"type": "student", "text": said})
+            await self._finish_later(prepared)
             return
+        await self._ensure_visible()
+        await self.send_json({"type": "student", "text": said})
         # The student answered the summary: judge before anything the model says gets through.
         point, spoken = self.point, self.spoken or ""
         heard, interrupted = self.heard_readout, self.readout_interrupted
@@ -368,13 +424,21 @@ class VoiceRelay:
         self._leave_point()
         await self._confirmed(step)
 
-    async def _begin_exchange(self, begin: Callable[[Any, Account], dict[str, Any]]) -> None:
-        prepared: dict[str, Any] = await self._db(begin)
-        await self._finish_later(prepared)
-
     async def _finish_later(self, prepared: dict[str, Any]) -> None:
-        self.heard = asyncio.get_running_loop().create_future()
-        self.pending = asyncio.create_task(voice_turns.finish_turn(prepared, self.heard))
+        heard = asyncio.get_running_loop().create_future()
+        self.heard = heard
+
+        async def finish() -> VoiceStep:
+            try:
+                return await voice_turns.finish_turn(prepared, heard)
+            except DomainError as refused:
+                why = REFUSED.get(refused.code)
+                if why is None:
+                    raise
+                await self._end(why)
+                return VoiceStep(view=None)
+
+        self.pending = asyncio.create_task(finish())
 
     async def _audio(self, chunk: bytes) -> None:
         t = self.turn
@@ -391,6 +455,9 @@ class VoiceRelay:
         t = self.turn
         allowed = float("inf") if whole else t.allowed_bytes
         while t.held and t.released_bytes + len(t.held[0]) <= allowed:
+            if self.ended is not None or self.stopped:
+                t.held.clear()
+                return
             chunk = t.held.pop(0)
             t.released_bytes += len(chunk)
             await self.send_audio_out(chunk)
@@ -416,16 +483,20 @@ class VoiceRelay:
         t.checked_to = upto
         t.allowed_bytes = t.audio_bytes * upto / max(len(t.text), 1) - HOLD_BACK_BYTES
         t.released = t.text[:upto]
+        await self._ensure_visible()
         await self.send_json({"type": "caption", "text": to_script(t.released, self.locale)})
         await self._release()
 
     async def _turn_complete(self) -> None:
+        await self._ensure_visible()
         t = self.turn
         if not (t.dropped or t.blocked or t.interrupted) and t.checked_to < len(t.text):
             await self._check(len(t.text))
         if t.text and t.checked_to == len(t.text) and not (t.dropped or t.blocked or t.interrupted):
             # The whole reply is checked: the audio that came late or was held back goes too.
             await self._release(whole=True)
+        if self.ended is not None or self.stopped:
+            return
         self.turn = _Turn()
         await self.send_json({"type": "turn_complete"})
         if t.blocked:
@@ -481,6 +552,7 @@ class VoiceRelay:
         await self._count_time()
 
     async def _send(self, text: str) -> None:
+        await self._ensure_visible()
         assert self.live is not None
         await self.live.send_text(text)
 
@@ -517,6 +589,7 @@ class VoiceRelay:
 
     async def _view(self, view: dict[str, Any] | None) -> None:
         if view is not None:
+            await self._ensure_visible()
             await self.send_json({"type": "view", "view": view})
 
     async def _confirmed(self, step: VoiceStep) -> None:
@@ -567,7 +640,10 @@ class VoiceRelay:
         await self._view(out.get("view"))
         old = self.live
         _, scenario = await self._scenario()
-        self.live = await self._open(scenario)
+        live = await self._open(scenario)
+        if live is None:
+            return
+        self.live = live
         self._leave_point()
         if old is not None:
             self._keep_usage(old)
@@ -591,12 +667,19 @@ class VoiceRelay:
             await self._end("quota")
 
 
-def available(db: Any, account: Account, attempt_id: str, at: float) -> machine.AttemptState:
+def available(
+    db: Any,
+    account: Account,
+    attempt_id: str,
+    at: float,
+    *,
+    practice_clock: Callable[[], float] | None = None,
+) -> machine.AttemptState:
     """The attempt voice can join: the student's own, talking or at a point voice settles (a
     summary to confirm, or the final summary), time left today."""
+    row = service._locked_attempt(db, account, attempt_id)
     if not voice_mode_ready(db):
         raise DomainError("VOICE_MODE_DISABLED", 403)
-    row = service._locked_attempt(db, account, attempt_id)
     # #212: once the activity has ended (time up, or the teacher's 立即結束) voice cannot open
     # either, whatever state the attempt is in; the same refusal every other action gets.
     service._refuse_if_ended(db, row, at)
@@ -604,6 +687,8 @@ def available(db: Any, account: Account, attempt_id: str, at: float) -> machine.
     actions = machine.actions_for(a, at)
     if "send_message" not in actions and a.state not in ("confirming", "reflecting", "reviewing"):
         raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)
+    if "send_message" in actions:
+        practice_records.ensure_first_message_allowed(db, account, row, at, clock=practice_clock)
     if voice_usage.remaining(db, account.id, at) <= 0:
         raise DomainError("VOICE_TIME_USED_UP", 429)
     state: machine.AttemptState = a

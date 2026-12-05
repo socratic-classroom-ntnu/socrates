@@ -34,14 +34,14 @@ test('the tab title follows the page as the student moves around', () => {
   render(<MemoryRouter future={ROUTER_FUTURE} initialEntries={['/']}>
     <DocumentTitle />
     <Routes>
-      <Route path="/" element={<Link to="/my-dialogues">去我的對話</Link>} />
+      <Route path="/" element={<Link to="/my-dialogues">去我的練習</Link>} />
       <Route path="/my-dialogues" element={<Link to="/somewhere-else">壞掉的連結</Link>} />
       <Route path="*" element={<p>找不到</p>} />
     </Routes>
   </MemoryRouter>)
   expect(document.title).toBe('首頁 · Socrates Classroom')
   act(() => { fireEvent.click(document.querySelector('a') as HTMLAnchorElement) })
-  expect(document.title).toBe('我的對話 · Socrates Classroom')
+  expect(document.title).toBe('我的練習 · Socrates Classroom')
   act(() => { fireEvent.click(document.querySelector('a') as HTMLAnchorElement) })
   expect(document.title).toBe('找不到頁面 · Socrates Classroom')
 })

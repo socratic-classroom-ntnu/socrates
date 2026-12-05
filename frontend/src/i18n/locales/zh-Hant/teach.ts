@@ -337,7 +337,7 @@ export default {
     systemManaged: '由系統管理模型，套用到全部 AI。',
     systemReady: '可直接使用',
     explainTitle: '一個設定，全部 AI 都能用',
-    explainBody: '不必為不同 AI 角色分別選模型。\n\n有自己的服務帳號？可切換為\n「自己的金鑰」，設定一次即可。',
+    explainBody: '不必為不同 AI 角色分別選模型。\n\n有自己的服務帳號？可切換為「自己的金鑰」，設定一次即可。',
     kept: '已保留的金鑰：{{service}}  ·  {{model}}  ·  末四碼 {{last4}}',
     current: '目前模型設定：{{service}}  ·  {{model}}  ·  金鑰末四碼 {{last4}}',
     systemClosed: '系統提供目前沒有開放，學生的對話暫時不能使用 AI。請改用自己的金鑰。',

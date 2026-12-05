@@ -82,9 +82,16 @@ test('a teacher who never set a key uses the system AI, with no usage block (A01
   expect(screen.getByText('system-model')).toBeInTheDocument()
   expect(screen.getByText(/可直接使用/)).toBeInTheDocument()
   expect(screen.getByText('學生的對話已可使用 AI。你不需要設定，也不需要準備金鑰。')).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: '一個設定，全部 AI 都能用' })).toBeInTheDocument()
   expect(screen.queryByText('我的用量')).not.toBeInTheDocument()
   expect(usage).not.toHaveBeenCalled()
+})
+
+test('the explanation sits inside the system card, with no side card beside an empty column', async () => {
+  await openPage(systemFresh)
+  const card = screen.getByRole('region', { name: '系統提供' })
+  expect(within(card).getByRole('heading', { level: 3, name: '一個設定，全部 AI 都能用' })).toBeInTheDocument()
+  expect(card).toHaveTextContent('有自己的服務帳號？可切換為')
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
 })
 
 test('with the switch off and no key, the system AI is greyed out and the form shows', async () => {
@@ -392,6 +399,18 @@ test('a failed query offers to ask again (C04)', async () => {
   await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: '重新查詢' })) })
   expect(usage).toHaveBeenCalledTimes(2)
   expect(await screen.findByText('$40.00')).toBeInTheDocument()
+})
+
+test.each([
+  ['with a limit', limited(37.6), OWN],
+  ['without a limit', { ...NO_USAGE, status: 'ok', adapter: 'openrouter', used: 3.5 } as AIConnectionUsageView, OWN],
+  ['unsupported', { ...NO_USAGE, status: 'unsupported', adapter: 'openai' } as AIConnectionUsageView, { ...OWN, adapter: 'openai', name: 'OpenAI' }],
+  ['failed', { ...NO_USAGE, status: 'failed', adapter: 'openrouter' } as AIConnectionUsageView, OWN],
+])('the console link sits on the title row, top right, %s', async (_, found, own) => {
+  const panel = await openUsage(found, own)
+  const titleRow = within(panel).getByRole('heading', { level: 2, name: '我的用量' }).parentElement!
+  expect(within(titleRow).getByRole('link', { name: /後台查看 ↗$/ })).toBeInTheDocument()
+  expect(within(panel).getAllByRole('link', { name: /後台查看 ↗$/ })).toHaveLength(1)
 })
 
 test('the page speaks the teacher\'s language', async () => {

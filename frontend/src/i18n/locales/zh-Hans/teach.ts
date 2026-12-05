@@ -326,7 +326,7 @@ const teach: Shape<typeof zhHant> = {
     systemManaged: '由系统管理模型，套用到全部 AI。',
     systemReady: '可直接使用',
     explainTitle: '一个设置，全部 AI 都能用',
-    explainBody: '不必為不同 AI 角色分別选模型。\n\n有自己的服务账号？可切换為\n“自己的密钥”，设置一次即可。',
+    explainBody: '不必为不同 AI 角色分别选模型。\n\n有自己的服务账号？可切换为“自己的密钥”，设置一次即可。',
     kept: '已保留的密钥：{{service}}  ·  {{model}}  ·  末四码 {{last4}}',
     current: '目前模型设置：{{service}}  ·  {{model}}  ·  密钥末四码 {{last4}}',
     systemClosed: '系统提供目前没有开放，学生的对话暂时不能使用 AI。请改用自己的密钥。',

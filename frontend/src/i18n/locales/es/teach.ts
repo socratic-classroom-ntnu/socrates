@@ -357,7 +357,7 @@ const teach: Shape<typeof zhHant> = {
     systemManaged: 'El sistema gestiona el modelo de todas las IA.',
     systemReady: 'Lista para usar',
     explainTitle: 'Un ajuste para todas las IA',
-    explainBody: 'No hace falta elegir un modelo para cada rol de IA.\n\n¿Tienes tu propia cuenta de servicio? Cambia a\n«Tu propia clave» y configúrala una vez.',
+    explainBody: 'No hace falta elegir un modelo para cada rol de IA.\n\n¿Tienes tu propia cuenta de servicio? Cambia a «Tu propia clave» y configúrala una vez.',
     kept: 'Clave guardada: {{service}}  ·  {{model}}  ·  termina en {{last4}}',
     current: 'Ajuste actual: {{service}}  ·  {{model}}  ·  la clave termina en {{last4}}',
     systemClosed: 'La IA del sistema no está disponible ahora, así que los diálogos de los estudiantes no pueden usar IA. Cambia a tu propia clave.',

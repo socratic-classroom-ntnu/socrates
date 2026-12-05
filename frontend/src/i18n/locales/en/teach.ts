@@ -370,7 +370,7 @@ const teach: Shape<typeof zhHant> = {
     systemManaged: 'The system manages the model for every AI.',
     systemReady: 'Ready to use',
     explainTitle: 'One setting for every AI',
-    explainBody: 'No need to pick a model for each AI role.\n\nHave your own service account? Switch to\n“Your own key” and set it up once.',
+    explainBody: 'No need to pick a model for each AI role.\n\nHave your own service account? Switch to “Your own key” and set it up once.',
     kept: 'Saved key: {{service}}  ·  {{model}}  ·  ends in {{last4}}',
     current: 'Current setting: {{service}}  ·  {{model}}  ·  key ends in {{last4}}',
     systemClosed: 'The system-provided AI is not available right now, so students\' dialogues can\'t use AI. Please switch to your own key.',

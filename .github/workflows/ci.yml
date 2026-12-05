@@ -62,7 +62,8 @@ jobs:
         run: |
           cd backend
           python -m alembic upgrade head
-          python -m pytest tests -v --junitxml=backend-tests.xml
+          # 4 個 worker 對上 runner 的 4 顆核心；每個 worker 的測試資料庫見 tests/conftest.py。
+          python -m pytest tests -v -n 4 --junitxml=backend-tests.xml
       - if: always()
         uses: actions/upload-artifact@v4
         with:

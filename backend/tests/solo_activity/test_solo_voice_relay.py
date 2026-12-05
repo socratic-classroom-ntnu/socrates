@@ -437,9 +437,11 @@ def test_after_a_confirmed_scenario_voice_goes_on_to_the_next_one_in_a_new_sessi
         await play(h, *to_confirming(h, replies))
         await play(h, *socrates_says(text))
         await play(h, *student_says("對"), vr.LiveEvent("audio", b"\x06"))
+        # Moving on takes several database steps after the confirmation, so play() can return
+        # before the new session opens on a busy machine: wait for its first instruction.
+        await said(h, vr.READ_VERBATIM.format(vr.NEXT_SCENARIO))
         assert len(h.lives) == 2 and h.lives[0].closed
         assert SECOND in h.live.instruction
-        assert h.live.texts[-1] == vr.READ_VERBATIM.format(vr.NEXT_SCENARIO)
         replies.append(OPENING)
         await play(
             h, *socrates_says(vr.NEXT_SCENARIO), *student_says("推下去不行"), *socrates_says(REPLY)

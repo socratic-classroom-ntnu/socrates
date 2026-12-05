@@ -85,7 +85,8 @@ jobs:
         working-directory: frontend
       - run: npm run typecheck
         working-directory: frontend
-      - run: npm test -- --runInBand
+      # Jest 預設開「核心數 − 1」個 worker；每個測試檔本來就有自己的 jsdom。
+      - run: npm test
         working-directory: frontend
       - run: npm run build
         working-directory: frontend

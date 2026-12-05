@@ -13,7 +13,7 @@ bash scripts/check_naming.sh || exit 1
 python3 scripts/check_modules.py || exit 1
 
 echo "▶ frontend lint + typecheck + test + build"
-(cd frontend && npm run lint && npm run typecheck && npm test -- --runInBand && npm run build) || exit 1
+(cd frontend && npm run lint && npm run typecheck && npm test && npm run build) || exit 1
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "✗ 找不到 docker 指令。Docker Desktop 的 CLI 裝在 ~/.docker/bin，"

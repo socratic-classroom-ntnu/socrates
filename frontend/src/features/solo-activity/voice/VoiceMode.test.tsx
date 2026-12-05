@@ -149,6 +149,32 @@ describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
   })
 })
 
+describe('蘇格拉底球（Hoberman，Figma 三狀態提案）', () => {
+  it('待命的卡、開著的卡與全螢幕都是同一顆 Hoberman 球：卡上用深底配色，全螢幕用淺底配色', async () => {
+    const strokes: string[] = []
+    const ctx = new Proxy({}, {
+      get: (_, key) => (key === 'strokeStyle' || key === 'fillStyle' || key === 'globalAlpha' || key === 'lineWidth' ? '' : () => undefined),
+      set: (_, key, value) => { if (key === 'strokeStyle') strokes.push(value); return true },
+    })
+    const getContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never)
+    try {
+      renderVoice(base)
+      const idle = document.querySelector('canvas.solo-voice__sphere')
+      expect(idle).toHaveAttribute('data-sphere-state', 'Listening')
+      expect(strokes).toContain('#508C81')
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: /全螢幕/ })) })
+      const dialog = screen.getByRole('dialog', { name: '語音模式' })
+      expect(dialog.querySelector('canvas.solo-voice__sphere')).toBeInTheDocument()
+      expect(dialog.querySelector('svg.solo-voice__sphere')).toBeNull()
+      strokes.length = 0
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)) })
+      expect(strokes).toContain('#2E6B5E')
+    } finally {
+      getContext.mockRestore()
+    }
+  })
+})
+
 describe('語音模式開著時的輸入框', () => {
   it('打字框、麥克風與送出都收起來，改成顯示狀態與「切換回文字模式」', async () => {
     renderVoice(base)
@@ -224,7 +250,7 @@ describe('語音模式的連線', () => {
     const card = screen.getByRole('region', { name: '語音模式' })
     expect(slot).toContainElement(card)
     expect(card).toHaveTextContent('蘇格拉底')
-    expect(card.querySelectorAll('polygon')).toHaveLength(3)
+    expect(card.querySelector('canvas.solo-voice__sphere')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /全螢幕/ }))
     expect(slot).not.toContainElement(screen.getByRole('dialog', { name: '語音模式' }))
     slot.remove()

@@ -381,24 +381,19 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-voice__minimize { right: 16px; width: 40px; height: 40px; }
   .solo-voice__minimize img { width: 20px; height: 20px; }
 }
-.solo-voice__sphere { width: 112px; height: 112px; overflow: visible; fill: none; stroke: var(--ui-color-voice-line); stroke-width: 1.1; stroke-linejoin: round; }
-.solo-voice--full .solo-voice__sphere { width: min(52vw, 240px); height: min(52vw, 240px); stroke: var(--ui-color-primary); }
-.solo-voice__ring { stroke-width: 1.6; }
-.solo-voice__ring--inner { stroke-width: .6; stroke-dasharray: 1.2 1.6; }
-.solo-voice__frame { transition: transform .12s linear; transform-origin: 0 0; }
-.solo-voice__sphere--thinking .solo-voice__frame, .solo-voice__sphere--connecting .solo-voice__frame { animation: solo-voice-turn 6s linear infinite; }
-@keyframes solo-voice-turn { to { transform: rotate(360deg); } }
+/* The Hoberman sphere is a canvas (HobermanSphere.tsx); its size is set here, its drawing scales to it. */
+.solo-voice__sphere { display: block; width: 112px; height: 112px; }
+.solo-voice--full .solo-voice__sphere { width: min(52vw, 240px); height: min(52vw, 240px); }
 .solo-voice__status { margin: 0; font-weight: 700; }
 .solo-voice__caption { max-width: 640px; max-height: 38dvh; overflow-y: auto; margin: 0; padding: 0 8px; font-size: 1.15rem; line-height: 1.7; text-align: center; white-space: pre-wrap; }
 .solo-voice__heard { margin: 0; font-size: .9rem; opacity: .8; text-align: center; }
 /* 還沒開始時的蘇格拉底卡（Figma V01、V06）：球體本身就是開始的按鈕 */
 .solo-voice--idle { min-height: 164px; align-content: start; }
 .solo-voice__start { display: grid; place-items: center; padding: 4px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
-.solo-voice__start:hover .solo-voice__sphere, .solo-voice__start:focus-visible .solo-voice__sphere { stroke: var(--ui-color-voice-gold); }
+.solo-voice__start:hover .solo-voice__sphere { filter: brightness(1.18); }
 .solo-voice__start:focus-visible { outline: 3px solid var(--ui-color-voice-gold); outline-offset: 2px; }
 /* 語音開著時的輸入框（V01–V05）：只顯示狀態，打字框、麥克風、送出收起來，改成「切換回文字模式」 */
 .solo-composer__voice-label { display: block; margin-bottom: 8px; font-weight: 700; }
 .solo-composer--voice .solo-composer__entry { align-items: center; min-height: 80px; box-sizing: border-box; }
 .solo-composer__voice-status { flex: 1; min-width: 0; margin: 0; color: var(--ui-color-muted); font-family: 'LXGW WenKai TC', serif; font-size: 18px; line-height: 1.6; }
 .solo-composer__to-text { flex: 0 0 auto; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 12px; background: var(--ui-color-dark); color: var(--ui-color-on-dark); font-weight: 700; cursor: pointer; }
-@media (prefers-reduced-motion: reduce) { .solo-voice__frame { transition: none; animation: none; } }

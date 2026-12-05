@@ -4,8 +4,8 @@ import { useT } from '../../../i18n/useT'
 import { useFeatures } from '../../../shared/publicConfig'
 import { IconButton } from '../../../ui'
 import { HobermanSphere } from './HobermanSphere'
+import { MaximizeIcon, MinimizeIcon, MoonIcon, SunIcon } from './VoiceIcons'
 import type { SoloAttemptView } from '../soloView'
-import minimizeIcon from './minimize.svg'
 import { micAllowed, useSoloVoice, type VoiceSaid, type VoiceStatus } from './useSoloVoice'
 
 const STATUS_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
@@ -23,6 +23,16 @@ const STATUS_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
  * goes into ``slot`` (the left column under the scenario, Figma 749:324) when the page gives one;
  * the full screen covers the page wherever the card is. */
 const silent = () => 0
+
+/** The full screen's ground, light (Figma V07–V09) or dark (Figma 「淺深背景」), kept for this browser. */
+const THEME_KEY = 'solo:voice-theme'
+type Theme = 'light' | 'dark'
+function savedTheme(): Theme {
+  try { return window.localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light' } catch { return 'light' }
+}
+function saveTheme(theme: Theme) {
+  try { window.localStorage.setItem(THEME_KEY, theme) } catch { /* not remembered, still switched */ }
+}
 
 const COMPOSER_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
   connecting: 'voice.composerConnecting',
@@ -48,6 +58,13 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer = null }
   const { features } = useFeatures()
   const voice = useSoloVoice(view, onView, onSaid)
   const [full, setFull] = useState(false)
+  const [theme, setTheme] = useState<Theme>(savedTheme)
+  function switchTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    saveTheme(next)
+  }
+  const dark = full && theme === 'dark'
   // #281: a private practice that has become unavailable offers no voice until the page reloads.
   const unavailable = voice.ended?.reason === 'unavailable'
   const offered = features.voice_mode === true && micAllowed(view) && !unavailable
@@ -64,26 +81,42 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer = null }
   const statusText = voice.status === 'off' ? '' : t(STATUS_KEY[voice.status])
   const card = voice.active
     ? <section
-      className={full ? 'solo-voice solo-voice--full' : 'solo-voice'}
+      className={full ? `solo-voice solo-voice--full${dark ? ' solo-voice--dark' : ''}` : 'solo-voice'}
       aria-label={t('voice.panel')}
       role={full ? 'dialog' : 'region'}
       aria-modal={full ? true : undefined}
     >
-      {/* Figma V07–V09: full screen has no title, only the minimize icon in the top-right corner. */}
+      {/* Figma V07–V09: full screen has no title, only the minimize icon in the top-right corner;
+          the light/dark switch sits beside it (not in Figma yet). */}
       {full
-        ? <IconButton
-          className="solo-voice__minimize"
-          label={t('voice.exitFullscreen')}
-          title={t('voice.exitFullscreen')}
-          onClick={() => setFull(false)}
-        ><img src={minimizeIcon} alt="" width={22} height={22} /></IconButton>
+        ? <div className="solo-voice__corner">
+          <button
+            type="button"
+            role="switch"
+            className="solo-voice__theme"
+            aria-checked={theme === 'dark'}
+            aria-label={t('voice.darkTheme')}
+            title={t('voice.darkTheme')}
+            onClick={switchTheme}
+          >
+            <span className="solo-voice__theme-sun"><SunIcon /></span>
+            <span className="solo-voice__theme-moon"><MoonIcon /></span>
+            <span className="solo-voice__theme-thumb" aria-hidden="true" />
+          </button>
+          <IconButton
+            className="solo-voice__minimize"
+            label={t('voice.exitFullscreen')}
+            title={t('voice.exitFullscreen')}
+            onClick={() => setFull(false)}
+          ><MinimizeIcon /></IconButton>
+        </div>
         : <div className="solo-voice__head">
           <strong>{t('voice.who')}</strong>
-          <button type="button" className="solo-voice__toggle" onClick={() => setFull(true)}>
-            <span aria-hidden="true">↗ </span>{t('voice.fullscreen')}
-          </button>
+          <IconButton tone="quiet" className="solo-voice__toggle" label={t('voice.fullscreen')} title={t('voice.fullscreen')} onClick={() => setFull(true)}>
+            <MaximizeIcon size={20} />
+          </IconButton>
         </div>}
-      <HobermanSphere status={voice.status} level={voice.level} tone={full ? 'light' : 'dark'} />
+      <HobermanSphere status={voice.status} level={voice.level} tone={full && !dark ? 'light' : 'dark'} />
       <p className="solo-voice__status" aria-live="polite">{statusText}</p>
       {/* Full screen shows what Socrates is saying below the sphere, the summary included. */}
       {full && voice.caption && <p className="solo-voice__caption">{voice.caption}</p>}
@@ -93,9 +126,9 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer = null }
       ? <div className="solo-voice solo-voice--idle">
         <div className="solo-voice__head">
           <strong>{t('voice.who')}</strong>
-          <button type="button" className="solo-voice__toggle" onClick={() => begin(true)}>
-            <span aria-hidden="true">↗ </span>{t('voice.fullscreen')}
-          </button>
+          <IconButton tone="quiet" className="solo-voice__toggle" label={t('voice.fullscreen')} title={t('voice.fullscreen')} onClick={() => begin(true)}>
+            <MaximizeIcon size={20} />
+          </IconButton>
         </div>
         <button type="button" className="solo-voice__start" aria-label={t('voice.start')} title={t('voice.enterHint')} onClick={() => begin(false)}>
           <HobermanSphere status="off" level={silent} tone="dark" />

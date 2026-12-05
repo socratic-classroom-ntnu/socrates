@@ -142,7 +142,7 @@ describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
     const shrink = within(dialog).getByRole('button', { name: '縮小' })
     expect(shrink).toHaveTextContent('')
     expect(shrink).toHaveAttribute('title', '縮小')
-    expect(shrink.querySelector('img')).toHaveAttribute('alt', '')
+    expect(shrink.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
     expect(dialog.textContent).not.toContain('蘇格拉底')
     fireEvent.click(shrink)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -173,6 +173,56 @@ describe('蘇格拉底球（Hoberman，Figma 三狀態提案）', () => {
     } finally {
       getContext.mockRestore()
     }
+  })
+})
+
+describe('全螢幕的圖示與深淺色', () => {
+  beforeEach(() => window.localStorage.clear())
+
+  it('卡片上的「全螢幕」是圖示按鈕，滑過會說「全螢幕」', () => {
+    renderVoice(base)
+    const enter = screen.getByRole('button', { name: '全螢幕' })
+    expect(enter).toHaveTextContent('')
+    expect(enter).toHaveAttribute('title', '全螢幕')
+    expect(enter.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('全螢幕右上角有深淺色開關：預設淺色，切到深色後背景與球都換深色，下次全螢幕還記得', async () => {
+    const strokes: string[] = []
+    const ctx = new Proxy({}, {
+      get: (_, key) => (key === 'strokeStyle' || key === 'fillStyle' || key === 'globalAlpha' || key === 'lineWidth' ? '' : () => undefined),
+      set: (_, key, value) => { if (key === 'strokeStyle') strokes.push(value); return true },
+    })
+    const getContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never)
+    try {
+      renderVoice(base)
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
+      const dialog = screen.getByRole('dialog', { name: '語音模式' })
+      const theme = within(dialog).getByRole('switch', { name: '深色背景' })
+      expect(theme).toHaveAttribute('aria-checked', 'false')
+      expect(dialog).not.toHaveClass('solo-voice--dark')
+      fireEvent.click(theme)
+      expect(theme).toHaveAttribute('aria-checked', 'true')
+      expect(dialog).toHaveClass('solo-voice--dark')
+      strokes.length = 0
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)) })
+      expect(strokes).toContain('#508C81')
+      expect(strokes).not.toContain('#2E6B5E')
+      fireEvent.click(within(dialog).getByRole('button', { name: '縮小' }))
+      fireEvent.click(screen.getByRole('button', { name: '全螢幕' }))
+      expect(within(screen.getByRole('dialog', { name: '語音模式' })).getByRole('switch', { name: '深色背景' })).toHaveAttribute('aria-checked', 'true')
+      expect(window.localStorage.getItem('solo:voice-theme')).toBe('dark')
+    } finally {
+      getContext.mockRestore()
+    }
+  })
+
+  it('開關的軌道裡有太陽和月亮', async () => {
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
+    const theme = screen.getByRole('switch', { name: '深色背景' })
+    expect(theme.querySelector('.solo-voice__theme-sun svg')).toBeInTheDocument()
+    expect(theme.querySelector('.solo-voice__theme-moon svg')).toBeInTheDocument()
   })
 })
 

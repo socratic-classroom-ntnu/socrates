@@ -48,6 +48,11 @@
   --ui-color-warn-ink: #6E4B0B;
   /* 語音模式（solo.css .solo-voice）：暗底上的標題金，值照 Figma 749:324（球的配色在 voice/sphere/draw.ts，canvas 讀不到 CSS 變數） */
   --ui-color-voice-gold: #E8C766;
+  --ui-color-voice-gold-ink: #B8860B; /* 淺色全螢幕開關上的太陽 */
+  /* 深色全螢幕：Figma「Hoberman / 三狀態提案 · 淺深背景」的 Dark 底與 HB Prototype 的淺綠字 */
+  --ui-color-voice-night: #123F37;
+  --ui-color-voice-night-ink: #DDF8F1;
+  --ui-color-voice-night-soft: #BFECE1;
   /* 教師「完整對話」頁用的：學生對話頁（solo.css）已經在用的米白、深綠、木框黑板與黃泡泡，值照 Figma classroom/* */
   --ui-classroom-paper: #FFFDF8;
   --ui-classroom-line: #DDD5C6;

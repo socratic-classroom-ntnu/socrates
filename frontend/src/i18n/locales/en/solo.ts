@@ -41,7 +41,7 @@ export default {
   voice: {
     composerConnecting: 'Connecting…', composerListening: 'Listening — go ahead and talk…', composerThinking: 'Socrates is thinking…', composerSpeaking: 'Socrates is speaking…',
     who: 'Socrates',
-    start: 'Start voice mode', enterHint: 'Talk with Socrates out loud', panel: 'Voice mode', fullscreen: 'Full screen', exitFullscreen: 'Shrink', toText: 'Switch back to text',
+    start: 'Start voice mode', enterHint: 'Talk with Socrates out loud', panel: 'Voice mode', fullscreen: 'Full screen', exitFullscreen: 'Shrink', darkTheme: 'Dark background', toText: 'Switch back to text',
     connecting: 'Connecting…', listening: 'Listening…', thinking: 'Thinking about what you said…', speaking: 'Socrates is speaking', youSaid: 'You said: {{text}}',
     micDenied: 'Microphone access was denied. Allow it in your browser settings, or keep typing.', unsupported: 'This browser does not support voice mode. You can keep typing.',
     unavailable: 'Voice mode is not available right now. You can keep typing.', service: 'The voice service ran into a problem. You can keep typing.',

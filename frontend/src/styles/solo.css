@@ -322,8 +322,6 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-question:has(.solo-question__scenario:not(.solo-question__scenario--folded)) .solo-voice-slot .solo-voice:not(.solo-voice--full) { position: static; margin: 8px 0 0 auto; box-shadow: none; }
   .solo-voice-slot .solo-voice:not(.solo-voice--full) .solo-voice__status,
   .solo-voice-slot .solo-voice:not(.solo-voice--full) .solo-voice__heard { display: none; }
-  .solo-voice-slot .solo-voice__toggle { font-size: 0; }
-  .solo-voice-slot .solo-voice__toggle span { font-size: 14px; }
   .solo-composer__voice-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .solo-composer__voice-status { font-size: 16px; }
   .solo-composer textarea { min-height: 44px; font-size: 17px; }
@@ -372,15 +370,34 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 /* Without a slot (a page that gives none) the card floats at the bottom right. */
 .solo-conversation > .solo-voice:not(.solo-voice--full) { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: min(320px, calc(100vw - 32px)); box-shadow: 0 12px 32px rgba(40, 30, 10, .22); }
 .solo-voice__head { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; color: var(--ui-color-voice-gold); font-size: .92rem; }
-.solo-voice__toggle { padding: 2px 4px; border: 0; background: transparent; color: var(--ui-color-on-dark); font-weight: 700; }
+.solo-voice .solo-voice__toggle { width: 32px; height: 32px; margin: -6px -6px -6px 0; color: var(--ui-color-on-dark); }
+.solo-voice .solo-voice__toggle:hover { background: color-mix(in srgb, var(--ui-color-on-dark) 14%, transparent); }
 .solo-voice--full { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; border-radius: 0; align-content: center; padding: 24px 16px; background: var(--ui-color-panel); color: var(--ui-color-ink); }
-/* Figma V07–V09 Minimize: 44px paper-coloured square, 22px icon, 24px from the top-right corner. */
-.solo-voice__minimize { position: absolute; top: 24px; right: 24px; width: 44px; height: 44px; border-radius: 10px; background: var(--ui-classroom-paper-bg); }
-/* Figma V07m–V09m: 40px square, 20px icon, 16px from the right. After the rule above so it wins. */
+/* Figma V07–V09: the top-right corner, 24px in; Minimize is a 44px paper-coloured square with a 22px icon.
+   The light/dark switch beside it is ours: a track with the sun and the moon, the thumb on the chosen one. */
+.solo-voice__corner { position: absolute; top: 24px; right: 24px; display: flex; align-items: center; gap: 12px; }
+.solo-voice--full .solo-voice__minimize { width: 44px; height: 44px; border-radius: 10px; background: var(--ui-classroom-paper-bg); color: var(--ui-color-dark); }
+.solo-voice__theme { position: relative; display: flex; width: 64px; height: 32px; flex: 0 0 auto; align-items: center; justify-content: space-between; box-sizing: border-box; padding: 0 9px; border: 0; border-radius: 16px; background: var(--ui-classroom-paper-bg); color: var(--ui-color-muted); cursor: pointer; }
+.solo-voice__theme-sun, .solo-voice__theme-moon { position: relative; z-index: 1; display: grid; place-items: center; transition: color .2s; }
+.solo-voice__theme-thumb { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--ui-color-panel); box-shadow: 0 1px 3px rgba(35, 51, 44, .25); transition: transform .2s ease; }
+.solo-voice__theme[aria-checked="false"] .solo-voice__theme-sun { color: var(--ui-color-voice-gold-ink); }
+.solo-voice__theme[aria-checked="true"] .solo-voice__theme-thumb { transform: translateX(32px); }
+.solo-voice__theme:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 2px; }
+/* Dark full screen: Figma 「Hoberman / 三狀態提案 · 淺深背景」's Dark ground, with HB Prototype's light greens. */
+.solo-voice--full.solo-voice--dark { background: var(--ui-color-voice-night); color: var(--ui-color-voice-night-ink); }
+.solo-voice--dark .solo-voice__status { color: var(--ui-color-voice-night-soft); }
+.solo-voice--dark.solo-voice--full .solo-voice__minimize { background: color-mix(in srgb, var(--ui-color-voice-night-ink) 12%, transparent); color: var(--ui-color-voice-night-ink); }
+.solo-voice--dark .solo-voice__theme { background: color-mix(in srgb, var(--ui-color-voice-night-ink) 12%, transparent); color: var(--ui-color-voice-night-soft); }
+.solo-voice--dark .solo-voice__theme-thumb { background: var(--ui-color-voice-night-ink); }
+.solo-voice--dark .solo-voice__theme[aria-checked="true"] .solo-voice__theme-moon { color: var(--ui-color-voice-night); }
+.solo-voice--dark .solo-voice__theme:focus-visible { outline-color: var(--ui-color-voice-night-ink); }
+/* Figma V07m–V09m: 40px square, 20px icon, 16px from the right. After the rules above so they win. */
 @media (max-width: 767px) {
-  .solo-voice__minimize { right: 16px; width: 40px; height: 40px; }
-  .solo-voice__minimize img { width: 20px; height: 20px; }
+  .solo-voice__corner { right: 16px; gap: 8px; }
+  .solo-voice--full .solo-voice__minimize { width: 40px; height: 40px; }
+  .solo-voice__minimize svg { width: 20px; height: 20px; }
 }
+@media (prefers-reduced-motion: reduce) { .solo-voice__theme-thumb, .solo-voice__theme-sun, .solo-voice__theme-moon { transition: none; } }
 /* The Hoberman sphere is a canvas (HobermanSphere.tsx); its size is set here, its drawing scales to it. */
 .solo-voice__sphere { display: block; width: 112px; height: 112px; }
 .solo-voice--full .solo-voice__sphere { width: min(52vw, 240px); height: min(52vw, 240px); }

@@ -41,7 +41,7 @@ export default {
   voice: {
     composerConnecting: 'Conectando…', composerListening: 'Escuchando: puedes empezar a hablar…', composerThinking: 'Sócrates está pensando…', composerSpeaking: 'Sócrates está hablando…',
     who: 'Sócrates',
-    start: 'Iniciar modo de voz', enterHint: 'Habla con Sócrates en voz alta', panel: 'Modo de voz', fullscreen: 'Pantalla completa', exitFullscreen: 'Reducir', toText: 'Volver al modo de texto',
+    start: 'Iniciar modo de voz', enterHint: 'Habla con Sócrates en voz alta', panel: 'Modo de voz', fullscreen: 'Pantalla completa', exitFullscreen: 'Reducir', darkTheme: 'Fondo oscuro', toText: 'Volver al modo de texto',
     connecting: 'Conectando…', listening: 'Escuchando…', thinking: 'Pensando en lo que dijiste…', speaking: 'Sócrates está hablando', youSaid: 'Dijiste: {{text}}',
     micDenied: 'Se negó el acceso al micrófono. Permítelo en el navegador o sigue escribiendo.', unsupported: 'Este navegador no admite el modo de voz. Puedes seguir escribiendo.',
     unavailable: 'El modo de voz no está disponible ahora. Puedes seguir escribiendo.', service: 'El servicio de voz tuvo un problema. Puedes seguir escribiendo.',

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { applyLocale } from '../../../i18n'
 import { PublicConfigProvider } from '../../../shared/publicConfig'
 import type { SoloAttemptView } from '../soloView'
@@ -168,8 +168,8 @@ describe('蘇格拉底球（Hoberman，Figma 三狀態提案）', () => {
       expect(dialog.querySelector('canvas.solo-voice__sphere')).toBeInTheDocument()
       expect(dialog.querySelector('svg.solo-voice__sphere')).toBeNull()
       strokes.length = 0
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)) })
-      expect(strokes).toContain('#2E6B5E')
+      // The next animation frame paints the light ground's colours; a busy runner may take a while.
+      await waitFor(() => expect(strokes).toContain('#2E6B5E'))
     } finally {
       getContext.mockRestore()
     }
@@ -205,8 +205,7 @@ describe('全螢幕的圖示與深淺色', () => {
       expect(theme).toHaveAttribute('aria-checked', 'true')
       expect(dialog).toHaveClass('solo-voice--dark')
       strokes.length = 0
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)) })
-      expect(strokes).toContain('#508C81')
+      await waitFor(() => expect(strokes).toContain('#508C81'))
       expect(strokes).not.toContain('#2E6B5E')
       fireEvent.click(within(dialog).getByRole('button', { name: '縮小' }))
       fireEvent.click(screen.getByRole('button', { name: '全螢幕' }))

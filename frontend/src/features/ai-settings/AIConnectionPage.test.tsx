@@ -80,7 +80,7 @@ test('a teacher who never set a key uses the system AI, with no usage block (A01
   await openPage(systemFresh)
   expect(radio('系統提供')).toBeChecked()
   expect(screen.getByText('system-model')).toBeInTheDocument()
-  expect(screen.getByText(/可直接使用/)).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: '系統提供' })).getByText(/^●\s+已連線$/)).toBeInTheDocument()
   expect(screen.getByText('學生的對話已可使用 AI。你不需要設定，也不需要準備金鑰。')).toBeInTheDocument()
   expect(screen.queryByText('我的用量')).not.toBeInTheDocument()
   expect(usage).not.toHaveBeenCalled()
@@ -187,7 +187,9 @@ test('the form goes service → key → model, with no model picked for the teac
   await openPage({ mode: 'system', system: SYSTEM_OFF, own: null })
   expect(screen.getByLabelText('選擇模型')).toBeDisabled()
   expect(keyField()).toBeDisabled()
+  expect(screen.getByText('API 金鑰要到服務網站申請，選擇服務後這裡會出現連結。')).toBeInTheDocument()
   chooseService('OpenRouter')
+  expect(screen.queryByText('API 金鑰要到服務網站申請，選擇服務後這裡會出現連結。')).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: '取得金鑰 ↗' })).toHaveAttribute('href', 'https://openrouter.ai/settings/keys')
   expect(screen.getByLabelText('選擇模型')).toBeDisabled()
   fireEvent.change(keyField(), { target: { value: 'sk-or-new-key' } })
@@ -304,12 +306,56 @@ test('replacing the key in use asks first (B01)', async () => {
   expect(apply).toHaveBeenCalled()
 })
 
-test('a blank key keeps the saved one for the same service', async () => {
+// 更換時帶入目前的服務、模型（比照後台系統 AI）；金鑰不回傳，欄位留空、提示文字顯示末四碼（Fizzy 12/06）。
+const KEEP_HINT = '留空就沿用目前的金鑰。只換模型不用重貼。'
+
+test('changing the key or model starts from what is saved, the key left blank', async () => {
   await openPage(ownInUse)
   fireEvent.click(screen.getByRole('button', { name: '更換金鑰或模型' }))
-  chooseService('OpenRouter')
-  expect(screen.getByText('若只換模型，可保留原服務與已儲存的金鑰。')).toBeInTheDocument()
+  expect(screen.getByLabelText('選擇服務')).toHaveTextContent('OpenRouter')
+  expect(screen.getByLabelText('選擇模型')).toHaveTextContent('google/gemini-2.5-flash')
+  expect(keyField()).toHaveValue('')
+  expect(keyField()).toHaveAttribute('placeholder', '•••• •••• 7K2M')
+  expect(screen.getByText(KEEP_HINT)).toBeInTheDocument()
   await waitFor(() => expect(models).toHaveBeenCalledWith({ adapter: 'openrouter' }))
+  expect(screen.getByLabelText('選擇模型')).toBeEnabled()
+})
+
+test('changing only the model applies without sending a key', async () => {
+  await openPage(ownInUse)
+  fireEvent.click(screen.getByRole('button', { name: '更換金鑰或模型' }))
+  await waitFor(() => expect(screen.getByLabelText('選擇模型')).toBeEnabled())
+  chooseModel('meta/llama:free')
+  apply.mockResolvedValue(ownInUse)
+  fireEvent.click(screen.getByRole('button', { name: '套用' }))
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '確認' })) })
+  expect(apply).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'meta/llama:free' })
+})
+
+test('another service clears the model and asks for a key again', async () => {
+  await openPage(ownInUse)
+  fireEvent.click(screen.getByRole('button', { name: '更換金鑰或模型' }))
+  chooseService('OpenAI')
+  expect(screen.getByLabelText('選擇模型')).not.toHaveTextContent('google/gemini-2.5-flash')
+  expect(screen.getByLabelText('選擇模型')).toBeDisabled()
+  expect(keyField()).toHaveAttribute('placeholder', '貼上 OpenAI 的 API 金鑰')
+  expect(screen.queryByText(KEEP_HINT)).not.toBeInTheDocument()
+})
+
+test('a broken key brings back the service and model but must be pasted again', async () => {
+  await openPage({ ...ownInUse, own: { ...OWN, key_usable: false } })
+  fireEvent.click(screen.getByRole('button', { name: '更換金鑰或模型' }))
+  expect(screen.getByLabelText('選擇服務')).toHaveTextContent('OpenRouter')
+  expect(screen.getByLabelText('選擇模型')).toHaveTextContent('google/gemini-2.5-flash')
+  expect(keyField()).toHaveAttribute('placeholder', '貼上 OpenRouter 的 API 金鑰')
+  expect(screen.queryByText(KEEP_HINT)).not.toBeInTheDocument()
+})
+
+test('a compatible service brings back its address too', async () => {
+  await openPage({ ...ownInUse, own: { ...OWN, adapter: 'openai-compatible', name: '學校 LLM', base_url: 'https://llm.example.edu/v1' } })
+  fireEvent.click(screen.getByRole('button', { name: '更換金鑰或模型' }))
+  expect(screen.getByLabelText('服務網址')).toHaveValue('https://llm.example.edu/v1')
+  expect(keyField()).toHaveAttribute('placeholder', '•••• •••• 7K2M')
 })
 
 test('there are no advanced settings: no name field, no 進階設定 link or button', async () => {

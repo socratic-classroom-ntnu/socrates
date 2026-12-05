@@ -306,6 +306,7 @@ test.each(['/guest/register', '/guest/login'])('%s: the eye button shows and hid
   openApp(url)
   const field = await screen.findByLabelText('密碼')
   expect(field).toHaveAttribute('type', 'password')
+  fireEvent.change(field, { target: { value: 'Socratic-123456' } })
   fireEvent.click(screen.getByRole('button', { name: '顯示密碼' }))
   expect(field).toHaveAttribute('type', 'text')
   fireEvent.click(screen.getByRole('button', { name: '隱藏密碼' }))

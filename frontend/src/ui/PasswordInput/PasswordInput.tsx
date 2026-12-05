@@ -17,22 +17,34 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>
 
 /**
  * 密碼欄＋右側的眼睛按鈕。預設遮住，按眼睛切換明碼；其餘 props 與 ref 都給 <input>。
+ * 欄位是空的就沒有東西可以顯示，眼睛停用（提示文字可能是已存金鑰的末四碼，別讓人以為按了看得到；Fizzy 12/06）。
  * 外框、標題、說明、錯誤照舊由呼叫端放（Field 或頁面自己的 label）。
  */
-export const PasswordInput = forwardRef<HTMLInputElement, Props>(function PasswordInput({ className, disabled, ...rest }, ref) {
+export const PasswordInput = forwardRef<HTMLInputElement, Props>(function PasswordInput({ className, disabled, onChange, ...rest }, ref) {
   const { t } = useT('common')
   const [shown, setShown] = useState(false)
+  // 不受控的欄位自己記有沒有字；受控的看 value。
+  const [typed, setTyped] = useState(String(rest.defaultValue ?? ''))
+  const empty = (rest.value !== undefined ? String(rest.value) : typed) === ''
+  const visible = shown && !empty
   return <span className={styles.wrapper}>
-    <input ref={ref} {...rest} type={shown ? 'text' : 'password'} disabled={disabled} className={classNames(styles.input, className)} />
+    <input
+      ref={ref}
+      {...rest}
+      type={visible ? 'text' : 'password'}
+      disabled={disabled}
+      className={classNames(styles.input, className)}
+      onChange={event => { setTyped(event.target.value); if (event.target.value === '') setShown(false); onChange?.(event) }}
+    />
     <IconButton
       tone="quiet"
       className={styles.toggle}
-      label={t(shown ? 'password.hide' : 'password.show')}
-      aria-pressed={shown}
-      disabled={disabled}
+      label={t(visible ? 'password.hide' : 'password.show')}
+      aria-pressed={visible}
+      disabled={disabled || empty}
       onClick={() => setShown(value => !value)}
     >
-      {shown ? EYE_OFF : EYE}
+      {visible ? EYE_OFF : EYE}
     </IconButton>
   </span>
 })

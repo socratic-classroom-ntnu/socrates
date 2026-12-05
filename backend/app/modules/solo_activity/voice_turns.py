@@ -132,7 +132,8 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
                 service._add_message(db, row, "tutor", heard_text)
         else:
             turn = called[0]
-            new = machine.apply_tutor_turn(a, key, turn)
+            sources = service._located(turn.summary.sources, prepared["message_texts"])
+            new = machine.apply_tutor_turn(a, key, turn, sources)
             if new is not None:
                 service._add_message(
                     db,

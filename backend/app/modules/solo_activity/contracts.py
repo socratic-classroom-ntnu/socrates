@@ -171,7 +171,7 @@ class PersonalSummaryView(View):
     unresolved_issue: str
     # Why the reasons sit near principle_hint; empty when there is none (or stored before it).
     principle_note: str = ""
-    # Empty until llm-runtime hands solo-activity validated, located citations.
+    # The tutor's quotes, located in the student's messages; empty for summaries stored before.
     sources: list[CitationSourceView] = Field(default_factory=list)
 
 

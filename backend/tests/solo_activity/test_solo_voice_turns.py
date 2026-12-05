@@ -182,9 +182,7 @@ def test_voice_asks_for_confirmation_at_the_same_turn_as_typing(client, tutor):
 
     assert voice_first.view["state"] == typed_first["state"] == "in_dialogue"
     assert voice_second.view["state"] == typed_second["state"] == "confirming"
-    # The HTTP layer adds an empty "sources"; the fields themselves are the same.
-    typed_summary = {k: v for k, v in typed_second["candidate_summary"].items() if k != "sources"}
-    assert voice_second.view["candidate_summary"] == typed_summary
+    assert voice_second.view["candidate_summary"] == typed_second["candidate_summary"]
     assert voice_first.say is None
     assert voice_second.say == readout(MET["summary"], "zh-Hant")
 
@@ -217,7 +215,7 @@ def test_the_models_yes_to_a_summary_read_as_written_confirms_the_summary_that_w
     attempt_id, _, step = voice_to_confirming(client, tutor)
     out = answered(attempt_id, step, "對", replies, model=judged())
     assert out.view["state"] in ("reviewing", "awaiting_reflection_prompt")
-    assert {k: v for k, v in stored_summary(attempt_id).items() if k != "sources"} == MET["summary"]
+    assert stored_summary(attempt_id) == MET["summary"]
     assert readout(stored_summary(attempt_id), "zh-Hant") == step.say
     # The readout and the student's yes are ordinary messages the teacher sees.
     assert messages(attempt_id)[-2:] == [("tutor", step.say), ("student", "對")]

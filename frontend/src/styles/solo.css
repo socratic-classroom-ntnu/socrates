@@ -73,6 +73,8 @@
 .solo-dialogue { --solo-bg: #f4f0e8; --solo-line: #ddd5c6; --solo-paper: #fffdf8; min-height: 100vh; background: var(--solo-bg); }
 /* fb013：整頁截圖或捲過頭時，對話頁外面露出 body 的深色漸層，看起來像破圖；這一頁的底色鋪到 body。 */
 body:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
+/* fb013 再修：:root 自己有深色底（styles.css），body 的底色就不會鋪到整個畫布，body 外面仍是深色；根元素也鋪同一個底色 */
+html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-dialogue--message { display: grid; place-items: center; align-content: center; gap: 16px; }
 .solo-dialogue--message h1 { margin: 0; font-size: 24px; }
 .solo-dialogue__topbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 16px; min-height: 72px; padding: 10px 28px; border-bottom: 1px solid var(--solo-line); background: var(--solo-paper); }
@@ -227,6 +229,14 @@ body:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-review__skip:disabled { opacity: .55; }
 /* 最終統整（O6）：沿用觀點卡的樣子 */
 .solo-final { margin-bottom: 18px; }
+/* fb013：電腦版對話欄限一個畫面高；統整很長時卡片曾凸出對話欄、撐出整頁，左欄下面露出深色。
+   #282 修改：統整卡片出現後，電腦版也像手機版一樣整欄一起捲，卡片接在對話最後，只有一條捲軸
+   （矮螢幕上卡片自己捲會把對話紀錄壓到一則都看不到）。手機版本來就整欄捲，這兩條只給電腦版 */
+@media (min-width: 768px) {
+  .solo-conversation:has(> .solo-final) { overflow-y: auto; }
+  .solo-conversation:has(> .solo-final) > .solo-timeline { flex: none; overflow: visible; }
+}
+.solo-conversation > .solo-final { flex: none; }
 .solo-final__trajectory { margin: 0; padding-left: 20px; }
 .solo-final__trajectory li + li { margin-top: 8px; }
 .solo-final__trajectory p { margin: 2px 0 0; color: var(--ui-color-muted); }

@@ -9,15 +9,21 @@ const FOLLOW_LATEST_THRESHOLD = 96
 // Matches the phone breakpoint in solo.css, where the whole conversation scrolls instead of the timeline.
 const PHONE_QUERY = '(max-width: 767px)'
 
+export function onPhone() {
+  return typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
+}
+
 type Props = {
   view: SoloAttemptView
   pendingStudent?: { text: string; first: boolean } | null
   waiting?: boolean
   retrying?: boolean
   onRetry?: () => void
+  /** #282: the final review card follows the timeline; on desktop the card decides where the column scrolls. */
+  cardBelow?: boolean
 }
 
-export function SoloTimeline({ view, pendingStudent = null, waiting = false, retrying = false, onRetry }: Props) {
+export function SoloTimeline({ view, pendingStudent = null, waiting = false, retrying = false, onRetry, cardBelow = false }: Props) {
   const { t } = useT('solo')
   const timelineRef = useRef<HTMLElement>(null)
   const followLatest = useRef(true)
@@ -29,12 +35,15 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
   /** Desktop scrolls the timeline; a phone (A1m) scrolls the whole conversation under the header. */
   function scroller(): HTMLElement | null {
     const timeline = timelineRef.current
-    const phone = typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
-    return phone ? timeline?.closest<HTMLElement>('.solo-conversation') ?? timeline : timeline
+    return onPhone() ? timeline?.closest<HTMLElement>('.solo-conversation') ?? timeline : timeline
   }
+  const cardBelowRef = useRef(cardBelow)
+  cardBelowRef.current = cardBelow
 
   // Instant, not smooth: a smooth scroll is dropped when the layout changes mid-animation.
   function showLatest() {
+    // #282: on desktop the column scrolls as one and stops at the card's title (FinalReview), not at the bottom.
+    if (cardBelowRef.current && !onPhone()) return
     const target = scroller()
     if (target && followLatest.current && typeof target.scrollTo === 'function') {
       target.scrollTo({ top: target.scrollHeight, behavior: 'auto' })

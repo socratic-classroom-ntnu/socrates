@@ -1880,6 +1880,75 @@ test('不太對 asks for one sentence before the summary is written again', asyn
   expect(await screen.findByRole('button', { name: '對，這就是我的思路' })).toBeEnabled()
 })
 
+// #282 修改：電腦版統整卡片接在對話後面、整欄一起捲；卡片出現或重寫時停在卡片標題，不拉到最底。
+describe('the final review card on desktop', () => {
+  let shown: Element[]
+  let scrolledTo: Element[]
+  beforeEach(() => {
+    shown = []
+    scrolledTo = []
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element) { shown.push(this) },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      configurable: true,
+      value(this: Element) { scrolledTo.push(this) },
+    })
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    Reflect.deleteProperty(window, 'matchMedia')
+  })
+
+  test('stops at the card title when the card appears, instead of the bottom', async () => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': reflectingAttempt,
+    })
+
+    const title = await screen.findByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' })
+    const card = title.closest('section')!
+    await waitFor(() => expect(shown).toContain(card))
+    expect(shown.every(element => element === card)).toBe(true)
+    // 對話紀錄不再自己拉到最新一則，否則會蓋掉「停在標題」
+    expect(scrolledTo).toHaveLength(0)
+  })
+
+  test('stops at the new card title after 不太對 rewrites it', async () => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': reflectingAttempt,
+      'POST /solo/attempts/attempt-1/continue_reflection': {
+        ...reflectingAttempt, final_digest: 'final-digest-2', final_revised: true,
+      },
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: '不太對' }))
+    fireEvent.change(screen.getByLabelText('哪裡不對？寫一句就好'), { target: { value: '我其實有猶豫' } })
+    shown.length = 0
+    fireEvent.click(screen.getByRole('button', { name: '請蘇格拉底重寫' }))
+
+    await waitFor(() => expect(shown).toHaveLength(1))
+    expect(shown[0]).toBe(screen.getByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' }).closest('section'))
+  })
+
+  test('a phone keeps showing the latest, as before', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {} }),
+    })
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': reflectingAttempt,
+    })
+
+    await screen.findByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' })
+    await waitFor(() => expect(scrolledTo).toContain(document.querySelector('.solo-conversation')))
+    expect(shown).toHaveLength(0)
+  })
+})
+
 test('after one 不太對 the student is told the next one ends it', async () => {
   renderPage({
     'GET /solo/activities/a-1': activity,

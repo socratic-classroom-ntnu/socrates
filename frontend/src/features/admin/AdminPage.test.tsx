@@ -137,6 +137,17 @@ test('a switch the backend says cannot be turned on yet is greyed out and says w
   expect(screen.getByRole('tooltip')).toBeInTheDocument()
 })
 
+test('the voice switch without a voice connection is greyed out and says why', async () => {
+  toggles.mockResolvedValue([{ ...groupMode, key: 'voice_mode', name: '語音模式', enable_blocked: 'VOICE_AI_NOT_CONFIGURED' }])
+  renderAt('/admin')
+  const blocked = await screen.findByRole('switch', { name: '語音模式' })
+  expect(blocked).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.mouseEnter(blocked)
+  expect(screen.getByRole('tooltip')).toHaveTextContent('先到「系統 AI」設好語音連線才能打開')
+  fireEvent.click(blocked)
+  expect(update).not.toHaveBeenCalled()
+})
+
 test('a blocked switch that is already on can still be turned off', async () => {
   toggles.mockResolvedValue([{ ...groupMode, enabled: true, disable_warning: null, enable_blocked: 'SYSTEM_AI_NOT_CONFIGURED' }])
   update.mockResolvedValue({ ...groupMode, enabled: false, disable_warning: null, enable_blocked: 'SYSTEM_AI_NOT_CONFIGURED' })

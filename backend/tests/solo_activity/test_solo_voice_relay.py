@@ -18,6 +18,7 @@ from app.modules.llm_runtime import iron_rules
 from app.modules.platform import storage, toggles
 from app.modules.platform.config import settings
 from app.modules.solo_activity import voice_relay as vr
+from tests.solo_activity.voice_connection import GEMINI, connect_voice, drop_voice
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from app.modules.solo_activity.voice_readout import readout
 from tests.solo_activity.test_solo_attempts_api import (
@@ -62,7 +63,7 @@ class FakeLive:
 
 
 class Harness:
-    def __init__(self, attempt_id, clock):
+    def __init__(self, attempt_id, clock, voice=GEMINI):
         self.lives = []
         self.json = []
         self.audio_out = []
@@ -84,6 +85,7 @@ class Harness:
             account_id=account_id,
             attempt_id=attempt_id,
             open_live=open_live,
+            voice=voice,
             send_json=send_json,
             send_audio=send_audio,
             clock=clock,
@@ -143,8 +145,8 @@ def messages(attempt_id):
 
 
 @pytest.fixture
-def voice_on(client, monkeypatch):
-    monkeypatch.setattr(settings, "voice_gemini_api_key", "test-voice-key")
+def voice_on(client):
+    connect_voice()
     with storage.transaction() as db:
         toggles.set_toggle(db, "voice_mode", True, "admin", 0.0)
 
@@ -393,12 +395,28 @@ def test_switching_voice_mode_off_ends_it_after_the_current_reply(client, tutor,
     assert h.json[-1]["reason"] == "disabled"
 
 
+def test_a_voice_connection_dropped_mid_session_ends_it_after_the_current_reply(
+    client, tutor, voice_on
+):
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    replies.append(OPENING)
+
+    async def script():
+        await play(h, *student_says("不能主動害人"), vr.LiveEvent("audio", b"\x01"))
+        drop_voice()
+        await play(h, vr.LiveEvent("output_text", REPLY), vr.LiveEvent("turn_complete"))
+
+    asyncio.run(with_relay(h, script))
+    assert h.json[-1]["reason"] == "disabled"
+
+
 def test_voice_cannot_join_when_switched_off_or_out_of_time(client, tutor, voice_on, monkeypatch):
     attempt_id, h, t = begin(client, tutor)
     with storage.transaction() as db:
         account = db.get(Account, h.relay.account_id)
         vr.available(db, account, attempt_id, t[0])
-    monkeypatch.setattr(settings, "voice_gemini_api_key", "")
+    drop_voice()
     with storage.transaction() as db:
         with pytest.raises(Exception) as off:
             vr.available(db, db.get(Account, h.relay.account_id), attempt_id, t[0])
@@ -452,6 +470,29 @@ def test_each_voice_session_records_its_token_usage_for_the_cost_readback(client
     assert len(voice) == 1
     assert voice[0]["token_usage"] == {"promptTokenCount": 1200, "responseTokenCount": 800}
     assert voice[0]["provider"] == "gemini_live"
+    assert voice[0]["requested_model"] == "voice-model"
+
+
+def test_the_audit_row_records_the_service_and_model_used(client, tutor, voice_on):
+    from app.modules.ai_providers.repositories import CallAudit
+    from app.modules.ai_providers.service import VoiceConfig
+
+    _, replies = tutor
+    s = setup(client)
+    attempt = ok(start(client, s["activity_id"]))
+    openai = VoiceConfig("openai", "gpt-realtime", "marin", "sk-test")
+    h = Harness(attempt["id"], lambda: 1_000_000.0, voice=openai)
+    replies.append(OPENING)
+
+    async def script():
+        h.live.usage = {"input_tokens": 10, "output_tokens": 5}
+        await play(h, *student_says("不能主動害人"), *socrates_says(REPLY))
+
+    asyncio.run(with_relay(h, script))
+    with storage.transaction() as db:
+        rows = [r.metadata_json for r in db.scalars(select(CallAudit)).all()]
+    (voice,) = [r for r in rows if r["endpoint"] == "solo.voice"]
+    assert (voice["provider"], voice["requested_model"]) == ("openai_realtime", "gpt-realtime")
 
 
 # ---- time and silence without a turn (QA 11/22: a session that never finished a turn ran an hour)

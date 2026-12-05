@@ -11,7 +11,7 @@ from collections.abc import Callable
 from fastapi import Request
 from sqlalchemy.orm import Session
 
-from app.modules.admin import system_ai
+from app.modules.admin import system_ai, voice_ai
 from app.modules.admin.contracts import AdminView, EnableBlocked, ToggleView
 from app.modules.identity_access import service as identity
 from app.modules.identity_access.repositories import Account
@@ -58,6 +58,7 @@ def _name(db: Session, account_id: str | None) -> str | None:
 # the check. Turning it off is always allowed, so a switch left on can still be switched off.
 _ENABLE_NEEDS: dict[str, tuple[EnableBlocked, Callable[[Session], bool]]] = {
     "system_ai_fallback": ("SYSTEM_AI_NOT_CONFIGURED", system_ai.configured),
+    "voice_mode": ("VOICE_AI_NOT_CONFIGURED", voice_ai.configured),
 }
 
 

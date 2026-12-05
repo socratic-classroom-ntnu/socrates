@@ -28,6 +28,7 @@ from tests.solo_activity.test_solo_attempts_api import (
     start as start_course_attempt,
 )
 from tests.solo_activity.test_solo_voice_relay import FakeLive
+from tests.solo_activity.voice_connection import GEMINI
 
 NOT_FOUND = (404, {"detail": "SOLO_ATTEMPT_NOT_FOUND"})
 
@@ -218,6 +219,7 @@ def new_relay(student, opened, at):
         account_id=student["id"],
         attempt_id=opened["attempt_id"],
         open_live=open_live,
+        voice=GEMINI,
         send_json=send_json,
         send_audio=send_audio,
         clock=lambda: at["now"],

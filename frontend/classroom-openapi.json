@@ -9716,7 +9716,10 @@
           "enable_blocked": {
             "anyOf": [
               {
-                "const": "SYSTEM_AI_NOT_CONFIGURED",
+                "enum": [
+                  "SYSTEM_AI_NOT_CONFIGURED",
+                  "VOICE_AI_NOT_CONFIGURED"
+                ],
                 "type": "string"
               },
               {
@@ -10151,6 +10154,188 @@
           "h"
         ],
         "title": "Viewport",
+        "type": "object"
+      },
+      "VoiceAIInput": {
+        "description": "The voice form. Unchecked here for the same reason as SystemAIInput: `admin.voice_ai`\nchecks every field and answers with an error code only (P37, P49).",
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "voice_name": {
+            "title": "Voice Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "adapter",
+          "model",
+          "voice_name"
+        ],
+        "title": "VoiceAIInput",
+        "type": "object"
+      },
+      "VoiceAIModelsInput": {
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          }
+        },
+        "required": [
+          "adapter"
+        ],
+        "title": "VoiceAIModelsInput",
+        "type": "object"
+      },
+      "VoiceAIView": {
+        "properties": {
+          "adapter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adapter"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "default_voices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Default Voices",
+            "type": "object"
+          },
+          "key_last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Last4"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "admin": "#/components/schemas/AdminAuthor",
+                    "deploy": "#/components/schemas/DeployAuthor"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminAuthor"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeployAuthor"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "voice_mode_enabled": {
+            "title": "Voice Mode Enabled",
+            "type": "boolean"
+          },
+          "voice_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice Name"
+          },
+          "voices": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Voices",
+            "type": "object"
+          }
+        },
+        "required": [
+          "configured",
+          "adapter",
+          "model",
+          "voice_name",
+          "key_last4",
+          "updated_at",
+          "updated_by",
+          "voice_mode_enabled",
+          "voices",
+          "default_voices"
+        ],
+        "title": "VoiceAIView",
         "type": "object"
       },
       "VoiceReportView": {
@@ -11689,6 +11874,149 @@
           }
         },
         "summary": "Put Toggle",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/voice-ai": {
+      "get": {
+        "operationId": "get_voice_ai_api_v2_admin_voice_ai_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceAIView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Voice Ai",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "put_voice_ai_api_v2_admin_voice_ai_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceAIInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceAIView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Voice Ai",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/voice-ai/models": {
+      "post": {
+        "description": "The realtime voice models the chosen service offers (P44); a blank key lists with the\nsaved one, for the same service only.",
+        "operationId": "list_voice_ai_models_api_v2_admin_voice_ai_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceAIModelsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemAIModelsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Voice Ai Models",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/voice-ai/test": {
+      "post": {
+        "operationId": "test_voice_ai_api_v2_admin_voice_ai_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceAIInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemAITestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Voice Ai",
         "tags": [
           "admin"
         ]

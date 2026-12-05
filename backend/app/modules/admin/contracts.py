@@ -8,8 +8,9 @@ from app.modules.ai_connection.contracts import ModelOption
 from app.modules.platform.model_base import TrimmedModel
 
 
-# Why a switch cannot be turned on yet: the 系統 AI fallback needs the 系統 AI set up first.
-EnableBlocked = Literal["SYSTEM_AI_NOT_CONFIGURED"]
+# Why a switch cannot be turned on yet: the 系統 AI fallback needs the 系統 AI, voice mode needs a
+# voice connection (後台 spec P41, P48).
+EnableBlocked = Literal["SYSTEM_AI_NOT_CONFIGURED", "VOICE_AI_NOT_CONFIGURED"]
 
 
 class ToggleView(BaseModel):
@@ -90,6 +91,39 @@ class SystemAIModelsInput(BaseModel):
 
 class SystemAIModelsView(BaseModel):
     models: list[ModelOption]
+
+
+# ---- 語音連線（spec P42–P49）----
+
+
+class VoiceAIInput(BaseModel):
+    """The voice form. Unchecked here for the same reason as SystemAIInput: `admin.voice_ai`
+    checks every field and answers with an error code only (P37, P49)."""
+
+    adapter: str
+    model: str
+    voice_name: str
+    api_key: str | None = None
+
+
+class VoiceAIModelsInput(BaseModel):
+    adapter: str
+    api_key: str | None = None
+
+
+class VoiceAIView(BaseModel):
+    # A usable voice connection (spec P43). False → the connection fields are null.
+    configured: bool
+    adapter: str | None
+    model: str | None
+    voice_name: str | None
+    key_last4: str | None
+    updated_at: float | None
+    updated_by: Annotated[AdminAuthor | DeployAuthor, Field(discriminator="kind")] | None
+    voice_mode_enabled: bool
+    # Each service's voices (product names), and the one the form picks first (P44).
+    voices: dict[str, list[str]]
+    default_voices: dict[str, str]
 
 
 # ---- 報表：QA 在網站上照題單作答後，從後台紀錄算出的評測與語音用量 ----

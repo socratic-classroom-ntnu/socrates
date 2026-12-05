@@ -7,6 +7,7 @@ the student's message (AGENTS.md: 學生訊息先落地才呼叫 provider).
 """
 
 import asyncio
+import functools
 import time
 from typing import Annotated
 
@@ -21,7 +22,8 @@ from fastapi import (
 )
 from fastapi.exceptions import RequestValidationError
 
-from app.modules.ai_providers.service import open_voice_session
+from app.modules.ai_providers import service as ai_service
+from app.modules.course_management import service as course_service
 from app.modules.identity_access import service as auth
 from app.modules.identity_access.service import account, same_origin
 from app.modules.platform.errors import DomainError
@@ -203,13 +205,18 @@ async def voice(ws: WebSocket, attempt_id: str):
     try:
         same_origin(ws)
 
-        def identify() -> str:
+        def identify() -> tuple[str, ai_service.VoiceConfig]:
             with transaction() as db:
                 who, _ = auth.identity(db, ws.cookies.get(auth.COOKIE))
                 voice_relay.available(db, who, attempt_id, time.time(), practice_clock=time.time)
-                return who.id
+                # Read once here: this conversation keeps it even if the 後台 changes it (P44).
+                owner_id = course_service.practice_owner(db).id
+                voice = ai_service.usable_voice_config(db, owner_id)
+                if voice is None:
+                    raise DomainError("VOICE_MODE_DISABLED", 403)
+                return who.id, voice
 
-        account_id = await asyncio.to_thread(identify)
+        account_id, voice = await asyncio.to_thread(identify)
     except DomainError as exc:
         # Accept first: a socket closed before it is accepted reaches the browser as a bare
         # failure, so it could only say 「語音服務出錯了」. Out of time or switched off says so.
@@ -234,7 +241,8 @@ async def voice(ws: WebSocket, attempt_id: str):
     relay = voice_relay.VoiceRelay(
         account_id=account_id,
         attempt_id=attempt_id,
-        open_live=open_voice_session,
+        open_live=functools.partial(ai_service.open_voice_session, voice),
+        voice=voice,
         send_json=send_json,
         send_audio=ws.send_bytes,
     )

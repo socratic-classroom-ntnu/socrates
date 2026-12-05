@@ -199,6 +199,9 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
     make_admin("fizzy")
     row, fallback, voice, interaction = client.get("/api/v2/admin/toggles").json()
     assert (voice["key"], voice["name"], voice["enabled"]) == ("voice_mode", "語音模式", False)
+    # 後台 spec P48: no voice connection yet, so it cannot be turned on.
+    assert voice["enable_blocked"] == "VOICE_AI_NOT_CONFIGURED"
+    assert voice["description"] == "單人對話可以用說的跟蘇格拉底對話。關掉後學生看不到語音入口。"
     assert row == {
         "key": "group_mode",
         "name": "多人模式",

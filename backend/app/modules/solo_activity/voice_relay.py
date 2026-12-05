@@ -34,10 +34,9 @@ from typing import Any, Literal, Protocol
 
 import opencc  # type: ignore[import-untyped]  # ships no type hints
 
-from app.modules.ai_providers.service import LiveEvent, record_direct_call_audit
+from app.modules.ai_providers.service import LiveEvent, VoiceConfig, record_direct_call_audit
 from app.modules.identity_access.repositories import Account
 from app.modules.llm_runtime import service as iron_rules
-from app.modules.platform.config import settings
 from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
 from app.modules.platform.toggles import voice_mode_ready
@@ -95,6 +94,10 @@ TO_TYPING_TEXT: dict[ToTyping, str] = {
 }
 
 
+# How the audit row names the voice service; "gemini_live" is what rows before 12/04 hold.
+AUDIT_ADAPTER = {"gemini": "gemini_live", "openai": "openai_realtime"}
+
+
 class LiveSession(Protocol):
     """One voice model session (one scenario)."""
 
@@ -150,6 +153,7 @@ class VoiceRelay:
         account_id: str,
         attempt_id: str,
         open_live: OpenLive,
+        voice: VoiceConfig,
         send_json: Callable[[dict[str, Any]], Awaitable[None]],
         send_audio: Callable[[bytes], Awaitable[None]],
         clock: Callable[[], float] = time.time,
@@ -157,6 +161,8 @@ class VoiceRelay:
         self.account_id = account_id
         self.attempt_id = attempt_id
         self.open_live = open_live
+        # Read once when the student connected: the whole conversation keeps it (後台 spec P44).
+        self.voice = voice
         self.send_json = send_json
         self.send_audio_out = send_audio
         self.clock = clock
@@ -315,7 +321,7 @@ class VoiceRelay:
                 actor_id=self.account_id,
                 endpoint="solo.voice",
                 role="voice",
-                binding={"adapter": "gemini_live", "model": settings.voice_model},
+                binding={"adapter": AUDIT_ADAPTER[self.voice.adapter], "model": self.voice.model},
                 state="READY",
                 audit={"token_usage": usage},
             )

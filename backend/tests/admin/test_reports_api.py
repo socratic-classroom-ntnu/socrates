@@ -249,3 +249,17 @@ def test_the_voice_time_range_drops_older_sessions(client):
             audit.created_at = time.time() - 3 * 86400
     assert voice_report(client, days=1)["sessions"] == []
     assert len(voice_report(client, days=7)["sessions"]) == 1
+
+
+def test_openai_usage_counts_audio_tokens(client):
+    usage = {
+        "total_tokens": 1500,
+        "input_tokens": 1000,
+        "output_tokens": 500,
+        "input_token_details": {"audio_tokens": 700, "text_tokens": 300},
+        "output_token_details": {"audio_tokens": 450, "text_tokens": 50},
+    }
+    voice_call(admin_id(client), usage=usage)
+    (session,) = client.get("/api/v2/admin/reports/voice").json()["sessions"]
+    assert (session["input_tokens"], session["output_tokens"]) == (1000, 500)
+    assert (session["audio_input_tokens"], session["audio_output_tokens"]) == (700, 450)

@@ -221,6 +221,22 @@ DYNAMIC_REASON_CODES: tuple[str, ...] = (
     "SYSTEM_AI_QUOTA",
     "SYSTEM_AI_TIMEOUT",
     "SYSTEM_AI_UNREACHABLE",
+    # The 後台「語音連線」 form checks, test kinds and the voice switch's block, raised with this
+    # prefix by admin/voice_ai.py and admin/service.py (後台 spec P46, P48).
+    "VOICE_AI_ADAPTER_INVALID",
+    "VOICE_AI_CHANGED",
+    "VOICE_AI_KEY_INVALID",
+    "VOICE_AI_KEY_MALFORMED",
+    "VOICE_AI_KEY_REQUIRED",
+    "VOICE_AI_MODEL_INVALID",
+    "VOICE_AI_MODEL_NOT_FOUND",
+    "VOICE_AI_MODEL_REQUIRED",
+    "VOICE_AI_NOT_CONFIGURED",
+    "VOICE_AI_QUOTA",
+    "VOICE_AI_TIMEOUT",
+    "VOICE_AI_UNREACHABLE",
+    "VOICE_AI_VOICE_INVALID",
+    "VOICE_AI_VOICE_NOT_FOUND",
     "USERNAME_TAKEN",
 )
 

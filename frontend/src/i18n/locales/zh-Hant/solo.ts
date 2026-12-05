@@ -15,7 +15,7 @@ export default {
     saved: '對話會自動保存，離開後回來會接著上次的地方。',
   },
   practiceUnavailable: '這筆練習已無法使用。',
-  dialogue: { back: '回到活動頁', backToCourse: '回到課程', backToPractice: '回到我的練習', logo: '問', subtitle: '和蘇格拉底談談你的想法', count: '情境 {{current}}', ended: '這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。', resumed: '這題還有一段未完成的練習，已帶你回到那一段。完成後可以再開一段。' },
+  dialogue: { resize: '調整情境欄寬度', resizeHint: '拖曳調整左右寬度，按兩下還原', back: '回到活動頁', backToCourse: '回到課程', backToPractice: '回到我的練習', logo: '問', subtitle: '和蘇格拉底談談你的想法', count: '情境 {{current}}', ended: '這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。', resumed: '這題還有一段未完成的練習，已帶你回到那一段。完成後可以再開一段。' },
   scenarioTitle: '情境 {{number}}',
   board: { expand: '展開情境', collapse: '收起情境' },
   myAnswer: '我的回答',

@@ -15,7 +15,7 @@ export default {
     saved: 'Your dialogue is saved automatically, so you can return to the same place later.',
   },
   practiceUnavailable: 'This practice is no longer available.',
-  dialogue: { back: 'Back to activity', backToCourse: 'Back to course', backToPractice: 'Back to My practice', logo: 'S', subtitle: 'Talk through your ideas with Socrates', count: 'Scenario {{current}}', ended: 'This activity has ended, so you can no longer answer. Everything you wrote is still here to look back on.', resumed: 'You’re back in your unfinished practice on this topic. Finish it to start another.' },
+  dialogue: { resize: 'Resize the scenario column', resizeHint: 'Drag to resize, double-click to reset', back: 'Back to activity', backToCourse: 'Back to course', backToPractice: 'Back to My practice', logo: 'S', subtitle: 'Talk through your ideas with Socrates', count: 'Scenario {{current}}', ended: 'This activity has ended, so you can no longer answer. Everything you wrote is still here to look back on.', resumed: 'You’re back in your unfinished practice on this topic. Finish it to start another.' },
   scenarioTitle: 'Scenario {{number}}',
   board: { expand: 'Show the scenario', collapse: 'Hide the scenario' },
   myAnswer: 'My answer',

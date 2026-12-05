@@ -15,7 +15,7 @@ export default {
     saved: '对话会自动保存，离开后回来会接着上次的地方。',
   },
   practiceUnavailable: '这笔练习已无法使用。',
-  dialogue: { back: '回到活动页', backToCourse: '回到课程', backToPractice: '回到我的练习', logo: '问', subtitle: '和苏格拉底谈谈你的想法', count: '情境 {{current}}', ended: '这个活动已经结束，不能再回答。你写过的内容都还在，可以回头看。', resumed: '这题还有一段未完成的练习，已带你回到那一段。完成后可以再开一段。' },
+  dialogue: { resize: '调整情境栏宽度', resizeHint: '拖动调整左右宽度，双击还原', back: '回到活动页', backToCourse: '回到课程', backToPractice: '回到我的练习', logo: '问', subtitle: '和苏格拉底谈谈你的想法', count: '情境 {{current}}', ended: '这个活动已经结束，不能再回答。你写过的内容都还在，可以回头看。', resumed: '这题还有一段未完成的练习，已带你回到那一段。完成后可以再开一段。' },
   scenarioTitle: '情境 {{number}}',
   board: { expand: '展开情境', collapse: '收起情境' },
   myAnswer: '我的回答',

@@ -8,6 +8,7 @@ import { ButtonLink } from '../../ui'
 import '../../styles/solo.css'
 import { FinalReview, showsFinalCard } from './FinalReview'
 import { ScenarioBoard } from './ScenarioBoard'
+import { SoloColumns } from './SoloColumns'
 import { SoloComposer } from './SoloComposer'
 import { SoloProgress } from './SoloProgress'
 import { SoloTimeline } from './SoloTimeline'
@@ -185,12 +186,11 @@ export function SoloDialoguePage() {
       <span className="solo-dialogue__count">{t('dialogue.count', { current: view.scenario_index + 1 })}</span>
       <span className="solo-dialogue__person" aria-label={view.display_name}>{view.display_name.slice(0, 1)}</span>
     </header>
-    <div className="solo-dialogue__columns">
-      <ScenarioBoard
-        scenario={scenario}
-        progress={view.scenarios.length > 1 ? <SoloProgress view={view} /> : null}
-        voice={<div ref={setVoiceSlot} className="solo-voice-slot" />}
-      />
+    <SoloColumns board={<ScenarioBoard
+      scenario={scenario}
+      progress={view.scenarios.length > 1 ? <SoloProgress view={view} /> : null}
+      voice={<div ref={setVoiceSlot} className="solo-voice-slot" />}
+    />}>
       <section className="solo-conversation">
         {REVIEW_STATES.includes(view.state)
           ? <>
@@ -240,6 +240,6 @@ export function SoloDialoguePage() {
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}
         {actionError && <p className="solo-action-error" role="alert">{errorMessage(t, actionError, 'solo')}</p>}
       </section>
-    </div>
+    </SoloColumns>
   </main>
 }

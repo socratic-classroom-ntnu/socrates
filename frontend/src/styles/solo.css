@@ -86,7 +86,13 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-dialogue__exit:hover { background: var(--ui-color-panel-hover); }
 .solo-dialogue__count { padding: 7px 12px; border-radius: 999px; background: #efebe0; color: #57514a; font-size: 14px; font-weight: 700; }
 .solo-dialogue__person { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; background: #e8c46a; font-weight: 800; }
-.solo-dialogue__columns { display: grid; grid-template-columns: minmax(360px, 42%) minmax(0, 1fr); min-height: calc(100vh - 72px); }
+.solo-dialogue__columns { --solo-board-column: clamp(300px, var(--solo-board-width, 42%), 55%); position: relative; display: grid; grid-template-columns: var(--solo-board-column) minmax(0, 1fr); min-height: calc(100vh - 72px); }
+/* The line between the columns: a wide invisible grip over the board's 1px border, drawn thicker on hover, focus and drag. */
+.solo-divider { position: absolute; top: 0; bottom: 0; left: var(--solo-board-column); z-index: 5; width: 11px; margin-left: -6px; cursor: col-resize; touch-action: none; }
+.solo-divider::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 3px; background: transparent; transition: background-color .15s; }
+.solo-divider:hover::after, .solo-divider:focus-visible::after, .solo-dialogue__columns--resizing .solo-divider::after { background: var(--ui-color-primary); }
+.solo-divider:focus-visible { outline: none; }
+.solo-dialogue__columns--resizing { cursor: col-resize; user-select: none; }
 /* 左欄和對話一樣限制在一個畫面高，內容多（我的進度）時自己捲動，整頁不被撐高 */
 .solo-question { display: flex; min-width: 0; max-height: calc(100vh - 72px); box-sizing: border-box; flex-direction: column; gap: 18px; overflow-y: auto; padding: 28px 26px; border-right: 1px solid #ddd5c6; background: #ece6da; }
 /* 黑板：木框、金色題號、霞鶩文楷的情境原文（spec §4.9、設計稿 A0／A1） */
@@ -280,6 +286,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-dialogue__count { padding: 5px 10px; font-size: 13px; }
   .solo-dialogue__exit { padding: 5px 10px; font-size: 13px; }
   .solo-dialogue__columns { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+  .solo-divider { display: none; }
 
   .solo-question { flex: none; max-height: none; gap: 0; overflow: visible; padding: 10px 12px 0; border-right: 0; background: transparent; }
   .solo-question .solo-choice,

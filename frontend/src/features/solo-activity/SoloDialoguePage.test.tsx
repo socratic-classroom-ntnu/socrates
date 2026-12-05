@@ -106,6 +106,17 @@ test('dialogue shows scenario verbatim and the fixed opening', async () => {
   expect(screen.getByText(/小華，先讀一讀黑板上的情境/)).toBeInTheDocument()
 })
 
+test('a line between the scenario and the conversation lets the student resize the columns', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': attempt,
+  })
+
+  const divider = await screen.findByRole('separator', { name: '調整情境欄寬度' })
+  expect(divider.previousElementSibling).toHaveClass('solo-question')
+  expect(divider.nextElementSibling).toHaveClass('solo-conversation')
+})
+
 test('fb023: brought back to an unfinished dialogue from the picker, the page says so', async () => {
   mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt })
   render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { resumed: true } }]}>

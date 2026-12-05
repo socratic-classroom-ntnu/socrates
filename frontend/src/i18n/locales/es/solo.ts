@@ -15,7 +15,7 @@ export default {
     saved: 'El diálogo se guarda automáticamente para que puedas volver al mismo punto.',
   },
   practiceUnavailable: 'Esta práctica ya no está disponible.',
-  dialogue: { back: 'Volver a la actividad', backToCourse: 'Volver al curso', backToPractice: 'Volver a Mis prácticas', logo: 'S', subtitle: 'Explora tus ideas con Sócrates', count: 'Escenario {{current}}', ended: 'Esta actividad terminó, así que ya no puedes responder. Todo lo que escribiste sigue aquí para repasarlo.', resumed: 'Has vuelto a tu práctica pendiente sobre este tema. Termínala para empezar otra.' },
+  dialogue: { resize: 'Cambiar el ancho de la columna del escenario', resizeHint: 'Arrastra para cambiar el ancho; doble clic para restablecer', back: 'Volver a la actividad', backToCourse: 'Volver al curso', backToPractice: 'Volver a Mis prácticas', logo: 'S', subtitle: 'Explora tus ideas con Sócrates', count: 'Escenario {{current}}', ended: 'Esta actividad terminó, así que ya no puedes responder. Todo lo que escribiste sigue aquí para repasarlo.', resumed: 'Has vuelto a tu práctica pendiente sobre este tema. Termínala para empezar otra.' },
   scenarioTitle: 'Escenario {{number}}',
   board: { expand: 'Mostrar el escenario', collapse: 'Ocultar el escenario' },
   myAnswer: 'Mi respuesta',

@@ -367,8 +367,13 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-voice__head { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; color: var(--ui-color-voice-gold); font-size: .92rem; }
 .solo-voice__toggle { padding: 2px 4px; border: 0; background: transparent; color: var(--ui-color-on-dark); font-weight: 700; }
 .solo-voice--full { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; border-radius: 0; align-content: center; padding: 24px 16px; background: var(--ui-color-panel); color: var(--ui-color-ink); }
-.solo-voice--full .solo-voice__head { position: absolute; top: 16px; right: 20px; left: 20px; color: var(--ui-color-dark); }
-.solo-voice--full .solo-voice__toggle { color: var(--ui-color-dark); }
+/* Figma V07–V09 Minimize: 44px paper-coloured square, 22px icon, 24px from the top-right corner. */
+.solo-voice__minimize { position: absolute; top: 24px; right: 24px; width: 44px; height: 44px; border-radius: 10px; background: var(--ui-classroom-paper-bg); }
+/* Figma V07m–V09m: 40px square, 20px icon, 16px from the right. After the rule above so it wins. */
+@media (max-width: 767px) {
+  .solo-voice__minimize { right: 16px; width: 40px; height: 40px; }
+  .solo-voice__minimize img { width: 20px; height: 20px; }
+}
 .solo-voice__sphere { width: 112px; height: 112px; overflow: visible; fill: none; stroke: var(--ui-color-voice-line); stroke-width: 1.1; stroke-linejoin: round; }
 .solo-voice--full .solo-voice__sphere { width: min(52vw, 240px); height: min(52vw, 240px); stroke: var(--ui-color-primary); }
 .solo-voice__ring { stroke-width: 1.6; }

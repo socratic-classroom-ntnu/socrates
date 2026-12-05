@@ -2,7 +2,9 @@ import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../../../i18n/useT'
 import { useFeatures } from '../../../shared/publicConfig'
+import { IconButton } from '../../../ui'
 import type { SoloAttemptView } from '../soloView'
+import minimizeIcon from './minimize.svg'
 import { micAllowed, useSoloVoice, type VoiceStatus } from './useSoloVoice'
 
 const STATUS_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
@@ -90,12 +92,20 @@ export function VoiceMode({ view, onView, slot = null, composer = null }: {
       role={full ? 'dialog' : 'region'}
       aria-modal={full ? true : undefined}
     >
-      <div className="solo-voice__head">
-        <strong>{t('voice.who')}</strong>
-        <button type="button" className="solo-voice__toggle" onClick={() => setFull(!full)}>
-          {full ? t('voice.exitFullscreen') : <><span aria-hidden="true">↗ </span>{t('voice.fullscreen')}</>}
-        </button>
-      </div>
+      {/* Figma V07–V09: full screen has no title, only the minimize icon in the top-right corner. */}
+      {full
+        ? <IconButton
+          className="solo-voice__minimize"
+          label={t('voice.exitFullscreen')}
+          title={t('voice.exitFullscreen')}
+          onClick={() => setFull(false)}
+        ><img src={minimizeIcon} alt="" width={22} height={22} /></IconButton>
+        : <div className="solo-voice__head">
+          <strong>{t('voice.who')}</strong>
+          <button type="button" className="solo-voice__toggle" onClick={() => setFull(true)}>
+            <span aria-hidden="true">↗ </span>{t('voice.fullscreen')}
+          </button>
+        </div>}
       <Sphere status={voice.status} loudness={voice.loudness} />
       <p className="solo-voice__status" aria-live="polite">{statusText}</p>
       {/* Full screen shows what Socrates is saying below the sphere, the summary included. */}

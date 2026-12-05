@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { applyLocale } from '../../../i18n'
 import { PublicConfigProvider } from '../../../shared/publicConfig'
 import type { SoloAttemptView } from '../soloView'
@@ -129,9 +129,23 @@ describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
     renderVoice(base)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /全螢幕/ })) })
     const dialog = screen.getByRole('dialog', { name: '語音模式' })
-    expect(dialog).toHaveTextContent('縮小')
+    expect(within(dialog).getByRole('button', { name: '縮小' })).toBeInTheDocument()
     expect(dialog.textContent).not.toContain('切回打字')
     expect(dialog.textContent).not.toContain('切換回文字模式')
+  })
+
+  it('全螢幕右上角的「縮小」是圖示按鈕，沒有「蘇格拉底」標題，按下回到卡片（Figma V07–V09）', async () => {
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /全螢幕/ })) })
+    const dialog = screen.getByRole('dialog', { name: '語音模式' })
+    const shrink = within(dialog).getByRole('button', { name: '縮小' })
+    expect(shrink).toHaveTextContent('')
+    expect(shrink).toHaveAttribute('title', '縮小')
+    expect(shrink.querySelector('img')).toHaveAttribute('alt', '')
+    expect(dialog.textContent).not.toContain('蘇格拉底')
+    fireEvent.click(shrink)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '語音模式' })).toHaveTextContent('蘇格拉底')
   })
 })
 

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useT } from '../../i18n/useT'
+import type { VoiceSaid } from './voice/useSoloVoice'
 import { can, currentScenario, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
 import { SummaryRows } from './SummaryRows'
 
@@ -16,6 +17,8 @@ export function onPhone() {
 type Props = {
   view: SoloAttemptView
   pendingStudent?: { text: string; first: boolean } | null
+  /** Voice mode: what was said since the last view, shown before the backend stores it (useSoloVoice). */
+  pendingVoice?: VoiceSaid
   waiting?: boolean
   retrying?: boolean
   onRetry?: () => void
@@ -23,7 +26,7 @@ type Props = {
   cardBelow?: boolean
 }
 
-export function SoloTimeline({ view, pendingStudent = null, waiting = false, retrying = false, onRetry, cardBelow = false }: Props) {
+export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], waiting = false, retrying = false, onRetry, cardBelow = false }: Props) {
   const { t } = useT('solo')
   const timelineRef = useRef<HTMLElement>(null)
   const followLatest = useRef(true)
@@ -31,7 +34,7 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
   const [openEarlier, setOpenEarlier] = useState<ReadonlySet<number>>(new Set())
   const messages = withoutConfirmingFollowUp(view)
   const scenario = currentScenario(view)
-  const contentKey = `${messages.map(message => message.id).join(':')}|${pendingStudent?.text ?? ''}|${waiting}`
+  const contentKey = `${messages.map(message => message.id).join(':')}|${pendingStudent?.text ?? ''}|${pendingVoice.map(item => item.text).join('|')}|${waiting}`
   /** Desktop scrolls the timeline; a phone (A1m) scrolls the whole conversation under the header. */
   function scroller(): HTMLElement | null {
     const timeline = timelineRef.current
@@ -83,6 +86,8 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
   const savedId = awaitingReply ? messages.filter(message => message.role === 'student').at(-1)?.id : undefined
   // X2, or a reply that never came (stale wait): retry in the conversation instead of thinking.
   const offerRetry = can(view, 'retry') && !retrying
+  // Voice mode: the student's first line in a scenario with no stored answer yet is its first answer.
+  const firstVoiceAnswer = messages.some(message => message.role === 'student') ? -1 : pendingVoice.findIndex(item => item.role === 'student')
   /** One scenario's messages, in order; the student's first one is labelled as the first answer. */
   function messageList(list: Message[]) {
     let studentIndex = 0
@@ -169,6 +174,16 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
         <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.opening', { name: view.display_name })}</p></div>
       </article>}
     {messageList(messages)}
+    {pendingVoice.map((item, index) => item.role === 'tutor'
+      ? <article key={`voice-${index}`} className="solo-message solo-message--tutor">
+        <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
+        <div><strong>{t('timeline.socrates')}</strong><p>{item.text}</p></div>
+      </article>
+      : <article key={`voice-${index}`} className="solo-message solo-message--student">
+        {/* Labelled as messageList will label it once stored: this scenario's first answer, or not. */}
+        <strong className="solo-message__label">{firstVoiceAnswer === index ? t('timeline.meFirst') : t('timeline.me')}</strong>
+        <div><p>{item.text}</p></div>
+      </article>)}
     {pendingStudent && <article className="solo-message solo-message--student">
       <strong className="solo-message__label">{pendingStudent.first ? t('timeline.meFirst') : t('timeline.me')}</strong>
       <div><p>{pendingStudent.text}</p></div>

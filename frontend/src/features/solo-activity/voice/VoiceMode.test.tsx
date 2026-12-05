@@ -196,6 +196,59 @@ describe('語音模式開著時的輸入框', () => {
   })
 })
 
+describe('聊天室先顯示說過的話（不等 tutor 分析）', () => {
+  type Said = { role: 'student' | 'tutor'; text: string }[]
+  async function startWithSaid() {
+    const onView = jest.fn()
+    const onSaid = jest.fn<void, [Said]>()
+    render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <VoiceMode view={base} onView={onView} onSaid={onSaid} composer={<textarea aria-label="打字回答" />} />
+    </PublicConfigProvider>)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    const last = () => onSaid.mock.calls.at(-1)?.[0]
+    return { socket, onView, onSaid, last }
+  }
+
+  it('學生講完就有學生的話；蘇格拉底的話跟字幕一起逐句長出來；view 到了就換成存好的訊息', async () => {
+    const { socket, onView, onSaid, last } = await startWithSaid()
+    act(() => { socket.receive({ type: 'student', text: '我不拉' }) })
+    expect(last()).toEqual([{ role: 'student', text: '我不拉' }])
+    act(() => { socket.receive({ type: 'caption', text: '為什麼不拉？' }) })
+    act(() => { socket.receive({ type: 'caption', text: '為什麼不拉？是因為主動嗎？' }) })
+    expect(last()).toEqual([{ role: 'student', text: '我不拉' }, { role: 'tutor', text: '為什麼不拉？是因為主動嗎？' }])
+    act(() => { socket.receive({ type: 'turn_complete' }) })
+    expect(last()).toHaveLength(2)
+    onSaid.mockClear()
+    act(() => { socket.receive({ type: 'view', view: { ...base, state: 'in_dialogue' } }) })
+    // The stored messages and the cleared list arrive in the same update, so nothing shows twice.
+    expect(onView).toHaveBeenCalled()
+    expect(onSaid).toHaveBeenCalledWith([])
+    expect(onView.mock.invocationCallOrder[0]).toBeLessThan(onSaid.mock.invocationCallOrder[0])
+  })
+
+  it('讀摘要時：讀出來的話先出現，學生回答接在後面，下一句是新的一則', async () => {
+    const { socket, last } = await startWithSaid()
+    act(() => { socket.receive({ type: 'caption', text: '我整理一下你目前的想法。' }) })
+    act(() => { socket.receive({ type: 'turn_complete' }) })
+    act(() => { socket.receive({ type: 'student', text: '對' }) })
+    act(() => { socket.receive({ type: 'caption', text: '好，那我們看下一題。' }) })
+    expect(last()).toEqual([
+      { role: 'tutor', text: '我整理一下你目前的想法。' },
+      { role: 'student', text: '對' },
+      { role: 'tutor', text: '好，那我們看下一題。' },
+    ])
+  })
+
+  it('切換回文字模式就收掉還沒存好的話', async () => {
+    const { socket, last } = await startWithSaid()
+    act(() => { socket.receive({ type: 'student', text: '我不拉' }) })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(last()).toEqual([])
+  })
+})
+
 describe('語音模式的連線', () => {
   it('麥克風被拒時說明原因，可以繼續打字', async () => {
     Object.defineProperty(navigator, 'mediaDevices', {

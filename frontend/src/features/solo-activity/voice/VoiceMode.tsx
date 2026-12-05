@@ -6,7 +6,7 @@ import { IconButton } from '../../../ui'
 import { HobermanSphere } from './HobermanSphere'
 import type { SoloAttemptView } from '../soloView'
 import minimizeIcon from './minimize.svg'
-import { micAllowed, useSoloVoice, type VoiceStatus } from './useSoloVoice'
+import { micAllowed, useSoloVoice, type VoiceSaid, type VoiceStatus } from './useSoloVoice'
 
 const STATUS_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
   connecting: 'voice.connecting',
@@ -34,15 +34,17 @@ const COMPOSER_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
  * 「全螢幕」開始。語音開著時，輸入框換成狀態列與「切換回文字模式」（Fizzy 12/05：打字會跟語音模型
  * 脫節，所以收起打字框、麥克風與送出）。`composer` 是不用語音時的輸入框。
  */
-export function VoiceMode({ view, onView, slot = null, composer = null }: {
+export function VoiceMode({ view, onView, onSaid, slot = null, composer = null }: {
   view: SoloAttemptView
   onView: (view: SoloAttemptView) => void
+  /** What was said since the last view, for the chat (useSoloVoice). */
+  onSaid?: (said: VoiceSaid) => void
   slot?: HTMLElement | null
   composer?: ReactNode
 }) {
   const { t } = useT('solo')
   const { features } = useFeatures()
-  const voice = useSoloVoice(view, onView)
+  const voice = useSoloVoice(view, onView, onSaid)
   const [full, setFull] = useState(false)
   // #281: a private practice that has become unavailable offers no voice until the page reloads.
   const unavailable = voice.ended?.reason === 'unavailable'

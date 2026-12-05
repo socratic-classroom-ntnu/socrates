@@ -14,6 +14,7 @@ import { SoloProgress } from './SoloProgress'
 import { SoloTimeline } from './SoloTimeline'
 import { can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
+import type { VoiceSaid } from './voice/useSoloVoice'
 import { VoiceMode } from './voice/VoiceMode'
 
 const SAVE_CHECK_MS = 1000
@@ -41,6 +42,8 @@ export function SoloDialoguePage() {
   const [pendingStudent, setPendingStudent] = useState<{ text: string; first: boolean } | null>(null)
   const [pendingAction, setPendingAction] = useState<SoloAction | null>(null)
   const [voiceSlot, setVoiceSlot] = useState<HTMLDivElement | null>(null)
+  // Voice mode: what was said since the last view, shown in the chat before the tutor's analysis is stored.
+  const [voiceSaid, setVoiceSaid] = useState<VoiceSaid>([])
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   // Set once a read shows the sent message already stored, while the reply is still pending.
   const [savedEarly, setSavedEarly] = useState(false)
@@ -201,6 +204,7 @@ export function SoloDialoguePage() {
             <SoloTimeline
               view={view}
               pendingStudent={pendingStudent}
+              pendingVoice={voiceSaid}
               waiting={waiting}
               retrying={pendingAction === 'retry'}
               onRetry={() => { void perform('retry') }}
@@ -213,6 +217,7 @@ export function SoloDialoguePage() {
             {!ended && <VoiceMode
               view={view}
               onView={setView}
+              onSaid={setVoiceSaid}
               slot={voiceSlot}
               composer={<SoloComposer
                 key={`composer-${view.id}-${scenario.index}`}

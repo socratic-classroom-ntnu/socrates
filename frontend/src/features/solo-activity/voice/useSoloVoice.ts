@@ -6,6 +6,8 @@ import { audioContextClass, level, Player, toPcm16 } from './voiceAudio'
 export type VoiceStatus = 'off' | 'connecting' | 'listening' | 'thinking' | 'speaking'
 export type VoiceError = 'micDenied' | 'unsupported' | 'unavailable' | 'service'
 export type VoiceEnd = { reason: string; text: string }
+/** What was said since the last view, in order: shown in the chat before the backend stores it. */
+export type VoiceSaid = { role: 'student' | 'tutor'; text: string }[]
 
 type ServerMessage =
   | { type: 'caption'; text: string }
@@ -23,7 +25,17 @@ export function micAllowed(view: SoloAttemptView): boolean {
   return SPOKEN_ACTIONS.some(action => can(view, action))
 }
 
-export function useSoloVoice(view: SoloAttemptView, onView: (view: SoloAttemptView) => void) {
+/**
+ * ``onSaid`` gets what was said since the last view: the student's line as soon as it is heard, and
+ * Socrates' reply sentence by sentence as it passes the checks (the full-screen caption). The backend
+ * stores the same words, but only once the tutor has analysed the turn (3–14 s); the next view
+ * replaces them, in the same update, with the stored messages.
+ */
+export function useSoloVoice(
+  view: SoloAttemptView,
+  onView: (view: SoloAttemptView) => void,
+  onSaid?: (said: VoiceSaid) => void,
+) {
   const [status, setStatus] = useState<VoiceStatus>('off')
   const [caption, setCaption] = useState('')
   const [heard, setHeard] = useState('')
@@ -41,6 +53,16 @@ export function useSoloVoice(view: SoloAttemptView, onView: (view: SoloAttemptVi
   const micOpen = useRef(micAllowed(view))
   const viewRef = useRef(onView)
   viewRef.current = onView
+  const saidRef = useRef(onSaid)
+  saidRef.current = onSaid
+  const said = useRef<VoiceSaid>([])
+  // Whether Socrates' current reply is still being said: its captions grow one item, a new reply starts another.
+  const replying = useRef(false)
+  const publish = useCallback((next: VoiceSaid) => {
+    if (next.length === 0 && said.current.length === 0) return
+    said.current = next
+    saidRef.current?.(next)
+  }, [])
   micOpen.current = micAllowed(view)
 
   const stop = useCallback(() => {
@@ -57,7 +79,9 @@ export function useSoloVoice(view: SoloAttemptView, onView: (view: SoloAttemptVi
     context.current = null
     setStatus('off')
     setLoudness(0)
-  }, [])
+    replying.current = false
+    publish([])
+  }, [publish])
 
   useEffect(() => stop, [stop])
 
@@ -69,18 +93,30 @@ export function useSoloVoice(view: SoloAttemptView, onView: (view: SoloAttemptVi
     }
     let message: ServerMessage
     try { message = JSON.parse(String(event.data)) as ServerMessage } catch { return }
-    if (message.type === 'caption') setCaption(message.text)
-    else if (message.type === 'student') { setHeard(message.text); setCaption(''); setStatus('thinking') }
-    else if (message.type === 'view') viewRef.current(message.view)
-    else if (message.type === 'interrupted') { player.current?.stop(); setStatus('listening') }
+    if (message.type === 'caption') {
+      setCaption(message.text)
+      const before = said.current
+      const growing = replying.current && before.at(-1)?.role === 'tutor'
+      publish([...(growing ? before.slice(0, -1) : before), { role: 'tutor', text: message.text }])
+      replying.current = true
+    } else if (message.type === 'student') {
+      setHeard(message.text); setCaption(''); setStatus('thinking')
+      replying.current = false
+      publish([...said.current, { role: 'student', text: message.text }])
+    } else if (message.type === 'view') {
+      // Same handler, same update: the stored messages come in as these go, so nothing shows twice.
+      viewRef.current(message.view)
+      publish([])
+    } else if (message.type === 'interrupted') { player.current?.stop(); setStatus('listening') }
     else if (message.type === 'turn_complete') {
+      replying.current = false
       const left = player.current?.pending() ?? 0
       window.setTimeout(() => setStatus(current => (current === 'speaking' ? 'listening' : current)), left * 1000)
     } else if (message.type === 'to_typing') {
       setEnded({ reason: message.reason, text: message.text })
       stop()
     }
-  }, [stop])
+  }, [publish, stop])
 
   /** Called from the button press: the press unlocks audio on phones. */
   const start = useCallback(async () => {

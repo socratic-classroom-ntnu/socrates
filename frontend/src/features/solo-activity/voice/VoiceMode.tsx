@@ -22,6 +22,8 @@ const STATUS_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
  * spoken step; the microphone itself is open only while ``available_actions`` allow it. The card
  * goes into ``slot`` (the left column under the scenario, Figma 749:324) when the page gives one;
  * the full screen covers the page wherever the card is. */
+const silent = () => 0
+
 const COMPOSER_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
   connecting: 'voice.composerConnecting',
   listening: 'voice.composerListening',
@@ -81,7 +83,7 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer = null }
             <span aria-hidden="true">↗ </span>{t('voice.fullscreen')}
           </button>
         </div>}
-      <HobermanSphere status={voice.status} loudness={voice.loudness} tone={full ? 'light' : 'dark'} />
+      <HobermanSphere status={voice.status} level={voice.level} tone={full ? 'light' : 'dark'} />
       <p className="solo-voice__status" aria-live="polite">{statusText}</p>
       {/* Full screen shows what Socrates is saying below the sphere, the summary included. */}
       {full && voice.caption && <p className="solo-voice__caption">{voice.caption}</p>}
@@ -96,7 +98,7 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer = null }
           </button>
         </div>
         <button type="button" className="solo-voice__start" aria-label={t('voice.start')} title={t('voice.enterHint')} onClick={() => begin(false)}>
-          <HobermanSphere status="off" loudness={0} tone="dark" />
+          <HobermanSphere status="off" level={silent} tone="dark" />
         </button>
       </div>
       : null

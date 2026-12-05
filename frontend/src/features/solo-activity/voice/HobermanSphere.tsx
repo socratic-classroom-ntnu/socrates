@@ -31,11 +31,16 @@ function paint(canvas: HTMLCanvasElement, sample: SphereSample, tone: 'dark' | '
  * waiting to start (V06) or with reduced motion it stands still in the pose of its state.
  * ``tone`` is the ground it sits on: the dark 蘇格拉底 card or the light full screen.
  */
-export function HobermanSphere({ status, loudness, tone }: { status: VoiceStatus; loudness: number; tone: 'dark' | 'light' }) {
+export function HobermanSphere({ status, level, tone }: {
+  status: VoiceStatus
+  /** Loudness (0–1) right now, read on every frame (useSoloVoice: Socrates' voice as it plays, else the microphone). */
+  level: () => number
+  tone: 'dark' | 'light'
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [sphere] = useState(() => new LiveSphere())
-  const input = useRef({ status, loudness, tone })
-  input.current = { status, loudness, tone }
+  const input = useRef({ status, level, tone })
+  input.current = { status, level, tone }
   const state = STATE[status]
   const moving = status !== 'off' && !prefersReducedMotion()
 
@@ -55,9 +60,9 @@ export function HobermanSphere({ status, loudness, tone }: { status: VoiceStatus
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last))
       last = t
       const current = input.current
-      const level = demoLevel(current.loudness)
-      sphere.setMicLevel(current.status === 'listening' ? level : 0)
-      sphere.setSpeakerLevel(current.status === 'speaking' ? level : 0)
+      const volume = demoLevel(current.level())
+      sphere.setMicLevel(current.status === 'listening' ? volume : 0)
+      sphere.setSpeakerLevel(current.status === 'speaking' ? volume : 0)
       sphere.setState(STATE[current.status], t)
       paint(element, sphere.frame(t, dt), current.tone)
       handle = window.requestAnimationFrame(tick)

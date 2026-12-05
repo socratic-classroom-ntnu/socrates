@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { openSoloVoiceSocket } from '../../../contract/classroomClient'
 import { can, type SoloAction, type SoloAttemptView } from '../soloView'
+import { demoLevel } from './sphere/hoberman'
 import { audioContextClass, level, Player, toPcm16 } from './voiceAudio'
 
 export type VoiceStatus = 'off' | 'connecting' | 'listening' | 'thinking' | 'speaking'
@@ -16,6 +17,11 @@ type ServerMessage =
   | { type: 'interrupted' }
   | { type: 'turn_complete' }
   | { type: 'to_typing'; reason: string; text: string }
+
+// The voice demo's end-of-speech check, on its 0–100 decibel scale (sphere/hoberman demoLevel): the
+// student is talking above 34, and has finished after 0.65 s below 20. The sphere then turns to
+// Thinking at once, instead of waiting for the voice model to start its reply.
+const SPEECH = { on: 34, off: 20, hangMs: 650, giveUpMs: 8000 }
 
 // Actions a spoken answer can press: a message, or 對／不太對 on a scenario's or the final summary.
 const SPOKEN_ACTIONS: SoloAction[] = ['send_message', 'confirm_viewpoint', 'submit_reflection']
@@ -41,7 +47,6 @@ export function useSoloVoice(
   const [heard, setHeard] = useState('')
   const [error, setError] = useState<VoiceError | null>(null)
   const [ended, setEnded] = useState<VoiceEnd | null>(null)
-  const [loudness, setLoudness] = useState(0)
   const socket = useRef<WebSocket | null>(null)
   const context = useRef<AudioContext | null>(null)
   const stream = useRef<MediaStream | null>(null)
@@ -58,6 +63,11 @@ export function useSoloVoice(
   const said = useRef<VoiceSaid>([])
   // Whether Socrates' current reply is still being said: its captions grow one item, a new reply starts another.
   const replying = useRef(false)
+  const statusNow = useRef<VoiceStatus>('off')
+  const micLevel = useRef(0)
+  // guessedAt: when the microphone alone said the student had finished (0 once the backend confirms).
+  const speech = useRef({ talking: false, quietSince: 0, guessedAt: 0 })
+  useEffect(() => { statusNow.current = status }, [status])
   const publish = useCallback((next: VoiceSaid) => {
     if (next.length === 0 && said.current.length === 0) return
     said.current = next
@@ -78,7 +88,8 @@ export function useSoloVoice(
     void context.current?.close().catch(() => undefined)
     context.current = null
     setStatus('off')
-    setLoudness(0)
+    micLevel.current = 0
+    speech.current = { talking: false, quietSince: 0, guessedAt: 0 }
     replying.current = false
     publish([])
   }, [publish])
@@ -88,6 +99,7 @@ export function useSoloVoice(
   const onMessage = useCallback((event: MessageEvent) => {
     if (event.data instanceof ArrayBuffer) {
       player.current?.play(event.data)
+      speech.current = { talking: false, quietSince: 0, guessedAt: 0 }
       setStatus('speaking')
       return
     }
@@ -101,13 +113,17 @@ export function useSoloVoice(
       replying.current = true
     } else if (message.type === 'student') {
       setHeard(message.text); setCaption(''); setStatus('thinking')
+      speech.current = { talking: false, quietSince: 0, guessedAt: 0 }
       replying.current = false
       publish([...said.current, { role: 'student', text: message.text }])
     } else if (message.type === 'view') {
       // Same handler, same update: the stored messages come in as these go, so nothing shows twice.
       viewRef.current(message.view)
       publish([])
-    } else if (message.type === 'interrupted') { player.current?.stop(); setStatus('listening') }
+    } else if (message.type === 'interrupted') {
+      player.current?.stop(); setStatus('listening')
+      speech.current = { talking: true, quietSince: 0, guessedAt: 0 }
+    }
     else if (message.type === 'turn_complete') {
       replying.current = false
       const left = player.current?.pending() ?? 0
@@ -117,6 +133,32 @@ export function useSoloVoice(
       stop()
     }
   }, [publish, stop])
+
+  /** The microphone alone decides when the student has finished, as the demo does (SPEECH). */
+  const hearSpeech = useCallback((db: number, now: number) => {
+    const s = speech.current
+    const turn = (next: VoiceStatus) => { statusNow.current = next; setStatus(next) }
+    if (statusNow.current === 'listening') {
+      if (db >= SPEECH.on) { s.talking = true; s.quietSince = 0 }
+      else if (s.talking && db < SPEECH.off) {
+        s.quietSince ||= now
+        if (now - s.quietSince > SPEECH.hangMs) {
+          speech.current = { talking: false, quietSince: 0, guessedAt: now }
+          turn('thinking')
+        }
+      } else s.quietSince = 0
+    } else if (statusNow.current === 'thinking' && s.guessedAt) {
+      // Not confirmed yet: talking again, or no reply for a long while, means it was only a pause.
+      if (db >= SPEECH.on) { speech.current = { talking: true, quietSince: 0, guessedAt: 0 }; turn('listening') }
+      else if (now - s.guessedAt > SPEECH.giveUpMs) { speech.current = { talking: false, quietSince: 0, guessedAt: 0 }; turn('listening') }
+    }
+  }, [])
+
+  /** Loudness (0–1) for the sphere, read on every frame: Socrates' voice as it plays, else the microphone. */
+  const levelNow = useCallback(() => {
+    const playing = player.current
+    return playing && playing.pending() > 0 ? playing.level() : micLevel.current
+  }, [])
 
   /** Called from the button press: the press unlocks audio on phones. */
   const start = useCallback(async () => {
@@ -149,7 +191,7 @@ export function useSoloVoice(
       return
     }
     stream.current = media
-    player.current = new Player(audio, setLoudness)
+    player.current = new Player(audio)
     const ws = openSoloVoiceSocket(view.id)
     socket.current = ws
     ws.onmessage = event => { if (socket.current === ws) onMessage(event) }
@@ -167,11 +209,12 @@ export function useSoloVoice(
       const samples = frame.inputBuffer.getChannelData(0)
       if (!micOpen.current || ws.readyState !== WebSocket.OPEN) return
       ws.send(toPcm16(samples, audio.sampleRate))
-      setLoudness(previous => (player.current?.pending() ? previous : level(samples)))
+      micLevel.current = level(samples)
+      hearSpeech(demoLevel(micLevel.current), performance.now())
     }
     source.connect(node)
     node.connect(audio.destination)
-  }, [onMessage, stop, view.id])
+  }, [hearSpeech, onMessage, stop, view.id])
 
-  return { status, caption, heard, error, ended, loudness, active: status !== 'off', start, stop }
+  return { status, caption, heard, error, ended, level: levelNow, active: status !== 'off', start, stop }
 }

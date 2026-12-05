@@ -35,6 +35,7 @@ class FakeAudioContext {
   resume() { return Promise.resolve() }
   close() { return Promise.resolve() }
   createMediaStreamSource() { return { connect: () => undefined } }
+  createAnalyser() { return { fftSize: 2048, connect: () => undefined, getFloatTimeDomainData: (out: Float32Array) => out.fill(0) } }
   createScriptProcessor() {
     processor = { onaudioprocess: null, connect: () => undefined } as never
     return processor
@@ -193,6 +194,74 @@ describe('語音模式開著時的輸入框', () => {
     renderVoice(base)
     expect(screen.getByRole('textbox', { name: '打字回答' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '切換回文字模式' })).toBeNull()
+  })
+})
+
+describe('學生講完就切到思考中（像 demo 一樣看麥克風，不等語音模型開口）', () => {
+  const loud = { inputBuffer: { getChannelData: () => new Float32Array(4800).fill(0.1) } }
+  const quiet = { inputBuffer: { getChannelData: () => new Float32Array(4800).fill(0.001) } }
+  let now = 0
+  beforeEach(() => { now = 1000; jest.spyOn(performance, 'now').mockImplementation(() => now) })
+  afterEach(() => jest.restoreAllMocks())
+  async function listening() {
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    act(() => { FakeSocket.last!.onopen?.() })
+    expect(screen.getByText('正在聆聽，請開始說話⋯')).toBeInTheDocument()
+  }
+  function mic(frame: typeof loud, ms: number) {
+    act(() => { now += ms; processor.onaudioprocess?.(frame) })
+  }
+  const sphere = () => document.querySelector('canvas.solo-voice__sphere')
+
+  it('說了話、安靜超過 0.65 秒：球和輸入框都說「思考中」', async () => {
+    await listening()
+    mic(loud, 100)
+    mic(loud, 100)
+    mic(quiet, 100)
+    mic(quiet, 400)
+    expect(screen.getByText('正在聆聽，請開始說話⋯')).toBeInTheDocument()
+    mic(quiet, 400)
+    expect(screen.getByText('蘇格拉底正在思考⋯')).toBeInTheDocument()
+    expect(sphere()).toHaveAttribute('data-sphere-state', 'Thinking')
+  })
+
+  it('只是停頓一下又接著說，不會切到思考中', async () => {
+    await listening()
+    mic(loud, 100)
+    mic(quiet, 400)
+    mic(loud, 100)
+    mic(quiet, 400)
+    expect(screen.getByText('正在聆聽，請開始說話⋯')).toBeInTheDocument()
+  })
+
+  it('沒說話（只有安靜）不會切到思考中', async () => {
+    await listening()
+    for (let i = 0; i < 10; i += 1) mic(quiet, 300)
+    expect(screen.getByText('正在聆聽，請開始說話⋯')).toBeInTheDocument()
+  })
+
+  it('思考中又開口（語音模型還沒回），回到聆聽；等太久沒回也回到聆聽', async () => {
+    await listening()
+    mic(loud, 100)
+    mic(quiet, 100)
+    mic(quiet, 700)
+    expect(screen.getByText('蘇格拉底正在思考⋯')).toBeInTheDocument()
+    mic(loud, 100)
+    expect(screen.getByText('正在聆聽，請開始說話⋯')).toBeInTheDocument()
+    mic(quiet, 100)
+    mic(quiet, 700)
+    expect(screen.getByText('蘇格拉底正在思考⋯')).toBeInTheDocument()
+    mic(quiet, 8100)
+    expect(screen.getByText('正在聆聽，請開始說話⋯')).toBeInTheDocument()
+  })
+
+  it('後端確認學生講完後，思考中就不會被麥克風的聲音打斷', async () => {
+    await listening()
+    act(() => { FakeSocket.last!.receive({ type: 'student', text: '我不拉' }) })
+    mic(loud, 100)
+    mic(quiet, 9000)
+    expect(screen.getByText('蘇格拉底正在思考⋯')).toBeInTheDocument()
   })
 })
 

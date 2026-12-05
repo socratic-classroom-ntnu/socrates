@@ -55,9 +55,9 @@ const base = {
   revising: false, rejected_summary: null, notice: null, available_actions: ['send_message'],
 } as unknown as SoloAttemptView
 
-function renderVoice(view: SoloAttemptView, voiceOn = true, onView = jest.fn()) {
+function renderVoice(view: SoloAttemptView, voiceOn = true, onView = jest.fn(), slot: HTMLElement | null = null) {
   render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: voiceOn }}>
-    <VoiceMode view={view} onView={onView} />
+    <VoiceMode view={view} onView={onView} slot={slot} composer={<textarea aria-label="打字回答" />} />
   </PublicConfigProvider>)
   return onView
 }
@@ -79,20 +79,80 @@ beforeEach(async () => {
 describe('語音模式的入口', () => {
   it('後台開關關著或沒設金鑰時看不到入口', () => {
     renderVoice(base, false)
-    expect(screen.queryByRole('button', { name: '語音模式' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
   })
 
   it('開著，而且後端給了可以說話的動作，才出現入口', () => {
     renderVoice(base)
-    expect(screen.getByRole('button', { name: '語音模式' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '開始語音模式' })).toBeInTheDocument()
   })
 
   it('後端沒給動作就沒有入口，不從 state 推導', () => {
     renderVoice({ ...base, available_actions: [] })
-    expect(screen.queryByRole('button', { name: '語音模式' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
     expect(micAllowed({ ...base, available_actions: ['confirm_viewpoint', 'revise_viewpoint'] })).toBe(true)
     expect(micAllowed({ ...base, available_actions: ['submit_reflection', 'continue_reflection'] })).toBe(true)
     expect(micAllowed({ ...base, available_actions: ['next_scenario'] })).toBe(false)
+  })
+})
+
+describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
+  it('開著而且可以說話時，左欄一直有球體卡，沒有另外的「語音模式」小按鈕', () => {
+    const slot = document.body.appendChild(document.createElement('div'))
+    renderVoice(base, true, jest.fn(), slot)
+    const start = screen.getByRole('button', { name: '開始語音模式' })
+    expect(slot).toContainElement(start)
+    expect(slot).toHaveTextContent('蘇格拉底')
+    expect(screen.queryByRole('button', { name: '語音模式' })).toBeNull()
+    expect(screen.getByRole('textbox', { name: '打字回答' })).toBeInTheDocument()
+    slot.remove()
+  })
+
+  it('點球體開始語音；切換回文字模式後球體卡留著，可以再點一次', async () => {
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    expect(FakeSocket.last).not.toBeNull()
+    expect(screen.getByRole('region', { name: '語音模式' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(screen.queryByRole('region', { name: '語音模式' })).toBeNull()
+    expect(screen.getByRole('button', { name: '開始語音模式' })).toBeInTheDocument()
+  })
+
+  it('還沒開始時點「全螢幕」，直接開始並進入全螢幕', async () => {
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /全螢幕/ })) })
+    expect(FakeSocket.last).not.toBeNull()
+    expect(screen.getByRole('dialog', { name: '語音模式' })).toBeInTheDocument()
+  })
+
+  it('全螢幕只有「縮小」，沒有切回打字的按鈕（Figma V07–V09）', async () => {
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /全螢幕/ })) })
+    const dialog = screen.getByRole('dialog', { name: '語音模式' })
+    expect(dialog).toHaveTextContent('縮小')
+    expect(dialog.textContent).not.toContain('切回打字')
+    expect(dialog.textContent).not.toContain('切換回文字模式')
+  })
+})
+
+describe('語音模式開著時的輸入框', () => {
+  it('打字框、麥克風與送出都收起來，改成顯示狀態與「切換回文字模式」', async () => {
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    expect(screen.queryByRole('textbox', { name: '打字回答' })).toBeNull()
+    expect(screen.getByText('回答蘇格拉底')).toBeInTheDocument()
+    act(() => { FakeSocket.last!.onopen?.() })
+    expect(screen.getByText('正在聆聽，請開始說話⋯')).toBeInTheDocument()
+    act(() => { FakeSocket.last!.receive({ type: 'student', text: '我不拉' }) })
+    expect(screen.getByText('蘇格拉底正在思考⋯')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(screen.getByRole('textbox', { name: '打字回答' })).toBeInTheDocument()
+  })
+
+  it('沒開語音時輸入框照舊，不顯示語音狀態', () => {
+    renderVoice(base)
+    expect(screen.getByRole('textbox', { name: '打字回答' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '切換回文字模式' })).toBeNull()
   })
 })
 
@@ -103,20 +163,20 @@ describe('語音模式的連線', () => {
       value: { getUserMedia: jest.fn(async () => { throw new DOMException('no', 'NotAllowedError') }) },
     })
     renderVoice(base)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     expect(screen.getByRole('status')).toHaveTextContent('麥克風權限被拒')
   })
 
   it('瀏覽器不支援時說明原因', async () => {
     delete (window as unknown as { AudioContext?: unknown }).AudioContext
     renderVoice(base)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     expect(screen.getByRole('status')).toHaveTextContent('這個瀏覽器不支援語音模式')
   })
 
   it('全螢幕在球體下方顯示蘇格拉底正在說的話，後端的 view 更新到頁面', async () => {
     const onView = renderVoice(base)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     const socket = FakeSocket.last!
     act(() => { socket.onopen?.() })
     fireEvent.click(screen.getByRole('button', { name: /全螢幕/ }))
@@ -129,7 +189,7 @@ describe('語音模式的連線', () => {
   it('學生一開口（後端回 interrupted），蘇格拉底正在播的聲音立刻停掉', async () => {
     sources = []
     renderVoice(base)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     const socket = FakeSocket.last!
     act(() => { socket.onopen?.() })
     act(() => { socket.onmessage?.({ data: new Int16Array(2400).fill(1000).buffer } as MessageEvent) })
@@ -145,7 +205,7 @@ describe('語音模式的連線', () => {
     render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
       <VoiceMode view={base} onView={jest.fn()} slot={slot} />
     </PublicConfigProvider>)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     act(() => { FakeSocket.last!.onopen?.() })
     const card = screen.getByRole('region', { name: '語音模式' })
     expect(slot).toContainElement(card)
@@ -158,7 +218,7 @@ describe('語音模式的連線', () => {
 
   it('後端要切回打字時關掉語音並顯示原因', async () => {
     renderVoice(base)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     act(() => { FakeSocket.last!.receive({ type: 'to_typing', reason: 'quota', text: '今天的語音時間用完了，可以繼續打字' }) })
     expect(screen.queryByRole('region', { name: '語音模式' })).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('今天的語音時間用完了')
@@ -168,7 +228,7 @@ describe('語音模式的連線', () => {
     const { rerender } = render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
       <VoiceMode view={base} onView={jest.fn()} />
     </PublicConfigProvider>)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     const frame = { inputBuffer: { getChannelData: () => new Float32Array(4800).fill(0.1) } }
     act(() => { processor.onaudioprocess?.(frame) })
     expect(FakeSocket.last!.sent).toHaveLength(1)
@@ -198,7 +258,7 @@ describe('語音模式的狀態轉換（useSoloVoice）', () => {
 
   async function opened() {
     renderVoice(base)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     return FakeSocket.last!
   }
 
@@ -257,7 +317,7 @@ describe('語音模式的狀態轉換（useSoloVoice）', () => {
   it('切回打字會關掉連線與麥克風', async () => {
     const socket = await opened()
     act(() => { socket.onopen?.() })
-    fireEvent.click(screen.getByRole('button', { name: '切回打字' }))
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
     expect(socket.readyState).toBe(3)
     expect(screen.queryByRole('region', { name: '語音模式' })).toBeNull()
   })
@@ -284,8 +344,8 @@ describe('語音模式的取消與重啟（useSoloVoice）', () => {
   it('等麥克風授權時按切回打字：晚到的授權不開連線，麥克風立刻關掉', async () => {
     const mic = pendingMic()
     renderVoice(base)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
-    fireEvent.click(screen.getByRole('button', { name: '切回打字' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
     await act(async () => { mic.grant(0) })
     expect(FakeSocket.last).toBeNull()
     expect(mic.tracks[0].stop).toHaveBeenCalled()
@@ -296,7 +356,7 @@ describe('語音模式的取消與重啟（useSoloVoice）', () => {
     const view = render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
       <VoiceMode view={base} onView={jest.fn()} />
     </PublicConfigProvider>)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     view.unmount()
     await act(async () => { mic.grant(0) })
     expect(FakeSocket.last).toBeNull()
@@ -306,9 +366,9 @@ describe('語音模式的取消與重啟（useSoloVoice）', () => {
   it('重新開啟後，舊的那次晚到不會開第二條連線，也干擾不到新的', async () => {
     const mic = pendingMic()
     renderVoice(base)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
-    fireEvent.click(screen.getByRole('button', { name: '切回打字' }))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     await act(async () => { mic.grant(1) })
     const current = FakeSocket.last!
     act(() => { current.onopen?.() })
@@ -321,11 +381,11 @@ describe('語音模式的取消與重啟（useSoloVoice）', () => {
 
   it('舊連線關掉後晚到的訊息不會改到新連線的畫面', async () => {
     renderVoice(base)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     const old = FakeSocket.last!
     act(() => { old.onopen?.() })
-    fireEvent.click(screen.getByRole('button', { name: '切回打字' }))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '語音模式' })) })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     const current = FakeSocket.last!
     act(() => { current.onopen?.() })
     act(() => { old.receive({ type: 'student', text: '舊的那句' }) })

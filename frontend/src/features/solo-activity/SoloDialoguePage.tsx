@@ -208,14 +208,19 @@ export function SoloDialoguePage() {
             {/* fb023: right above the answer box, where the student is about to write.
                 data-feedback-avoid: the feedback button floats above it, as above the answer box. */}
             {resumed && !ended && <p className="solo-ended" role="status" data-feedback-avoid="">{t('dialogue.resumed')}</p>}
-            {/* Ended: no voice mode, and not even the "answering resumes later" note of a paused composer. */}
-            {!ended && <VoiceMode view={view} onView={setView} slot={voiceSlot} />}
-            {!ended && <SoloComposer
-              key={`composer-${view.id}-${scenario.index}`}
+            {/* Ended: no voice mode, and not even the "answering resumes later" note of a paused composer.
+                While voice is on, VoiceMode shows its status bar in the composer's place (Figma V01–V05). */}
+            {!ended && <VoiceMode
               view={view}
-              pending={pendingAction !== null}
-              sending={pendingAction === 'send_message' && !savedEarly}
-              onSend={sendMessage}
+              onView={setView}
+              slot={voiceSlot}
+              composer={<SoloComposer
+                key={`composer-${view.id}-${scenario.index}`}
+                view={view}
+                pending={pendingAction !== null}
+                sending={pendingAction === 'send_message' && !savedEarly}
+                onSend={sendMessage}
+              />}
             />}
             {can(view, 'next_scenario') && <div className="solo-next">
               <button className="solo-primary" type="button" disabled={pendingAction !== null} onClick={() => { void perform('next_scenario') }}>

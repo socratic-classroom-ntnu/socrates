@@ -7,6 +7,7 @@ import { applyLocale } from '../../i18n'
 import { readableText } from '../auth/testText'
 import { mockApi, signedIn, Where } from '../../testing/pageHarness'
 import { readSoloDraft, soloDraftKey } from './soloDraft'
+import { PublicConfigProvider } from '../../shared/publicConfig'
 
 jest.mock('../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
@@ -2374,4 +2375,17 @@ describe('after the tutor replies the cursor goes back to the box (#271)', () =>
     renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': dialogueAttempt })
     expect(await screen.findByLabelText('回答蘇格拉底')).not.toHaveFocus()
   })
+})
+
+test('with voice mode on, the Socrates sphere card sits in the left column next to the typing composer', async () => {
+  mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt })
+  render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+    <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </PublicConfigProvider>
+  </MemoryRouter>)
+  const start = await screen.findByRole('button', { name: '開始語音模式' })
+  expect(start.closest('.solo-question')).not.toBeNull()
+  expect(screen.queryByRole('button', { name: '語音模式' })).toBeNull()
+  expect(screen.getByRole('textbox', { name: '你的回答' })).toBeInTheDocument()
 })

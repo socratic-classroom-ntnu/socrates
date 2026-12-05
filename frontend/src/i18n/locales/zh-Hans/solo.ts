@@ -39,8 +39,9 @@ export default {
     saved: '你的消息已经保存，不会丢失。可以稍等一下再点重试，或先离开，回来时对话会停在这里。', retry: '重试',
   },
   voice: {
+    composerConnecting: '正在连接⋯', composerListening: '正在聆听，请开始说话⋯', composerThinking: '苏格拉底正在思考⋯', composerSpeaking: '苏格拉底正在说话⋯',
     who: '苏格拉底',
-    enter: '语音模式', enterHint: '用说的跟苏格拉底对话', panel: '语音模式', fullscreen: '全屏', exitFullscreen: '缩小', toTyping: '切回打字',
+    start: '开始语音模式', enterHint: '用说的跟苏格拉底对话', panel: '语音模式', fullscreen: '全屏', exitFullscreen: '缩小', toText: '切换回文字模式',
     connecting: '连接中…', listening: '正在听你说…', thinking: '正在想你说的话…', speaking: '苏格拉底说话中', youSaid: '你说：{{text}}',
     micDenied: '麦克风权限被拒绝，请在浏览器设置里允许使用麦克风，或继续打字。', unsupported: '这个浏览器不支持语音模式，可以继续打字。',
     unavailable: '语音模式目前无法使用，可以继续打字。', service: '语音服务出错了，可以继续打字。',

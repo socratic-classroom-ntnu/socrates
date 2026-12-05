@@ -298,6 +298,17 @@ body:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   /* 標籤留給螢幕報讀，畫面上不顯示（A0m 沒有） */
   .solo-composer > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .solo-composer__entry { gap: 8px; padding: 6px 6px 6px 14px; }
+  /* V01m：手機的蘇格拉底卡浮在對話區右上方，小卡只放標題、↗ 與球體 */
+  .solo-voice-slot .solo-voice:not(.solo-voice--full) { position: fixed; top: calc(138px + env(safe-area-inset-top)); right: 12px; z-index: 30; width: 120px; min-height: 0; gap: 4px; padding: 10px 10px 12px; box-shadow: 0 8px 24px rgba(40, 30, 10, .22); }
+  .solo-voice-slot .solo-voice:not(.solo-voice--full) .solo-voice__sphere { width: 64px; height: 64px; }
+  /* 黑板展開時（第一題作答前）浮著會蓋住題目：改排在黑板下方、靠右 */
+  .solo-question:has(.solo-question__scenario:not(.solo-question__scenario--folded)) .solo-voice-slot .solo-voice:not(.solo-voice--full) { position: static; margin: 8px 0 0 auto; box-shadow: none; }
+  .solo-voice-slot .solo-voice:not(.solo-voice--full) .solo-voice__status,
+  .solo-voice-slot .solo-voice:not(.solo-voice--full) .solo-voice__heard { display: none; }
+  .solo-voice-slot .solo-voice__toggle { font-size: 0; }
+  .solo-voice-slot .solo-voice__toggle span { font-size: 14px; }
+  .solo-composer__voice-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .solo-composer__voice-status { font-size: 16px; }
   .solo-composer textarea { min-height: 44px; font-size: 17px; }
   .solo-composer__send,
   .solo-composer__voice { width: 44px; height: 44px; }
@@ -338,7 +349,6 @@ body:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 
 /* Voice mode（Figma「語音模式」：浮動視窗、全螢幕、球體三種狀態） */
 .solo-voice-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 24px 0; }
-.solo-voice-entry__button { min-height: 40px; padding: 8px 16px; border: 1px solid var(--ui-color-primary); border-radius: 999px; background: var(--ui-color-panel); color: var(--ui-color-primary); font-weight: 700; }
 .solo-voice-entry__note { margin: 0; color: var(--ui-color-ink); opacity: .75; font-size: .92rem; }
 .solo-voice-slot:empty { display: none; }
 .solo-voice { display: grid; justify-items: center; gap: 10px; padding: 14px 14px 16px; border-radius: 14px; background: var(--ui-color-dark); color: var(--ui-color-on-dark); }
@@ -359,5 +369,14 @@ body:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-voice__status { margin: 0; font-weight: 700; }
 .solo-voice__caption { max-width: 640px; max-height: 38dvh; overflow-y: auto; margin: 0; padding: 0 8px; font-size: 1.15rem; line-height: 1.7; text-align: center; white-space: pre-wrap; }
 .solo-voice__heard { margin: 0; font-size: .9rem; opacity: .8; text-align: center; }
-.solo-voice__exit { min-height: 36px; padding: 6px 14px; border: 1px solid currentColor; border-radius: 10px; background: transparent; color: inherit; }
+/* 還沒開始時的蘇格拉底卡（Figma V01、V06）：球體本身就是開始的按鈕 */
+.solo-voice--idle { min-height: 164px; align-content: start; }
+.solo-voice__start { display: grid; place-items: center; padding: 4px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.solo-voice__start:hover .solo-voice__sphere, .solo-voice__start:focus-visible .solo-voice__sphere { stroke: var(--ui-color-voice-gold); }
+.solo-voice__start:focus-visible { outline: 3px solid var(--ui-color-voice-gold); outline-offset: 2px; }
+/* 語音開著時的輸入框（V01–V05）：只顯示狀態，打字框、麥克風、送出收起來，改成「切換回文字模式」 */
+.solo-composer__voice-label { display: block; margin-bottom: 8px; font-weight: 700; }
+.solo-composer--voice .solo-composer__entry { align-items: center; min-height: 80px; box-sizing: border-box; }
+.solo-composer__voice-status { flex: 1; min-width: 0; margin: 0; color: var(--ui-color-muted); font-family: 'LXGW WenKai TC', serif; font-size: 18px; line-height: 1.6; }
+.solo-composer__to-text { flex: 0 0 auto; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 12px; background: var(--ui-color-dark); color: var(--ui-color-on-dark); font-weight: 700; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .solo-voice__frame { transition: none; animation: none; } }

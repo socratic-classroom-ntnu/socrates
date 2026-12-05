@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../../../i18n/useT'
 import { useFeatures } from '../../../shared/publicConfig'
@@ -47,56 +47,90 @@ function Sphere({ status, loudness }: { status: VoiceStatus; loudness: number })
  * spoken step; the microphone itself is open only while ``available_actions`` allow it. The card
  * goes into ``slot`` (the left column under the scenario, Figma 749:324) when the page gives one;
  * the full screen covers the page wherever the card is. */
-export function VoiceMode({ view, onView, slot = null }: {
+const COMPOSER_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
+  connecting: 'voice.composerConnecting',
+  listening: 'voice.composerListening',
+  thinking: 'voice.composerThinking',
+  speaking: 'voice.composerSpeaking',
+}
+
+/**
+ * 語音模式（Figma 749:324）：能說話時，「蘇格拉底」卡一直放在頁面給的左欄位置（V01、V06），點球體或
+ * 「全螢幕」開始。語音開著時，輸入框換成狀態列與「切換回文字模式」（Fizzy 12/05：打字會跟語音模型
+ * 脫節，所以收起打字框、麥克風與送出）。`composer` 是不用語音時的輸入框。
+ */
+export function VoiceMode({ view, onView, slot = null, composer = null }: {
   view: SoloAttemptView
   onView: (view: SoloAttemptView) => void
   slot?: HTMLElement | null
+  composer?: ReactNode
 }) {
   const { t } = useT('solo')
   const { features } = useFeatures()
   const voice = useSoloVoice(view, onView)
   const [full, setFull] = useState(false)
+  // #281: a private practice that has become unavailable offers no voice until the page reloads.
   const unavailable = voice.ended?.reason === 'unavailable'
   const offered = features.voice_mode === true && micAllowed(view) && !unavailable
+  const ended = unavailable ? t('practiceUnavailable')
+    : voice.ended?.reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
+    : voice.ended?.text
+  const note = !voice.active ? (voice.error ? t(`voice.${voice.error}`) : ended) : null
 
-  if (!voice.active) {
-    const message = unavailable ? t('practiceUnavailable')
-      : voice.ended?.reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
-      : voice.ended?.text
-    const note = voice.error ? t(`voice.${voice.error}`) : message
-    if (!offered && !note) return null
-    return <div className="solo-voice-entry">
-      {offered && <button
-        className="solo-voice-entry__button"
-        type="button"
-        onClick={() => { void voice.start() }}
-        title={t('voice.enterHint')}
-      >{t('voice.enter')}</button>}
-      {note && <p className="solo-voice-entry__note" role="status">{note}</p>}
-    </div>
+  function begin(fullscreen: boolean) {
+    setFull(fullscreen)
+    void voice.start()
   }
 
   const statusText = voice.status === 'off' ? '' : t(STATUS_KEY[voice.status])
-  const panel = <section
-    className={full ? 'solo-voice solo-voice--full' : 'solo-voice'}
-    aria-label={t('voice.panel')}
-    role={full ? 'dialog' : 'region'}
-    aria-modal={full ? true : undefined}
-  >
-    <div className="solo-voice__head">
-      <strong>{t('voice.who')}</strong>
-      <button type="button" className="solo-voice__toggle" onClick={() => setFull(!full)}>
-        {full ? t('voice.exitFullscreen') : <><span aria-hidden="true">↗ </span>{t('voice.fullscreen')}</>}
-      </button>
-    </div>
-    <Sphere status={voice.status} loudness={voice.loudness} />
-    <p className="solo-voice__status" aria-live="polite">{statusText}</p>
-    {/* Full screen shows what Socrates is saying below the sphere, the summary included. */}
-    {full && voice.caption && <p className="solo-voice__caption">{voice.caption}</p>}
-    {voice.heard && voice.status === 'thinking' && <p className="solo-voice__heard">{t('voice.youSaid', { text: voice.heard })}</p>}
-    <button type="button" className="solo-voice__exit" onClick={() => { setFull(false); voice.stop() }}>
-      {t('voice.toTyping')}
-    </button>
-  </section>
-  return slot && !full ? createPortal(panel, slot) : panel
+  const card = voice.active
+    ? <section
+      className={full ? 'solo-voice solo-voice--full' : 'solo-voice'}
+      aria-label={t('voice.panel')}
+      role={full ? 'dialog' : 'region'}
+      aria-modal={full ? true : undefined}
+    >
+      <div className="solo-voice__head">
+        <strong>{t('voice.who')}</strong>
+        <button type="button" className="solo-voice__toggle" onClick={() => setFull(!full)}>
+          {full ? t('voice.exitFullscreen') : <><span aria-hidden="true">↗ </span>{t('voice.fullscreen')}</>}
+        </button>
+      </div>
+      <Sphere status={voice.status} loudness={voice.loudness} />
+      <p className="solo-voice__status" aria-live="polite">{statusText}</p>
+      {/* Full screen shows what Socrates is saying below the sphere, the summary included. */}
+      {full && voice.caption && <p className="solo-voice__caption">{voice.caption}</p>}
+      {voice.heard && voice.status === 'thinking' && <p className="solo-voice__heard">{t('voice.youSaid', { text: voice.heard })}</p>}
+    </section>
+    : offered
+      ? <div className="solo-voice solo-voice--idle">
+        <div className="solo-voice__head">
+          <strong>{t('voice.who')}</strong>
+          <button type="button" className="solo-voice__toggle" onClick={() => begin(true)}>
+            <span aria-hidden="true">↗ </span>{t('voice.fullscreen')}
+          </button>
+        </div>
+        <button type="button" className="solo-voice__start" aria-label={t('voice.start')} title={t('voice.enterHint')} onClick={() => begin(false)}>
+          <Sphere status="off" loudness={0} />
+        </button>
+      </div>
+      : null
+
+  return <>
+    {card && (slot && !full ? createPortal(card, slot) : card)}
+    {note && <div className="solo-voice-entry"><p className="solo-voice-entry__note" role="status">{note}</p></div>}
+    {voice.active
+      ? <section className="solo-composer solo-composer--voice" data-feedback-avoid="">
+        <span className="solo-composer__voice-label">{t('composer.label')}</span>
+        <div className="solo-composer__entry">
+          <p className="solo-composer__voice-status" aria-live="polite">
+            {voice.status !== 'off' && t(COMPOSER_KEY[voice.status])}
+          </p>
+          <button type="button" className="solo-composer__to-text" onClick={() => { setFull(false); voice.stop() }}>
+            {t('voice.toText')}
+          </button>
+        </div>
+      </section>
+      : composer}
+  </>
 }

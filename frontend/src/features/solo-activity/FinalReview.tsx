@@ -1,13 +1,32 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import { can, type SoloAction, type SoloAttemptView } from './soloView'
+import { onPhone } from './SoloTimeline'
 
 type FinalSummary = NonNullable<SoloAttemptView['final_summary']>
 type Props = {
   view: SoloAttemptView
   pending: boolean
   perform(action: SoloAction, body?: Record<string, unknown>): Promise<boolean>
+}
+
+/** Whether the review shows the final summary card (rather than the bar that writes it). */
+export function showsFinalCard(view: SoloAttemptView) {
+  return (view.state === 'reflecting' && Boolean(view.final_summary)) || view.state === 'completed'
+}
+
+/** #282: on desktop the conversation column scrolls as one; when a card appears, or is rewritten
+ * after 不太對, the column stops at its title: the dialogue above, the buttons further down.
+ * A phone keeps showing the latest, as before. */
+function useShowTitle(key: string) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const card = ref.current
+    if (!card || onPhone() || typeof card.scrollIntoView !== 'function') return
+    card.scrollIntoView({ block: 'start', behavior: 'auto' })
+  }, [key])
+  return ref
 }
 
 /** The review after the last scenario (O6): the final summary is written, then the student says
@@ -49,6 +68,7 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
   const [revising, setRevising] = useState(false)
   const [text, setText] = useState('')
   const sentence = text.trim()
+  const cardRef = useShowTitle(`check|${view.final_digest ?? ''}`)
 
   async function sendRevision() {
     if (!sentence) return
@@ -58,7 +78,7 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
     }
   }
 
-  return <section className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
+  return <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
     <header>
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div>
@@ -101,7 +121,8 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
 function FinalDone({ view }: { view: SoloAttemptView }) {
   const { t } = useT('solo')
   const summary = view.final_summary
-  return <section className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
+  const cardRef = useShowTitle('done')
+  return <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
     <header>
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div>

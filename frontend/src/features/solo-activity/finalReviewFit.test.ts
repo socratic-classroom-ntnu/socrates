@@ -2,27 +2,32 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // fb013：最終統整很長時，電腦版卡片曾凸出限高的對話欄、撐出整頁，左欄下面露出 :root 的深色底。
-// jsdom 量不到版面，這裡守住 solo.css 的三條規則：卡片在電腦版限高自己捲、手機版跟整欄一起捲、根元素鋪紙色。
+// #282 修改：卡片限高自己捲會在矮螢幕上把對話紀錄壓到一則都看不到，改成卡片接在對話後面、整欄一起捲。
+// jsdom 量不到版面，這裡守住 solo.css 的規則。
 const css = readFileSync(join(__dirname, '../../styles/solo.css'), 'utf8')
 const phoneStart = css.indexOf('@media (max-width: 767px)')
-const rules = (selector: string) => [...css.matchAll(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{ ([^}]+) \\}`, 'g'))]
+const desktopStart = css.indexOf('@media (min-width: 768px) {')
+const desktopEnd = css.indexOf('\n}\n', desktopStart)
+const desktop = css.slice(desktopStart, desktopEnd)
 
-test('on desktop the final review scrolls inside the conversation column instead of overflowing it', () => {
-  const [desktop] = rules('.solo-conversation > .solo-final')
-  expect(desktop.index).toBeLessThan(phoneStart)
-  expect(desktop[1]).toContain('min-height: 0')
-  expect(desktop[1]).toContain('max-height: calc((100vh - 72px) * .7)')
-  expect(desktop[1]).toContain('overflow-y: auto')
-  // 卡片的上限跟對話欄的限高是同一個畫面高
+test('on desktop the conversation column scrolls as one once the final review card is in it', () => {
+  expect(desktopStart).toBeGreaterThan(-1)
+  expect(desktopStart).toBeLessThan(phoneStart)
+  expect(desktop).toContain('.solo-conversation:has(> .solo-final) { overflow-y: auto; }')
+  // 對話紀錄不再自己捲，跟卡片一起由對話欄捲
+  expect(desktop).toContain('.solo-conversation:has(> .solo-final) > .solo-timeline { flex: none; overflow: visible; }')
+  // 對話欄仍限一個畫面高，整頁不會被撐長
   expect(css).toContain('.solo-conversation { display: flex; min-width: 0; max-height: calc(100vh - 72px);')
 })
 
-test('on a phone the final review scrolls with the whole conversation', () => {
-  const [, phone] = rules('.solo-conversation > .solo-final')
-  expect(phone.index).toBeGreaterThan(phoneStart)
-  expect(phone[1]).toContain('flex: none')
-  expect(phone[1]).toContain('max-height: none')
-  expect(phone[1]).toContain('overflow: visible')
+test('the final review card no longer has a height of its own or a scrollbar of its own', () => {
+  expect(css).toContain('.solo-conversation > .solo-final { flex: none; }')
+  expect(css).not.toMatch(/\.solo-final \{[^}]*max-height/)
+  expect(css).not.toMatch(/\.solo-final \{[^}]*overflow/)
+})
+
+test('the bottom of the column leaves room for the feedback button when there is no answer box', () => {
+  expect(css).toContain('.solo-conversation:not(:has(> .solo-composer)) { padding-bottom: calc(28px + 56px + 12px + env(safe-area-inset-bottom)); }')
 })
 
 test('the root element is painted in the dialogue paper colour, not only the body', () => {

@@ -229,9 +229,14 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-review__skip:disabled { opacity: .55; }
 /* 最終統整（O6）：沿用觀點卡的樣子 */
 .solo-final { margin-bottom: 18px; }
-/* fb013：電腦版對話欄限一個畫面高；統整很長時卡片會凸出對話欄、撐出整頁，左欄下面露出深色。
-   卡片最高佔對話欄七成、自己捲動，上面的對話紀錄仍留在畫面裡（手機版整欄一起捲，見下方 media） */
-.solo-conversation > .solo-final { flex: 0 1 auto; min-height: 0; max-height: calc((100vh - 72px) * .7); overflow-y: auto; }
+/* fb013：電腦版對話欄限一個畫面高；統整很長時卡片曾凸出對話欄、撐出整頁，左欄下面露出深色。
+   #282 修改：統整卡片出現後，電腦版也像手機版一樣整欄一起捲，卡片接在對話最後，只有一條捲軸
+   （矮螢幕上卡片自己捲會把對話紀錄壓到一則都看不到）。手機版本來就整欄捲，這兩條只給電腦版 */
+@media (min-width: 768px) {
+  .solo-conversation:has(> .solo-final) { overflow-y: auto; }
+  .solo-conversation:has(> .solo-final) > .solo-timeline { flex: none; overflow: visible; }
+}
+.solo-conversation > .solo-final { flex: none; }
 .solo-final__trajectory { margin: 0; padding-left: 20px; }
 .solo-final__trajectory li + li { margin-top: 8px; }
 .solo-final__trajectory p { margin: 2px 0 0; color: var(--ui-color-muted); }
@@ -291,7 +296,6 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-question__scenario--folded { display: none; }
 
   .solo-conversation { flex: 1; min-height: 0; max-height: none; overflow-y: auto; padding: 0; }
-  .solo-conversation > .solo-final { flex: none; max-height: none; overflow: visible; }
   /* 對話不滿一頁時也把輸入區推到底部 */
   .solo-timeline { flex: 1 0 auto; gap: 14px; overflow: visible; padding: 14px 12px; }
   .solo-message { max-width: 92%; }

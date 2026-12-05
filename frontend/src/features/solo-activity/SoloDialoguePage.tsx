@@ -6,7 +6,7 @@ import { errorMessage } from '../../i18n/errors'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import '../../styles/solo.css'
-import { FinalReview } from './FinalReview'
+import { FinalReview, showsFinalCard } from './FinalReview'
 import { ScenarioBoard } from './ScenarioBoard'
 import { SoloComposer } from './SoloComposer'
 import { SoloProgress } from './SoloProgress'
@@ -187,7 +187,7 @@ export function SoloDialoguePage() {
       <section className="solo-conversation">
         {REVIEW_STATES.includes(view.state)
           ? <>
-            <SoloTimeline view={view} />
+            <SoloTimeline view={view} cardBelow={showsFinalCard(view)} />
             <FinalReview view={view} pending={pendingAction !== null} perform={perform} />
           </>
           : <>

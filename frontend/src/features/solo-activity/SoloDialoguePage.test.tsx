@@ -1895,7 +1895,9 @@ test('不太對 asks for one sentence before the summary is written again', asyn
 describe('the final review card on desktop', () => {
   let shown: Element[]
   let scrolledTo: Element[]
+  let matchMedia: PropertyDescriptor | undefined
   beforeEach(() => {
+    matchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia')
     shown = []
     scrolledTo = []
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
@@ -1909,7 +1911,10 @@ describe('the final review card on desktop', () => {
   })
   afterEach(() => {
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
-    Reflect.deleteProperty(window, 'matchMedia')
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    // 還原，不要刪掉：之後的測試還要用 setupTests 的 matchMedia
+    if (matchMedia) Object.defineProperty(window, 'matchMedia', matchMedia)
+    else Reflect.deleteProperty(window, 'matchMedia')
   })
 
   test('stops at the card title when the card appears, instead of the bottom', async () => {
@@ -1942,6 +1947,35 @@ describe('the final review card on desktop', () => {
 
     await waitFor(() => expect(shown).toHaveLength(1))
     expect(shown[0]).toBe(screen.getByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' }).closest('section'))
+  })
+
+  test('a finished review stops at its title too', async () => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': {
+        ...reflectingAttempt, state: 'completed', final_digest: null, final_status: 'confirmed', available_actions: [],
+      },
+    })
+
+    const card = (await screen.findByRole('heading', { name: '你的思路統整' })).closest('section')!
+    await waitFor(() => expect(shown).toContain(card))
+    expect(shown.every(element => element === card)).toBe(true)
+    expect(scrolledTo).toHaveLength(0)
+  })
+
+  test.each([
+    ['before the summary is written', { ...reviewAttempt }],
+    ['while the summary is being written', { ...reviewAttempt, state: 'awaiting_reflection_prompt', available_actions: [] }],
+  ])('%s the dialogue still follows the latest', async (_, attempt) => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': attempt,
+    })
+
+    await screen.findByRole('heading', { name: '情境都走完了' })
+    // 還沒有統整卡片：電腦版的捲動容器是對話紀錄本身，照常拉到最新一則
+    await waitFor(() => expect(scrolledTo).toContain(document.querySelector('.solo-timeline')))
+    expect(shown).toHaveLength(0)
   })
 
   test('a phone keeps showing the latest, as before', async () => {

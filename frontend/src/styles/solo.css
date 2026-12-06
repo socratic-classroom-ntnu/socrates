@@ -234,11 +234,12 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-review__skip { min-height: 36px; padding: 0 12px; border: 1px solid rgb(255 253 248 / 45%); border-radius: 10px; background: transparent; color: var(--ui-color-panel); font: inherit; font-size: 13px; }
 .solo-review__skip:disabled { opacity: .55; }
 /* 最終統整（O6）：沿用觀點卡的樣子 */
-.solo-final { margin-bottom: 18px; }
+.solo-final { margin-bottom: 18px; scroll-margin-top: 28px; }
 /* fb013：電腦版對話欄限一個畫面高；統整很長時卡片曾凸出對話欄、撐出整頁，左欄下面露出深色。
    #282 修改：統整卡片出現後，電腦版也像手機版一樣整欄一起捲，卡片接在對話最後，只有一條捲軸
-   （矮螢幕上卡片自己捲會把對話紀錄壓到一則都看不到）。手機版本來就整欄捲，這兩條只給電腦版 */
-@media (min-width: 768px) {
+   （矮螢幕上卡片自己捲會把對話紀錄壓到一則都看不到）。手機版本來就整欄捲，這兩條只給電腦版。
+   條件寫成手機條件的反面：寫 min-width: 768px 的話，767～768px 之間兩邊都不成立 */
+@media not all and (max-width: 767px) {
   .solo-conversation:has(> .solo-final) { overflow-y: auto; }
   .solo-conversation:has(> .solo-final) > .solo-timeline { flex: none; overflow: visible; }
 }

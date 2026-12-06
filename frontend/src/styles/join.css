@@ -110,6 +110,10 @@
 .join-page__header .language-switcher--bare { margin-left: auto; }
 .join-page__header .language-switcher--bare .language-switcher__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .join-page__header .language-switcher--bare select { border: 0; background: transparent; color: var(--ui-color-muted); font: inherit; font-size: 14px; }
+/* 觸控裝置上 16px，iOS 才不會在點語言下拉時放大頁面（同 auth.css） */
+@media (pointer: coarse) {
+  .join-page__header .language-switcher--bare select { font-size: 16px; }
+}
 .join-page__chip { padding: 2px 10px; border-radius: 999px; background: var(--ui-color-primary-soft); color: var(--ui-color-primary); font-size: 12px; font-weight: 700; }
 .join-alert { display: flex; align-items: center; gap: 10px; margin: 0; padding: 11px 14px; border-radius: 10px; font-size: 14px; font-weight: 700; line-height: 1.5; }
 .join-alert::before { flex: none; width: 18px; height: 18px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 50%; content: 'i'; display: grid; place-items: center; font-size: 11px; font-weight: 800; line-height: 1; }

@@ -8851,6 +8851,17 @@
             "title": "Index",
             "type": "integer"
           },
+          "lead": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead"
+          },
           "status": {
             "enum": [
               "in_progress",
@@ -9517,6 +9528,17 @@
           "index": {
             "title": "Index",
             "type": "integer"
+          },
+          "lead": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead"
           },
           "rejected_at": {
             "items": {

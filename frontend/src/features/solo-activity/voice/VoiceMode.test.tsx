@@ -88,9 +88,10 @@ describe('語音模式的入口', () => {
     expect(screen.getByRole('button', { name: '開始語音模式' })).toBeInTheDocument()
   })
 
-  it('後端沒給動作就沒有入口，不從 state 推導', () => {
+  it('後端沒給可以說話的動作時，入口留著但按不下去，不從 state 推導', () => {
     renderVoice({ ...base, available_actions: [] })
-    expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
+    expect(screen.getByRole('button', { name: '開始語音模式' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '全螢幕' })).toBeDisabled()
     expect(micAllowed({ ...base, available_actions: ['confirm_viewpoint', 'revise_viewpoint'] })).toBe(true)
     expect(micAllowed({ ...base, available_actions: ['submit_reflection', 'continue_reflection'] })).toBe(true)
     expect(micAllowed({ ...base, available_actions: ['next_scenario'] })).toBe(false)
@@ -106,6 +107,23 @@ describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
     expect(slot).toHaveTextContent('蘇格拉底')
     expect(screen.queryByRole('button', { name: '語音模式' })).toBeNull()
     expect(screen.getByRole('textbox', { name: '打字回答' })).toBeInTheDocument()
+    slot.remove()
+  })
+
+  it('文字送出後等蘇格拉底回覆時，球體卡不離開左欄，只是不能點；回覆回來就能點', () => {
+    const slot = document.body.appendChild(document.createElement('div'))
+    const onView = jest.fn()
+    const ui = (view: SoloAttemptView) => <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <VoiceMode view={view} onView={onView} slot={slot} composer={<textarea aria-label="打字回答" />} />
+    </PublicConfigProvider>
+    const { rerender } = render(ui({ ...base, state: 'awaiting_tutor', available_actions: [] } as unknown as SoloAttemptView))
+    const start = screen.getByRole('button', { name: '開始語音模式' })
+    expect(slot).toContainElement(start)
+    expect(start).toBeDisabled()
+    fireEvent.click(start)
+    expect(FakeSocket.last).toBeNull()
+    rerender(ui(base))
+    expect(screen.getByRole('button', { name: '開始語音模式' })).toBeEnabled()
     slot.remove()
   })
 

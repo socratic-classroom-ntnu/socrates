@@ -1611,7 +1611,62 @@ test('a capped earlier scenario still shows the summary it ended with (fb004)', 
   expect(within(timeline).queryByText('情境 1 的觀點已確認')).toBeNull()
 })
 
-test('next scenario appends the new scenario verbatim and the fixed intuition prompt', async () => {
+/** Socrates opens a written scenario with one ordinary message right after the previous summary
+ *  card (P3, 12/08): the scenario itself is only on the board, never repeated in the chat. */
+function openingMessage(timeline: HTMLElement) {
+  expect(within(timeline).queryByText((_, node) => node?.tagName === 'P' && node.textContent === secondScenario)).toBeNull()
+  const cards = timeline.querySelectorAll(':scope > .solo-confirmed')
+  const message = cards[cards.length - 1].nextElementSibling as HTMLElement
+  expect(message).toHaveClass('solo-message', 'solo-message--tutor')
+  expect(message).toHaveTextContent('蘇格拉底')
+  return message
+}
+
+const opening = '你剛剛說主動介入不一樣。這次你要親手推一個人。先別想理由，你的直覺是什麼？'
+const openedAttempt = {
+  ...secondScenarioAttempt,
+  scenarios: [firstConfirmed, { ...secondScenarioAttempt.scenarios[1], change: { condition: '你要做的事', before: '拉下拉桿', after: '推一個人' }, lead: opening }],
+}
+
+test('a written scenario opens with one ordinary message from Socrates, its opening, without the scenario again', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': openedAttempt,
+  })
+
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  // The previous scenario stays, collapsed to its confirmed viewpoint.
+  expect(within(timeline).getByText('情境 1 的觀點已確認')).toBeInTheDocument()
+  const message = openingMessage(timeline)
+  expect(message.querySelectorAll('p')).toHaveLength(1)
+  expect(message.querySelector('p')!.textContent).toBe(opening)
+  // Nothing else from Socrates follows before the student answers.
+  expect(message.nextElementSibling?.classList.contains('solo-message--tutor') ?? false).toBe(false)
+  // The opening already says what changed and asks; nothing fixed is added to it (P6, P8).
+  expect(timeline.querySelector('.solo-scenario')).toBeNull()
+  expect(within(timeline).queryByText('新的情境')).toBeNull()
+  expect(within(timeline).queryByText(/這個情境改了/)).toBeNull()
+  expect(within(timeline).queryByText(/先別急著想理由/)).toBeNull()
+  expect(screen.queryByRole('button', { name: /下一個情境/ })).toBeNull()
+  expect(screen.getByLabelText('你的回答')).toBeEnabled()
+})
+
+test('confirming the last scenario goes straight into the written one: no next_scenario, no button', async () => {
+  const calls = renderPageWithCalls({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': confirmingAttempt,
+    'POST /solo/attempts/attempt-1/confirm_viewpoint': openedAttempt,
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: '對，這就是我的想法' }))
+  await screen.findByText(opening)
+  expect(calls.map(call => call.key)).not.toContain('POST /solo/attempts/attempt-1/next_scenario')
+  expect(screen.queryByRole('button', { name: /下一個情境/ })).toBeNull()
+  expect(screen.getByRole('heading', { level: 1, name: '情境 2' })).toBeInTheDocument()
+  expect(screen.getByLabelText('你的回答')).toBeEnabled()
+})
+
+test('an older attempt between scenarios still moves on with the button, to the fixed opening (P9)', async () => {
   const calls = mockApi({
     'GET /auth/me': signedIn,
     'GET /solo/activities/a-1': activity,
@@ -1627,19 +1682,18 @@ test('next scenario appends the new scenario verbatim and the fixed intuition pr
 
   expect(calls).toContainEqual({ key: 'POST /solo/attempts/attempt-1/next_scenario', body: undefined })
   const timeline = screen.getByRole('region', { name: '對話紀錄' })
-  // The previous scenario stays, collapsed to its confirmed viewpoint.
   expect(within(timeline).getByText('情境 1 的觀點已確認')).toBeInTheDocument()
   expect(within(timeline).queryByText('站在旁邊不行動，也是一種選擇嗎？')).toBeNull()
-  expect(within(timeline).getByText('新的情境')).toBeInTheDocument()
-  const verbatim = within(timeline).getByText((_, node) => node?.tagName === 'P' && node.textContent === secondScenario)
-  expect(verbatim).toBeInTheDocument()
-  expect(within(timeline).getByText(/先別急著想理由，你的第一個直覺是什麼？/)).toBeInTheDocument()
+  // Nothing says what changed (no change recorded): the scenario itself comes first, then the question.
+  const verbatim = within(timeline).getByText((_, node) => node?.tagName === 'P' && node.textContent === secondScenario).closest('article')!
+  expect(verbatim).toHaveClass('solo-message--tutor')
+  expect(verbatim.nextElementSibling).toHaveClass('solo-message--tutor')
+  expect(verbatim.nextElementSibling).toHaveTextContent('先別急著想理由，你的第一個直覺是什麼？')
   expect(screen.getByRole('heading', { level: 1, name: '情境 2' })).toBeInTheDocument()
-  // The new scenario is answered in the same composer, with the student's own words.
   expect(screen.getByLabelText('你的回答')).toBeEnabled()
 })
 
-test('from the second scenario on, the board starts folded: the conversation already shows it (fb019)', async () => {
+test('from the second scenario on, the board starts folded: the opening already says what changed (fb019, P3)', async () => {
   renderPage({
     'GET /solo/activities/a-1': activity,
     'GET /solo/attempts/attempt-1': secondScenarioAttempt,
@@ -1654,28 +1708,53 @@ test('from the second scenario on, the board starts folded: the conversation alr
   expect(board).not.toHaveClass('solo-question__scenario--folded')
 })
 
-test('a new scenario says first what it changed, then the scenario itself (fb017)', async () => {
-  const changed = { ...secondScenarioAttempt.scenarios[1], change: { condition: '人數', before: '五個人', after: '一個人' } }
+test('without an opening, the fixed one says first what changed, then asks (fb017, P7)', async () => {
+  const changed = { ...secondScenarioAttempt.scenarios[1], change: { condition: '人數', before: '五個人', after: '一個人' }, lead: null }
   renderPage({
     'GET /solo/activities/a-1': activity,
     'GET /solo/attempts/attempt-1': { ...secondScenarioAttempt, scenarios: [secondScenarioAttempt.scenarios[0], changed] },
   })
   const timeline = await screen.findByRole('region', { name: '對話紀錄' })
-  const card = within(timeline).getByText('新的情境').closest('article')!
-  const paragraphs = card.querySelectorAll('p')
+  const paragraphs = openingMessage(timeline).querySelectorAll('p')
   expect(paragraphs[0]).toHaveTextContent('這個情境改了：人數（五個人 → 一個人）')
-  expect(paragraphs[1].textContent).toBe(secondScenario)
+  expect(paragraphs[1]).toHaveTextContent('先別急著想理由，你的第一個直覺是什麼？')
 })
 
-test('a new scenario without a recorded change shows just the scenario (fb017)', async () => {
+test('without an opening or a recorded change, the scenario itself is shown before the fixed question (fb017)', async () => {
   renderPage({
     'GET /solo/activities/a-1': activity,
     'GET /solo/attempts/attempt-1': { ...secondScenarioAttempt, scenarios: [secondScenarioAttempt.scenarios[0], { ...secondScenarioAttempt.scenarios[1], change: null }] },
   })
   const timeline = await screen.findByRole('region', { name: '對話紀錄' })
-  const card = within(timeline).getByText('新的情境').closest('article')!
-  expect(card.querySelectorAll('p')).toHaveLength(1)
-  expect(within(card).queryByText(/這個情境改了/)).toBeNull()
+  // Nothing else would tell the student what the new scenario is (the board may be folded).
+  const verbatim = within(timeline).getByText((_, node) => node?.tagName === 'P' && node.textContent === secondScenario).closest('article')!
+  expect(verbatim).toHaveClass('solo-message--tutor')
+  const question = verbatim.nextElementSibling as HTMLElement
+  expect(question.querySelectorAll('p')).toHaveLength(1)
+  expect(question).toHaveTextContent('先別急著想理由，你的第一個直覺是什麼？')
+  expect(within(question).queryByText(/這個情境改了/)).toBeNull()
+})
+
+test('an earlier written scenario, opened again, reads as it did: only its opening', async () => {
+  const third = '同一輛電車。\n這次那個陌生人是你的家人。'
+  const secondDone = { ...openedAttempt.scenarios[1], status: 'goal_met', answer: '推人不行。', confirmed_summary: confirmingAttempt.candidate_summary }
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': {
+      ...openedAttempt,
+      scenario_index: 2,
+      scenarios: [firstConfirmed, secondDone, { index: 2, id: 's3', text: third, answer: null, status: 'in_progress', confirmed_summary: null, change: null, lead: '你剛剛說推人不行。先別想理由，你的直覺是什麼？' }],
+      messages: [{ id: 'm-2', scenario_index: 1, role: 'student', text: '推人不行。', created_at: 1, move: null, revise_hint: null, final_feedback: false, locale: 'zh-Hant' }],
+    },
+  })
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  fireEvent.click(within(timeline).getByRole('button', { name: '看情境 2 的對話' }))
+  const part = within(timeline).getByRole('region', { name: '情境 2 的對話' })
+  expect(within(part).queryByText((_, node) => node?.tagName === 'P' && node.textContent === secondScenario)).toBeNull()
+  const first = part.firstElementChild as HTMLElement
+  expect(first).toHaveClass('solo-message--tutor')
+  expect(first.querySelector('p')!.textContent).toBe(opening)
+  expect(part.querySelector('.solo-scenario')).toBeNull()
 })
 
 test('progress lists only the scenarios reached', async () => {

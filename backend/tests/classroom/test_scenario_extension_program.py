@@ -31,6 +31,29 @@ def test_template_names_every_input_and_output_field():
         "sources",
         "message_ref",
         "quote",
+        "lead",
     )
     for key in (*inputs, *outputs):
         assert key in entry["template"], key
+
+
+def test_the_opening_asks_for_the_first_intuition_and_stays_out_of_the_scenario():
+    """lead is all Socrates says in the chat when the new scenario opens (the full text is only on
+    the board): the student's confirmed view, then the one change put as a spoken "what if", then
+    one question for their first intuition, not their reasons. It does not retell the scenario, and
+    like every tutor line it takes no side."""
+    spec = json.loads((prompts.ROOT / "prompts/classroom/programs.json").read_text())
+    template = spec["programs"]["scenario_extension"]["template"]
+    for phrase in (
+        "lead",
+        "那如果今天",
+        "第一直覺",
+        "不問理由",
+        "不重述",
+        "不表達你自己的立場",
+        "只問一個問題",
+    ):
+        assert phrase in template, phrase
+    # The scenario text is no longer shown in the chat before the opening.
+    assert "逐字顯示在它前面" not in template
+    assert "開場不評價" in iron_rules.rules_for("scenario_extension")

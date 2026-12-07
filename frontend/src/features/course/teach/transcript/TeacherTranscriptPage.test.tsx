@@ -88,6 +88,24 @@ describe('03 talking: the chat reads like a chat', () => {
   })
 })
 
+describe('a written scenario opens with what Socrates said', () => {
+  test('the opening the student read is a Socrates message right under the new scenario (P12)', async () => {
+    const base = confirming()
+    const lead = '你剛剛說不會拉。這次要推一個人。先別想理由，你的直覺是什麼？'
+    open(transcript({ attempt: { ...base, scenarios: [base.scenarios[0], { ...base.scenarios[1], lead }] } }))
+    const c = await chat()
+    const bubble = within(c).getByText(lead)
+    expect(bubble).toHaveClass('tc-bubble', 'tc-bubble--tutor')
+    const row = bubble.closest('.tc-row') as HTMLElement
+    expect(row).toHaveClass('tc-row--tutor')
+    expect(within(row).getByText('蘇格拉底')).toBeInTheDocument()
+    const label = c.querySelector('[data-scenario="1"]')!
+    const answer = within(c).getByText('對，我在意他有沒有選擇。')
+    expect(label.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(row.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 describe('system lines', () => {
   test('a press of 不太對 with the reason the student chose', async () => {
     open(transcript({ attempt: talking() }))

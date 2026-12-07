@@ -304,3 +304,20 @@ def test_draft_activity_reads_as_draft(client):
     view = ok(progress(client, body["id"]))
     assert view["status"] == "draft"
     assert view["students"] == []
+
+
+def test_a_written_scenario_shows_at_once_as_the_next_cell(client, tutor):
+    """No stop between scenarios: once the next scenario is written the teacher sees the student
+    answering it, with no "between scenarios" moment in which the last cell stands alone."""
+    from tests.solo_activity.test_solo_extension import EXTENSION, to_confirmed_view
+
+    _, replies = tutor
+    s, _, view = to_confirmed_view(client, replies, EXTENSION)
+    assert view["state"] == "answering"
+
+    switch(client, s["teacher"])
+    (row,) = ok(progress(client, s["activity_id"]))["students"]
+    assert [(c["status"], c["turns"]) for c in row["cells"]] == [
+        ("confirmed", None),
+        ("answering", None),
+    ]

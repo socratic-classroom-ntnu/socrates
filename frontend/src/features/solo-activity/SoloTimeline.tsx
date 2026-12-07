@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '../../i18n/useT'
 import type { VoiceSaid } from './voice/useSoloVoice'
 import { can, currentScenario, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
@@ -134,14 +134,35 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
       {said.length > 0 && <button type="button" className="solo-earlier__toggle" aria-expanded={opened} aria-controls={opened ? partId : undefined}
         onClick={() => toggleEarlier(item.index)}>{t(opened ? 'earlier.hide' : 'earlier.show', { number })}</button>}
       {opened && <section id={partId} className="solo-earlier" aria-label={t('earlier.label', { number })}>
-        <article className="solo-scenario">
-          <strong>{t('scenarioTitle', { number })}</strong>
-          <p>{item.text}</p>
-        </article>
+        {item.index > 0
+          ? scenarioOpening(item)
+          : <article className="solo-scenario">
+            <strong>{t('scenarioTitle', { number })}</strong>
+            <p>{item.text}</p>
+          </article>}
         {messageList(said)}
       </section>}
       {confirmedCard(item)}
     </Fragment>
+  }
+  /** A written scenario opens with one ordinary message from Socrates: the opening written for it,
+   *  which puts the change as a "what if"; the scenario itself is only on the board (P3, 12/08).
+   *  Without one (written before openings existed) the fixed opening says what changed (fb017) and
+   *  asks for the first intuition; with nothing recorded on what changed, the scenario is shown
+   *  first, as nothing else would tell the student what it is. */
+  function scenarioOpening(item: SoloScenario) {
+    const tutor = (key: string, body: ReactNode) => <article key={key} className="solo-message solo-message--tutor">
+      <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
+      <div><strong>{t('timeline.socrates')}</strong>{body}</div>
+    </article>
+    if (item.lead) return tutor(`opening-${item.id}`, <p>{item.lead}</p>)
+    return <>
+      {!item.change && tutor(`scenario-${item.id}`, <p>{item.text}</p>)}
+      {tutor(`opening-${item.id}`, <>
+        {item.change && <p>{t('next.change', { condition: item.change.condition, before: item.change.before, after: item.change.after })}</p>}
+        <p>{t('next.intuition')}</p>
+      </>)}
+    </>
   }
   function confirmedCard(item: SoloScenario) {
     const summary = item.confirmed_summary ?? item.capped_summary
@@ -156,19 +177,7 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
   return <section ref={timelineRef} className="solo-timeline" aria-label={t('timeline.label')} onScroll={trackScroll}>
     {earlier.map(earlierPart)}
     {scenario && scenario.index > 0
-      ? <>
-        <article className="solo-scenario">
-          <strong>{t('scenarioTitle', { number: scenario.index + 1 })}</strong>
-          <span>{t('next.scenarioLabel')}</span>
-          {/* fb017: the new scenario mostly repeats the last one; say first what it changed. */}
-          {scenario.change && <p className="solo-scenario__change">{t('next.change', { condition: scenario.change.condition, before: scenario.change.before, after: scenario.change.after })}</p>}
-          <p>{scenario.text}</p>
-        </article>
-        <article className="solo-message solo-message--tutor">
-          <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-          <div><strong>{t('timeline.socrates')}</strong><p>{t('next.intuition')}</p></div>
-        </article>
-      </>
+      ? scenarioOpening(scenario)
       : <article className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
         <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.opening', { name: view.display_name })}</p></div>

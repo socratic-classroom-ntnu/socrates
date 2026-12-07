@@ -48,7 +48,7 @@ export default {
   },
   statusUpdated: 'El estado se actualizó',
   next: {
-    button: 'Siguiente escenario', scenarioLabel: 'Un escenario nuevo',
+    button: 'Siguiente escenario',
     change: 'Lo que cambió: {{condition}} ({{before}} → {{after}})',
     intuition: 'Un escenario nuevo. No busques razones todavía: ¿cuál es tu primera intuición?',
     progress: 'Mi progreso', confirmed: 'Confirmado', current: 'En curso', capped: 'Sin definir',

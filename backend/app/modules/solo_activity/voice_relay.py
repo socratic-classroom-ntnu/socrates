@@ -82,6 +82,18 @@ LEAK_NOTE = (
     "用一句話接住學生剛才的話，再問一個和題目有關的問題。"
 )
 NEXT_SCENARIO = "我們看下一個情境，黑板上的內容是新的條件。你會怎麼做？為什麼？"
+
+
+def opening_of(view: dict[str, Any]) -> str:
+    """What Socrates reads as a scenario opens: the opening written for it, or the fixed sentence
+    for a scenario that has none (the teacher's, or one written before openings existed)."""
+    index = view.get("scenario_index")
+    for scenario in view.get("scenarios") or []:
+        if scenario.get("index") == index and scenario.get("lead"):
+            return str(scenario["lead"])
+    return NEXT_SCENARIO
+
+
 TO_TYPING_TEXT: dict[ToTyping, str] = {
     "done": "這次的討論完成了，最後的整理在畫面上。",
     "ended": "老師已經結束這個活動，語音先停在這裡。",
@@ -611,6 +623,10 @@ class VoiceRelay:
         state = view.get("state")
         if state == "between_scenarios":
             await self._next_scenario()
+        elif state == "answering":
+            # Only a written scenario follows a settled point this way: it is entered as soon as it
+            # exists, so there is no next_scenario to send.
+            await self._enter_scenario(view)
         elif state in ("confirming", "reflecting"):
             await self._read_point()
         elif state == "reviewing":
@@ -644,6 +660,10 @@ class VoiceRelay:
 
         out = await self._db(advance)
         await self._view(out.get("view"))
+        await self._enter_scenario(out.get("view") or {})
+
+    async def _enter_scenario(self, view: dict[str, Any]) -> None:
+        """The attempt is in a new scenario: a voice model session of its own, opened by Socrates."""
         old = self.live
         _, scenario = await self._scenario()
         live = await self._open(scenario)
@@ -654,7 +674,7 @@ class VoiceRelay:
         if old is not None:
             self._keep_usage(old)
             await old.close()
-        await self._send(READ_VERBATIM.format(NEXT_SCENARIO))
+        await self._send(READ_VERBATIM.format(opening_of(view)))
 
     # ---- time and switch -------------------------------------------------------------------
 

@@ -454,6 +454,50 @@ def test_after_a_confirmed_scenario_voice_goes_on_to_the_next_one_in_a_new_sessi
     assert "to_typing" not in h.types()
 
 
+def test_a_written_next_scenario_opens_with_its_own_opening_read_out(client, tutor, voice_on):
+    """The written scenario is entered as soon as it exists: no next_scenario is sent (there is
+    none to send), the session is changed as for an existing one, and Socrates reads the opening
+    written for it instead of the fixed sentence."""
+    from tests.solo_activity.test_solo_extension import EXTENSION
+
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    text = readout(MET["summary"], "zh-Hant")
+
+    async def script():
+        await play(h, *to_confirming(h, replies))
+        await replay_read(h, text)
+        await replay_answer(h, replies, YES, "對", next_reply=EXTENSION)
+        await said(h, vr.READ_VERBATIM.format(EXTENSION["lead"]))
+        assert len(h.lives) == 2 and h.lives[0].closed
+        assert EXTENSION["scenario"] in h.live.instruction
+        assert vr.READ_VERBATIM.format(vr.NEXT_SCENARIO) not in h.live.texts
+        replies.append(OPENING)
+        await play(
+            h,
+            *socrates_says(EXTENSION["lead"]),
+            *student_says("朋友也一樣不行"),
+            *socrates_says(REPLY),
+        )
+
+    asyncio.run(with_relay(h, script))
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, attempt_id)
+        assert row.scenario_index == 1 and row.progress[1]["answer"] == "朋友也一樣不行"
+    assert "to_typing" not in h.types()
+
+
+def test_a_written_scenario_without_an_opening_gets_the_fixed_sentence():
+    view = {
+        "state": "answering",
+        "scenario_index": 1,
+        "scenarios": [{"index": 0, "lead": None}, {"index": 1, "lead": None}],
+    }
+    assert vr.opening_of(view) == vr.NEXT_SCENARIO
+    view["scenarios"][1]["lead"] = "你剛剛說……你的直覺是什麼？"
+    assert vr.opening_of(view) == "你剛剛說……你的直覺是什麼？"
+
+
 def test_each_voice_session_records_its_token_usage_for_the_cost_readback(client, tutor, voice_on):
     from app.modules.ai_providers.repositories import CallAudit
 

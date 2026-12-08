@@ -34,6 +34,11 @@ const editor: Shape<typeof zhHant> = {
     stale: 'La actividad cambió mientras tanto, así que se volvió a cargar',
     notFound: 'Esta actividad ya no existe',
   },
+  prefill: {
+    loading: 'Cargando la pregunta…',
+    notFound: 'No se encontró esta pregunta. Puede que se haya eliminado',
+    retry: 'Reintentar',
+  },
   locked: {
     title: 'El tema está bloqueado',
     body: 'Todavía puedes cambiar el nombre y la hora de cierre. Para cambiar el tema, cópiala como nueva actividad.',

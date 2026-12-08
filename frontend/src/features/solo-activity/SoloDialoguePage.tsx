@@ -32,12 +32,25 @@ export function SoloDialoguePage() {
   // 學生送出訊息後就拿掉：連同瀏覽紀錄裡的 state 一起清掉，重新整理也不會再出現。
   const location = useLocation()
   const navigate = useNavigate()
-  const resumed = (location.state as { resumed?: boolean } | null)?.resumed === true
+  const routeState = location.state as {
+    resumed?: boolean
+    attemptId?: string
+    initialAttempt?: SoloAttemptView
+  } | null
+  const resumed = routeState?.resumed === true
   const { activityId = '' } = useParams()
+  const initialAttempt = routeState?.initialAttempt
+    && routeState.initialAttempt.activity_id === activityId
+    && Array.isArray(routeState.initialAttempt.scenarios)
+    ? routeState.initialAttempt
+    : null
   const activity = useResource<SoloActivityView>(`/solo/activities/${activityId}`)
-  const attemptId = activity.data?.attempt?.id ?? null
-  const attempt = useResource<SoloAttemptView>(attemptId ? `/solo/attempts/${attemptId}` : null)
-  const [view, setView] = useState<SoloAttemptView | null>(null)
+  const attemptId = activity.data?.attempt?.id ?? initialAttempt?.id ?? routeState?.attemptId ?? null
+  const attempt = useResource<SoloAttemptView>(
+    attemptId ? `/solo/attempts/${attemptId}` : null,
+    attemptId && initialAttempt?.id === attemptId ? initialAttempt : null,
+  )
+  const [view, setView] = useState<SoloAttemptView | null>(initialAttempt)
   const [actionError, setActionError] = useState<unknown>(null)
   const [pendingStudent, setPendingStudent] = useState<{ text: string; first: boolean } | null>(null)
   const [pendingAction, setPendingAction] = useState<SoloAction | null>(null)

@@ -20,13 +20,24 @@ import '../features/group-dialogue/PollResult.css'
 import '../features/authoring/activity-form/activity-form.css'
 import '../styles/style.css'
 import '../styles/design-library.css'
-import { useParams } from 'react-router-dom'
+import { lazy } from 'react'
+import { useLocation, useParams } from 'react-router-dom'
 import { useAuth } from '../features/auth/AuthContext'
-import { ClassroomLibrary } from '../features/authoring/ClassroomLibrary'
-import { TeacherDashboard, TeacherShell } from '../features/authoring/TeacherDashboard'
-import { Classroom } from '../features/student-classroom/Classroom'
 
-// 單一路由器（app/routes.tsx）掛的分組課頁：登入守門由 RequireAuth 負責，這裡只取帳號與網址參數。
+const Classroom = lazy(() =>
+  import('../features/student-classroom/Classroom').then(m => ({ default: m.Classroom })),
+)
+const TeacherDashboard = lazy(() =>
+  import('../features/authoring/TeacherDashboard').then(m => ({ default: m.TeacherDashboard })),
+)
+const TeacherShell = lazy(() =>
+  import('../features/authoring/TeacherDashboard').then(m => ({ default: m.TeacherShell })),
+)
+const ClassroomLibrary = lazy(() =>
+  import('../features/authoring/ClassroomLibrary').then(m => ({ default: m.ClassroomLibrary })),
+)
+
+// 單一路由器（app/routes.tsx）掛的分組課頁：登入守門由 RequireAuth 負責，Suspense 由 AppRoutes 統一提供。
 export function LegacyClassroomRoute() {
   const { account } = useAuth()
   const { roomId } = useParams()
@@ -35,10 +46,15 @@ export function LegacyClassroomRoute() {
 
 export function LegacyTeacherRoute() {
   const { account } = useAuth()
-  return <TeacherDashboard user={account} />
+  const { search } = useLocation()
+  return <TeacherDashboard key={search} user={account} search={search} />
 }
 
 export function LegacyTeacherCourseRoute() {
   const { courseId } = useParams()
-  return <TeacherShell active="home"><ClassroomLibrary key={courseId} initialSelected={courseId} /></TeacherShell>
+  return (
+    <TeacherShell active="home">
+      <ClassroomLibrary key={courseId} initialSelected={courseId} />
+    </TeacherShell>
+  )
 }

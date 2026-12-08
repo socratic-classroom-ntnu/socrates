@@ -1,0 +1,35 @@
+/* 題庫商店、個人題庫共用的頁面版面：照 Figma 題庫商店 1721-10791（內容 968 寬、左右 36 內距） */
+.page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  max-width: 1040px;
+  padding: 28px 36px;
+  color: var(--ui-color-ink);
+}
+
+.header { display: flex; flex-direction: column; }
+.title { margin: 0; font-size: 30px; line-height: 1.5; color: var(--ui-color-dark); }
+.lead { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--ui-color-muted); }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
+
+.searchBox { position: relative; display: inline-flex; align-items: center; width: min(320px, 100%); }
+.searchIcon { position: absolute; left: 14px; color: var(--ui-color-muted); pointer-events: none; }
+.search {
+  box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 14px 8px 38px;
+  border: 1px solid var(--ui-color-border); border-radius: 8px; background: var(--ui-color-panel);
+  color: var(--ui-color-ink); font: inherit; font-size: 14px;
+}
+.search::placeholder { color: var(--ui-color-muted); }
+.search:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
+
+/* 列表＋預覽填滿剩下的高度，列表自己捲動 */
+.card { flex: 1 1 auto; margin-top: 18px; min-height: 420px; }
+
+.loadError { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+
+.iconButton { display: inline-flex; align-items: center; gap: 8px; }
+.actionError { margin: 0 8px 0 0; align-self: center; }

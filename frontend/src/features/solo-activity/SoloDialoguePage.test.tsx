@@ -45,8 +45,11 @@ type FakeRecognition = {
   onend: (() => void) | null
   onerror: ((event: { error: string }) => void) | null
   starts: number
+  stops: number
+  aborts: number
   start(): void
   stop(): void
+  abort(): void
 }
 
 let recognitionInstances: FakeRecognition[] = []
@@ -61,8 +64,12 @@ function enableSpeechRecognition() {
     onerror: FakeRecognition['onerror'] = null
     constructor() { recognitionInstances.push(this) }
     starts = 0
+    stops = 0
+    aborts = 0
     start() { this.starts += 1 }
-    stop() { this.onend?.() }
+    stop() { this.stops += 1; this.onend?.() }
+    // Like a phone's recognizer: abort() reports 'aborted', then the end.
+    abort() { this.aborts += 1; this.onerror?.({ error: 'aborted' }); this.onend?.() }
   }
   Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: Recognition })
 }
@@ -2412,6 +2419,65 @@ describe('dictation keeps listening until the student ends it (#271)', () => {
     act(() => recognition.onresult?.({ resultIndex: 0, results: results('這是我的理由。') }))
     fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
     expect(await screen.findByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  // An iPhone's recognizer kept the microphone for about a minute after stop(): the next press
+  // heard nothing until then (logs 2026-12-08: starts 4-32 s after a session ended stayed silent,
+  // the first start 53-79 s after the earlier session began worked). abort() lets go at once.
+  describe('letting go of the microphone', () => {
+    const asIPhone = () => Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',
+    })
+    afterEach(() => { Reflect.deleteProperty(navigator, 'userAgent') })
+    const box = () => screen.getByLabelText('回答蘇格拉底') as HTMLTextAreaElement
+
+    test('sending aborts the recognizer instead of asking it to finish, so the next press can listen at once', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: results('這是我的理由。') }))
+      fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+      expect(await screen.findByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+      expect(recognition.aborts).toBe(1)
+      expect(recognition.stops).toBe(0)
+      expect(document.querySelector('.solo-composer__voice-note')).toBeNull()
+    })
+
+    test('on a computer, pressing stop still asks the recognizer for the words it has not delivered yet', async () => {
+      const recognition = await startDictation()
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(recognition.stops).toBe(1)
+      expect(recognition.aborts).toBe(0)
+    })
+
+    test('on an iPhone, pressing stop aborts: the words heard so far are already in the box', async () => {
+      asIPhone()
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: results('我覺得可以') }))
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(recognition.aborts).toBe(1)
+      expect(recognition.stops).toBe(0)
+      expect(box()).toHaveValue('我覺得可以')
+      expect(document.querySelector('.solo-composer__voice-note')).toBeNull()
+    })
+
+    test('"aborted" after the student pressed stop is not a failure: nothing was heard, and it says so', async () => {
+      asIPhone()
+      await startDictation()
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(document.querySelector('.solo-composer__voice-note')).toHaveTextContent('沒有聽到聲音')
+    })
+
+    test('pressing the microphone again first lets go of the recognizer of the last time', async () => {
+      const first = await startDictation()
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(first.aborts).toBe(0)
+      fireEvent.click(screen.getByRole('button', { name: '用說的' }))
+      expect(recognitionInstances).toHaveLength(2)
+      expect(first.aborts).toBe(1)
+      expect(recognitionInstances[1].starts).toBe(1)
+      // what the old one reports on its way out must not touch the new session
+      expect(screen.getByRole('button', { name: '停止錄音' })).toHaveAttribute('aria-pressed', 'true')
+    })
   })
 })
 

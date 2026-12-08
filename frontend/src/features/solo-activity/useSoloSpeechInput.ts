@@ -35,6 +35,26 @@ function trace(event: string, detail?: unknown) {
   }
 }
 
+/** iPhones and iPads (an iPad can report itself as a Mac with a touch screen). Their recognizer kept
+ * the microphone for about a minute after stop(): the next press heard nothing until it let go
+ * (logs 2026-12-08). abort() lets go at once. */
+function isApplePhone(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}
+
+/** Let go of a recognizer for good: no more events, microphone released. */
+function release(recognition: SpeechRecognition) {
+  recognition.onresult = null
+  recognition.onerror = null
+  recognition.onend = null
+  try {
+    recognition.abort()
+  } catch {
+    // already finished: nothing to let go of
+  }
+}
+
 /** Why the last dictation stopped without text, for a note under the box (PR-19: in Helium the
  * microphone switched off at once and said nothing). */
 export type SpeechNote = 'network' | 'denied' | 'noMic' | 'noSpeech' | 'language' | 'other'
@@ -54,13 +74,19 @@ export function speechNote(code: string | undefined): SpeechNote {
 /** onHeard gets everything heard in the current listening session, sentence by sentence, each time
  * it changes. The browser ends a session by itself after a while (about a minute, or after some
  * silence); the hook then listens again, as a new `session` whose sentences count from the start.
- * Only the student's own second press ends dictation. */
+ * Only the student's own second press ends dictation. `stop` asks the browser for the words it has
+ * not delivered yet (not on an iPhone, which must let go of the microphone at once); `discard` is
+ * for a send, when the words that come later are of no use. */
 export function useSoloSpeechInput(locale: string, onHeard: (segments: SpeechSegment[], session: number) => void) {
   const Constructor = recognitionConstructor()
   const recognitionRef = useRef<SpeechRecognition | null>(null)
   const heardRef = useRef(onHeard)
   const wantedRef = useRef(false)
   const retryRef = useRef<number | null>(null)
+  // The recognizer of the last press, so the next press lets go of it before it starts its own.
+  const lastRef = useRef<SpeechRecognition | null>(null)
+  // The student sent the message: that nothing was heard is not worth a note.
+  const quietRef = useRef(false)
   const [recording, setRecording] = useState(false)
   const [note, setNote] = useState<SpeechNote | null>(null)
   heardRef.current = onHeard
@@ -68,12 +94,13 @@ export function useSoloSpeechInput(locale: string, onHeard: (segments: SpeechSeg
   useEffect(() => () => {
     wantedRef.current = false
     if (retryRef.current !== null) window.clearTimeout(retryRef.current)
-    recognitionRef.current?.stop()
+    if (recognitionRef.current) release(recognitionRef.current)
     recognitionRef.current = null
   }, [])
 
-  function stop() {
+  function end(discard: boolean) {
     wantedRef.current = false
+    quietRef.current = discard
     if (retryRef.current !== null) {
       // Between two sessions, waiting to start the next: nothing is running, so end it here.
       window.clearTimeout(retryRef.current)
@@ -82,8 +109,15 @@ export function useSoloSpeechInput(locale: string, onHeard: (segments: SpeechSeg
       setRecording(false)
       return
     }
-    recognitionRef.current?.stop()
+    const recognition = recognitionRef.current
+    if (!recognition) return
+    // abort() lets go of the microphone at once; stop() waits for the last words, and an iPhone
+    // then keeps listening for about a minute. The words heard so far are already in the box.
+    if (discard || isApplePhone()) recognition.abort()
+    else recognition.stop()
   }
+  const stop = () => end(false)
+  const discard = () => end(true)
 
   function toggle() {
     if (recording) {
@@ -92,7 +126,12 @@ export function useSoloSpeechInput(locale: string, onHeard: (segments: SpeechSeg
     }
     if (!Constructor) return
 
+    // The last press may not have let go of the microphone: do it now, and ignore what it reports
+    // on its way out.
+    if (lastRef.current) release(lastRef.current)
+    quietRef.current = false
     const recognition = new Constructor()
+    lastRef.current = recognition
     let heard = false
     let failed = false
     let session = 0
@@ -142,7 +181,7 @@ export function useSoloSpeechInput(locale: string, onHeard: (segments: SpeechSeg
       // The browser ends a listening session by itself, after about a minute or after a stretch of
       // silence (for instance while the student types). Dictation is the student's to end: listen
       // again, unless it failed or never got going.
-      if (!wantedRef.current || failed) return giveUp(!heard && !failed ? 'noSpeech' : null)
+      if (!wantedRef.current || failed) return giveUp(!heard && !failed && !quietRef.current ? 'noSpeech' : null)
       const lasted = Date.now() - startedAt
       if (!heard && lasted < QUICK_MS) return giveUp('noSpeech')
       quickEnds = sessionHeard || lasted >= QUICK_MS ? 0 : quickEnds + 1
@@ -159,6 +198,8 @@ export function useSoloSpeechInput(locale: string, onHeard: (segments: SpeechSeg
     }
     recognition.onerror = event => {
       trace('error', event.error)
+      // The recognizer answering the student's own stop (or send) with 'aborted' is not a failure.
+      if (event.error === 'aborted' && !wantedRef.current) return
       // Silence is not a failure once the session has run for a while; the end that follows
       // listens again.
       if ((event.error === 'no-speech' || event.error === 'aborted') && wantedRef.current && (heard || Date.now() - startedAt >= QUICK_MS)) return
@@ -183,5 +224,5 @@ export function useSoloSpeechInput(locale: string, onHeard: (segments: SpeechSeg
     }
   }
 
-  return { supported: Constructor !== null, recording, note, toggle, stop }
+  return { supported: Constructor !== null, recording, note, toggle, stop, discard }
 }

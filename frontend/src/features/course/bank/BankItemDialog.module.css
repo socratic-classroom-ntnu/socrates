@@ -1,0 +1,11 @@
+/* 建立／編輯題目視窗：照 Figma 1686-538、1686-782（字數在欄位標題右邊，提醒是淡黃底） */
+.form { display: flex; flex-direction: column; gap: 16px; }
+.field { position: relative; }
+.count { position: absolute; top: 2px; right: 0; color: var(--ui-color-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.notice {
+  display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px;
+  border: 1px solid var(--ui-color-warning-ink); border-color: color-mix(in srgb, var(--ui-color-warning-ink) 30%, transparent);
+  border-radius: 8px; background: var(--ui-color-warning-soft); color: var(--ui-color-warning-ink); font-size: 13px; line-height: 1.5;
+}
+.notice svg { flex: none; }
+.error { margin: 0; }

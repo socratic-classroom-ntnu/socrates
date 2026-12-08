@@ -17,3 +17,10 @@ export function TrialIcon({ size = 16 }: IconProps) {
     <path d="M9.5 10C9.72649 9.46821 10.1302 9.03134 10.6426 8.76371C11.1549 8.49609 11.7441 8.41426 12.31 8.53215C12.8758 8.65004 13.3834 8.96036 13.7462 9.4103C14.109 9.86025 14.3047 10.422 14.3 11C14.3 12.6 12 13 12 14.2M12 17H12.01" />
   </svg>
 }
+
+/** 書架：個人題庫（跟側欄「個人題庫」同一個圖案），個人題庫空白狀態用 */
+export function ShelfIcon({ size = 16 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M4 4v16M9 4v16M14 4l5 16" />
+  </svg>
+}

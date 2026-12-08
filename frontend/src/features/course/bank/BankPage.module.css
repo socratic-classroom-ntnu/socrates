@@ -33,3 +33,20 @@
 
 .iconButton { display: inline-flex; align-items: center; gap: 8px; }
 .actionError { margin: 0 8px 0 0; align-self: center; }
+
+/* 個人題庫：標題右邊是「＋ 建立題目」（Figma 1706-605） */
+.headerRow { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+
+/* 個人題庫空白（Figma 1686-471）：同一張白卡，內容置中 */
+.emptyCard {
+  flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  margin-top: 18px; min-height: 420px; padding: 32px; text-align: center;
+  background: var(--ui-color-panel); border: 1px solid var(--ui-color-line); border-radius: 14px;
+}
+.emptyIcon {
+  display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px;
+  border-radius: 50%; background: var(--ui-color-primary-soft); color: var(--ui-color-primary);
+}
+.emptyTitle { margin: 16px 0 0; font-size: 18px; color: var(--ui-color-dark); }
+.emptyBody { max-width: 340px; margin: 12px 0 0; font-size: 13px; line-height: 1.6; color: var(--ui-color-muted); }
+.emptyActions { display: flex; gap: 8px; margin-top: 18px; }

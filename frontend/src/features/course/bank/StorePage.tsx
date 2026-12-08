@@ -9,6 +9,7 @@ import { BankListPreview } from './BankListPreview'
 import { BookmarkIcon } from './icons'
 import { matchesSearch, sameQuestion } from './sameQuestion'
 import { useSelectedItem } from './selection'
+import { SearchBox } from './SearchBox'
 import styles from './BankPage.module.css'
 
 type Topic = components['schemas']['PracticeTopic']
@@ -66,11 +67,7 @@ export function StorePage() {
       <p className={styles.lead}>{t('store.lead')}</p>
     </header>
     <div className={styles.toolbar}>
-      <span className={styles.searchBox}>
-        <SearchIcon />
-        <input type="search" className={styles.search} aria-label={t('searchLabel')} placeholder={t('searchPlaceholder')}
-          maxLength={200} value={query} onChange={event => setQuery(event.target.value)} />
-      </span>
+      <SearchBox value={query} onChange={setQuery} />
       <ChipGroup label={t('store.categories')}>
         <Chip pressed={category === null} disabled={loading} onClick={() => setCategory(null)}>{t('store.all', { count: all.length })}</Chip>
         {CATEGORIES.map(key => <Chip key={key} pressed={category === key} disabled={loading} onClick={() => setCategory(key)}>
@@ -79,7 +76,7 @@ export function StorePage() {
       </ChipGroup>
     </div>
     {store.error && <div className={styles.loadError}>
-      <FormError role="alert">{t('store.loadFailed')}</FormError>
+      <FormError role="alert">{t('loadFailed')}</FormError>
       <Button variant="outline" onClick={() => void store.reload()}>{t('retry')}</Button>
     </div>}
     {!store.error && <BankListPreview
@@ -105,10 +102,4 @@ export function StorePage() {
       }}
     />}
   </main>
-}
-
-function SearchIcon() {
-  return <svg className={styles.searchIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-  </svg>
 }

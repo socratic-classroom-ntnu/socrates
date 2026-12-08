@@ -3,7 +3,8 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: 100%;
+  /* AppShell 的內容欄會跟著內容長高，100% 擋不住；用視窗高度，列表才會在卡片裡自己捲、按鈕留在畫面上 */
+  height: 100dvh;
   min-height: 0;
   max-width: 1040px;
   padding: 28px 36px;

@@ -63,6 +63,8 @@ export default {
   },
   viewpoint: {
     title: '我試著整理你的想法，這樣說對嗎？',
+    // Below the card while 對 (or 好，我知道了) is on its way: what follows takes a while to write.
+    preparing: '正在準備接下來的討論…',
     blank: '（還沒說明）',
     position: '立場', reason: '理由', conditions: '條件',
     principle: '接近的想法：{{principle}}', principleNote: '這只是參考，不是你的標籤。',

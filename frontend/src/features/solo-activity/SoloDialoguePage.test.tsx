@@ -1666,6 +1666,70 @@ test('confirming the last scenario goes straight into the written one: no next_s
   expect(screen.getByLabelText('你的回答')).toBeEnabled()
 })
 
+test('after 對 the buttons go and Socrates says he is preparing, until what follows arrives', async () => {
+  let finish: (value: unknown) => void = () => undefined
+  const pending = new Promise(resolve => { finish = resolve })
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': confirmingAttempt,
+    'POST /solo/attempts/attempt-1/confirm_viewpoint': () => pending,
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: '對，這就是我的想法' }))
+  // Pressed: nothing is left to press on the card (Fizzy 12/08).
+  expect(screen.queryByRole('button', { name: '對，這就是我的想法' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '不太對，我想再說清楚' })).toBeNull()
+  const note = screen.getByText('正在準備接下來的討論…').closest('article')!
+  expect(note).toHaveClass('solo-message', 'solo-message--tutor')
+  expect(note).toHaveAttribute('role', 'status')
+  expect(note).toHaveTextContent('蘇格拉底')
+  // Right below the card, where what follows will appear.
+  expect(note.previousElementSibling).toHaveClass('solo-viewpoint')
+
+  await act(async () => { finish(openedAttempt); await pending })
+  expect(screen.queryByText('正在準備接下來的討論…')).toBeNull()
+  expect(screen.getByText(opening)).toBeInTheDocument()
+})
+
+test('好，我知道了 on a capped summary shows the same note', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': {
+      ...confirmingAttempt,
+      scenarios: [{ ...firstScenario, status: 'capped' }],
+      available_actions: ['confirm_viewpoint'],
+    },
+    'POST /solo/attempts/attempt-1/confirm_viewpoint': () => new Promise(() => undefined),
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: '好，我知道了' }))
+  expect(screen.queryByRole('button', { name: '好，我知道了' })).toBeNull()
+  expect(screen.getByText('正在準備接下來的討論…')).toBeInTheDocument()
+})
+
+test('when 對 fails, the note goes and the buttons come back', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': confirmingAttempt,
+    'POST /solo/attempts/attempt-1/confirm_viewpoint': () => { throw new ApiError(429, 'RATE_LIMITED') },
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: '對，這就是我的想法' }))
+  expect(await screen.findByRole('button', { name: '對，這就是我的想法' })).toBeEnabled()
+  expect(screen.queryByText('正在準備接下來的討論…')).toBeNull()
+})
+
+test('不太對 does not wait for anything: no preparing note', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': confirmingAttempt,
+    'POST /solo/attempts/attempt-1/revise_viewpoint': () => new Promise(() => undefined),
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: '不太對，我想再說清楚' }))
+  expect(screen.queryByText('正在準備接下來的討論…')).toBeNull()
+})
+
 test('an older attempt between scenarios still moves on with the button, to the fixed opening (P9)', async () => {
   const calls = mockApi({
     'GET /auth/me': signedIn,

@@ -63,6 +63,8 @@ export default {
   },
   viewpoint: {
     title: 'I tried to summarize your view. Does this sound right?',
+    // Below the card while 對 (or 好，我知道了) is on its way: what follows takes a while to write.
+    preparing: 'Getting the next part of our discussion ready…',
     blank: '(Not explained yet)',
     position: 'Stance', reason: 'Reason', conditions: 'Conditions',
     principle: 'Related idea: {{principle}}', principleNote: 'This is a reference, not a label for you.',

@@ -235,6 +235,7 @@ export function SoloDialoguePage() {
             <ViewpointCard
               view={view}
               pending={pendingAction !== null}
+              confirming={pendingAction === 'confirm_viewpoint'}
               onConfirm={async () => {
                 if (view.summary_digest) await perform('confirm_viewpoint', { summary_digest: view.summary_digest })
               }}

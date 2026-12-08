@@ -189,6 +189,8 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-viewpoint dl > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid #ece6dc; }
 /* 設計稿 A2：蘇格拉底的那句話是聊天室裡的一則訊息，卡片只放整理內容 */
 .solo-viewpoint__ask { margin: 0 14px 14px; }
+/* 按下「對」之後卡片下方的「正在準備接下來的討論…」，與卡片上方的提問同樣的邊距 */
+.solo-viewpoint__preparing { margin: 14px 14px 0; }
 .solo-viewpoint:not(.solo-final) dl { margin: 0; }
 .solo-viewpoint:not(.solo-final) dl > div:first-child { padding-top: 0; border-top: 0; }
 .solo-viewpoint__blank { color: var(--ui-color-muted); }
@@ -334,6 +336,9 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   /* A2m：卡片跟著對話捲動，按鈕貼在畫面底部 */
   .solo-viewpoint__ask { margin: 0 12px 14px; }
   .solo-viewpoint { margin: 0 12px; padding: 18px 16px 0; }
+  /* 按鈕收起來後（按下「對」），卡片底部改由自己留白 */
+  .solo-viewpoint:not(:has(> .solo-viewpoint__actions)) { padding-bottom: 18px; }
+  .solo-viewpoint__preparing { margin: 14px 12px 0; }
   .solo-viewpoint dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .solo-viewpoint__actions { position: sticky; bottom: 0; flex-direction: column; margin: 16px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--solo-line); border-radius: 0 0 16px 16px; background: var(--solo-paper); }
   .solo-viewpoint__actions > * { width: 100%; }

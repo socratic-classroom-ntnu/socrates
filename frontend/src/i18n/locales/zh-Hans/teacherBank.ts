@@ -51,4 +51,16 @@ export default {
     body: '只会从个人题库移除，已经出到课程里的活动不受影响。删除后无法恢复。',
     confirm: '确认删除',
   },
+  picker: {
+    title: '要放进哪门课？',
+    quoted: '“{{title}}”',
+    legend: '课程',
+    counts: '{{students}} 位学生・{{activities}} 个活动',
+    go: '前往新增活动',
+    loadFailed: '课程加载失败，请稍后再试。',
+    noCourseTitle: '你还没有课程',
+    noCourseBody: '先建立一门课，才能把“{{title}}”放进去，建好课程后会直接带入这题。',
+    saveFirst: '先存到个人题库',
+    createCourse: '建立课程',
+  },
 }

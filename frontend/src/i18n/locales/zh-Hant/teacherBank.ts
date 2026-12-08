@@ -51,4 +51,16 @@ export default {
     body: '只會從個人題庫移除，已經出到課程裡的活動不受影響。刪除後無法恢復。',
     confirm: '確認刪除',
   },
+  picker: {
+    title: '要放進哪門課？',
+    quoted: '「{{title}}」',
+    legend: '課程',
+    counts: '{{students}} 位學生・{{activities}} 個活動',
+    go: '前往新增活動',
+    loadFailed: '課程載入失敗，請稍後再試。',
+    noCourseTitle: '你還沒有課程',
+    noCourseBody: '先建立一門課，才能把「{{title}}」放進去，建好課程後會直接帶入這題。',
+    saveFirst: '先存到個人題庫',
+    createCourse: '建立課程',
+  },
 }

@@ -6,6 +6,7 @@ import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, FormError, iconButtonClass } from '../../../ui'
 import { BankItemDialog } from './BankItemDialog'
 import { BankListPreview } from './BankListPreview'
+import { CoursePickerDialog } from './CoursePickerDialog'
 import { DeleteBankItemDialog } from './DeleteBankItemDialog'
 import { ShelfIcon } from './icons'
 import { matchesSearch } from './sameQuestion'
@@ -16,7 +17,7 @@ import styles from './BankPage.module.css'
 type BankItem = components['schemas']['TeacherBankItemView']
 type BankList = components['schemas']['TeacherBankItemList']
 
-type Open = { kind: 'create' } | { kind: 'edit'; item: BankItem } | { kind: 'delete'; item: BankItem } | null
+type Open = { kind: 'create' } | { kind: 'use'; item: BankItem } | { kind: 'edit'; item: BankItem } | { kind: 'delete'; item: BankItem } | null
 
 /**
  * 個人題庫（題庫 1/3〈個人題庫〉；Figma 1706-605）：老師自己建立的題目和建立活動時自動存的一份，
@@ -104,11 +105,12 @@ export function MinePage() {
           ]}
         />}
         footnote={t('mine.footnote')}
-        footerActions={() => <Button variant="dark">{t('use')}</Button>}
+        footerActions={item => <Button variant="dark" onClick={() => setOpen({ kind: 'use', item })}>{t('use')}</Button>}
       />
     </>}
     {open?.kind === 'create' && <BankItemDialog onClose={() => setOpen(null)} onSaved={created} />}
     {open?.kind === 'edit' && <BankItemDialog item={open.item} onClose={() => setOpen(null)} onSaved={edited} />}
+    {open?.kind === 'use' && <CoursePickerDialog source={{ kind: 'bankItem', id: open.item.id, title: open.item.title }} onClose={() => setOpen(null)} />}
     {open?.kind === 'delete' && <DeleteBankItemDialog title={open.item.title} itemId={open.item.id}
       onCancel={() => setOpen(null)} onDeleted={() => deleted(open.item)} />}
   </main>

@@ -6,6 +6,7 @@ import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, Chip, ChipGroup, FormError } from '../../../ui'
 import { BankListPreview } from './BankListPreview'
+import { CoursePickerDialog } from './CoursePickerDialog'
 import { BookmarkIcon } from './icons'
 import { matchesSearch, sameQuestion } from './sameQuestion'
 import { useSelectedItem } from './selection'
@@ -34,6 +35,8 @@ export function StorePage() {
   const [saved, setSaved] = useState<BankItem[]>([])
   const [saving, setSaving] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<{ id: string; error: unknown } | null>(null)
+  // 「使用這題」開的選課視窗（不換網址）
+  const [using, setUsing] = useState<StoreItem | null>(null)
 
   const all = useMemo<StoreItem[]>(() => (store.data ?? []).map(topic => ({
     id: topic.id, title: topic.title, scenario: topic.body, category: topic.category,
@@ -97,9 +100,14 @@ export function StorePage() {
           <Button variant="outline" className={styles.iconButton} disabled={done || bankItems === null || saving !== null} onClick={() => void save(item)}>
             {done ? t('store.saved') : <><BookmarkIcon />{t('store.save')}</>}
           </Button>
-          <Button variant="dark">{t('use')}</Button>
+          <Button variant="dark" onClick={() => { setSaveError(null); setUsing(item) }}>{t('use')}</Button>
         </>
       }}
+    />}
+    {using && <CoursePickerDialog
+      source={{ kind: 'topic', id: using.id, title: using.title }}
+      save={{ saved: isSaved(using), busy: bankItems === null || saving !== null, error: saveError?.id === using.id ? saveError.error : null, onSave: () => void save(using) }}
+      onClose={() => setUsing(null)}
     />}
   </main>
 }

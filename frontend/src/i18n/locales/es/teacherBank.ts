@@ -51,4 +51,16 @@ export default {
     body: 'Solo se quita de tu banco; las actividades que ya están en tus cursos no cambian. No se puede deshacer.',
     confirm: 'Eliminar',
   },
+  picker: {
+    title: '¿En qué curso la pones?',
+    quoted: '«{{title}}»',
+    legend: 'Cursos',
+    counts: '{{students}} estudiantes · {{activities}} actividades',
+    go: 'Ir a nueva actividad',
+    loadFailed: 'No se pudieron cargar tus cursos. Inténtalo más tarde.',
+    noCourseTitle: 'Todavía no tienes cursos',
+    noCourseBody: 'Primero crea un curso para poner «{{title}}» en él. Al crearlo, esta pregunta se rellena automáticamente.',
+    saveFirst: 'Guardar primero en mi banco',
+    createCourse: 'Crear curso',
+  },
 }

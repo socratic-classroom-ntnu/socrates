@@ -51,4 +51,16 @@ export default {
     body: 'It is only removed from your bank; activities already in your courses are not affected. This cannot be undone.',
     confirm: 'Delete',
   },
+  picker: {
+    title: 'Which course should it go into?',
+    quoted: '“{{title}}”',
+    legend: 'Courses',
+    counts: '{{students}} students · {{activities}} activities',
+    go: 'Go to new activity',
+    loadFailed: 'Could not load your courses. Please try again later.',
+    noCourseTitle: 'You have no courses yet',
+    noCourseBody: 'Create a course first to put “{{title}}” into it. Once the course is created, this question is filled in for you.',
+    saveFirst: 'Save to my bank first',
+    createCourse: 'Create course',
+  },
 }

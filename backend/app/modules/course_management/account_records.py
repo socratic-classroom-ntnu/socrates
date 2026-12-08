@@ -8,6 +8,7 @@ guest record hook's forget_name clears the names.
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.modules.course_management import teacher_bank
 from app.modules.course_management.repositories import Course
 
 
@@ -25,7 +26,7 @@ class CourseAccountRecords:
         pass
 
     def forget_account(self, db: Session, account_id: str) -> None:
-        pass
+        teacher_bank.forget_owner(db, account_id)
 
 
 HOOK = CourseAccountRecords()

@@ -62,6 +62,7 @@ module = [
     "app.modules.course_management.practice",
     "app.modules.course_management.repositories",
     "app.modules.course_management.routes",
+    "app.modules.course_management.teacher_bank",
     "app.modules.solo_activity.analysis",
     "app.modules.solo_activity.enrollment_records",
     "app.modules.solo_activity.practice",

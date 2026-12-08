@@ -111,3 +111,27 @@ class ActivityRevision(Base):
     content_hash: Mapped[str] = mapped_column(String(64))
     locked_at: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class TeacherBankItem(Base):
+    """A teacher's own copy of a question (個人題庫). Title and scenario are stored stripped; the
+    same pair is kept once per teacher. Editing an activity never touches it, and editing it never
+    touches an activity."""
+
+    __tablename__ = "teacher_bank_items"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_id", "title", "scenario", name="uq_teacher_bank_items_owner_content"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    owner_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("accounts.id", name="fk_teacher_bank_items_owner_id"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(40))
+    scenario: Mapped[str] = mapped_column(String(300))
+    # Last time it was put into the bank (created, edited, saved from the store, or banked again
+    # by creating an activity): the list shows the latest first.
+    banked_at: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[float] = mapped_column(Float, default=time.time)

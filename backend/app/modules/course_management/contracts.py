@@ -293,6 +293,8 @@ class CourseTeachingCard(Strict):
     student_count: int
     activity_count: int
     open_activity_count: int
+    # When the teacher last created (or copied) an activity here; None without any.
+    last_activity_created_at: float | None
 
 
 class CourseLearningCard(Strict):
@@ -306,3 +308,28 @@ class CourseLearningCard(Strict):
 class CourseLists(Strict):
     teaching: list[CourseTeachingCard]
     learning: list[CourseLearningCard]
+
+
+class TeacherBankItemInput(Strict):
+    """題目名稱＋情境描述, with the same limits as an activity. Both are sent on every write."""
+
+    title: str = Field(min_length=1, max_length=40)
+    scenario: str = Field(min_length=1, max_length=300)
+
+
+class TeacherBankItemView(Strict):
+    id: str
+    title: str
+    scenario: str
+
+
+class TeacherBankItemList(Strict):
+    items: list[TeacherBankItemView]
+
+
+class TeacherBankSaveResult(Strict):
+    """created is false when the same question was already in the bank (that one is returned and
+    moved to the top). Always 200: the client tells the two apart by this flag."""
+
+    item: TeacherBankItemView
+    created: bool

@@ -56,8 +56,8 @@ const studentCards = teacherCards.filter(card => card.status !== 'draft').map(st
 
 const courseLists = {
   teaching: [
-    { id: 'c-1', name: '哲學導論', teacher_name: '林小華', code: '3CKTGE7Q', code_enabled: true, student_count: 35, activity_count: 4, open_activity_count: 1 },
-    { id: 'c-2', name: '科技系統與社會發展 A', teacher_name: '林小華', code: 'K7M2QX9P', code_enabled: false, student_count: 0, activity_count: 0, open_activity_count: 0 },
+    { id: 'c-1', name: '哲學導論', teacher_name: '林小華', code: '3CKTGE7Q', code_enabled: true, student_count: 35, activity_count: 4, open_activity_count: 1, last_activity_created_at: null },
+    { id: 'c-2', name: '科技系統與社會發展 A', teacher_name: '林小華', code: 'K7M2QX9P', code_enabled: false, student_count: 0, activity_count: 0, open_activity_count: 0, last_activity_created_at: null },
   ],
   learning: [
     { id: 'c-1', name: '哲學導論', teacher_name: '王思齊', open_activity_count: 1, highlight: studentCards[0] },

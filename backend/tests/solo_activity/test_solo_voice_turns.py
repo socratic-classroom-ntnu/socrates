@@ -357,10 +357,16 @@ def test_there_is_no_point_to_answer_outside_one(client, tutor):
         assert vt.point_of(db, _account(db), attempt["id"], 1_000_000.0) is None
 
 
-def test_a_summary_at_the_message_limit_is_acknowledged_as_the_card_does(
-    client, tutor, monkeypatch
+@pytest.mark.parametrize("pressed_first", [False, True], ids=["read_out", "card_pressed_meanwhile"])
+def test_a_summary_at_the_message_limit_is_kept_as_heard_and_left_for_the_student_to_acknowledge(
+    client, tutor, monkeypatch, pressed_first
 ):
+    """Voice reads the capped summary and stops there: what was heard is stored, and the student
+    presses 好，我知道了 on the card as in text mode (Fizzy 12/08). Nothing is acknowledged for them.
+    A student who pressed the card while it was being read has moved on: the readout is not
+    stored after that (it would land in the next scenario, or after the final summary)."""
     from app.modules.solo_activity import attempt_machine as sm
+    from app.modules.solo_activity.contracts import ConfirmViewpointBody
 
     _, replies = tutor
     monkeypatch.setattr(sm, "MESSAGE_LIMIT", 2)
@@ -373,11 +379,29 @@ def test_a_summary_at_the_message_limit_is_acknowledged_as_the_card_does(
     with storage.transaction() as db:
         point = vt.point_of(db, _account(db), attempt["id"], 1_000_000.0)
     assert point.capped and step.say == point.expected
+    if pressed_first:
+        with storage.transaction() as db:
+            out = service.begin_action(
+                db,
+                _account(db),
+                attempt["id"],
+                "confirm_viewpoint",
+                ConfirmViewpointBody(summary_digest=point.digest),
+                1_000_000.0,
+            )
+        if "view" not in out:
+            asyncio.run(service.finish_action(out))
+    before = messages(attempt["id"])
     with storage.transaction() as db:
-        out = vt.acknowledge(db, _account(db), attempt["id"], point, step.say, 1_000_000.0)
-    view = out.view if out.follow is None else asyncio.run(service.finish_action(out.follow))
-    assert view["state"] != "confirming"
+        view = vt.keep_limit_readout(db, _account(db), attempt["id"], point, step.say, 1_000_000.0)
+    if pressed_first:
+        assert view["state"] != "confirming"
+        assert messages(attempt["id"]) == before
+        return
+    assert view["state"] == "confirming"
+    assert "confirm_viewpoint" in view["available_actions"]
     assert current(attempt["id"])["status"] == "capped"
+    assert view["messages"][-1]["role"] == "tutor" and view["messages"][-1]["text"] == step.say
 
 
 # ---- the final summary by voice --------------------------------------------------------------
@@ -489,3 +513,34 @@ def test_after_the_teacher_ends_the_activity_voice_neither_opens_nor_writes(
         answered(attempt_id, step, "嗯……", replies, model=judged("unclear", ""), at=at)
     assert asked.value.code == "ACTIVITY_ENDED"
     assert messages(attempt_id) == before
+
+
+def test_a_spoken_turn_keeps_its_flags_and_places_the_stated_position(client, tutor):
+    """Review on #257: the typed path kept the flags and placed the position; the spoken path
+    did neither, so a student who only talked had no stance trail and no flags."""
+    from tests.solo_activity.test_solo_flags import flags
+    from tests.solo_activity.test_solo_stance import HOLDS, REFUSE, transcript
+    from tests.solo_activity.test_solo_stance import setup as stance_setup
+
+    _, replies = tutor
+    s = stance_setup(client)
+    attempt = ok(start(client, s["activity_id"]))
+    replies.extend([{**HOLDS, "flags": flags(gave_reason=1)}, REFUSE])
+    with storage.transaction() as db:
+        prepared = vt.begin_turn(db, _account(db), attempt["id"], "不能主動害人", 1_000_000.0)
+
+    async def spoken():
+        step = await vt.finish_turn(prepared, _now(HEARD))
+        await asyncio.gather(*vt.placements)
+        return step
+
+    asyncio.run(spoken())
+    with storage.transaction() as db:
+        student = db.scalars(
+            select(SoloMessage)
+            .where(SoloMessage.attempt_id == attempt["id"], SoloMessage.role == "student")
+            .order_by(SoloMessage.seq.desc())
+        ).first()
+        assert student.flags == flags(gave_reason=1)
+    stances = transcript(client, s)["scenarios"][0]["stances"]
+    assert [item["stance_id"] for item in stances] == ["s2"]

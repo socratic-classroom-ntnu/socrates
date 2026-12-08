@@ -90,7 +90,7 @@ docker compose exec backend ruff format --check . # 後端格式
 bash scripts/check_naming.sh && python3 scripts/check_modules.py   # 命名與後端模組地圖
 # 型別：兩條 mypy（核心模組 strict、教室模組走 mypy-classroom.ini），完整參數見 .husky/pre-push（與 CI 逐字相同）
 
-cd frontend && npm test -- --runInBand                # 前端測試
+cd frontend && npm test                              # 前端測試
 cd frontend && npm run lint && npm run typecheck && npm run build
 
 ./scripts/gen_types.sh                                # /api（health、release）schema 改了就跑這個

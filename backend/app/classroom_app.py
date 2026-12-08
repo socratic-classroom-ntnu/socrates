@@ -8,6 +8,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from app.modules.llm_runtime import prompts
+from app.modules.platform import interaction_log
 from app.modules.course_management import service as course_service
 from app.modules.ai_providers import service as ai_service
 from app.modules.admin import service as admin_service
@@ -23,6 +24,7 @@ from app.modules.app_shell.llm_workers import (
     clock_loop,
     feedback_purge_loop,
     guest_expiry_loop,
+    interaction_log_purge_loop,
     llm_loop,
     mail_loop,
 )
@@ -31,7 +33,8 @@ from app.modules.platform.env import env_int
 # Forms that carry an API key: their 422s never quote the request body (後台 spec P37).
 SYSTEM_AI_PATH = "/api/v2/admin/system-ai"
 AI_CONNECTION_PATH = "/api/v2/ai-settings/connection"
-KEY_FORM_PATHS = (SYSTEM_AI_PATH, AI_CONNECTION_PATH)
+VOICE_AI_PATH = "/api/v2/admin/voice-ai"
+KEY_FORM_PATHS = (SYSTEM_AI_PATH, AI_CONNECTION_PATH, VOICE_AI_PATH)
 
 
 @asynccontextmanager
@@ -39,12 +42,15 @@ async def lifespan(app):
     engine()
     # 系統 AI：資料庫沒有可用的連線才讀 env（後台 spec P30）；env 不合法時服務起不來
     practice_startup.prepare_practice(ai_service.platform_profile_config)
+    # 語音連線：同一套規則，只從 VOICE_GEMINI_API_KEY 匯入（後台 spec P43）
+    practice_startup.prepare_voice(ai_service.voice_profile_config)
     with transaction() as db:
         admin_service.bootstrap_from_env(db)  # 第一批平台管理員（後台 spec P3）
         # 放在環境變數之後：先建內建管理員的話，資料庫就不再是「沒有管理員」，環境變數永遠不會套用
         admin_service.ensure_builtin_admin(db)
     worker_count = max(1, env_int("CLASSROOM_LLM_WORKERS", 4))
     loops = [BUS.listen, BUS.sweep, clock_loop, mail_loop, guest_expiry_loop, feedback_purge_loop]
+    loops.append(interaction_log_purge_loop)
     loops += [llm_loop] * worker_count
     tasks = [asyncio.create_task(fn()) for fn in loops]
     try:
@@ -102,6 +108,9 @@ def create_app(legacy=False, background=True):
             for error in exc.errors()
         ]
         return JSONResponse({"detail": jsonable_encoder(errors)}, status_code=422)
+
+    # 後台「分析紀錄」: every change made through the API, de-identified (platform/interaction_log).
+    app.add_middleware(interaction_log.Middleware)
 
     @app.middleware("http")
     async def security_headers(request, call_next):

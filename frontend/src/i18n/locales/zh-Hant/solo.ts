@@ -14,7 +14,8 @@ export default {
     start: '開始對話', continue: '繼續對話', viewRecord: '查看紀錄', endedReadOnly: '活動已結束，可以回頭看自己的紀錄，但不能再回答。', closed: '這個活動目前不能開始。',
     saved: '對話會自動保存，離開後回來會接著上次的地方。',
   },
-  dialogue: { back: '回到活動頁', backToCourse: '回到課程', backToPractice: '回到我的對話', logo: '問', subtitle: '和蘇格拉底談談你的想法', count: '情境 {{current}}', ended: '這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。' },
+  practiceUnavailable: '這筆練習已無法使用。',
+  dialogue: { resize: '調整情境欄寬度', resizeHint: '拖曳調整左右寬度，按兩下還原', back: '回到活動頁', backToCourse: '回到課程', backToPractice: '回到我的練習', logo: '問', subtitle: '和蘇格拉底談談你的想法', count: '情境 {{current}}', ended: '這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。', resumed: '這題還有一段未完成的練習，已帶你回到那一段。完成後可以再開一段。' },
   scenarioTitle: '情境 {{number}}',
   board: { expand: '展開情境', collapse: '收起情境' },
   myAnswer: '我的回答',
@@ -23,12 +24,14 @@ export default {
     opening: '{{name}}，先讀一讀黑板上的情境。如果此刻做決定的人是你，你會怎麼做？用你自己的話說說看，打字或用說的都可以。沒有標準答案，我想聽的是你真正的想法。',
     saved: '已保存', thinking: '正在想你說的話…', hypothetical: '換個情境想想 · 不改變原題',
   },
+  // fb015: an earlier scenario's whole dialogue, folded under its summary card
+  earlier: { show: '看情境 {{number}} 的對話', hide: '收起情境 {{number}} 的對話', label: '情境 {{number}} 的對話' },
   composer: {
     voiceNetwork: '這個瀏覽器連不到語音辨識服務（Helium、Brave 這類拿掉 Google 服務的瀏覽器沒有內建語音辨識），請改用 Chrome 或 Edge，或直接打字。', voiceDenied: '麥克風沒有被允許：請在網址列左側的網站設定允許麥克風，再按一次麥克風。', voiceNoMic: '找不到可用的麥克風，請確認麥克風已接上、沒有被其他程式占用。', voiceNoSpeech: '沒有聽到聲音，請靠近麥克風再按一次，也可以直接打字。', voiceLanguage: '這個瀏覽器的語音辨識不支援這個語言，請改用 Chrome 或 Edge。', voiceOther: '語音輸入中斷了，打好的字都還在；可以再按一次麥克風，或直接打字。',
     label: '回答蘇格拉底', placeholder: '說說你的理由，或者你在猶豫什麼…', waitingPlaceholder: '蘇格拉底回覆後，就可以接著寫', unavailablePlaceholder: '等蘇格拉底回應後，就可以繼續回答',
     answerLabel: '你的回答', answerPlaceholder: '用你自己的話說說，你會怎麼做、為什麼…',
     answerHint: '用自己的話回答就好，不用選立場，也沒有標準答案。草稿會自動保存。',
-    send: '送出回答', voice: '用說的', stopVoice: '停止錄音', hint: '不限回覆次數，慢慢想就好。訊息會先存下來，網路斷了也不會不見。',
+    send: '送出回答', voice: '用說的', stopVoice: '停止錄音', voiceListening: '正在聽…說完請再按一次麥克風結束。', hint: '不限回覆次數，慢慢想就好。訊息會先存下來，網路斷了也不會不見。',
     sendingHint: '訊息正在送出，請稍候。', savedHint: '你的訊息已經存好了。蘇格拉底回覆後，輸入框會重新打開。',
   },
   unavailable: {
@@ -36,15 +39,16 @@ export default {
     saved: '你的訊息已經保存，不會不見。可以等一下再按重試，或先離開，回來時對話會停在這裡。', retry: '重試',
   },
   voice: {
+    composerConnecting: '正在連線⋯', composerListening: '正在聆聽，請開始說話⋯', composerThinking: '蘇格拉底正在思考⋯', composerSpeaking: '蘇格拉底正在說話⋯',
     who: '蘇格拉底',
-    enter: '語音模式', enterHint: '用說的跟蘇格拉底對話', panel: '語音模式', fullscreen: '全螢幕', exitFullscreen: '縮小', toTyping: '切回打字',
+    start: '開始語音模式', enterHint: '用說的跟蘇格拉底對話', panel: '語音模式', fullscreen: '全螢幕', exitFullscreen: '縮小', darkTheme: '深色背景', toText: '切換回文字模式',
     connecting: '連線中…', listening: '正在聽你說…', thinking: '正在想你說的話…', speaking: '蘇格拉底說話中', youSaid: '你說：{{text}}',
     micDenied: '麥克風權限被拒，請在瀏覽器設定允許使用麥克風，或繼續打字。', unsupported: '這個瀏覽器不支援語音模式，可以繼續打字。',
     unavailable: '語音模式目前無法使用，可以繼續打字。', service: '語音服務出錯了，可以繼續打字。',
   },
   statusUpdated: '狀態已更新',
   next: {
-    button: '下一個情境', scenarioLabel: '新的情境',
+    button: '下一個情境',
     change: '這個情境改了：{{condition}}（{{before}} → {{after}}）',
     intuition: '換一個情境。先別急著想理由，你的第一個直覺是什麼？',
     progress: '我的進度', confirmed: '已確認', current: '進行中', capped: '尚未釐清',
@@ -59,6 +63,8 @@ export default {
   },
   viewpoint: {
     title: '我試著整理你的想法，這樣說對嗎？',
+    // Below the card while 對 (or 好，我知道了) is on its way: what follows takes a while to write.
+    preparing: '正在準備接下來的討論…',
     blank: '（還沒說明）',
     position: '立場', reason: '理由', conditions: '條件',
     principle: '接近的想法：{{principle}}', principleNote: '這只是參考，不是你的標籤。',

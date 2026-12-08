@@ -13,8 +13,8 @@ from app.modules.ai_providers.service import resolve_owner_chain, usable_platfor
 from app.modules.course_management import service as courses
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
-from app.modules.solo_activity import service
-from app.modules.solo_activity.repositories import SoloAttempt
+from app.modules.solo_activity import practice_records, service
+from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 
 TUTOR_ROLE = "socratic_tutor"
 
@@ -50,12 +50,14 @@ def practice_list(db: Session, account: Account, at: float) -> dict:
         if activities
         else {}
     )
+    first_times = practice_records.first_student_times(db, [row.id for row in attempts.values()])
     rows = []
     for activity in activities:
         attempt = attempts.get(activity.id)
-        if attempt is None:
+        if attempt is None or attempt.id not in first_times:
             continue
         item = courses.practice_bank_item(activity.bank_item_id or "")
+        concluded, unconfirmed = service.conclusion(attempt)
         rows.append(
             {
                 "activity_id": activity.id,
@@ -65,29 +67,85 @@ def practice_list(db: Session, account: Account, at: float) -> dict:
                 "body": activity.draft["scenario"],
                 "category": item.category if item is not None else None,
                 "status": "completed" if attempt.state == "completed" else "in_progress",
-                "created_at": activity.created_at,
+                "created_at": first_times[attempt.id],
                 "updated_at": attempt.updated_at,
+                "conclusion": concluded,
+                "conclusion_unconfirmed": unconfirmed,
+                "available_actions": ["delete"],
             }
         )
     rows.sort(key=lambda row: float(row["updated_at"] or 0.0), reverse=True)
-    return {"dialogues": rows, "quota": _quota(courses.practice_created_today(db, course, at))}
+    return {"dialogues": rows, "quota": _quota(practice_records.used_today(db, account.id, at))}
 
 
-def start_practice(db: Session, account: Account, bank_item_id: str, at: float) -> dict:
+def start_practice(
+    db: Session, account: Account, bank_item_id: str, at: float | None = None
+) -> dict:
     """Check everything before writing anything: no platform connection or an unknown topic
     creates nothing and costs nothing from the day's limit."""
     _require_student(account)
     item = courses.practice_bank_item(bank_item_id)
     if item is None:
         raise DomainError("PRACTICE_TOPIC_NOT_FOUND", 404)
+    course = courses.practice_course(db, account.id)
+    if course is None:
+        owner = _connected_owner(db)
+        course = courses.ensure_practice_course(db, account, owner)
+        checked_connection = True
+    else:
+        checked_connection = False
+    courses.lock_practice_course(db, course)
+    ongoing = _ongoing(db, account, bank_item_id)
+    if ongoing is not None and practice_records.started_at(db, ongoing.id) is not None:
+        return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": True}
+    at = service.now() if at is None else at
+    practice_records.ensure_quota(db, account.id, at)
+    if ongoing is not None:
+        return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": False}
+    if not checked_connection:
+        _connected_owner(db)
+    activity = courses.create_practice_activity(db, course, item, at)
+    attempt = service.start(db, account, activity.id, at)
+    return {"activity_id": activity.id, "attempt_id": attempt["id"], "resumed": False}
+
+
+def _connected_owner(db: Session) -> Account:
     owner = courses.practice_owner(db)
-    # A key that no longer decrypts counts as no connection here too (後台 spec P30, P34).
+    # A key that no longer decrypts counts as no connection too.
     if usable_platform_profile(db, owner.id) is None:
         raise DomainError("PRACTICE_UNAVAILABLE", 503)
     bindings, _ = resolve_owner_chain(db, owner.id, TUTOR_ROLE)
     if not bindings:
         raise DomainError("PRACTICE_UNAVAILABLE", 503)
-    course = courses.ensure_practice_course(db, account, owner)
-    activity = courses.create_practice_activity(db, course, item, at)
-    attempt = service.start(db, account, activity.id, at)
-    return {"activity_id": activity.id, "attempt_id": attempt["id"]}
+    return owner
+
+
+def _ongoing(db: Session, account: Account, bank_item_id: str) -> SoloAttempt | None:
+    """The student's unfinished dialogue on this topic, the most recent if there are several."""
+    course = courses.practice_course(db, account.id)
+    ids = [a.id for a in courses.practice_activities(db, course) if a.bank_item_id == bank_item_id]
+    if not ids:
+        return None
+    has_student_message = (
+        select(SoloMessage.id)
+        .where(SoloMessage.attempt_id == SoloAttempt.id, SoloMessage.role == "student")
+        .exists()
+    )
+    return db.scalar(
+        select(SoloAttempt)
+        .where(
+            SoloAttempt.account_id == account.id,
+            SoloAttempt.activity_id.in_(ids),
+            SoloAttempt.state != "completed",
+        )
+        .order_by(has_student_message.desc(), SoloAttempt.updated_at.desc())
+        .limit(1)
+    )
+
+
+def delete_practice(db: Session, account: Account, attempt_id: str) -> None:
+    _require_student(account)
+    if practice_records.private_course_for_attempt(db, account.id, attempt_id) is None:
+        raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
+    row = service._locked_attempt(db, account, attempt_id)
+    courses.delete_activity(db, courses.get_activity(db, row.activity_id))

@@ -10,10 +10,11 @@ import { useAuth } from '../auth/AuthContext'
 import { FeedbackTable } from '../feedback/FeedbackTable'
 import styles from './Admin.module.css'
 import { adminTime } from './adminTime'
+import { ReportsTab } from './ReportsTab'
 import { SystemAITab } from './SystemAITab'
 import { AnnouncementsTab } from './AnnouncementsTab'
 
-type Tab = 'toggles' | 'systemAI' | 'feedback' | 'admins' | 'announcements'
+type Tab = 'toggles' | 'systemAI' | 'feedback' | 'admins' | 'announcements' | 'reports'
 type OnError = (failure: unknown) => void
 
 const LOST_ACCESS = new Set(['ADMIN_NOT_FOUND', 'FEEDBACK_NOT_FOUND'])
@@ -31,9 +32,10 @@ const TABS: { key: Tab; to: string }[] = [
   { key: 'feedback', to: '/admin/feedback' },
   { key: 'admins', to: '/admin/admins' },
   { key: 'announcements', to: '/admin/announcements' },
+  { key: 'reports', to: '/admin/reports' },
 ]
 
-/** 後台分頁各自對應網址，只做電腦版。 */
+/** 後台（Figma AD3–AD9、後台 spec P11–P15、P31）：每個分頁對應一個網址；只做電腦版。 */
 export function AdminPage({ tab }: { tab: Tab }) {
   const { t } = useT('admin')
   const phone = useIsPhone()
@@ -49,6 +51,7 @@ export function AdminPage({ tab }: { tab: Tab }) {
     {tab === 'feedback' && <FeedbackTable onError={onError} />}
     {tab === 'admins' && <AdminsTab onError={onError} />}
     {tab === 'announcements' && <AnnouncementsTab onError={onError} />}
+    {tab === 'reports' && <ReportsTab onError={onError} />}
   </main>
 }
 
@@ -95,19 +98,11 @@ function TogglesTab({ onError }: { onError: OnError }) {
           </span>
           <span className={styles.description}>{row.description}</span>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={row.enabled}
-          aria-label={row.name}
-          className={styles.switch}
-          disabled={busy === row.key}
-          onClick={() => {
-            if (!row.enabled) void change(row, true)
-            else if (row.disable_warning) setConfirm(row)
-            else void change(row, false)
-          }}
-        />
+        <ToggleSwitch row={row} busy={busy === row.key} onClick={() => {
+          if (!row.enabled) void change(row, true)
+          else if (row.disable_warning) setConfirm(row)
+          else void change(row, false)
+        }} />
       </div>)}
     </section>}
     <p className={styles.hint}>{t('toggles.hint')}</p>
@@ -123,6 +118,35 @@ function TogglesTab({ onError }: { onError: OnError }) {
       <p>{confirm.disable_warning}</p>
     </Dialog>}
   </>
+}
+
+/** 開關本身。後端說現在打不開（enable_blocked）而它又是關著的，就停用並在滑鼠移上或 focus 時說明原因；
+ * 用 aria-disabled 而不是 disabled，停用的按鈕收不到 hover 和鍵盤 focus，提示就出不來。 */
+function ToggleSwitch({ row, busy, onClick }: { row: ToggleView, busy: boolean, onClick: () => void }) {
+  const { t } = useT('admin')
+  const id = useId()
+  const [shown, setShown] = useState(false)
+  const blocked = !row.enabled && row.enable_blocked !== null
+  const button = <button
+    type="button"
+    role="switch"
+    aria-checked={row.enabled}
+    aria-label={row.name}
+    aria-disabled={blocked || undefined}
+    aria-describedby={blocked ? id : undefined}
+    className={styles.switch}
+    disabled={busy}
+    onClick={blocked ? undefined : onClick}
+    onMouseEnter={blocked ? () => setShown(true) : undefined}
+    onMouseLeave={blocked ? () => setShown(false) : undefined}
+    onFocus={blocked ? () => setShown(true) : undefined}
+    onBlur={blocked ? () => setShown(false) : undefined}
+  />
+  if (!blocked || row.enable_blocked === null) return button
+  return <span className={styles.info}>
+    {button}
+    <span role={shown ? 'tooltip' : undefined} id={id} className={`${styles.tooltip} ${styles.tooltipEnd}`} hidden={!shown}>{t(`toggles.blocked.${row.enable_blocked}`)}</span>
+  </span>
 }
 
 /** 改過的開關旁的 ⓘ：滑鼠移上或鍵盤 focus 時在上方顯示最後一次改動（後台 spec P38）。 */

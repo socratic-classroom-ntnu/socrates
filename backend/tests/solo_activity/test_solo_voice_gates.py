@@ -1,7 +1,7 @@
 """Voice mode, step 5: the switch, the key, and each student's daily voice time.
 
-The entry shows only when the 後台 switch is on and the voice key is set; the switch is off by
-default. Voice time adds up over a day, starts again at midnight Asia/Taipei, and the limit is
+The entry shows only when the 後台 switch is on and a voice connection is set up (後台 spec P48);
+the switch is off by default. Voice time adds up over a day, starts again at midnight Asia/Taipei, and the limit is
 read from platform config (the one place voice settings are read).
 """
 
@@ -11,6 +11,7 @@ import pytest
 
 from app.modules.platform import storage, toggles
 from app.modules.platform.config import settings
+from tests.solo_activity.voice_connection import connect_voice, drop_voice
 from app.modules.solo_activity import voice_usage
 from tests.course_management.conftest import user
 
@@ -20,8 +21,8 @@ AFTER_MIDNIGHT = datetime(2026, 11, 21, 0, 10, tzinfo=voice_usage.TAIPEI).timest
 
 
 @pytest.fixture
-def key(monkeypatch):
-    monkeypatch.setattr(settings, "voice_gemini_api_key", "test-voice-key")
+def key(client):
+    connect_voice()
 
 
 def _features():
@@ -39,13 +40,22 @@ def test_voice_mode_is_off_by_default(client, key):
     assert _features()["voice_mode"] is False
 
 
-def test_the_entry_shows_only_when_switched_on_and_the_key_is_set(client, monkeypatch):
+def test_the_entry_shows_only_when_switched_on_and_a_voice_connection_exists(client):
     _switch(True)
-    monkeypatch.setattr(settings, "voice_gemini_api_key", "")
     assert _features()["voice_mode"] is False
-    monkeypatch.setattr(settings, "voice_gemini_api_key", "test-voice-key")
+    connect_voice()
     assert _features()["voice_mode"] is True
     _switch(False)
+    assert _features()["voice_mode"] is False
+    _switch(True)
+    drop_voice()
+    assert _features()["voice_mode"] is False
+
+
+def test_an_env_key_alone_no_longer_shows_the_entry(client, monkeypatch):
+    """The env is only imported at startup; at runtime the database decides."""
+    _switch(True)
+    monkeypatch.setenv("VOICE_GEMINI_API_KEY", "AIza-env-only")
     assert _features()["voice_mode"] is False
 
 

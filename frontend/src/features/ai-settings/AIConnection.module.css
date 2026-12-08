@@ -42,7 +42,7 @@
 .columns { margin-top: 46px; display: grid; grid-template-columns: minmax(0, 612fr) minmax(0, 332fr); gap: 24px; align-items: stretch; }
 .columns > .stack { align-self: start; }
 /* Figma 只畫 1280 寬：視窗窄時右側說明卡排到下面，不出現左右捲動 */
-@media (max-width: 1100px) { .columns { grid-template-columns: minmax(0, 1fr); } .columns > span:empty { display: none; } }
+@media (max-width: 1100px) { .columns { grid-template-columns: minmax(0, 1fr); } }
 .stack > .columns { margin-top: 0; }
 
 .card { box-sizing: border-box; border-radius: 8px; background: var(--ui-color-panel); border: 1px solid var(--ui-color-line); }
@@ -60,11 +60,13 @@
 .systemModel { margin: 13px 0 11px; display: flex; align-items: baseline; gap: 40px; }
 .systemModel span { font-size: 13px; color: var(--ui-color-muted); }
 .systemModel b { font-size: 16px; font-weight: 500; color: var(--ui-color-dark); }
-.readyPill { position: absolute; top: 23px; right: 23px; box-sizing: border-box; min-width: 126px; height: 32px; padding: 5px 12px; border-radius: 8px; background: var(--ui-color-primary-soft); font-size: 13px; font-weight: 500; line-height: 1.5; color: var(--ui-color-primary); white-space: pre; }
+.readyPill { position: absolute; top: 23px; right: 23px; box-sizing: border-box; height: 32px; padding: 5px 12px; border-radius: 8px; background: var(--ui-color-primary-soft); font-size: 13px; font-weight: 500; line-height: 1.5; color: var(--ui-color-primary); white-space: pre; }
+/* 說明併在系統提供卡下半段，上面一條分隔線（Fizzy 12/05） */
+.systemExplain { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--ui-color-line); }
+.systemExplainTitle { margin: 0 0 8px; font-size: 17px; line-height: 1.5; color: var(--ui-color-dark); }
 
 /* A08 自己的金鑰 */
 .ownCard { min-height: 206px; padding: 16px 23px 21px; }
-.replaceButton { min-width: 164px; justify-content: flex-start; }
 /* 欄的起點照 Figma（23、319、663），中間留 16 讓窄視窗時長的模型代碼不會貼到下一欄 */
 .facts { margin: 25px 0 0; display: grid; grid-template-columns: 280fr 328fr 280fr; gap: 0 16px; }
 .facts dt { font-size: 13px; line-height: 1.5; color: var(--ui-color-muted); }
@@ -129,7 +131,7 @@
 .tested { margin-top: 8px; }
 .actions { margin-top: 13px; display: flex; align-items: center; gap: 12px; }
 .spacer { flex-grow: 1; }
-.connecting { min-width: 196px; height: 42px; gap: 10px; }
+.connecting { height: 42px; gap: 10px; }
 .spinner { width: 14px; height: 14px; border: 1.5px dashed currentColor; border-radius: 50%; animation: spin 1.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
@@ -142,7 +144,9 @@
 
 /* 我的用量（A08、C01–C04） */
 .usage { min-height: 230px; padding: 17px 23px 20px; display: flex; flex-direction: column; gap: 10px; }
-.usageHead { display: flex; align-items: baseline; gap: 54px; }
+.usageHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 54px; }
+.usageHead > * { white-space: nowrap; }
+.usageConsole { margin-left: auto; }
 .usageTitle { margin: 0; font-size: 18px; line-height: 1.5; color: var(--ui-color-dark); }
 .usageNoteTitle { margin: 16px 0 0; font-size: 22px; font-weight: 700; line-height: 1.5; color: var(--ui-color-dark); }
 .numbers { margin: 6px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; align-items: center; }
@@ -162,6 +166,5 @@
 .limited .usageFoot { margin-top: 0; padding-top: 0; }
 .limited .bar { margin-top: -2px; }
 .limited > .small { margin-top: 10px; }
-.limited .usageFoot .link { margin-right: 53px; }
 .refresh { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .refresh:hover { color: var(--ui-color-primary); text-decoration: underline; }

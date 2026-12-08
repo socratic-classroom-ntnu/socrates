@@ -36,9 +36,9 @@ const home: Shape<typeof zhHant> = {
     denied: {
       title: 'Camera access needed',
       body: 'Allow this site to use the camera to scan the QR code from your teacher. You can also enter a code instead.',
-      iphoneTitle: 'iPhone (Safari)',
+      iphoneTitle: 'Safari (iPhone)',
       iphoneSteps: 'In the address bar, tap the Page Menu button > Website Settings > Camera > Allow, then reload the page.',
-      androidTitle: 'Android (Chrome)',
+      androidTitle: 'Chrome (Android)',
       androidSteps: 'In the address bar, tap View site information > Permissions > Camera > Allow, then reload the page.',
     },
     unavailable: {
@@ -64,8 +64,8 @@ const home: Shape<typeof zhHant> = {
     learnTitle: 'You have not joined any course yet',
     learnBody: 'Enter the code from your teacher to join a course.',
     learnBodyPhone: 'Scan a QR code or enter a code to join a course.',
-    learnPractice: 'You can also practise in My dialogues first.',
-    toPractice: 'Go to My dialogues',
+    learnPractice: 'You can also practise in My practice first.',
+    toPractice: 'Go to My practice',
     teachTitle: 'No courses yet',
     teachBody: 'Create your first course and invite students with its code or QR code. Then add a question and see what each student thinks.',
     teachCreate: 'Create your first course',

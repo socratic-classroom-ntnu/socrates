@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { ApiError, getSystemAI, listSystemAIModels, listToggles, saveSystemAI, testSystemAI, type ModelOption, type SystemAIView } from '../../contract/classroomClient'
+import { ApiError, getSystemAI, getVoiceAI, listSystemAIModels, listToggles, saveSystemAI, testSystemAI, type ModelOption, type SystemAIView, type VoiceAIView } from '../../contract/classroomClient'
 import { applyLocale } from '../../i18n'
 import { useAuth } from '../auth/AuthContext'
 import { AdminGate } from './AdminGate'
@@ -11,6 +11,7 @@ jest.mock('../../contract/classroomClient', () => {
   return {
     ApiError: actual.ApiError,
     getSystemAI: jest.fn(), testSystemAI: jest.fn(), saveSystemAI: jest.fn(), listSystemAIModels: jest.fn(), listToggles: jest.fn(),
+    getVoiceAI: jest.fn(), testVoiceAI: jest.fn(), saveVoiceAI: jest.fn(), listVoiceAIModels: jest.fn(),
     updateToggle: jest.fn(), listAdmins: jest.fn(), addAdmin: jest.fn(), removeAdmin: jest.fn(),
     listFeedback: jest.fn(), feedbackScreenshot: jest.fn(),
   }
@@ -31,6 +32,14 @@ const me = { id: 'a-1', username: 'wang', kind: 'registered', verified: true, is
 const saved: SystemAIView = {
   configured: true, adapter: 'openrouter', model: 'anthropic/claude-haiku-5.5', base_url: null, key_last4: '7K2M',
   updated_at: 1_763_533_920, updated_by: { kind: 'admin', name: 'Fizzy' }, fallback_enabled: false,
+}
+const noVoice: VoiceAIView = {
+  configured: false, adapter: null, model: null, voice_name: null, key_last4: null, updated_at: null, updated_by: null,
+  voice_mode_enabled: false, voices: { gemini: ['Puck'], openai: ['marin'] }, default_voices: { gemini: 'Puck', openai: 'marin' },
+}
+const voiceOn: VoiceAIView = {
+  ...noVoice, configured: true, adapter: 'openai', model: 'gpt-realtime', voice_name: 'marin', key_last4: 'R7T1',
+  updated_at: 1_763_533_920, updated_by: { kind: 'deploy' }, voice_mode_enabled: true,
 }
 const empty: SystemAIView = {
   configured: false, adapter: null, model: null, base_url: null, key_last4: null, updated_at: null, updated_by: null, fallback_enabled: false,
@@ -64,6 +73,7 @@ beforeEach(async () => {
   ;(useAuth as jest.Mock).mockReturnValue({ status: 'ready', account: me, refresh: jest.fn() })
   ;(listToggles as jest.Mock).mockResolvedValue([])
   get.mockResolvedValue(saved)
+  ;(getVoiceAI as jest.Mock).mockReset().mockResolvedValue(noVoice)
 })
 
 async function openForm() {
@@ -94,10 +104,10 @@ function chooseModel(id: string) {
 }
 const saveButton = () => screen.getByRole('button', { name: '儲存' })
 
-test('announcements follows the admins tab', async () => {
+test('the tabs are switches, system AI, feedback, admins, announcements, reports', async () => {
   renderAt('/admin')
   const tabs = await screen.findAllByRole('tab')
-  expect(tabs.map(tab => tab.textContent)).toEqual(['功能開關', '系統 AI', '意見回饋', '管理員', '公告'])
+  expect(tabs.map(tab => tab.textContent)).toEqual(['功能開關', '系統 AI', '意見回饋', '管理員', '公告', '報表'])
   expect(tabs[1]).toHaveAttribute('href', '/admin/system-ai')
 })
 
@@ -108,7 +118,7 @@ test('the saved connection shows the service, model, last four and who updated i
   expect(screen.getByText('anthropic/claude-haiku-5.5')).toBeInTheDocument()
   expect(screen.getByText('•••• •••• 7K2M')).toBeInTheDocument()
   expect(screen.getByText(/^最後由 Fizzy 在 .+ 更新$/)).toBeInTheDocument()
-  expect(screen.getByText('費用直接算在這把金鑰上，系統不另外限額。請先在服務商的後台設好金額上限。')).toBeInTheDocument()
+  expect(screen.getByText('費用直接算在這些金鑰上，系統不另外限額。請先在服務商的後台設好金額上限。')).toBeInTheDocument()
 })
 
 test('an env import reads as imported by the deploy setting', async () => {
@@ -126,6 +136,40 @@ test('where it is used: my dialogues always, teacher courses only with the switc
   expect(within(rows[1]).getByRole('link', { name: '功能開關' })).toHaveAttribute('href', '/admin')
 })
 
+test('the 用在哪裡 card lists 學生的語音對話 as 使用中 only when connected and switched on', async () => {
+  renderAt()
+  let uses = await screen.findByRole('region', { name: '用在哪裡' })
+  let row = within(uses).getAllByRole('listitem')[2]
+  expect(within(row).getByText('學生的語音對話')).toBeInTheDocument()
+  expect(within(row).getByText('「語音模式」打開時才用。', { exact: false })).toBeInTheDocument()
+  expect(within(row).getByRole('link', { name: '功能開關' })).toHaveAttribute('href', '/admin')
+  expect(within(row).getByText('未使用')).toHaveAttribute('data-on', 'false')
+  cleanup()
+  ;(getVoiceAI as jest.Mock).mockResolvedValue({ ...voiceOn, voice_mode_enabled: false })
+  renderAt()
+  uses = await screen.findByRole('region', { name: '用在哪裡' })
+  await waitFor(() => expect(within(within(uses).getAllByRole('listitem')[2]).getByText('未使用')).toBeInTheDocument())
+  cleanup()
+  ;(getVoiceAI as jest.Mock).mockResolvedValue(voiceOn)
+  renderAt()
+  uses = await screen.findByRole('region', { name: '用在哪裡' })
+  row = within(uses).getAllByRole('listitem')[2]
+  await waitFor(() => expect(within(row).getByText('使用中')).toHaveAttribute('data-on', 'true'))
+})
+
+test('the voice card shows even while the system AI is not set up or being replaced', async () => {
+  get.mockResolvedValue(empty)
+  renderAt()
+  expect(await screen.findByRole('form', { name: '設定系統 AI 連線' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: '語音連線' })).toBeInTheDocument()
+  cleanup()
+  get.mockResolvedValue(saved)
+  renderAt()
+  fireEvent.click(await screen.findByRole('button', { name: '更換' }))
+  expect(screen.getByRole('form', { name: '更換系統 AI 連線' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: '語音連線' })).toBeInTheDocument()
+})
+
 test('with the switch on, teacher courses say in use', async () => {
   get.mockResolvedValue({ ...saved, fallback_enabled: true })
   renderAt()
@@ -136,7 +180,7 @@ test('with the switch on, teacher courses say in use', async () => {
 test('nothing set up yet: the warning and an empty form without cancel', async () => {
   get.mockResolvedValue(empty)
   renderAt()
-  expect(await screen.findByText('還沒設定系統 AI。學生的「我的對話」現在不能用；功能開關「老師沒設金鑰時用系統 AI」打開了也沒有作用。')).toBeInTheDocument()
+  expect(await screen.findByText('還沒設定系統 AI。學生的「我的練習」現在不能用；功能開關「老師沒設金鑰時用系統 AI」打開了也沒有作用。')).toBeInTheDocument()
   const form = screen.getByRole('form', { name: '設定系統 AI 連線' })
   expect(modelField()).toHaveTextContent('選擇模型')
   expect(modelField()).toBeDisabled()

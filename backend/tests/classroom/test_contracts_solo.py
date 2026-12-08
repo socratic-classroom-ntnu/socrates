@@ -85,6 +85,7 @@ VALID: dict[type[BaseModel], dict] = {
             "after": "軌道上的一個人是你的好朋友",
         },
         "sources": [{"message_ref": "m3", "quote": "我不認識他，所以只能看人數"}],
+        "lead": "你剛剛說只能看人數。這次那一個人是你的好朋友。先別想理由，你的直覺是什麼？",
     },
     StanceClassification: {
         "stance_id": "s2",
@@ -138,6 +139,9 @@ INVALID = [
     (ScenarioExtension, "延伸要改變條件", lambda s: s["change"].update(after="軌道上的一個陌生人")),
     (ScenarioExtension, "延伸要指出測試學生哪句話", lambda s: s.update(sources=[])),
     (ScenarioExtension, "要說出改的是哪一個條件", lambda s: s["change"].pop("condition")),
+    (ScenarioExtension, "每個延伸情境都要有開場", lambda s: s.pop("lead")),
+    (ScenarioExtension, "開場不可是空字串", lambda s: s.update(lead="")),
+    (ScenarioExtension, "開場不超過 300 字", lambda s: s.update(lead="字" * 301)),
     (ActivityExpansion, "立場 id 不可重複", lambda s: s["stances"][1].update(id="s1")),
     (StanceClassification, "confidence 只能是三個等級之一", lambda s: s.update(confidence="sure")),
     (FinalSummary, "trajectory 至少一步", lambda s: s.update(trajectory=[])),

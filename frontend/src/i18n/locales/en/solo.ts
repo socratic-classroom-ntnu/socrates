@@ -14,7 +14,8 @@ export default {
     start: 'Start dialogue', continue: 'Continue dialogue', viewRecord: 'View your dialogue', endedReadOnly: 'This activity has ended. You can look back at your dialogue, but you can no longer answer.', closed: 'This activity cannot be started right now.',
     saved: 'Your dialogue is saved automatically, so you can return to the same place later.',
   },
-  dialogue: { back: 'Back to activity', backToCourse: 'Back to course', backToPractice: 'Back to My dialogues', logo: 'S', subtitle: 'Talk through your ideas with Socrates', count: 'Scenario {{current}}', ended: 'This activity has ended, so you can no longer answer. Everything you wrote is still here to look back on.' },
+  practiceUnavailable: 'This practice is no longer available.',
+  dialogue: { resize: 'Resize the scenario column', resizeHint: 'Drag to resize, double-click to reset', back: 'Back to activity', backToCourse: 'Back to course', backToPractice: 'Back to My practice', logo: 'S', subtitle: 'Talk through your ideas with Socrates', count: 'Scenario {{current}}', ended: 'This activity has ended, so you can no longer answer. Everything you wrote is still here to look back on.', resumed: 'You’re back in your unfinished practice on this topic. Finish it to start another.' },
   scenarioTitle: 'Scenario {{number}}',
   board: { expand: 'Show the scenario', collapse: 'Hide the scenario' },
   myAnswer: 'My answer',
@@ -23,12 +24,14 @@ export default {
     opening: '{{name}}, read the situation on the board first. If you had to decide right now, what would you do? Tell me in your own words, by typing or by voice. There is no standard answer; I want to hear what you really think.',
     saved: 'Saved', thinking: 'Thinking about what you said…', hypothetical: 'Try another scenario · The original question stays the same',
   },
+  // fb015: an earlier scenario's whole dialogue, folded under its summary card
+  earlier: { show: 'Show the dialogue of scenario {{number}}', hide: 'Hide the dialogue of scenario {{number}}', label: 'Dialogue of scenario {{number}}' },
   composer: {
     voiceNetwork: 'This browser cannot reach a speech recognition service (browsers without Google services, such as Helium or Brave, have none built in). Use Chrome or Edge, or type instead.', voiceDenied: 'The microphone is not allowed. Allow it in the site settings left of the address bar, then press the microphone again.', voiceNoMic: 'No microphone was found. Check that one is connected and not in use by another app.', voiceNoSpeech: 'No speech was heard. Move closer to the microphone and try again, or type instead.', voiceLanguage: 'This browser\'s speech recognition does not support this language. Use Chrome or Edge.', voiceOther: 'Voice input stopped. What you typed is still here; press the microphone again or type.',
     label: 'Reply to Socrates', placeholder: 'Tell me your reasons, or what you are unsure about…', waitingPlaceholder: 'You can continue after Socrates replies', unavailablePlaceholder: 'You can keep answering once Socrates responds',
     answerLabel: 'Your answer', answerPlaceholder: 'Say in your own words what you would do and why…',
     answerHint: 'Just answer in your own words. You do not need to pick a side, and there is no standard answer. Your draft is saved automatically.',
-    send: 'Send reply', voice: 'Use voice', stopVoice: 'Stop recording', hint: 'There is no reply limit, so take your time. Your message is stored first, so it will not be lost if the connection drops.',
+    send: 'Send reply', voice: 'Use voice', stopVoice: 'Stop recording', voiceListening: 'Listening… press the microphone again when you are done.', hint: 'There is no reply limit, so take your time. Your message is stored first, so it will not be lost if the connection drops.',
     sendingHint: 'Sending your message…', savedHint: 'Your message is saved. The input will reopen after Socrates replies.',
   },
   unavailable: {
@@ -36,15 +39,16 @@ export default {
     saved: 'Your message is saved and will not be lost. You can wait a moment and press Retry, or leave and come back later; the conversation will pick up right here.', retry: 'Retry',
   },
   voice: {
+    composerConnecting: 'Connecting…', composerListening: 'Listening — go ahead and talk…', composerThinking: 'Socrates is thinking…', composerSpeaking: 'Socrates is speaking…',
     who: 'Socrates',
-    enter: 'Voice mode', enterHint: 'Talk with Socrates out loud', panel: 'Voice mode', fullscreen: 'Full screen', exitFullscreen: 'Shrink', toTyping: 'Back to typing',
+    start: 'Start voice mode', enterHint: 'Talk with Socrates out loud', panel: 'Voice mode', fullscreen: 'Full screen', exitFullscreen: 'Shrink', darkTheme: 'Dark background', toText: 'Switch back to text',
     connecting: 'Connecting…', listening: 'Listening…', thinking: 'Thinking about what you said…', speaking: 'Socrates is speaking', youSaid: 'You said: {{text}}',
     micDenied: 'Microphone access was denied. Allow it in your browser settings, or keep typing.', unsupported: 'This browser does not support voice mode. You can keep typing.',
     unavailable: 'Voice mode is not available right now. You can keep typing.', service: 'The voice service ran into a problem. You can keep typing.',
   },
   statusUpdated: 'The state has been updated',
   next: {
-    button: 'Next scenario', scenarioLabel: 'A new scenario',
+    button: 'Next scenario',
     change: 'What changed: {{condition}} ({{before}} → {{after}})',
     intuition: 'A new scenario. Do not reach for reasons yet: what is your first instinct?',
     progress: 'My progress', confirmed: 'Confirmed', current: 'In progress', capped: 'Not settled yet',
@@ -59,6 +63,8 @@ export default {
   },
   viewpoint: {
     title: 'I tried to summarize your view. Does this sound right?',
+    // Below the card while 對 (or 好，我知道了) is on its way: what follows takes a while to write.
+    preparing: 'Getting the next part of our discussion ready…',
     blank: '(Not explained yet)',
     position: 'Stance', reason: 'Reason', conditions: 'Conditions',
     principle: 'Related idea: {{principle}}', principleNote: 'This is a reference, not a label for you.',

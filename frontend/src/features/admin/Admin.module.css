@@ -20,6 +20,7 @@
 .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.15s; }
 .switch[aria-checked='true']::after { transform: translateX(20px); }
 .switch:disabled { opacity: 0.6; cursor: progress; }
+.switch[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
 .switch:focus-visible { outline: 3px solid var(--ui-color-primary); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
 .form { padding: 20px 24px; display: flex; flex-direction: column; gap: 8px; }
@@ -47,6 +48,9 @@
 .infoButton:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
 .tooltip { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 2; padding: 6px 10px; border-radius: 6px; background: var(--ui-color-ink); color: #fff; font-size: 12px; font-weight: 400; white-space: nowrap; pointer-events: none; }
 .tooltip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: var(--ui-color-ink); }
+/* 貼著卡片右緣的開關：提示往左展開，箭頭對著開關中央 */
+.tooltipEnd { left: auto; right: 0; transform: none; }
+.tooltipEnd::after { left: auto; right: 19px; transform: none; }
 
 /* 系統 AI（Figma AD9、AD9b、AD9c、AD9d） */
 .panel { padding: 22px 24px; display: flex; flex-direction: column; gap: 16px; }
@@ -107,3 +111,12 @@
 .announcementDeleteQuestion { color: var(--ui-color-ink); font-weight: 700; margin-bottom: 8px; overflow-wrap: anywhere; }
 .announcementForm { display: grid; gap: 18px; }
 .announcementSchedule { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* 報表 */
+.table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table th { padding: 8px 10px; text-align: left; font-size: 13px; font-weight: 700; color: var(--ui-color-muted); border-bottom: 1px solid var(--ui-color-border); }
+.table td { padding: 10px; vertical-align: top; border-top: 1px solid var(--ui-color-line); }
+.table td .meta { display: block; margin-top: 2px; }
+.table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.typed { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.scenario { padding: 14px 16px; border-radius: 10px; background: var(--ui-color-neutral-soft); display: flex; align-items: flex-start; gap: 16px; }
+.scenario p { margin: 0; flex-grow: 1; font-size: 15px; line-height: 1.6; }

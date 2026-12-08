@@ -237,6 +237,8 @@ def test_the_attempt_lists_its_fields_and_no_more(client, tutor):
         "confirmed_summary",
         "rejected_at",
         "first_message_id",
+        "stances",
+        "lead",
     }
     assert set(seen["messages"][0]) == {
         "id",
@@ -247,6 +249,7 @@ def test_the_attempt_lists_its_fields_and_no_more(client, tutor):
         "move",
         "revise_hint",
         "final_feedback",
+        "locale",
     }
 
 
@@ -499,3 +502,14 @@ def test_the_activity_status_comes_with_it(client, tutor, monkeypatch):
     later = time.time() + 10 * 365 * 24 * 3600
     monkeypatch.setattr(teacher_attempt, "now", lambda: later)
     assert ok(read(client, s))["activity"]["status"] == "ended"
+
+
+def test_the_teacher_reads_the_opening_the_student_was_given(client, tutor):
+    """What Socrates said to open a written scenario is part of what the student read (P12)."""
+    from tests.solo_activity.test_solo_extension import EXTENSION, to_confirmed_view
+
+    _, replies = tutor
+    s, _, _ = to_confirmed_view(client, replies, EXTENSION)
+    switch(client, s["teacher"])
+    seen = ok(read(client, s))["attempt"]
+    assert [x["lead"] for x in seen["scenarios"]] == [None, EXTENSION["lead"]]

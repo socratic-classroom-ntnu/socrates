@@ -36,9 +36,9 @@ const home: Shape<typeof zhHant> = {
     denied: {
       title: 'Se necesita acceso a la cámara',
       body: 'Permite que este sitio use la cámara para escanear el código QR del profesor. También puedes escribir un código.',
-      iphoneTitle: 'iPhone (Safari)',
+      iphoneTitle: 'Safari (iPhone)',
       iphoneSteps: 'En la barra de direcciones, toca el botón Menú de la página > Configuración del sitio web > Cámara > Permitir y vuelve a cargar la página.',
-      androidTitle: 'Android (Chrome)',
+      androidTitle: 'Chrome (Android)',
       androidSteps: 'En la barra de direcciones, toca Ver información del sitio > Permisos > Cámara > Permitir y vuelve a cargar la página.',
     },
     unavailable: {
@@ -64,8 +64,8 @@ const home: Shape<typeof zhHant> = {
     learnTitle: 'Todavía no te uniste a ningún curso',
     learnBody: 'Escribe el código que te dio tu docente para unirte a un curso.',
     learnBodyPhone: 'Escanea un código QR o escribe un código para unirte a un curso.',
-    learnPractice: 'También puedes practicar primero en Mis diálogos.',
-    toPractice: 'Ir a Mis diálogos',
+    learnPractice: 'También puedes practicar primero en Mis prácticas.',
+    toPractice: 'Ir a Mis prácticas',
     teachTitle: 'Todavía no tienes cursos',
     teachBody: 'Crea tu primer curso e invita a tus estudiantes con el código o el QR. Luego agrega una actividad y conoce lo que piensa cada estudiante.',
     teachCreate: 'Crear mi primer curso',

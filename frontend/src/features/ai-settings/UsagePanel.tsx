@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import type { AIConnectionUsageView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
 import { Button } from '../../ui'
@@ -30,14 +29,15 @@ export function UsagePanel({ usage, adapter, onRefresh }: { usage: Usage; adapte
     <div className={styles.usageHead}>
       <h2 id="ai-usage-title" className={styles.usageTitle}>{t('aiSettings.usageTitle')}</h2>
       <span className={styles.small}>{t('aiSettings.usageMeta', { service })}</span>
+      {consoleLink && <span className={styles.usageConsole}>{consoleLink}</span>}
     </div>
     {usage.state === 'loading'
       ? <p className={styles.meta}>{t('aiSettings.loading')}</p>
-      : <Body usage={usage.usage} consoleLink={consoleLink} onRefresh={onRefresh} />}
+      : <Body usage={usage.usage} onRefresh={onRefresh} />}
   </section>
 }
 
-function Body({ usage, consoleLink, onRefresh }: { usage: AIConnectionUsageView; consoleLink: ReactNode; onRefresh: () => void }) {
+function Body({ usage, onRefresh }: { usage: AIConnectionUsageView; onRefresh: () => void }) {
   const { t } = useT('teach')
   const refresh = <p className={styles.small}>
     {t('aiSettings.justNow')}{'  ·  '}<button type="button" className={styles.refresh} onClick={onRefresh}>{t('aiSettings.refresh')}</button>
@@ -46,7 +46,6 @@ function Body({ usage, consoleLink, onRefresh }: { usage: AIConnectionUsageView;
     return <>
       <p className={styles.usageNoteTitle}>{t('aiSettings.unsupported')}</p>
       <p className={styles.meta}>{t('aiSettings.unsupportedBody')}</p>
-      {consoleLink && <div className={styles.usageFoot}>{consoleLink}</div>}
     </>
   }
   if (usage.status === 'failed') {
@@ -55,7 +54,6 @@ function Body({ usage, consoleLink, onRefresh }: { usage: AIConnectionUsageView;
       <p className={styles.meta}>{t('aiSettings.usageFailedBody')}</p>
       <div className={styles.usageFoot}>
         <Button variant="outline" onClick={onRefresh}>{t('aiSettings.retry')}</Button>
-        {consoleLink}
       </div>
     </>
   }
@@ -66,7 +64,7 @@ function Body({ usage, consoleLink, onRefresh }: { usage: AIConnectionUsageView;
         <dl><div><dt>{t('aiSettings.used')}</dt><dd className={styles.bigNumber}>{dollars(usage.used ?? 0)}</dd></div></dl>
         <p className={styles.noLimit}>{t('aiSettings.noLimit')}</p>
       </div>
-      <div className={styles.usageFoot}>{refresh}{consoleLink}</div>
+      <div className={styles.usageFoot}>{refresh}</div>
     </>
   }
   const percent = (share * 100).toFixed(1)
@@ -85,7 +83,6 @@ function Body({ usage, consoleLink, onRefresh }: { usage: AIConnectionUsageView;
     </div>
     <div className={styles.usageFoot}>
       <span className={styles.small}>{t(low ? 'aiSettings.usedPercentShort' : 'aiSettings.usedPercent', { percent })}</span>
-      {consoleLink}
     </div>
     {refresh}
   </div>

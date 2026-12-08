@@ -1,31 +1,38 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../../contract/classroomClient'
 import { useResource } from '../../contract/useResource'
 import { errorMessage } from '../../i18n/errors'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import '../../styles/solo.css'
-import { FinalReview } from './FinalReview'
+import { FinalReview, showsFinalCard } from './FinalReview'
 import { ScenarioBoard } from './ScenarioBoard'
+import { SoloColumns } from './SoloColumns'
 import { SoloComposer } from './SoloComposer'
 import { SoloProgress } from './SoloProgress'
 import { SoloTimeline } from './SoloTimeline'
-import { can, currentScenario, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
+import { can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
+import type { VoiceSaid } from './voice/useSoloVoice'
 import { VoiceMode } from './voice/VoiceMode'
 
 const SAVE_CHECK_MS = 1000
 // setTimeout holds a signed 32-bit delay; a later end time is checked again when the page reloads.
 const MAX_TIMER_MS = 2 ** 31 - 1
 
-/** P9: the teacher removed the student from the course, and this attempt with it. */
+/** A removed course attempt or a soft-deleted private practice. */
 function attemptGone(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404 && error.detail === 'SOLO_ATTEMPT_NOT_FOUND'
 }
 
 export function SoloDialoguePage() {
   const { t } = useT('solo')
+  // fb023: 從挑題視窗開始，但這題還有沒聊完的對話，後端把學生帶回那一段（resumed）。
+  // 學生送出訊息後就拿掉：連同瀏覽紀錄裡的 state 一起清掉，重新整理也不會再出現。
+  const location = useLocation()
+  const navigate = useNavigate()
+  const resumed = (location.state as { resumed?: boolean } | null)?.resumed === true
   const { activityId = '' } = useParams()
   const activity = useResource<SoloActivityView>(`/solo/activities/${activityId}`)
   const attemptId = activity.data?.attempt?.id ?? null
@@ -35,6 +42,8 @@ export function SoloDialoguePage() {
   const [pendingStudent, setPendingStudent] = useState<{ text: string; first: boolean } | null>(null)
   const [pendingAction, setPendingAction] = useState<SoloAction | null>(null)
   const [voiceSlot, setVoiceSlot] = useState<HTMLDivElement | null>(null)
+  // Voice mode: what was said since the last view, shown in the chat before the tutor's analysis is stored.
+  const [voiceSaid, setVoiceSaid] = useState<VoiceSaid>([])
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   // Set once a read shows the sent message already stored, while the reply is still pending.
   const [savedEarly, setSavedEarly] = useState(false)
@@ -61,7 +70,14 @@ export function SoloDialoguePage() {
     return () => window.clearInterval(timer)
   }, [attempt, pendingAction, view])
 
-  if (attemptGone(attempt.error) || attemptGone(actionError)) return <Navigate to="/" replace />
+  const missingAttempt = attemptGone(attempt.error) || attemptGone(actionError)
+  if (isDeletedPracticeActivity(activity.error) || (missingAttempt && activity.data?.practice)) {
+    return <main className="solo-dialogue solo-dialogue--message">
+      <h1>{t('practiceUnavailable')}</h1>
+      <ButtonLink variant="outline" to="/my-dialogues">{t('dialogue.backToPractice')}</ButtonLink>
+    </main>
+  }
+  if (missingAttempt) return <Navigate to="/" replace />
   if (activity.loading && !activity.data) return <main className="solo-dialogue" aria-busy="true" />
   if (!activity.data) {
     const notFound = activity.error instanceof ApiError && activity.error.status === 404
@@ -139,6 +155,7 @@ export function SoloDialoguePage() {
 
   /** The first message of a scenario is the student's own answer; the same action carries it. */
   async function sendMessage(body: SoloSendMessageBody) {
+    if (resumed) navigate(location.pathname + location.search, { replace: true, state: null })
     return sendWithSaveCheck('send_message', body, { text: body.text, first: view!.state === 'answering' })
   }
 
@@ -151,7 +168,7 @@ export function SoloDialoguePage() {
 
   return <main className="solo-dialogue">
     <header className="solo-dialogue__topbar">
-      {/* 我的對話的私人活動直接回「我的對話」（spec §10 M16） */}
+      {/* 我的練習的私人活動直接回「我的練習」（spec §10 M16） */}
       <Link
         className="solo-dialogue__brand"
         to={activity.data.practice ? '/my-dialogues' : `/learn/activities/${activityId}`}
@@ -162,63 +179,76 @@ export function SoloDialoguePage() {
         <svg className="solo-dialogue__chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
       </Link>
       <div className="solo-dialogue__course">
-        <strong><span className="solo-dialogue__course-name">{view.course_name} · </span>{view.activity_title}</strong>
+        <strong><span className="solo-dialogue__course-name">{activity.data.practice ? t('shell:nav.dialogues') : view.course_name} · </span>{view.activity_title}</strong>
         <span>{t('dialogue.subtitle')}</span>
       </div>
-      {/* fb001: a plain way out besides the logo; a practice dialogue goes back to 我的對話 */}
+      {/* fb001: a plain way out besides the logo; a practice dialogue goes back to 我的練習 */}
       <Link className="solo-dialogue__exit" to={activity.data.practice ? '/my-dialogues' : `/learn/courses/${view.course_id}`}>
         {t(activity.data.practice ? 'dialogue.backToPractice' : 'dialogue.backToCourse')}
       </Link>
       <span className="solo-dialogue__count">{t('dialogue.count', { current: view.scenario_index + 1 })}</span>
       <span className="solo-dialogue__person" aria-label={view.display_name}>{view.display_name.slice(0, 1)}</span>
     </header>
-    <div className="solo-dialogue__columns">
-      <ScenarioBoard
-        scenario={scenario}
-        progress={view.scenarios.length > 1 ? <SoloProgress view={view} /> : null}
-        voice={<div ref={setVoiceSlot} className="solo-voice-slot" />}
-      />
+    <SoloColumns board={<ScenarioBoard
+      scenario={scenario}
+      progress={view.scenarios.length > 1 ? <SoloProgress view={view} /> : null}
+      voice={<div ref={setVoiceSlot} className="solo-voice-slot" />}
+    />}>
       <section className="solo-conversation">
         {REVIEW_STATES.includes(view.state)
           ? <>
-            <SoloTimeline view={view} />
+            <SoloTimeline view={view} cardBelow={showsFinalCard(view)} />
             <FinalReview view={view} pending={pendingAction !== null} perform={perform} />
           </>
           : <>
             <SoloTimeline
               view={view}
               pendingStudent={pendingStudent}
+              pendingVoice={voiceSaid}
               waiting={waiting}
               retrying={pendingAction === 'retry'}
               onRetry={() => { void perform('retry') }}
+              cardBelow={Boolean(view.candidate_summary)}
             />
-            {/* Ended: no voice mode, and not even the "answering resumes later" note of a paused composer. */}
-            {!ended && <VoiceMode view={view} onView={setView} slot={voiceSlot} />}
-            {!ended && <SoloComposer
-              key={`composer-${view.id}-${scenario.index}`}
+            {/* fb023: right above the answer box, where the student is about to write.
+                data-feedback-avoid: the feedback button floats above it, as above the answer box. */}
+            {resumed && !ended && <p className="solo-ended" role="status" data-feedback-avoid="">{t('dialogue.resumed')}</p>}
+            {/* Fizzy 12/08: the card follows the dialogue and comes before voice's status bar, which
+                stays at the bottom of the column (solo.css), as the answer box would. */}
+            <ViewpointCard
               view={view}
               pending={pendingAction !== null}
-              sending={pendingAction === 'send_message' && !savedEarly}
-              onSend={sendMessage}
+              confirming={pendingAction === 'confirm_viewpoint'}
+              onConfirm={async () => {
+                if (view.summary_digest) await perform('confirm_viewpoint', { summary_digest: view.summary_digest })
+              }}
+              onRevise={async () => { await perform('revise_viewpoint') }}
+            />
+            {/* Ended: no voice mode, and not even the "answering resumes later" note of a paused composer.
+                While voice is on, VoiceMode shows its status bar in the composer's place (Figma V01–V05). */}
+            {!ended && <VoiceMode
+              view={view}
+              onView={setView}
+              onSaid={setVoiceSaid}
+              slot={voiceSlot}
+              composer={<SoloComposer
+                key={`composer-${view.id}-${scenario.index}`}
+                view={view}
+                pending={pendingAction !== null}
+                sending={pendingAction === 'send_message' && !savedEarly}
+                onSend={sendMessage}
+              />}
             />}
             {can(view, 'next_scenario') && <div className="solo-next">
               <button className="solo-primary" type="button" disabled={pendingAction !== null} onClick={() => { void perform('next_scenario') }}>
                 {t('next.button')} <span aria-hidden="true">→</span>
               </button>
             </div>}
-            <ViewpointCard
-              view={view}
-              pending={pendingAction !== null}
-              onConfirm={async () => {
-                if (view.summary_digest) await perform('confirm_viewpoint', { summary_digest: view.summary_digest })
-              }}
-              onRevise={async () => { await perform('revise_viewpoint') }}
-            />
           </>}
         {ended && <p className="solo-ended" role="status">{t('dialogue.ended')}</p>}
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}
         {actionError && <p className="solo-action-error" role="alert">{errorMessage(t, actionError, 'solo')}</p>}
       </section>
-    </div>
+    </SoloColumns>
   </main>
 }

@@ -44,12 +44,23 @@ export function level(samples: Float32Array | Int16Array): number {
   return Math.min(1, Math.sqrt(sum / samples.length) * 4)
 }
 
-/** Plays PCM16 chunks back to back; ``stop`` drops whatever is still queued (an interruption). */
+/**
+ * Plays PCM16 chunks back to back; ``stop`` drops whatever is still queued (an interruption).
+ * Everything played goes through an analyser, so ``level`` is the loudness of what is playing now:
+ * the relay lets a whole sentence through at once, seconds ahead of the speakers (as the voice demo).
+ */
 export class Player {
   private next = 0
   private sources: AudioBufferSourceNode[] = []
+  private readonly analyser: AnalyserNode
+  private readonly samples: Float32Array<ArrayBuffer>
 
-  constructor(private readonly context: AudioContext, private readonly onLevel: (value: number) => void) {}
+  constructor(private readonly context: AudioContext) {
+    this.analyser = context.createAnalyser()
+    this.analyser.fftSize = 1024
+    this.analyser.connect(context.destination)
+    this.samples = new Float32Array(this.analyser.fftSize)
+  }
 
   play(chunk: ArrayBuffer): void {
     const pcm = new Int16Array(chunk)
@@ -59,13 +70,18 @@ export class Player {
     for (let i = 0; i < pcm.length; i += 1) channel[i] = pcm[i] / 0x8000
     const source = this.context.createBufferSource()
     source.buffer = buffer
-    source.connect(this.context.destination)
+    source.connect(this.analyser)
     const at = Math.max(this.context.currentTime, this.next)
     source.start(at)
     this.next = at + buffer.duration
     this.sources.push(source)
     source.onended = () => { this.sources = this.sources.filter(s => s !== source) }
-    this.onLevel(level(pcm))
+  }
+
+  /** Loudness (0–1) of what the speakers are playing at this moment. */
+  level(): number {
+    this.analyser.getFloatTimeDomainData(this.samples)
+    return level(this.samples)
   }
 
   /** Seconds of audio still to play. */

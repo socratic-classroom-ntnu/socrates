@@ -1,0 +1,265 @@
+"""OpenAI Realtime over its WebSocket API, opened by the backend only (後台 spec P48).
+
+The same LiveSession as Gemini Live, so the solo dialogue's relay does not know which service it
+talks to. Three things differ from Gemini and are handled here:
+
+- Audio: the browser sends 16 kHz PCM16; OpenAI takes 24 kHz, so input is upsampled. Output is
+  24 kHz PCM16 like Gemini's.
+- Order: OpenAI transcribes the student asynchronously, so the transcript may arrive after the
+  answer (even after `response.done`). The relay learns the student finished from `input_text`
+  arriving before any output, so every output event waits until the student's transcript is out.
+- Interruptions: OpenAI keeps the whole answer in its context unless told how much was heard.
+  The heard length is estimated from the time since the answer's first audio was released, never
+  past the audio actually released (Fizzy 12/04: no playback report from the browser).
+"""
+
+from __future__ import annotations
+
+import array
+import base64
+import json
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import TYPE_CHECKING, Any
+
+import websockets
+
+from app.modules.ai_providers.gemini_live import LiveEvent
+
+if TYPE_CHECKING:
+    from app.modules.ai_providers.service import VoiceConfig
+
+URL = "wss://api.openai.com/v1/realtime?model={model}"
+RATE = 24000
+BYTES_PER_MS = RATE * 2 // 1000  # PCM16 mono
+TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe"
+# ISO-639-1 for the input transcription, per student locale.
+TRANSCRIPTION_LANGUAGE = {"zh-Hant": "zh", "zh-Hans": "zh", "en": "en", "es": "es"}
+
+# Event names: the GA API and the older beta names both appear in OpenAI's documentation.
+AUDIO_DELTA = ("response.output_audio.delta", "response.audio.delta")
+TEXT_DELTA = ("response.output_audio_transcript.delta", "response.audio_transcript.delta")
+
+Connect = Callable[..., Awaitable[Any]]
+
+
+class RealtimeError(Exception):
+    """An `error` event from OpenAI. Carries its code only: the message is never shown."""
+
+    def __init__(self, code: str, kind: str = "", param: str = "") -> None:
+        super().__init__(code)
+        self.code = code
+        self.kind = kind
+        self.param = param  # which field OpenAI rejected, e.g. session.audio.output.voice
+
+
+def upsample_16k_to_24k(pcm: bytes) -> bytes:
+    """PCM16 at 16 kHz to 24 kHz by linear interpolation (3 samples out for every 2 in)."""
+    source = array.array("h")
+    source.frombytes(pcm[: len(pcm) - len(pcm) % 2])
+    count = len(source)
+    if count == 0:
+        return b""
+    out = array.array("h")
+    for index in range(count * 3 // 2):
+        position = index * 2 / 3
+        left = int(position)
+        right = min(left + 1, count - 1)
+        fraction = position - left
+        out.append(round(source[left] * (1 - fraction) + source[right] * fraction))
+    return out.tobytes()
+
+
+def _add(total: dict[str, Any], more: dict[str, Any]) -> None:
+    for key, value in more.items():
+        if isinstance(value, dict):
+            _add(total.setdefault(key, {}), value)
+        elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            total[key] = total.get(key, 0) + value
+
+
+class OpenAIRealtimeSession:
+    def __init__(self, ws: Any, clock: Callable[[], float]) -> None:
+        self.ws = ws
+        self.clock = clock
+        # Every response's usage added up, cancelled ones included, for the cost readback.
+        self.usage: dict[str, Any] = {}
+        self.awaiting: set[str] = set()  # student audio items whose transcript is not out yet
+        self.held: list[LiveEvent] = []
+        self.item: str | None = None  # the answer being played
+        self.first_audio_at: float | None = None
+        self.released_bytes = 0
+        # An answer cut off before any of it was released: the rest of it is dropped unheard.
+        self.dropping = False
+
+    async def send_audio(self, pcm: bytes) -> None:
+        data = base64.b64encode(upsample_16k_to_24k(pcm)).decode()
+        await self._send({"type": "input_audio_buffer.append", "audio": data})
+
+    async def send_text(self, text: str) -> None:
+        item = {
+            "type": "message",
+            "role": "user",
+            "content": [{"type": "input_text", "text": text}],
+        }
+        await self._send({"type": "conversation.item.create", "item": item})
+        await self._send({"type": "response.create"})
+
+    async def _send(self, message: dict[str, Any]) -> None:
+        await self.ws.send(json.dumps(message))
+
+    async def events(self) -> AsyncIterator[LiveEvent]:
+        async for raw in self.ws:
+            message = json.loads(raw)
+            if message.get("type") == "error":
+                # OpenAI keeps the session open after most errors; ending here is what the relay
+                # reads as the service failing, so the student goes back to typing at once.
+                await self.ws.close()
+                return
+            for event in await self._on(message):
+                yield event
+
+    async def _on(self, message: dict[str, Any]) -> list[LiveEvent]:
+        kind = message.get("type", "")
+        if kind == "input_audio_buffer.committed" and message.get("item_id"):
+            self.awaiting.add(message["item_id"])
+            return []
+        if kind == "conversation.item.input_audio_transcription.completed":
+            self.awaiting.discard(message.get("item_id", ""))
+            said = [LiveEvent("input_text", message.get("transcript", ""))]
+            return said + self._flush()
+        if kind == "conversation.item.input_audio_transcription.failed":
+            self.awaiting.discard(message.get("item_id", ""))
+            return self._flush()
+        if kind == "response.output_item.added":
+            self.item = (message.get("item") or {}).get("id")
+            return []
+        if kind in AUDIO_DELTA:
+            return self._out(LiveEvent("audio", base64.b64decode(message.get("delta", ""))))
+        if kind in TEXT_DELTA:
+            return self._out(LiveEvent("output_text", message.get("delta", "")))
+        if kind == "input_audio_buffer.speech_started":
+            return await self._interrupted()
+        if kind == "response.done":
+            _add(self.usage, (message.get("response") or {}).get("usage") or {})
+            out = [] if self.dropping else self._out(LiveEvent("turn_complete"))
+            self.item, self.first_audio_at, self.released_bytes = None, None, 0
+            self.dropping = False
+            return out
+        return []
+
+    def _out(self, event: LiveEvent) -> list[LiveEvent]:
+        """An output event, held while a student transcript is still to come."""
+        if self.dropping:
+            return []
+        if self.awaiting:
+            self.held.append(event)
+            return []
+        self._released(event)
+        return [event]
+
+    def _flush(self) -> list[LiveEvent]:
+        if self.awaiting:
+            return []
+        out, self.held = self.held, []
+        for event in out:
+            self._released(event)
+        return out
+
+    def _released(self, event: LiveEvent) -> None:
+        if event.kind == "audio" and isinstance(event.data, bytes):
+            if self.first_audio_at is None:
+                self.first_audio_at = self.clock()
+            self.released_bytes += len(event.data)
+
+    async def _interrupted(self) -> list[LiveEvent]:
+        """The student spoke while an answer was being played: cut it where it was heard."""
+        if self.item is None:
+            return []  # no answer under way: the student simply started talking
+        if self.first_audio_at is None:
+            if not any(e.kind in ("audio", "output_text") for e in self.held):
+                return []
+            # Still held behind the student's transcript: nothing of it was heard.
+            await self._truncate(0)
+            self.held = [e for e in self.held if e.kind not in ("audio", "output_text")]
+            self.dropping = True
+            return []
+        played_ms = int((self.clock() - self.first_audio_at) * 1000)
+        heard_ms = min(played_ms, self.released_bytes // BYTES_PER_MS)
+        await self._truncate(heard_ms)
+        self.held.clear()
+        self.item, self.first_audio_at, self.released_bytes = None, None, 0
+        return [LiveEvent("interrupted")]
+
+    async def _truncate(self, heard_ms: int) -> None:
+        await self._send(
+            {
+                "type": "conversation.item.truncate",
+                "item_id": self.item,
+                "content_index": 0,
+                "audio_end_ms": heard_ms,
+            }
+        )
+
+    async def close(self) -> None:
+        await self.ws.close()
+
+
+def _session_update(config: VoiceConfig, instruction: str, locale: str) -> dict[str, Any]:
+    pcm = {"type": "audio/pcm", "rate": RATE}
+    return {
+        "type": "session.update",
+        "session": {
+            "type": "realtime",
+            "instructions": instruction,
+            "output_modalities": ["audio"],
+            "audio": {
+                "input": {
+                    "format": pcm,
+                    "transcription": {
+                        "model": TRANSCRIBE_MODEL,
+                        "language": TRANSCRIPTION_LANGUAGE.get(locale, "zh"),
+                    },
+                    "turn_detection": {
+                        "type": "server_vad",
+                        "create_response": True,
+                        "interrupt_response": True,
+                    },
+                },
+                "output": {"format": pcm, "voice": config.voice_name},
+            },
+        },
+    }
+
+
+async def open_session(
+    config: VoiceConfig,
+    instruction: str,
+    locale: str,
+    *,
+    connect: Connect = websockets.connect,
+    clock: Callable[[], float] = time.monotonic,
+) -> OpenAIRealtimeSession:
+    """Connect (the key only in the Authorization header), configure, and return once OpenAI
+    confirms the session. An `error` event before that raises RealtimeError with its code."""
+    ws = await connect(
+        URL.format(model=config.model),
+        additional_headers={"Authorization": f"Bearer {config.api_key}"},
+        max_size=None,
+    )
+    try:
+        await ws.send(json.dumps(_session_update(config, instruction, locale)))
+        while True:
+            message = json.loads(await ws.recv())
+            if message.get("type") == "session.updated":
+                return OpenAIRealtimeSession(ws, clock)
+            if message.get("type") == "error":
+                error = message.get("error") or {}
+                code, kind = str(error.get("code") or ""), str(error.get("type") or "")
+                param = str(error.get("param") or "")
+                break
+    except BaseException:
+        await ws.close()
+        raise
+    await ws.close()
+    raise RealtimeError(code, kind, param)

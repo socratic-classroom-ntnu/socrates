@@ -4,8 +4,10 @@ Other modules (solo_activity) read activities and enrollments through these name
 internal files.
 """
 
+from app.modules.course_management import practice
 from app.modules.course_management.activities import (  # noqa: F401
     current_revision as current_revision,
+    delete as delete_activity,
     get_activity as get_activity,
     lock_current_revision as lock_current_revision,
 )
@@ -23,8 +25,10 @@ from app.modules.course_management.practice import (  # noqa: F401
     practice_course as practice_course,
     ensure_practice_course as ensure_practice_course,
     create_practice_activity as create_practice_activity,
+    lock_practice_course as lock_practice_course,
     practice_activities as practice_activities,
-    created_today as practice_created_today,
-    daily_limit as practice_daily_limit,
     display_title as practice_display_title,
 )
+
+practice_daily_limit = practice.daily_limit
+practice_day_bounds = practice.day_bounds

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
 import { MinePage } from './MinePage'
 import { StorePage } from './StorePage'
@@ -44,8 +44,10 @@ function openMine(routes: Record<string, unknown> = {}) {
   renderAt('/teach/bank/mine', '/teach/bank/mine', <MinePage />)
 }
 
+// 視窗一打開就去讀 /courses：包在 async act 裡，讀完的那次更新才不會落在 act 外面
 async function clickUse() {
-  fireEvent.click(await screen.findByRole('button', { name: '使用這題' }))
+  const use = await screen.findByRole('button', { name: '使用這題' })
+  await act(async () => { fireEvent.click(use) })
 }
 
 const where = () => screen.getByTestId('where').textContent

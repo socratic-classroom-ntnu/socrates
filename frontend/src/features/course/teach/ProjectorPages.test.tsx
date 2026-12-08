@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { Route } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -116,6 +116,8 @@ test('activity remains in loading state while its parent course is loading', asy
   })
   renderAt('/teach/activities/a-1/projector', '/teach/activities/:activityId/projector', <ActivityProjectorPage />)
   expect(await screen.findByLabelText('載入投影畫面')).toHaveAttribute('aria-busy', 'true')
+  // 頁面先讀活動、再讀課程：等課程的請求真的送出，才有 resolveCourse 可以呼叫
+  await waitFor(() => expect(resolveCourse).toBeInstanceOf(Function))
   await act(async () => resolveCourse(course))
   expect(await screen.findByRole('heading', { name: '第三週倫理討論' })).toBeInTheDocument()
 })

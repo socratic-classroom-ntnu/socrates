@@ -32,6 +32,11 @@ function view(extra: Record<string, unknown> = {}) {
     draft, starts_at: null, ends_at: draft.ends_at, available_actions: ['update', 'publish', 'copy', 'delete'], ...extra,
   }
 }
+// 新增活動頁右側欄會讀題庫商店（題庫 2/3）；用非中文題目，西班牙文頁面的測試才驗得出介面有沒有中文
+const storeTopics = [
+  { id: 't-r', title: 'Lost wallet', body: 'You find a wallet on the bus.', category: 'life', recommended: true },
+  { id: 't-n', title: 'Group project', body: 'One member does nothing.', category: 'self', recommended: false },
+]
 const where = () => screen.getByTestId('where').textContent
 const editorRoutes = <>
   <Route path="/teach/courses/:courseId/activities/new" element={<ActivityEditorPage />} />
@@ -39,7 +44,7 @@ const editorRoutes = <>
 </>
 
 function openNew(routes: Record<string, unknown> = {}) {
-  const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, ...routes })
+  const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, ...routes })
   renderAt('/teach/courses/c-1/activities/new', '/__none', null, editorRoutes)
   return calls
 }
@@ -277,7 +282,7 @@ test('autosave status is shown', async () => {
 
 test('es locale renders without Chinese', async () => {
   await applyLocale('es')
-  mockApi({ 'GET /auth/me': { ...signedIn, locale: 'es' }, 'GET /courses/c-1?role=teacher': { ...course, name: 'Ethics' } })
+  mockApi({ 'GET /auth/me': { ...signedIn, locale: 'es' }, 'GET /courses/c-1?role=teacher': { ...course, name: 'Ethics' }, 'GET /solo/practice/bank': storeTopics })
   renderAt('/teach/courses/c-1/activities/new', '/__none', null, editorRoutes)
   expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
   expect(readableText(document.body)).not.toMatch(/[㐀-鿿]/)
@@ -435,7 +440,7 @@ describe('question from the URL (題庫 1/3)', () => {
   const draftKey = 'u-1:new:c-1'
 
   function openWith(search: string, routes: Record<string, unknown> = {}) {
-    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, ...routes })
+    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, ...routes })
     renderAt('/teach/courses/c-1/activities/new' + search, '/__none', null, editorRoutes)
     return calls
   }

@@ -32,7 +32,8 @@ function open(url = '/teach/courses/c-1', overrides: Record<string, unknown> = {
 test('empty course shows T2 and new-activity link', async () => {
   open()
   expect(await screen.findByRole('heading', { name: '這門課還沒有活動' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: '新增活動' })).toHaveAttribute('href', '/teach/courses/c-1/activities/new')
+  fireEvent.click(screen.getByRole('button', { name: '新增活動' }))
+  expect(screen.getByRole('menuitem', { name: /^空白活動/ })).toHaveAttribute('href', '/teach/courses/c-1/activities/new')
 })
 
 test('header shows teacher name and student count', async () => {
@@ -108,7 +109,7 @@ test('es locale renders without Chinese', async () => {
 test('new activity link follows create_activity', async () => {
   open('/teach/courses/c-1', { available_actions: ['update', 'rotate_code', 'disable_code'] })
   expect(await screen.findByRole('heading', { name: '這門課還沒有活動' })).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: '新增活動' })).toBeNull()
+  expect(screen.queryByText(/新增活動/)).toBeNull()
 })
 
 test('new activity link also follows create_activity when there are activities', async () => {
@@ -118,7 +119,7 @@ test('new activity link also follows create_activity when there are activities',
   })
   renderAt('/teach/courses/c-1', '/teach/courses/:courseId/*', <TeacherCoursePage />)
   expect(await screen.findByText('活動一')).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: '新增活動' })).toBeNull()
+  expect(screen.queryByText(/新增活動/)).toBeNull()
 })
 
 async function openInvite(overrides: Record<string, unknown>, patch: ApiRoutes[string]) {

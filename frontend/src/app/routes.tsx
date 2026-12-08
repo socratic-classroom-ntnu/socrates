@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 // 分組課的頁面先 import：它們帶進的全域樣式要排在外框與課程頁的 CSS 前面，後者才蓋得過。
 // 下面課程頁的 import 照搬來之前的順序排，課程與外框的樣式表之間才會照原本的順序疊。順序由 app/styleOrder.test.ts 守住。
@@ -6,35 +7,26 @@ import {
   LegacyTeacherCourseRoute,
   LegacyTeacherRoute,
 } from './legacyRoutes'
-import { ActivityFormModal } from '../features/authoring/activity-form/ActivityFormModal'
-import Danmaku from '../features/danmaku/Danmaku'
-import { GroupResult } from '../features/group-dialogue/GroupResult'
-import { PollResult } from '../features/group-dialogue/PollResult'
-import QuestionBank from '../features/question-bank/QuestionBank'
-import { WaitingRoom } from '../features/student-classroom/WaitingRoom'
 import type { components } from '../contract/classroomTypes'
 import { useResource } from '../contract/useResource'
 import { useT } from '../i18n/useT'
 // 元件庫的樣式（CSS Modules，還沒進 @layer，D20）在所有課程頁之前載入一次，頁面傳進去的 className 才蓋得過；順序由 styleOrder.test.ts 守住
 import '../ui'
 import { ComingSoonPage, NotFoundPage } from '../components/ComingSoonPage'
-import { GroupsPage } from '../features/student-classroom/GroupsPage'
 import { HomePage } from '../features/course/home/HomePage'
 import { JoinActivityPage } from '../features/course/join/JoinActivityPage'
 import { JoinCoursePage } from '../features/course/join/JoinCoursePage'
-import { ScanPage } from '../features/course/scan/ScanPage'
 import { StudentCoursePage } from '../features/course/learn/StudentCoursePage'
 import { SoloActivityPage } from '../features/solo-activity/SoloActivityPage'
 import { SoloDialoguePage } from '../features/solo-activity/SoloDialoguePage'
 import { TeacherCoursePage } from '../features/course/teach/TeacherCoursePage'
 import { MyDialoguesPage } from '../features/course/practice/MyDialoguesPage'
-import { TeacherAnalysisPage } from '../features/course/teach/TeacherAnalysisPage'
-import { TeacherLivePage } from '../features/course/teach/TeacherLivePage'
-import { TeacherTranscriptPage } from '../features/course/teach/transcript/TeacherTranscriptPage'
-import { ActivityEditorPage } from '../features/course/teach/editor/ActivityEditorPage'
-import { ActivityProjectorPage, CourseProjectorPage } from '../features/course/teach/ProjectorPages'
+// 以下重型教師頁改為動態載入，但保留全域樣式表的靜態 import 順序，確保與 styleOrder.test.ts 一致。
+import '../styles/teacher-analysis.css'
+import '../styles/teacher-transcript.css'
+import '../styles/date-time-field.css'
+import '../styles/editor.css'
 import { CreateCourseRedirect, TeacherDesktopOnly } from '../features/course/teach/TeacherDesktopOnly'
-import { AIConnectionPage } from '../features/ai-settings/AIConnectionPage'
 import { GuestJoinPage } from '../features/auth/GuestJoinPage'
 import { GuestLoginPage, GuestUpgradePage } from '../features/auth/GuestAccountPages'
 import { LoginPage } from '../features/auth/LoginPage'
@@ -45,12 +37,63 @@ import { DemoSurface } from './DemoSurface'
 import { RoleGate } from './RoleGate'
 // 後台用 src/ui 元件：要在 import '../ui' 與課程頁之後（styleOrder.test.ts）
 import { AdminGate } from '../features/admin/AdminGate'
-import { AdminPage } from '../features/admin/AdminPage'
 import { GroupModeGate } from '../shared/GroupModeGate'
-import { AccountSettingsPage } from '../features/account/AccountSettingsPage'
-import { AccountSubpage } from '../features/account/AccountSubpage'
-import { NotificationsPage } from '../features/notifications/NotificationsPage'
 import { NotificationsProvider } from '../features/notifications/NotificationsProvider'
+
+// 非首屏與重型頁面採 React.lazy 拆包，縮減初始 JS bundle。
+const ActivityFormModal = lazy(() =>
+  import('../features/authoring/activity-form/ActivityFormModal').then(m => ({ default: m.ActivityFormModal })),
+)
+const Danmaku = lazy(() => import('../features/danmaku/Danmaku'))
+const GroupResult = lazy(() =>
+  import('../features/group-dialogue/GroupResult').then(m => ({ default: m.GroupResult })),
+)
+const PollResult = lazy(() =>
+  import('../features/group-dialogue/PollResult').then(m => ({ default: m.PollResult })),
+)
+const QuestionBank = lazy(() => import('../features/question-bank/QuestionBank'))
+const WaitingRoom = lazy(() =>
+  import('../features/student-classroom/WaitingRoom').then(m => ({ default: m.WaitingRoom })),
+)
+const GroupsPage = lazy(() =>
+  import('../features/student-classroom/GroupsPage').then(m => ({ default: m.GroupsPage })),
+)
+const ScanPage = lazy(() =>
+  import('../features/course/scan/ScanPage').then(m => ({ default: m.ScanPage })),
+)
+const TeacherAnalysisPage = lazy(() =>
+  import('../features/course/teach/TeacherAnalysisPage').then(m => ({ default: m.TeacherAnalysisPage })),
+)
+const TeacherLivePage = lazy(() =>
+  import('../features/course/teach/TeacherLivePage').then(m => ({ default: m.TeacherLivePage })),
+)
+const TeacherTranscriptPage = lazy(() =>
+  import('../features/course/teach/transcript/TeacherTranscriptPage').then(m => ({ default: m.TeacherTranscriptPage })),
+)
+const ActivityEditorPage = lazy(() =>
+  import('../features/course/teach/editor/ActivityEditorPage').then(m => ({ default: m.ActivityEditorPage })),
+)
+const ActivityProjectorPage = lazy(() =>
+  import('../features/course/teach/ProjectorPages').then(m => ({ default: m.ActivityProjectorPage })),
+)
+const CourseProjectorPage = lazy(() =>
+  import('../features/course/teach/ProjectorPages').then(m => ({ default: m.CourseProjectorPage })),
+)
+const AIConnectionPage = lazy(() =>
+  import('../features/ai-settings/AIConnectionPage').then(m => ({ default: m.AIConnectionPage })),
+)
+const AdminPage = lazy(() =>
+  import('../features/admin/AdminPage').then(m => ({ default: m.AdminPage })),
+)
+const AccountSettingsPage = lazy(() =>
+  import('../features/account/AccountSettingsPage').then(m => ({ default: m.AccountSettingsPage })),
+)
+const AccountSubpage = lazy(() =>
+  import('../features/account/AccountSubpage').then(m => ({ default: m.AccountSubpage })),
+)
+const NotificationsPage = lazy(() =>
+  import('../features/notifications/NotificationsPage').then(m => ({ default: m.NotificationsPage })),
+)
 
 // 舊網址上的一次性 token 先轉到專用頁，不放進一般的登入返回網址。
 // 舊的 AI 連線設定入口（多連線頁）一律轉到新頁面：舊頁能改同一份設定，留著會讓新頁顯示的跟學生實際用的不一樣。
@@ -86,7 +129,7 @@ export function AppRoutes() {
   const { pathname, search } = useLocation()
   const redirect = legacyRedirect(pathname, search)
   if (redirect) return <Navigate to={redirect} replace />
-  return <NotificationsProvider><Routes>
+  return <NotificationsProvider><Suspense fallback={<LoadingScreen />}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/verify" element={<VerifyPage />} />
     <Route path="/join/guest" element={<GuestJoinPage />} />
@@ -176,5 +219,5 @@ export function AppRoutes() {
       </Route>
     </Route>
     <Route path="*" element={<NotFoundPage />} />
-  </Routes></NotificationsProvider>
+  </Routes></Suspense></NotificationsProvider>
 }

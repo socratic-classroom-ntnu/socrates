@@ -8,7 +8,7 @@ import { formatDateTime } from '../../i18n/format'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import '../../styles/solo.css'
-import { isDeletedPracticeActivity, type SoloActivityView } from './soloView'
+import { isDeletedPracticeActivity, type SoloActivityView, type SoloAttemptView } from './soloView'
 
 const SCENARIO_NOTE = { confirmed: 'confirmed', capped: 'capped', in_dialogue: 'inDialogue' } as const
 
@@ -59,14 +59,18 @@ export function SoloActivityPage() {
 
   async function start() {
     if (data.attempt) {
-      navigate(`/learn/activities/${activityId}/dialogue`)
+      navigate(`/learn/activities/${activityId}/dialogue`, {
+        state: { attemptId: data.attempt.id },
+      })
       return
     }
     setStarting(true)
     setStartError(null)
     try {
-      await api(`/solo/activities/${activityId}/attempt`, 'POST')
-      navigate(`/learn/activities/${activityId}/dialogue`)
+      const created = await api(`/solo/activities/${activityId}/attempt`, 'POST') as SoloAttemptView | null
+      navigate(`/learn/activities/${activityId}/dialogue`, {
+        state: created?.id ? { attemptId: created.id, initialAttempt: created } : undefined,
+      })
     } catch (error) {
       setStartError(error)
     } finally {

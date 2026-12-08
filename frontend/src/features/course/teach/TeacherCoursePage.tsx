@@ -28,6 +28,12 @@ export function TeacherCoursePage() {
   const { pathname } = useLocation()
   const tab = tabOf(pathname)
   const course = useResource<Course>(`/courses/${courseId}?role=teacher`)
+  const activities = useResource<components['schemas']['ActivityTeacherList']>(
+    tab === 'activities' ? `/courses/${courseId}/activities?role=teacher` : null,
+  )
+  const roster = useResource<components['schemas']['SoloCourseRosterView']>(
+    tab === 'students' ? `/solo/courses/${courseId}/students` : null,
+  )
   const [inviting, setInviting] = useState(false)
 
   if (course.loading && !course.data) return <main className="teach-page" aria-busy="true" />
@@ -67,8 +73,8 @@ export function TeacherCoursePage() {
         {item.label}{item.count !== undefined && <span className="teach-tabs__count"> {item.count}</span>}
       </Link>)}
     </nav>
-    {tab === 'activities' && <ActivityCards courseId={data.id} canCreate={data.available_actions.includes('create_activity')} />}
-    {tab === 'students' && <CourseStudentsPanel courseId={data.id} onChanged={() => { void course.reload() }} />}
+    {tab === 'activities' && <ActivityCards courseId={data.id} canCreate={data.available_actions.includes('create_activity')} resource={activities} />}
+    {tab === 'students' && <CourseStudentsPanel courseId={data.id} onChanged={() => { void course.reload() }} resource={roster} />}
     {tab === 'settings' && <ComingSoonPage variant="panel" body={t('course.settingsSoon')} backTo={base} backLabel={t('course.backToActivities')} />}
     {inviting && <InviteDialog
       kind="course"

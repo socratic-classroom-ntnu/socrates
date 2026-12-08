@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
+import { useResource, type Resource } from '../../../contract/useResource'
 import { Menu } from '../../../components/Menu'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
@@ -19,10 +19,19 @@ type Student = Roster['students'][number]
 const PAGE_SIZE = 8
 
 /** T4s 學生名單: the server's order (newest 最近活動 first), searched and paged here (P5, P11, P14). */
-export function CourseStudentsPanel({ courseId, onChanged }: { courseId: string; onChanged(): void }) {
+export function CourseStudentsPanel({
+  courseId,
+  onChanged,
+  resource,
+}: {
+  courseId: string
+  onChanged(): void
+  resource?: Resource<Roster>
+}) {
   const { t, locale } = useT('teach')
   const translate = t as unknown as Translate
-  const roster = useResource<Roster>(`/solo/courses/${courseId}/students`)
+  const fetched = useResource<Roster>(resource ? null : `/solo/courses/${courseId}/students`)
+  const roster = resource ?? fetched
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [removing, setRemoving] = useState<Student | null>(null)

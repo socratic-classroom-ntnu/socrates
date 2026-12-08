@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
+import { useResource, type Resource } from '../../../contract/useResource'
 import { Dialog } from '../../../components/Dialog'
 import { Menu, type MenuItem } from '../../../components/Menu'
 import { errorCode, errorMessage } from '../../../i18n/errors'
@@ -29,10 +29,19 @@ const isFilter = (value: string | null): value is Filter => value !== null && va
 type Confirm = { kind: 'end' | 'cancel' | 'delete'; card: Card }
 
 /** T4: filter chips and activity cards; every state change is gated by the card's available_actions. */
-export function ActivityCards({ courseId, canCreate }: { courseId: string; canCreate: boolean }) {
+export function ActivityCards({
+  courseId,
+  canCreate,
+  resource,
+}: {
+  courseId: string
+  canCreate: boolean
+  resource?: Resource<List>
+}) {
   const { t, locale } = useT('teach')
   const navigate = useNavigate()
-  const list = useResource<List>(`/courses/${courseId}/activities?role=teacher`)
+  const fetched = useResource<List>(resource ? null : `/courses/${courseId}/activities?role=teacher`)
+  const list = resource ?? fetched
   const [params, setParams] = useSearchParams()
   const raw = params.get('filter')
   const filter: Filter = isFilter(raw) ? raw : 'all'

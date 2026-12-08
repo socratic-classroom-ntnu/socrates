@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { openSoloVoiceSocket } from '../../../contract/classroomClient'
-import { can, type SoloAction, type SoloAttemptView } from '../soloView'
+import { can, REVIEW_STATES, type SoloAction, type SoloAttemptView } from '../soloView'
 import { demoLevel } from './sphere/hoberman'
 import { audioContextClass, level, Player, toPcm16 } from './voiceAudio'
 
@@ -11,7 +11,7 @@ export type VoiceEnd = { reason: string; text: string }
 export type VoiceSaid = { role: 'student' | 'tutor'; text: string }[]
 
 type ServerMessage =
-  | { type: 'caption'; text: string }
+  | { type: 'caption'; text: string; opening?: boolean }
   | { type: 'student'; text: string }
   | { type: 'view'; view: SoloAttemptView }
   | { type: 'interrupted' }
@@ -67,6 +67,12 @@ export function useSoloVoice(
   const micLevel = useRef(0)
   // guessedAt: when the microphone alone said the student had finished (0 once the backend confirms).
   const speech = useRef({ talking: false, quietSince: 0, guessedAt: 0 })
+  // Fizzy 12/08: when voice ends (the final summary, the message limit, the end of the attempt),
+  // what Socrates is still saying plays out first. Meanwhile the microphone is closed, and a view
+  // that would take the page to the final summary is held until then.
+  const closing = useRef(false)
+  const held = useRef<SoloAttemptView | null>(null)
+  const timers = useRef<number[]>([])
   useEffect(() => { statusNow.current = status }, [status])
   const publish = useCallback((next: VoiceSaid) => {
     if (next.length === 0 && said.current.length === 0) return
@@ -77,6 +83,9 @@ export function useSoloVoice(
 
   const stop = useCallback(() => {
     run.current += 1
+    timers.current.forEach(timer => window.clearTimeout(timer))
+    timers.current = []
+    closing.current = false
     if (processor.current) processor.current.onaudioprocess = null
     processor.current = null
     socket.current?.close()
@@ -92,7 +101,26 @@ export function useSoloVoice(
     speech.current = { talking: false, quietSince: 0, guessedAt: 0 }
     replying.current = false
     publish([])
+    // A view held for the end of the playback goes to the page now.
+    const view = held.current
+    held.current = null
+    if (view) viewRef.current(view)
   }, [publish])
+
+  /** Voice is ending: the microphone goes off now, while what Socrates is saying plays out. */
+  const closeMic = useCallback(() => {
+    closing.current = true
+    stream.current?.getTracks().forEach(track => track.stop())
+    stream.current = null
+    micLevel.current = 0
+  }, [])
+
+  /** Runs ``then`` once the audio already queued has played out (at once when nothing is). */
+  const afterPlayback = useCallback((then: () => void) => {
+    const left = player.current?.pending() ?? 0
+    if (left <= 0) { then(); return }
+    timers.current.push(window.setTimeout(then, left * 1000))
+  }, [])
 
   useEffect(() => stop, [stop])
 
@@ -107,6 +135,8 @@ export function useSoloVoice(
     try { message = JSON.parse(String(event.data)) as ServerMessage } catch { return }
     if (message.type === 'caption') {
       setCaption(message.text)
+      // A scenario's opening is already on the page (the view brought it): not shown again.
+      if (message.opening) return
       const before = said.current
       const growing = replying.current && before.at(-1)?.role === 'tutor'
       publish([...(growing ? before.slice(0, -1) : before), { role: 'tutor', text: message.text }])
@@ -117,8 +147,21 @@ export function useSoloVoice(
       replying.current = false
       publish([...said.current, { role: 'student', text: message.text }])
     } else if (message.type === 'view') {
+      const view = message.view
+      if (REVIEW_STATES.includes(view.state) && (player.current?.pending() ?? 0) > 0) {
+        // The final summary replaces voice on the page: not before Socrates has finished.
+        closeMic()
+        held.current = view
+        afterPlayback(() => {
+          if (held.current !== view) return
+          held.current = null
+          viewRef.current(view)
+          publish([])
+        })
+        return
+      }
       // Same handler, same update: the stored messages come in as these go, so nothing shows twice.
-      viewRef.current(message.view)
+      viewRef.current(view)
       publish([])
     } else if (message.type === 'interrupted') {
       player.current?.stop(); setStatus('listening')
@@ -130,9 +173,10 @@ export function useSoloVoice(
       window.setTimeout(() => setStatus(current => (current === 'speaking' ? 'listening' : current)), left * 1000)
     } else if (message.type === 'to_typing') {
       setEnded({ reason: message.reason, text: message.text })
-      stop()
+      closeMic()
+      afterPlayback(stop)
     }
-  }, [publish, stop])
+  }, [afterPlayback, closeMic, publish, stop])
 
   /** The microphone alone decides when the student has finished, as the demo does (SPEECH). */
   const hearSpeech = useCallback((db: number, now: number) => {
@@ -198,6 +242,8 @@ export function useSoloVoice(
     ws.onopen = () => { if (socket.current === ws) setStatus('listening') }
     ws.onclose = closed => {
       if (socket.current !== ws) return
+      // The backend closes normally right after saying voice ends: the playback still finishes.
+      if (closed.code === 1000 && closing.current) return
       if (closed.code === 4403 || closed.code === 4409) setError('unavailable')
       else if (closed.code !== 1000) setError('service')
       stop()
@@ -207,7 +253,7 @@ export function useSoloVoice(
     processor.current = node
     node.onaudioprocess = frame => {
       const samples = frame.inputBuffer.getChannelData(0)
-      if (!micOpen.current || ws.readyState !== WebSocket.OPEN) return
+      if (!micOpen.current || closing.current || ws.readyState !== WebSocket.OPEN) return
       ws.send(toPcm16(samples, audio.sampleRate))
       micLevel.current = level(samples)
       hearSpeech(demoLevel(micLevel.current), performance.now())

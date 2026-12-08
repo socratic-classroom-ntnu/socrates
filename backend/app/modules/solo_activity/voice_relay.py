@@ -14,12 +14,13 @@ ignoring the rules or asking for the settings is answered from the system instru
 browser cannot reach. Language, quotation and on-topic checks run on the stored text afterwards,
 as for typing.
 
-Turns go through voice_turns (the typing machine and tutor), and every confirmation point the
-backend offers is settled by voice (voice_turns.answer): the scenarios' summaries, a summary at the
-message limit (acknowledged), the next scenario, and the final summary, so once voice mode is on
-the student never has to touch the screen. Transcripts are kept in the student's script. The
-relay opens one voice model session per scenario, counts voice time against the daily limit, and
-ends voice mode when the attempt is completed, the limit is reached, or voice mode is switched off.
+Turns go through voice_turns (the typing machine and tutor), and each scenario's summary is
+settled by voice (voice_turns.answer), then the next scenario. Voice goes only as far as the last
+scenario (Fizzy 11/20, 12/08): when the attempt reaches the final summary it ends, and the card
+takes over. A summary at the message limit is read, kept as heard, and voice ends there too: the
+student acknowledges it on the card, as in text mode. Transcripts are kept in the student's script.
+The relay opens one voice model session per scenario, counts voice time against the daily limit,
+and ends voice mode at those points, when the limit is reached, or when voice mode is switched off.
 """
 
 from __future__ import annotations
@@ -52,7 +53,7 @@ from app.modules.solo_activity.voice_readout import to_script
 from app.modules.solo_activity.voice_turns import Point, VoiceStep
 
 ToTyping = Literal[
-    "done", "ended", "quota", "practice_quota", "unavailable", "disabled", "idle", "error"
+    "done", "capped", "ended", "quota", "practice_quota", "unavailable", "disabled", "idle", "error"
 ]
 REFUSED: dict[str, ToTyping] = {
     "ACTIVITY_ENDED": "ended",
@@ -84,18 +85,24 @@ LEAK_NOTE = (
 NEXT_SCENARIO = "我們看下一個情境，黑板上的內容是新的條件。你會怎麼做？為什麼？"
 
 
-def opening_of(view: dict[str, Any]) -> str:
-    """What Socrates reads as a scenario opens: the opening written for it, or the fixed sentence
-    for a scenario that has none (the teacher's, or one written before openings existed)."""
+def lead_of(view: dict[str, Any]) -> str | None:
+    """The opening written for the current scenario, if it has one."""
     index = view.get("scenario_index")
     for scenario in view.get("scenarios") or []:
         if scenario.get("index") == index and scenario.get("lead"):
             return str(scenario["lead"])
-    return NEXT_SCENARIO
+    return None
+
+
+def opening_of(view: dict[str, Any]) -> str:
+    """What Socrates reads as a scenario opens: the opening written for it, or the fixed sentence
+    for a scenario that has none (the teacher's, or one written before openings existed)."""
+    return lead_of(view) or NEXT_SCENARIO
 
 
 TO_TYPING_TEXT: dict[ToTyping, str] = {
     "done": "這次的討論完成了，最後的整理在畫面上。",
+    "capped": "這個情境的訊息已經到上限，整理在畫面上，看完按「好，我知道了」繼續。",
     "ended": "老師已經結束這個活動，語音先停在這裡。",
     "quota": voice_usage.USED_UP,
     "practice_quota": "今天的新練習額度用完，無法開始這筆練習。",
@@ -156,6 +163,9 @@ class _Turn:
     blocked: bool = False
     dropped: bool = False  # this reply is not for the student (a free reply to 對, say)
     interrupted: bool = False
+    # Socrates reading a scenario's opening: the page already shows it (the view brought it),
+    # so its captions are marked and the chat does not show it a second time.
+    opening: bool = False
 
 
 class VoiceRelay:
@@ -189,7 +199,6 @@ class VoiceRelay:
         self.readout_interrupted = False
         self.asks = 0  # times the question was asked again at this point
         self.reads = 0  # times the summary was read again at this point
-        self.final_retried = False
         self.leak_retries = 0
         self.pending: asyncio.Task[VoiceStep] | None = None
         self.heard: asyncio.Future[str] | None = None
@@ -245,13 +254,29 @@ class VoiceRelay:
 
     async def start(self) -> None:
         state, scenario = await self._scenario()
+        if state in service.REVIEW_STATES:
+            # Already at the final summary (another tab confirmed after voice was allowed, sol
+            # round 13): no voice session, the page gets the attempt as it is, and voice ends (V1).
+            view: dict[str, Any] = await self._db(
+                lambda db, acc: service.attempt_view(db, acc, self.attempt_id, self.clock())
+            )
+            await self._view(view)
+            await self._after_point(view)
+            return
+        if state == "confirming":
+            point: Point | None = await self._db(
+                lambda db, acc: voice_turns.point_of(db, acc, self.attempt_id, self.clock())
+            )
+            if point is not None and point.capped:
+                # At the message limit there is nothing more for voice: the card is the student's
+                # (Fizzy 12/08). No voice session is opened, nothing is read or stored again.
+                await self._end("capped")
+                return
         self.live = await self._open(scenario)
         if self.live is None:
             return
-        if state in ("confirming", "reflecting"):
+        if state == "confirming":
             await self._read_point()
-        elif state == "reviewing":
-            await self._after_point({"state": state})
 
     async def from_browser(self, pcm: bytes) -> None:
         await self._tick()
@@ -353,7 +378,12 @@ class VoiceRelay:
             await self._ensure_visible()
             self.said += str(event.data)
         elif event.kind in ("audio", "output_text") and self.said.strip() and self.pending is None:
+            turn = self.turn
             await self._student_finished()
+            if self.turn is not turn:
+                # Settling the answer moved voice to a new session (the next scenario): this event
+                # is the old session's reply and must not leak into the new one (sol round 12).
+                return
         if event.kind == "audio":
             await self._audio(bytes(event.data) if isinstance(event.data, bytes) else b"")
         elif event.kind == "output_text":
@@ -382,6 +412,11 @@ class VoiceRelay:
             await self._ensure_visible()
             await self.send_json({"type": "student", "text": said})
             await self._finish_later(prepared)
+            return
+        if self.point.capped:
+            # Nothing to answer at the message limit: the card is the student's to acknowledge.
+            self.turn.dropped = True
+            await self._keep_limit_readout(self.heard_readout)
             return
         await self._ensure_visible()
         await self.send_json({"type": "student", "text": said})
@@ -502,7 +537,10 @@ class VoiceRelay:
         t.allowed_bytes = t.audio_bytes * upto / max(len(t.text), 1) - HOLD_BACK_BYTES
         t.released = t.text[:upto]
         await self._ensure_visible()
-        await self.send_json({"type": "caption", "text": to_script(t.released, self.locale)})
+        caption: dict[str, Any] = {"type": "caption", "text": to_script(t.released, self.locale)}
+        if t.opening:
+            caption["opening"] = True
+        await self.send_json(caption)
         await self._release()
 
     async def _turn_complete(self) -> None:
@@ -529,12 +567,16 @@ class VoiceRelay:
             self.heard_readout, self.readout_interrupted = heard, t.interrupted
             self.phase = "answer"
             if self.point is not None and self.point.capped:
-                # At the message limit there is nothing to answer: read, then acknowledged.
-                await self._acknowledge(heard)
+                # At the message limit there is nothing to answer: what was heard is kept, and
+                # the student acknowledges the summary on the card.
+                await self._keep_limit_readout(heard)
             await self._count_time()
             return
         if self.phase == "answer" and t.interrupted:
-            # The interrupted readout's own end: the answer is still to come.
+            # The interrupted readout's own end: the answer is still to come, except at the message
+            # limit, where there is none (whatever the student cut in with acknowledges nothing).
+            if self.point is not None and self.point.capped:
+                await self._keep_limit_readout(self.heard_readout)
             await self._count_time()
             return
         if self.heard is not None and not self.heard.done():
@@ -585,7 +627,16 @@ class VoiceRelay:
         point: Point | None = await self._db(
             lambda db, acc: voice_turns.point_of(db, acc, self.attempt_id, self.clock())
         )
-        if point is None:
+        if point is None or point.kind != "scenario":
+            # Not at a scenario's summary any more (another tab settled it while voice was
+            # starting, say): the page gets the attempt as it is now, and voice goes on from there;
+            # at the final summary that means it ends (V1).
+            view: dict[str, Any] = await self._db(
+                lambda db, acc: service.attempt_view(db, acc, self.attempt_id, self.clock())
+            )
+            await self._view(view)
+            if view.get("state") != "confirming":
+                await self._after_point(view)
             return
         self.point, self.asks, self.reads = point, 0, 0
         await self._say(point.expected)
@@ -594,16 +645,21 @@ class VoiceRelay:
         self.point, self.spoken, self.asks, self.reads = None, None, 0, 0
         self.phase = "dialogue"
 
-    async def _acknowledge(self, heard: str) -> None:
+    async def _keep_limit_readout(self, heard: str) -> None:
         point = self.point
         assert point is not None
-        step: VoiceStep = await self._db(
-            lambda db, acc: voice_turns.acknowledge(
+        view = await self._db(
+            lambda db, acc: voice_turns.keep_limit_readout(
                 db, acc, self.attempt_id, point, heard, self.clock()
             )
         )
         self._leave_point()
-        await self._confirmed(step)
+        await self._view(view)
+        if view.get("state") == "confirming":
+            await self._end("capped")
+        else:
+            # The student pressed 好，我知道了 while it was read: on from where they are now.
+            await self._after_point(view)
 
     async def _view(self, view: dict[str, Any] | None) -> None:
         if view is not None:
@@ -619,7 +675,8 @@ class VoiceRelay:
         await self._after_point(view or {})
 
     async def _after_point(self, view: dict[str, Any]) -> None:
-        """What follows a settled point, all by voice: the next scenario, the final summary, the end."""
+        """What follows a settled point: the next scenario by voice, or the end of voice at the final
+        summary (the card's)."""
         state = view.get("state")
         if state == "between_scenarios":
             await self._next_scenario()
@@ -627,29 +684,11 @@ class VoiceRelay:
             # Only a written scenario follows a settled point this way: it is entered as soon as it
             # exists, so there is no next_scenario to send.
             await self._enter_scenario(view)
-        elif state in ("confirming", "reflecting"):
+        elif state == "confirming":
             await self._read_point()
-        elif state == "reviewing":
-            await self._final_failed()
-        elif state == "completed":
+        elif state in service.REVIEW_STATES:
+            # The final summary is the card's: voice ends here.
             await self._end("done")
-
-    async def _final_failed(self) -> None:
-        """No final summary could be written: once more, then finished without one (as the card's
-        two buttons, 再試一次 then 送出)."""
-        action = "submit_review" if self.final_retried else "retry_reflection_prompt"
-        self.final_retried = True
-
-        def act(db: Any, account: Account) -> dict[str, Any]:
-            out: dict[str, Any] = service.begin_action(
-                db, account, self.attempt_id, action, None, self.clock()
-            )
-            return out
-
-        out = await self._db(act)
-        view = out["view"] if "view" in out else await service.finish_action(out)
-        await self._view(view)
-        await self._after_point(view)
 
     async def _next_scenario(self) -> None:
         def advance(db: Any, account: Account) -> dict[str, Any]:
@@ -674,6 +713,10 @@ class VoiceRelay:
         if old is not None:
             self._keep_usage(old)
             await old.close()
+        # A new session, a new turn: the old session's unfinished reply (the free reply to 對,
+        # dropped) must not silence the opening.
+        # Only a written opening is already in the chat; the fixed sentence is not (sol round 11).
+        self.turn = _Turn(opening=lead_of(view) is not None)
         await self._send(READ_VERBATIM.format(opening_of(view)))
 
     # ---- time and switch -------------------------------------------------------------------
@@ -701,8 +744,8 @@ def available(
     *,
     practice_clock: Callable[[], float] | None = None,
 ) -> machine.AttemptState:
-    """The attempt voice can join: the student's own, talking or at a point voice settles (a
-    summary to confirm, or the final summary), time left today."""
+    """The attempt voice can join: the student's own, talking or at a scenario's summary to
+    confirm (the final summary is the card's), time left today."""
     row = service._locked_attempt(db, account, attempt_id)
     if not voice_mode_ready(db):
         raise DomainError("VOICE_MODE_DISABLED", 403)
@@ -711,7 +754,7 @@ def available(
     service._refuse_if_ended(db, row, at)
     a = service._state(row)
     actions = machine.actions_for(a, at)
-    if "send_message" not in actions and a.state not in ("confirming", "reflecting", "reviewing"):
+    if "send_message" not in actions and a.state != "confirming":
         raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)
     if "send_message" in actions:
         practice_records.ensure_first_message_allowed(db, account, row, at, clock=practice_clock)

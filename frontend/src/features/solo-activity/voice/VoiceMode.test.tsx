@@ -552,6 +552,108 @@ describe('語音模式的狀態轉換（useSoloVoice）', () => {
   })
 })
 
+describe('語音結束時先講完（useSoloVoice，Fizzy 12/08）', () => {
+  const final = { ...base, state: 'reflecting', available_actions: ['submit_reflection', 'continue_reflection'] } as unknown as SoloAttemptView
+  const frame = { inputBuffer: { getChannelData: () => new Float32Array(4800).fill(0.1) } }
+
+  async function speaking(onView = jest.fn()) {
+    const track = { stop: jest.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: jest.fn(async () => ({ getTracks: () => [track] })) },
+    })
+    renderVoice(base, true, onView)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    // 0.1 s of Socrates still to play.
+    act(() => { socket.onmessage?.({ data: new Int16Array(2400).fill(1000).buffer } as MessageEvent) })
+    return { socket, onView, track }
+  }
+
+  it('進入最後整理時，正在播的話播完才把畫面交給整理卡；這段時間不收音', async () => {
+    jest.useFakeTimers()
+    try {
+      const { socket, onView, track } = await speaking()
+      act(() => { socket.receive({ type: 'view', view: final }) })
+      // The microphone itself is off at once, not only its sending (Codex round 7).
+      expect(track.stop).toHaveBeenCalled()
+      act(() => { socket.receive({ type: 'to_typing', reason: 'done', text: '這次的討論完成了，最後的整理在畫面上。' }) })
+      act(() => { socket.onclose?.({ code: 1000 } as CloseEvent) })
+      expect(onView).not.toHaveBeenCalled()
+      expect(screen.getByRole('region', { name: '語音模式' })).toBeInTheDocument()
+      const sent = socket.sent.length
+      act(() => { processor.onaudioprocess?.(frame) })
+      expect(socket.sent).toHaveLength(sent)
+      act(() => { jest.advanceTimersByTime(150) })
+      expect(onView).toHaveBeenCalledWith(final)
+      expect(screen.queryByRole('region', { name: '語音模式' })).toBeNull()
+      expect(screen.getByRole('status')).toHaveTextContent('最後的整理在畫面上')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('到訊息上限時，念完整理才關語音，留下說明', async () => {
+    jest.useFakeTimers()
+    try {
+      const { socket, track } = await speaking()
+      act(() => { socket.receive({ type: 'to_typing', reason: 'capped', text: '這個情境的訊息已經到上限' }) })
+      expect(track.stop).toHaveBeenCalled()
+      expect(screen.getByRole('region', { name: '語音模式' })).toBeInTheDocument()
+      act(() => { jest.advanceTimersByTime(150) })
+      expect(screen.queryByRole('region', { name: '語音模式' })).toBeNull()
+      expect(screen.getByRole('status')).toHaveTextContent('這個情境的訊息已經到上限')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('沒有聲音還在播時，整理卡馬上接手', async () => {
+    const onView = jest.fn()
+    renderVoice(base, true, onView)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    act(() => { FakeSocket.last!.onopen?.() })
+    act(() => { FakeSocket.last!.receive({ type: 'view', view: final }) })
+    expect(onView).toHaveBeenCalledWith(final)
+  })
+
+  it('播完前按「切換回文字模式」：立刻停，留著的畫面馬上交出去', async () => {
+    const { socket, onView } = await speaking()
+    act(() => { socket.receive({ type: 'view', view: final }) })
+    expect(onView).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(onView).toHaveBeenCalledWith(final)
+    expect(screen.queryByRole('region', { name: '語音模式' })).toBeNull()
+  })
+
+  it('對話中的畫面照常馬上更新，不等聲音播完', async () => {
+    const { socket, onView } = await speaking()
+    act(() => { socket.receive({ type: 'view', view: base }) })
+    expect(onView).toHaveBeenCalledWith(base)
+  })
+})
+
+describe('新情境的開場（useSoloVoice）', () => {
+  it('念開場的字幕不進聊天：畫面上已經有那則開場，不會出現第二則', async () => {
+    const onSaid = jest.fn()
+    render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <VoiceMode view={base} onView={jest.fn()} onSaid={onSaid} />
+    </PublicConfigProvider>)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    act(() => { socket.receive({ type: 'caption', text: '那如果今天是你的朋友呢？', opening: true }) })
+    expect(onSaid).not.toHaveBeenCalled()
+    // Full screen still shows what is being said.
+    fireEvent.click(screen.getByRole('button', { name: '全螢幕' }))
+    expect(screen.getByText('那如果今天是你的朋友呢？')).toBeInTheDocument()
+    // The next ordinary reply goes to the chat as before.
+    act(() => { socket.receive({ type: 'caption', text: '為什麼？' }) })
+    expect(onSaid).toHaveBeenLastCalledWith([{ role: 'tutor', text: '為什麼？' }])
+  })
+})
+
 describe('語音模式的取消與重啟（useSoloVoice）', () => {
   function pendingMic() {
     const tracks: Array<{ stop: jest.Mock }> = []

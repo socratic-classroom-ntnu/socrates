@@ -3,8 +3,10 @@
 A scripted voice model stands in for Gemini Live. The browser can only send microphone audio; the
 system instruction (rules and scenario) comes from the backend, the stored dialogue comes from the
 voice model's transcripts, and audio reaches the student only after its sentence passed the
-no-leak check. Every confirmation point is settled by voice up to the end of the attempt; the
-daily limit and the switch end voice mode as specified. What is shown and stored is in the
+no-leak check. Every scenario's confirmation point is settled by voice; the final summary is not
+(Fizzy 11/20, 12/08): voice ends when the attempt reaches it, and at the message limit it ends after
+reading the capped summary, which the student acknowledges on the card. The daily limit and the
+switch end voice mode as specified. What is shown and stored is in the
 student's script (Taiwan traditional characters for zh-Hant).
 """
 
@@ -134,6 +136,15 @@ async def said(h, text):
     assert h.live.texts[-1] == text
 
 
+async def ended(h):
+    """Wait until the relay has told the browser that voice ends; returns that message."""
+    for _ in range(300):
+        if h.json and h.json[-1]["type"] == "to_typing":
+            return h.json[-1]
+        await asyncio.sleep(0.01)
+    raise AssertionError(f"voice did not end: {h.types()[-5:]}")
+
+
 def messages(attempt_id):
     with storage.transaction() as db:
         rows = db.scalars(
@@ -253,7 +264,7 @@ def to_confirming(h, replies):
     ]
 
 
-def test_a_spoken_yes_confirms_the_summary_and_voice_goes_on_to_the_end_of_the_attempt(
+def test_a_spoken_yes_confirms_the_summary_and_voice_ends_at_the_final_summary(
     client, tutor, voice_on
 ):
     _, replies = tutor
@@ -281,11 +292,11 @@ def test_a_spoken_yes_confirms_the_summary_and_voice_goes_on_to_the_end_of_the_a
             == MET["summary"]["current_position"]
         )
     assert messages(attempt_id)[-2:] == [("tutor", text), ("student", "對")]
-    # No model was there to write the final summary: tried once more, then finished without it,
-    # all by voice; nothing was left for the student to press.
+    # No model was there to write the final summary. Voice does not retry or finish it for the
+    # student: it ends, and the card's 再試一次 / 送出 are theirs to press.
     with storage.transaction() as db:
-        assert db.get(SoloAttempt, attempt_id).state == "completed"
-    assert h.json[-1]["type"] == "to_typing" and h.json[-1]["reason"] == "done"
+        assert db.get(SoloAttempt, attempt_id).state == "reviewing"
+    assert h.json[-1] == {"type": "to_typing", "reason": "done", "text": vr.TO_TYPING_TEXT["done"]}
 
 
 def test_an_interrupted_summary_is_not_confirmed_but_read_again(client, tutor, voice_on):
@@ -331,7 +342,7 @@ def test_what_is_shown_and_stored_is_in_taiwan_traditional_characters(client, tu
     assert {"type": "student", "text": "我覺得不能主動害人"} in h.json
 
 
-def test_the_final_summary_is_read_and_confirmed_by_voice(client, tutor, voice_on):
+def test_the_final_summary_is_left_to_the_card_and_never_read(client, tutor, voice_on):
     from app.modules.solo_activity.voice_readout import final_readout
     from tests.solo_activity.test_solo_final_confirmation import FINAL, NO_SCENARIO
 
@@ -346,16 +357,73 @@ def test_the_final_summary_is_read_and_confirmed_by_voice(client, tutor, voice_o
         await play(h, *socrates_says(text))
         replies.extend([yes, NO_SCENARIO, FINAL])
         await play(h, *student_says("對"), vr.LiveEvent("audio", b"\x06"))
-        await said(h, vr.READ_VERBATIM.format(final))
-        await play(h, *socrates_says(final))
-        replies.append(yes)
-        await play(h, *student_says("對"), vr.LiveEvent("audio", b"\x07"))
+        assert (await ended(h))["reason"] == "done"
 
     asyncio.run(with_relay(h, script))
     with storage.transaction() as db:
         row = db.get(SoloAttempt, attempt_id)
-        assert row.state == "completed" and row.final["status"] == "confirmed"
-    assert h.json[-1]["reason"] == "done"
+        assert row.state == "reflecting" and row.final["status"] is None
+    # The view with the final summary went out before voice ended; nothing read it out.
+    assert [m["view"]["state"] for m in h.json if m["type"] == "view"][-1] == "reflecting"
+    assert vr.READ_VERBATIM.format(final) not in h.live.texts
+    # Nor can voice be opened again there: the final summary is the card's.
+    with storage.transaction() as db:
+        with pytest.raises(Exception) as joined:
+            vr.available(db, db.get(Account, h.relay.account_id), attempt_id, 1_000_000.0)
+    assert getattr(joined.value, "code", None) == "SOLO_ACTION_UNAVAILABLE"
+
+
+@pytest.mark.parametrize("read_first", [True, False], ids=["seen_confirming", "seen_moved_on"])
+@pytest.mark.parametrize("written", [True, False], ids=["final_written", "final_being_written"])
+def test_voice_opened_as_the_final_summary_arrives_does_not_read_it(
+    client, tutor, voice_on, written, read_first
+):
+    """Voice was asked for at a scenario's summary, and another tab confirmed it meanwhile: the
+    attempt is at the final summary by the time voice starts, and voice ends there too (V1),
+    after giving the page the attempt as it is now (sol rounds 12 and 13), whether the final
+    summary is written yet or not, and whether voice still saw the summary on its first read or
+    not (then no voice session is opened at all)."""
+    from app.modules.solo_activity import service
+    from app.modules.solo_activity.contracts import ConfirmViewpointBody
+    from tests.solo_activity.test_solo_final_confirmation import FINAL, NO_SCENARIO
+
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+
+    async def script():
+        await play(h, *to_confirming(h, replies))
+
+    asyncio.run(with_relay(h, script))
+    # The other tab: 對, then the final summary, written after the response (O6) or not yet.
+    replies.extend([NO_SCENARIO, FINAL] if written else [NO_SCENARIO])
+    with storage.transaction() as db:
+        account = db.get(Account, h.relay.account_id)
+        digest = service.attempt_view(db, account, attempt_id, 1_000_000.0)["summary_digest"]
+        prepared = service.begin_action(
+            db,
+            account,
+            attempt_id,
+            "confirm_viewpoint",
+            ConfirmViewpointBody(summary_digest=digest),
+            1_000_000.0,
+        )
+    asyncio.run(service.finish_action(prepared, None if written else (lambda _: None)))
+    now = "reflecting" if written else "awaiting_reflection_prompt"
+
+    late = Harness(attempt_id, lambda: 1_000_000.0)
+    if read_first:
+
+        async def seen_before_the_confirmation():
+            return "confirming", SCENARIO
+
+        late.relay._scenario = seen_before_the_confirmation
+    asyncio.run(late.relay.start())
+    assert late.json[-1]["type"] == "to_typing" and late.json[-1]["reason"] == "done"
+    shown = [m["view"] for m in late.json if m["type"] == "view"]
+    assert shown and shown[-1]["state"] == now
+    assert not any(text.startswith("請照著念") for live in late.lives for text in live.texts)
+    if not read_first:
+        assert late.lives == []
 
 
 def test_at_the_daily_limit_voice_ends_after_the_current_reply(
@@ -452,6 +520,10 @@ def test_after_a_confirmed_scenario_voice_goes_on_to_the_next_one_in_a_new_sessi
         row = db.get(SoloAttempt, attempt_id)
         assert row.scenario_index == 1 and row.progress[1]["answer"] == "推下去不行"
     assert "to_typing" not in h.types()
+    # The fixed sentence is not what the chat shows for such a scenario: its captions stay in the
+    # chat as said (sol round 11).
+    fixed = [m for m in h.json if m["type"] == "caption" and m["text"] == vr.NEXT_SCENARIO]
+    assert fixed and all("opening" not in m for m in fixed)
 
 
 def test_a_written_next_scenario_opens_with_its_own_opening_read_out(client, tutor, voice_on):
@@ -467,7 +539,9 @@ def test_a_written_next_scenario_opens_with_its_own_opening_read_out(client, tut
     async def script():
         await play(h, *to_confirming(h, replies))
         await replay_read(h, text)
-        await replay_answer(h, replies, YES, "對", next_reply=EXTENSION)
+        replies.extend([dict(YES), EXTENSION])
+        # The free reply to 對 starts with its own audio: it belongs to the old session.
+        await play(h, *student_says("對"), *socrates_says("好的。", b"\x0b"))
         await said(h, vr.READ_VERBATIM.format(EXTENSION["lead"]))
         assert len(h.lives) == 2 and h.lives[0].closed
         assert EXTENSION["scenario"] in h.live.instruction
@@ -475,7 +549,7 @@ def test_a_written_next_scenario_opens_with_its_own_opening_read_out(client, tut
         replies.append(OPENING)
         await play(
             h,
-            *socrates_says(EXTENSION["lead"]),
+            *socrates_says(EXTENSION["lead"], b"\x09"),
             *student_says("朋友也一樣不行"),
             *socrates_says(REPLY),
         )
@@ -485,6 +559,18 @@ def test_a_written_next_scenario_opens_with_its_own_opening_read_out(client, tut
         row = db.get(SoloAttempt, attempt_id)
         assert row.scenario_index == 1 and row.progress[1]["answer"] == "朋友也一樣不行"
     assert "to_typing" not in h.types()
+    # The opening is heard: the reply to 對 that was not for the student does not carry over to
+    # the new session (found while fixing sol round 9), and none of that reply leaks into the
+    # opening either (sol round 12).
+    assert b"\x09" in h.audio_out
+    assert b"\x0b" not in h.audio_out
+    assert not any("好的" in m["text"] for m in h.json if m["type"] == "caption")
+    # The page already shows the opening (the view brought it): its spoken captions say so, so the
+    # chat does not show it a second time (sol round 9). Socrates' next reply is an ordinary one.
+    captions = [m for m in h.json if m["type"] == "caption"]
+    assert [m.get("opening") for m in captions if m["text"] == EXTENSION["lead"]] == [True]
+    replies_shown = [m for m in captions if m["text"] == REPLY]
+    assert replies_shown and all("opening" not in m for m in replies_shown)
 
 
 def test_a_written_scenario_without_an_opening_gets_the_fixed_sentence():
@@ -830,7 +916,7 @@ async def replay_answer(h, replies, verdict, words, response="好的。", next_r
     await play(h, *student_says(words), *socrates_says(response))
 
 
-def test_replay_agreement_advances_two_scenarios_and_submits_final(client, tutor, voice_on):
+def test_replay_agreement_advances_two_scenarios_and_stops_at_the_final(client, tutor, voice_on):
     from app.modules.solo_activity.voice_readout import final_readout
     from tests.solo_activity.test_solo_attempts_api import SECOND, add_scenario
     from tests.solo_activity.test_solo_final_confirmation import FINAL
@@ -851,19 +937,15 @@ def test_replay_agreement_advances_two_scenarios_and_submits_final(client, tutor
         await play(h, *to_confirming(h, replies))
         await replay_read(h, text)
         await replay_answer(h, replies, YES, "對", next_reply=FINAL)
-        await replay_read(h, final_text)
-        await replay_answer(h, replies, YES, "對")
+        assert (await ended(h))["reason"] == "done"
 
     asyncio.run(with_relay(h, script))
     result = replay_snapshot(attempt_id)
-    assert (result["state"], result["index"]) == ("completed", 1)
+    assert (result["state"], result["index"]) == ("reflecting", 1)
     assert [p["status"] for p in result["progress"]] == ["goal_met", "goal_met"]
-    assert result["final"]["status"] == "confirmed"
-    assert replay_decisions(result) == [
-        ("scenario", "confirm"),
-        ("scenario", "confirm"),
-        ("final", "confirm"),
-    ]
+    assert result["final"]["status"] is None
+    assert vr.READ_VERBATIM.format(final_text) not in h.live.texts
+    assert replay_decisions(result) == [("scenario", "confirm"), ("scenario", "confirm")]
 
 
 def test_replay_disagreement_returns_to_discussion_and_counts_retreat(client, tutor, voice_on):
@@ -937,20 +1019,32 @@ def test_replay_distortion_twice_withdraws_without_retreat(client, tutor, voice_
     ]
 
 
-def test_replay_message_cap_acknowledges_without_student_confirmation(
-    client, tutor, voice_on, monkeypatch
+@pytest.mark.parametrize(
+    "cut_off",
+    [None, "readout_ends_first", "answer_comes_first", "card_pressed_first"],
+    ids=[
+        "read_whole",
+        "cut_off_then_yes",
+        "yes_before_the_cut_readout_ends",
+        "card_pressed_while_read",
+    ],
+)
+def test_replay_message_cap_reads_the_summary_and_leaves_it_to_the_student(
+    client, tutor, voice_on, monkeypatch, cut_off
 ):
+    """At the message limit voice reads the capped summary, keeps what was heard and ends; the
+    student presses 好，我知道了 on the card, as in text mode (Fizzy 12/08). A student who cuts in
+    (say with 對) is not taken as acknowledging it either: there is nothing to answer there."""
     from types import SimpleNamespace
 
     from app.modules.platform import rate_limit
     from app.modules.solo_activity.attempt_machine import MESSAGE_LIMIT
-    from app.modules.solo_activity.voice_readout import final_readout
     from tests.solo_activity.test_solo_attempts_api import NOT_MET
-    from tests.solo_activity.test_solo_final_confirmation import FINAL
 
     _, replies = tutor
     attempt_id, h, _ = begin(client, tutor)
     text = readout(NOT_MET["summary"], "zh-Hant")
+    heard = text[:15] + "。" if cut_off in ("readout_ends_first", "answer_comes_first") else text
 
     clock = [1_000_020.0]  # A deterministic fixed-window start.
     monkeypatch.setattr(rate_limit, "time", SimpleNamespace(time=lambda: clock[0]))
@@ -965,47 +1059,85 @@ def test_replay_message_cap_acknowledges_without_student_confirmation(
         before = replay_snapshot(attempt_id)
         assert before["progress"][0]["status"] == "capped"
         assert before["student_count"] == MESSAGE_LIMIT
-        replies.append(FINAL)
-        await replay_read(h, text)
-        await said(h, vr.READ_VERBATIM.format(final_readout(FINAL, "zh-Hant")))
+        # The card is on the page before the readout starts: the view ending voice changes no screen.
+        shown = [m["view"] for m in h.json if m["type"] == "view"][-1]
+        assert shown["state"] == "confirming" and shown["scenarios"][0]["status"] == "capped"
+        if cut_off == "readout_ends_first":
+            await play(
+                h,
+                vr.LiveEvent("audio", b"\x05"),
+                vr.LiveEvent("output_text", heard),
+                vr.LiveEvent("interrupted"),
+                vr.LiveEvent("turn_complete"),
+                *student_says("對"),
+                *socrates_says("好的。"),
+            )
+        elif cut_off == "answer_comes_first":
+            await play(
+                h,
+                vr.LiveEvent("audio", b"\x05"),
+                vr.LiveEvent("output_text", heard),
+                vr.LiveEvent("interrupted"),
+                *student_says("對"),
+                *socrates_says("好的。"),
+            )
+        else:
+            if cut_off == "card_pressed_first":
+                # 好，我知道了 pressed on the card while Socrates is still reading.
+                from app.modules.solo_activity import service
+                from app.modules.solo_activity.contracts import ConfirmViewpointBody
+
+                with storage.transaction() as db:
+                    out = service.begin_action(
+                        db,
+                        db.get(Account, h.relay.account_id),
+                        attempt_id,
+                        "confirm_viewpoint",
+                        ConfirmViewpointBody(summary_digest=shown["summary_digest"]),
+                        clock[0],
+                    )
+                if "view" not in out:
+                    await service.finish_action(out)
+            await play(h, *socrates_says(text))
+        if cut_off == "card_pressed_first":
+            # The card is gone: voice does not send the student back to it (sol round 11). With
+            # no next scenario this is the final summary, where voice ends.
+            assert (await ended(h))["reason"] == "done"
+            assert replay_snapshot(attempt_id)["state"] != "confirming"
+            return
+        assert await ended(h) == {
+            "type": "to_typing",
+            "reason": "capped",
+            "text": vr.TO_TYPING_TEXT["capped"],
+        }
         after = replay_snapshot(attempt_id)
+        assert after["state"] == "confirming"
         assert after["progress"][0]["status"] == "capped"
-        assert after["progress"][0]["capped_summary"] == before["progress"][0]["candidate_summary"]
-        assert after["progress"][0]["confirmed_summary"] is None
+        assert (
+            after["progress"][0]["candidate_summary"] == before["progress"][0]["candidate_summary"]
+        )
+        assert after["progress"][0]["capped_summary"] is None
         assert after["student_count"] == before["student_count"]
         assert after["notes"] == before["notes"] == []
 
     asyncio.run(with_relay(h, script))
-
-
-def test_replay_final_disagreement_rewrites_the_summary(client, tutor, voice_on):
-    from app.modules.solo_activity.voice_readout import final_readout
-    from tests.solo_activity.test_solo_final_confirmation import FINAL, NO_SCENARIO, SECOND
-
-    _, replies = tutor
-    attempt_id, h, _ = begin(client, tutor)
-    text = readout(MET["summary"], "zh-Hant")
-    first = final_readout(FINAL, "zh-Hant")
-    second = final_readout(SECOND, "zh-Hant")
-
-    async def script():
-        await play(h, *to_confirming(h, replies))
-        await replay_read(h, text)
-        replies.extend([YES, NO_SCENARIO, FINAL])
-        await play(h, *student_says("對"), *socrates_says("好的。"))
-        await replay_read(h, first)
-        before = replay_snapshot(attempt_id)
-        assert before["state"] == "reflecting"
-        await replay_answer(h, replies, NO, "不太對", next_reply=SECOND)
-        await said(h, vr.READ_VERBATIM.format(second))
-        after = replay_snapshot(attempt_id)
-        assert after["state"] == "reflecting"
-        assert after["final"]["rejections"] == 1
-        assert after["final"]["summary"]["final_position"] == SECOND["final_position"]
-        assert after["final"]["digest"] != before["final"]["digest"]
-        assert replay_decisions(after) == [
-            ("scenario", "confirm"),
-            ("final", "not_confirmed"),
-        ]
-
-    asyncio.run(with_relay(h, script))
+    if cut_off == "card_pressed_first":
+        # Read after the student moved on: not stored.
+        assert ("tutor", text) not in messages(attempt_id)
+        return
+    # What the student heard is kept, as the last thing Socrates said.
+    assert messages(attempt_id)[-1] == ("tutor", heard)
+    # Voice opened again at that card reads nothing and stores nothing: it ends at once with the
+    # same note (Fizzy 12/08).
+    kept = messages(attempt_id)
+    again = Harness(attempt_id, lambda: 1_000_100.0)
+    asyncio.run(again.relay.start())
+    assert again.json[-1] == {
+        "type": "to_typing",
+        "reason": "capped",
+        "text": vr.TO_TYPING_TEXT["capped"],
+    }
+    # No voice session is opened for it at all: a voice service that is down cannot hide the note
+    # (sol round 11).
+    assert again.lives == []
+    assert messages(attempt_id) == kept

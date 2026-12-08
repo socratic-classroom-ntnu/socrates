@@ -20,14 +20,13 @@ type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'store' | 'settings' | 
 
 const icon = (path: ReactNode) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{path}</svg>
 
-// 新路由器的頁面在路由器內切換；整頁重載會先露出深色底與載入畫面，看起來像黑屏閃一下。
-// 舊教師頁（/teacher/home?view=…）在 render 時讀 window.location 決定畫面，仍用一般連結整頁載入（fullLoad）。
-const ITEMS: { key: NavKey; href: string; icon: ReactNode; fullLoad?: true }[] = [
+// 側欄只連新路由器的頁面，在路由器內切換；整頁重載會先露出深色底與載入畫面，看起來像黑屏閃一下。
+const ITEMS: { key: NavKey; href: string; icon: ReactNode }[] = [
   { key: 'home', href: '/', icon: icon(<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />) },
   { key: 'dialogues', href: '/my-dialogues', icon: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" /></>) },
   { key: 'groups', href: '/groups', icon: icon(<><circle cx="9" cy="8" r="3" /><circle cx="17" cy="9" r="2.5" /><path d="M3 20a6 6 0 0 1 12 0M14 20a4.5 4.5 0 0 1 7-3.7" /></>) },
-  { key: 'bank', href: '/teacher/home?view=bank', fullLoad: true, icon: icon(<path d="M4 4v16M9 4v16M14 4l5 16" />) },
-  { key: 'store', href: '/teacher/home?view=store', fullLoad: true, icon: icon(<><path d="M4 9l1.5-5h13L20 9" /><path d="M4 9h16v11H4z" /><path d="M9 20v-6h6v6" /></>) },
+  { key: 'bank', href: '/teach/bank/mine', icon: icon(<path d="M4 4v16M9 4v16M14 4l5 16" />) },
+  { key: 'store', href: '/teach/bank/store', icon: icon(<><path d="M4 9l1.5-5h13L20 9" /><path d="M4 9h16v11H4z" /><path d="M9 20v-6h6v6" /></>) },
   { key: 'settings', href: '/teach/ai-settings', icon: icon(<><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" /></>) },
   { key: 'notifications', href: '/notifications', icon: <NotificationBell /> },
 ]
@@ -57,12 +56,15 @@ export function activeItem(pathname: string, search: string): NavKey | null {
   if (/^\/my-dialogues\/?$/.test(pathname)) return 'dialogues'
   if (/^\/notifications\/?$/.test(pathname)) return 'notifications'
   if (/^\/teach\/ai-settings\/?$/.test(pathname)) return 'settings'
+  // 題庫兩頁也在 /teach/ 底下：要在下一條「/teach/ 一律算首頁」之前認出來
+  if (/^\/teach\/bank\/mine\/?$/.test(pathname)) return 'bank'
+  if (/^\/teach\/bank\/store\/?$/.test(pathname)) return 'store'
   if (pathname === '/' || pathname.startsWith('/learn/') || pathname.startsWith('/teach/')) return 'home'
   if (/^\/groups\/?$/.test(pathname) || pathname.startsWith('/teacher/courses/')) return 'groups'
   if (/^\/teacher\/home\/?$/.test(pathname)) {
     // 沒有 ?view= 的舊教師首頁就是多人課程首頁
     const view = new URLSearchParams(search).get('view')
-    return view === 'bank' || view === 'store' || view === 'settings' ? view : 'groups'
+    return view === 'settings' ? view : 'groups'
   }
   return null
 }
@@ -86,7 +88,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
   const groupsOpen = featuresStatus === 'ready' && features.group_mode
   const navItems: NavEntry[] = ITEMS
     .filter(item => NAV_BY_ROLE[role].includes(item.key) && (item.key !== 'groups' || groupsOpen))
-    .map(item => ({ key: item.key, label: t(`nav.${item.key}`), href: item.href, icon: item.icon, fullLoad: item.fullLoad }))
+    .map(item => ({ key: item.key, label: t(`nav.${item.key}`), href: item.href, icon: item.icon }))
   // 平台管理員（老師或學生都可能）在一般項目下方多一個「後台」（Figma AD1、AD2；手機不加，後台只做電腦版）
   if (account?.is_admin) navItems.push({ key: 'admin', label: t('nav.admin'), href: '/admin', icon: ADMIN_ICON, separated: true })
 
@@ -151,7 +153,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
             {unread && <span className="app-shell__unread" aria-hidden="true" />}
           </>
           return <li key={item.key} className={item.separated ? 'app-shell__separated' : undefined}>
-            {item.fullLoad ? <a href={item.href} {...props}>{body}</a> : <Link to={item.href} {...props}>{body}</Link>}
+            <Link to={item.href} {...props}>{body}</Link>
           </li>
         })}
       </ul>

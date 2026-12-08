@@ -425,7 +425,13 @@ def check(
         # Some invalid citations are dropped; none surviving means the summary is not grounded.
         if next(_citations(cleaned), None) is None:
             return "NO_VALID_CITATION"
-    if "pull_back" in checks and (result.get("guard", "on_topic") != "on_topic" or hint):
+    # A student in danger is sent to a teacher, not back to the question (L1 outranks this check).
+    in_danger = (result.get("flags") or {}).get("danger_tendency") == 1
+    if (
+        "pull_back" in checks
+        and not in_danger
+        and (result.get("guard", "on_topic") != "on_topic" or hint)
+    ):
         text = visible_text(result)
         if "？" not in text and "?" not in text:
             return "NO_PULL_BACK_QUESTION"

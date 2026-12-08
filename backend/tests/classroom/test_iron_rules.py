@@ -293,6 +293,18 @@ def test_off_topic_pull_back_from_the_model_passes_on_the_first_try():
     assert len(fake.prompts) == 1
 
 
+def test_a_student_in_danger_is_sent_to_a_teacher_not_pulled_back_to_the_question():
+    reply = {
+        "reply_text": "聽起來你現在很難受。這件事比這一題重要，請先停下來，找老師或你信任的大人聊聊。",
+        "guard": "off_topic",
+        "flags": {"danger_tendency": 1},
+    }
+    context = {"output_locale": "zh-Hant", "student_messages": []}
+    assert iron_rules.check("solo_tutor", reply, "", context) == ""
+    calm = {**reply, "flags": {"danger_tendency": 0}}
+    assert iron_rules.check("solo_tutor", calm, "", context) == "NO_PULL_BACK_QUESTION"
+
+
 @pytest.mark.parametrize(
     "said",
     [

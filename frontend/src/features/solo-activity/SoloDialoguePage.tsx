@@ -208,10 +208,22 @@ export function SoloDialoguePage() {
               waiting={waiting}
               retrying={pendingAction === 'retry'}
               onRetry={() => { void perform('retry') }}
+              cardBelow={Boolean(view.candidate_summary)}
             />
             {/* fb023: right above the answer box, where the student is about to write.
                 data-feedback-avoid: the feedback button floats above it, as above the answer box. */}
             {resumed && !ended && <p className="solo-ended" role="status" data-feedback-avoid="">{t('dialogue.resumed')}</p>}
+            {/* Fizzy 12/08: the card follows the dialogue and comes before voice's status bar, which
+                stays at the bottom of the column (solo.css), as the answer box would. */}
+            <ViewpointCard
+              view={view}
+              pending={pendingAction !== null}
+              confirming={pendingAction === 'confirm_viewpoint'}
+              onConfirm={async () => {
+                if (view.summary_digest) await perform('confirm_viewpoint', { summary_digest: view.summary_digest })
+              }}
+              onRevise={async () => { await perform('revise_viewpoint') }}
+            />
             {/* Ended: no voice mode, and not even the "answering resumes later" note of a paused composer.
                 While voice is on, VoiceMode shows its status bar in the composer's place (Figma V01–V05). */}
             {!ended && <VoiceMode
@@ -232,15 +244,6 @@ export function SoloDialoguePage() {
                 {t('next.button')} <span aria-hidden="true">→</span>
               </button>
             </div>}
-            <ViewpointCard
-              view={view}
-              pending={pendingAction !== null}
-              confirming={pendingAction === 'confirm_viewpoint'}
-              onConfirm={async () => {
-                if (view.summary_digest) await perform('confirm_viewpoint', { summary_digest: view.summary_digest })
-              }}
-              onRevise={async () => { await perform('revise_viewpoint') }}
-            />
           </>}
         {ended && <p className="solo-ended" role="status">{t('dialogue.ended')}</p>}
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}

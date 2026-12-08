@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useT } from '../../i18n/useT'
+import { useShowTitle } from './FinalReview'
 import { can, currentScenario, principleKey, type SoloAttemptView } from './soloView'
 import { SummaryRows } from './SummaryRows'
 
@@ -15,6 +16,7 @@ type Props = {
 export function ViewpointCard({ view, pending, confirming = false, onConfirm, onRevise }: Props) {
   const { t } = useT('solo')
   const summary = view.candidate_summary
+  const askRef = useShowTitle(`viewpoint|${view.summary_digest ?? ''}`)
   if (!summary) return null
 
   const key = principleKey(view.principle_hint)
@@ -26,7 +28,7 @@ export function ViewpointCard({ view, pending, confirming = false, onConfirm, on
   // Design A2: Socrates asks in the conversation, like any other turn; the card under it holds only
   // the summary and is named by that question.
   return <>
-    <article className="solo-message solo-message--tutor solo-viewpoint__ask">
+    <article ref={askRef} className="solo-message solo-message--tutor solo-viewpoint__ask">
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div>
         <strong>{t('timeline.socrates')}</strong>

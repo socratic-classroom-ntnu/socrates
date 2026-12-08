@@ -188,7 +188,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-viewpoint dl { margin: 20px 0 0; }
 .solo-viewpoint dl > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid #ece6dc; }
 /* 設計稿 A2：蘇格拉底的那句話是聊天室裡的一則訊息，卡片只放整理內容 */
-.solo-viewpoint__ask { margin: 0 14px 14px; }
+.solo-viewpoint__ask { margin: 0 14px 14px; scroll-margin-top: 28px; }
 /* 按下「對」之後卡片下方的「正在準備接下來的討論…」，與卡片上方的提問同樣的邊距 */
 .solo-viewpoint__preparing { margin: 14px 14px 0; }
 .solo-viewpoint:not(.solo-final) dl { margin: 0; }
@@ -238,10 +238,15 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 /* fb013：電腦版對話欄限一個畫面高；統整很長時卡片曾凸出對話欄、撐出整頁，左欄下面露出深色。
    #282 修改：統整卡片出現後，電腦版也像手機版一樣整欄一起捲，卡片接在對話最後，只有一條捲軸
    （矮螢幕上卡片自己捲會把對話紀錄壓到一則都看不到）。手機版本來就整欄捲，這兩條只給電腦版。
-   條件寫成手機條件的反面：寫 min-width: 768px 的話，767～768px 之間兩邊都不成立 */
+   條件寫成手機條件的反面：寫 min-width: 768px 的話，767～768px 之間兩邊都不成立
+   12/08 Fizzy：情境確認卡也比照（統整卡片同樣是 .solo-viewpoint）；語音模式的「回答蘇格拉底」
+   狀態列接在卡片後面、貼住對話欄底部，像輸入框一樣一直看得到 */
 @media not all and (max-width: 767px) {
-  .solo-conversation:has(> .solo-final) { overflow-y: auto; }
-  .solo-conversation:has(> .solo-final) > .solo-timeline { flex: none; overflow: visible; }
+  .solo-conversation:has(> .solo-viewpoint) { overflow-y: auto; }
+  .solo-conversation:has(> .solo-viewpoint) > .solo-timeline { flex: none; overflow: visible; }
+  .solo-conversation:has(> .solo-viewpoint) > :is(.solo-viewpoint, .solo-viewpoint__ask, .solo-viewpoint__preparing) { flex: none; }
+  .solo-conversation:has(> .solo-viewpoint) > .solo-composer--voice { position: sticky; bottom: 0; z-index: 1; margin-top: 14px; padding-bottom: 42px; background: var(--ui-classroom-paper-bg); }
+  .solo-conversation:has(> .solo-viewpoint):has(> .solo-composer--voice) { padding-bottom: 0; }
 }
 .solo-conversation > .solo-final { flex: none; }
 .solo-final__trajectory { margin: 0; padding-left: 20px; }

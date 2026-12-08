@@ -2646,3 +2646,66 @@ test('with voice mode on, the Socrates sphere card sits in the left column next 
   expect(screen.queryByRole('button', { name: '語音模式' })).toBeNull()
   expect(screen.getByRole('textbox', { name: '你的回答' })).toBeInTheDocument()
 })
+
+// Fizzy 12/08：電腦版情境確認卡比照 #282，接在對話後面、整欄一起捲；卡片出現時停在蘇格拉底的提問，
+// 不拉到最底；語音模式的狀態列在卡片下方。
+describe('the scenario viewpoint card on desktop', () => {
+  let shown: Element[]
+  let scrolledTo: Element[]
+  beforeEach(() => {
+    shown = []
+    scrolledTo = []
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element) { shown.push(this) },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      configurable: true,
+      value(this: Element) { scrolledTo.push(this) },
+    })
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    Reflect.deleteProperty(window, 'AudioContext')
+    Reflect.deleteProperty(navigator, 'mediaDevices')
+  })
+
+  test('stops at Socrates asking about the card when it appears, instead of the bottom', async () => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': confirmingAttempt,
+    })
+
+    const ask = (await screen.findByText('我試著整理你的想法，這樣說對嗎？')).closest('article')!
+    await waitFor(() => expect(shown).toContain(ask))
+    expect(shown.every(element => element === ask)).toBe(true)
+    expect(scrolledTo).toHaveLength(0)
+  })
+
+  test('in voice mode the status bar comes after the card, not between the dialogue and the card', async () => {
+    ;(window as unknown as { AudioContext: unknown }).AudioContext = class {
+      resume() { return Promise.resolve() }
+      close() { return Promise.resolve() }
+    }
+    // The microphone is still being asked for: voice is on (connecting) and nothing else is needed.
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: () => new Promise(() => undefined) },
+    })
+    mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': confirmingAttempt })
+    render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+      <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+        <AuthProvider><AppRoutes /><Where /></AuthProvider>
+      </PublicConfigProvider>
+    </MemoryRouter>)
+
+    const start = await screen.findByRole('button', { name: '開始語音模式' })
+    await act(async () => { fireEvent.click(start) })
+    const bar = screen.getByRole('button', { name: '切換回文字模式' }).closest('.solo-composer')!
+    const card = screen.getByRole('region', { name: '我試著整理你的想法，這樣說對嗎？' })
+    const ask = screen.getByText('我試著整理你的想法，這樣說對嗎？').closest('article')!
+    expect(ask.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(card.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})

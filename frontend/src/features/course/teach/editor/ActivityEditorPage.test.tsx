@@ -630,6 +630,40 @@ describe('pick a question while creating (題庫 2/3)', () => {
     expect(within(list).getByRole('button', { name: '使用這題' })).toBeDisabled()
   })
 
+  test('cannot use a question before this device’s draft has been read', async () => {
+    // 本機暫存還沒讀完：先別讓老師帶入，免得帶入的內容接著又被當成「沒寫完的內容」問一次
+    const kv = memoryKV()
+    let release: () => void = () => {}
+    const gate = new Promise<void>(resolve => { release = resolve })
+    setDraftBackend({ ...kv, keys: async () => { await gate; return kv.keys() } })
+    openNew()
+    const list = await screen.findByRole('list', { name: '推薦題目' })
+    expect(within(list).getByRole('button', { name: '使用這題' })).toBeDisabled()
+    await act(async () => { release() })
+    await waitFor(() => expect(within(list).getByRole('button', { name: '使用這題' })).toBeEnabled())
+  })
+
+  test('cannot use a question while saving', async () => {
+    let finish: (value: unknown) => void = () => {}
+    openNew({ 'POST /courses/c-1/activities': () => new Promise(resolve => { finish = resolve }), 'GET /activities/a-9': created })
+    const use = await cardButton('Lost wallet')
+    await fillNew()
+    await click('儲存至活動列表')
+    expect(use).toBeDisabled()
+    await act(async () => { finish(created) })
+  })
+
+  test('using a question changes only the two fields: the end time stays', async () => {
+    const calls = openNew({ 'POST /courses/c-1/activities': created, 'GET /activities/a-9': created })
+    const use = await cardButton('Lost wallet')
+    await fillNew()
+    await act(async () => { fireEvent.click(use) })
+    await click('取代')
+    await click('儲存至活動列表')
+    const body = calls.find(call => call.key === 'POST /courses/c-1/activities')?.body as Record<string, unknown>
+    expect(body).toEqual({ title: 'Lost wallet', scenario: 'You find a wallet on the bus.', starts_at: null, ends_at: toEpochSeconds(endPicked.date, endPicked.time) })
+  })
+
   test('a failed read shows retry in the sidebar and the form still works', async () => {
     let fail = true
     openNew({ 'GET /solo/practice/bank': () => { if (fail) throw new ApiError(500, 'INTERNAL'); return storeTopics } })

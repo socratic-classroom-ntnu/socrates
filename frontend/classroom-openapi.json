@@ -2933,6 +2933,17 @@
             "title": "Id",
             "type": "string"
           },
+          "last_activity_created_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Activity Created At"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2958,7 +2969,8 @@
           "code_enabled",
           "student_count",
           "activity_count",
-          "open_activity_count"
+          "open_activity_count",
+          "last_activity_created_at"
         ],
         "title": "CourseTeachingCard",
         "type": "object"
@@ -9474,6 +9486,90 @@
           "cells"
         ],
         "title": "TeacherAttemptView",
+        "type": "object"
+      },
+      "TeacherBankItemInput": {
+        "additionalProperties": false,
+        "description": "題目名稱＋情境描述, with the same limits as an activity. Both are sent on every write.",
+        "properties": {
+          "scenario": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Scenario",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "scenario"
+        ],
+        "title": "TeacherBankItemInput",
+        "type": "object"
+      },
+      "TeacherBankItemList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TeacherBankItemView"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "TeacherBankItemList",
+        "type": "object"
+      },
+      "TeacherBankItemView": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "scenario"
+        ],
+        "title": "TeacherBankItemView",
+        "type": "object"
+      },
+      "TeacherBankSaveResult": {
+        "additionalProperties": false,
+        "description": "created is false when the same question was already in the bank (that one is returned and\nmoved to the top). Always 200: the client tells the two apart by this flag.",
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "item": {
+            "$ref": "#/components/schemas/TeacherBankItemView"
+          }
+        },
+        "required": [
+          "item",
+          "created"
+        ],
+        "title": "TeacherBankSaveResult",
         "type": "object"
       },
       "TeacherScenarioView": {
@@ -15998,6 +16094,191 @@
           }
         },
         "summary": "Other Suggestion"
+      }
+    },
+    "/api/v2/teacher-bank/items": {
+      "get": {
+        "operationId": "list_bank_items_api_v2_teacher_bank_items_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherBankItemList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Bank Items",
+        "tags": [
+          "teacher-bank"
+        ]
+      },
+      "post": {
+        "operationId": "create_bank_item_api_v2_teacher_bank_items_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeacherBankItemInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherBankSaveResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Bank Item",
+        "tags": [
+          "teacher-bank"
+        ]
+      }
+    },
+    "/api/v2/teacher-bank/items/{item_id}": {
+      "delete": {
+        "operationId": "delete_bank_item_api_v2_teacher_bank_items__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Bank Item",
+        "tags": [
+          "teacher-bank"
+        ]
+      },
+      "get": {
+        "operationId": "get_bank_item_api_v2_teacher_bank_items__item_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherBankItemView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Bank Item",
+        "tags": [
+          "teacher-bank"
+        ]
+      },
+      "patch": {
+        "operationId": "update_bank_item_api_v2_teacher_bank_items__item_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeacherBankItemInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherBankItemView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Bank Item",
+        "tags": [
+          "teacher-bank"
+        ]
       }
     },
     "/api/v2/webhooks/resend": {

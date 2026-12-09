@@ -38,6 +38,8 @@ const common: Shape<typeof zhHant> = {
     PRACTICE_DAILY_LIMIT: '今天的新练习次数用完了，明天再来。之前的练习可以继续。',
     PRACTICE_TOPIC_NOT_FOUND: '找不到这个题目，请刷新后再选一次。',
     PRACTICE_UNAVAILABLE: '练习暂时无法使用，请稍后再试。',
+    TEACHER_BANK_DUPLICATE: '个人题库已经有一样的题目。',
+    TEACHER_BANK_ITEM_NOT_FOUND: '找不到这个题目，可能已经被删除。',
     LOGIN_REQUIRED: '请先登录。',
     SESSION_CSRF_REQUIRED: '登录状态已过期，请刷新页面。',
     RATE_LIMITED: '操作太频繁，请稍后再试。',

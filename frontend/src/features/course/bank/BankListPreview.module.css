@@ -1,0 +1,163 @@
+/* 題庫的列表＋預覽：尺寸照 Figma 題庫商店 1721-10791（卡片 968×646、列表 340 寬、預覽左右 28 內距） */
+.card {
+  display: flex;
+  min-height: 0;
+  background: var(--ui-color-panel);
+  border: 1px solid var(--ui-color-line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.list {
+  flex: 0 0 340px;
+  margin: 0;
+  padding: 10px;
+  list-style: none;
+  overflow-y: auto;
+  border-right: 1px solid var(--ui-color-line);
+}
+
+.empty {
+  padding: 12px 14px;
+  color: var(--ui-color-muted);
+  font-size: 14px;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 12px 14px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--ui-color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--ui-color-panel-hover);
+}
+
+.row[aria-current='true'] {
+  border-left-color: var(--ui-color-primary);
+  background: var(--ui-color-primary-soft);
+}
+
+.row[aria-current='true'] .rowTitle {
+  color: var(--ui-color-primary);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--ui-color-primary);
+  outline-offset: -2px;
+}
+
+.rowTitle {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.rowDetail {
+  overflow: hidden;
+  color: var(--ui-color-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px 28px 28px;
+  overflow-y: auto;
+}
+
+.head {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+
+.headText {
+  flex: 1;
+  min-width: 0;
+}
+
+.headActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.fieldLabel {
+  margin: 0 0 4px;
+  color: var(--ui-color-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.title {
+  margin: 0;
+  color: var(--ui-color-ink);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.tag {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ui-color-neutral-soft);
+  color: var(--ui-color-ink-soft);
+  font-size: 12px;
+}
+
+.scenario {
+  margin: 0;
+  color: var(--ui-color-ink);
+  font-size: 16px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+/* 底部（試答紀錄、說明、按鈕）貼著預覽下緣 */
+.bottom {
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+.note {
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+.footer {
+  padding-top: 18px;
+  border-top: 1px solid var(--ui-color-line);
+}
+
+.footnote {
+  margin: 0;
+  color: var(--ui-color-muted);
+  font-size: 13px;
+}
+
+.footerActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+}

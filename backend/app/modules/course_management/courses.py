@@ -157,6 +157,21 @@ def lists(db, account: Account) -> dict:
                 .group_by(Enrollment.course_id)
             ).all()
         }
+    # The 選課 dialog preselects the course the teacher last created an activity in (copies count,
+    # deleted ones do not).
+    last_created: dict[str, float] = {}
+    if teaching:
+        last_created = {
+            course_id: latest
+            for course_id, latest in db.execute(
+                select(Activity.course_id, func.max(Activity.created_at))
+                .where(
+                    Activity.course_id.in_([course.id for course in teaching]),
+                    Activity.deleted.is_(False),
+                )
+                .group_by(Activity.course_id)
+            ).all()
+        }
     return {
         "teaching": [
             {
@@ -168,6 +183,7 @@ def lists(db, account: Account) -> dict:
                 "student_count": students.get(course.id, 0),
                 "activity_count": summaries[course.id]["activity_count"],
                 "open_activity_count": summaries[course.id]["open_activity_count"],
+                "last_activity_created_at": last_created.get(course.id),
             }
             for course in teaching
         ],

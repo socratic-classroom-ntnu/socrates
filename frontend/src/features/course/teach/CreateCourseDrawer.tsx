@@ -8,6 +8,7 @@ import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, Field as FormField, FieldError, FieldHint, FormError } from '../../../ui'
 import { type FieldProblem, fieldProblemsFrom422 } from './fieldErrors'
+import type { QuestionSource } from './editor/useQuestionPrefill'
 import '../../../styles/teach.css'
 import { accountName } from '../../../shared/accountName'
 
@@ -16,8 +17,11 @@ const FIELDS: readonly Field[] = ['name', 'teacher_name', 'intro', 'goals']
 // 上限與後端 CourseCreate 一致
 const MAX: Record<Field, number> = { name: 120, teacher_name: 64, intro: 4000, goals: 4000 }
 
-/** T1: the drawer that creates a course and opens its page. */
-export function CreateCourseDrawer({ onClose }: { onClose(): void }) {
+/**
+ * T1: the drawer that creates a course and opens its page.
+ * 從題庫「使用這題」→「建立課程」來的（`question`）：建好後直接到新課程的新增活動頁，帶入那一題。
+ */
+export function CreateCourseDrawer({ onClose, question }: { onClose(): void; question?: QuestionSource | null }) {
   const { t } = useT('teach')
   const { account } = useAuth()
   const navigate = useNavigate()
@@ -45,7 +49,8 @@ export function CreateCourseDrawer({ onClose }: { onClose(): void }) {
       const created: components['schemas']['CourseTeacherView'] = await api('/courses', 'POST', body)
       // 先把 create=1 換掉，上一頁回首頁時抽屜不會再打開
       navigate('/?tab=teach', { replace: true })
-      navigate('/teach/courses/' + created.id)
+      const course = '/teach/courses/' + created.id
+      navigate(question ? course + '/activities/new?' + new URLSearchParams({ [question.kind]: question.id }).toString() : course)
     } catch (error) {
       const fields = error instanceof ApiError && error.status === 422 ? fieldProblemsFrom422(error.detail, FIELDS) : {}
       if (Object.keys(fields).length > 0) setProblems(fields)

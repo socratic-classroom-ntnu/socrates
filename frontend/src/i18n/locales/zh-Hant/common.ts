@@ -35,6 +35,8 @@ export default {
     PRACTICE_DAILY_LIMIT: '今天的新練習次數用完了，明天再來。之前的練習可以繼續。',
     PRACTICE_TOPIC_NOT_FOUND: '找不到這個題目，請重新整理後再選一次。',
     PRACTICE_UNAVAILABLE: '練習暫時無法使用，請稍後再試。',
+    TEACHER_BANK_DUPLICATE: '個人題庫已經有一樣的題目。',
+    TEACHER_BANK_ITEM_NOT_FOUND: '找不到這個題目，可能已經被刪除。',
     LOGIN_REQUIRED: '請先登入。',
     SESSION_CSRF_REQUIRED: '登入狀態已過期，請重新整理頁面。',
     RATE_LIMITED: '操作太頻繁，請稍候再試。',

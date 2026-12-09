@@ -11,7 +11,7 @@ import { useFeatures } from './publicConfig'
 export function groupModeAllowed(pathname: string, search: string): boolean {
   const view = new URLSearchParams(search).get('view')
   if (/^\/groups\/?$/.test(pathname)) return view === 'providers'
-  if (/^\/teacher\/home\/?$/.test(pathname)) return view === 'bank' || view === 'store' || view === 'settings'
+  if (/^\/teacher\/home\/?$/.test(pathname)) return view === 'settings'
   return false
 }
 

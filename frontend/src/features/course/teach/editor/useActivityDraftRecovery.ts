@@ -9,6 +9,8 @@ type Options = {
   dirty: boolean
   /** What the page loaded; a snapshot equal to it is cleared without asking. */
   baseline?: ActivityForm
+  /** The form was just filled from a question in the URL: it wins over what this device kept, so nothing is offered. */
+  skipOffer?: boolean
 }
 
 const comparable = (form: ActivityForm): string => JSON.stringify(form)
@@ -19,13 +21,15 @@ const DEBOUNCE_MS = 300
  * Keeps an unfinished form on this device: saves 300ms after the last change, flushes when the
  * page hides, unloads or the editor unmounts, and on load offers what it found without overwriting the server copy.
  */
-export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline }: Options) {
+export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, skipOffer = false }: Options) {
   const [found, setFound] = useState<ActivityDraftSnapshot | null>(null)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const latest = useRef({ key, form, dirty, choosing: false })
   const compareWith = useRef<string | null>(null)
   compareWith.current = baseline ? comparable(baseline) : null
+  const skip = useRef(skipOffer)
+  skip.current = skipOffer
   latest.current = { key, form, dirty, choosing: found !== null }
 
   const cancel = () => {
@@ -46,7 +50,7 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline }
   // 載入時看看有沒有上次沒寫完的內容
   useEffect(() => {
     setFound(null)
-    if (!key) return
+    if (!key || skip.current) return
     let live = true
     void purgeExpiredActivityDrafts(new Date()).then(() => loadActivityDraft(key)).then(async snapshot => {
       if (!live) return

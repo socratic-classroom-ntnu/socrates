@@ -1,0 +1,171 @@
+/*
+ * 新增活動頁右側欄：Figma 1721-10955（300 寬、白底、跟左邊表單卡片等高、卡片在欄內捲動、底部固定「查看所有題目」）。
+ * 外層撐高度（至少 480px，表單比它高時跟著 grid 的列一起變高），裡層絕對定位，
+ * 所以卡片再多也不會把整列撐高。1100px 以下 editor.css 收成單欄：移到表單下面、固定 480px。
+ */
+.side {
+  position: relative;
+  min-height: 480px;
+}
+
+.panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ui-color-line);
+  border-radius: 14px;
+  background: var(--ui-color-panel);
+}
+
+/* Figma 4-2：分頁間距 20、左右 16、高 46 */
+.tabs {
+  flex-shrink: 0;
+  gap: 20px;
+  padding: 0 16px;
+}
+
+.tabs > [role='tab'] {
+  min-height: 46px;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 16px 12px 12px;
+  overflow-y: auto;
+}
+
+.status {
+  margin: 8px 6px;
+  color: var(--ui-color-muted);
+  font-size: 14px;
+}
+
+.loadError {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  padding: 13px 15px;
+  border: 1px solid var(--ui-color-line);
+  border-radius: 10px;
+  background: var(--ui-color-panel);
+}
+
+/* 帶入的那張：外框加深 */
+.applied {
+  border-color: var(--ui-color-primary);
+}
+
+.cardTitle {
+  margin: 0 0 6px;
+  color: var(--ui-color-ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: normal;
+}
+
+/* 情境描述最多兩行（照 Figma 4-2；spec 原本寫三行，Fizzy 12/09 確認照 Figma） */
+.cardBody {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ui-color-ink-soft);
+  font-size: 13px;
+  line-height: 1.6;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.category {
+  color: var(--ui-color-muted);
+  font-size: 12px;
+}
+
+/* 「使用這題」：主色外框、30 高（Figma 4-2；Figma 裡字沒有上下置中，這裡置中） */
+.use {
+  min-height: 30px;
+  padding: 0 11px;
+  border-color: var(--ui-color-primary);
+  background: var(--ui-color-panel);
+  color: var(--ui-color-primary);
+  font-size: 13px;
+}
+
+.use:hover:not(:disabled) {
+  background: var(--ui-color-panel-hover);
+}
+
+/* 「已帶入」：淺綠底、沒有外框、勾和字間距 4 */
+.useApplied:disabled {
+  gap: 4px;
+  padding: 0 10px;
+  border-color: transparent;
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+  opacity: 1;
+  cursor: default;
+}
+
+.foot {
+  flex-shrink: 0;
+  padding: 13px 16px 12px;
+  border-top: 1px solid var(--ui-color-line);
+}
+
+.viewAll {
+  width: 100%;
+}
+
+/* 取代確認的內文：Figma 4-5 是 15px、深灰 */
+.replaceBody {
+  margin: 0;
+  color: var(--ui-color-ink-soft);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.ai {
+  padding: 16px 18px;
+  overflow-y: auto;
+}
+
+.ai > * {
+  min-height: 0;
+  padding: 20px 12px;
+}
+
+@media (max-width: 1100px) {
+  .side {
+    height: 480px;
+  }
+}

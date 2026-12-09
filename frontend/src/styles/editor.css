@@ -29,7 +29,9 @@
 .error-summary { padding: 16px 20px; border-radius: 12px; background: var(--ui-color-danger-soft); border: 1px solid #E9B7AC; color: var(--ui-color-error-ink); }
 .error-summary h2 { margin: 0; font-size: 16px; }
 
-.editor-columns { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+/* 右側欄（題庫 2/3，只在新增活動）跟表單同一列等高：stretch；欄寬照 Figma 1721-10955 */
+.editor-columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: stretch; }
+.editor-main { align-self: start; }
 .editor-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .editor-card { border: 1px solid var(--ui-color-line); border-radius: 12px; background: var(--ui-color-panel); }
 .editor-card--question { border: 2px solid var(--ui-color-primary); }
@@ -74,31 +76,8 @@
 .editor-followup__hint { display: block; font-size: 13px; color: var(--ui-color-muted); }
 .editor-followup textarea { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--ui-color-border); border-radius: 8px; font: inherit; font-size: 15px; }
 
-.editor-side { position: sticky; top: 16px; border: 1px solid var(--ui-color-line); border-radius: 12px; background: var(--ui-color-panel); }
-.editor-tabs { display: flex; gap: 20px; padding: 0 18px; border-bottom: 1px solid #ECECE8; }
-.editor-tabs button { position: relative; min-height: 48px; padding: 0 2px; border: 0; background: transparent; font: inherit; font-size: 15px; color: var(--ui-color-muted); cursor: pointer; }
-.editor-tabs button[aria-selected="true"] { color: var(--ui-color-ink); font-weight: 700; }
-.editor-tabs button[aria-selected="true"]::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px; background: var(--ui-color-primary); }
-.editor-tabs button:disabled { color: #B8BBB8; cursor: not-allowed; }
-.editor-side__body { padding: 16px 18px; }
-.editor-side__body .placeholder-page--panel { min-height: 260px; padding: 20px 12px; }
-.editor-order { display: flex; flex-direction: column; gap: 12px; }
-.editor-order__bar { display: flex; align-items: center; justify-content: space-between; font-size: 14px; color: var(--ui-color-ink-soft); }
-.editor-order__add { min-height: 36px; font-size: 13px; padding: 4px 12px; }
-.editor-order__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
-.order-item { display: flex; align-items: center; gap: 6px; border: 1px solid var(--ui-color-line); border-radius: 10px; background: var(--ui-color-panel); padding: 0 8px; }
-.order-item--selected { border: 2px solid var(--ui-color-primary); background: var(--ui-color-primary-soft); padding: 0 7px; }
-.order-item--error { border-color: var(--ui-color-danger); background: var(--ui-color-danger-soft); }
-.order-item__handle { cursor: grab; color: #A9B5AE; padding: 8px 2px; touch-action: none; }
-.order-item__select { flex-grow: 1; display: flex; align-items: center; gap: 10px; min-height: 46px; border: 0; background: transparent; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.order-item__number { width: 22px; height: 22px; border-radius: 5px; background: var(--ui-color-primary-soft); color: var(--ui-color-primary); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
-.order-item--selected .order-item__number { background: var(--ui-color-primary); color: var(--ui-color-panel); }
-.order-item__title { flex-grow: 1; min-width: 0; overflow-wrap: anywhere; }
-.order-item__count { min-width: 22px; height: 22px; border-radius: 11px; background: var(--ui-color-danger); color: var(--ui-color-panel); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
-.editor-order__hint { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ui-color-muted); }
 
 @media (max-width: 1100px) {
   .editor-columns { grid-template-columns: minmax(0, 1fr); }
-  .editor-side { position: static; }
 }
-.order-item__select, .segmented button, .editor-followup__toggle { color: var(--ui-color-ink); }
+.segmented button, .editor-followup__toggle { color: var(--ui-color-ink); }

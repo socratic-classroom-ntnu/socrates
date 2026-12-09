@@ -69,4 +69,34 @@ export default {
     saveFirst: 'Guardar primero en mi banco',
     createCourse: 'Crear curso',
   },
+  // Banco de preguntas 2/3: elegir una pregunta al crear una actividad
+  newMenu: {
+    blank: 'Actividad en blanco',
+    blankHint: 'Escribe tú el nombre y el escenario',
+    fromBank: 'Elegir del banco',
+    fromBankHint: 'Elige una pregunta y pásala a la nueva actividad',
+  },
+  pick: {
+    title: 'Elegir una pregunta del banco',
+    lead: 'Rellena el nombre de la actividad y el escenario; luego puedes editarlos',
+    tabsLabel: 'Origen de la pregunta',
+    store: 'Tienda de preguntas',
+    mine: 'Mi banco',
+    mineEmpty: 'Tu banco todavía no tiene preguntas',
+    fieldLabel: 'Nombre de la actividad',
+    applied: 'Ya rellenada',
+  },
+  side: {
+    tabsLabel: 'Ayudas para preguntas',
+    recommended: 'Recomendadas',
+    ai: 'Preguntas con IA',
+    listLabel: 'Preguntas recomendadas',
+    viewAll: 'Ver todas las preguntas',
+  },
+  replace: {
+    title: '¿Reemplazar lo que escribiste por «{{title}}»?',
+    body: 'El nombre de la actividad y el escenario se cambiarán por los de la pregunta del banco.',
+    keep: 'Conservar lo mío',
+    confirm: 'Reemplazar',
+  },
 }

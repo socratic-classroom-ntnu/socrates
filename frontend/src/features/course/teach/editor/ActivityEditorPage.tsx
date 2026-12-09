@@ -10,6 +10,7 @@ import { errorCode, errorMessage } from '../../../../i18n/errors'
 import { formatDateTime } from '../../../../i18n/format'
 import { useT } from '../../../../i18n/useT'
 import { Button, ButtonLink, describedBy, Field, FieldError, FieldHint, FormError, RequiredMark, StatusPill } from '../../../../ui'
+import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
 import { activityDraftKey } from './draftStorage'
 import {
@@ -127,6 +128,20 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     setDirty(true)
     // 已經顯示的錯誤，補好的就拿掉；沒顯示過的不在打字時冒出來
     if (clientProblems.length) setClientProblems(current => validate(next, nowSeconds(), { startFixed: !startEditable }).filter(p => current.some(c => c.field === p.field)))
+  }
+
+  // 從右側欄或挑選視窗帶入題目（題庫 2/3）：只換兩欄，跟打字一樣會進本機暫存；
+  // 收合的卡片展開、游標到活動名稱，上次存檔留下的錯誤和「找不到這個題目」一併清掉
+  function applyQuestion(question: { title: string; scenario: string }) {
+    edits.current += 1
+    setForm(current => ({ ...current, title: question.title.slice(0, LIMITS.title), scenario: question.scenario.slice(0, LIMITS.scenario) }))
+    setDirty(true)
+    setClientProblems([])
+    setServerProblems([])
+    setFailure(null)
+    prefill.dismiss()
+    setClosed(false)
+    setFocusField('title')
   }
 
   function jump(problem: Problem) {
@@ -370,6 +385,11 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
           </div>}
         </section>
       </div>
+      {mode === 'new' && <QuestionSidebar
+        current={form}
+        blocked={busy || frozen || recovery.restoreOpen || recovery.checking}
+        onApply={applyQuestion}
+      />}
     </div>
 
     {recovery.restoreOpen && <Dialog

@@ -1,4 +1,4 @@
-// 題庫的兩個新圖示（Figma 元件庫 圖示/書籤 1718-902、圖示/試答 1691-1474）。路徑照 Figma，顏色跟著文字。
+// 題庫的圖示（Figma 元件庫 圖示/書籤 1718-902、圖示/試答 1691-1474，和題庫 2/3 畫框裡的圖示）。路徑照 Figma，顏色跟著文字。
 // 第 2、3 份從這裡 import。
 
 type IconProps = { size?: number }
@@ -22,5 +22,36 @@ export function TrialIcon({ size = 16 }: IconProps) {
 export function ShelfIcon({ size = 16 }: IconProps) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     <path d="M4 4v16M9 4v16M14 4l5 16" />
+  </svg>
+}
+
+// 以下照 Figma 題庫 2/3 畫框（4-1 下拉、4-2 右側欄）裡的圖示路徑，顏色跟著文字
+
+/** 書本：「從題庫挑選」、右側欄「題庫推薦」分頁 */
+export function BookIcon({ size = 16 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M2.66667 3.33333C2.66667 2.97971 2.80714 2.64057 3.05719 2.39052C3.30724 2.14048 3.64638 2 4 2H12.6667V12.6667H4C3.64638 12.6667 3.30724 12.8071 3.05719 13.0572C2.80714 13.3072 2.66667 13.6464 2.66667 14V3.33333Z" />
+    <path d="M2.66667 14V3.33333M6 5.33333H10" />
+  </svg>
+}
+
+/** 勾：「已帶入」 */
+export function CheckIcon({ size = 14 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M2.91667 7L5.83333 9.91667L11.0833 4.08333" />
+  </svg>
+}
+
+/** 向下箭頭：「＋新增活動 ▾」 */
+export function ChevronDownIcon({ size = 18 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M4.5 6.75L9 11.25L13.5 6.75" />
+  </svg>
+}
+
+/** 向右箭頭：「查看所有題目 >」 */
+export function ChevronRightIcon({ size = 18 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M6.75 4.5L11.25 9L6.75 13.5" />
   </svg>
 }

@@ -151,7 +151,8 @@ test('the editor has a name and a scenario input and no question, option or pane
   expect(scenario).toHaveAttribute('maxlength', '300')
   expect(screen.queryByLabelText(/^主題方向/)).toBeNull()
   expect(screen.queryByRole('button', { name: /新增空白題目|增加選項/ })).toBeNull()
-  expect(screen.queryByRole('tab')).toBeNull()
+  // 分頁只有題庫 2/3 的右側欄那兩個（舊的題目／選項面板已經拿掉）
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['題庫推薦', 'AI 出題'])
 })
 
 test('the start and end times come before the name and the scenario', async () => {
@@ -457,7 +458,8 @@ describe('question from the URL (題庫 1/3)', () => {
     const calls = openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': item })
     await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('借錢不還'))
     expect(screen.getByLabelText(/^情境描述/)).toHaveValue('朋友向你借了錢，一直沒有還。')
-    expect(calls.some(call => call.key === 'GET /solo/practice/bank')).toBe(false)
+    // 個人題庫的題目直接讀那一題（題庫商店那份只有右側欄會讀）
+    expect(calls.some(call => call.key === 'GET /teacher-bank/items/b-1')).toBe(true)
   })
 
   test('both parameters: topic wins', async () => {
@@ -523,5 +525,179 @@ describe('question from the URL (題庫 1/3)', () => {
     await screen.findByRole('dialog', { name: /找到/ })
     await click('恢復')
     expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案（改過）')
+  })
+})
+
+describe('pick a question while creating (題庫 2/3)', () => {
+  const mine = { items: [{ id: 'b-1', title: 'Borrowed money', scenario: 'A friend never paid you back.\nWhat now?', created_at: 1, updated_at: 1 }] }
+  const nameField = () => screen.getByLabelText(/^活動名稱/)
+  const scenarioField = () => screen.getByLabelText(/^情境描述/)
+
+  async function cardButton(title: string) {
+    const list = await screen.findByRole('list', { name: '推薦題目' })
+    const card = within(list).getAllByRole('listitem').find(item => within(item).queryByRole('heading', { name: title }))!
+    const button = within(card).getByRole('button')
+    await waitFor(() => expect(button).toBeEnabled())
+    return button
+  }
+
+  function type(name: string, scenario: string) {
+    fireEvent.change(nameField(), { target: { value: name } })
+    fireEvent.change(scenarioField(), { target: { value: scenario } })
+  }
+
+  test('the sidebar is only on the new-activity page', async () => {
+    openEdit(view())
+    await screen.findByLabelText(/^活動名稱/)
+    expect(screen.queryByRole('tab', { name: '題庫推薦' })).toBeNull()
+  })
+
+  test('only recommended questions are listed, in file order', async () => {
+    openNew({ 'GET /solo/practice/bank': [...storeTopics, { id: 't-r2', title: 'Second pick', body: 'b', category: 'tech', recommended: true }] })
+    const list = await screen.findByRole('list', { name: '推薦題目' })
+    expect(within(list).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Lost wallet', 'Second pick'])
+    expect(screen.getByRole('tab', { name: '題庫推薦' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test('empty fields: use fills both at once, marks the card and moves the cursor to the name', async () => {
+    openNew()
+    const use = await cardButton('Lost wallet')
+    await act(async () => { fireEvent.click(use) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(nameField()).toHaveValue('Lost wallet')
+    expect(scenarioField()).toHaveValue('You find a wallet on the bus.')
+    expect(nameField()).toHaveFocus()
+    const applied = screen.getByRole('button', { name: '已帶入' })
+    expect(applied).toBeDisabled()
+    // 改了內容就變回「使用這題」
+    fireEvent.change(nameField(), { target: { value: 'Lost wallet!' } })
+    expect(screen.queryByRole('button', { name: '已帶入' })).toBeNull()
+  })
+
+  test('only spaces counts as empty', async () => {
+    openNew()
+    await screen.findByLabelText(/^活動名稱/)
+    type('  ', '\n ')
+    const use = await cardButton('Lost wallet')
+    await act(async () => { fireEvent.click(use) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(nameField()).toHaveValue('Lost wallet')
+  })
+
+  test('typed content: asks first; keep changes nothing, replace swaps both fields', async () => {
+    openNew()
+    await screen.findByLabelText(/^活動名稱/)
+    type('My own', '')
+    fireEvent.click(await cardButton('Lost wallet'))
+    const confirm = screen.getByRole('dialog', { name: '要用「Lost wallet」取代目前的內容嗎？' })
+    expect(within(confirm).getByRole('button', { name: '保留我寫的' })).toHaveFocus()
+    fireEvent.click(within(confirm).getByRole('button', { name: '保留我寫的' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(nameField()).toHaveValue('My own')
+
+    fireEvent.click(await cardButton('Lost wallet'))
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(nameField()).toHaveValue('My own')
+
+    fireEvent.click(await cardButton('Lost wallet'))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '取代' })) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(nameField()).toHaveValue('Lost wallet')
+    expect(scenarioField()).toHaveValue('You find a wallet on the bus.')
+  })
+
+  test('using a question clears old save errors, reopens the collapsed card and is kept on this device', async () => {
+    openNew()
+    await screen.findByLabelText(/^活動名稱/)
+    await click('建立活動')
+    expect(await screen.findByRole('heading', { name: '部分欄位尚未填寫' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /收合/ }))
+    expect(screen.queryByLabelText(/^活動名稱/)).toBeNull()
+    const use = await cardButton('Lost wallet')
+    await act(async () => { fireEvent.click(use) })
+    expect(screen.queryByRole('heading', { name: '部分欄位尚未填寫' })).toBeNull()
+    expect(nameField()).toHaveValue('Lost wallet')
+    expect(nameField()).toHaveFocus()
+    await waitFor(async () => expect((await loadActivityDraft('u-1:new:c-1'))?.form.title).toBe('Lost wallet'))
+  })
+
+  test('cannot use a question while the restore question is open', async () => {
+    await saveActivityDraft('u-1:new:c-1', { ...emptyForm(), title: '本機寫到一半' }, new Date().toISOString())
+    openNew()
+    await screen.findByRole('dialog', { name: /找到/ })
+    const list = await screen.findByRole('list', { name: '推薦題目' })
+    expect(within(list).getByRole('button', { name: '使用這題' })).toBeDisabled()
+  })
+
+  test('a failed read shows retry in the sidebar and the form still works', async () => {
+    let fail = true
+    openNew({ 'GET /solo/practice/bank': () => { if (fail) throw new ApiError(500, 'INTERNAL'); return storeTopics } })
+    const retry = await screen.findByRole('button', { name: '重試' })
+    fireEvent.change(nameField(), { target: { value: 'Still typing' } })
+    expect(nameField()).toHaveValue('Still typing')
+    fail = false
+    await act(async () => { fireEvent.click(retry) })
+    expect(await screen.findByRole('list', { name: '推薦題目' })).toBeInTheDocument()
+  })
+
+  test('the AI tab is coming soon', async () => {
+    openNew()
+    const tab = await screen.findByRole('tab', { name: 'AI 出題' })
+    fireEvent.click(tab)
+    expect(screen.getByRole('heading', { name: '功能開發中' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: '推薦題目' })).toBeNull()
+  })
+
+  test('see all: picking from the bank fills the fields in place and closes the dialog', async () => {
+    openNew({ 'GET /teacher-bank/items': mine })
+    await screen.findByRole('list', { name: '推薦題目' })
+    fireEvent.click(screen.getByRole('button', { name: '查看所有題目' }))
+    const dialog = await screen.findByRole('dialog', { name: '從題庫挑選題目' })
+    fireEvent.click(within(dialog).getByRole('tab', { name: '個人題庫' }))
+    await within(dialog).findByRole('heading', { name: 'Borrowed money' })
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '使用這題' })) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(nameField()).toHaveValue('Borrowed money')
+    expect(scenarioField()).toHaveValue('A friend never paid you back.\nWhat now?')
+  })
+
+  test('see all with typed content: the confirm stacks on the picker; keep returns to it, replace closes both', async () => {
+    openNew({ 'GET /teacher-bank/items': mine })
+    await screen.findByLabelText(/^活動名稱/)
+    type('My own', 'Mine')
+    fireEvent.click(await screen.findByRole('button', { name: '查看所有題目' }))
+    const picker = await screen.findByRole('dialog', { name: '從題庫挑選題目' })
+    await within(picker).findByRole('heading', { name: 'Lost wallet', level: 2 })
+    fireEvent.click(within(picker).getByRole('button', { name: /Group project/ }))
+    fireEvent.click(within(picker).getByRole('button', { name: '使用這題' }))
+    const confirm = screen.getByRole('dialog', { name: '要用「Group project」取代目前的內容嗎？' })
+    fireEvent.keyDown(confirm, { key: 'Escape' })
+    expect(screen.getAllByRole('dialog')).toEqual([picker])
+    expect(nameField()).toHaveValue('My own')
+    fireEvent.click(within(picker).getByRole('button', { name: '使用這題' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '取代' })) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(nameField()).toHaveValue('Group project')
+  })
+
+  test('the picker shows 已帶入 for the question already in the fields', async () => {
+    openNew({ 'GET /teacher-bank/items': mine })
+    const use = await cardButton('Lost wallet')
+    await act(async () => { fireEvent.click(use) })
+    fireEvent.click(screen.getByRole('button', { name: '查看所有題目' }))
+    const picker = await screen.findByRole('dialog', { name: '從題庫挑選題目' })
+    await within(picker).findByRole('heading', { name: 'Lost wallet', level: 2 })
+    expect(within(picker).getByRole('button', { name: '已帶入' })).toBeDisabled()
+  })
+
+  test('using a question clears the "question not found" notice from the URL', async () => {
+    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics })
+    void calls
+    renderAt('/teach/courses/c-1/activities/new?topic=t-9', '/__none', null, editorRoutes)
+    expect(await screen.findByText(/找不到這個題目/)).toBeInTheDocument()
+    const use = await cardButton('Lost wallet')
+    await act(async () => { fireEvent.click(use) })
+    expect(screen.queryByText(/找不到這個題目/)).toBeNull()
   })
 })

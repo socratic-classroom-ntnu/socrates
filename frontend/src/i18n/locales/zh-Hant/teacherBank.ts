@@ -65,4 +65,34 @@ export default {
     saveFirst: '先存到個人題庫',
     createCourse: '建立課程',
   },
+  // 題庫 2/3：出題時挑題
+  newMenu: {
+    blank: '空白活動',
+    blankHint: '自己寫活動名稱和情境',
+    fromBank: '從題庫挑選',
+    fromBankHint: '打開挑選視窗，選好後帶進新增活動頁',
+  },
+  pick: {
+    title: '從題庫挑選題目',
+    lead: '選好會帶入活動名稱和情境描述，可以再修改',
+    tabsLabel: '題目來源',
+    store: '題庫商店',
+    mine: '個人題庫',
+    mineEmpty: '個人題庫還沒有題目',
+    fieldLabel: '活動名稱',
+    applied: '已帶入',
+  },
+  side: {
+    tabsLabel: '出題幫手',
+    recommended: '題庫推薦',
+    ai: 'AI 出題',
+    listLabel: '推薦題目',
+    viewAll: '查看所有題目',
+  },
+  replace: {
+    title: '要用「{{title}}」取代目前的內容嗎？',
+    body: '活動名稱和情境描述都會換成題庫的內容，你寫的會被取代。',
+    keep: '保留我寫的',
+    confirm: '取代',
+  },
 }

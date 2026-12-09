@@ -36,6 +36,19 @@ test('empty course shows T2 and new-activity link', async () => {
   expect(screen.getByRole('menuitem', { name: /^空白活動/ })).toHaveAttribute('href', '/teach/courses/c-1/activities/new')
 })
 
+test('the pick dialog from the empty state is drawn outside it, so the empty state styles do not leak in (題庫 2/3)', async () => {
+  open('/teach/courses/c-1', {}, 'zh-Hant', {
+    'GET /solo/practice/bank': [{ id: 't-1', title: '電車難題', body: '一輛失控的電車。', category: 'life', recommended: true }],
+    'GET /teacher-bank/items': { items: [] },
+  })
+  expect(await screen.findByRole('heading', { name: '這門課還沒有活動' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '新增活動' }))
+  const item = screen.getByRole('menuitem', { name: /^從題庫挑選/ })
+  await act(async () => { fireEvent.click(item) })
+  const dialog = screen.getByRole('dialog', { name: '從題庫挑選題目' })
+  expect(dialog.closest('.teach-empty')).toBeNull()
+})
+
 test('header shows teacher name and student count', async () => {
   open()
   expect(await screen.findByRole('heading', { level: 1, name: '科技倫理' })).toBeInTheDocument()

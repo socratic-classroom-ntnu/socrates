@@ -161,3 +161,35 @@
   gap: 10px;
   margin-top: 12px;
 }
+
+/* 挑選視窗（Figma 4-3 從題庫挑選 1721-11156）：標籤跟題目名稱同一行，預覽內距 22／26、題目名稱 20px；選中那列的說明字深一點 */
+.compact .preview {
+  padding: 22px 26px;
+}
+
+.compact .headText {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.compact .headText > .fieldLabel {
+  flex-basis: 100%;
+}
+
+.compact .head {
+  margin-bottom: 14px;
+}
+
+.compact .title {
+  font-size: 20px;
+}
+
+.compact .tag {
+  margin-top: 0;
+}
+
+.compact .row[aria-current='true'] .rowDetail {
+  color: var(--ui-color-ink-soft);
+}

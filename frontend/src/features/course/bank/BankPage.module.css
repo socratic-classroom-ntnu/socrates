@@ -1,4 +1,4 @@
-/* 題庫商店、個人題庫共用的頁面版面：照 Figma 題庫商店 1721-10791（內容 968 寬、左右 36 內距） */
+/* 題庫商店、個人題庫共用的頁面版面：照 Figma 題庫商店 1721-10791（左右 36 內距）；寬螢幕跟首頁、課程頁一樣填滿內容區 */
 .page {
   box-sizing: border-box;
   display: flex;
@@ -6,7 +6,6 @@
   /* AppShell 的內容欄會跟著內容長高，100% 擋不住；用視窗高度，列表才會在卡片裡自己捲、按鈕留在畫面上 */
   height: 100dvh;
   min-height: 0;
-  max-width: 1040px;
   padding: 28px 36px;
   color: var(--ui-color-ink);
 }

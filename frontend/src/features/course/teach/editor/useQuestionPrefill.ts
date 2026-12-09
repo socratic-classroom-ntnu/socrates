@@ -32,8 +32,8 @@ async function fetchQuestion(source: QuestionSource): Promise<Question> {
     const item: BankItem = await api(`/teacher-bank/items/${encodeURIComponent(source.id)}`)
     return { title: item.title, scenario: item.scenario }
   } catch (error) {
-    // 打錯、已刪除、別人的題目都是 404；不是 UUID 的 id 會被擋成 422，一樣當作找不到
-    if (error instanceof ApiError && (error.status === 404 || error.status === 422)) throw new NotFound()
+    // 打錯、已刪除、別人的題目都是 404
+    if (error instanceof ApiError && error.status === 404) throw new NotFound()
     throw error
   }
 }

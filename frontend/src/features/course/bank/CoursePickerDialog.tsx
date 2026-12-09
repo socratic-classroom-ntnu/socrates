@@ -84,7 +84,10 @@ export function CoursePickerDialog({ source, save, onClose }: Props) {
       options={courses.map(course => ({
         value: course.id,
         label: course.name,
-        description: t('picker.counts', { students: course.student_count, activities: course.activity_count }),
+        description: t('picker.counts', {
+          students: t('picker.students', { count: course.student_count }),
+          activities: t('picker.activities', { count: course.activity_count }),
+        }),
       }))}
     />}
   </Dialog>

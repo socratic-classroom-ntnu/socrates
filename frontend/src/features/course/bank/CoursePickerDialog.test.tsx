@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { applyLocale } from '../../../i18n'
 import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
 import { MinePage } from './MinePage'
 import { StorePage } from './StorePage'
@@ -60,8 +61,17 @@ test('lists every course with counts and preselects the one with the latest acti
   const radios = await within(dialog).findAllByRole('radio')
   expect(radios.map(radio => radio.getAttribute('value'))).toEqual(['c-1', 'c-2', 'c-3'])
   expect(within(dialog).getByRole('radio', { name: '科技倫理' })).toBeChecked()
-  expect(within(dialog).getByText('32 位學生・3 個活動')).toBeInTheDocument()
+  expect(within(dialog).getByText('32 位學生 · 3 個活動')).toBeInTheDocument()
   expect(where()).toBe('/teach/bank/store?item=social-16')
+})
+
+test('English counts use the singular for one student or one activity', async () => {
+  openStore({ 'GET /courses': { teaching: [card('c-1', '哲學概論', 1, 1, 100), card('c-2', '科技倫理', 32, 3, 300)], learning: [] } })
+  await clickUse()
+  const dialog = await screen.findByRole('dialog', { name: '要放進哪門課？' })
+  await act(async () => { await applyLocale('en') })
+  expect(within(dialog).getByText('1 student · 1 activity')).toBeInTheDocument()
+  expect(within(dialog).getByText('32 students · 3 activities')).toBeInTheDocument()
 })
 
 test('preselects the first course when no course has an activity yet', async () => {

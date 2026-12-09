@@ -126,8 +126,9 @@ class TeacherBankItem(Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    # 不另建索引：唯一限制的第一欄就是 owner_id，查某位老師的題目用它就夠
     owner_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("accounts.id", name="fk_teacher_bank_items_owner_id"), index=True
+        String(36), ForeignKey("accounts.id", name="fk_teacher_bank_items_owner_id")
     )
     title: Mapped[str] = mapped_column(String(40))
     scenario: Mapped[str] = mapped_column(String(300))

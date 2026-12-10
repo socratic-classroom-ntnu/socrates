@@ -257,8 +257,9 @@ def _messages(db, attempt_id: str) -> list[SoloMessage]:
 
 
 def _display_title(activity: Activity, course: Course) -> str:
-    """我的對話的私人活動存的是整段情境；畫面上顯示題庫的短標題（spec §10 M16）。"""
-    if course.practice_account_id is None:
+    """我的對話的私人活動存的是整段情境；畫面上顯示題庫的短標題（spec §10 M16）。
+    一般課程與試答存的就是題目名稱。"""
+    if course.practice_account_id is None or course.practice_kind == activities.PRACTICE_TRIAL:
         return activity.title
     item = activities.practice_bank_item(activity.bank_item_id or "")
     return activities.practice_display_title(item, activity.title)

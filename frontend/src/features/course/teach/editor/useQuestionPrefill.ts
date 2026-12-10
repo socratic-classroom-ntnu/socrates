@@ -77,5 +77,7 @@ export function useQuestionPrefill(source: QuestionSource | null, onFilled: (que
   }, [source, attempt])
 
   const retry = useCallback(() => setAttempt(current => current + 1), [])
-  return { status, error, retry }
+  /** Another question was filled in by hand (題庫 2/3): the "not found" notice no longer applies. */
+  const dismiss = useCallback(() => setStatus(current => current === 'notFound' ? 'none' : current), [])
+  return { status, error, retry, dismiss }
 }

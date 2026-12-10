@@ -65,4 +65,34 @@ export default {
     saveFirst: '先存到个人题库',
     createCourse: '建立课程',
   },
+  // 题库 2/3：出题时挑题
+  newMenu: {
+    blank: '空白活动',
+    blankHint: '自己写活动名称和情境',
+    fromBank: '从题库挑选',
+    fromBankHint: '打开挑选窗口，选好后带进新增活动页',
+  },
+  pick: {
+    title: '从题库挑选题目',
+    lead: '选好会带入活动名称和情境描述，可以再修改',
+    tabsLabel: '题目来源',
+    store: '题库商店',
+    mine: '个人题库',
+    mineEmpty: '个人题库还没有题目',
+    fieldLabel: '活动名称',
+    applied: '已带入',
+  },
+  side: {
+    tabsLabel: '出题助手',
+    recommended: '题库推荐',
+    ai: 'AI 出题',
+    listLabel: '推荐题目',
+    viewAll: '查看所有题目',
+  },
+  replace: {
+    title: '要用“{{title}}”替换当前的内容吗？',
+    body: '活动名称和情境描述都会换成题库的内容，你写的会被替换。',
+    keep: '保留我写的',
+    confirm: '替换',
+  },
 }

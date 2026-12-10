@@ -157,7 +157,8 @@ test('filter chips count and filter', async () => {
   expect(screen.getByText('活動draft')).toBeInTheDocument()
   expect(screen.queryByText('活動open')).toBeNull()
   expect(screen.queryByText('活動ended')).toBeNull()
-  expect(screen.getByRole('link', { name: '新增活動' })).toHaveAttribute('href', '/teach/courses/c-1/activities/new')
+  fireEvent.click(screen.getByRole('button', { name: '新增活動' }))
+  expect(screen.getByRole('menuitem', { name: /^空白活動/ })).toHaveAttribute('href', '/teach/courses/c-1/activities/new')
 })
 
 test('card click opens activity page but menu click does not', async () => {

@@ -69,4 +69,34 @@ export default {
     saveFirst: 'Save to my bank first',
     createCourse: 'Create course',
   },
+  // Question bank 2/3: pick a question while creating an activity
+  newMenu: {
+    blank: 'Blank activity',
+    blankHint: 'Write the name and scenario yourself',
+    fromBank: 'Pick from the bank',
+    fromBankHint: 'Choose a question, then fill it into a new activity',
+  },
+  pick: {
+    title: 'Pick a question from the bank',
+    lead: 'It fills in the activity name and scenario; you can still edit them',
+    tabsLabel: 'Question source',
+    store: 'Question store',
+    mine: 'My bank',
+    mineEmpty: 'Your bank has no questions yet',
+    fieldLabel: 'Activity name',
+    applied: 'Filled in',
+  },
+  side: {
+    tabsLabel: 'Question helpers',
+    recommended: 'Recommended',
+    ai: 'AI questions',
+    listLabel: 'Recommended questions',
+    viewAll: 'See all questions',
+  },
+  replace: {
+    title: 'Replace what you wrote with “{{title}}”?',
+    body: 'The activity name and scenario will both be replaced with the question from the bank.',
+    keep: 'Keep mine',
+    confirm: 'Replace',
+  },
 }

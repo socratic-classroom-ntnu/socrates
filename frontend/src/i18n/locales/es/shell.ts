@@ -187,6 +187,7 @@ const shell: Shape<typeof zhHant> = {
     joinActivity: 'Unirse a una actividad',
     scan: 'Escanear código QR',
     dialogue: 'Diálogo',
+    trial: 'Prueba',
     activity: 'Actividad',
     course: 'Curso',
     projector: 'Proyector',

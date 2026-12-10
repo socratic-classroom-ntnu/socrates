@@ -31,8 +31,7 @@
 
 /* 右側欄（題庫 2/3，只在新增活動）跟表單同一列等高：stretch；欄寬照 Figma 1721-10955 */
 .editor-columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: stretch; }
-.editor-main { align-self: start; }
-.editor-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.editor-main { display: flex; flex-direction: column; align-self: start; gap: 16px; min-width: 0; }
 .editor-card { border: 1px solid var(--ui-color-line); border-radius: 12px; background: var(--ui-color-panel); }
 .editor-card--question { border: 2px solid var(--ui-color-primary); }
 .editor-card__head { display: flex; align-items: center; gap: 10px; padding: 18px 22px; }
@@ -81,3 +80,6 @@
   .editor-columns { grid-template-columns: minmax(0, 1fr); }
 }
 .segmented button, .editor-followup__toggle { color: var(--ui-color-ink); }
+/* 先試一次（題庫 3/3；Figma 1721-10955）：情境描述欄位標題那一行的右邊 */
+.editor-scenario { position: relative; }
+.editor-scenario__trial { position: absolute; top: -14px; right: 0; }

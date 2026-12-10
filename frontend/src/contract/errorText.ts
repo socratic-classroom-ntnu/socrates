@@ -19,6 +19,7 @@ const CODES: Record<string, string> = {
   PRACTICE_UNAVAILABLE: '練習暫時無法使用，請稍後再試。',
   TEACHER_BANK_DUPLICATE: '個人題庫已經有一樣的題目。',
   TEACHER_BANK_ITEM_NOT_FOUND: '找不到這個題目，可能已經被刪除。',
+  TRIAL_UNAVAILABLE: '還沒有可用的 AI 連線，請先到「AI 連線設定」設定。',
   PRACTICE_ACTIVITY_DELETED: '這筆練習已無法使用。',
   ALREADY_SIGNED_IN: '這個裝置已經登入了，會用目前的身分繼續加入。',
   ACTION_SCOPE_REQUIRED: '這個操作不適用於目前的對象。',

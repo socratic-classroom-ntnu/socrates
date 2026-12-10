@@ -23,6 +23,7 @@ const ITEMS = [
 function open(routes: Record<string, unknown> = {}, url = '/teach/bank/mine') {
   const calls = mockApi({
     'GET /auth/me': signedInTeacher,
+    'GET /solo/trials/records': [],
     'GET /teacher-bank/items': { items: ITEMS },
     ...routes,
   })

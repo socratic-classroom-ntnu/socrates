@@ -7,7 +7,7 @@ import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
 import { BookIcon, CheckIcon, ChevronRightIcon } from './icons'
 import { PickQuestionDialog } from './PickQuestionDialog'
-import { pyStrip, type QuestionText, sameQuestion } from './sameQuestion'
+import { isApplied, pyStrip, type QuestionText } from './sameQuestion'
 import { tabPanel, Tabs } from './Tabs'
 import styles from './QuestionSidebar.module.css'
 
@@ -29,7 +29,7 @@ const isEmpty = (form: QuestionText) => pyStrip(form.title) === '' && pyStrip(fo
  * 新增活動頁右側欄（題庫 2/3〈新增活動頁右側欄〉；Figma 1721-10955）：
  * 「題庫推薦」列推薦題，底部「查看所有題目」開挑選視窗；「AI 出題」先放功能開發中。
  * 兩欄已經有自己寫的內容時，「使用這題」先問要不要取代（〈取代確認〉；Figma 1721-11368），
- * 確認視窗疊在挑選視窗上面。「已帶入」和要不要問用同一個 sameQuestion。
+ * 確認視窗疊在挑選視窗上面。「已帶入」和要不要問用同一個 isApplied。
  */
 export function QuestionSidebar({ current, blocked, onApply }: Props) {
   const { t } = useT('teacherBank')
@@ -48,7 +48,7 @@ export function QuestionSidebar({ current, blocked, onApply }: Props) {
   }
 
   function request(question: QuestionText, fromPicker: boolean) {
-    if (blocked || sameQuestion(current, question)) return
+    if (blocked || isApplied(current, question)) return
     if (isEmpty(current)) apply(question, fromPicker)
     else setConfirm({ question, fromPicker })
   }
@@ -73,7 +73,7 @@ export function QuestionSidebar({ current, blocked, onApply }: Props) {
           {store.error == null && store.data === null && <p className={styles.status}>{t('loading')}</p>}
           {store.data !== null && <ul className={styles.cards} aria-label={t('side.listLabel')}>
             {recommended.map(topic => {
-              const applied = sameQuestion(current, topic)
+              const applied = isApplied(current, topic)
               return <li key={topic.id} className={`${styles.card}${applied ? ` ${styles.applied}` : ''}`}>
                 <h3 id={`${idBase}-${topic.id}`} className={styles.cardTitle}>{topic.title}</h3>
                 <p className={styles.cardBody}>{topic.scenario}</p>

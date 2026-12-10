@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../../contract/classroomClient'
 import { useResource } from '../../contract/useResource'
@@ -26,7 +26,30 @@ function attemptGone(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404 && error.detail === 'SOLO_ATTEMPT_NOT_FOUND'
 }
 
-export function SoloDialoguePage() {
+/**
+ * Another page that runs the same dialogue (the teacher's 試答 in course/bank): where the
+ * attempt is read from and what goes around it. The dialogue itself, its buttons included, is
+ * this page's; the buttons still come only from available_actions.
+ */
+export interface SoloDialogueFrame {
+  /** GET path answering { attempt }: the attempt view, the same as /solo/attempts/{id} */
+  path: string
+  /** Read once and never polled; no voice card either (看試答紀錄 shows a finished record). */
+  still?: boolean
+  /** The top bar's title block, and what replaces the back link on its right */
+  heading(view: SoloAttemptView): ReactNode
+  exit: ReactNode
+  /** Right under the scenario board */
+  boardNote?: ReactNode
+  /** At the bottom of the left column */
+  aside?: ReactNode
+  /** The attempt is not there (or not this teacher's) */
+  missing: ReactNode
+}
+
+type Framed = { attempt: SoloAttemptView }
+
+export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) {
   const { t } = useT('solo')
   // fb023: 從挑題視窗開始，但這題還有沒聊完的對話，後端把學生帶回那一段（resumed）。
   // 學生送出訊息後就拿掉：連同瀏覽紀錄裡的 state 一起清掉，重新整理也不會再出現。
@@ -34,9 +57,10 @@ export function SoloDialoguePage() {
   const navigate = useNavigate()
   const resumed = (location.state as { resumed?: boolean } | null)?.resumed === true
   const { activityId = '' } = useParams()
-  const activity = useResource<SoloActivityView>(`/solo/activities/${activityId}`)
+  const activity = useResource<SoloActivityView>(frame ? null : `/solo/activities/${activityId}`)
   const attemptId = activity.data?.attempt?.id ?? null
-  const attempt = useResource<SoloAttemptView>(attemptId ? `/solo/attempts/${attemptId}` : null)
+  const attempt = useResource<SoloAttemptView | Framed>(frame ? frame.path : attemptId ? `/solo/attempts/${attemptId}` : null)
+  const loaded = attempt.data ? (frame ? (attempt.data as Framed).attempt : attempt.data as SoloAttemptView) : null
   const [view, setView] = useState<SoloAttemptView | null>(null)
   const [actionError, setActionError] = useState<unknown>(null)
   const [pendingStudent, setPendingStudent] = useState<{ text: string; first: boolean } | null>(null)
@@ -51,7 +75,7 @@ export function SoloDialoguePage() {
   // A send can outlive the page; its saved check must not read the attempt after the student left.
   const saveCheck = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(saveCheck.current), [])
-  useEffect(() => { if (attempt.data) setView(attempt.data) }, [attempt.data])
+  useEffect(() => { if (loaded) setView(loaded) }, [loaded])
   // C7: the moment the activity ends, read both again so the page turns read-only on its own.
   const endsAt = activity.data?.status === 'open' ? activity.data.ends_at : null
   const reloadActivity = activity.reload
@@ -65,30 +89,39 @@ export function SoloDialoguePage() {
     return () => window.clearTimeout(timer)
   }, [endsAt, reloadActivity, reloadAttempt])
   useEffect(() => {
-    if (!view || !(view.state === 'awaiting_tutor' || view.state === 'awaiting_reflection_prompt') || pendingAction) return
+    if (frame?.still || !view || !(view.state === 'awaiting_tutor' || view.state === 'awaiting_reflection_prompt') || pendingAction) return
     const timer = window.setInterval(() => { void attempt.reload() }, 3000)
     return () => window.clearInterval(timer)
-  }, [attempt, pendingAction, view])
+  }, [attempt, frame?.still, pendingAction, view])
 
   const missingAttempt = attemptGone(attempt.error) || attemptGone(actionError)
-  if (isDeletedPracticeActivity(activity.error) || (missingAttempt && activity.data?.practice)) {
-    return <main className="solo-dialogue solo-dialogue--message">
-      <h1>{t('practiceUnavailable')}</h1>
-      <ButtonLink variant="outline" to="/my-dialogues">{t('dialogue.backToPractice')}</ButtonLink>
-    </main>
+  if (frame) {
+    if (missingAttempt) return <main className="solo-dialogue solo-dialogue--message">{frame.missing}</main>
+    if (!view) {
+      if (attempt.loading || !attempt.error) return <main className="solo-dialogue" aria-busy="true" />
+      return <main className="solo-dialogue solo-dialogue--message"><p>{errorMessage(t, attempt.error, 'solo')}</p></main>
+    }
+  } else {
+    if (isDeletedPracticeActivity(activity.error) || (missingAttempt && activity.data?.practice)) {
+      return <main className="solo-dialogue solo-dialogue--message">
+        <h1>{t('practiceUnavailable')}</h1>
+        <ButtonLink variant="outline" to="/my-dialogues">{t('dialogue.backToPractice')}</ButtonLink>
+      </main>
+    }
+    if (missingAttempt) return <Navigate to="/" replace />
+    if (activity.loading && !activity.data) return <main className="solo-dialogue" aria-busy="true" />
+    if (!activity.data) {
+      const notFound = activity.error instanceof ApiError && activity.error.status === 404
+      return <main className="solo-dialogue solo-dialogue--message">
+        <h1>{notFound ? t('activity.notFound') : errorMessage(t, activity.error)}</h1>
+        <ButtonLink variant="outline" to="/">{t('activity.home')}</ButtonLink>
+      </main>
+    }
+    if (!activity.data.attempt) return <Navigate to={`/learn/activities/${activityId}`} replace />
+    if (attempt.loading && !view) return <main className="solo-dialogue" aria-busy="true" />
+    if (!view) return <main className="solo-dialogue solo-dialogue--message"><p>{errorMessage(t, attempt.error, 'solo')}</p></main>
   }
-  if (missingAttempt) return <Navigate to="/" replace />
-  if (activity.loading && !activity.data) return <main className="solo-dialogue" aria-busy="true" />
-  if (!activity.data) {
-    const notFound = activity.error instanceof ApiError && activity.error.status === 404
-    return <main className="solo-dialogue solo-dialogue--message">
-      <h1>{notFound ? t('activity.notFound') : errorMessage(t, activity.error)}</h1>
-      <ButtonLink variant="outline" to="/">{t('activity.home')}</ButtonLink>
-    </main>
-  }
-  if (!activity.data.attempt) return <Navigate to={`/learn/activities/${activityId}`} replace />
-  if (attempt.loading && !view) return <main className="solo-dialogue" aria-busy="true" />
-  if (!view) return <main className="solo-dialogue solo-dialogue--message"><p>{errorMessage(t, attempt.error, 'solo')}</p></main>
+  const practice = activity.data?.practice === true
 
   const scenario = currentScenario(view)
   if (!scenario) return <main className="solo-dialogue solo-dialogue--message"><p>{t('scenarioUnavailable')}</p></main>
@@ -161,38 +194,48 @@ export function SoloDialoguePage() {
 
   // Wording only: what the student may still do comes from available_actions, which is empty
   // once the activity has ended.
-  const ended = activity.data.status === 'ended'
+  const ended = activity.data?.status === 'ended'
   const waiting = view.state === 'awaiting_tutor'
     || pendingAction === 'send_message'
     || pendingAction === 'retry'
 
   return <main className="solo-dialogue">
-    <header className="solo-dialogue__topbar">
-      {/* 我的練習的私人活動直接回「我的練習」（spec §10 M16） */}
-      <Link
-        className="solo-dialogue__brand"
-        to={activity.data.practice ? '/my-dialogues' : `/learn/activities/${activityId}`}
-        aria-label={t(activity.data.practice ? 'dialogue.backToPractice' : 'dialogue.back')}
-      >
-        <span className="solo-dialogue__logo" aria-hidden="true">{t('dialogue.logo')}</span>
-        {/* A0m: on a phone the same link is a plain back chevron. */}
-        <svg className="solo-dialogue__chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-      </Link>
-      <div className="solo-dialogue__course">
-        <strong><span className="solo-dialogue__course-name">{activity.data.practice ? t('shell:nav.dialogues') : view.course_name} · </span>{view.activity_title}</strong>
-        <span>{t('dialogue.subtitle')}</span>
-      </div>
-      {/* fb001: a plain way out besides the logo; a practice dialogue goes back to 我的練習 */}
-      <Link className="solo-dialogue__exit" to={activity.data.practice ? '/my-dialogues' : `/learn/courses/${view.course_id}`}>
-        {t(activity.data.practice ? 'dialogue.backToPractice' : 'dialogue.backToCourse')}
-      </Link>
-      <span className="solo-dialogue__count">{t('dialogue.count', { current: view.scenario_index + 1 })}</span>
-      <span className="solo-dialogue__person" aria-label={view.display_name}>{view.display_name.slice(0, 1)}</span>
-    </header>
+    {frame
+      ? <header className="solo-dialogue__topbar">
+        {/* 試答（Figma 1718-1865）：logo 只是標誌，出口是右上的按鈕；沒有頭像 */}
+        <span className="solo-dialogue__brand"><span className="solo-dialogue__logo" aria-hidden="true">{t('dialogue.logo')}</span></span>
+        <div className="solo-dialogue__course">{frame.heading(view)}</div>
+        <span className="solo-dialogue__count">{t('dialogue.count', { current: view.scenario_index + 1 })}</span>
+        {frame.exit}
+      </header>
+      : <header className="solo-dialogue__topbar">
+        {/* 我的練習的私人活動直接回「我的練習」（spec §10 M16） */}
+        <Link
+          className="solo-dialogue__brand"
+          to={practice ? '/my-dialogues' : `/learn/activities/${activityId}`}
+          aria-label={t(practice ? 'dialogue.backToPractice' : 'dialogue.back')}
+        >
+          <span className="solo-dialogue__logo" aria-hidden="true">{t('dialogue.logo')}</span>
+          {/* A0m: on a phone the same link is a plain back chevron. */}
+          <svg className="solo-dialogue__chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        </Link>
+        <div className="solo-dialogue__course">
+          <strong><span className="solo-dialogue__course-name">{practice ? t('shell:nav.dialogues') : view.course_name} · </span>{view.activity_title}</strong>
+          <span>{t('dialogue.subtitle')}</span>
+        </div>
+        {/* fb001: a plain way out besides the logo; a practice dialogue goes back to 我的練習 */}
+        <Link className="solo-dialogue__exit" to={practice ? '/my-dialogues' : `/learn/courses/${view.course_id}`}>
+          {t(practice ? 'dialogue.backToPractice' : 'dialogue.backToCourse')}
+        </Link>
+        <span className="solo-dialogue__count">{t('dialogue.count', { current: view.scenario_index + 1 })}</span>
+        <span className="solo-dialogue__person" aria-label={view.display_name}>{view.display_name.slice(0, 1)}</span>
+      </header>}
     <SoloColumns board={<ScenarioBoard
       scenario={scenario}
       progress={view.scenarios.length > 1 ? <SoloProgress view={view} /> : null}
       voice={<div ref={setVoiceSlot} className="solo-voice-slot" />}
+      note={frame?.boardNote}
+      footer={frame?.aside}
     />}>
       <section className="solo-conversation">
         {REVIEW_STATES.includes(view.state)
@@ -226,7 +269,7 @@ export function SoloDialoguePage() {
             />
             {/* Ended: no voice mode, and not even the "answering resumes later" note of a paused composer.
                 While voice is on, VoiceMode shows its status bar in the composer's place (Figma V01–V05). */}
-            {!ended && <VoiceMode
+            {!ended && !frame?.still && <VoiceMode
               view={view}
               onView={setView}
               onSaid={setVoiceSaid}

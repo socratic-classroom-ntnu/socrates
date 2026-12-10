@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { mockApi, renderAt } from '../../../testing/pageHarness'
 import { JoinCodeForm } from '../home/JoinCodeForm'
 import { INTRO_SEEN_KEY } from './introSeen'
@@ -134,6 +134,10 @@ async function arriveWith(scanNotice: 'denied' | 'unavailable') {
   mockApi({})
   renderAt({ pathname: '/', state: { scanNotice } }, '/', <JoinCodeForm variant="phone" />)
   await screen.findByRole('button', { name: '掃描' })
+  // 對話框畫出來的下一刻，它的 effect 才把焦點移進去、掛上 Esc 的監聽。機器忙的時候，這中間
+  // 常常還沒跑完，這時按 Esc 會被忽略；等到焦點進了對話框才算開好。
+  const dialog = await screen.findByRole('dialog', { name: scanNotice === 'denied' ? '需要相機權限' : '相機暫時無法開啟' })
+  await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement))
 }
 
 test('a camera already refused stays home and shows S6 with the steps to allow it again', async () => {
@@ -142,9 +146,9 @@ test('a camera already refused stays home and shows S6 with the steps to allow i
   const dialog = s6()
   expect(dialog).not.toBeNull()
   expect(dialog).toHaveTextContent('允許此網站使用相機，才能掃描老師提供的 QR。也可以改用輸入代碼。')
-  expect(dialog).toHaveTextContent('iPhone（Safari）')
+  expect(dialog).toHaveTextContent('Safari（iPhone）')
   expect(dialog).toHaveTextContent('網址列的網站選單 → 網站設定 → 相機 → 允許，再重新整理。')
-  expect(dialog).toHaveTextContent('Android（Chrome）')
+  expect(dialog).toHaveTextContent('Chrome（Android）')
   expect(dialog).toHaveTextContent('網址列的網站資訊 → 權限 → 相機 → 允許，再重新整理。')
   expect(where()).toBe('/')
   expect(getUserMedia).not.toHaveBeenCalled()

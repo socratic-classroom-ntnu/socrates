@@ -1,35 +1,52 @@
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '../../i18n/useT'
+import type { VoiceSaid } from './voice/useSoloVoice'
 import { can, currentScenario, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
+import { SummaryRows } from './SummaryRows'
+
+type Message = SoloAttemptView['messages'][number]
 
 const FOLLOW_LATEST_THRESHOLD = 96
 // Matches the phone breakpoint in solo.css, where the whole conversation scrolls instead of the timeline.
 const PHONE_QUERY = '(max-width: 767px)'
 
+export function onPhone() {
+  return typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
+}
+
 type Props = {
   view: SoloAttemptView
   pendingStudent?: { text: string; first: boolean } | null
+  /** Voice mode: what was said since the last view, shown before the backend stores it (useSoloVoice). */
+  pendingVoice?: VoiceSaid
   waiting?: boolean
   retrying?: boolean
   onRetry?: () => void
+  /** #282: the final review card follows the timeline; on desktop the card decides where the column scrolls. */
+  cardBelow?: boolean
 }
 
-export function SoloTimeline({ view, pendingStudent = null, waiting = false, retrying = false, onRetry }: Props) {
+export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], waiting = false, retrying = false, onRetry, cardBelow = false }: Props) {
   const { t } = useT('solo')
   const timelineRef = useRef<HTMLElement>(null)
   const followLatest = useRef(true)
+  // fb015: which earlier scenarios have their whole dialogue opened under the summary card.
+  const [openEarlier, setOpenEarlier] = useState<ReadonlySet<number>>(new Set())
   const messages = withoutConfirmingFollowUp(view)
   const scenario = currentScenario(view)
-  const contentKey = `${messages.map(message => message.id).join(':')}|${pendingStudent?.text ?? ''}|${waiting}`
+  const contentKey = `${messages.map(message => message.id).join(':')}|${pendingStudent?.text ?? ''}|${pendingVoice.map(item => item.text).join('|')}|${waiting}`
   /** Desktop scrolls the timeline; a phone (A1m) scrolls the whole conversation under the header. */
   function scroller(): HTMLElement | null {
     const timeline = timelineRef.current
-    const phone = typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
-    return phone ? timeline?.closest<HTMLElement>('.solo-conversation') ?? timeline : timeline
+    return onPhone() ? timeline?.closest<HTMLElement>('.solo-conversation') ?? timeline : timeline
   }
+  const cardBelowRef = useRef(cardBelow)
+  cardBelowRef.current = cardBelow
 
   // Instant, not smooth: a smooth scroll is dropped when the layout changes mid-animation.
   function showLatest() {
+    // #282: on desktop the column scrolls as one and stops at the card's title (FinalReview), not at the bottom.
+    if (cardBelowRef.current && !onPhone()) return
     const target = scroller()
     if (target && followLatest.current && typeof target.scrollTo === 'function') {
       target.scrollTo({ top: target.scrollHeight, behavior: 'auto' })
@@ -69,45 +86,12 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
   const savedId = awaitingReply ? messages.filter(message => message.role === 'student').at(-1)?.id : undefined
   // X2, or a reply that never came (stale wait): retry in the conversation instead of thinking.
   const offerRetry = can(view, 'retry') && !retrying
-  let studentIndex = 0
-  // Earlier scenarios stay in the same conversation, collapsed to the summary they ended with:
-  // the confirmed viewpoint, or for a capped one the summary the student acknowledged (fb004).
-  const earlier = view.scenarios.filter(item => item.index < view.scenario_index)
-  function confirmedCard(item: SoloScenario) {
-    const summary = item.confirmed_summary ?? item.capped_summary
-    if (!summary) return null
-    const confirmed = Boolean(item.confirmed_summary)
-    return <article key={`confirmed-${item.id}`} className={`solo-confirmed${confirmed ? '' : ' solo-confirmed--capped'}`}>
-      <strong>{confirmed && <span aria-hidden="true">✓ </span>}{t(confirmed ? 'review.confirmedCard' : 'review.cappedCard', { number: item.index + 1 })}</strong>
-      <dl>
-        <div><dt>{t('viewpoint.reason')}</dt><dd>{summary.reason_summary}</dd></div>
-        {summary.relevant_conditions.length > 0 && <div>
-          <dt>{t('viewpoint.conditions')}</dt>
-          <dd><ul>{summary.relevant_conditions.map(condition => <li key={condition}>{condition}</li>)}</ul></dd>
-        </div>}
-      </dl>
-    </article>
-  }
-
-  return <section ref={timelineRef} className="solo-timeline" aria-label={t('timeline.label')} onScroll={trackScroll}>
-    {earlier.map(confirmedCard)}
-    {scenario && scenario.index > 0
-      ? <>
-        <article className="solo-scenario">
-          <strong>{t('scenarioTitle', { number: scenario.index + 1 })}</strong>
-          <span>{t('next.scenarioLabel')}</span>
-          <p>{scenario.text}</p>
-        </article>
-        <article className="solo-message solo-message--tutor">
-          <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-          <div><strong>{t('timeline.socrates')}</strong><p>{t('next.intuition')}</p></div>
-        </article>
-      </>
-      : <article className="solo-message solo-message--tutor">
-        <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-        <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.opening', { name: view.display_name })}</p></div>
-      </article>}
-    {messages.map(message => {
+  // Voice mode: the student's first line in a scenario with no stored answer yet is its first answer.
+  const firstVoiceAnswer = messages.some(message => message.role === 'student') ? -1 : pendingVoice.findIndex(item => item.role === 'student')
+  /** One scenario's messages, in order; the student's first one is labelled as the first answer. */
+  function messageList(list: Message[]) {
+    let studentIndex = 0
+    return list.map(message => {
       if (message.role === 'student') studentIndex += 1
       if (message.role === 'tutor') return <article key={message.id} className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
@@ -125,7 +109,90 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
           {message.id === savedId && <small>{t('timeline.saved')}</small>}
         </div>
       </article>
-    })}
+    })
+  }
+  // Earlier scenarios stay in the same conversation, collapsed to the summary they ended with:
+  // the confirmed viewpoint, or for a capped one the summary the student acknowledged (fb004).
+  // fb015: their whole dialogue opens from a toggle above the card, and folds again.
+  const earlier = view.scenarios.filter(item => item.index < view.scenario_index)
+  function toggleEarlier(index: number) {
+    setOpenEarlier(current => {
+      const next = new Set(current)
+      if (next.has(index)) next.delete(index)
+      else next.add(index)
+      return next
+    })
+  }
+  function earlierPart(item: SoloScenario) {
+    const all = view.messages.filter(message => message.scenario_index === item.index && !message.final_feedback)
+    // As it read when the scenario closed: the tutor's reply to the confirming turn was left out then too.
+    const said = all.at(-1)?.role === 'tutor' ? all.slice(0, -1) : all
+    const opened = openEarlier.has(item.index)
+    const number = item.index + 1
+    const partId = `solo-earlier-${item.id}`
+    return <Fragment key={`earlier-${item.id}`}>
+      {said.length > 0 && <button type="button" className="solo-earlier__toggle" aria-expanded={opened} aria-controls={opened ? partId : undefined}
+        onClick={() => toggleEarlier(item.index)}>{t(opened ? 'earlier.hide' : 'earlier.show', { number })}</button>}
+      {opened && <section id={partId} className="solo-earlier" aria-label={t('earlier.label', { number })}>
+        {item.index > 0
+          ? scenarioOpening(item)
+          : <article className="solo-scenario">
+            <strong>{t('scenarioTitle', { number })}</strong>
+            <p>{item.text}</p>
+          </article>}
+        {messageList(said)}
+      </section>}
+      {confirmedCard(item)}
+    </Fragment>
+  }
+  /** A written scenario opens with one ordinary message from Socrates: the opening written for it,
+   *  which puts the change as a "what if"; the scenario itself is only on the board (P3, 12/08).
+   *  Without one (written before openings existed) the fixed opening says what changed (fb017) and
+   *  asks for the first intuition; with nothing recorded on what changed, the scenario is shown
+   *  first, as nothing else would tell the student what it is. */
+  function scenarioOpening(item: SoloScenario) {
+    const tutor = (key: string, body: ReactNode) => <article key={key} className="solo-message solo-message--tutor">
+      <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
+      <div><strong>{t('timeline.socrates')}</strong>{body}</div>
+    </article>
+    if (item.lead) return tutor(`opening-${item.id}`, <p>{item.lead}</p>)
+    return <>
+      {!item.change && tutor(`scenario-${item.id}`, <p>{item.text}</p>)}
+      {tutor(`opening-${item.id}`, <>
+        {item.change && <p>{t('next.change', { condition: item.change.condition, before: item.change.before, after: item.change.after })}</p>}
+        <p>{t('next.intuition')}</p>
+      </>)}
+    </>
+  }
+  function confirmedCard(item: SoloScenario) {
+    const summary = item.confirmed_summary ?? item.capped_summary
+    if (!summary) return null
+    const confirmed = Boolean(item.confirmed_summary)
+    return <article key={`confirmed-${item.id}`} className={`solo-confirmed${confirmed ? '' : ' solo-confirmed--capped'}`}>
+      <strong>{confirmed && <span aria-hidden="true">✓ </span>}{t(confirmed ? 'review.confirmedCard' : 'review.cappedCard', { number: item.index + 1 })}</strong>
+      <SummaryRows summary={summary} />
+    </article>
+  }
+
+  return <section ref={timelineRef} className="solo-timeline" aria-label={t('timeline.label')} onScroll={trackScroll}>
+    {earlier.map(earlierPart)}
+    {scenario && scenario.index > 0
+      ? scenarioOpening(scenario)
+      : <article className="solo-message solo-message--tutor">
+        <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
+        <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.opening', { name: view.display_name })}</p></div>
+      </article>}
+    {messageList(messages)}
+    {pendingVoice.map((item, index) => item.role === 'tutor'
+      ? <article key={`voice-${index}`} className="solo-message solo-message--tutor">
+        <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
+        <div><strong>{t('timeline.socrates')}</strong><p>{item.text}</p></div>
+      </article>
+      : <article key={`voice-${index}`} className="solo-message solo-message--student">
+        {/* Labelled as messageList will label it once stored: this scenario's first answer, or not. */}
+        <strong className="solo-message__label">{firstVoiceAnswer === index ? t('timeline.meFirst') : t('timeline.me')}</strong>
+        <div><p>{item.text}</p></div>
+      </article>)}
     {pendingStudent && <article className="solo-message solo-message--student">
       <strong className="solo-message__label">{pendingStudent.first ? t('timeline.meFirst') : t('timeline.me')}</strong>
       <div><p>{pendingStudent.text}</p></div>
@@ -135,7 +202,7 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
       <article className="solo-message solo-message--student solo-rejected">
         <div>
           <strong>{t('revise.echoTitle')}</strong>
-          <p>{rejectedText(view.rejected_summary, t)}</p>
+          <SummaryRows summary={view.rejected_summary} />
         </div>
       </article>
       <article className="solo-message solo-message--tutor">
@@ -177,12 +244,3 @@ function withoutConfirmingFollowUp(view: SoloAttemptView) {
   return messages
 }
 
-type Summary = NonNullable<SoloAttemptView['rejected_summary']>
-
-function rejectedText(summary: Summary, t: (key: string, options?: Record<string, unknown>) => string) {
-  const parts = [
-    t('revise.reason', { value: summary.reason_summary }),
-    summary.relevant_conditions.length > 0 && t('revise.conditions', { value: summary.relevant_conditions.join('；') }),
-  ]
-  return parts.filter(Boolean).join(t('revise.separator'))
-}

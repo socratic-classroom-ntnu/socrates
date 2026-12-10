@@ -245,7 +245,7 @@ export default {
     },
     summary: {
       title: '目前的觀點摘要', pending: '待學生確認', caption: '僅整理情境 {{number}} 的目前觀點，尚未經學生確認。',
-      position: '立場', reason: '理由', conditions: '條件', unresolved: '未釐清', principle: '原則', conditionsJoin: '；',
+      position: '立場', reason: '理由', conditions: '條件', unresolved: '未釐清', principle: '接近的想法',
     },
     track: {
       noStance: '還沒整理出立場',
@@ -260,6 +260,7 @@ export default {
       reviewUnconfirmed: '最終整理學生否決 2 次，結果未確認',
       reviewNone: '學生沒有產生最終整理',
       jump: '捲到情境 {{number}} 的開頭',
+      jumpReview: '捲到回顧與反思',
       viewing: '正在檢視',
     },
     review: {
@@ -284,6 +285,7 @@ export default {
       retry: '重試',
     },
   },
+
   live: {
     breadcrumbLabel: '活動路徑',
     meta: '開放到 {{end}} · 即時更新',
@@ -333,9 +335,9 @@ export default {
     systemCardTitle: '系統提供',
     systemModel: '模型',
     systemManaged: '由系統管理模型，套用到全部 AI。',
-    systemReady: '可直接使用',
+    systemReady: '已連線',
     explainTitle: '一個設定，全部 AI 都能用',
-    explainBody: '不必為不同 AI 角色分別選模型。\n\n有自己的服務帳號？可切換為\n「自己的金鑰」，設定一次即可。',
+    explainBody: '不必為不同 AI 角色分別選模型。\n\n有自己的服務帳號？可切換為「自己的金鑰」，設定一次即可。',
     kept: '已保留的金鑰：{{service}}  ·  {{model}}  ·  末四碼 {{last4}}',
     current: '目前模型設定：{{service}}  ·  {{model}}  ·  金鑰末四碼 {{last4}}',
     systemClosed: '系統提供目前沒有開放，學生的對話暫時不能使用 AI。請改用自己的金鑰。',
@@ -350,7 +352,7 @@ export default {
     replaceBody: '換服務會直接取代原本設定。\n測試失敗時，原連線仍然保留。\n全部 AI 會一起改用新模型。',
     setupGuideTitle: '準備好這三樣就能使用',
     setupGuideBody: '1. 選擇你註冊的 AI 服務\n2. 貼上該服務的 API 金鑰\n3. 選一個模型給全部 AI 使用',
-    keyAfterService: '選擇服務後可取得 API 金鑰',
+    keyAfterService: 'API 金鑰要到服務網站申請，選擇服務後這裡會出現連結。',
     testingNote: '測試中，尚未變更目前連線',
     quotaTitle: '補充額度後再試',
     quotaBody: '這個服務帳號目前無可用額度。\n\n你可以先繼續使用系統提供，\n不需要立刻儲值。',
@@ -388,7 +390,7 @@ export default {
     keyPlaceholderNoService: '請先選擇服務，再貼上 API 金鑰',
     keyPlaceholder: '貼上 {{service}} 的 API 金鑰',
     keyPlaceholderAny: '貼上 API 金鑰',
-    keepKeyHint: '若只換模型，可保留原服務與已儲存的金鑰。',
+    keepKeyHint: '留空就沿用目前的金鑰。只換模型不用重貼。',
     keyNotSaved: '目前尚未儲存這把金鑰。',
     getKeyShort: '取得金鑰 ↗',
     formHint: '請先選擇服務與模型，再測試並套用。',

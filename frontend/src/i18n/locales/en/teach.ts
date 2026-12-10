@@ -258,7 +258,7 @@ const teach: Shape<typeof zhHant> = {
     },
     summary: {
       title: 'Current viewpoint summary', pending: 'Waiting for the student', caption: 'Only summarises the current view in scenario {{number}}; the student has not confirmed it.',
-      position: 'Stance', reason: 'Reason', conditions: 'Conditions', unresolved: 'Unresolved', principle: 'Principle', conditionsJoin: '; ',
+      position: 'Stance', reason: 'Reason', conditions: 'Conditions', unresolved: 'Unresolved', principle: 'Closest idea',
     },
     track: {
       noStance: 'No stance yet',
@@ -273,6 +273,7 @@ const teach: Shape<typeof zhHant> = {
       reviewUnconfirmed: 'The student turned the final summary down twice; not confirmed',
       reviewNone: 'The student did not produce a final summary',
       jump: 'Scroll to the start of scenario {{number}}',
+      jumpReview: 'Scroll to the review and reflection',
       viewing: 'Now viewing',
     },
     review: {
@@ -297,6 +298,7 @@ const teach: Shape<typeof zhHant> = {
       retry: 'Retry',
     },
   },
+
   live: {
     breadcrumbLabel: 'Activity path',
     meta: 'Open until {{end}} · live updates',
@@ -366,9 +368,9 @@ const teach: Shape<typeof zhHant> = {
     systemCardTitle: 'System-provided',
     systemModel: 'Model',
     systemManaged: 'The system manages the model for every AI.',
-    systemReady: 'Ready to use',
+    systemReady: 'Connected',
     explainTitle: 'One setting for every AI',
-    explainBody: 'No need to pick a model for each AI role.\n\nHave your own service account? Switch to\n“Your own key” and set it up once.',
+    explainBody: 'No need to pick a model for each AI role.\n\nHave your own service account? Switch to “Your own key” and set it up once.',
     kept: 'Saved key: {{service}}  ·  {{model}}  ·  ends in {{last4}}',
     current: 'Current setting: {{service}}  ·  {{model}}  ·  key ends in {{last4}}',
     systemClosed: 'The system-provided AI is not available right now, so students\' dialogues can\'t use AI. Please switch to your own key.',
@@ -383,7 +385,7 @@ const teach: Shape<typeof zhHant> = {
     replaceBody: 'A new service replaces the current setting.\nIf the test fails, the current connection stays.\nEvery AI switches to the new model together.',
     setupGuideTitle: 'Three things to get started',
     setupGuideBody: '1. Choose the AI service you signed up for\n2. Paste that service\'s API key\n3. Pick one model for every AI',
-    keyAfterService: 'Choose a service to get an API key',
+    keyAfterService: 'You get an API key from the service’s website. Choose a service and a link appears here.',
     testingNote: 'Testing; your current connection hasn\'t changed',
     quotaTitle: 'Add credit, then try again',
     quotaBody: 'This service account has no credit left.\n\nYou can keep using the system-provided AI\nfor now; no need to top up right away.',
@@ -421,7 +423,7 @@ const teach: Shape<typeof zhHant> = {
     keyPlaceholderNoService: 'Choose a service, then paste the API key',
     keyPlaceholder: 'Paste your {{service}} API key',
     keyPlaceholderAny: 'Paste the API key',
-    keepKeyHint: 'To change only the model, keep the same service and the saved key.',
+    keepKeyHint: 'Leave it blank to keep the current key. No need to paste it again to change only the model.',
     keyNotSaved: 'This key hasn\'t been saved yet.',
     getKeyShort: 'Get a key ↗',
     formHint: 'Choose a service and a model, then test and apply.',

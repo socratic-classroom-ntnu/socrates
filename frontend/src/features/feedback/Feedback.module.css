@@ -87,7 +87,7 @@
   border-radius: 10px;
   background: var(--ui-color-panel);
   font: inherit;
-  font-size: 15px;
+  font-size: 16px; /* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（fb018） */
   line-height: 1.6;
   color: var(--ui-color-ink);
   resize: vertical;
@@ -125,7 +125,7 @@
   border: 1px solid var(--ui-color-border);
   border-radius: 10px;
   font: inherit;
-  font-size: 15px;
+  font-size: 16px; /* 同上（fb018） */
 }
 .actions { display: flex; justify-content: flex-end; gap: 10px; }
 .phoneActions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

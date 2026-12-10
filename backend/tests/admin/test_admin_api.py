@@ -191,10 +191,17 @@ def test_bootstrap_does_nothing_without_the_variable(client, monkeypatch):
 def test_group_mode_is_off_until_an_admin_turns_it_on(client):
     with storage.transaction() as db:
         assert toggles.toggle_enabled(db, "group_mode") is False
-    assert client.get("/api/v2/public-config").json()["features"] == {"group_mode": False}
+    assert client.get("/api/v2/public-config").json()["features"] == {
+        "group_mode": False,
+        "voice_mode": False,
+    }
     user(client, "fizzy", account_role="teacher")
     make_admin("fizzy")
-    row, fallback = client.get("/api/v2/admin/toggles").json()
+    row, fallback, voice, interaction = client.get("/api/v2/admin/toggles").json()
+    assert (voice["key"], voice["name"], voice["enabled"]) == ("voice_mode", "語音模式", False)
+    # 後台 spec P48: no voice connection yet, so it cannot be turned on.
+    assert voice["enable_blocked"] == "VOICE_AI_NOT_CONFIGURED"
+    assert voice["description"] == "單人對話可以用說的跟蘇格拉底對話。關掉後學生看不到語音入口。"
     assert row == {
         "key": "group_mode",
         "name": "多人模式",
@@ -203,6 +210,7 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
         "updated_at": None,
         "updated_by_name": None,
         "disable_warning": "關掉後，多人模式的網址和功能都不能使用，正在進行中的也會無法繼續。之後可以再打開。",
+        "enable_blocked": None,
     }
     # 後台 spec P35: off by default, and turning it off asks first with its own warning.
     assert fallback == {
@@ -213,14 +221,25 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
         "updated_at": None,
         "updated_by_name": None,
         "disable_warning": "關掉後，沒設金鑰的老師，課程裡的學生對話會無法繼續，直到老師自己設好 AI 連線。之後可以再打開。",
+        # 系統 AI 還沒設好，打不開（後台的開關會停用）。
+        "enable_blocked": "SYSTEM_AI_NOT_CONFIGURED",
     }
+    # 分析紀錄: off until an admin turns it on; turning it off asks first.
+    assert (interaction["key"], interaction["enabled"]) == ("interaction_log", False)
+    assert (
+        interaction["disable_warning"]
+        == "關掉後就不再側錄，已經存下的紀錄不受影響。之後可以再打開。"
+    )
     before = time.time()
     response = client.put("/api/v2/admin/toggles/group_mode", json={"enabled": True})
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["enabled"] is True and body["updated_by_name"] == "fizzy"
     assert body["updated_at"] >= before
-    assert client.get("/api/v2/public-config").json()["features"] == {"group_mode": True}
+    assert client.get("/api/v2/public-config").json()["features"] == {
+        "group_mode": True,
+        "voice_mode": False,
+    }
     with storage.transaction() as db:
         assert toggles.toggle_enabled(db, "group_mode") is True
 
@@ -228,7 +247,7 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
 def test_an_unknown_toggle_is_refused(client):
     user(client, "fizzy", account_role="teacher")
     make_admin("fizzy")
-    response = client.put("/api/v2/admin/toggles/voice_mode", json={"enabled": True})
+    response = client.put("/api/v2/admin/toggles/no_such_switch", json={"enabled": True})
     assert (response.status_code, response.json()["detail"]) == (404, "ADMIN_TOGGLE_NOT_FOUND")
 
 

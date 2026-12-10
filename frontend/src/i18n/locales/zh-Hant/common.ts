@@ -4,6 +4,10 @@ export default {
   close: '關閉',
   copied: '已複製',
   copyFailed: '無法複製',
+  sessionSwitched: {
+    message: '這個瀏覽器在其他分頁登入、登出或換了帳號，這個分頁的登入狀態已過期，請重新整理頁面。還沒送出的內容請先複製起來。',
+    reload: '重新整理',
+  },
   select: {
     searching: '搜尋中…',
   },
@@ -28,7 +32,7 @@ export default {
     EMAIL_TAKEN: '這個 Email 已經註冊過了，請直接登入；忘記密碼可以重設。',
     ACCOUNT_PENDING_VERIFICATION: '這個使用者名稱或 Email 已註冊，正在等待 Email 驗證。如果是你的帳號，請直接登入並重新寄送驗證信；如果不是，等驗證連結過期（最後一次寄出後 24 小時）就會釋出，屆時可以再註冊。',
     ACCOUNT_ROLE_FORBIDDEN: '這個動作需要另一種帳號：建立課程要用老師帳號，加入課程或活動要用學生帳號。',
-    PRACTICE_DAILY_LIMIT: '今天的新對話次數用完了，明天再來。之前的對話可以繼續。',
+    PRACTICE_DAILY_LIMIT: '今天的新練習次數用完了，明天再來。之前的練習可以繼續。',
     PRACTICE_TOPIC_NOT_FOUND: '找不到這個題目，請重新整理後再選一次。',
     PRACTICE_UNAVAILABLE: '練習暫時無法使用，請稍後再試。',
     LOGIN_REQUIRED: '請先登入。',

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { ApiError } from '../../contract/classroomClient'
 import { AppRoutes } from '../../app/routes'
 import { AuthProvider } from '../auth/AuthContext'
@@ -7,6 +7,7 @@ import { applyLocale } from '../../i18n'
 import { readableText } from '../auth/testText'
 import { mockApi, signedIn, Where } from '../../testing/pageHarness'
 import { readSoloDraft, soloDraftKey } from './soloDraft'
+import { PublicConfigProvider } from '../../shared/publicConfig'
 
 jest.mock('../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
@@ -43,6 +44,7 @@ type FakeRecognition = {
   onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null
   onend: (() => void) | null
   onerror: ((event: { error: string }) => void) | null
+  starts: number
   start(): void
   stop(): void
 }
@@ -58,7 +60,8 @@ function enableSpeechRecognition() {
     onend: FakeRecognition['onend'] = null
     onerror: FakeRecognition['onerror'] = null
     constructor() { recognitionInstances.push(this) }
-    start() {}
+    starts = 0
+    start() { this.starts += 1 }
     stop() { this.onend?.() }
   }
   Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: Recognition })
@@ -101,6 +104,67 @@ test('dialogue shows scenario verbatim and the fixed opening', async () => {
   const renderedScenario = await screen.findByText((_, node) => node?.textContent === scenario)
   expect(renderedScenario.textContent).toBe(scenario)
   expect(screen.getByText(/小華，先讀一讀黑板上的情境/)).toBeInTheDocument()
+})
+
+test('a line between the scenario and the conversation lets the student resize the columns', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': attempt,
+  })
+
+  const divider = await screen.findByRole('separator', { name: '調整情境欄寬度' })
+  expect(divider.previousElementSibling).toHaveClass('solo-question')
+  expect(divider.nextElementSibling).toHaveClass('solo-conversation')
+})
+
+test('fb023: brought back to an unfinished dialogue from the picker, the page says so', async () => {
+  mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt })
+  render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { resumed: true } }]}>
+    <AuthProvider><AppRoutes /><Where /></AuthProvider>
+  </MemoryRouter>)
+  expect(await screen.findByText('這題還有一段未完成的練習，已帶你回到那一段。完成後可以再開一段。')).toHaveAttribute('role', 'status')
+})
+
+function ResumedState() {
+  const state = useLocation().state as { resumed?: boolean } | null
+  return <output data-testid="resumed-state">{String(state?.resumed ?? null)}</output>
+}
+
+function renderResumed(routes: Record<string, unknown> = {}) {
+  const calls = mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt, ...routes })
+  render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { resumed: true } }]}>
+    <AuthProvider><AppRoutes /><ResumedState /></AuthProvider>
+  </MemoryRouter>)
+  return calls
+}
+
+test('fb023: the resumed notice sits right above the answer box, below the conversation', async () => {
+  renderResumed()
+  const notice = await screen.findByText(/已帶你回到那一段/)
+  const opening = screen.getByText(/小華，先讀一讀黑板上的情境/)
+  const box = screen.getByLabelText('你的回答')
+  expect(opening.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(notice.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  // The feedback button floats above it, as it does above the answer box (features/feedback/placement.ts).
+  expect(notice).toHaveAttribute('data-feedback-avoid')
+})
+
+test('fb023: the resumed notice goes away once the first message is sent, and stays away', async () => {
+  renderResumed({ 'POST /solo/attempts/attempt-1/send_message': { ...attempt, state: 'awaiting_tutor', available_actions: [] } })
+  await screen.findByText(/已帶你回到那一段/)
+
+  fireEvent.change(screen.getByLabelText('你的回答'), { target: { value: '主動介入和不介入不一樣。' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
+
+  expect(screen.queryByText(/已帶你回到那一段/)).toBeNull()
+  // The history entry no longer says resumed, so a reload does not bring the notice back.
+  expect(screen.getByTestId('resumed-state')).toHaveTextContent('null')
+})
+
+test('opened the usual way, the page has no resumed notice', async () => {
+  renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt })
+  await screen.findByText(/小華，先讀一讀黑板上的情境/)
+  expect(screen.queryByText(/已帶你回到那一段/)).toBeNull()
 })
 
 test('every Socrates message carries the avatar, like the opening', async () => {
@@ -1056,7 +1120,8 @@ test('confirming shows summary and both choices', async () => {
   expect(card).not.toContainElement(ask)
   expect(card).not.toHaveTextContent('我試著整理你的想法')
   expect(card.querySelector('.solo-stance-chip')).toBeNull()
-  expect(card).not.toHaveTextContent('立場')
+  // fb005: the card lists the 立場 the 「立場不太對」 button refers to, as its first row.
+  expect(within(card).getAllByRole('term').map(term => term.textContent)).toEqual(['立場', '理由', '條件'])
   expect(card).toHaveTextContent('主動介入會讓我直接承擔另一個人的死亡。')
   expect(screen.getByText('主動介入會讓我直接承擔另一個人的死亡。')).toBeInTheDocument()
   expect(screen.getByText('如果軌道上的人是我認識的人，我可能會改變選擇。')).toBeInTheDocument()
@@ -1077,7 +1142,8 @@ test('a summary whose reason is still blank says so in grey and can still be ans
   const row = within(card).getByText('理由').closest('div')!
   const blank = within(row).getByText('（還沒說明）')
   expect(blank).toHaveClass('solo-viewpoint__blank')
-  expect(within(card).getAllByText('（還沒說明）')).toHaveLength(1)
+  // The blank fixture has no 立場 either, so that row says so too.
+  expect(within(card).getAllByText('（還沒說明）')).toHaveLength(2)
   expect(screen.getByRole('button', { name: '對，這就是我的想法' })).toBeEnabled()
   expect(screen.getByRole('button', { name: '不太對，我想再說清楚' })).toBeEnabled()
 })
@@ -1093,7 +1159,7 @@ test('a capped scenario with nothing written yet shows the same grey words and k
     },
   })
   const card = await screen.findByRole('region', { name: /訊息已達上限/ })
-  expect(within(card).getByText('（還沒說明）')).toHaveClass('solo-viewpoint__blank')
+  for (const blank of within(card).getAllByText('（還沒說明）')) expect(blank).toHaveClass('solo-viewpoint__blank')
   expect(screen.getByRole('button', { name: '好，我知道了' })).toBeEnabled()
 })
 
@@ -1113,7 +1179,8 @@ test('a reason of only blank space counts as not written', async () => {
     'GET /solo/attempts/attempt-1': { ...confirmingAttempt, candidate_summary: { ...blankSummary, reason_summary: '  \n ' } },
   })
   const card = await screen.findByRole('region', { name: '我試著整理你的想法，這樣說對嗎？' })
-  expect(within(card).getByText('（還沒說明）')).toBeInTheDocument()
+  const row = within(card).getByText('理由').closest('div')!
+  expect(within(row).getByText('（還沒說明）')).toBeInTheDocument()
 })
 
 test('a capped scenario says the limit was reached and is not agreed to as "my view"', async () => {
@@ -1266,9 +1333,12 @@ test('revising shows rejected summary and structured quick options (X1)', async 
 
   const timeline = await screen.findByRole('region', { name: '對話紀錄' })
   const echo = within(timeline).getByText('你覺得這段整理不太對').closest('article') as HTMLElement
-  expect(echo).not.toHaveTextContent('立場')
-  expect(echo).toHaveTextContent('理由：主動介入會讓我直接承擔另一個人的死亡。')
-  expect(echo).toHaveTextContent('條件：如果軌道上的人是我認識的人，我可能會改變選擇。')
+  // fb005: the summary they called off shows the same rows as the card (立場 first, conditions as a list),
+  // so each 「哪裡不太對」 button points at something on the screen.
+  expect(within(echo).getAllByRole('term').map(term => term.textContent)).toEqual(['立場', '理由', '條件'])
+  expect(within(echo).getByText('主動介入會讓我直接承擔另一個人的死亡。')).toBeInTheDocument()
+  expect(within(echo).getByRole('listitem')).toHaveTextContent('如果軌道上的人是我認識的人，我可能會改變選擇。')
+  expect(echo).not.toHaveTextContent('／')
   expect(within(timeline).getByText(/謝謝你說出來，是我沒抓準。是哪一部分不像你？/)).toBeInTheDocument()
   // The follow-up asked when the backend chose to confirm stays out while revising, too.
   expect(within(timeline).queryByText('那麼「選擇」對你來說是什麼？')).toBeNull()
@@ -1481,6 +1551,53 @@ test('in the next scenario the earlier one keeps its whole confirmed summary (fb
   expect(within(card).getByText('如果軌道上的人是我認識的人，我可能會改變選擇。')).toBeInTheDocument()
 })
 
+test('fb015: the whole dialogue of an earlier scenario opens above its summary card, and folds again', async () => {
+  const messages = [
+    { id: 'm-1', scenario_index: 0, role: 'student', text: '主動介入和不介入不一樣。', created_at: 1 },
+    { id: 'm-2', scenario_index: 0, role: 'tutor', text: '站在旁邊不行動，也是一種選擇嗎？', created_at: 2 },
+    { id: 'm-3', scenario_index: 0, role: 'student', text: '是選擇，但責任比較輕。', created_at: 3 },
+    // The reply to the confirming turn, left out when the scenario closed.
+    { id: 'm-4', scenario_index: 0, role: 'tutor', text: '那責任的輕重從哪裡來？', created_at: 4 },
+    { id: 'm-5', scenario_index: 1, role: 'student', text: '這次我不推。', created_at: 5 },
+  ]
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': { ...secondScenarioAttempt, state: 'in_dialogue', messages },
+  })
+
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  // Folded at first: only the current scenario's dialogue shows.
+  expect(within(timeline).queryByText('是選擇，但責任比較輕。')).toBeNull()
+  expect(within(timeline).getByText('這次我不推。')).toBeInTheDocument()
+  const toggle = within(timeline).getByRole('button', { name: '看情境 1 的對話' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+  fireEvent.click(toggle)
+  const part = within(timeline).getByRole('region', { name: '情境 1 的對話' })
+  expect(Array.from(part.querySelectorAll('.solo-message p')).map(p => p.textContent)).toEqual([
+    '主動介入和不介入不一樣。', '站在旁邊不行動，也是一種選擇嗎？', '是選擇，但責任比較輕。',
+  ])
+  expect(within(part).getByText('我・第一個回答')).toBeInTheDocument()
+  expect(within(part).getByText(/一輛失控的電車正駛向五名工人。/)).toBeInTheDocument()
+  // The whole dialogue sits above the summary it ended with.
+  const card = within(timeline).getByText('情境 1 的觀點已確認').closest('article')!
+  expect(part.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  fireEvent.click(within(timeline).getByRole('button', { name: '收起情境 1 的對話' }))
+  expect(within(timeline).queryByRole('region', { name: '情境 1 的對話' })).toBeNull()
+})
+
+test('fb015: an earlier scenario without any message has no dialogue toggle', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': { ...secondScenarioAttempt, messages: [] },
+  })
+
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  expect(within(timeline).getByText('情境 1 的觀點已確認')).toBeInTheDocument()
+  expect(within(timeline).queryByRole('button', { name: /情境 1 的對話/ })).toBeNull()
+})
+
 test('a capped earlier scenario still shows the summary it ended with (fb004)', async () => {
   const cappedFirst = { ...firstConfirmed, status: 'capped', confirmed_summary: null, capped_summary: confirmingAttempt.candidate_summary }
   renderPage({
@@ -1494,7 +1611,126 @@ test('a capped earlier scenario still shows the summary it ended with (fb004)', 
   expect(within(timeline).queryByText('情境 1 的觀點已確認')).toBeNull()
 })
 
-test('next scenario appends the new scenario verbatim and the fixed intuition prompt', async () => {
+/** Socrates opens a written scenario with one ordinary message right after the previous summary
+ *  card (P3, 12/08): the scenario itself is only on the board, never repeated in the chat. */
+function openingMessage(timeline: HTMLElement) {
+  expect(within(timeline).queryByText((_, node) => node?.tagName === 'P' && node.textContent === secondScenario)).toBeNull()
+  const cards = timeline.querySelectorAll(':scope > .solo-confirmed')
+  const message = cards[cards.length - 1].nextElementSibling as HTMLElement
+  expect(message).toHaveClass('solo-message', 'solo-message--tutor')
+  expect(message).toHaveTextContent('蘇格拉底')
+  return message
+}
+
+const opening = '你剛剛說主動介入不一樣。這次你要親手推一個人。先別想理由，你的直覺是什麼？'
+const openedAttempt = {
+  ...secondScenarioAttempt,
+  scenarios: [firstConfirmed, { ...secondScenarioAttempt.scenarios[1], change: { condition: '你要做的事', before: '拉下拉桿', after: '推一個人' }, lead: opening }],
+}
+
+test('a written scenario opens with one ordinary message from Socrates, its opening, without the scenario again', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': openedAttempt,
+  })
+
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  // The previous scenario stays, collapsed to its confirmed viewpoint.
+  expect(within(timeline).getByText('情境 1 的觀點已確認')).toBeInTheDocument()
+  const message = openingMessage(timeline)
+  expect(message.querySelectorAll('p')).toHaveLength(1)
+  expect(message.querySelector('p')!.textContent).toBe(opening)
+  // Nothing else from Socrates follows before the student answers.
+  expect(message.nextElementSibling?.classList.contains('solo-message--tutor') ?? false).toBe(false)
+  // The opening already says what changed and asks; nothing fixed is added to it (P6, P8).
+  expect(timeline.querySelector('.solo-scenario')).toBeNull()
+  expect(within(timeline).queryByText('新的情境')).toBeNull()
+  expect(within(timeline).queryByText(/這個情境改了/)).toBeNull()
+  expect(within(timeline).queryByText(/先別急著想理由/)).toBeNull()
+  expect(screen.queryByRole('button', { name: /下一個情境/ })).toBeNull()
+  expect(screen.getByLabelText('你的回答')).toBeEnabled()
+})
+
+test('confirming the last scenario goes straight into the written one: no next_scenario, no button', async () => {
+  const calls = renderPageWithCalls({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': confirmingAttempt,
+    'POST /solo/attempts/attempt-1/confirm_viewpoint': openedAttempt,
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: '對，這就是我的想法' }))
+  await screen.findByText(opening)
+  expect(calls.map(call => call.key)).not.toContain('POST /solo/attempts/attempt-1/next_scenario')
+  expect(screen.queryByRole('button', { name: /下一個情境/ })).toBeNull()
+  expect(screen.getByRole('heading', { level: 1, name: '情境 2' })).toBeInTheDocument()
+  expect(screen.getByLabelText('你的回答')).toBeEnabled()
+})
+
+test('after 對 the buttons go and Socrates says he is preparing, until what follows arrives', async () => {
+  let finish: (value: unknown) => void = () => undefined
+  const pending = new Promise(resolve => { finish = resolve })
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': confirmingAttempt,
+    'POST /solo/attempts/attempt-1/confirm_viewpoint': () => pending,
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: '對，這就是我的想法' }))
+  // Pressed: nothing is left to press on the card (Fizzy 12/08).
+  expect(screen.queryByRole('button', { name: '對，這就是我的想法' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '不太對，我想再說清楚' })).toBeNull()
+  const note = screen.getByText('正在準備接下來的討論…').closest('article')!
+  expect(note).toHaveClass('solo-message', 'solo-message--tutor')
+  expect(note).toHaveAttribute('role', 'status')
+  expect(note).toHaveTextContent('蘇格拉底')
+  // Right below the card, where what follows will appear.
+  expect(note.previousElementSibling).toHaveClass('solo-viewpoint')
+
+  await act(async () => { finish(openedAttempt); await pending })
+  expect(screen.queryByText('正在準備接下來的討論…')).toBeNull()
+  expect(screen.getByText(opening)).toBeInTheDocument()
+})
+
+test('好，我知道了 on a capped summary shows the same note', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': {
+      ...confirmingAttempt,
+      scenarios: [{ ...firstScenario, status: 'capped' }],
+      available_actions: ['confirm_viewpoint'],
+    },
+    'POST /solo/attempts/attempt-1/confirm_viewpoint': () => new Promise(() => undefined),
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: '好，我知道了' }))
+  expect(screen.queryByRole('button', { name: '好，我知道了' })).toBeNull()
+  expect(screen.getByText('正在準備接下來的討論…')).toBeInTheDocument()
+})
+
+test('when 對 fails, the note goes and the buttons come back', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': confirmingAttempt,
+    'POST /solo/attempts/attempt-1/confirm_viewpoint': () => { throw new ApiError(429, 'RATE_LIMITED') },
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: '對，這就是我的想法' }))
+  expect(await screen.findByRole('button', { name: '對，這就是我的想法' })).toBeEnabled()
+  expect(screen.queryByText('正在準備接下來的討論…')).toBeNull()
+})
+
+test('不太對 does not wait for anything: no preparing note', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': confirmingAttempt,
+    'POST /solo/attempts/attempt-1/revise_viewpoint': () => new Promise(() => undefined),
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: '不太對，我想再說清楚' }))
+  expect(screen.queryByText('正在準備接下來的討論…')).toBeNull()
+})
+
+test('an older attempt between scenarios still moves on with the button, to the fixed opening (P9)', async () => {
   const calls = mockApi({
     'GET /auth/me': signedIn,
     'GET /solo/activities/a-1': activity,
@@ -1510,16 +1746,79 @@ test('next scenario appends the new scenario verbatim and the fixed intuition pr
 
   expect(calls).toContainEqual({ key: 'POST /solo/attempts/attempt-1/next_scenario', body: undefined })
   const timeline = screen.getByRole('region', { name: '對話紀錄' })
-  // The previous scenario stays, collapsed to its confirmed viewpoint.
   expect(within(timeline).getByText('情境 1 的觀點已確認')).toBeInTheDocument()
   expect(within(timeline).queryByText('站在旁邊不行動，也是一種選擇嗎？')).toBeNull()
-  expect(within(timeline).getByText('新的情境')).toBeInTheDocument()
-  const verbatim = within(timeline).getByText((_, node) => node?.tagName === 'P' && node.textContent === secondScenario)
-  expect(verbatim).toBeInTheDocument()
-  expect(within(timeline).getByText(/先別急著想理由，你的第一個直覺是什麼？/)).toBeInTheDocument()
+  // Nothing says what changed (no change recorded): the scenario itself comes first, then the question.
+  const verbatim = within(timeline).getByText((_, node) => node?.tagName === 'P' && node.textContent === secondScenario).closest('article')!
+  expect(verbatim).toHaveClass('solo-message--tutor')
+  expect(verbatim.nextElementSibling).toHaveClass('solo-message--tutor')
+  expect(verbatim.nextElementSibling).toHaveTextContent('先別急著想理由，你的第一個直覺是什麼？')
   expect(screen.getByRole('heading', { level: 1, name: '情境 2' })).toBeInTheDocument()
-  // The new scenario is answered in the same composer, with the student's own words.
   expect(screen.getByLabelText('你的回答')).toBeEnabled()
+})
+
+test('from the second scenario on, the board starts folded: the opening already says what changed (fb019, P3)', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': secondScenarioAttempt,
+  })
+  const toggle = await screen.findByRole('button', { name: '展開情境' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  const board = document.getElementById(toggle.getAttribute('aria-controls')!)!
+  expect(board.textContent).toBe(secondScenario)
+  expect(board).toHaveClass('solo-question__scenario--folded')
+
+  fireEvent.click(toggle)
+  expect(board).not.toHaveClass('solo-question__scenario--folded')
+})
+
+test('without an opening, the fixed one says first what changed, then asks (fb017, P7)', async () => {
+  const changed = { ...secondScenarioAttempt.scenarios[1], change: { condition: '人數', before: '五個人', after: '一個人' }, lead: null }
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': { ...secondScenarioAttempt, scenarios: [secondScenarioAttempt.scenarios[0], changed] },
+  })
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  const paragraphs = openingMessage(timeline).querySelectorAll('p')
+  expect(paragraphs[0]).toHaveTextContent('這個情境改了：人數（五個人 → 一個人）')
+  expect(paragraphs[1]).toHaveTextContent('先別急著想理由，你的第一個直覺是什麼？')
+})
+
+test('without an opening or a recorded change, the scenario itself is shown before the fixed question (fb017)', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': { ...secondScenarioAttempt, scenarios: [secondScenarioAttempt.scenarios[0], { ...secondScenarioAttempt.scenarios[1], change: null }] },
+  })
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  // Nothing else would tell the student what the new scenario is (the board may be folded).
+  const verbatim = within(timeline).getByText((_, node) => node?.tagName === 'P' && node.textContent === secondScenario).closest('article')!
+  expect(verbatim).toHaveClass('solo-message--tutor')
+  const question = verbatim.nextElementSibling as HTMLElement
+  expect(question.querySelectorAll('p')).toHaveLength(1)
+  expect(question).toHaveTextContent('先別急著想理由，你的第一個直覺是什麼？')
+  expect(within(question).queryByText(/這個情境改了/)).toBeNull()
+})
+
+test('an earlier written scenario, opened again, reads as it did: only its opening', async () => {
+  const third = '同一輛電車。\n這次那個陌生人是你的家人。'
+  const secondDone = { ...openedAttempt.scenarios[1], status: 'goal_met', answer: '推人不行。', confirmed_summary: confirmingAttempt.candidate_summary }
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': {
+      ...openedAttempt,
+      scenario_index: 2,
+      scenarios: [firstConfirmed, secondDone, { index: 2, id: 's3', text: third, answer: null, status: 'in_progress', confirmed_summary: null, change: null, lead: '你剛剛說推人不行。先別想理由，你的直覺是什麼？' }],
+      messages: [{ id: 'm-2', scenario_index: 1, role: 'student', text: '推人不行。', created_at: 1, move: null, revise_hint: null, final_feedback: false, locale: 'zh-Hant' }],
+    },
+  })
+  const timeline = await screen.findByRole('region', { name: '對話紀錄' })
+  fireEvent.click(within(timeline).getByRole('button', { name: '看情境 2 的對話' }))
+  const part = within(timeline).getByRole('region', { name: '情境 2 的對話' })
+  expect(within(part).queryByText((_, node) => node?.tagName === 'P' && node.textContent === secondScenario)).toBeNull()
+  const first = part.firstElementChild as HTMLElement
+  expect(first).toHaveClass('solo-message--tutor')
+  expect(first.querySelector('p')!.textContent).toBe(opening)
+  expect(part.querySelector('.solo-scenario')).toBeNull()
 })
 
 test('progress lists only the scenarios reached', async () => {
@@ -1613,16 +1912,18 @@ test('the review offers writing the summary or finishing, as the backend allows'
 })
 
 
-// 我的對話的私人活動（spec §10 M16）：左上返回直接回「我的對話」，頂欄是題目短標題
+// 我的練習的私人活動（spec §10 M16）：左上返回直接回「我的練習」，頂欄是題目短標題
 test('a private practice dialogue goes back to my dialogues', async () => {
   renderPage({
     'GET /solo/activities/a-1': { ...activity, title: '電車難題', practice: true },
-    'GET /solo/attempts/attempt-1': { ...attempt, activity_title: '電車難題' },
+    'GET /solo/attempts/attempt-1': { ...attempt, activity_title: '電車難題', course_name: '我的對話' },
   })
   // The logo and the text link (fb001) both lead there.
-  const back = await screen.findAllByRole('link', { name: '回到我的對話' })
+  const back = await screen.findAllByRole('link', { name: '回到我的練習' })
   expect(back.map(link => link.getAttribute('href'))).toEqual(['/my-dialogues', '/my-dialogues'])
   expect(screen.queryByRole('link', { name: '回到課程' })).toBeNull()
+  expect(screen.getByText('我的練習 ·')).toBeInTheDocument()
+  expect(screen.queryByText('我的對話 ·')).not.toBeInTheDocument()
 })
 
 test('the top bar has a 回到課程 link to the course page (fb001)', async () => {
@@ -1733,6 +2034,109 @@ test('不太對 asks for one sentence before the summary is written again', asyn
   expect(await screen.findByRole('button', { name: '對，這就是我的思路' })).toBeEnabled()
 })
 
+// #282 修改：電腦版統整卡片接在對話後面、整欄一起捲；卡片出現或重寫時停在卡片標題，不拉到最底。
+describe('the final review card on desktop', () => {
+  let shown: Element[]
+  let scrolledTo: Element[]
+  let matchMedia: PropertyDescriptor | undefined
+  beforeEach(() => {
+    matchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+    shown = []
+    scrolledTo = []
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element) { shown.push(this) },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      configurable: true,
+      value(this: Element) { scrolledTo.push(this) },
+    })
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    // 還原，不要刪掉：之後的測試還要用 setupTests 的 matchMedia
+    if (matchMedia) Object.defineProperty(window, 'matchMedia', matchMedia)
+    else Reflect.deleteProperty(window, 'matchMedia')
+  })
+
+  test('stops at the card title when the card appears, instead of the bottom', async () => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': reflectingAttempt,
+    })
+
+    const title = await screen.findByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' })
+    const card = title.closest('section')!
+    await waitFor(() => expect(shown).toContain(card))
+    expect(shown.every(element => element === card)).toBe(true)
+    // 對話紀錄不再自己拉到最新一則，否則會蓋掉「停在標題」
+    expect(scrolledTo).toHaveLength(0)
+  })
+
+  test('stops at the new card title after 不太對 rewrites it', async () => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': reflectingAttempt,
+      'POST /solo/attempts/attempt-1/continue_reflection': {
+        ...reflectingAttempt, final_digest: 'final-digest-2', final_revised: true,
+      },
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: '不太對' }))
+    fireEvent.change(screen.getByLabelText('哪裡不對？寫一句就好'), { target: { value: '我其實有猶豫' } })
+    shown.length = 0
+    fireEvent.click(screen.getByRole('button', { name: '請蘇格拉底重寫' }))
+
+    await waitFor(() => expect(shown).toHaveLength(1))
+    expect(shown[0]).toBe(screen.getByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' }).closest('section'))
+  })
+
+  test('a finished review stops at its title too', async () => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': {
+        ...reflectingAttempt, state: 'completed', final_digest: null, final_status: 'confirmed', available_actions: [],
+      },
+    })
+
+    const card = (await screen.findByRole('heading', { name: '你的思路統整' })).closest('section')!
+    await waitFor(() => expect(shown).toContain(card))
+    expect(shown.every(element => element === card)).toBe(true)
+    expect(scrolledTo).toHaveLength(0)
+  })
+
+  test.each([
+    ['before the summary is written', { ...reviewAttempt }],
+    ['while the summary is being written', { ...reviewAttempt, state: 'awaiting_reflection_prompt', available_actions: [] }],
+  ])('%s the dialogue still follows the latest', async (_, attempt) => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': attempt,
+    })
+
+    await screen.findByRole('heading', { name: '情境都走完了' })
+    // 還沒有統整卡片：電腦版的捲動容器是對話紀錄本身，照常拉到最新一則
+    await waitFor(() => expect(scrolledTo).toContain(document.querySelector('.solo-timeline')))
+    expect(shown).toHaveLength(0)
+  })
+
+  test('a phone keeps showing the latest, as before', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {} }),
+    })
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': reflectingAttempt,
+    })
+
+    await screen.findByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' })
+    await waitFor(() => expect(scrolledTo).toContain(document.querySelector('.solo-conversation')))
+    expect(shown).toHaveLength(0)
+  })
+})
+
 test('after one 不太對 the student is told the next one ends it', async () => {
   renderPage({
     'GET /solo/activities/a-1': activity,
@@ -1765,7 +2169,7 @@ test('the sentence on the final summary sits in the review, not in the scenario 
       final_revised: true,
       messages: [
         ...reflectingAttempt.messages,
-        { id: 'm-fb', scenario_index: 0, role: 'student', text: '我其實有猶豫', created_at: 9, move: null, revise_hint: null, final_feedback: true },
+        { id: 'm-fb', scenario_index: 0, role: 'student', text: '我其實有猶豫', created_at: 9, move: null, revise_hint: null, final_feedback: true, locale: 'zh-Hant' },
       ],
     },
   })
@@ -1773,4 +2177,535 @@ test('the sentence on the final summary sits in the review, not in the scenario 
   const timeline = await screen.findByRole('region', { name: '對話紀錄' })
   expect(within(timeline).queryByText('我其實有猶豫')).toBeNull()
   expect(screen.getByRole('list', { name: '你說哪裡不太對' })).toHaveTextContent('你說：「我其實有猶豫」')
+})
+
+test('a private first answer rejected for quota stays in the composer', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': { ...activity, practice: true },
+    'GET /solo/attempts/attempt-1': attempt,
+    'POST /solo/attempts/attempt-1/send_message': () => { throw new ApiError(429, 'PRACTICE_DAILY_LIMIT') },
+  })
+  const text = '我會先考慮有多少人受影響。'
+  fireEvent.change(await screen.findByLabelText('你的回答'), { target: { value: text } })
+  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('今天的新練習次數用完了')
+  expect(screen.getByLabelText('你的回答')).toHaveValue(text)
+  expect(screen.queryByText('已保存')).not.toBeInTheDocument()
+})
+
+test('an old link to a deleted private practice offers a return to My practice', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': () => { throw new ApiError(404, 'PRACTICE_ACTIVITY_DELETED') },
+  })
+  expect(await screen.findByRole('heading', { name: '這筆練習已無法使用。' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '回到我的練習' })).toHaveAttribute('href', '/my-dialogues')
+})
+
+test('a private practice deleted after the activity loaded offers a return to My practice', async () => {
+  renderPage({
+    'GET /solo/activities/a-1': { ...activity, practice: true },
+    'GET /solo/attempts/attempt-1': () => { throw new ApiError(404, 'SOLO_ATTEMPT_NOT_FOUND') },
+  })
+  expect(await screen.findByRole('heading', { name: '這筆練習已無法使用。' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '回到我的練習' })).toHaveAttribute('href', '/my-dialogues')
+})
+
+// Q9: dictation used to stop at the first pause, and a reply left the cursor outside the box.
+describe('dictation keeps listening until the student ends it (#271)', () => {
+  async function startDictation() {
+    enableSpeechRecognition()
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': dialogueAttempt,
+      'POST /solo/attempts/attempt-1/send_message': { ...savedTurn },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '用說的' }))
+    return recognitionInstances[0]
+  }
+  const results = (...sentences: string[]) => sentences.map(transcript => [{ transcript }])
+
+  test('it asks for continuous recognition and tells the student to press again to finish', async () => {
+    const recognition = await startDictation()
+    expect(recognition.continuous).toBe(true)
+    expect(screen.getByText('正在聽…說完請再按一次麥克風結束。')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+    expect(screen.queryByText('正在聽…說完請再按一次麥克風結束。')).toBeNull()
+  })
+
+  test('a sentence spoken after a pause lands in the box too, and nothing is added twice', async () => {
+    const recognition = await startDictation()
+    act(() => recognition.onresult?.({ resultIndex: 0, results: results('我覺得要看情況，') }))
+    act(() => recognition.onresult?.({ resultIndex: 1, results: results('我覺得要看情況，', '因為後果不一樣。') }))
+    expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('我覺得要看情況，因為後果不一樣。')
+  })
+
+  test('words show while the student is still speaking, each guess replacing the last one', async () => {
+    const recognition = await startDictation()
+    expect(recognition.interimResults).toBe(true)
+    act(() => recognition.onresult?.({ resultIndex: 0, results: results('我覺') }))
+    expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('我覺')
+    act(() => recognition.onresult?.({ resultIndex: 0, results: results('我覺得要看') }))
+    expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('我覺得要看')
+    act(() => recognition.onresult?.({ resultIndex: 0, results: results('我覺得要看情況') }))
+    expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('我覺得要看情況')
+  })
+
+  test('dictation goes after what was already typed', async () => {
+    enableSpeechRecognition()
+    renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': dialogueAttempt })
+    fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '先打一點。' } })
+    fireEvent.click(screen.getByRole('button', { name: '用說的' }))
+    act(() => deliverTranscript(recognitionInstances[0], '再說後面。'))
+    // 中文接中文不加空白（審查意見 3）
+    expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('先打一點。再說後面。')
+  })
+
+  describe('typing and moving the cursor while it listens (review of #279)', () => {
+    const spoken = (...sentences: Array<[string, boolean]>) =>
+      sentences.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal }))
+    const box = () => screen.getByLabelText('回答蘇格拉底') as HTMLTextAreaElement
+    const fine = () => Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({ matches: query === '(pointer: fine)', media: query, addEventListener() {}, removeEventListener() {} }),
+    })
+    afterEach(() => { Reflect.deleteProperty(window, 'matchMedia') })
+
+    async function dictateInto(typed: string, cursor: number) {
+      fine()
+      enableSpeechRecognition()
+      renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': dialogueAttempt })
+      fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: typed } })
+      box().setSelectionRange(cursor, cursor)
+      fireEvent.click(screen.getByRole('button', { name: '用說的' }))
+      return recognitionInstances[0]
+    }
+    const stillRecording = () => expect(screen.getByRole('button', { name: '停止錄音' })).toBeInTheDocument()
+
+    test('the words go where the cursor was when the microphone was pressed, and the cursor ends up after them', async () => {
+      const recognition = await dictateInto('前面後面', 2)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['中間', false]) }))
+      expect(box()).toHaveValue('前面中間後面')
+      expect(box().selectionStart).toBe(4)
+      expect(box()).toHaveFocus()
+    })
+
+    test('typing while dictating keeps listening, and the next sentence goes after what was typed', async () => {
+      const recognition = await dictateInto('', 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      fireEvent.change(box(), { target: { value: '第一句。我自己打的' } })
+      stillRecording()
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['第一句。', true], ['第二句。', false]) }))
+      expect(box()).toHaveValue('第一句。我自己打的第二句。')
+      stillRecording()
+    })
+
+    test('words spoken after the student typed go after what was typed, and the sentence goes on from there', async () => {
+      const recognition = await dictateInto('', 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺', false]) }))
+      fireEvent.change(box(), { target: { value: '我覺！' } })
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      expect(box()).toHaveValue('我覺！得')
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得要看', false]) }))
+      expect(box()).toHaveValue('我覺！得要看')
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['我覺得要看。', true], ['然後', false]) }))
+      expect(box()).toHaveValue('我覺！得要看。然後')
+      stillRecording()
+    })
+
+    test('typing inside the words that are shown does not make the rest of the sentence disappear', async () => {
+      const recognition = await dictateInto('', 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      fireEvent.change(box(), { target: { value: '我覺的' } })
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得要看', false]) }))
+      expect(box()).toHaveValue('我覺的要看')
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得要看情況', false]) }))
+      expect(box()).toHaveValue('我覺的要看情況')
+      stillRecording()
+    })
+
+    test('clicking in the middle of a sentence sends what is spoken next to the cursor', async () => {
+      const recognition = await dictateInto('', 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      box().setSelectionRange(0, 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得要看', false]) }))
+      expect(box()).toHaveValue('要看我覺得')
+      expect(box().selectionStart).toBe(2)
+    })
+
+    test('while an input method is composing, the box is left alone and the words are placed afterwards', async () => {
+      const recognition = await dictateInto('', 0)
+      fireEvent.compositionStart(box())
+      fireEvent.input(box(), { target: { value: 'ㄋㄧ' }, isComposing: true })
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      // writing into the box now would cut the composition off
+      expect(box()).toHaveValue('ㄋㄧ')
+      fireEvent.change(box(), { target: { value: '你' } })
+      fireEvent.compositionEnd(box())
+      await waitFor(() => expect(box()).toHaveValue('你我覺得'))
+      stillRecording()
+    })
+
+    test('moving the cursor elsewhere sends the next sentence there', async () => {
+      const recognition = await dictateInto('後面', 0)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      expect(box()).toHaveValue('第一句。後面')
+      box().setSelectionRange(box().value.length, box().value.length)
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['第一句。', true], ['第二句。', false]) }))
+      expect(box()).toHaveValue('第一句。後面第二句。')
+    })
+
+    test('a space is kept between alphabetic words but not around Chinese', async () => {
+      const recognition = await dictateInto('hello world', 5)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['big', false]) }))
+      expect(box()).toHaveValue('hello big world')
+    })
+
+    test('on a touch screen, tapping the box while it listens brings the keyboard back and keeps listening', async () => {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        value: (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }),
+      })
+      enableSpeechRecognition()
+      renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': dialogueAttempt })
+      fireEvent.click(await screen.findByRole('button', { name: '用說的' }))
+      expect(box()).toHaveAttribute('inputmode', 'none')
+      fireEvent.click(box())
+      expect(box()).not.toHaveAttribute('inputmode')
+      stillRecording()
+      act(() => recognitionInstances[0].onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      expect(box()).toHaveValue('我覺得')
+    })
+  })
+
+  test('a late result after sending does not refill the emptied box', async () => {
+    const recognition = await startDictation()
+    act(() => recognition.onresult?.({ resultIndex: 0, results: results('這是我的理由。') }))
+    fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+    await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
+    act(() => recognition.onresult?.({ resultIndex: 0, results: results('這是我的理由。再多一點') }))
+    expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('')
+  })
+
+  describe('the cursor follows the words', () => {
+    function pointer(fine: boolean) {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        value: (query: string) => ({ matches: fine && query === '(pointer: fine)', media: query, addEventListener() {}, removeEventListener() {} }),
+      })
+    }
+    afterEach(() => { Reflect.deleteProperty(window, 'matchMedia') })
+    const box = () => screen.getByLabelText('回答蘇格拉底') as HTMLTextAreaElement
+
+    test('with a mouse, pressing the microphone puts the cursor at the end of the box and it stays there as words come', async () => {
+      pointer(true)
+      const recognition = await startDictation()
+      expect(box()).toHaveFocus()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: results('我覺得要看') }))
+      expect(box()).toHaveFocus()
+      expect(box().selectionStart).toBe(box().value.length)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: results('我覺得要看情況') }))
+      expect(box().selectionStart).toBe('我覺得要看情況'.length)
+    })
+
+    test('ending dictation leaves the cursor in the box', async () => {
+      pointer(true)
+      await startDictation()
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(box()).toHaveFocus()
+    })
+
+    test('on a touch screen the cursor shows too, but the keyboard stays down while dictating', async () => {
+      pointer(false)
+      const recognition = await startDictation()
+      expect(box()).toHaveFocus()
+      // inputmode=none keeps the on-screen keyboard from rising over the dictation.
+      expect(box()).toHaveAttribute('inputmode', 'none')
+      act(() => recognition.onresult?.({ resultIndex: 0, results: results('我覺得要看') }))
+      expect(box()).toHaveFocus()
+      expect(box().selectionStart).toBe('我覺得要看'.length)
+    })
+
+    test('on a touch screen the keyboard works again once dictation ends', async () => {
+      pointer(false)
+      await startDictation()
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(box()).not.toHaveAttribute('inputmode')
+      expect(box()).toHaveFocus()
+    })
+
+    test('with a mouse the box never gets inputmode=none', async () => {
+      pointer(true)
+      await startDictation()
+      expect(box()).not.toHaveAttribute('inputmode')
+    })
+  })
+
+  // Chrome ends a continuous session by itself after roughly 40-60 seconds (and after a stretch of
+  // silence, e.g. while the student types). The microphone must not look or act stopped: only the
+  // student's own second press ends dictation.
+  describe('the browser ends the session by itself', () => {
+    let now = 1_000_000
+    beforeEach(() => { now = 1_000_000; jest.spyOn(Date, 'now').mockImplementation(() => now) })
+    const pass = (seconds: number) => { now += seconds * 1000 }
+    const spoken = (...sentences: Array<[string, boolean]>) =>
+      sentences.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal }))
+    const box = () => screen.getByLabelText('回答蘇格拉底') as HTMLTextAreaElement
+
+    test('after a minute of dictation it listens again by itself and the button still says recording', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      pass(55)
+      act(() => recognition.onend?.())
+      expect(recognition.starts).toBe(2)
+      expect(screen.getByRole('button', { name: '停止錄音' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByText('正在聽…說完請再按一次麥克風結束。')).toBeInTheDocument()
+      expect(document.querySelector('.solo-composer__voice-note')).toBeNull()
+    })
+
+    test('a new session starts counting sentences from the beginning without overwriting the earlier text', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      pass(55)
+      act(() => recognition.onend?.())
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第二句', false]) }))
+      expect(box()).toHaveValue('第一句。第二句')
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第二句。', true], ['第三句', false]) }))
+      expect(box()).toHaveValue('第一句。第二句。第三句')
+    })
+
+    test('a stretch of silence (the student is typing) ends the session; it listens again too', async () => {
+      const recognition = await startDictation()
+      pass(9)
+      act(() => recognition.onerror?.({ error: 'no-speech' }))
+      expect(screen.getByRole('button', { name: '停止錄音' })).toBeInTheDocument()
+      act(() => recognition.onend?.())
+      expect(recognition.starts).toBe(2)
+      expect(screen.getByRole('button', { name: '停止錄音' })).toHaveAttribute('aria-pressed', 'true')
+      expect(document.querySelector('.solo-composer__voice-note')).toBeNull()
+    })
+
+    test('pressing the button after a restart really stops it, and it does not start again', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      pass(55)
+      act(() => recognition.onend?.())
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(screen.getByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+      expect(recognition.starts).toBe(2)
+    })
+
+    test('a restarted session that dies at once is tried again after a short wait, not given up on', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      act(() => recognition.onend?.())
+      expect(recognition.starts).toBe(2)
+      // the new session dies straight away (the browser had not let go of the microphone yet)
+      act(() => recognition.onend?.())
+      expect(screen.getByRole('button', { name: '停止錄音' })).toHaveAttribute('aria-pressed', 'true')
+      await waitFor(() => expect(recognition.starts).toBe(3))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第二句', false]) }))
+      expect(box()).toHaveValue('第一句。第二句')
+    })
+
+    test('pressing stop while it waits to try again stops it for good', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      act(() => recognition.onend?.())
+      act(() => recognition.onend?.())
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(screen.getByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+      await new Promise(resolve => setTimeout(resolve, 600))
+      expect(recognition.starts).toBe(2)
+    })
+
+    test('a session that keeps dying at once is given up on, and it says so instead of going quiet', async () => {
+      const recognition = await startDictation()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['第一句。', true]) }))
+      for (let i = 0; i < 6; i++) act(() => recognition.onend?.())
+      expect(recognition.starts).toBeLessThan(5)
+      expect(screen.getByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+      expect(document.querySelector('.solo-composer__voice-note')).toHaveTextContent('語音輸入中斷了')
+    })
+
+    test('an input method that never reported its end does not hold the spoken words back for good', async () => {
+      const recognition = await startDictation()
+      fireEvent.compositionStart(box())
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      expect(box()).toHaveValue('')
+      // the box lost focus (or the next keystroke said no composition is going on): no end event came
+      fireEvent.blur(box())
+      await waitFor(() => expect(box()).toHaveValue('我覺得'))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得要看', false]) }))
+      expect(box()).toHaveValue('我覺得要看')
+    })
+
+    test('a real error such as a blocked microphone still stops it and says why', async () => {
+      const recognition = await startDictation()
+      pass(30)
+      act(() => recognition.onerror?.({ error: 'not-allowed' }))
+      act(() => recognition.onend?.())
+      expect(recognition.starts).toBe(1)
+      expect(screen.getByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+      expect(document.querySelector('.solo-composer__voice-note')).toHaveTextContent('麥克風沒有被允許')
+    })
+  })
+
+  test('sending while it is still listening ends dictation, so later words do not land after the send', async () => {
+    const recognition = await startDictation()
+    act(() => recognition.onresult?.({ resultIndex: 0, results: results('這是我的理由。') }))
+    fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+    expect(await screen.findByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+  })
+})
+
+describe('after the tutor replies the cursor goes back to the box (#271)', () => {
+  const replied = {
+    ...dialogueAttempt,
+    messages: [
+      ...dialogueAttempt.messages,
+      { id: 'm-3', scenario_index: 0, role: 'student', text: '我覺得沒有行動也算一種選擇。', created_at: 3 },
+      { id: 'm-4', scenario_index: 0, role: 'tutor', text: '那責任來自哪裡？', created_at: 4 },
+    ],
+  }
+  async function sendAndReply() {
+    let finish: (value: unknown) => void = () => undefined
+    const pending = new Promise(resolve => { finish = resolve })
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': dialogueAttempt,
+      'POST /solo/attempts/attempt-1/send_message': () => pending,
+    })
+    fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '我覺得沒有行動也算一種選擇。' } })
+    fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+    expect(screen.getByLabelText('回答蘇格拉底')).toBeDisabled()
+    await act(async () => { finish(replied); await pending })
+    await screen.findByText('那責任來自哪裡？')
+    return screen.getByLabelText('回答蘇格拉底')
+  }
+  function pointer(fine: boolean) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({ matches: fine && query === '(pointer: fine)', media: query, addEventListener() {}, removeEventListener() {} }),
+    })
+  }
+  afterEach(() => { Reflect.deleteProperty(window, 'matchMedia') })
+
+  test('with a mouse, the box has the cursor again and the student can type at once', async () => {
+    pointer(true)
+    const input = await sendAndReply()
+    expect(input).toBeEnabled()
+    expect(input).toHaveFocus()
+  })
+
+  test('on a touch screen the keyboard is not brought up by itself', async () => {
+    pointer(false)
+    const input = await sendAndReply()
+    expect(input).toBeEnabled()
+    expect(input).not.toHaveFocus()
+  })
+
+  test('a reply does not pull the cursor away from another field the student moved to', async () => {
+    pointer(true)
+    const other = document.createElement('input')
+    document.body.appendChild(other)
+    try {
+      let finish: (value: unknown) => void = () => undefined
+      const pending = new Promise(resolve => { finish = resolve })
+      renderPage({
+        'GET /solo/activities/a-1': activity,
+        'GET /solo/attempts/attempt-1': dialogueAttempt,
+        'POST /solo/attempts/attempt-1/send_message': () => pending,
+      })
+      fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '我想一想。' } })
+      fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+      other.focus()
+      await act(async () => { finish(replied); await pending })
+      await screen.findByText('那責任來自哪裡？')
+      expect(other).toHaveFocus()
+    } finally {
+      other.remove()
+    }
+  })
+
+  test('opening the page does not focus the box by itself', async () => {
+    pointer(true)
+    renderPage({ 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': dialogueAttempt })
+    expect(await screen.findByLabelText('回答蘇格拉底')).not.toHaveFocus()
+  })
+})
+
+test('with voice mode on, the Socrates sphere card sits in the left column next to the typing composer', async () => {
+  mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt })
+  render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+    <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </PublicConfigProvider>
+  </MemoryRouter>)
+  const start = await screen.findByRole('button', { name: '開始語音模式' })
+  expect(start.closest('.solo-question')).not.toBeNull()
+  expect(screen.queryByRole('button', { name: '語音模式' })).toBeNull()
+  expect(screen.getByRole('textbox', { name: '你的回答' })).toBeInTheDocument()
+})
+
+// Fizzy 12/08：電腦版情境確認卡比照 #282，接在對話後面、整欄一起捲；卡片出現時停在蘇格拉底的提問，
+// 不拉到最底；語音模式的狀態列在卡片下方。
+describe('the scenario viewpoint card on desktop', () => {
+  let shown: Element[]
+  let scrolledTo: Element[]
+  beforeEach(() => {
+    shown = []
+    scrolledTo = []
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element) { shown.push(this) },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      configurable: true,
+      value(this: Element) { scrolledTo.push(this) },
+    })
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    Reflect.deleteProperty(window, 'AudioContext')
+    Reflect.deleteProperty(navigator, 'mediaDevices')
+  })
+
+  test('stops at Socrates asking about the card when it appears, instead of the bottom', async () => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': confirmingAttempt,
+    })
+
+    const ask = (await screen.findByText('我試著整理你的想法，這樣說對嗎？')).closest('article')!
+    await waitFor(() => expect(shown).toContain(ask))
+    expect(shown.every(element => element === ask)).toBe(true)
+    expect(scrolledTo).toHaveLength(0)
+  })
+
+  test('in voice mode the status bar comes after the card, not between the dialogue and the card', async () => {
+    ;(window as unknown as { AudioContext: unknown }).AudioContext = class {
+      resume() { return Promise.resolve() }
+      close() { return Promise.resolve() }
+    }
+    // The microphone is still being asked for: voice is on (connecting) and nothing else is needed.
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: () => new Promise(() => undefined) },
+    })
+    mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': confirmingAttempt })
+    render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+      <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+        <AuthProvider><AppRoutes /><Where /></AuthProvider>
+      </PublicConfigProvider>
+    </MemoryRouter>)
+
+    const start = await screen.findByRole('button', { name: '開始語音模式' })
+    await act(async () => { fireEvent.click(start) })
+    const bar = screen.getByRole('button', { name: '切換回文字模式' }).closest('.solo-composer')!
+    const card = screen.getByRole('region', { name: '我試著整理你的想法，這樣說對嗎？' })
+    const ask = screen.getByText('我試著整理你的想法，這樣說對嗎？').closest('article')!
+    expect(ask.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(card.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
 })

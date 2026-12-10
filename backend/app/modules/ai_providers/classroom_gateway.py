@@ -6,6 +6,7 @@ import ipaddress
 import json
 import math
 import os
+import re
 import socket
 import time
 from urllib.parse import quote, urljoin, urlparse
@@ -236,9 +237,52 @@ def _validated_structured_result(value, schema, usage: dict | None = None) -> di
         raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30) from exc
 
 
+_REASONING_EFFORTS = ("low", "medium", "high")
+# OpenRouter routers that pick the upstream model per request: the model may be Gemini 4.
+_OPENROUTER_ROUTERS = ("openrouter/auto", "openrouter/free")
+_GEMINI_GENERATION = re.compile(r"gemini-(\d+)")
+
+
+def _reasoning_effort() -> str:
+    """CLASSROOM_REASONING_EFFORT: low, medium or high; anything else means low."""
+    value = os.environ.get("CLASSROOM_REASONING_EFFORT", "").strip().lower()
+    return value if value in _REASONING_EFFORTS else "low"
+
+
+def _gemini_generation(model: str) -> int | None:
+    match = _GEMINI_GENERATION.search(model)
+    return int(match.group(1)) if match else None
+
+
+def _reasoning_by_effort(binding) -> bool:
+    """Models whose thinking cannot be capped by a token budget.
+
+    OpenRouter's Gemini 4 migration notes: reasoning.max_tokens is not supported and does not set
+    a thinking budget, reasoning cannot be turned off, and reasoning.effort (low/medium/high) is the
+    control. Sending max_tokens there let the thinking use the whole cap and cut the JSON off.
+    openrouter/auto, openrouter/free and @preset/ models can route to Gemini 4, so they get the same.
+    Google's Gemini API: thinkingBudget on Gemini 4 returns 400 INVALID_ARGUMENT; thinkingLevel is
+    the control."""
+    model = str(binding.get("model") or "").lower()
+    generation = _gemini_generation(model)
+    if binding.get("adapter") == "openrouter":
+        return (
+            (generation is not None and generation >= 4)
+            or model in _OPENROUTER_ROUTERS
+            or model.startswith("@preset/")
+        )
+    if binding.get("adapter") == "gemini":
+        return generation is not None and generation >= 4
+    return False
+
+
 async def _openai_generate(binding, messages, schema):
     output_budget = env_int("CLASSROOM_MAX_OUTPUT_TOKENS", 2048)
     reasoning_budget = env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
+    by_effort = _reasoning_by_effort(binding)
+    if by_effort:
+        # Room for effort-controlled thinking on top of the answer; the thinking is not cappable.
+        reasoning_budget = env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192)
     payload = {
         "model": binding["model"],
         "messages": messages,
@@ -255,10 +299,11 @@ async def _openai_generate(binding, messages, schema):
     }
     if binding.get("adapter") == "openrouter":
         payload["provider"] = {"require_parameters": True}
-        payload["reasoning"] = {
-            "exclude": True,
-            "max_tokens": reasoning_budget,
-        }
+        payload["reasoning"] = (
+            {"exclude": True, "effort": _reasoning_effort()}
+            if by_effort
+            else {"exclude": True, "max_tokens": reasoning_budget}
+        )
     response = await _bounded_request(
         binding,
         method="POST",
@@ -268,7 +313,11 @@ async def _openai_generate(binding, messages, schema):
     )
     body = _provider_json(response)
     try:
-        message = body["choices"][0]["message"]
+        choice = body["choices"][0]
+        # Cut off at the token cap: the JSON is incomplete, which is not a schema mismatch.
+        if choice.get("finish_reason") == "length":
+            raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
+        message = choice["message"]
         raw = message.get("content")
     except (AttributeError, IndexError, KeyError, TypeError) as exc:
         raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30) from exc
@@ -319,6 +368,11 @@ async def _gemini_generate(binding, messages, schema):
     # early. As on the OpenAI path, the cap is both budgets and thinking gets its own.
     output_budget = env_int("CLASSROOM_MAX_OUTPUT_TOKENS", 2048)
     reasoning_budget = env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
+    thinking: dict = {"thinkingBudget": reasoning_budget}
+    if _reasoning_by_effort(binding):
+        # Gemini 4 rejects thinkingBudget; thinkingLevel has no token cap, so leave it room.
+        reasoning_budget = env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192)
+        thinking = {"thinkingLevel": _reasoning_effort().upper()}
     model = quote(binding["model"], safe="-._/")
     prompt = "\n\n".join(
         f"{item.get('role', 'user')}: {item.get('content', '')}" for item in messages
@@ -333,7 +387,7 @@ async def _gemini_generate(binding, messages, schema):
                 "responseMimeType": "application/json",
                 "responseSchema": gemini_response_schema(schema),
                 "maxOutputTokens": output_budget + reasoning_budget,
-                "thinkingConfig": {"thinkingBudget": reasoning_budget},
+                "thinkingConfig": thinking,
             },
         },
         timeout=120,
@@ -454,7 +508,9 @@ def _audit(binding, usage: dict, actual_model, started: float) -> dict:
         "visible_output_tokens": visible_output_tokens,
         "output_budget_tokens": env_int("CLASSROOM_MAX_OUTPUT_TOKENS", 2048),
         "reasoning_budget_tokens": (
-            env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
+            env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192)
+            if _reasoning_by_effort(binding)
+            else env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
             if adapter in {"openrouter", "gemini"}
             else None
         ),

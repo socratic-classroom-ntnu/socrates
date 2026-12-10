@@ -11,7 +11,7 @@ const COMMON_CODES = new Set([
   'EMAIL_TAKEN',
   'ACCOUNT_PENDING_VERIFICATION',
   'ACCOUNT_ROLE_FORBIDDEN',
-  // 我的對話：每日上限（429）、找不到題目、平台連線不能用
+  // 我的練習：每日上限（429）、找不到題目、平台連線不能用
   'PRACTICE_DAILY_LIMIT',
   'PRACTICE_TOPIC_NOT_FOUND',
   'PRACTICE_UNAVAILABLE',

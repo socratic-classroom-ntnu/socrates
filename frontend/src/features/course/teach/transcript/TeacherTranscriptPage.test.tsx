@@ -88,6 +88,24 @@ describe('03 talking: the chat reads like a chat', () => {
   })
 })
 
+describe('a written scenario opens with what Socrates said', () => {
+  test('the opening the student read is a Socrates message right under the new scenario (P12)', async () => {
+    const base = confirming()
+    const lead = '你剛剛說不會拉。這次要推一個人。先別想理由，你的直覺是什麼？'
+    open(transcript({ attempt: { ...base, scenarios: [base.scenarios[0], { ...base.scenarios[1], lead }] } }))
+    const c = await chat()
+    const bubble = within(c).getByText(lead)
+    expect(bubble).toHaveClass('tc-bubble', 'tc-bubble--tutor')
+    const row = bubble.closest('.tc-row') as HTMLElement
+    expect(row).toHaveClass('tc-row--tutor')
+    expect(within(row).getByText('蘇格拉底')).toBeInTheDocument()
+    const label = c.querySelector('[data-scenario="1"]')!
+    const answer = within(c).getByText('對，我在意他有沒有選擇。')
+    expect(label.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(row.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 describe('system lines', () => {
   test('a press of 不太對 with the reason the student chose', async () => {
     open(transcript({ attempt: talking() }))
@@ -387,6 +405,55 @@ describe('the stop the teacher is looking at', () => {
   })
 })
 
+describe('the review is a stop too', () => {
+  // Scenario 1 at 0, scenario 2 at 640, the review at 1400, in a 2000px chat seen through a 400px view.
+  async function openCompleted() {
+    open(transcript({ attempt: completed() }))
+    const c = await chat()
+    const scroll = within(c).getByTestId('transcript-scroll')
+    const scrollTo = jest.fn()
+    scroll.scrollTo = scrollTo
+    const state = { top: 1600 }
+    Object.defineProperty(scroll, 'scrollHeight', { configurable: true, get: () => 2000 })
+    Object.defineProperty(scroll, 'clientHeight', { configurable: true, get: () => 400 })
+    Object.defineProperty(scroll, 'scrollTop', { configurable: true, get: () => state.top, set: value => { state.top = value } })
+    const starts = [c.querySelector('[data-scenario="0"]'), c.querySelector('[data-scenario="1"]'), c.querySelector('[data-review]')] as HTMLElement[]
+    ;[0, 640, 1400].forEach((top, index) => Object.defineProperty(starts[index], 'offsetTop', { configurable: true, value: top }))
+    const scrollBy = async (top: number) => { state.top = top; fireEvent.scroll(scroll) }
+    return { scroll, scrollTo, scrollBy }
+  }
+  const rows = async () => within(await track()).getAllByRole('listitem')
+  const reviewRow = async () => (await rows()).at(-1) as HTMLElement
+  const viewed = (row: HTMLElement) => within(row).queryByText('正在檢視') !== null
+
+  test('once the student is in the review, the mark starts on 回顧與反思', async () => {
+    open(transcript({ attempt: completed() }))
+    await chat()
+    expect(viewed(await reviewRow())).toBe(true)
+    expect((await rows()).slice(0, -1).some(viewed)).toBe(false)
+  })
+
+  test('clicking 回顧與反思 scrolls the chat to the review and moves the mark there', async () => {
+    const { scrollTo } = await openCompleted()
+    fireEvent.click(within((await rows())[0]).getByRole('button'))
+    expect(viewed(await reviewRow())).toBe(false)
+    fireEvent.click(within(await track()).getByRole('button', { name: /捲到回顧與反思/ }))
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 1400 - 12, behavior: 'smooth' })
+    expect(viewed(await reviewRow())).toBe(true)
+    expect(viewed((await rows())[0])).toBe(false)
+  })
+
+  test('scrolling down into the review moves the mark from the last scenario to 回顧與反思', async () => {
+    const { scrollBy } = await openCompleted()
+    await scrollBy(700) // scenario 2 is under the top of the view
+    expect(viewed((await rows())[1])).toBe(true)
+    expect(viewed(await reviewRow())).toBe(false)
+    await scrollBy(1300) // the review starts inside the upper third of the view
+    expect(viewed(await reviewRow())).toBe(true)
+    expect(viewed((await rows())[1])).toBe(false)
+  })
+})
+
 describe('09 not started, 10 loading, 11 failed', () => {
   test('09: no conversation, with the way back', async () => {
     open(transcript({ attempt: null }))
@@ -634,11 +701,20 @@ describe('reading the page without the Chinese punctuation', () => {
     expect(button).toHaveAccessibleName(/情境 1.*不拉拉桿.*捲到情境 1 的開頭/)
   })
 
-  test('English and Spanish use their own colon and separator', async () => {
+  test('the pending summary keeps the student card\'s order, with 未釐清 last (QA 07)', async () => {
+    const a = confirming()
+    a.candidate_summary = summary({ relevant_conditions: ['一'], unresolved_issue: '還沒想清楚', principle_note: '看結果' })
+    open(transcript({ attempt: a }))
+    const card = await screen.findByRole('region', { name: '目前的觀點摘要' })
+    expect(within(card).getAllByRole('term').map(term => term.textContent)).toEqual(['立場', '理由', '條件', '接近的想法', '未釐清'])
+  })
+
+  test('conditions are a list, as on the student\'s card, in any language', async () => {
     const a = confirming()
     a.candidate_summary = summary({ relevant_conditions: ['one', 'two'] })
     open(transcript({ attempt: a }), 'en')
-    expect(await screen.findByText('one; two')).toBeInTheDocument()
+    expect((await screen.findByText('one')).tagName).toBe('LI')
+    expect(screen.getByText('two').tagName).toBe('LI')
   })
 
   test('the final summary words each trajectory step with the locale\'s colon', async () => {

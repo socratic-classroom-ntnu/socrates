@@ -8,6 +8,9 @@ export type Summary = components['schemas']['PersonalSummaryView']
 export type FinalSummary = components['schemas']['FinalSummaryView']
 type ReviseHint = NonNullable<Message['revise_hint']>
 
+/** A stop on the track: a scenario by its index, or the review once it has begun. */
+export type Stop = number | 'review'
+
 export const REVIEW_STATES = ['reviewing', 'awaiting_reflection_prompt', 'reflecting', 'completed']
 
 /** The reason a student gave for 不太對, as the system line names it; the key is a `transcript.reason.*` text. */
@@ -22,6 +25,8 @@ const REASON_KEYS: Record<ReviseHint, RejectReason> = {
  */
 export type ChatItem =
   | { kind: 'scenario'; key: string; index: number; name: string; text: string }
+  // What Socrates said to open a written scenario. Kept on the scenario, never a stored message.
+  | { kind: 'lead'; key: string; scenario: number; text: string }
   | { kind: 'message'; key: string; message: Message }
   | { kind: 'reject'; key: string; scenario: number; reason: RejectReason | null }
   | { kind: 'rejectFinal'; key: string }
@@ -49,6 +54,7 @@ export function buildChat(attempt: Attempt): ChatItem[] {
 
   for (const scenario of attempt.scenarios) {
     items.push({ kind: 'scenario', key: `scenario-${scenario.index}`, index: scenario.index, name: scenarioName(scenario.text), text: scenario.text })
+    if (scenario.lead) items.push({ kind: 'lead', key: `lead-${scenario.index}`, scenario: scenario.index, text: scenario.lead })
     const mine = talk.filter(message => message.scenario_index === scenario.index)
     const presses = [...scenario.rejected_at].sort((a, b) => a - b)
     let next = 0

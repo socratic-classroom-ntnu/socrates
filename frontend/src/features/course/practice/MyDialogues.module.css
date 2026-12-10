@@ -1,4 +1,4 @@
-/* 學生「我的對話」（畫布 MyDialogFirst／List／Quota／Picker／Guest＋Phone） */
+/* 學生「我的練習」（畫布 MyDialogFirst／List／Quota／Picker／Guest＋Phone） */
 .page { box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 22px; }
 .phone { padding: 18px 16px 24px; gap: 14px; }
 .title { margin: 0; font-size: 30px; font-weight: 700; color: var(--ui-color-ink); }
@@ -9,12 +9,25 @@
 }
 .phone .panel { padding: 0; border: 0; background: transparent; gap: 14px; }
 .loading { min-height: 200px; }
+/* 載入中的骨架卡：沿用 .card 外框，內容換成灰條 */
+.skeleton { min-height: 160px; }
+.skeletonTitle, .skeletonLine, .skeletonAction {
+  display: block; border-radius: 6px; background: var(--ui-color-line); animation: skeletonPulse 1.4s ease-in-out infinite;
+}
+.skeletonTitle { width: 55%; height: 22px; }
+.skeletonLine { width: 85%; height: 14px; }
+.skeletonAction { width: 96px; height: 18px; margin-top: auto; align-self: flex-end; }
+@keyframes skeletonPulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  .skeletonTitle, .skeletonLine, .skeletonAction { animation: none; }
+}
 
 /* 第一次：黑板條 */
 .board {
   display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-radius: 12px;
   background: var(--ui-color-dark); color: var(--ui-color-panel);
 }
+.pickAll { align-self: flex-end; }
 .board h2 { margin: 0; font-size: 22px; font-weight: 700; }
 .seal {
   flex-shrink: 0; width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--ui-color-warning-soft);
@@ -22,6 +35,8 @@
 }
 
 .grid { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+/* 對話卡包在 li 裡：li 撐滿整列高度，卡片也要跟著撐滿，底部按鈕才對得齊 */
+.grid > li { display: flex; min-width: 0; }
 .phone .grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .row { display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 0 16px 4px; }
 .row > * { flex: 0 0 240px; }
@@ -40,16 +55,23 @@
 .cat-self { border-top-color: var(--ui-color-primary); }
 .cat-none { border-top-color: var(--ui-color-border); }
 .disabledCard { background: var(--ui-color-panel-hover); cursor: not-allowed; }
-.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.cardHead h3, .cardHead b { margin: 0; min-width: 0; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+/* 標題至少留 12em；英文的分類標籤很長（Life and responsibility），放不下就換到下一行，不再把標題擠成好幾行 */
+.cardHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.cardHead h3, .cardHead b { flex: 1 1 12em; margin: 0; min-width: 0; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.dialogueHead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
 .cardBody { display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px solid var(--ui-color-line); min-width: 0; }
 .excerpt { font-size: 14px; color: var(--ui-color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .date { font-size: 14px; color: var(--ui-color-muted); }
-.start { align-self: flex-end; display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 15px; font-weight: 700; color: var(--ui-color-primary); }
-.waiting { align-self: flex-end; display: flex; align-items: center; min-height: 40px; font-size: 14px; color: var(--ui-color-muted); }
-.action { align-self: flex-end; }
+/* fb014: two lines at most, so cards in a row keep one height. */
+.conclusion { font-size: 14px; line-height: 1.5; color: var(--ui-color-ink-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.start { margin-top: auto; align-self: flex-end; display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 15px; font-weight: 700; color: var(--ui-color-primary); }
+.waiting { margin-top: auto; align-self: flex-end; display: flex; align-items: center; min-height: 40px; font-size: 14px; color: var(--ui-color-muted); }
+.action { margin-top: auto; align-self: flex-end; }
 
-.categoryPill { flex-shrink: 0; height: 26px; padding: 0 10px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 700; }
+.categoryPill {
+  box-sizing: border-box; max-width: 100%; height: 26px; padding: 0 10px; border-radius: 999px; display: inline-block; line-height: 26px;
+  font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .pill-tech { background: var(--ui-color-info-soft); color: var(--ui-color-info); }
 .pill-life { background: var(--ui-color-danger-soft); color: var(--ui-color-ended-ink); }
 .pill-honesty { background: var(--ui-color-warning-soft); color: var(--ui-color-warning-ink); }
@@ -73,6 +95,23 @@
 .moreBar { display: flex; align-items: center; justify-content: space-between; }
 .linkButton { border: 0; background: transparent; padding: 0; min-height: 40px; color: var(--ui-color-primary); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .linkButton:disabled { color: var(--ui-color-muted); cursor: not-allowed; }
+
+/* 最近的對話：篩選列（fb009）；原生下拉跟日期在全站深色 color-scheme 下會畫成深底，這裡一律淺底 */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; color-scheme: light; }
+.filter { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ui-color-muted); }
+.filter select, .filter input {
+  box-sizing: border-box; min-height: 40px; padding: 0 10px; border: 1px solid var(--ui-color-border); border-radius: 8px;
+  background: var(--ui-color-panel); color: var(--ui-color-ink); font: inherit; font-size: 14px;
+}
+.filter select:focus-visible, .filter input:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 2px; }
+.phone .filter { flex: 1 1 140px; }
+.filterCount { margin: 0; font-size: 13px; color: var(--ui-color-muted); }
+.noMatch { margin: 0; padding: 24px 0; text-align: center; font-size: 15px; color: var(--ui-color-muted); }
+
+/* 挑題視窗：聊過的題目（fb008） */
+.optionMeta { display: flex; align-items: center; gap: 8px; }
+.headEnd { flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
+.pastNote { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; color: var(--ui-color-muted); }
 
 /* 訪客 */
 .guest {
@@ -104,6 +143,8 @@
 .pickerOption:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: -2px; }
 .optionCategory { font-size: 12px; color: var(--ui-color-muted); }
 .preview { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 24px 28px; overflow-y: auto; }
+/* 內文太長時要捲動，不是把子項壓扁：分類標籤有 overflow: hidden，不擋的話會被壓到 0 高 */
+.preview > * { flex-shrink: 0; }
 .preview h3 { margin: 0; font-size: 20px; }
 .previewBody { margin: 0; font-size: 16px; line-height: 1.8; color: var(--ui-color-ink); }
 .previewHint { margin: auto 0 0; align-self: stretch; padding: 12px 14px; border-radius: 8px; background: var(--ui-color-bg); font-size: 13px; color: var(--ui-color-muted); }

@@ -234,7 +234,7 @@ const teach: Shape<typeof zhHant> = {
     },
     summary: {
       title: '目前的观点摘要', pending: '待学生确认', caption: '仅整理情境 {{number}} 的目前观点，尚未经学生确认。',
-      position: '立场', reason: '理由', conditions: '条件', unresolved: '未厘清', principle: '原则', conditionsJoin: '；',
+      position: '立场', reason: '理由', conditions: '条件', unresolved: '未厘清', principle: '接近的想法',
     },
     track: {
       noStance: '还没整理出立场',
@@ -249,6 +249,7 @@ const teach: Shape<typeof zhHant> = {
       reviewUnconfirmed: '最终整理学生否决 2 次，结果未确认',
       reviewNone: '学生没有生成最终整理',
       jump: '滚动到情境 {{number}} 的开头',
+      jumpReview: '滚动到回顾与反思',
       viewing: '正在查看',
     },
     review: {
@@ -273,6 +274,7 @@ const teach: Shape<typeof zhHant> = {
       retry: '重试',
     },
   },
+
   live: {
     breadcrumbLabel: '活动路径',
     meta: '开放到 {{end}} · 实时更新',
@@ -322,9 +324,9 @@ const teach: Shape<typeof zhHant> = {
     systemCardTitle: '系统提供',
     systemModel: '模型',
     systemManaged: '由系统管理模型，套用到全部 AI。',
-    systemReady: '可直接使用',
+    systemReady: '已连接',
     explainTitle: '一个设置，全部 AI 都能用',
-    explainBody: '不必為不同 AI 角色分別选模型。\n\n有自己的服务账号？可切换為\n“自己的密钥”，设置一次即可。',
+    explainBody: '不必为不同 AI 角色分别选模型。\n\n有自己的服务账号？可切换为“自己的密钥”，设置一次即可。',
     kept: '已保留的密钥：{{service}}  ·  {{model}}  ·  末四码 {{last4}}',
     current: '目前模型设置：{{service}}  ·  {{model}}  ·  密钥末四码 {{last4}}',
     systemClosed: '系统提供目前没有开放，学生的对话暂时不能使用 AI。请改用自己的密钥。',
@@ -339,7 +341,7 @@ const teach: Shape<typeof zhHant> = {
     replaceBody: '换服务会直接取代原本设置。\n测试失败时，原连接仍然保留。\n全部 AI 会一起改用新模型。',
     setupGuideTitle: '準備好这三樣就能使用',
     setupGuideBody: '1. 选择你注册的 AI 服务\n2. 贴上该服务的 API 密钥\n3. 选一个模型給全部 AI 使用',
-    keyAfterService: '选择服务后可取得 API 密钥',
+    keyAfterService: 'API 密钥要到服务网站申请，选择服务后这里会出现链接。',
     testingNote: '测试中，尚未变更目前连接',
     quotaTitle: '补充额度后再试',
     quotaBody: '这个服务账号目前无可用额度。\n\n你可以先继续使用系统提供，\n不需要立刻储值。',
@@ -377,7 +379,7 @@ const teach: Shape<typeof zhHant> = {
     keyPlaceholderNoService: '请先选择服务，再贴上 API 密钥',
     keyPlaceholder: '贴上 {{service}} 的 API 密钥',
     keyPlaceholderAny: '贴上 API 密钥',
-    keepKeyHint: '若只换模型，可保留原服务与已储存的密钥。',
+    keepKeyHint: '留空就沿用目前的密钥。只换模型不用重新贴上。',
     keyNotSaved: '目前尚未储存这把密钥。',
     getKeyShort: '获取密钥 ↗',
     formHint: '请先选择服务与模型，再测试并套用。',

@@ -258,6 +258,7 @@ describe('show password (eye button)', () => {
     openApp(url)
     const field = await screen.findByLabelText(label)
     expect(field).toHaveAttribute('type', 'password')
+    fireEvent.change(field, { target: { value: 'Socratic-123456' } })
     fireEvent.click(screen.getByRole('button', { name: '顯示密碼' }))
     expect(field).toHaveAttribute('type', 'text')
     fireEvent.click(screen.getByRole('button', { name: '隱藏密碼' }))
@@ -268,7 +269,9 @@ describe('show password (eye button)', () => {
   test('switching between login and register hides the password again', async () => {
     anonymous()
     openApp('/login')
-    fireEvent.click(await screen.findByRole('button', { name: '顯示密碼' }))
+    fireEvent.change(await screen.findByLabelText('密碼'), { target: { value: 'Socratic-123456' } })
+    fireEvent.click(screen.getByRole('button', { name: '顯示密碼' }))
+    expect(screen.getByLabelText('密碼')).toHaveAttribute('type', 'text')
     fireEvent.click(screen.getByRole('button', { name: '註冊' }))
     expect(screen.getByLabelText('密碼')).toHaveAttribute('type', 'password')
     expect(screen.getByRole('button', { name: '顯示密碼' })).toHaveAttribute('aria-pressed', 'false')

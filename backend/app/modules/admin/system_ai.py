@@ -76,6 +76,11 @@ def save(db: Session, config: ai_service.PlatformConfig, actor_id: str, seen: fl
     ai_service.save_platform_profile(db, owner.id, config, actor_id)
 
 
+def configured(db: Session) -> bool:
+    """Whether the 系統 AI has a usable connection: what turning the fallback switch on needs."""
+    return ai_service.usable_platform_profile(db, course_service.practice_owner(db).id) is not None
+
+
 def view(db: Session) -> SystemAIView:
     fallback = toggle_enabled(db, "system_ai_fallback")
     row = ai_service.usable_platform_profile(db, course_service.practice_owner(db).id)

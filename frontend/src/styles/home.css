@@ -30,9 +30,10 @@
 .join-code__error {
   display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--ui-color-danger-soft);
   color: var(--ui-color-error-ink); font-size: 13px; line-height: 1.6;
+  /* 寬度跟著代碼列、不撐寬表單：表單靠右放時，錯誤卡一出現就把整列（連同加入按鈕）往左推，學生會點空 */
+  box-sizing: border-box; width: 0; min-width: 100%;
 }
 .join-code__error strong { font-size: 14px; }
-.join-code--inline .join-code__error { max-width: 360px; }
 
 /* 課程卡片 */
 .course-card {
@@ -87,7 +88,7 @@
 /* 錯誤卡出現時分頁不跟著往下移 */
 .home__bar { align-items: flex-start; }
 .join-code__input { text-transform: uppercase; }
-.join-code__input::placeholder { text-transform: none; }
+.join-code__input::placeholder { text-transform: none; font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif; letter-spacing: normal; }
 .join-code .join-code__button { flex-shrink: 0; white-space: nowrap; }
 
 

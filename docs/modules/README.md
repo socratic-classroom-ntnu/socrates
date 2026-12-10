@@ -34,12 +34,13 @@
 | [Content Authoring](./backend/content-authoring.md) | ✅ | `backend/app/modules/content_authoring/` | platform、identity-access、ai-providers、llm-runtime | 0 |
 | [Classroom Core](./backend/classroom-core.md) | ✅ | `backend/app/modules/classroom_core/` | platform、identity-access、ai-providers、llm-runtime、content-authoring | 0 |
 | [Group Dialogue](./backend/group-dialogue.md) | ✅ | `backend/app/modules/group_dialogue/` | platform、identity-access、ai-providers、llm-runtime、content-authoring、classroom-core | 0 |
-| [Analytics](./backend/analytics.md) | ⚠️ | `backend/app/modules/analytics/` | platform、classroom-core、group-dialogue | 0 |
-| [Course Management（課程與活動）](./backend/course-management.md) | ✅ | `backend/app/modules/course_management/` | platform、identity-access | 0 |
+| [Analytics](./backend/analytics.md) | ⚠️ | `backend/app/modules/analytics/` | platform、classroom-core、group-dialogue、solo-activity、llm-runtime、ai-providers | 0 |
+| [Course Management（課程與活動）](./backend/course-management.md) | ✅ | `backend/app/modules/course_management/` | platform、identity-access、ai-providers、llm-runtime | 0 |
 | [Solo Activity（單人活動）](./backend/solo-activity.md) | ✅ | `backend/app/modules/solo_activity/` | platform、identity-access、course-management、ai-providers、llm-runtime | 0 |
 | [Feedback（意見回饋）](./backend/feedback.md) | ✅ | `backend/app/modules/feedback/` | platform、identity-access | 0 |
 | [AI Connection（AI 連線設定）](./backend/ai-connection.md) | ✅ | `backend/app/modules/ai_connection/` | platform、identity-access、ai-providers、course-management、llm-runtime | 0 |
-| [Admin（後台）](./backend/admin.md) | ✅ | `backend/app/modules/admin/` | platform、identity-access、ai-providers、ai-connection、course-management、llm-runtime | 0 |
+| [Admin（後台）](./backend/admin.md) | ✅ | `backend/app/modules/admin/` | platform、identity-access、ai-providers、ai-connection、course-management、llm-runtime、solo-activity | 0 |
+| [Notifications（通知中心）](./backend/notifications.md) | ✅ | `backend/app/modules/notifications/` | platform、identity-access、course-management、admin | 0 |
 
 **前端模組**（default owner：前端開發團隊）
 
@@ -58,7 +59,9 @@
 | [課程](./frontend/course.md) | ✅ | `frontend/src/features/course/` | platform、contract、auth、solo-activity | 0 |
 | [單人活動](./frontend/solo-activity.md) | ✅ | `frontend/src/features/solo-activity/` | platform、contract | 0 |
 | [意見回饋](./frontend/feedback.md) | ✅ | `frontend/src/features/feedback/` | platform、contract、auth | 0 |
+| [個人設定](./frontend/account.md) | ✅ | `frontend/src/features/account/` | platform、contract、auth | 0 |
 | [後台](./frontend/admin.md) | ✅ | `frontend/src/features/admin/` | platform、contract、auth、feedback | 0 |
+| [通知中心](./frontend/notifications.md) | ✅ | `frontend/src/features/notifications/` | platform、contract、auth | 0 |
 
 **契約（兩端唯一的接縫）**
 
@@ -68,16 +71,18 @@
 | 教室房間（/classrooms/*） | classroom-core | student-classroom | classroom_schemas.py、room_schemas.py → api/types.ts | 產生型別 ✅ |
 | 分組課（/groups/*） | group-dialogue | group-dialogue、teacher-analytics | routes/groups.py | 產生型別 ✅ |
 | AI 學生（/ai-students/*） | group-dialogue | group-dialogue | routes/ai_students.py | 產生型別 ✅ |
-| 雷達圖 | solo-activity | teacher-analytics | backend/app/modules/solo_activity/contracts.py | 產生型別 ✅（GET／PATCH /solo/activities/{id}/radar） |
+| 雷達圖 | solo-activity | teacher-analytics | backend/app/modules/solo_activity/contracts.py | 產生型別 ✅（GET／PATCH /solo/activities/{id}/radar；分組課 GET /groups/classrooms/{id}/questions/{index}/radar） |
 | AI 供應商（/provider-profiles/*、/ai-settings/*） | ai-providers | ai-settings、authoring | routes/provider_profiles.py → api/types.ts | 產生型別 ✅ |
 | 出題與題庫（/library/*、/question-bank/*、/script-assist/*） | content-authoring | authoring | 各 route 的 schema → api/types.ts | 產生型別 ✅ |
 | 公開設定（/public-config） | platform | platform | routes/public_config.py | ✅ |
-| TTS（文字→音訊＋字時間點） | llm-runtime | media | 待定 | 等契約 |
+| 語音模式（WebSocket /solo/attempts/{id}/voice） | solo-activity | solo-activity | backend/app/modules/solo_activity/voice_relay.py 送出的 JSON 訊息（caption、student、view、interrupted、turn_complete、to_typing）與 24 kHz PCM16 音訊；瀏覽器送 16 kHz PCM16 → frontend/src/features/solo-activity/voice/useSoloVoice.ts 的 ServerMessage | 手寫型別（WebSocket 不在 OpenAPI）；取代原本的 TTS 列：Gemini Live 直接出聲、學生開口就停（interrupted），不另做文字→音訊 |
 | 人像模型清單（/avatar-packs/catalog.json） | platform | media | Portal avatar-serve 產生的靜態檔 → api/avatarCatalog.ts | ✅ |
 | 課程與活動（/courses/*、/course-join/*、/activities/*） | course-management | course | backend/app/modules/course_management/contracts.py → frontend/src/contract/classroomTypes.ts | 產生型別 ✅ |
 | 單人活動（/solo/*） | solo-activity | solo-activity、course | backend/app/modules/solo_activity/contracts.py → frontend/src/contract/classroomTypes.ts | 產生型別 ✅ |
 | 意見回饋（/feedback） | feedback | feedback | backend/app/modules/feedback/contracts.py → frontend/src/contract/classroomTypes.ts | 產生型別 ✅ |
+| 個人設定（/account） | identity-access | account | backend/app/modules/identity_access/contracts.py → frontend/src/contract/classroomTypes.ts | 產生型別 ✅ |
 | 後台（/admin） | admin | admin | backend/app/modules/admin/contracts.py → frontend/src/contract/classroomTypes.ts | 產生型別 ✅ |
+| 通知（/notifications、/admin/announcements） | notifications | notifications、admin | backend/app/modules/notifications/contracts.py → frontend/src/contract/classroomTypes.ts | 產生型別 ✅ |
 
 <!-- module-map:end -->
 

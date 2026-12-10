@@ -1,0 +1,266 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { openSoloVoiceSocket } from '../../../contract/classroomClient'
+import { can, REVIEW_STATES, type SoloAction, type SoloAttemptView } from '../soloView'
+import { demoLevel } from './sphere/hoberman'
+import { audioContextClass, level, Player, toPcm16 } from './voiceAudio'
+
+export type VoiceStatus = 'off' | 'connecting' | 'listening' | 'thinking' | 'speaking'
+export type VoiceError = 'micDenied' | 'unsupported' | 'unavailable' | 'service'
+export type VoiceEnd = { reason: string; text: string }
+/** What was said since the last view, in order: shown in the chat before the backend stores it. */
+export type VoiceSaid = { role: 'student' | 'tutor'; text: string }[]
+
+type ServerMessage =
+  | { type: 'caption'; text: string; opening?: boolean }
+  | { type: 'student'; text: string }
+  | { type: 'view'; view: SoloAttemptView }
+  | { type: 'interrupted' }
+  | { type: 'turn_complete' }
+  | { type: 'to_typing'; reason: string; text: string }
+
+// The voice demo's end-of-speech check, on its 0–100 decibel scale (sphere/hoberman demoLevel): the
+// student is talking above 34, and has finished after 0.65 s below 20. The sphere then turns to
+// Thinking at once, instead of waiting for the voice model to start its reply.
+const SPEECH = { on: 34, off: 20, hangMs: 650, giveUpMs: 8000 }
+
+// Actions a spoken answer can press: a message, or 對／不太對 on a scenario's or the final summary.
+const SPOKEN_ACTIONS: SoloAction[] = ['send_message', 'confirm_viewpoint', 'submit_reflection']
+
+/** Whether the microphone may be open: only when the backend offers a spoken step. */
+export function micAllowed(view: SoloAttemptView): boolean {
+  return SPOKEN_ACTIONS.some(action => can(view, action))
+}
+
+/**
+ * ``onSaid`` gets what was said since the last view: the student's line as soon as it is heard, and
+ * Socrates' reply sentence by sentence as it passes the checks (the full-screen caption). The backend
+ * stores the same words, but only once the tutor has analysed the turn (3–14 s); the next view
+ * replaces them, in the same update, with the stored messages.
+ */
+export function useSoloVoice(
+  view: SoloAttemptView,
+  onView: (view: SoloAttemptView) => void,
+  onSaid?: (said: VoiceSaid) => void,
+) {
+  const [status, setStatus] = useState<VoiceStatus>('off')
+  const [caption, setCaption] = useState('')
+  const [heard, setHeard] = useState('')
+  const [error, setError] = useState<VoiceError | null>(null)
+  const [ended, setEnded] = useState<VoiceEnd | null>(null)
+  const socket = useRef<WebSocket | null>(null)
+  const context = useRef<AudioContext | null>(null)
+  const stream = useRef<MediaStream | null>(null)
+  const player = useRef<Player | null>(null)
+  const processor = useRef<ScriptProcessorNode | null>(null)
+  // Each start gets its own number; stop (and unmount) moves it on, so a start still waiting
+  // for the microphone, or an old connection's late events, can tell they are no longer current.
+  const run = useRef(0)
+  const micOpen = useRef(micAllowed(view))
+  const viewRef = useRef(onView)
+  viewRef.current = onView
+  const saidRef = useRef(onSaid)
+  saidRef.current = onSaid
+  const said = useRef<VoiceSaid>([])
+  // Whether Socrates' current reply is still being said: its captions grow one item, a new reply starts another.
+  const replying = useRef(false)
+  const statusNow = useRef<VoiceStatus>('off')
+  const micLevel = useRef(0)
+  // guessedAt: when the microphone alone said the student had finished (0 once the backend confirms).
+  const speech = useRef({ talking: false, quietSince: 0, guessedAt: 0 })
+  // Fizzy 12/08: when voice ends (the final summary, the message limit, the end of the attempt),
+  // what Socrates is still saying plays out first. Meanwhile the microphone is closed, and a view
+  // that would take the page to the final summary is held until then.
+  const closing = useRef(false)
+  const held = useRef<SoloAttemptView | null>(null)
+  const timers = useRef<number[]>([])
+  useEffect(() => { statusNow.current = status }, [status])
+  const publish = useCallback((next: VoiceSaid) => {
+    if (next.length === 0 && said.current.length === 0) return
+    said.current = next
+    saidRef.current?.(next)
+  }, [])
+  micOpen.current = micAllowed(view)
+
+  const stop = useCallback(() => {
+    run.current += 1
+    timers.current.forEach(timer => window.clearTimeout(timer))
+    timers.current = []
+    closing.current = false
+    if (processor.current) processor.current.onaudioprocess = null
+    processor.current = null
+    socket.current?.close()
+    socket.current = null
+    stream.current?.getTracks().forEach(track => track.stop())
+    stream.current = null
+    player.current?.stop()
+    player.current = null
+    void context.current?.close().catch(() => undefined)
+    context.current = null
+    setStatus('off')
+    micLevel.current = 0
+    speech.current = { talking: false, quietSince: 0, guessedAt: 0 }
+    replying.current = false
+    publish([])
+    // A view held for the end of the playback goes to the page now.
+    const view = held.current
+    held.current = null
+    if (view) viewRef.current(view)
+  }, [publish])
+
+  /** Voice is ending: the microphone goes off now, while what Socrates is saying plays out. */
+  const closeMic = useCallback(() => {
+    closing.current = true
+    stream.current?.getTracks().forEach(track => track.stop())
+    stream.current = null
+    micLevel.current = 0
+  }, [])
+
+  /** Runs ``then`` once the audio already queued has played out (at once when nothing is). */
+  const afterPlayback = useCallback((then: () => void) => {
+    const left = player.current?.pending() ?? 0
+    if (left <= 0) { then(); return }
+    timers.current.push(window.setTimeout(then, left * 1000))
+  }, [])
+
+  useEffect(() => stop, [stop])
+
+  const onMessage = useCallback((event: MessageEvent) => {
+    if (event.data instanceof ArrayBuffer) {
+      player.current?.play(event.data)
+      speech.current = { talking: false, quietSince: 0, guessedAt: 0 }
+      setStatus('speaking')
+      return
+    }
+    let message: ServerMessage
+    try { message = JSON.parse(String(event.data)) as ServerMessage } catch { return }
+    if (message.type === 'caption') {
+      setCaption(message.text)
+      // A scenario's opening is already on the page (the view brought it): not shown again.
+      if (message.opening) return
+      const before = said.current
+      const growing = replying.current && before.at(-1)?.role === 'tutor'
+      publish([...(growing ? before.slice(0, -1) : before), { role: 'tutor', text: message.text }])
+      replying.current = true
+    } else if (message.type === 'student') {
+      setHeard(message.text); setCaption(''); setStatus('thinking')
+      speech.current = { talking: false, quietSince: 0, guessedAt: 0 }
+      replying.current = false
+      publish([...said.current, { role: 'student', text: message.text }])
+    } else if (message.type === 'view') {
+      const view = message.view
+      if (REVIEW_STATES.includes(view.state) && (player.current?.pending() ?? 0) > 0) {
+        // The final summary replaces voice on the page: not before Socrates has finished.
+        closeMic()
+        held.current = view
+        afterPlayback(() => {
+          if (held.current !== view) return
+          held.current = null
+          viewRef.current(view)
+          publish([])
+        })
+        return
+      }
+      // Same handler, same update: the stored messages come in as these go, so nothing shows twice.
+      viewRef.current(view)
+      publish([])
+    } else if (message.type === 'interrupted') {
+      player.current?.stop(); setStatus('listening')
+      speech.current = { talking: true, quietSince: 0, guessedAt: 0 }
+    }
+    else if (message.type === 'turn_complete') {
+      replying.current = false
+      const left = player.current?.pending() ?? 0
+      window.setTimeout(() => setStatus(current => (current === 'speaking' ? 'listening' : current)), left * 1000)
+    } else if (message.type === 'to_typing') {
+      setEnded({ reason: message.reason, text: message.text })
+      closeMic()
+      afterPlayback(stop)
+    }
+  }, [afterPlayback, closeMic, publish, stop])
+
+  /** The microphone alone decides when the student has finished, as the demo does (SPEECH). */
+  const hearSpeech = useCallback((db: number, now: number) => {
+    const s = speech.current
+    const turn = (next: VoiceStatus) => { statusNow.current = next; setStatus(next) }
+    if (statusNow.current === 'listening') {
+      if (db >= SPEECH.on) { s.talking = true; s.quietSince = 0 }
+      else if (s.talking && db < SPEECH.off) {
+        s.quietSince ||= now
+        if (now - s.quietSince > SPEECH.hangMs) {
+          speech.current = { talking: false, quietSince: 0, guessedAt: now }
+          turn('thinking')
+        }
+      } else s.quietSince = 0
+    } else if (statusNow.current === 'thinking' && s.guessedAt) {
+      // Not confirmed yet: talking again, or no reply for a long while, means it was only a pause.
+      if (db >= SPEECH.on) { speech.current = { talking: true, quietSince: 0, guessedAt: 0 }; turn('listening') }
+      else if (now - s.guessedAt > SPEECH.giveUpMs) { speech.current = { talking: false, quietSince: 0, guessedAt: 0 }; turn('listening') }
+    }
+  }, [])
+
+  /** Loudness (0–1) for the sphere, read on every frame: Socrates' voice as it plays, else the microphone. */
+  const levelNow = useCallback(() => {
+    const playing = player.current
+    return playing && playing.pending() > 0 ? playing.level() : micLevel.current
+  }, [])
+
+  /** Called from the button press: the press unlocks audio on phones. */
+  const start = useCallback(async () => {
+    if (socket.current || stream.current || context.current) stop()
+    const mine = (run.current += 1)
+    setError(null)
+    setEnded(null)
+    const Context = audioContextClass()
+    if (!Context || !navigator.mediaDevices?.getUserMedia) { setError('unsupported'); return }
+    const audio = new Context()
+    context.current = audio
+    void audio.resume().catch(() => undefined)
+    setStatus('connecting')
+    let media: MediaStream
+    try {
+      media = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      })
+    } catch (reason) {
+      if (run.current !== mine) return
+      const denied = reason instanceof DOMException && (reason.name === 'NotAllowedError' || reason.name === 'SecurityError')
+      setError(denied ? 'micDenied' : 'unsupported')
+      stop()
+      return
+    }
+    if (run.current !== mine) {
+      // Cancelled (or unmounted, or started again) while the browser asked for the microphone.
+      media.getTracks().forEach(track => track.stop())
+      void audio.close().catch(() => undefined)
+      return
+    }
+    stream.current = media
+    player.current = new Player(audio)
+    const ws = openSoloVoiceSocket(view.id)
+    socket.current = ws
+    ws.onmessage = event => { if (socket.current === ws) onMessage(event) }
+    ws.onopen = () => { if (socket.current === ws) setStatus('listening') }
+    ws.onclose = closed => {
+      if (socket.current !== ws) return
+      // The backend closes normally right after saying voice ends: the playback still finishes.
+      if (closed.code === 1000 && closing.current) return
+      if (closed.code === 4403 || closed.code === 4409) setError('unavailable')
+      else if (closed.code !== 1000) setError('service')
+      stop()
+    }
+    const source = audio.createMediaStreamSource(media)
+    const node = audio.createScriptProcessor(4096, 1, 1)
+    processor.current = node
+    node.onaudioprocess = frame => {
+      const samples = frame.inputBuffer.getChannelData(0)
+      if (!micOpen.current || closing.current || ws.readyState !== WebSocket.OPEN) return
+      ws.send(toPcm16(samples, audio.sampleRate))
+      micLevel.current = level(samples)
+      hearSpeech(demoLevel(micLevel.current), performance.now())
+    }
+    source.connect(node)
+    node.connect(audio.destination)
+  }, [hearSpeech, onMessage, stop, view.id])
+
+  return { status, caption, heard, error, ended, level: levelNow, active: status !== 'off', start, stop }
+}

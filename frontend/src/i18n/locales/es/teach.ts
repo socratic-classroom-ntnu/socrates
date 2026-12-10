@@ -245,7 +245,7 @@ const teach: Shape<typeof zhHant> = {
     },
     summary: {
       title: 'Resumen actual del punto de vista', pending: 'Pendiente del estudiante', caption: 'Solo resume el punto de vista actual del escenario {{number}}; el estudiante aún no lo ha confirmado.',
-      position: 'Postura', reason: 'Motivo', conditions: 'Condiciones', unresolved: 'Sin resolver', principle: 'Principio', conditionsJoin: '; ',
+      position: 'Postura', reason: 'Motivo', conditions: 'Condiciones', unresolved: 'Sin resolver', principle: 'Idea más cercana',
     },
     track: {
       noStance: 'Aún sin postura',
@@ -260,6 +260,7 @@ const teach: Shape<typeof zhHant> = {
       reviewUnconfirmed: 'El estudiante rechazó el resumen final dos veces; sin confirmar',
       reviewNone: 'El estudiante no generó un resumen final',
       jump: 'Ir al inicio del escenario {{number}}',
+      jumpReview: 'Ir al repaso y la reflexión',
       viewing: 'Viendo ahora',
     },
     review: {
@@ -284,6 +285,7 @@ const teach: Shape<typeof zhHant> = {
       retry: 'Reintentar',
     },
   },
+
   live: {
     breadcrumbLabel: 'Ruta de la actividad',
     meta: 'Abierta hasta {{end}} · actualización en directo',
@@ -353,9 +355,9 @@ const teach: Shape<typeof zhHant> = {
     systemCardTitle: 'IA del sistema',
     systemModel: 'Modelo',
     systemManaged: 'El sistema gestiona el modelo de todas las IA.',
-    systemReady: 'Lista para usar',
+    systemReady: 'Conectada',
     explainTitle: 'Un ajuste para todas las IA',
-    explainBody: 'No hace falta elegir un modelo para cada rol de IA.\n\n¿Tienes tu propia cuenta de servicio? Cambia a\n«Tu propia clave» y configúrala una vez.',
+    explainBody: 'No hace falta elegir un modelo para cada rol de IA.\n\n¿Tienes tu propia cuenta de servicio? Cambia a «Tu propia clave» y configúrala una vez.',
     kept: 'Clave guardada: {{service}}  ·  {{model}}  ·  termina en {{last4}}',
     current: 'Ajuste actual: {{service}}  ·  {{model}}  ·  la clave termina en {{last4}}',
     systemClosed: 'La IA del sistema no está disponible ahora, así que los diálogos de los estudiantes no pueden usar IA. Cambia a tu propia clave.',
@@ -370,7 +372,7 @@ const teach: Shape<typeof zhHant> = {
     replaceBody: 'Un servicio nuevo reemplaza el ajuste actual.\nSi la prueba falla, la conexión actual se mantiene.\nTodas las IA cambian juntas al modelo nuevo.',
     setupGuideTitle: 'Tres cosas para empezar',
     setupGuideBody: '1. Elige el servicio de IA en el que te registraste\n2. Pega la clave de API de ese servicio\n3. Elige un modelo para todas las IA',
-    keyAfterService: 'Elige un servicio para obtener una clave de API',
+    keyAfterService: 'La clave de API se solicita en el sitio web del servicio. Elige un servicio y aquí aparecerá un enlace.',
     testingNote: 'Probando; tu conexión actual no ha cambiado',
     quotaTitle: 'Añade saldo y vuelve a intentarlo',
     quotaBody: 'Esta cuenta del servicio no tiene saldo.\n\nPuedes seguir usando la IA del sistema;\nno hace falta recargar ya.',
@@ -408,7 +410,7 @@ const teach: Shape<typeof zhHant> = {
     keyPlaceholderNoService: 'Elige un servicio y luego pega la clave de API',
     keyPlaceholder: 'Pega tu clave de API de {{service}}',
     keyPlaceholderAny: 'Pega la clave de API',
-    keepKeyHint: 'Para cambiar solo el modelo, mantén el mismo servicio y la clave guardada.',
+    keepKeyHint: 'Déjalo en blanco para conservar la clave actual. Para cambiar solo el modelo no hace falta volver a pegarla.',
     keyNotSaved: 'Esta clave aún no se ha guardado.',
     getKeyShort: 'Obtener una clave ↗',
     formHint: 'Elige un servicio y un modelo; luego prueba y aplica.',

@@ -90,6 +90,21 @@ describe('buildChat', () => {
     expect(buildChat(attempt({ state })).some(item => item.kind === 'review')).toBe(true)
   })
 
+  test('a written scenario: the opening Socrates gave it follows its label, before its messages (P12)', () => {
+    const base = confirming()
+    const opened = { ...base, scenarios: [base.scenarios[0], { ...base.scenarios[1], lead: '你剛剛說不會拉。這次要推一個人。你的直覺是什麼？' }] }
+    const items = buildChat(opened)
+    const label = items.findIndex(item => item.kind === 'scenario' && item.index === 1)
+    expect(items[label + 1]).toMatchObject({ kind: 'lead', scenario: 1, text: '你剛剛說不會拉。這次要推一個人。你的直覺是什麼？' })
+    expect(items[label + 2]).toMatchObject({ kind: 'message', message: { id: 'b1' } })
+    // It was never stored as a message: the "↓ N new" pill does not count it.
+    expect(messageIds(items)).toEqual(['a1', 'a2', 'b1', 'b2'])
+  })
+
+  test('a scenario without an opening adds nothing', () => {
+    expect(kinds(buildChat(confirming())).filter(kind => kind === 'lead')).toEqual([])
+  })
+
   test('messageIds is the student and Socrates messages only', () => {
     const items = buildChat(talking())
     expect(messageIds(items)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5'])

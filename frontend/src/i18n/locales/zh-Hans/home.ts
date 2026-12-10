@@ -18,6 +18,8 @@ const home: Shape<typeof zhHant> = {
     busy: '查询中…',
     notFoundTitle: '找不到这个课程代码',
     notFoundBody: '请再对照一次老师给的 8 位课程代码。如果确定没输错，请向老师确认代码是否已更换。',
+    empty: '请输入老师给的 8 位课程代码。',
+    format: '课程代码是 8 位英文字母或数字，请再对照一次老师给的代码。',
   },
   scan: {
     intro: {
@@ -34,9 +36,9 @@ const home: Shape<typeof zhHant> = {
     denied: {
       title: '需要相机权限',
       body: '允许此网站使用相机，才能扫描老师提供的二维码。也可以改用输入代码。',
-      iphoneTitle: 'iPhone（Safari）',
+      iphoneTitle: 'Safari（iPhone）',
       iphoneSteps: '地址栏的网站菜单 → 网站设置 → 相机 → 允许，然后刷新页面。',
-      androidTitle: 'Android（Chrome）',
+      androidTitle: 'Chrome（Android）',
       androidSteps: '地址栏的查看网站信息 → 权限 → 相机 → 允许，然后刷新页面。',
     },
     unavailable: {
@@ -62,8 +64,8 @@ const home: Shape<typeof zhHant> = {
     learnTitle: '还没有加入任何课程',
     learnBody: '输入老师给的代码加入课程。',
     learnBodyPhone: '扫描二维码或输入代码加入课程。',
-    learnPractice: '也可以先到「我的对话」练习。',
-    toPractice: '去我的对话',
+    learnPractice: '也可以先到「我的练习」练习。',
+    toPractice: '去我的练习',
     teachTitle: '还没有任何课程',
     teachBody: '创建第一门课，邀请学生用代码或二维码加入，就可以开始出题，看见每位学生的想法。',
     teachCreate: '创建第一门课',

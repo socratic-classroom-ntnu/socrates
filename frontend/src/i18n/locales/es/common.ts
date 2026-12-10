@@ -7,6 +7,10 @@ const common: Shape<typeof zhHant> = {
   close: 'Cerrar',
   copied: 'Copiado',
   copyFailed: 'No se pudo copiar',
+  sessionSwitched: {
+    message: 'En otra pestaña de este navegador se inició sesión, se cerró sesión o se cambió de cuenta, así que la sesión de esta pestaña ha caducado. Vuelve a cargar la página. Antes, copia lo que aún no hayas enviado.',
+    reload: 'Volver a cargar',
+  },
   select: {
     searching: 'Buscando…',
   },
@@ -31,7 +35,7 @@ const common: Shape<typeof zhHant> = {
     EMAIL_TAKEN: 'Ese correo ya está registrado. Inicia sesión o restablece la contraseña si la olvidaste.',
     ACCOUNT_PENDING_VERIFICATION: 'Ese nombre de usuario o correo ya está registrado y espera la verificación. Si es tu cuenta, inicia sesión y reenvía el correo de verificación. Si no, quedará libre cuando caduque el enlace (24 horas después del último envío) y podrás registrarte.',
     ACCOUNT_ROLE_FORBIDDEN: 'Esto requiere el otro tipo de cuenta: crear un curso requiere una cuenta de docente, y unirse a un curso o actividad, una cuenta de estudiante.',
-    PRACTICE_DAILY_LIMIT: 'Ya usaste las conversaciones nuevas de hoy. Vuelve mañana; tus conversaciones anteriores pueden continuar.',
+    PRACTICE_DAILY_LIMIT: 'Ya usaste las prácticas nuevas de hoy. Vuelve mañana; puedes continuar tus prácticas anteriores.',
     PRACTICE_TOPIC_NOT_FOUND: 'No encontramos ese tema. Recarga la página y elige de nuevo.',
     PRACTICE_UNAVAILABLE: 'La práctica no está disponible por ahora. Inténtalo más tarde.',
     LOGIN_REQUIRED: 'Primero inicia sesión.',

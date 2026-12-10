@@ -285,3 +285,15 @@ class GuestRecordHook(Protocol):
     def reassign(self, db: Session, guest_id: str, account_id: str) -> None: ...
 
     def forget_name(self, db: Session, guest_id: str) -> None: ...
+
+
+class GuestRenameHook(Protocol):
+    """What a module that stores the guest's nickname provides for a guest that registers (the
+    app shell registers it with service.register_guest_rename_hook). It runs in the caller's
+    transaction and never commits.
+
+    rename: the account keeps its id, so its records stay where they are; only the name the
+    module shows for it changes, from the nickname to the account's name.
+    """
+
+    def rename(self, db: Session, account_id: str, name: str) -> None: ...

@@ -166,19 +166,19 @@ async function fillRegister(email = 'ming@example.org') {
 }
 
 // 訪客的 account_role 一律是 student，側欄沿用學生的兩項；老師頁面會拒絕訪客，不能出現
-test('a guest sees 首頁 and 我的對話 in the side navigation, and none of the teacher pages', async () => {
+test('a guest sees 首頁 and 我的練習 in the side navigation, and none of the teacher pages', async () => {
   serve(guest())
   openApp('/')
   await screen.findByText('你目前是訪客')
   const nav = screen.getAllByRole('navigation').find(item => within(item).queryByText('首頁')) as HTMLElement
   expect(within(nav).getByRole('link', { name: '首頁' })).toHaveAttribute('href', '/')
-  expect(within(nav).getByRole('link', { name: '我的對話' })).toHaveAttribute('href', '/my-dialogues')
+  expect(within(nav).getByRole('link', { name: '我的練習' })).toHaveAttribute('href', '/my-dialogues')
   expect(within(nav).queryByText('個人題庫')).toBeNull()
   expect(within(nav).queryByText('分組課')).toBeNull()
   expect(within(nav).queryByText('題庫商店')).toBeNull()
 })
 
-test('a guest opening 我的對話 gets the guest version, not the email verification page', async () => {
+test('a guest opening 我的練習 gets the guest version, not the email verification page', async () => {
   const calls = serve(guest(), { 'GET /solo/practice/bank': [] })
   openApp('/my-dialogues')
   expect(await screen.findByText('註冊帳號，就能隨時跟蘇格拉底練習')).toBeInTheDocument()
@@ -306,6 +306,7 @@ test.each(['/guest/register', '/guest/login'])('%s: the eye button shows and hid
   openApp(url)
   const field = await screen.findByLabelText('密碼')
   expect(field).toHaveAttribute('type', 'password')
+  fireEvent.change(field, { target: { value: 'Socratic-123456' } })
   fireEvent.click(screen.getByRole('button', { name: '顯示密碼' }))
   expect(field).toHaveAttribute('type', 'text')
   fireEvent.click(screen.getByRole('button', { name: '隱藏密碼' }))

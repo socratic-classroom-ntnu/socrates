@@ -135,3 +135,159 @@ def test_locate_citation_gives_utf16_offsets():
     assert units.decode("utf-16-le") == "五個人"
     assert located.message_id == "msg-1"
     assert locate_citation(Citation(message_ref="m1", quote="六個人"), "msg-1", text) is None
+
+
+# ---- the solo tutor's script check (fb010) ----------------------------------------------------
+
+# The roles that keep #242's language check, letters-mostly-in-the-locale included.
+LANGUAGE_ROLES = (
+    "scenario_extension",
+    "activity_expansion",
+    "stance_classify",
+    "final_summary",
+    "radar_axis_naming",
+    "radar_dimensions",
+)
+MIXED = "你提到 John Stuart Mill 的 utilitarianism，你同意這個說法嗎？"
+STUDENT_ENGLISH = "你說「I would never push him myself」，親手做為什麼不一樣？"
+ALL_ENGLISH = "You said you would never push him. Why does acting yourself matter?"
+SIMPLIFIED = "我试着整理你的想法，这样说对吗？"
+TRADITIONAL = "我試著整理你的想法，這樣說對嗎？"
+
+
+def test_only_the_solo_tutor_uses_the_script_check():
+    routes = iron_rules.router()["roles"]
+    assert sorted(k for k, r in routes.items() if "language" in r["checks"]) == sorted(
+        LANGUAGE_ROLES
+    )
+    assert [k for k, r in routes.items() if "script" in r["checks"]] == ["solo_tutor"]
+
+
+@pytest.mark.parametrize(
+    ("text", "locale", "expected"),
+    [
+        (MIXED, "zh-Hant", True),
+        (STUDENT_ENGLISH, "zh-Hant", True),
+        ("第 3 個情境裡，Kant 會怎麼看？", "zh-TW", True),
+        (SIMPLIFIED, "zh-Hant", False),
+        ("你提到 Mill，这样说对吗？", "zh-Hant", False),
+        ("你說「这样不对」，為什麼？", "zh-Hant", True),
+        (SIMPLIFIED, "zh-Hans", True),
+        ("你提到 Mill，這樣說對嗎？", "zh-Hans", False),
+        # Other locales: the same as in_locale.
+        (ALL_ENGLISH, "en", True),
+        (TRADITIONAL, "en", False),
+        ("你认为亲手做比较严重。", "zh", True),
+    ],
+)
+def test_in_script(text, locale, expected):
+    assert iron_rules.in_script(text, locale) is expected
+
+
+@pytest.mark.parametrize("text", [MIXED, STUDENT_ENGLISH, TRADITIONAL])
+def test_the_solo_tutor_passes_english_names_and_the_students_english_words(text):
+    assert iron_rules.check("solo_tutor", {"reply_text": text}, context=CONTEXT) == ""
+
+
+@pytest.mark.parametrize(("text", "locale"), [(SIMPLIFIED, "zh-Hant"), (TRADITIONAL, "zh-Hans")])
+def test_the_solo_tutor_still_fails_the_other_script(text, locale):
+    result = {"reply_text": text}
+    assert iron_rules.check("solo_tutor", result, context={"output_locale": locale}) == (
+        "WRONG_LANGUAGE"
+    )
+
+
+@pytest.mark.parametrize("kind", LANGUAGE_ROLES)
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (TRADITIONAL, ""),
+        (SIMPLIFIED, "WRONG_LANGUAGE"),
+        (ALL_ENGLISH, "WRONG_LANGUAGE"),
+        # Letters mostly Latin is still the wrong language for these roles.
+        (MIXED, "WRONG_LANGUAGE"),
+    ],
+)
+def test_the_language_check_of_the_other_roles_is_unchanged(kind, text, expected):
+    assert iron_rules.check(kind, {"text": text}, context=CONTEXT) == expected
+
+
+# ---- quotes of the student's own words, and fields voice does not show (#256 review) ---------
+
+TUTOR_CONTEXT = {
+    "output_locale": "en",
+    "answer": "不能主動害人，親手推他下去和讓火車撞到他不一樣",
+    "history": [
+        {"role": "tutor", "text": "什麼是親手？"},
+        {"role": "student", "text": "我做不到"},
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'You said "親手推他下去和讓火車撞到他不一樣". Why?',
+        "You said 「不能主動害人，親手推他下去和讓火車撞到他不一樣」 and 「我做不到」.",
+        "Dijiste «我做不到». ¿Por qué?",
+        # Quoted without marks, and with the student's comma folded to width.
+        "You feel 我做不到。 Why does acting yourself matter?",
+    ],
+)
+def test_the_students_quoted_chinese_does_not_count_against_english(text):
+    result = {"reply_text": text}
+    assert iron_rules.check("solo_tutor", result, context=TUTOR_CONTEXT) == ""
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "你為什麼覺得親手做不一樣？",
+        # A quote the student never wrote is the model's own Chinese.
+        "You said 「主動傷害無辜的人在任何情況下都是錯的」.",
+        # A tutor turn quoted back is not the student's.
+        "什麼是親手？什麼是親手？ What?",
+    ],
+)
+def test_chinese_the_model_wrote_still_fails_english(text):
+    result = {"reply_text": text}
+    assert iron_rules.check("solo_tutor", result, context=TUTOR_CONTEXT) == "WRONG_LANGUAGE"
+
+
+def test_without_student_quotes_keeps_everything_else():
+    said = ["我做不到"]
+    assert (
+        iron_rules.without_student_quotes("你說「我做不到」，為什麼？", said) == "你說 ，為什麼？"
+    )
+    assert iron_rules.without_student_quotes("你說「做得到」", said) == "你說「做得到」"
+    assert iron_rules.without_student_quotes("no quotes", []) == "no quotes"
+
+
+def test_the_quotes_are_shown_and_stored_as_written():
+    text = 'You said "我做不到". Why?'
+
+    async def generate(binding, messages, schema, on_delta):
+        return {"reply_text": text}, {}
+
+    result, _ = asyncio.run(
+        iron_rules.guarded_generate(
+            {}, [], None, _quiet, kind="solo_tutor", context=TUTOR_CONTEXT, generate=generate
+        )
+    )
+    assert result["reply_text"] == text
+
+
+async def _quiet(_):
+    return None
+
+
+def test_a_field_the_student_does_not_see_is_not_held_to_the_script():
+    result = {"reply_text": "你说得对吗？", "summary": {"reason_summary": "你認為不能主動害人"}}
+    context = {"output_locale": "zh-Hant"}
+    assert iron_rules.check("solo_tutor", result, context=context) == "WRONG_LANGUAGE"
+    assert iron_rules.check("solo_tutor", result, context=context, unshown=("reply_text",)) == ""
+    simplified_summary = {**result, "summary": {"reason_summary": "你认为不能主动害人"}}
+    assert (
+        iron_rules.check("solo_tutor", simplified_summary, context=context, unshown=("reply_text",))
+        == "WRONG_LANGUAGE"
+    )

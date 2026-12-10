@@ -15,6 +15,8 @@ export default {
     busy: '查詢中…',
     notFoundTitle: '找不到這個課程代碼',
     notFoundBody: '請再對照一次老師給的 8 碼課程代碼。如果確定沒打錯，請向老師確認代碼是否有更換。',
+    empty: '請輸入老師給的 8 碼課程代碼。',
+    format: '課程代碼是 8 碼英文字母或數字，請再對照一次老師給的代碼。',
   },
   scan: {
     intro: {
@@ -31,9 +33,9 @@ export default {
     denied: {
       title: '需要相機權限',
       body: '允許此網站使用相機，才能掃描老師提供的 QR。也可以改用輸入代碼。',
-      iphoneTitle: 'iPhone（Safari）',
+      iphoneTitle: 'Safari（iPhone）',
       iphoneSteps: '網址列的網站選單 → 網站設定 → 相機 → 允許，再重新整理。',
-      androidTitle: 'Android（Chrome）',
+      androidTitle: 'Chrome（Android）',
       androidSteps: '網址列的網站資訊 → 權限 → 相機 → 允許，再重新整理。',
     },
     unavailable: {
@@ -59,8 +61,8 @@ export default {
     learnTitle: '還沒有加入任何課程',
     learnBody: '輸入老師給的代碼加入課程。',
     learnBodyPhone: '掃描 QR 或輸入代碼加入課程。',
-    learnPractice: '也可以先到「我的對話」練習。',
-    toPractice: '去我的對話',
+    learnPractice: '也可以先到「我的練習」練習。',
+    toPractice: '去我的練習',
     teachTitle: '還沒有任何課程',
     teachBody: '建立第一門課，邀請學生用代碼或 QR 加入，就可以開始出題，看見每位學生的想法。',
     teachCreate: '建立第一門課',

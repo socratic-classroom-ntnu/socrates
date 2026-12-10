@@ -3,9 +3,10 @@
 A switch is registered here with its name, description and default; the database keeps only the
 value an admin set, and who set it when. Every read goes to the database, so a change takes effect
 on the next request. The env-only flags in feature_flags.py (ai_students) are separate and stay.
-Adding a switch later (voice mode) means one more entry in DB_TOGGLES.
+Voice mode is offered only when its switch is on and its key is set (platform config).
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
@@ -41,6 +42,20 @@ DB_TOGGLES: dict[str, ToggleDef] = {
         default=False,
         disable_warning="關掉後，沒設金鑰的老師，課程裡的學生對話會無法繼續，直到老師自己設好 AI 連線。之後可以再打開。",
     ),
+    "voice_mode": ToggleDef(
+        name="語音模式",
+        description="單人對話可以用說的跟蘇格拉底對話。關掉後學生看不到語音入口。",
+        default=False,
+        disabled_reason="VOICE_MODE_DISABLED",
+        disable_warning="關掉後，正在用語音的學生說完當下這句就會切回打字。之後可以再打開。",
+    ),
+    # 後台「分析紀錄」: side records of every change and every model response, de-identified.
+    "interaction_log": ToggleDef(
+        name="分析紀錄",
+        description="側錄每一個操作和每一次模型回覆，去識別化後存在後台，供之後改進用。部署要設 INTERACTION_LOG_KEY 才會記。",
+        default=False,
+        disable_warning="關掉後就不再側錄，已經存下的紀錄不受影響。之後可以再打開。",
+    ),
 }
 
 
@@ -73,8 +88,29 @@ def toggle_rows(db: Session) -> list[tuple[str, ToggleDef, FeatureToggle | None]
     return [(key, spec, db.get(FeatureToggle, key)) for key, spec in DB_TOGGLES.items()]
 
 
+# What a switch needs besides being on, registered by the modules that know (app_shell/wiring.py):
+# platform imports no module, so it cannot look up the voice connection itself (後台 spec P48).
+ReadyCheck = Callable[[Session], bool]
+READY_CHECKS: dict[str, list[ReadyCheck]] = {}
+
+
+def register_ready_check(key: str, check: ReadyCheck) -> None:
+    checks = READY_CHECKS.setdefault(key, [])
+    if check not in checks:
+        checks.append(check)
+
+
+def voice_mode_ready(db: Session) -> bool:
+    """On, and a voice connection is set up. With no check registered it stays off: a missing
+    hook must not open voice mode without a connection."""
+    checks = READY_CHECKS.get("voice_mode", [])
+    return toggle_enabled(db, "voice_mode") and bool(checks) and all(c(db) for c in checks)
+
+
 def features(db: Session) -> dict[str, bool]:
-    return {key: toggle_enabled(db, key) for key in DB_TOGGLES}
+    shown = {key: toggle_enabled(db, key) for key in DB_TOGGLES}
+    shown["voice_mode"] = voice_mode_ready(db)
+    return shown
 
 
 def group_mode_required() -> None:

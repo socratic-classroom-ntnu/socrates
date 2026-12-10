@@ -49,8 +49,15 @@
 .language-switcher select {
   min-height: 40px; padding: 0 10px; border: 1px solid var(--auth-quiet-edge, #8C8578); border-radius: 6px;
   background: transparent; color: inherit; font: inherit;
+  /* 全站 :root 是 color-scheme: dark，原生下拉清單會畫成深底；選項字又是深色，就看不到（fb006）。下拉清單一律淺底深字。 */
+  color-scheme: light;
 }
+.language-switcher option { background: var(--ui-color-panel); color: var(--ui-color-ink); }
 .language-switcher__error { flex-basis: 100%; color: var(--auth-error, #A3322C); font-size: 12px; line-height: 1.4; }
+/* iOS Safari 對 16px 以下的下拉選單會在點下去時放大頁面，選完不會縮回（跟 fb018 同一個原因）。觸控裝置上放大到 16px，電腦版維持 14px。 */
+@media (pointer: coarse) {
+  .language-switcher select { font-size: 16px; }
+}
 
 .auth-main {
   position: relative; z-index: 1; flex-grow: 1; width: 100%; max-width: 1180px; margin: 0 auto;

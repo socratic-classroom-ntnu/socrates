@@ -993,8 +993,8 @@
       "figmaPage": "學生／老師角色",
       "nodeId": "822:12458",
       "canvasSha": "76a263135ad724be88eddefc9fe800934bca26eca652e760bc249ba405f344a6",
-      "figmaFingerprint": "cc7c8f4c1c5f4c02d06d814d8ad87c40228c34ef6b22b229061d5845e716c084",
-      "syncedAt": "2026-11-14",
+      "figmaFingerprint": "16cf3259348687cb26f5f80e73b1f19b4c97bac3b3e8893170c622af093213fe",
+      "syncedAt": "2026-12-07",
       "status": "synced",
       "adjustNote": null
     },
@@ -1407,6 +1407,146 @@
       "syncedAt": "2026-11-19",
       "status": "superseded",
       "adjustNote": null
+    },
+    "BankMine.dc.html": {
+      "code": "B3",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1706:605",
+      "canvasSha": "ee133165a23ad3c13c14d5b5077108b099cb1279287ac842597ea9e5b0e4f0c1",
+      "figmaFingerprint": "08dbc3833005829d528d362cb666197193f3fcec1c44c9f2a04d42a390176c27",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankMineEmpty.dc.html": {
+      "code": "B3e",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1686:471",
+      "canvasSha": "8da63c4f0c8e92e016934e15adca0b2cab4d8880df0aa6c3d2d2e1b717d71fcb",
+      "figmaFingerprint": "8f54c2764f708eb071b50ad344d0852ef9ec178c0f69aa6a910c814a7bb9f2a9",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankMineNewPickCourse.dc.html": {
+      "code": "B3n",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1686:538",
+      "canvasSha": "da5efb96afff67dde8f95de7063fa8e1f7fcec51d0dfc82d57bf54b39064fefd",
+      "figmaFingerprint": "f98d9daf29b2986a565e4646ae3853fa9532e0b737d38a64da615b9e41688ee8",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankMineUnused.dc.html": {
+      "code": "B3u",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1706:746",
+      "canvasSha": "01596d40f279da86ef4c6e7da968a02556ae94d2b45b2cf5e345defb299465f9",
+      "figmaFingerprint": "110386e167164b5dd26a1056b4a09b743422de18bcd08b2f15634526b13200f9",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankMineEdit.dc.html": {
+      "code": "B3x",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1686:782",
+      "canvasSha": "aea3f15b401dd669677d81045626c77d4743ee39caedfad7c5b9481892b7de41",
+      "figmaFingerprint": "0a04f7bf627c8029b2016c776bffe855ea64a0d23c83d4108c3d9fd0f7e49969",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankStore.dc.html": {
+      "code": "B1",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1721:10791",
+      "canvasSha": "ed65ef661a2ccc380c2b63b3f0d9b262957c79631c234cfb3702842c14949c52",
+      "figmaFingerprint": "5da95983f2b88aa9af2f36e7938f50d8e03ef296e79cbe9abfc4166aa571eb2d",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankStorePickCourse.dc.html": {
+      "code": "B2",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1691:5073",
+      "canvasSha": "84ca2e29360c158061d58709db4c9d72dc2c863a2b3e8c6e80e166c2072117f8",
+      "figmaFingerprint": "2d69a68c63c4262bf17961126ed511402f2738067995990e8a72671f98f3cf14",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankStoreNoCourse.dc.html": {
+      "code": "B2e",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1691:5172",
+      "canvasSha": "e2c3be0459562e5b86aae6fb0f340b276ce3e7fc34fdb8c8dd01d953ad142752",
+      "figmaFingerprint": "7638f531e365b811f85d8b1f69cc9e1ee50a408894660ef17d250c9c291efea0",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankFlowCourse.dc.html": {
+      "code": "4-1",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1718:910",
+      "canvasSha": "4a7f44eb7d6e427d21d4c00c6a54f8b3f047d6ecbfc44a4ac4710298744372bc",
+      "figmaFingerprint": "2ffac8c4907d367b415e84cb2028c3cb16812c6ebe4cedebb27365c1d19b58bb",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankEditorSide.dc.html": {
+      "code": "4-2",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1721:10955",
+      "canvasSha": "e3a0b8d86d5179646c362f96bc4730e1cdb352535ec3c2fd10b0ac42cf22cdd2",
+      "figmaFingerprint": "bcc810ab42746e0e8f77db32a2d699c8d01efac4467df2719d1a2d4bb3193c83",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankPickDialog.dc.html": {
+      "code": "4-3",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1721:11156",
+      "canvasSha": "7fabc094268eea7f4d79e9e340c5b4ce6da0fd713c7572bb6e8d876cd357db1c",
+      "figmaFingerprint": "992705cb883f412d5fa23f75b7fa74cfefb95ffdf7a06a3fea1255998830f4fe",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankPickDialogMine.dc.html": {
+      "code": "4-4",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1718:1448",
+      "canvasSha": "aac10e2cc40ad54bae11d30f6f4b0a88f84275b99b8b03bbecf79fea660eaf49",
+      "figmaFingerprint": "d07f61689ed6953c113ec7567a118378a3ba4551ff7764471f8edeb22b76f9fc",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "BankFlowReplace.dc.html": {
+      "code": "4-5",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1721:11368",
+      "canvasSha": "40a799e476b82ad795c73f2882f9a3fca49691467b48494fe36147504f252812",
+      "figmaFingerprint": "e3cfa1c68a7d94f8bb4b48a9430c16027f63bd7841f2bc98f2a33c5edb700283",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
+    },
+    "TrialDialogue.dc.html": {
+      "code": "5-1",
+      "figmaPage": "題庫與試答",
+      "nodeId": "1718:1865",
+      "canvasSha": "023ee490d1e1c278bebabd1469e30ff97c5d974a5144729a59a3ac3056029aec",
+      "figmaFingerprint": "ba9d0a7ccb1f898c0cf4bb22eaa391c1d3dd8211b5e7c9d42aab5031156f4e82",
+      "syncedAt": "2026-12-07",
+      "status": "synced",
+      "adjustNote": null
     }
   },
   "unregistered": [
@@ -1504,11 +1644,20 @@
     "1385:35322",
     "1385:35456",
     "1385:35671",
+    "1397:4978",
+    "1397:5059",
+    "1397:5233",
+    "1397:5379",
+    "1397:5488",
+    "1397:5688",
+    "1397:5970",
     "141:6158",
     "141:6289",
     "141:6383",
     "141:6490",
     "141:6742",
+    "1728:1000",
+    "1728:1301",
     "2:2",
     "2:6",
     "2:8",

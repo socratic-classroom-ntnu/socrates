@@ -252,6 +252,9 @@ class ScenarioExtension(Strict):
     change: ConditionChange
     # The confirmed words of the student's that this change tests.
     sources: list[Citation] = Field(min_length=1, max_length=3)
+    # What Socrates says to open the new scenario, shown after its text: the viewpoint just
+    # confirmed, the one change, and a question for the first intuition. The student sees it.
+    lead: str = Field(min_length=1, max_length=300)
 
 
 class Stance(Strict):
@@ -287,6 +290,19 @@ class StanceClassification(Strict):
     stance_id: StanceId
     confidence: Literal["low", "medium", "high"]
     rationale: str = Field(min_length=1, max_length=1000)
+
+
+class VoiceConfirmation(Strict):
+    """voice_confirmation output: in voice mode, whether the student agreed to the summary read to them.
+
+    faithful: what the voice model actually said keeps the summary's meaning (it may be reworded,
+    but nothing is changed, left out or added). verdict: what the student's answer means. quote: the
+    words of the answer the verdict rests on, copied from the student's transcript.
+    """
+
+    faithful: bool
+    verdict: Literal["agree", "disagree", "addition", "unclear"]
+    quote: str = Field(max_length=500)
 
 
 class TrajectoryStep(Strict):

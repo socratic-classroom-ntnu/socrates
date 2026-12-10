@@ -20,7 +20,6 @@ import '../ui'
 import { ComingSoonPage, NotFoundPage } from '../components/ComingSoonPage'
 import { GroupsPage } from '../features/student-classroom/GroupsPage'
 import { HomePage } from '../features/course/home/HomePage'
-import { MyDialoguesPage } from '../features/course/practice/MyDialoguesPage'
 import { JoinActivityPage } from '../features/course/join/JoinActivityPage'
 import { JoinCoursePage } from '../features/course/join/JoinCoursePage'
 import { ScanPage } from '../features/course/scan/ScanPage'
@@ -28,6 +27,7 @@ import { StudentCoursePage } from '../features/course/learn/StudentCoursePage'
 import { SoloActivityPage } from '../features/solo-activity/SoloActivityPage'
 import { SoloDialoguePage } from '../features/solo-activity/SoloDialoguePage'
 import { TeacherCoursePage } from '../features/course/teach/TeacherCoursePage'
+import { MyDialoguesPage } from '../features/course/practice/MyDialoguesPage'
 import { TeacherAnalysisPage } from '../features/course/teach/TeacherAnalysisPage'
 import { TeacherLivePage } from '../features/course/teach/TeacherLivePage'
 import { TeacherTranscriptPage } from '../features/course/teach/transcript/TeacherTranscriptPage'
@@ -96,6 +96,7 @@ export function AppRoutes() {
       <Route element={<AppShell />}>
         <Route path="/admin" element={<AdminPage tab="toggles" />} />
         <Route path="/admin/system-ai" element={<AdminPage tab="systemAI" />} />
+        <Route path="/admin/reports" element={<AdminPage tab="reports" />} />
         <Route path="/admin/feedback" element={<AdminPage tab="feedback" />} />
         <Route path="/admin/admins" element={<AdminPage tab="admins" />} />
         <Route path="/admin/announcements" element={<AdminPage tab="announcements" />} />

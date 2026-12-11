@@ -782,6 +782,9 @@ describe('學生插話：瀏覽器自己偵測，只回報播了幾毫秒（Fizz
     act(() => { socket.receive({ type: 'interrupted' }) })
     expect(sources[0].stop).toHaveBeenCalled()
     expect(reports(socket)).toEqual([{ type: 'heard', reply: 0, ms: 500 }])
+    // The browser already stopped it: a later stop from the server reports nothing more.
+    act(() => { socket.receive({ type: 'interrupted' }) })
+    expect(reports(socket)).toHaveLength(1)
   })
 
   it('回報的是哪一則：前一則講完（turn_complete）之後的聲音算下一則，毫秒從這一則開始算', async () => {

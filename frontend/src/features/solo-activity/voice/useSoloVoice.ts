@@ -145,10 +145,13 @@ export function useSoloVoice(
   const cutOff = useCallback(() => {
     const playing = player.current
     if (!playing) return
+    // Only a reply still playing is reported: a second stop for the same one (the server's, after
+    // the browser's own) has nothing left to report.
+    const wasPlaying = playing.pending() > 0
     const played = playing.played()
     playing.stop()
     const ws = socket.current
-    if (reply.current.playing >= 0 && ws && ws.readyState === WebSocket.OPEN) {
+    if (wasPlaying && reply.current.playing >= 0 && ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'heard', reply: reply.current.playing, ms: played }))
     }
     statusNow.current = 'listening'

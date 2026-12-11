@@ -16,9 +16,8 @@ from app.modules.platform.toggles import toggle_enabled
 
 
 def course_bindings(db: Session, course, role: str) -> list[dict]:
-    """A teacher's 試答 course belongs to the system account but runs on the teacher's chain."""
-    if course.practice_kind == course_service.PRACTICE_TRIAL:
-        return owner_bindings(db, course.practice_account_id, role)
+    """The course owner's chain: a teacher's course and 試答 run on the teacher's, 我的對話 on the
+    system account's."""
     return owner_bindings(db, course.owner_id, role)
 
 

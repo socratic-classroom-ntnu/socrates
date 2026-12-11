@@ -1,7 +1,7 @@
 """老師的「先試一次」：用學生的身分跟蘇格拉底把一題聊一次，題庫的題目記下試答紀錄。
 
-試答完全沿用單人作答（`service.start`、同一套狀態機與鐵則），放在每位老師一門由系統帳號擁有的
-試答課程裡（`practice_kind` = trial），老師選進去當學生；AI 走老師自己的連線（tutor_chain）。
+試答完全沿用單人作答（`service.start`、同一套狀態機與鐵則），放在每位老師一門自己擁有的
+試答課程裡（`practice_kind` = trial），老師同時是學生；AI 跟一般課程一樣走課程擁有者（老師）的連線。
 試答不算進「我的對話」的每日上限，也不出現在任何課程、統計或通知裡。
 """
 
@@ -46,8 +46,7 @@ def start_trial(db: Session, account: Account, body: TrialStart, at: float | Non
     if not tutor_chain.owner_bindings(db, account.id, TUTOR_ROLE):
         raise DomainError("TRIAL_UNAVAILABLE", 503)
     at = service.now() if at is None else at
-    owner = courses.practice_owner(db)
-    course = courses.ensure_practice_course(db, account, owner, courses.PRACTICE_TRIAL)
+    course = courses.ensure_practice_course(db, account, account, courses.PRACTICE_TRIAL)
     activity = courses.create_private_activity(db, course, title, scenario, at)
     attempt = service.start(db, account, activity.id, at)
     db.add(

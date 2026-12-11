@@ -1,4 +1,4 @@
-"""學生「我的對話」：主流程題庫，以及每位學生一門、由系統帳號擁有的私人課程。
+"""學生「我的對話」：主流程題庫，以及每位學生一門、由系統帳號擁有的私人課程（老師的試答課程歸老師本人）。
 
 題庫是一份檔案，服務啟動時載入並驗證，壞掉就讓服務起不來（跟 ladder、programs 同一個原則）。
 """
@@ -142,7 +142,8 @@ def ensure_practice_course(
     db: Session, student: Account, owner: Account, kind: str = DIALOGUE
 ) -> Course:
     """The account's private course of this kind (a student's 我的對話, a teacher's 試答), created
-    on first use with the account enrolled as its student.
+    on first use with the account enrolled as its student. owner is the system account for
+    我的對話 and the teacher for 試答: who owns a course decides its AI and voice connections.
 
     Each try inserts in a savepoint. Any unique conflict first looks for this account's course
     (another request won the race); only if there is none is it a code collision, retried with a

@@ -136,11 +136,16 @@ def _published_activity(db, activity_id: str) -> tuple[Activity, ActivityRevisio
 def _enrollment(
     db, account: Account, course: Course, missing: str, lock: bool = False
 ) -> Enrollment:
-    """Only enrolled students; a course's teacher is not a student of it. lock holds the
-    enrollment (shared) until the transaction ends, so a removal cannot slip in between."""
+    """Only enrolled students; a course's teacher is not a student of it, except in the teacher's
+    own 試答 course. lock holds the enrollment (shared) until the transaction ends, so a removal
+    cannot slip in between."""
     lookup = activities.locked_enrollment if lock else activities.existing_enrollment
     found = lookup(db, account, course)
-    if found is None or course.owner_id == account.id:
+    own_trial = (
+        course.practice_kind == activities.PRACTICE_TRIAL
+        and course.practice_account_id == account.id
+    )
+    if found is None or (course.owner_id == account.id and not own_trial):
         raise DomainError(missing, 404)
     return found
 

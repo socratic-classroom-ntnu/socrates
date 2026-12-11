@@ -476,13 +476,14 @@
   font-weight: 700;
 }
 
+/* 新內容的情境：固定高度（原本 3 行約 64px 的兩倍），放不下就在框裡捲動，不截斷 */
 .previewBody {
-  display: -webkit-box;
+  height: 128px;
   margin: 0;
-  overflow: hidden;
+  overflow-y: auto;
   color: var(--ui-color-ink-soft);
   font-size: 13px;
   line-height: 1.65;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }

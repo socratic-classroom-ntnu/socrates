@@ -78,7 +78,7 @@ export function BankItemDialog({ item, onClose, onSaved }: Props) {
     </Field>
     <Field id={`${formId}-scenario`} label={t('scenario')} required requiredText={t('form.required')} className={styles.field}>
       <span id={`${formId}-scenario-count`} className={styles.count}>{t('form.count', { count: scenario.length, max: LIMITS.scenario })}</span>
-      <textarea id={`${formId}-scenario`} className={filledClass} rows={item ? 6 : 9} value={scenario} maxLength={LIMITS.scenario}
+      <textarea id={`${formId}-scenario`} className={item ? filledClass : `${styles.scenarioCreate}${filledClass ? ` ${filledClass}` : ''}`} rows={item ? 6 : 9} value={scenario} maxLength={LIMITS.scenario}
         aria-describedby={describedBy(`${formId}-scenario-count`, `${formId}-scenario-hint`)}
         onChange={event => { setScenario(event.target.value); setAiFilled(false) }} />
       <FieldHint id={`${formId}-scenario-hint`}>{t('form.scenarioHint')}</FieldHint>

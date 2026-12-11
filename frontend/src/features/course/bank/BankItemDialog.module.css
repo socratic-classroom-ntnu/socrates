@@ -9,6 +9,8 @@
 }
 .notice svg { flex: none; }
 .error { margin: 0; }
+/* 建立題目的情境描述：固定高度（原本 9 行約 236px 的兩倍），放不下就在欄位裡捲動 */
+.field .scenarioCreate { height: 472px; overflow-y: auto; }
 
 /* 建立題目：左邊兩欄，右邊 AI 出題（同新增活動頁右側欄的 AiDraftPanel）；窄螢幕疊成上下 */
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: stretch; }

@@ -191,6 +191,8 @@ describe('AI 出題 in 建立題目', () => {
     pasteText(panel, '資料')
     await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: /生成題目/ })) })
     const confirm = screen.getByRole('dialog', { name: '要覆蓋目前的題目名稱和情境描述嗎？' })
+    // 預覽不截斷：整段情境都在（太長就在框裡捲）
+    expect(within(confirm).getByText(DRAFT.scenario)).toBeInTheDocument()
     fireEvent.click(within(confirm).getByRole('button', { name: '保留原本的' }))
     expect(screen.getByLabelText(/題目名稱/)).toHaveValue('我自己寫的')
     fireEvent.click(within(panel).getByRole('button', { name: '填入左邊' }))

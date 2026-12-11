@@ -15,6 +15,7 @@ type ServerMessage =
   | { type: 'student'; text: string }
   | { type: 'view'; view: SoloAttemptView }
   | { type: 'interrupted' }
+  | { type: 'cut'; text: string }
   | { type: 'turn_complete' }
   | { type: 'to_typing'; reason: string; text: string }
 
@@ -22,6 +23,13 @@ type ServerMessage =
 // student is talking above 34, and has finished after 0.65 s below 20. The sphere then turns to
 // Thinking at once, instead of waiting for the voice model to start its reply.
 const SPEECH = { on: 34, off: 20, hangMs: 650, giveUpMs: 8000 }
+
+// Talking over Socrates (Fizzy 12/11), on the same scale: while he is playing, the student is
+// talking over him above 62 (the voice demo's bargeIn) held for 0.2 s, so his own voice from the
+// speakers, already reduced by echo cancellation, does not count. Meanwhile the microphone is not
+// sent to the backend at all, so the voice model cannot hear him either; once the student talks
+// over him, the last 0.3 s (the demo's preRollMs) goes first, so their first words are not lost.
+const BARGE_IN = { on: 62, holdMs: 200, preRollMs: 300 }
 
 // Actions a spoken answer can press: a message, or 對／不太對 on a scenario's or the final summary.
 const SPOKEN_ACTIONS: SoloAction[] = ['send_message', 'confirm_viewpoint', 'submit_reflection']
@@ -73,6 +81,10 @@ export function useSoloVoice(
   const closing = useRef(false)
   const held = useRef<SoloAttemptView | null>(null)
   const timers = useRef<number[]>([])
+  // Replies are numbered by the turn_complete messages received before them, as the backend counts
+  // them: the report of how long a stopped reply played names it by that number.
+  const reply = useRef({ completed: 0, fresh: true, playing: -1 })
+  const barge = useRef<{ loudMs: number; preRoll: { pcm: ArrayBuffer; ms: number }[] }>({ loudMs: 0, preRoll: [] })
   useEffect(() => { statusNow.current = status }, [status])
   const publish = useCallback((next: VoiceSaid) => {
     if (next.length === 0 && said.current.length === 0) return
@@ -100,6 +112,8 @@ export function useSoloVoice(
     micLevel.current = 0
     speech.current = { talking: false, quietSince: 0, guessedAt: 0 }
     replying.current = false
+    reply.current = { completed: 0, fresh: true, playing: -1 }
+    barge.current = { loudMs: 0, preRoll: [] }
     publish([])
     // A view held for the end of the playback goes to the page now.
     const view = held.current
@@ -124,8 +138,30 @@ export function useSoloVoice(
 
   useEffect(() => stop, [stop])
 
+  /**
+   * Socrates stops at once, and the backend is told how many milliseconds of the reply played: a
+   * number only, never text (it works out the words heard itself).
+   */
+  const cutOff = useCallback(() => {
+    const playing = player.current
+    if (!playing) return
+    const played = playing.played()
+    playing.stop()
+    const ws = socket.current
+    if (reply.current.playing >= 0 && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'heard', reply: reply.current.playing, ms: played }))
+    }
+    statusNow.current = 'listening'
+    setStatus('listening')
+    speech.current = { talking: true, quietSince: 0, guessedAt: 0 }
+  }, [])
+
   const onMessage = useCallback((event: MessageEvent) => {
     if (event.data instanceof ArrayBuffer) {
+      if (reply.current.fresh) {
+        player.current?.startReply()
+        reply.current = { ...reply.current, fresh: false, playing: reply.current.completed }
+      }
       player.current?.play(event.data)
       speech.current = { talking: false, quietSince: 0, guessedAt: 0 }
       setStatus('speaking')
@@ -164,10 +200,16 @@ export function useSoloVoice(
       viewRef.current(view)
       publish([])
     } else if (message.type === 'interrupted') {
-      player.current?.stop(); setStatus('listening')
-      speech.current = { talking: true, quietSince: 0, guessedAt: 0 }
-    }
-    else if (message.type === 'turn_complete') {
+      cutOff()
+    } else if (message.type === 'cut') {
+      // The reply the student talked over, as the backend keeps it: it replaces Socrates' last line
+      // in the chat (no new one) and the caption.
+      setCaption(message.text)
+      const before = said.current
+      const at = before.map(line => line.role).lastIndexOf('tutor')
+      if (at >= 0) publish([...before.slice(0, at), { role: 'tutor', text: message.text }, ...before.slice(at + 1)])
+    } else if (message.type === 'turn_complete') {
+      reply.current = { ...reply.current, completed: reply.current.completed + 1, fresh: true }
       replying.current = false
       const left = player.current?.pending() ?? 0
       window.setTimeout(() => setStatus(current => (current === 'speaking' ? 'listening' : current)), left * 1000)
@@ -176,7 +218,7 @@ export function useSoloVoice(
       closeMic()
       afterPlayback(stop)
     }
-  }, [afterPlayback, closeMic, publish, stop])
+  }, [afterPlayback, closeMic, cutOff, publish, stop])
 
   /** The microphone alone decides when the student has finished, as the demo does (SPEECH). */
   const hearSpeech = useCallback((db: number, now: number) => {
@@ -254,13 +296,28 @@ export function useSoloVoice(
     node.onaudioprocess = frame => {
       const samples = frame.inputBuffer.getChannelData(0)
       if (!micOpen.current || closing.current || ws.readyState !== WebSocket.OPEN) return
-      ws.send(toPcm16(samples, audio.sampleRate))
+      const pcm = toPcm16(samples, audio.sampleRate)
       micLevel.current = level(samples)
+      const b = barge.current
+      if ((player.current?.pending() ?? 0) > 0) {
+        // Socrates is playing: nothing goes to the backend unless the student talks over him.
+        const ms = (samples.length / audio.sampleRate) * 1000
+        b.preRoll.push({ pcm, ms })
+        while (b.preRoll.reduce((sum, chunk) => sum + chunk.ms, 0) - b.preRoll[0].ms >= BARGE_IN.preRollMs) b.preRoll.shift()
+        b.loudMs = demoLevel(micLevel.current) >= BARGE_IN.on ? b.loudMs + ms : 0
+        if (b.loudMs < BARGE_IN.holdMs) return
+        cutOff()
+        b.preRoll.forEach(chunk => ws.send(chunk.pcm))
+        barge.current = { loudMs: 0, preRoll: [] }
+        return
+      }
+      if (b.preRoll.length || b.loudMs) barge.current = { loudMs: 0, preRoll: [] }
+      ws.send(pcm)
       hearSpeech(demoLevel(micLevel.current), performance.now())
     }
     source.connect(node)
     node.connect(audio.destination)
-  }, [hearSpeech, onMessage, stop, view.id])
+  }, [cutOff, hearSpeech, onMessage, stop, view.id])
 
   return { status, caption, heard, error, ended, level: levelNow, active: status !== 'off', start, stop }
 }

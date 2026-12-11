@@ -9,13 +9,13 @@ import { VoiceMode } from './VoiceMode'
 class FakeSocket {
   static last: FakeSocket | null = null
   readyState = 1
-  sent: ArrayBuffer[] = []
+  sent: Array<ArrayBuffer | string> = []
   binaryType = 'arraybuffer'
   onopen: (() => void) | null = null
   onmessage: ((event: MessageEvent) => void) | null = null
   onclose: ((event: CloseEvent) => void) | null = null
   constructor() { FakeSocket.last = this }
-  send(data: ArrayBuffer) { this.sent.push(data) }
+  send(data: ArrayBuffer | string) { this.sent.push(data) }
   close() { this.readyState = 3 }
   receive(message: unknown) { this.onmessage?.({ data: JSON.stringify(message) } as MessageEvent) }
 }
@@ -29,8 +29,10 @@ let processor: { onaudioprocess: ((frame: unknown) => void) | null }
 let sources: Array<{ stop: jest.Mock }> = []
 
 class FakeAudioContext {
+  static last: FakeAudioContext | null = null
   sampleRate = 48000
   currentTime = 0
+  constructor() { FakeAudioContext.last = this }
   destination = {}
   resume() { return Promise.resolve() }
   close() { return Promise.resolve() }
@@ -461,7 +463,7 @@ describe('語音模式的連線', () => {
     const frame = { inputBuffer: { getChannelData: () => new Float32Array(4800).fill(0.1) } }
     act(() => { processor.onaudioprocess?.(frame) })
     expect(FakeSocket.last!.sent).toHaveLength(1)
-    expect(FakeSocket.last!.sent[0].byteLength).toBe(1600 * 2)
+    expect((FakeSocket.last!.sent[0] as ArrayBuffer).byteLength).toBe(1600 * 2)
     rerender(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
       <VoiceMode view={{ ...base, available_actions: [] }} onView={jest.fn()} />
     </PublicConfigProvider>)
@@ -722,5 +724,93 @@ describe('語音模式的取消與重啟（useSoloVoice）', () => {
     act(() => { old.receive({ type: 'student', text: '舊的那句' }) })
     expect(screen.queryByText('你說：舊的那句')).toBeNull()
     expect(screen.getByRole('region', { name: '語音模式' })).toHaveTextContent('正在聽你說…')
+  })
+})
+
+describe('學生插話：瀏覽器自己偵測，只回報播了幾毫秒（Fizzy 12/11）', () => {
+  // 100 ms of 48 kHz microphone: 0.1 is a student talking over Socrates (well above the barge-in
+  // threshold), 0.02 is talking at an ordinary level (above 開口 34, below barge-in 62).
+  const frame = (value: number) => ({ inputBuffer: { getChannelData: () => new Float32Array(4800).fill(value) } })
+  const mic = (value: number, times = 1) => { for (let i = 0; i < times; i += 1) act(() => { processor.onaudioprocess?.(frame(value)) }) }
+  const status = () => screen.getByRole('region', { name: '語音模式' }).querySelector('.solo-voice__status')!.textContent
+  const reports = (socket: FakeSocket) => socket.sent.filter((m): m is string => typeof m === 'string').map(m => JSON.parse(m))
+  const audioSent = (socket: FakeSocket) => socket.sent.filter(m => typeof m !== 'string').length
+
+  async function playing(seconds = 2) {
+    sources = []
+    const onSaid = jest.fn()
+    render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <VoiceMode view={base} onView={jest.fn()} onSaid={onSaid} />
+    </PublicConfigProvider>)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    act(() => { socket.receive({ type: 'caption', text: '你說不能主動害人，那主動指的是什麼？' }) })
+    act(() => { socket.onmessage?.({ data: new Int16Array(24000 * seconds).fill(1000).buffer } as MessageEvent) })
+    return { socket, onSaid, context: FakeAudioContext.last! }
+  }
+
+  it('聲音在播時學生開口：立刻停播、回報播了幾毫秒、狀態變成聆聽，開口前 300 ms 的聲音補送', async () => {
+    const { socket, context } = await playing()
+    context.currentTime = 0.8
+    mic(0.1)
+    expect(sources[0].stop).not.toHaveBeenCalled()  // one loud frame is not yet talking
+    mic(0.1)
+    expect(sources[0].stop).toHaveBeenCalled()
+    expect(reports(socket)).toEqual([{ type: 'heard', reply: 0, ms: 800 }])
+    expect(status()).toBe('正在聽你說…')
+    // While Socrates was playing nothing went to the backend; the frames since the student began
+    // go now, so their first words are not lost.
+    expect(audioSent(socket)).toBe(2)
+    mic(0.1)
+    expect(audioSent(socket)).toBe(3)
+  })
+
+  it('音量沒到插話門檻（喇叭回授、背景聲）：不打斷，麥克風的聲音也不送給後端', async () => {
+    const { socket, context } = await playing()
+    context.currentTime = 0.5
+    mic(0.02, 10)
+    expect(sources[0].stop).not.toHaveBeenCalled()
+    expect(reports(socket)).toEqual([])
+    expect(audioSent(socket)).toBe(0)
+    expect(status()).toBe('蘇格拉底說話中')
+  })
+
+  it('收到伺服器的打斷時一樣停止並回報', async () => {
+    const { socket, context } = await playing()
+    context.currentTime = 0.5
+    act(() => { socket.receive({ type: 'interrupted' }) })
+    expect(sources[0].stop).toHaveBeenCalled()
+    expect(reports(socket)).toEqual([{ type: 'heard', reply: 0, ms: 500 }])
+  })
+
+  it('回報的是哪一則：前一則講完（turn_complete）之後的聲音算下一則，毫秒從這一則開始算', async () => {
+    const { socket, context } = await playing(1)
+    act(() => { socket.receive({ type: 'turn_complete' }) })
+    context.currentTime = 1.5  // the first reply (1 s) played out
+    act(() => { socket.onmessage?.({ data: new Int16Array(48000).fill(1000).buffer } as MessageEvent) })
+    context.currentTime = 2.1
+    mic(0.1, 2)
+    expect(reports(socket)).toEqual([{ type: 'heard', reply: 1, ms: 600 }])
+  })
+
+  it('聊天室最後一則蘇格拉底的話換成截斷後的，不多出一則；字幕也換掉', async () => {
+    const { socket, onSaid } = await playing()
+    mic(0.1, 2)
+    act(() => { socket.receive({ type: 'cut', text: '你說不能主動害\u22ef' }) })
+    expect(onSaid).toHaveBeenLastCalledWith([{ role: 'tutor', text: '你說不能主動害\u22ef' }])
+    fireEvent.click(screen.getByRole('button', { name: /全螢幕/ }))
+    expect(screen.getByText('你說不能主動害\u22ef')).toBeInTheDocument()
+    expect(screen.queryByText('你說不能主動害人，那主動指的是什麼？')).toBeNull()
+  })
+
+  it('沒有聲音在播時，大聲說話只是平常的開口，不回報', async () => {
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    mic(0.1, 3)
+    expect(reports(socket)).toEqual([])
+    expect(audioSent(socket)).toBe(3)
   })
 })

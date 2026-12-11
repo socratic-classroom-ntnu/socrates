@@ -35,6 +35,7 @@ conversation as the student heard it.
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -154,6 +155,21 @@ def system_instruction(scenario: str, locale: str = "zh-Hant") -> str:
         f"{_SPEECH.get(locale, '')}"
         "收到「請照著念出」時，只念引號裡的文字，不改變它的意思。"
     )
+
+
+def heard_report(raw: str) -> tuple[int, int] | None:
+    """The browser's report that it stopped a reply, ``{"type": "heard", "reply": n, "ms": n}``,
+    as (reply, ms); None for anything else. Only whole numbers are taken, never text."""
+    try:
+        message = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(message, dict) or message.get("type") != "heard":
+        return None
+    reply, ms = message.get("reply"), message.get("ms")
+    if type(reply) is not int or type(ms) is not int or reply < 0:
+        return None
+    return reply, ms
 
 
 def leaks(text: str) -> bool:

@@ -9,3 +9,23 @@
 }
 .notice svg { flex: none; }
 .error { margin: 0; }
+
+/* 建立題目：左邊兩欄，右邊 AI 出題（同新增活動頁右側欄的 AiDraftPanel）；窄螢幕疊成上下 */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: stretch; }
+.ai {
+  display: flex; flex-direction: column; min-height: 0; height: 480px; overflow: hidden;
+  border: 1px solid var(--ui-color-line); border-radius: 14px; background: var(--ui-color-panel);
+}
+.aiHeader { flex-shrink: 0; padding: 14px 16px 10px; border-bottom: 1px solid var(--ui-color-line); }
+.aiTitle { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; font-weight: 700; }
+.aiTitle svg { color: var(--ui-color-primary); }
+.aiLead { margin: 4px 0 0; color: var(--ui-color-muted); font-size: 12px; line-height: 1.6; }
+/* AI 剛填入的兩欄：跟新增活動頁的 editor-ai-filled 同一個樣子（.field 讓它蓋過 Field 的預設框線） */
+.field .aiFilled {
+  border-color: var(--ui-color-primary); background: var(--ui-color-primary-soft);
+  box-shadow: 0 0 0 3px rgba(46, 80, 69, 0.16); transition: background 0.3s, border-color 0.3s, box-shadow 0.3s;
+}
+@media (max-width: 767px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .ai { height: 460px; }
+}

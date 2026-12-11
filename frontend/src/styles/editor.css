@@ -81,3 +81,6 @@
   .editor-columns { grid-template-columns: minmax(0, 1fr); }
 }
 .segmented button, .editor-followup__toggle { color: var(--ui-color-ink); }
+
+/* AI 出題填入兩欄後短暫的淺綠高亮（畫面稿 state D） */
+.editor-page .editor-ai-filled { border-color: var(--ui-color-primary); background: var(--ui-color-primary-soft); box-shadow: 0 0 0 3px rgba(46, 80, 69, 0.16); transition: background 0.3s, border-color 0.3s, box-shadow 0.3s; }

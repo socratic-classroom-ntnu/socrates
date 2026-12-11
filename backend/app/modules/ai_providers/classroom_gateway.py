@@ -276,8 +276,61 @@ def _reasoning_by_effort(binding) -> bool:
     return False
 
 
-async def _openai_generate(binding, messages, schema):
-    output_budget = env_int("CLASSROOM_MAX_OUTPUT_TOKENS", 2048)
+def _output_budget(max_output_tokens: int | None) -> int:
+    """The answer's token cap: the caller's own for a long answer (AI 出題), else the deployment's."""
+    return max_output_tokens or env_int("CLASSROOM_MAX_OUTPUT_TOKENS", 2048)
+
+
+def _last_user_index(messages) -> int:
+    for index in range(len(messages) - 1, -1, -1):
+        if messages[index].get("role") == "user":
+            return index
+    raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30)
+
+
+def _openai_messages(messages, media):
+    """Images ride on the last user message as data URLs (Chat Completions content parts)."""
+    if not media:
+        return messages
+    out = [dict(item) for item in messages]
+    index = _last_user_index(out)
+    out[index]["content"] = [
+        {"type": "text", "text": out[index]["content"]},
+        *(
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:{item['mime_type']};base64,{item['data']}"},
+            }
+            for item in media
+        ),
+    ]
+    return out
+
+
+def _anthropic_content(text: str, media) -> str | list[dict]:
+    if not media:
+        return text
+    return [
+        *(
+            {
+                "type": "image",
+                "source": {"type": "base64", "media_type": item["mime_type"], "data": item["data"]},
+            }
+            for item in media
+        ),
+        {"type": "text", "text": text},
+    ]
+
+
+def _gemini_parts(prompt: str, media) -> list[dict]:
+    return [
+        {"text": prompt},
+        *({"inline_data": {"mime_type": m["mime_type"], "data": m["data"]}} for m in media or ()),
+    ]
+
+
+async def _openai_generate(binding, messages, schema, media=None, max_output_tokens=None):
+    output_budget = _output_budget(max_output_tokens)
     reasoning_budget = env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
     by_effort = _reasoning_by_effort(binding)
     if by_effort:
@@ -285,7 +338,7 @@ async def _openai_generate(binding, messages, schema):
         reasoning_budget = env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192)
     payload = {
         "model": binding["model"],
-        "messages": messages,
+        "messages": _openai_messages(messages, media),
         "stream": False,
         "max_tokens": output_budget + reasoning_budget,
         "response_format": {
@@ -325,7 +378,7 @@ async def _openai_generate(binding, messages, schema):
     return _validated_structured_result(raw, schema, usage), usage, body.get("model")
 
 
-async def _anthropic_generate(binding, messages, schema):
+def _anthropic_messages(messages, media) -> tuple[str, list[dict]]:
     system = "\n\n".join(item["content"] for item in messages if item.get("role") == "system")
     ordinary = [
         {
@@ -335,13 +388,21 @@ async def _anthropic_generate(binding, messages, schema):
         for item in messages
         if item.get("role") != "system"
     ]
+    if media:
+        index = _last_user_index(ordinary)
+        ordinary[index]["content"] = _anthropic_content(ordinary[index]["content"], media)
+    return system, ordinary
+
+
+async def _anthropic_generate(binding, messages, schema, media=None, max_output_tokens=None):
+    system, ordinary = _anthropic_messages(messages, media)
     response = await _bounded_request(
         binding,
         method="POST",
         path="/v1/messages",
         payload={
             "model": binding["model"],
-            "max_tokens": env_int("CLASSROOM_MAX_OUTPUT_TOKENS", 2048),
+            "max_tokens": _output_budget(max_output_tokens),
             "system": system + _schema_instruction(schema),
             "messages": ordinary,
         },
@@ -363,30 +424,39 @@ async def _anthropic_generate(binding, messages, schema):
     return _validated_structured_result(raw, schema, usage), usage, body.get("model")
 
 
-async def _gemini_generate(binding, messages, schema):
-    # Gemini's thinking counts against maxOutputTokens, so a lone output budget can end the JSON
-    # early. As on the OpenAI path, the cap is both budgets and thinking gets its own.
-    output_budget = env_int("CLASSROOM_MAX_OUTPUT_TOKENS", 2048)
+def _gemini_thinking(binding, output_budget: int) -> tuple[dict, int]:
+    """Gemini's thinking counts against maxOutputTokens, so a lone output budget can end the JSON
+    early. As on the OpenAI path, the cap is both budgets and thinking gets its own."""
     reasoning_budget = env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
     thinking: dict = {"thinkingBudget": reasoning_budget}
     if _reasoning_by_effort(binding):
         # Gemini 4 rejects thinkingBudget; thinkingLevel has no token cap, so leave it room.
         reasoning_budget = env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192)
         thinking = {"thinkingLevel": _reasoning_effort().upper()}
-    model = quote(binding["model"], safe="-._/")
-    prompt = "\n\n".join(
+    return thinking, output_budget + reasoning_budget
+
+
+def _gemini_prompt(messages) -> str:
+    return "\n\n".join(
         f"{item.get('role', 'user')}: {item.get('content', '')}" for item in messages
     )
+
+
+async def _gemini_generate(binding, messages, schema, media=None, max_output_tokens=None):
+    output_budget = _output_budget(max_output_tokens)
+    thinking, cap = _gemini_thinking(binding, output_budget)
+    model = quote(binding["model"], safe="-._/")
+    prompt = _gemini_prompt(messages)
     response = await _bounded_request(
         binding,
         method="POST",
         path=f"/v1beta/models/{model}:generateContent",
         payload={
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "contents": [{"role": "user", "parts": _gemini_parts(prompt, media)}],
             "generationConfig": {
                 "responseMimeType": "application/json",
                 "responseSchema": gemini_response_schema(schema),
-                "maxOutputTokens": output_budget + reasoning_budget,
+                "maxOutputTokens": cap,
                 "thinkingConfig": thinking,
             },
         },
@@ -461,20 +531,278 @@ def _reported_cost(adapter: str, usage: dict) -> float | None:
     return float(cost) if math.isfinite(cost) and cost >= 0 else None
 
 
-async def generate(binding, messages, schema, on_delta):
+# ---- web search (AI 出題 looks up reports when the teacher's materials are thin) ----
+#
+# A search call answers in free text; the sources are what the service attached to that text
+# (Gemini's grounding chunks, Anthropic's citations, OpenAI's url_citation annotations), never
+# links the model wrote. The result is {"text": ..., "sources": [{url, title, quote}]}.
+
+SEARCH_ADAPTERS = frozenset({"gemini", "anthropic", "openai", "openrouter"})
+SEARCH_SOURCE_LIMIT = 20
+QUOTE_LIMIT = 1500
+
+
+def supports_web_search(binding: dict) -> bool:
+    """openai-compatible services differ in whether and how they search: not offered there."""
+    return binding.get("adapter") in SEARCH_ADAPTERS
+
+
+def _source(sources: dict[str, dict], url, title, quote) -> None:
+    if not isinstance(url, str) or not url.startswith(("https://", "http://")):
+        return
+    entry = sources.setdefault(url, {"url": url, "title": str(title or "")[:300], "quote": ""})
+    if isinstance(quote, str) and quote.strip() and quote.strip() not in entry["quote"]:
+        joined = (entry["quote"] + " ／ " + quote.strip()) if entry["quote"] else quote.strip()
+        entry["quote"] = joined[:QUOTE_LIMIT]
+
+
+def _search_result(text: str, sources: dict[str, dict], schema) -> dict:
+    if not text.strip():
+        raise ProviderWait("PROVIDER_EMPTY_CONTENT", 30)
+    try:
+        return schema.model_validate(
+            {"text": text.strip(), "sources": list(sources.values())[:SEARCH_SOURCE_LIMIT]}
+        ).model_dump()
+    except ValidationError as exc:
+        raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30) from exc
+
+
+async def _gemini_search(binding, messages, schema, web_search, media, max_output_tokens):
+    """Grounding with Google Search: the chunks are the pages, the supports say which sentence
+    each one backs. The chunk uri is Google's redirect link; the caller resolves it."""
+    thinking, cap = _gemini_thinking(binding, _output_budget(max_output_tokens))
+    model = quote(binding["model"], safe="-._/")
+    response = await _bounded_request(
+        binding,
+        method="POST",
+        path=f"/v1beta/models/{model}:generateContent",
+        payload={
+            "contents": [{"role": "user", "parts": _gemini_parts(_gemini_prompt(messages), media)}],
+            "tools": [{"google_search": {}}],
+            "generationConfig": {"maxOutputTokens": cap, "thinkingConfig": thinking},
+        },
+        timeout=180,
+    )
+    body = _provider_json(response)
+    try:
+        candidate = body["candidates"][0]
+        if candidate.get("finishReason") == "MAX_TOKENS":
+            raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
+        parts = candidate.get("content", {}).get("parts") or []
+        text = "".join(
+            p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought")
+        )
+        grounding = candidate.get("groundingMetadata") or {}
+    except (AttributeError, IndexError, KeyError, TypeError) as exc:
+        raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30) from exc
+    chunks = [
+        c.get("web") or {} for c in grounding.get("groundingChunks") or [] if isinstance(c, dict)
+    ]
+    backed: dict[int, list[str]] = {}
+    for support in grounding.get("groundingSupports") or []:
+        if not isinstance(support, dict):
+            continue
+        said = (support.get("segment") or {}).get("text") or ""
+        for index in support.get("groundingChunkIndices") or []:
+            if isinstance(index, int):
+                backed.setdefault(index, []).append(said)
+    sources: dict[str, dict] = {}
+    for index, chunk in enumerate(chunks):
+        if index in backed:  # only pages the answer actually rests on
+            _source(sources, chunk.get("uri"), chunk.get("title"), " ".join(backed[index]))
+    return _search_result(text, sources, schema), body.get("usageMetadata", {}), binding["model"]
+
+
+async def _anthropic_search(binding, messages, schema, web_search, media, max_output_tokens):
+    """The basic web_search tool (20250305): its text blocks carry web_search_result_location
+    citations. A long search pauses the turn (pause_turn); it is continued a few times."""
+    system, ordinary = _anthropic_messages(messages, media)
+    tool: dict = {
+        "type": "web_search_20250305",
+        "name": "web_search",
+        "max_uses": int(web_search.get("max_uses", 5)),
+    }
+    if web_search.get("allowed_domains"):
+        tool["allowed_domains"] = list(web_search["allowed_domains"])
+    conversation = list(ordinary)
+    usage: dict = {}
+    body: dict = {}
+    for _ in range(4):
+        response = await _bounded_request(
+            binding,
+            method="POST",
+            path="/v1/messages",
+            payload={
+                "model": binding["model"],
+                "max_tokens": _output_budget(max_output_tokens),
+                "system": system,
+                "messages": conversation,
+                "tools": [tool],
+            },
+            timeout=180,
+        )
+        body = _provider_json(response)
+        for key, value in (body.get("usage") or {}).items():
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                usage[key] = usage.get(key, 0) + value
+        if body.get("stop_reason") != "pause_turn":
+            break
+        conversation = [*conversation, {"role": "assistant", "content": body.get("content", [])}]
+    if body.get("stop_reason") == "max_tokens":
+        raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
+    content = body.get("content")
+    if not isinstance(content, list):
+        raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30)
+    text: list[str] = []
+    sources: dict[str, dict] = {}
+    for block in content:
+        if not isinstance(block, dict) or block.get("type") != "text":
+            continue
+        text.append(str(block.get("text") or ""))
+        for cite in block.get("citations") or []:
+            if isinstance(cite, dict) and cite.get("type") == "web_search_result_location":
+                _source(sources, cite.get("url"), cite.get("title"), cite.get("cited_text"))
+    return _search_result("".join(text), sources, schema), usage, body.get("model")
+
+
+def _annotated_sources(text: str, annotations) -> dict[str, dict]:
+    sources: dict[str, dict] = {}
+    for note in annotations or []:
+        if not isinstance(note, dict) or note.get("type") != "url_citation":
+            continue
+        nested = note.get("url_citation")
+        cite: dict = nested if isinstance(nested, dict) else note
+        start, end = cite.get("start_index"), cite.get("end_index")
+        said = text[start:end] if isinstance(start, int) and isinstance(end, int) else ""
+        _source(sources, cite.get("url"), cite.get("title"), cite.get("content") or said)
+    return sources
+
+
+async def _openai_search(binding, messages, schema, web_search, media, max_output_tokens):
+    """OpenAI's Responses API with its web_search tool; citations are url_citation annotations."""
+    chat = _openai_messages(messages, None)
+    inputs: list[dict] = []
+    for item in chat:
+        role = "developer" if item.get("role") == "system" else item.get("role", "user")
+        inputs.append({"role": role, "content": item.get("content", "")})
+    if media:
+        index = _last_user_index(inputs)
+        inputs[index]["content"] = [
+            {"type": "input_text", "text": inputs[index]["content"]},
+            *(
+                {"type": "input_image", "image_url": f"data:{m['mime_type']};base64,{m['data']}"}
+                for m in media
+            ),
+        ]
+    response = await _bounded_request(
+        binding,
+        method="POST",
+        path="/responses",
+        payload={
+            "model": binding["model"],
+            "input": inputs,
+            "tools": [{"type": "web_search"}],
+            "max_output_tokens": _output_budget(max_output_tokens)
+            + env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192),
+        },
+        timeout=180,
+    )
+    body = _provider_json(response)
+    if body.get("status") == "incomplete":
+        raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
+    text = ""
+    sources: dict[str, dict] = {}
+    for item in body.get("output") or []:
+        if not isinstance(item, dict) or item.get("type") != "message":
+            continue
+        for part in item.get("content") or []:
+            if isinstance(part, dict) and part.get("type") == "output_text":
+                said = str(part.get("text") or "")
+                for url, entry in _annotated_sources(said, part.get("annotations")).items():
+                    sources.setdefault(url, entry)
+                text += said
+    return _search_result(text, sources, schema), body.get("usage", {}), body.get("model")
+
+
+async def _openrouter_search(binding, messages, schema, web_search, media, max_output_tokens):
+    """OpenRouter's web plugin on Chat Completions; citations come back as message annotations."""
+    response = await _bounded_request(
+        binding,
+        method="POST",
+        path="/chat/completions",
+        payload={
+            "model": binding["model"],
+            "messages": _openai_messages(messages, media),
+            "stream": False,
+            "max_tokens": _output_budget(max_output_tokens)
+            + env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192),
+            "plugins": [{"id": "web", "max_results": int(web_search.get("max_uses", 5))}],
+            "reasoning": {"exclude": True, "effort": _reasoning_effort()},
+        },
+        timeout=180,
+    )
+    body = _provider_json(response)
+    try:
+        choice = body["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
+        message = choice["message"]
+        text = str(message.get("content") or "")
+    except (AttributeError, IndexError, KeyError, TypeError) as exc:
+        raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30) from exc
+    sources = _annotated_sources(text, message.get("annotations"))
+    return _search_result(text, sources, schema), body.get("usage", {}), body.get("model")
+
+
+_SEARCHERS = {
+    "gemini": _gemini_search,
+    "anthropic": _anthropic_search,
+    "openai": _openai_search,
+    "openrouter": _openrouter_search,
+}
+
+
+async def generate(
+    binding,
+    messages,
+    schema,
+    on_delta,
+    *,
+    media: list[dict] | None = None,
+    web_search: dict | None = None,
+    max_output_tokens: int | None = None,
+):
+    """One provider call. ``media``: images ({mime_type, data: base64}) sent with the last user
+    message. ``web_search``: answer with the service's own web search ({max_uses,
+    allowed_domains}); the schema then takes {"text", "sources"} (see supports_web_search)."""
     started = time.monotonic()
     adapter = binding["adapter"]
+    # 只在有給的時候才帶：一般呼叫跟以前完全一樣
+    extra: dict[str, object] = {}
+    if media:
+        extra["media"] = media
+    if max_output_tokens is not None:
+        extra["max_output_tokens"] = max_output_tokens
     try:
-        if adapter in {
+        if web_search is not None:
+            searcher = _SEARCHERS.get(adapter)
+            if searcher is None:
+                raise ProviderWait("PROVIDER_ADAPTER_REQUIRED", 60)
+            result, usage, actual_model = await searcher(
+                binding, messages, schema, web_search, media, max_output_tokens
+            )
+        elif adapter in {
             "openrouter",
             "openai",
             "openai-compatible",
         }:
-            result, usage, actual_model = await _openai_generate(binding, messages, schema)
+            result, usage, actual_model = await _openai_generate(binding, messages, schema, **extra)
         elif adapter == "anthropic":
-            result, usage, actual_model = await _anthropic_generate(binding, messages, schema)
+            result, usage, actual_model = await _anthropic_generate(
+                binding, messages, schema, **extra
+            )
         elif adapter == "gemini":
-            result, usage, actual_model = await _gemini_generate(binding, messages, schema)
+            result, usage, actual_model = await _gemini_generate(binding, messages, schema, **extra)
         else:
             raise ProviderWait("PROVIDER_ADAPTER_REQUIRED", 60)
     except ProviderSchemaMismatch as exc:

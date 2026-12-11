@@ -44,6 +44,8 @@
 
 `ai_script_authoring`（AI 協助出題）不經工作佇列：`POST /scripts/assist` 在請求內直接呼叫，program 在 `programs.json`（`prompts.REQUEST_PROGRAMS`），輸出模型是下方的 `ScriptAssistResult`，後端再組成完整題目放進教師尚未存檔的草稿。
 
+`activity_draft`／`activity_research`（新增活動頁與個人題庫「建立題目」的「AI 出題」）也不經工作佇列：`POST /courses/{course_id}/activity-drafts/generate`（課程的老師）與 `POST /teacher-bank/drafts/generate`（任何老師帳號，不綁課程；兩條共用同一個速限）（multipart：`texts`、`urls`、`files`）在請求內直接呼叫，用老師自己的 AI 連線，program 在 `programs.json`（`prompts.REQUEST_PROGRAMS`）。`activity_draft` 輸出 `ActivityDraftOutput`（先寫爭議、正反兩方，再寫 `title`、`scenario`；資料不夠時 `needs_research=1` 並寫 `research_focus`），`activity_research` 用 AI 服務自己的網路搜尋（Gemini Google Search、Anthropic `web_search_20250305`、OpenAI Responses、OpenRouter web），輸出 `WebResearch`；出處網址由後端依搜尋結果的編號對回，模型不寫網址。結果直接回給前端填進尚未存檔的表單。搜尋不綁寫題的連線：老師的連線裡能搜尋的依序試（寫題那條能搜就先試它），失敗或沒找到就換下一條，全部不行才照現有資料出題並回 `suggestion`。整個請求（讀資料、搜尋、出題）在 `REQUEST_SECONDS`（270 秒）內結束，超過回 `AI_DRAFT_TIMEOUT`（504）；代理只對這兩條路徑等 300 秒、收 64 MB（`deploy/stage/nginx.conf.template`），頁面等 310 秒，三者由 `backend/tests/course_management/test_activity_draft_limits.py` 對照。
+
 `solo_tutor`（課程活動的單人對話）也不經工作佇列：單人活動在請求內經 `guarded_generate` 直接呼叫，program 在 `programs.json`（`prompts.REQUEST_PROGRAMS`），輸出模型是 `PersonalTutorTurn`（分組課的 `personal_tutor` 是它加上 `flags` 的 `GroupTutorTurn`）。
 
 ### 個人對話的 `PersonalSummary` 與 `personal_summary` 工作不同

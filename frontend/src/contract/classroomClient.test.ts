@@ -1,5 +1,5 @@
 import { isSessionSwitched, markSessionSwitched, resetSessionSwitched } from './sessionEvents';
-import { ApiError, RECENT_API_ERROR_LIMIT, SESSION_REREAD_TIMEOUT_MS, SessionChangedError, api, command, importYAML, listFeedback, recentApiErrors, recordApiError, sendFeedback, setCSRF, typedApi } from './classroomClient';
+import { ACTIVITY_DRAFT_TIMEOUT_MS, ApiError, RECENT_API_ERROR_LIMIT, SESSION_REREAD_TIMEOUT_MS, SessionChangedError, api, command, generateActivityDraft, importYAML, listFeedback, recentApiErrors, recordApiError, sendFeedback, setCSRF, typedApi } from './classroomClient';
 afterEach(() => jest.restoreAllMocks());
 beforeEach(() => resetSessionSwitched());
 test('typed client encodes path and required query values', async () => {
@@ -298,4 +298,63 @@ describe('a sign-in re-read that never answers', () => {
         }) as unknown as typeof fetch;
         await expect(typedApi('/feedback', 'POST', { body: { message: 'x', page: '/' } as never, signal: controller.signal })).rejects.toMatchObject({ status: 0 });
     });
+});
+
+function hangingServer() {
+    const fn = jest.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    }));
+    globalThis.fetch = fn as unknown as typeof fetch;
+    return fn;
+}
+test('AI 出題 gives up a little after the proxy would, as AI_DRAFT_TIMEOUT', async () => {
+    jest.useFakeTimers();
+    try {
+        hangingServer();
+        const pending = generateActivityDraft('c-1', { texts: ['一'], urls: [], files: [] });
+        const caught = pending.catch(failure => failure);
+        await jest.advanceTimersByTimeAsync(ACTIVITY_DRAFT_TIMEOUT_MS - 1);
+        let settled = false;
+        void caught.then(() => { settled = true });
+        await Promise.resolve();
+        expect(settled).toBe(false);
+        await jest.advanceTimersByTimeAsync(1);
+        const failure = await caught;
+        expect(failure).toBeInstanceOf(ApiError);
+        expect(failure).toMatchObject({ status: 504, detail: 'AI_DRAFT_TIMEOUT' });
+    } finally {
+        jest.useRealTimers();
+    }
+});
+test('AI 出題 stopped by the page itself is not reported as a timeout', async () => {
+    hangingServer();
+    const controller = new AbortController();
+    const pending = generateActivityDraft('c-1', { texts: ['一'], urls: [], files: [] }, controller.signal).catch(failure => failure);
+    controller.abort();
+    const failure = await pending;
+    expect(failure).not.toMatchObject({ detail: 'AI_DRAFT_TIMEOUT' });
+});
+test('AI 出題 sends a multipart form: every text, link and file, and lets the browser set the boundary', async () => {
+    setCSRF('token', 'u-1');
+    const fn = csrfServer({ 'POST /api/v2/courses/c%201/activity-drafts/generate': [json(200, { title: 't', scenario: 's', sources: [] })] });
+    const file = new File(['%PDF'], '講義.pdf', { type: 'application/pdf' });
+    await expect(generateActivityDraft('c 1', { texts: ['一', '二'], urls: ['https://example.org/a'], files: [file] }))
+        .resolves.toEqual({ title: 't', scenario: 's', sources: [] });
+    const init = fn.mock.calls[0][1] as RequestInit & { headers: Record<string, string> };
+    expect(init.body).toBeInstanceOf(FormData);
+    const form = init.body as FormData;
+    expect(form.getAll('texts')).toEqual(['一', '二']);
+    expect(form.getAll('urls')).toEqual(['https://example.org/a']);
+    expect((form.get('files') as File).name).toBe('講義.pdf');
+    expect(Object.keys(init.headers).map(key => key.toLowerCase())).not.toContain('content-type');
+    expect(init.headers['X-CSRF-Token']).toBe('token');
+});
+test('AI 出題 without a course goes to the personal bank path with the same form and CSRF token', async () => {
+    setCSRF('token', 'u-1');
+    const fn = csrfServer({ 'POST /api/v2/teacher-bank/drafts/generate': [json(200, { title: 't', scenario: 's', sources: [] })] });
+    await expect(generateActivityDraft(null, { texts: ['一'], urls: [], files: [] }))
+        .resolves.toEqual({ title: 't', scenario: 's', sources: [] });
+    const init = fn.mock.calls[0][1] as RequestInit & { headers: Record<string, string> };
+    expect((init.body as FormData).getAll('texts')).toEqual(['一']);
+    expect(init.headers['X-CSRF-Token']).toBe('token');
 });

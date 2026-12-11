@@ -675,11 +675,12 @@ describe('pick a question while creating (題庫 2/3)', () => {
     expect(await screen.findByRole('list', { name: '推薦題目' })).toBeInTheDocument()
   })
 
-  test('the AI tab is coming soon', async () => {
+  test('the AI tab shows AI 出題 instead of the recommended list (details in AiDraftPanel.test)', async () => {
     openNew()
     const tab = await screen.findByRole('tab', { name: 'AI 出題' })
     fireEvent.click(tab)
-    expect(screen.getByRole('heading', { name: '功能開發中' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '生成題目' })).toBeDisabled()
+    expect(screen.queryByRole('heading', { name: '功能開發中' })).toBeNull()
     expect(screen.queryByRole('list', { name: '推薦題目' })).toBeNull()
   })
 

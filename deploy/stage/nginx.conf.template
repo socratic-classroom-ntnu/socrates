@@ -22,6 +22,17 @@ server {
     proxy_set_header Connection $connection_upgrade;
     proxy_buffering off;
     proxy_read_timeout 130s;
+
+    # AI 出題 only (新增活動's per course, 個人題庫's without one): up to 60 MB of files plus
+    # pasted text (backend TOTAL_FILE_LIMIT in course_management/draft_materials.py), and up to 270 s of reading, searching and writing
+    # (REQUEST_SECONDS in course_management/activity_draft.py, PROXY_SECONDS is this value).
+    # Nested because ^~ above stops nginx from looking at regex locations at the top level;
+    # the proxy_set_header lines above are inherited, proxy_pass is not.
+    location ~ ^/api/v2/(courses/[^/]+/activity-drafts|teacher-bank/drafts)/generate$ {
+      proxy_pass http://${BACKEND_HOST}:8000;
+      client_max_body_size 64m;
+      proxy_read_timeout 300s;
+    }
   }
 
   location /api/ {

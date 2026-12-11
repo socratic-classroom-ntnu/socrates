@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { ApiError } from '../../../contract/classroomClient'
+import { ApiError, generateActivityDraft } from '../../../contract/classroomClient'
 import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
 import { MinePage } from './MinePage'
 
@@ -8,7 +8,7 @@ jest.mock('../../../contract/classroomClient', () => {
   const api = jest.fn()
   type Options = { path?: Record<string, string>; body?: Record<string, unknown> }
   return {
-    ApiError: actual.ApiError, api, command: jest.fn(), setCSRF: jest.fn(),
+    ApiError: actual.ApiError, api, command: jest.fn(), setCSRF: jest.fn(), generateActivityDraft: jest.fn(),
     typedApi: (path: string, method: string, options: Options = {}) =>
       api(path.replace(/\{(\w+)\}/g, (_: string, name: string) => options.path?.[name] ?? ''), method, options.body),
   }
@@ -128,6 +128,83 @@ describe('create', () => {
     expect(within(dialog()).getByRole('alert')).toBeInTheDocument()
     expect(within(dialog()).getByLabelText(/題目名稱/)).toHaveValue('新題目')
     expect(within(dialog()).getByRole('button', { name: '存到個人題庫' })).toBeEnabled()
+  })
+})
+
+describe('AI 出題 in 建立題目', () => {
+  const generate = jest.mocked(generateActivityDraft)
+  const DRAFT = {
+    title: 'AI 幫你寫的作業，算是你的嗎？',
+    scenario: '小安自己想好論點，再請 AI 寫成文章。你覺得這份作業算是小安的嗎？',
+    sources: [{ kind: 'text' as const, index: 0, name: '某國中', url: null, outlet: null, ok: true, note: null }],
+    suggestion: null,
+  }
+  beforeEach(() => generate.mockReset())
+
+  async function openCreate(routes: Record<string, unknown> = {}) {
+    const calls = open(routes)
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    fireEvent.click(screen.getByRole('button', { name: '＋ 建立題目' }))
+    const panel = within(dialog()).getByRole('region', { name: 'AI 出題' })
+    return { calls, panel }
+  }
+
+  function pasteText(panel: HTMLElement, text: string) {
+    fireEvent.click(within(panel).getByRole('button', { name: /貼上文字/ }))
+    fireEvent.change(within(panel).getByLabelText('要加入的文字'), { target: { value: text } })
+    fireEvent.click(within(panel).getByRole('button', { name: '加入' }))
+  }
+
+  test('the create dialog has the AI panel beside the fields; edit does not', async () => {
+    const { panel } = await openCreate()
+    expect(within(panel).getByRole('button', { name: /生成題目/ })).toBeDisabled()
+    expect(panel).toHaveTextContent('放進講義、文章或連結，AI 幫你寫好左邊兩欄；看過、改好再存。')
+    fireEvent.click(within(dialog()).getByRole('button', { name: '取消' }))
+    await openMenu('上課該不該把手機交出去？')
+    fireEvent.click(screen.getByRole('menuitem', { name: '編輯' }))
+    expect(within(dialog()).queryByRole('region', { name: 'AI 出題' })).not.toBeInTheDocument()
+  })
+
+  test('generating without a course fills both fields; nothing is saved until 存到個人題庫', async () => {
+    generate.mockResolvedValue(DRAFT)
+    const created = { id: 'new', title: DRAFT.title, scenario: DRAFT.scenario }
+    const { calls, panel } = await openCreate({ 'POST /teacher-bank/items': { item: created, created: true } })
+    pasteText(panel, '某國中近三成心得作業句型相似。')
+    await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: /生成題目/ })) })
+    expect(generate).toHaveBeenCalledWith(null, { files: [], texts: ['某國中近三成心得作業句型相似。'], urls: [] }, expect.any(AbortSignal))
+    const title = within(dialog()).getByLabelText(/題目名稱/)
+    expect(title).toHaveValue(DRAFT.title)
+    expect(within(dialog()).getByLabelText(/情境描述/)).toHaveValue(DRAFT.scenario)
+    expect(panel).toHaveTextContent('已填入左邊')
+    expect(calls.some(call => call.key === 'POST /teacher-bank/items')).toBe(false)
+    // 老師改一個字再存：存的是改過的
+    fireEvent.change(title, { target: { value: 'AI 寫的作業算誰的？' } })
+    await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: '存到個人題庫' })) })
+    expect(calls.find(call => call.key === 'POST /teacher-bank/items')?.body).toEqual({ title: 'AI 寫的作業算誰的？', scenario: DRAFT.scenario })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('typed fields are only replaced after confirming, with the bank wording', async () => {
+    generate.mockResolvedValue(DRAFT)
+    const { panel } = await openCreate()
+    fireEvent.change(within(dialog()).getByLabelText(/題目名稱/), { target: { value: '我自己寫的' } })
+    pasteText(panel, '資料')
+    await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: /生成題目/ })) })
+    const confirm = screen.getByRole('dialog', { name: '要覆蓋目前的題目名稱和情境描述嗎？' })
+    fireEvent.click(within(confirm).getByRole('button', { name: '保留原本的' }))
+    expect(screen.getByLabelText(/題目名稱/)).toHaveValue('我自己寫的')
+    fireEvent.click(within(panel).getByRole('button', { name: '填入左邊' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: '要覆蓋目前的題目名稱和情境描述嗎？' })).getByRole('button', { name: '覆蓋' }))
+    expect(screen.getByLabelText(/題目名稱/)).toHaveValue(DRAFT.title)
+  })
+
+  test('a teacher without an AI connection is told where to set one up', async () => {
+    generate.mockRejectedValue(new ApiError(424, 'AI_DRAFT_UNAVAILABLE'))
+    const { panel } = await openCreate()
+    pasteText(panel, '資料')
+    await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: /生成題目/ })) })
+    expect(within(panel).getByRole('alert')).toHaveTextContent('還沒有可用的 AI 連線')
+    expect(within(dialog()).getByLabelText(/題目名稱/)).toHaveValue('')
   })
 })
 

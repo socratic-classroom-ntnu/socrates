@@ -92,6 +92,18 @@ Stage 預設 `SOCRATES_MAIL_TRANSPORT=resend`，只需 Resend 的三個值。
 stage 目前的部署路徑（見最上方〈目前的部署方式〉）。transport 放進 backend Deployment 的環境變數，
 憑證放進 SOPS Secret。Secret 的 `envFrom` 更新後須重啟 backend，才會載入新值。
 
+### 上傳大小與逾時（AI 出題）
+
+前端 image 的 nginx（`nginx.conf.template`）全站只收 2 MB、等 130 秒；只有
+AI 出題的兩條路徑——新增活動頁的 `POST /api/v2/courses/{id}/activity-drafts/generate`
+與個人題庫的 `POST /api/v2/teacher-bank/drafts/generate`——收 64 MB（檔案合計 60 MB 加上貼上的文字）、等 300 秒
+（後端 270 秒內一定回）。nginx 前面還有別層時，那一層對這兩條路徑也要至少一樣寬，否則老師上傳大檔或
+需要上網找資料時會先被擋下：
+
+- k8s Ingress（flux-k8s）：請求大小上限與讀取逾時（例如 ingress-nginx 的 `proxy-body-size`、`proxy-read-timeout`，預設 1 MB、60 秒）
+- Cloudflare：非 Enterprise 方案請求最大 100 MB（夠用），但回應等候上限 100 秒（逾時回 524）；
+  這兩條路徑要能超過 100 秒，需確認目前方案與設定
+
 ### Avatar
 
 `frontend/public/avatars/ce-brunette/avatar.glb`（4.7 MB）不在 repo 內，前端 image 會在 build 期

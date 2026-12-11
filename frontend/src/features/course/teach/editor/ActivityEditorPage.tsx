@@ -37,6 +37,7 @@ function modeOf(view: View | null): Mode {
 }
 
 const nowSeconds = () => Date.now() / 1000
+const AI_HIGHLIGHT_MS = 2400
 
 /** T3／T3E／T3L: create or edit an activity; the mode comes from the route and the activity's actions. */
 export function ActivityEditorPage() {
@@ -90,6 +91,9 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const [closed, setClosed] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [focusField, setFocusField] = useState<string | null>(null)
+  // AI 出題填入兩欄：短暫淺綠高亮（每次填入加一，計時從頭算）
+  const [aiFilled, setAiFilled] = useState(0)
+  const [highlight, setHighlight] = useState(false)
   const coursePath = `/teach/courses/${course.id}`
 
   // 新增活動頁網址帶的題目（題庫 1/3〈新增活動頁帶入題目〉）：只在打開時讀一次
@@ -117,6 +121,13 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   })
 
   useEffect(() => {
+    if (!aiFilled) return
+    setHighlight(true)
+    const timer = setTimeout(() => setHighlight(false), AI_HIGHLIGHT_MS)
+    return () => clearTimeout(timer)
+  }, [aiFilled])
+
+  useEffect(() => {
     if (!focusField) return
     document.getElementById(focusField)?.focus()
     setFocusField(null)
@@ -132,7 +143,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
 
   // 從右側欄或挑選視窗帶入題目（題庫 2/3）：只換兩欄，跟打字一樣會進本機暫存；
   // 收合的卡片展開、游標到活動名稱，上次存檔留下的錯誤和「找不到這個題目」一併清掉
-  function applyQuestion(question: { title: string; scenario: string }) {
+  function applyQuestion(question: { title: string; scenario: string }, from: 'bank' | 'ai' = 'bank') {
+    if (from === 'ai') setAiFilled(current => current + 1)
     edits.current += 1
     setForm(current => ({ ...current, title: question.title.slice(0, LIMITS.title), scenario: question.scenario.slice(0, LIMITS.scenario) }))
     setDirty(true)
@@ -375,17 +387,18 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
             </div>
             {!readonlyAll && <FieldHint id="editor-window-hint">{mode === 'locked' ? t('fields.lockedWindowHint') : t('fields.windowHint')}</FieldHint>}
             <EditorField id="title" label={t('fields.title')} required error={fieldError('title')} t={t}>
-              <input id="title" value={form.title} maxLength={LIMITS.title} readOnly={frozen}
+              <input id="title" className={highlight ? 'editor-ai-filled' : undefined} value={form.title} maxLength={LIMITS.title} readOnly={frozen}
                 aria-invalid={fieldError('title') ? true : undefined} aria-describedby={describedBy(fieldError('title') && 'title-error')} onChange={event => change({ ...form, title: event.target.value })} />
             </EditorField>
             <EditorField id="scenario" label={t('fields.scenario')} hint={t('fields.scenarioHint')} required error={fieldError('scenario')} t={t}>
-              <textarea id="scenario" rows={4} value={form.scenario} maxLength={LIMITS.scenario} readOnly={frozen || mode === 'locked'}
+              <textarea id="scenario" className={highlight ? 'editor-ai-filled' : undefined} rows={4} value={form.scenario} maxLength={LIMITS.scenario} readOnly={frozen || mode === 'locked'}
                 aria-invalid={fieldError('scenario') ? true : undefined} aria-describedby={describedBy(fieldError('scenario') && 'scenario-error', 'scenario-hint')} onChange={event => change({ ...form, scenario: event.target.value })} />
             </EditorField>
           </div>}
         </section>
       </div>
       {mode === 'new' && <QuestionSidebar
+        courseId={course.id}
         current={form}
         blocked={busy || frozen || recovery.restoreOpen || recovery.checking}
         onApply={applyQuestion}

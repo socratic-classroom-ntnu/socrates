@@ -102,6 +102,7 @@ export default {
   trial: {
     start: 'Try it first',
     needFields: 'Fill in the activity name and scenario before trying it',
+    unavailable: 'No AI connection yet. ',
     settingsLink: 'Go to AI connections',
     record: 'You tried this {{count}} times ({{date}})',
     record_one: 'You tried this once ({{date}})',
@@ -118,5 +119,6 @@ export default {
     explainMethod: 'Socrates does not judge right or wrong; it only asks why.',
     explainPrivate: 'This is a trial. Only you can see it; it never appears in a course or in statistics.',
     notFound: 'This trial was not found.',
+    doneNoSummary: 'This trial has ended',
   },
 }

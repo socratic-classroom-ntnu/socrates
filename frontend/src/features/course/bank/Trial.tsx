@@ -99,9 +99,11 @@ export function TrialError({ trial, align = 'end' }: {
   const { t } = useT('teacherBank')
   if (!trial.error) return null
   const unavailable = trial.error instanceof ApiError && trial.error.detail === 'TRIAL_UNAVAILABLE'
+  // 沒有連線時只寫一行（元件庫的提示訊息規則）：一句說明，後半是連結
   return <FormError role="alert" className={align === 'end' ? styles.errorEnd : styles.errorStart}>
-    {errorMessage(t, trial.error)}
-    {unavailable && <> <Link className={styles.link} to="/teach/ai-settings">{t('trial.settingsLink')}</Link></>}
+    {unavailable
+      ? <>{t('trial.unavailable')}<Link className={styles.link} to="/teach/ai-settings">{t('trial.settingsLink')}</Link></>
+      : errorMessage(t, trial.error)}
   </FormError>
 }
 

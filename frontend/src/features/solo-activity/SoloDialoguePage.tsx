@@ -45,6 +45,9 @@ export interface SoloDialogueFrame {
   aside?: ReactNode
   /** The attempt is not there (or not this teacher's) */
   missing: ReactNode
+  /** The finished review card: no 回到活動 (that is the student's activity page), and this
+   * title instead of 「這個活動已經完成」 when it ended without a summary */
+  finished?: { noSummaryTitle: string }
 }
 
 type Framed = { attempt: SoloAttemptView }
@@ -241,7 +244,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         {REVIEW_STATES.includes(view.state)
           ? <>
             <SoloTimeline view={view} cardBelow={showsFinalCard(view)} />
-            <FinalReview view={view} pending={pendingAction !== null} perform={perform} />
+            <FinalReview view={view} pending={pendingAction !== null} perform={perform} finished={frame?.finished} />
           </>
           : <>
             <SoloTimeline

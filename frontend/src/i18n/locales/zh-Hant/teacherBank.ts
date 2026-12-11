@@ -98,6 +98,7 @@ export default {
   trial: {
     start: '先試一次',
     needFields: '先填好活動名稱和情境描述，才能試一次',
+    unavailable: '還沒有可用的 AI 連線。',
     settingsLink: '前往 AI 連線設定',
     record: '你試過這題 {{count}} 次（{{date}}）',
     viewRecord: '看試答紀錄',
@@ -112,5 +113,6 @@ export default {
     explainMethod: '蘇格拉底不評對錯，只問你為什麼。',
     explainPrivate: '這是試答，對話只有你看得到，不會出現在任何課程或統計裡。',
     notFound: '找不到這場試答。',
+    doneNoSummary: '這次試答已經結束',
   },
 }

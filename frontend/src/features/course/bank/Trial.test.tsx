@@ -108,7 +108,8 @@ test('no AI connection says to set one up first, with a link, and stays on the p
   const button = within(preview).getByRole('button', { name: '先試一次' })
   fireEvent.click(button)
   const alert = await within(preview).findByRole('alert')
-  expect(alert).toHaveTextContent('還沒有可用的 AI 連線，請先到「AI 連線設定」設定。')
+  // 只寫一行：一句說明＋連結，「AI 連線設定」不重複
+  expect(alert).toHaveTextContent(/^還沒有可用的 AI 連線。前往 AI 連線設定$/)
   expect(within(alert).getByRole('link', { name: '前往 AI 連線設定' })).toHaveAttribute('href', '/teach/ai-settings')
   expect(where()).toBe('/teach/bank/store?item=lie')
   expect(button).toBeEnabled()

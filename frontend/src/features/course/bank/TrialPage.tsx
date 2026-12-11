@@ -53,6 +53,7 @@ export function TrialPage() {
       <h1>{t('trial.notFound')}</h1>
       <Button variant="outline" onClick={leave}>{t('trial.back')}</Button>
     </>,
+    finished: { noSummaryTitle: t('trial.doneNoSummary') },
   }
   // 換一場試答（或切換唯讀）就是另一份資料：重新掛上，不沿用上一場的畫面狀態
   return <SoloDialoguePage key={frame.path} frame={frame} />

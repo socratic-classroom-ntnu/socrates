@@ -98,6 +98,37 @@ test('record=1 reads the trial read-only once, with 返回 and the record tag', 
   await waitFor(() => expect(where()).toHaveTextContent('/teach/bank/mine'))
 })
 
+// Fizzy #290：聊完的試答，總結卡片沒有學生頁的「回到活動」（那是學生的頁面），沒統整的標題也換成試答的
+const finished = {
+  ...attempt, state: 'completed', available_actions: [],
+  scenarios: [{ ...attempt.scenarios[0], answer: '開門前先問他要做什麼。', status: 'completed' }],
+}
+const finalSummary = {
+  points: [{ text: '你認為誠實有例外。', sources: [] }],
+  trajectory: [{ position: '先問清楚再決定', shift_reason: '', sources: [] }],
+  final_position: '你最後選擇保護朋友。',
+  reasoning_style: '你常從後果來判斷。',
+  open_question: null,
+}
+
+test.each([
+  ['the trial', '/teach/trials/t-1', 'GET /solo/trials/t-1'],
+  ['the record', '/teach/trials/t-1?record=1', 'GET /solo/trials/t-1?record=1'],
+])('a finished trial’s summary card has no 回到活動 (%s)', async (_, url, key) => {
+  open(url, { [key]: { title: '說謊救朋友', attempt: { ...finished, final_summary: finalSummary, final_status: 'confirmed' } } })
+  expect(await screen.findByRole('heading', { name: '你的思路統整' })).toBeInTheDocument()
+  expect(screen.getByText('你最後選擇保護朋友。')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: '回到活動' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /learn/ })).not.toBeInTheDocument()
+})
+
+test('a trial finished without a summary says the trial has ended, not the activity', async () => {
+  open('/teach/trials/t-1?record=1', { 'GET /solo/trials/t-1?record=1': { title: '說謊救朋友', attempt: { ...finished, final_summary: null } } })
+  expect(await screen.findByRole('heading', { name: '這次試答已經結束' })).toBeInTheDocument()
+  expect(screen.queryByText('這個活動已經完成')).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: '回到活動' })).not.toBeInTheDocument()
+})
+
 test('another teacher’s or a missing trial says so and offers a way back', async () => {
   open('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fmine', {
     'GET /solo/trials/t-1': () => { throw new ApiError(404, 'SOLO_ATTEMPT_NOT_FOUND') },

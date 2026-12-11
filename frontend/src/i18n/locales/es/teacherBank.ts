@@ -102,6 +102,7 @@ export default {
   trial: {
     start: 'Probar primero',
     needFields: 'Completa el nombre de la actividad y el escenario antes de probar',
+    unavailable: 'Sin conexión de IA. ',
     settingsLink: 'Ir a Conexiones de IA',
     record: 'Lo probaste {{count}} veces ({{date}})',
     record_one: 'Lo probaste una vez ({{date}})',
@@ -118,5 +119,6 @@ export default {
     explainMethod: 'Sócrates no juzga si está bien o mal; solo pregunta por qué.',
     explainPrivate: 'Esto es una prueba. Solo tú puedes verla; no aparece en ningún curso ni en las estadísticas.',
     notFound: 'No se encontró esta prueba.',
+    doneNoSummary: 'Esta prueba terminó',
   },
 }

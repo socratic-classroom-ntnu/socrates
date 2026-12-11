@@ -37,6 +37,7 @@ from app.modules.solo_activity import attempt_machine as machine
 from app.modules.solo_activity import service
 from app.modules.solo_activity.contracts import ConfirmViewpointBody, SendMessageBody
 from app.modules.solo_activity.repositories import SoloMessage
+from app.modules.solo_activity.voice_cut import kept
 from app.modules.solo_activity.voice_confirmation import decide
 from app.modules.solo_activity.voice_judge import Judgment
 from app.modules.solo_activity.voice_readout import (
@@ -229,6 +230,27 @@ def keep_limit_readout(
     return view
 
 
+def cut_reply(
+    db: Any, account: Account, attempt_id: str, stored: str, cut: str
+) -> dict[str, Any] | None:
+    """The student talked over Socrates' last message after it was stored: it becomes the part they
+    heard (``cut``). Only that message, and only while it is still the last of Socrates' and still
+    reads ``stored``; otherwise nothing changes and None is returned."""
+    row = service._locked_attempt(db, account, attempt_id)
+    last = db.scalar(
+        select(SoloMessage)
+        .where(SoloMessage.attempt_id == row.id, SoloMessage.role == "tutor")
+        .order_by(SoloMessage.seq.desc())
+        .limit(1)
+    )
+    if last is None or last.text != stored:
+        return None
+    last.text = cut
+    db.flush()
+    view: dict[str, Any] = service._attempt_view(db, row, service.now())
+    return view
+
+
 def answer(
     db: Any,
     account: Account,
@@ -238,6 +260,7 @@ def answer(
     spoken: str,
     heard: str,
     said: str,
+    cut: bool = False,
     judgment: Judgment,
     asks: int,
     reads: int,
@@ -246,7 +269,8 @@ def answer(
     """The student's spoken answer to what Socrates just said at ``point``.
 
     ``spoken`` is what Socrates was asked to say (the readout, or the question asked again);
-    ``heard`` the transcript of what the student heard of it.
+    ``heard`` the transcript of what the student heard of it, ``cut`` when the student talked over
+    it (it is stored followed by 「⋯」; the judgment is made on ``heard`` alone).
     """
     now = point_of(db, account, attempt_id, at)
     if now is None or now.kind != point.kind or now.digest != point.digest:
@@ -268,7 +292,7 @@ def answer(
     # #212: 再問一次／再讀一次 write without begin_action, so they check the end here like it does.
     service._refuse_if_ended(db, row, at)
     # What the student heard is stored as said, as typing stores the tutor's reply.
-    service._add_message(db, row, "tutor", heard)
+    service._add_message(db, row, "tutor", kept(heard, cut))
     if step in ("ask_again", "read_again"):
         service._add_message(db, row, "student", said, meta={"voice_confirmation": audit})
         again = (

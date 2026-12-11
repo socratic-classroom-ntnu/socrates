@@ -259,54 +259,95 @@ def test_a_failed_transcript_still_lets_the_answer_through():
 # ---- 打斷 ------------------------------------------------------------------------------------
 
 
-class Clock:
-    def __init__(self, at: float):
-        self.at = at
-
-    def __call__(self) -> float:
-        return self.at
-
-
-# Two seconds of audio (24 kHz PCM16 = 48 bytes per ms), released at t=10.0, then the student talks.
-INTERRUPTION = [
+# Two seconds of audio (24 kHz PCM16 = 48 bytes per ms) released, then the student talks.
+ANSWER = [
     {"type": "response.output_item.added", "item": {"id": "item_a", "type": "message"}},
     audio_delta(b"\x00" * 96000),
-    {"type": "input_audio_buffer.speech_started"},
 ]
+DONE = {"type": "response.done", "response": {"status": "completed"}}
 
 
-def run_interruption(at: float):
-    clock = Clock(10.0)
-    socket = FakeSocket(OPENED + INTERRUPTION)
-    session = asyncio.run(
-        rt.open_session(CONFIG, "x", "zh-Hant", connect=Connector(socket), clock=clock)
-    )
+def run_script(script, then=None):
+    """Plays ``script``; ``then(session)`` runs after the last event (the browser's report)."""
+    socket = FakeSocket(OPENED + script)
+    session = asyncio.run(rt.open_session(CONFIG, "x", "zh-Hant", connect=Connector(socket)))
 
     async def run():
-        events = []
-        async for event in session.events():
-            events.append(event)
-            if event.kind == "audio":
-                clock.at = at  # the student speaks up `at` seconds into the clock
+        events = [event async for event in session.events()]
+        if then is not None:
+            await then(session)
         return events
 
     return asyncio.run(run()), socket
 
 
-def test_interruption_truncates_at_what_was_played():
-    events, socket = run_interruption(10.8)
-    assert [e.kind for e in events] == ["audio", "interrupted"]
-    assert socket.sent[-1] == {
-        "type": "conversation.item.truncate",
-        "item_id": "item_a",
-        "content_index": 0,
-        "audio_end_ms": 800,
-    }
+def truncations(socket):
+    return [m for m in socket.sent if m["type"] == "conversation.item.truncate"]
 
 
-def test_truncation_never_goes_past_the_audio_that_was_sent():
-    _, socket = run_interruption(13.0)
-    assert socket.sent[-1]["audio_end_ms"] == 2000
+def test_talking_over_a_fully_generated_answer_truncates_at_what_the_browser_played():
+    """The usual case: OpenAI finished the answer long before it finished playing. The browser
+    stops playback itself and reports 800 ms; OpenAI keeps exactly that much."""
+
+    async def browser(session):
+        await session.cut(800, "你說")
+
+    events, socket = run_script(ANSWER + [DONE], browser)
+    assert [e.kind for e in events] == ["audio", "turn_complete"]
+    assert truncations(socket) == [
+        {
+            "type": "conversation.item.truncate",
+            "item_id": "item_a",
+            "content_index": 0,
+            "audio_end_ms": 800,
+        }
+    ]
+
+
+def test_the_browsers_number_never_goes_past_the_audio_that_was_sent():
+    async def browser(session):
+        await session.cut(99_000, "你說")
+
+    _, socket = run_script(ANSWER + [DONE], browser)
+    assert truncations(socket)[-1]["audio_end_ms"] == 2000
+
+
+def test_talking_over_an_answer_still_being_generated_stops_it_and_waits_for_the_browser():
+    """Speech while the answer is still generated: the rest is not released, the browser is told
+    to stop, and the truncation uses the browser's number once the item is complete, never an
+    estimate made on the backend."""
+    socket = FakeSocket(
+        OPENED
+        + ANSWER
+        + [
+            {"type": "input_audio_buffer.speech_started"},
+            audio_delta(b"\x00" * 4800),
+            {"type": "response.output_audio_transcript.delta", "delta": "後面"},
+        ]
+    )
+    session = asyncio.run(rt.open_session(CONFIG, "x", "zh-Hant", connect=Connector(socket)))
+
+    async def run():
+        events = [event async for event in session.events()]
+        assert truncations(socket) == []  # nothing estimated before the browser reports
+        await session.cut(650, "你說")
+        assert truncations(socket) == []  # the item is not complete yet
+        socket.script.append(DONE)
+        events += [event async for event in session.events()]
+        return events
+
+    events = asyncio.run(run())
+    assert [e.kind for e in events] == ["audio", "interrupted", "turn_complete"]
+    assert truncations(socket)[-1]["audio_end_ms"] == 650
+    assert truncations(socket)[-1]["item_id"] == "item_a"
+
+
+def test_a_report_with_no_answer_played_changes_nothing():
+    async def browser(session):
+        await session.cut(500, "")
+
+    _, socket = run_script([], browser)
+    assert truncations(socket) == []
 
 
 def test_speech_before_any_answer_is_not_an_interruption():

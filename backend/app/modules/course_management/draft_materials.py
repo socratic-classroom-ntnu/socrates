@@ -520,7 +520,7 @@ async def _get_pinned(client: httpx.AsyncClient, url: str, limit: int) -> Fetche
             if decoder is None:
                 body += chunk
             else:
-                _inflate(decoder, chunk, body, limit)
+                decoder.feed(chunk, body, limit)
             if len(body) > limit:
                 raise LinkRefused("too_large")
         return Fetched(target, response.headers.get("content-type", ""), bytes(body))
@@ -528,31 +528,59 @@ async def _get_pinned(client: httpx.AsyncClient, url: str, limit: int) -> Fetche
         await response.aclose()
 
 
-def _decoder(encoding: str) -> Any:
-    """A zlib decompressor for a gzip/deflate body, None for an uncompressed one. The body is
-    decoded here rather than by httpx so its decoded size can be capped as it is produced."""
+def _decoder(encoding: str) -> _Inflater | None:
+    """A decoder for a gzip/deflate body, None for an uncompressed one. The body is decoded here
+    rather than by httpx so its decoded size can be capped as it is produced."""
     codings = [c.strip().lower() for c in encoding.split(",")]
     codings = [c for c in codings if c and c != "identity"]
     if not codings:
         return None
     if len(codings) > 1 or codings[0] not in ("gzip", "x-gzip", "deflate"):
         raise LinkRefused("unsupported")
-    # 32 + MAX_WBITS reads either a gzip or a zlib header.
-    return zlib.decompressobj(32 + zlib.MAX_WBITS)
+    return _Inflater(raw_fallback=codings[0] == "deflate")
+
+
+class _Inflater:
+    """Inflates a gzip or zlib body (32 + MAX_WBITS reads either header). Some servers send
+    "deflate" without the zlib header; for those, a body whose header does not read is read
+    again as raw deflate (wbits -MAX_WBITS), under the same size cap."""
+
+    def __init__(self, *, raw_fallback: bool) -> None:
+        self.decoder: Any = zlib.decompressobj(32 + zlib.MAX_WBITS)
+        self.raw_fallback = raw_fallback
+        # What was fed before any output, to read again as raw deflate (at most the raw limit).
+        self.fed = bytearray()
+
+    def feed(self, chunk: bytes, body: bytearray, limit: int) -> None:
+        if self.raw_fallback:
+            self.fed += chunk
+        try:
+            _inflate(self.decoder, chunk, body, limit)
+        except zlib.error as exc:
+            if not self.raw_fallback or body:
+                raise LinkRefused("fetch_failed") from exc
+            self.raw_fallback = False
+            self.decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+            fed, self.fed = bytes(self.fed), bytearray()
+            try:
+                _inflate(self.decoder, fed, body, limit)
+            except zlib.error as again:
+                raise LinkRefused("fetch_failed") from again
+            return
+        if body and self.raw_fallback:
+            self.raw_fallback = False
+            self.fed = bytearray()
 
 
 def _inflate(decoder: Any, chunk: bytes, body: bytearray, limit: int) -> None:
     """Decode ``chunk`` onto ``body`` never producing more than one byte past ``limit``, so a
     small compressed body that would expand to gigabytes is stopped before it is held."""
     data = chunk
-    try:
-        while data and not decoder.eof:
-            body += decoder.decompress(data, limit + 1 - len(body))
-            if len(body) > limit:
-                raise LinkRefused("too_large")
-            data = decoder.unconsumed_tail
-    except zlib.error as exc:
-        raise LinkRefused("fetch_failed") from exc
+    while data and not decoder.eof:
+        body += decoder.decompress(data, limit + 1 - len(body))
+        if len(body) > limit:
+            raise LinkRefused("too_large")
+        data = decoder.unconsumed_tail
 
 
 async def fetch(url: str, limit: int = LINK_BYTES, *, follow: bool = True) -> Fetched:
@@ -824,15 +852,16 @@ async def original_urls(urls: list[str], seconds: float | None = None) -> list[s
     if not urls:
         return []
     tasks = [asyncio.ensure_future(original_url(url)) for url in urls]
-    done, pending = await asyncio.wait(
-        tasks, timeout=REDIRECT_SECONDS if seconds is None else seconds
-    )
-    for task in pending:
-        task.cancel()
-    await asyncio.gather(*pending, return_exceptions=True)
+    try:
+        await asyncio.wait(tasks, timeout=REDIRECT_SECONDS if seconds is None else seconds)
+    finally:
+        # Also when the caller is cancelled or times out: no lookup outlives this call.
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
     resolved: list[str] = []
     for url, task in zip(urls, tasks, strict=True):
-        ok = task in done and not task.cancelled() and task.exception() is None
+        ok = not task.cancelled() and task.exception() is None
         resolved.append(task.result() if ok else url)
     return resolved
 

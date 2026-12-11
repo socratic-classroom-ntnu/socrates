@@ -620,3 +620,60 @@ def test_a_stuck_redirect_keeps_its_link_and_does_not_hold_up_the_rest(monkeypat
     assert time.monotonic() - started < 1.0
     assert resolved == [stuck, "https://www.cna.com.tw/news/1.aspx", failing, urls[3]]
     assert asyncio.run(dm.original_urls([])) == []
+
+
+def test_a_cancelled_redirect_lookup_leaves_no_task_behind(monkeypatch):
+    redirect = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/{}"
+
+    async def stuck(url, limit=0, *, follow=True):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(dm, "fetch", stuck)
+    monkeypatch.setattr(dm, "REDIRECT_SECONDS", 30)
+
+    async def caller():
+        before = asyncio.all_tasks()
+        urls = [redirect.format(n) for n in range(20)]
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(dm.original_urls(urls), 0.1)
+        return asyncio.all_tasks() - before
+
+    assert asyncio.run(caller()) == set()
+
+
+def _raw_deflate(data: bytes) -> bytes:
+    packer = zlib.compressobj(6, zlib.DEFLATED, -zlib.MAX_WBITS)
+    return packer.compress(data) + packer.flush()
+
+
+@pytest.mark.parametrize("piece", [1, 16 * 1024])
+def test_a_deflate_page_without_the_zlib_header_is_still_read_and_capped(monkeypatch, piece):
+    html = "<html><head><title>沒有標頭的 deflate</title></head><body>內容</body></html>"
+    bodies = {
+        "/small": _raw_deflate(html.encode()),
+        "/zlib": zlib.compress(html.encode()),
+        "/big": _raw_deflate(bytes(8 * 1024 * 1024)),
+    }
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html; charset=utf-8", "content-encoding": "deflate"},
+            content=streamed(bodies[request.url.path], piece),
+        )
+
+    class Client(httpx.AsyncClient):
+        def __init__(self, **kwargs):
+            super().__init__(transport=httpx.MockTransport(handler), **kwargs)
+
+    async def resolved(host, port):
+        return "93.184.215.14"
+
+    monkeypatch.setattr(dm.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(dm, "resolve_public", resolved)
+    assert asyncio.run(dm.fetch("https://example.org/small")).body.decode() == html
+    assert asyncio.run(dm.fetch("https://example.org/zlib")).body.decode() == html
+    if piece > 1:  # one byte at a time is slow for 8 MB of zeros; the cap is the same either way
+        with pytest.raises(LinkRefused) as refused:
+            asyncio.run(dm.fetch("https://example.org/big"))
+        assert refused.value.note == "too_large"

@@ -28,6 +28,7 @@ import resource
 import socket
 import time
 import zipfile
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -82,6 +83,8 @@ READ_SECONDS = 60.0
 LINK_TIMEOUT = 10.0
 LINK_BYTES = 3 * 1024 * 1024
 LINK_REDIRECTS = 5
+# Resolving every Gemini source redirect together, one deadline for all of them.
+REDIRECT_SECONDS = 5.0
 USER_AGENT = "Mozilla/5.0 (compatible; SocratesClassroom/1.0; +classroom question drafting)"
 
 EXTENSIONS: dict[str, str] = {
@@ -494,6 +497,7 @@ async def _get_pinned(client: httpx.AsyncClient, url: str, limit: int) -> Fetche
             "User-Agent": USER_AGENT,
             "Accept": "text/html,application/xhtml+xml,text/plain,application/pdf;q=0.9,*/*;q=0.5",
             "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
+            "Accept-Encoding": "gzip, deflate",
         },
         extensions={"sni_hostname": host} if parts.scheme == "https" else {},
     )
@@ -506,14 +510,49 @@ async def _get_pinned(client: httpx.AsyncClient, url: str, limit: int) -> Fetche
         declared = int(response.headers.get("content-length") or 0)
         if declared > limit:
             raise LinkRefused("too_large")
+        decoder = _decoder(response.headers.get("content-encoding", ""))
         body = bytearray()
-        async for chunk in response.aiter_bytes():
-            body += chunk
+        received = 0
+        async for chunk in response.aiter_raw():
+            received += len(chunk)
+            if received > limit:
+                raise LinkRefused("too_large")
+            if decoder is None:
+                body += chunk
+            else:
+                _inflate(decoder, chunk, body, limit)
             if len(body) > limit:
                 raise LinkRefused("too_large")
         return Fetched(target, response.headers.get("content-type", ""), bytes(body))
     finally:
         await response.aclose()
+
+
+def _decoder(encoding: str) -> Any:
+    """A zlib decompressor for a gzip/deflate body, None for an uncompressed one. The body is
+    decoded here rather than by httpx so its decoded size can be capped as it is produced."""
+    codings = [c.strip().lower() for c in encoding.split(",")]
+    codings = [c for c in codings if c and c != "identity"]
+    if not codings:
+        return None
+    if len(codings) > 1 or codings[0] not in ("gzip", "x-gzip", "deflate"):
+        raise LinkRefused("unsupported")
+    # 32 + MAX_WBITS reads either a gzip or a zlib header.
+    return zlib.decompressobj(32 + zlib.MAX_WBITS)
+
+
+def _inflate(decoder: Any, chunk: bytes, body: bytearray, limit: int) -> None:
+    """Decode ``chunk`` onto ``body`` never producing more than one byte past ``limit``, so a
+    small compressed body that would expand to gigabytes is stopped before it is held."""
+    data = chunk
+    try:
+        while data and not decoder.eof:
+            body += decoder.decompress(data, limit + 1 - len(body))
+            if len(body) > limit:
+                raise LinkRefused("too_large")
+            data = decoder.unconsumed_tail
+    except zlib.error as exc:
+        raise LinkRefused("fetch_failed") from exc
 
 
 async def fetch(url: str, limit: int = LINK_BYTES, *, follow: bool = True) -> Fetched:
@@ -777,6 +816,25 @@ async def original_url(url: str) -> str:
     except LinkRefused:
         return url
     return fetched.location or url
+
+
+async def original_urls(urls: list[str], seconds: float | None = None) -> list[str]:
+    """``original_url`` of every link at once, all within one deadline (REDIRECT_SECONDS): a
+    redirect that is slow, or fails, keeps its link as it is rather than holding up the draft."""
+    if not urls:
+        return []
+    tasks = [asyncio.ensure_future(original_url(url)) for url in urls]
+    done, pending = await asyncio.wait(
+        tasks, timeout=REDIRECT_SECONDS if seconds is None else seconds
+    )
+    for task in pending:
+        task.cancel()
+    await asyncio.gather(*pending, return_exceptions=True)
+    resolved: list[str] = []
+    for url, task in zip(urls, tasks, strict=True):
+        ok = task in done and not task.cancelled() and task.exception() is None
+        resolved.append(task.result() if ok else url)
+    return resolved
 
 
 _TRACKING = re.compile(r"^(utm_|fbclid$|gclid$|ref$|ref_src$|output$|from$)")

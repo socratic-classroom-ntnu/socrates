@@ -310,8 +310,8 @@ class _Calls:
         found = WebResearch.model_validate(raw)
         reports: list[Report] = []
         seen: set[str] = set()
-        for source in found.sources:
-            url = await draft_materials.original_url(source.url)
+        urls = await draft_materials.original_urls([source.url for source in found.sources])
+        for source, url in zip(found.sources, urls, strict=True):
             key = draft_materials.same_page_key(url)
             if key in seen:
                 continue

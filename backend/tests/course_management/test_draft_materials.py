@@ -3,14 +3,25 @@ server's own network (SSRF), including through a redirect."""
 
 import asyncio
 import base64
+import gzip
 import io
+import time
+import tracemalloc
 import zipfile
+import zlib
 
 import httpx
 import pytest
 
 from app.modules.course_management import draft_materials as dm
 from app.modules.course_management.draft_materials import LinkRefused, Material
+
+
+async def streamed(body: bytes, size: int = 16 * 1024):
+    """A response body that arrives in pieces, as it does from a real server (a body given to
+    httpx.Response whole is read ahead of the fetch code)."""
+    for start in range(0, len(body), size):
+        yield body[start : start + size]
 
 
 def minimal_pdf(lines: list[str], pages: int = 1) -> bytes:
@@ -403,7 +414,11 @@ def test_the_request_goes_to_the_checked_address_not_a_second_lookup(monkeypatch
             "<article><p>" + "這是一篇關於校園人臉辨識攝影機的報導內容。" * 20 + "</p></article>"
         )
         html += "<script>var secret = 1</script></body></html>"
-        return httpx.Response(200, headers={"content-type": "text/html; charset=utf-8"}, text=html)
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html; charset=utf-8"},
+            content=streamed(html.encode()),
+        )
 
     class Client(httpx.AsyncClient):
         def __init__(self, **kwargs):
@@ -518,3 +533,90 @@ def test_gemini_redirect_links_resolve_to_the_report(monkeypatch):
     redirect = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AbC"
     assert asyncio.run(dm.original_url(redirect)) == "https://www.cna.com.tw/news/1.aspx"
     assert asyncio.run(dm.original_url("https://www.pts.org.tw/x")) == "https://www.pts.org.tw/x"
+
+
+def _gzip_bomb(size: int) -> bytes:
+    """``size`` zero bytes, gzipped, built a megabyte at a time so the test never holds them."""
+    packer = zlib.compressobj(9, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
+    block = bytes(1024 * 1024)
+    packed = b"".join(packer.compress(block) for _ in range(size // len(block)))
+    return packed + packer.flush()
+
+
+def test_a_compressed_page_is_capped_as_it_is_decoded(monkeypatch):
+    bomb = _gzip_bomb(80 * 1024 * 1024)
+    assert len(bomb) < 100_000
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html", "content-encoding": "gzip"},
+            content=streamed(bomb),
+        )
+
+    class Client(httpx.AsyncClient):
+        def __init__(self, **kwargs):
+            super().__init__(transport=httpx.MockTransport(handler), **kwargs)
+
+    async def resolved(host, port):
+        return "93.184.215.14"
+
+    monkeypatch.setattr(dm.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(dm, "resolve_public", resolved)
+    tracemalloc.start()
+    try:
+        with pytest.raises(LinkRefused) as refused:
+            asyncio.run(dm.fetch("https://example.org/bomb"))
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert refused.value.note == "too_large"
+    # Never much more than the page limit, nowhere near the 80 MB the body expands to.
+    assert peak < dm.LINK_BYTES * 4, peak
+
+
+def test_a_compressed_page_under_the_limit_is_read(monkeypatch):
+    html = "<html><head><title>壓縮的報導</title></head><body><p>內容</p></body></html>"
+
+    def handler(request):
+        assert "gzip" in request.headers["accept-encoding"]
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html; charset=utf-8", "content-encoding": "gzip"},
+            content=streamed(gzip.compress(html.encode())),
+        )
+
+    class Client(httpx.AsyncClient):
+        def __init__(self, **kwargs):
+            super().__init__(transport=httpx.MockTransport(handler), **kwargs)
+
+    async def resolved(host, port):
+        return "93.184.215.14"
+
+    monkeypatch.setattr(dm.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(dm, "resolve_public", resolved)
+    fetched = asyncio.run(dm.fetch("https://example.org/small"))
+    assert fetched.body.decode() == html
+
+
+def test_a_stuck_redirect_keeps_its_link_and_does_not_hold_up_the_rest(monkeypatch):
+    stuck = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/Stuck"
+    quick = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/Quick"
+    failing = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/Bad"
+
+    async def fake_fetch(url, limit=0, *, follow=True):
+        if url == stuck:
+            await asyncio.sleep(60)
+        if url == failing:
+            raise LinkRefused("fetch_failed")
+        await asyncio.sleep(0.05)
+        return dm.Fetched(url, "", b"", "https://www.cna.com.tw/news/1.aspx")
+
+    monkeypatch.setattr(dm, "fetch", fake_fetch)
+    monkeypatch.setattr(dm, "REDIRECT_SECONDS", 0.3)
+    urls = [stuck, quick, failing, "https://www.pts.org.tw/x"]
+    started = time.monotonic()
+    resolved = asyncio.run(dm.original_urls(urls))
+    assert time.monotonic() - started < 1.0
+    assert resolved == [stuck, "https://www.cna.com.tw/news/1.aspx", failing, urls[3]]
+    assert asyncio.run(dm.original_urls([])) == []

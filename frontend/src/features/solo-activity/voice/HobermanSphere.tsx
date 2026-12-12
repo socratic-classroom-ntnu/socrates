@@ -17,7 +17,7 @@ function prefersReducedMotion(): boolean {
 
 function paint(canvas: HTMLCanvasElement, sample: SphereSample, tone: 'dark' | 'light') {
   const size = Math.max(1, Math.round(canvas.getBoundingClientRect().width * (window.devicePixelRatio || 1)))
-  if (canvas.width !== size) {
+  if (canvas.width !== size || canvas.height !== size) {
     canvas.width = size
     canvas.height = size
   }
@@ -47,7 +47,16 @@ export function HobermanSphere({ status, level, tone }: {
   useEffect(() => {
     const element = canvas.current
     if (!element || moving) return
-    paint(element, sphere.still(state), tone)
+    const redraw = () => paint(element, sphere.still(state), tone)
+    redraw()
+    // A still canvas can mount inside the hidden desktop/mobile entry.
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', redraw)
+      return () => window.removeEventListener('resize', redraw)
+    }
+    const observer = new ResizeObserver(redraw)
+    observer.observe(element)
+    return () => observer.disconnect()
   }, [moving, sphere, state, tone])
 
   useEffect(() => {

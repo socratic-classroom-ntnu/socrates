@@ -212,7 +212,13 @@ export function useSoloVoice(
     setEnded(null)
     const Context = audioContextClass()
     if (!Context || !navigator.mediaDevices?.getUserMedia) { setError('unsupported'); return }
-    const audio = new Context()
+    let audio: AudioContext
+    try {
+      audio = new Context()
+    } catch {
+      setError('unsupported')
+      return
+    }
     context.current = audio
     void audio.resume().catch(() => undefined)
     setStatus('connecting')
@@ -235,18 +241,24 @@ export function useSoloVoice(
       return
     }
     stream.current = media
-    player.current = new Player(audio)
-    const ws = openSoloVoiceSocket(view.id)
+    let ws: WebSocket
+    try {
+      player.current = new Player(audio)
+      ws = openSoloVoiceSocket(view.id)
+    } catch {
+      setError('service')
+      stop()
+      return
+    }
     socket.current = ws
     ws.onmessage = event => { if (socket.current === ws) onMessage(event) }
     ws.onopen = () => { if (socket.current === ws) setStatus('listening') }
     ws.onclose = closed => {
       if (socket.current !== ws) return
-      // The backend closes normally right after saying voice ends: the playback still finishes.
-      if (closed.code === 1000 && closing.current) return
       if (closed.code === 4403 || closed.code === 4409) setError('unavailable')
       else if (closed.code !== 1000) setError('service')
-      stop()
+      // Once the backend has handed off, afterPlayback owns the remaining audio.
+      if (!closing.current) stop()
     }
     const source = audio.createMediaStreamSource(media)
     const node = audio.createScriptProcessor(4096, 1, 1)

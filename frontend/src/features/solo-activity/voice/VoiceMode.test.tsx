@@ -53,7 +53,7 @@ const base = {
   display_name: '小華', state: 'in_dialogue', scenario_index: 0,
   scenarios: [{ index: 0, id: 's1', text: '電車', answer: '不拉', status: 'in_progress', confirmed_summary: null }],
   messages: [], candidate_summary: null, summary_digest: null, principle_hint: null,
-  revising: false, rejected_summary: null, notice: null, available_actions: ['send_message'],
+  revising: false, rejected_summary: null, notice: null, available_actions: ['send_message'], voice_available: true,
 } as unknown as SoloAttemptView
 
 function renderVoice(view: SoloAttemptView, voiceOn = true, onView = jest.fn(), slot: HTMLElement | null = null) {
@@ -78,9 +78,14 @@ beforeEach(async () => {
 })
 
 describe('語音模式的入口', () => {
-  it('後台開關關著或沒設金鑰時看不到入口', () => {
-    renderVoice(base, false)
+  it('attempt 沒有可用語音連線時看不到入口', () => {
+    renderVoice({ ...base, voice_available: false })
     expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
+  })
+
+  it('依 attempt 的語音可用狀態顯示入口，不看全站 public config', () => {
+    renderVoice(base, false)
+    expect(screen.getByRole('button', { name: '開始語音模式' })).toBeTruthy()
   })
 
   it('開著，而且後端給了可以說話的動作，才出現入口', () => {

@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../../../i18n/useT'
-import { useFeatures } from '../../../shared/publicConfig'
 import { IconButton } from '../../../ui'
 import { HobermanSphere } from './HobermanSphere'
 import { MaximizeIcon, MinimizeIcon, MoonIcon, SunIcon } from './VoiceIcons'
@@ -55,7 +54,6 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer = null }
   composer?: ReactNode
 }) {
   const { t } = useT('solo')
-  const { features } = useFeatures()
   const voice = useSoloVoice(view, onView, onSaid)
   const [full, setFull] = useState(false)
   const [theme, setTheme] = useState<Theme>(savedTheme)
@@ -69,7 +67,7 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer = null }
   const unavailable = voice.ended?.reason === 'unavailable'
   // The card stays in the left column while voice is offered at all; it starts only when the
   // backend offers a spoken step (not while Socrates is still replying to a typed message).
-  const offered = features.voice_mode === true && !unavailable
+  const offered = view.voice_available && !unavailable
   const startable = micAllowed(view)
   const ended = unavailable ? t('practiceUnavailable')
     : voice.ended?.reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')

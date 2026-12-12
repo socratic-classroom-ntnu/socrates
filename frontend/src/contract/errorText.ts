@@ -55,6 +55,8 @@ const CODES: Record<string, string> = {
   AI_CONNECTION_SYSTEM_UNAVAILABLE: '系統提供目前沒有開放，請改用自己的金鑰。',
   AI_CONNECTION_TIMEOUT: '服務太久沒有回應，原本的連線沒有變更，請稍後再試。',
   AI_CONNECTION_UNREACHABLE: '暫時連不上服務，原本的連線沒有變更，請稍後再試。',
+  AI_CONNECTION_VOICE_CHANGED: '語音連線設定剛被更新，請重新整理後再試。',
+  AI_CONNECTION_VOICE_NO_KEPT_KEY: '沒有可用的已保留語音金鑰，請重新設定。',
   AI_MODEL_ID_REQUIRED: '請選擇或輸入 AI 模型。',
   AI_ROLE_REQUIRED: '請指定這個 AI 的角色。',
   ANSWER_ALREADY_SUBMITTED: '這一題已經作答過了。',

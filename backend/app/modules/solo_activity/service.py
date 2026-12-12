@@ -45,6 +45,7 @@ from app.modules.platform.rate_limit import enforce_rate_limit
 from app.modules.platform.storage import transaction
 from app.modules.solo_activity import attempt_machine as machine
 from app.modules.solo_activity import practice_records
+from app.modules.solo_activity import voice_selection
 from app.modules.solo_activity.attempt_machine import (
     AttemptState,
     FinalProgress,
@@ -328,6 +329,7 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
         "final_status": final.status if a.state == "completed" else None,
         "final_revised": final.rejections > 0,
         "available_actions": machine.actions_for(a, at, activity_ended=_ended(activity, at)),
+        "voice_available": voice_selection.for_attempt(db, row).config is not None,
     }
 
 

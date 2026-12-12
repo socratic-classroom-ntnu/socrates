@@ -33,7 +33,7 @@ const attempt = {
   course_id: 'c-1', course_name: '哲學導論', display_name: '小華', state: 'answering',
   scenario_index: 0, scenarios: [firstScenario],
   messages: [], candidate_summary: null, summary_digest: null, principle_hint: null,
-  revising: false, rejected_summary: null,
+  revising: false, rejected_summary: null, voice_available: true,
   notice: null, available_actions: ['send_message'],
 }
 

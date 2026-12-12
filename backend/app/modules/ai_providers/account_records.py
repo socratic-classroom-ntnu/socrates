@@ -12,6 +12,7 @@ from app.modules.ai_providers.repositories import (
     AccountAISettings,
     ProviderProfile,
     SessionProviderSecret,
+    TeacherVoiceConnection,
 )
 
 
@@ -28,6 +29,9 @@ class ProviderAccountRecords:
 
     def forget_account(self, db: Session, account_id: str) -> None:
         db.execute(delete(AccountAISettings).where(AccountAISettings.owner_id == account_id))
+        db.execute(
+            delete(TeacherVoiceConnection).where(TeacherVoiceConnection.owner_id == account_id)
+        )
         db.execute(
             update(ProviderProfile)
             .where(ProviderProfile.owner_id == account_id)

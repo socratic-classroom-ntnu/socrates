@@ -9,6 +9,7 @@ import { ConnectionAlert } from './ConnectionAlert'
 import { COMPATIBLE, CONSOLES, FIELD_OF, KEY_PAGES, useFailureText, useServiceName } from './aiConnectionServices'
 import { ModeChoice, type Mode } from './ModeChoice'
 import { dollars, UsagePanel, usedShare, type Usage } from './UsagePanel'
+import { TeacherVoiceConnection } from './TeacherVoiceConnection'
 
 type Editing = null | 'replace'
 const IDLE: FormState = { adapter: '', failure: null, busy: false }
@@ -33,6 +34,7 @@ export function AIConnectionPage() {
   const [backToSystem, setBackToSystem] = useState(false)
   const [form, setForm] = useState<FormState>(IDLE)
   const [usage, setUsage] = useState<Usage | null>(null)
+  const [tab, setTab] = useState<'general' | 'voice'>('general')
 
   const loadUsage = useCallback(() => {
     setUsage({ state: 'loading' })
@@ -114,6 +116,13 @@ export function AIConnectionPage() {
       <p className={styles.lead}>{t(lead)}</p>
     </header>
 
+    <nav className={styles.settingsTabs} role="tablist" aria-label={t('aiSettings.tabsLabel')}>
+      <Button variant="quiet" className={styles.settingsTab} role="tab" aria-selected={tab === 'general'} onClick={() => setTab('general')}>{t('aiSettings.generalTab')}</Button>
+      <Button variant="quiet" className={styles.settingsTab} role="tab" aria-selected={tab === 'voice'} onClick={() => setTab('voice')}>{t('aiSettings.voiceTab')}</Button>
+    </nav>
+
+    {tab === 'voice' ? <TeacherVoiceConnection /> : <>
+
     <div className={styles.top}>
       {view.mode === 'system' && systemOff && own && <ConnectionAlert tone="warning">{t('aiSettings.systemClosed')}</ConnectionAlert>}
       {topFailure && <ConnectionAlert tone="error">{topFailure}{/[。！？]$/.test(topFailure) ? '' : ' '}{t('aiSettings.notSaved')}</ConnectionAlert>}
@@ -160,6 +169,7 @@ export function AIConnectionPage() {
         <p>{t('aiSettings.confirmSystemBody')}</p>
       </div>
     </Dialog>}
+    </>}
   </main>
 }
 

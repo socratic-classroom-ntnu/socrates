@@ -522,6 +522,9 @@ export type AIConnectionView = components['schemas']['AIConnectionView']
 export type AIConnectionInput = components['schemas']['AIConnectionInput']
 export type AIConnectionModelsInput = components['schemas']['AIConnectionModelsInput']
 export type AIConnectionUsageView = components['schemas']['AIConnectionUsageView']
+export type TeacherVoiceConnectionView = components['schemas']['VoiceConnectionView']
+export type TeacherVoiceConnectionInput = components['schemas']['VoiceConnectionInput']
+export type TeacherVoiceConnectionModelsInput = components['schemas']['VoiceConnectionModelsInput']
 
 /** 老師的 AI 連線設定（一組連線、全部 AI 共用）：讀取只給末四碼；套用時後端先測、成功才存。 */
 export function getAIConnection() {
@@ -548,6 +551,26 @@ export function listAIConnectionModels(body: AIConnectionModelsInput) {
 
 export function getAIConnectionUsage() {
   return typedApi('/ai-settings/connection/usage', 'GET')
+}
+
+export function getTeacherVoiceConnection() {
+  return typedApi('/ai-settings/connection/voice', 'GET')
+}
+
+export function testTeacherVoiceConnection(body: TeacherVoiceConnectionInput) {
+  return typedApi('/ai-settings/connection/voice/test', 'POST', { body })
+}
+
+export function saveTeacherVoiceConnection(body: TeacherVoiceConnectionInput) {
+  return typedApi('/ai-settings/connection/voice', 'PUT', { body })
+}
+
+export function setTeacherVoiceMode(mode: 'system' | 'own') {
+  return typedApi('/ai-settings/connection/voice/mode', 'PUT', { body: { mode } })
+}
+
+export function listTeacherVoiceModels(body: TeacherVoiceConnectionModelsInput) {
+  return typedApi('/ai-settings/connection/voice/models', 'POST', { body })
 }
 
 export type EvalReportView = components['schemas']['EvalReportView']

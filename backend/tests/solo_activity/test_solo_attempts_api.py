@@ -214,6 +214,7 @@ def test_start_is_idempotent_and_locks_revision(client, tutor):
     assert first["id"] == second["id"]
     assert first["display_name"] == "student同學"
     assert first["available_actions"] == ["send_message"]
+    assert first["voice_available"] is False
 
     switch(client, s["teacher"])
     cards = ok(client.get(f"/api/v2/courses/{s['course']['id']}/activities"))["items"]

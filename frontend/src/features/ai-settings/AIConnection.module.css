@@ -7,6 +7,10 @@
 .breadcrumb { display: flex; gap: 8px; font-size: 12px; line-height: 1.5; color: var(--ui-color-muted); }
 .title { margin: 6px 0 0; font-size: 30px; line-height: 1.5; color: var(--ui-color-dark); }
 .lead { margin: 10px 0 0; font-size: 15px; line-height: 1.5; color: var(--ui-color-muted); }
+.settingsTabs { margin-top: 26px; display: flex; gap: 24px; border-bottom: 1px solid var(--ui-color-line); }
+.settingsTab { position: relative; min-height: 40px; padding: 0 2px; border: 0; border-radius: 0; background: transparent; color: var(--ui-color-muted); }
+.settingsTab[aria-selected='true'] { color: var(--ui-color-dark); font-weight: 700; }
+.settingsTab[aria-selected='true']::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 3px; border-radius: 3px; background: var(--ui-color-primary); content: ''; }
 
 /* 頁首下方：提示訊息與兩張單選卡 */
 .top { margin-top: 28px; display: flex; flex-direction: column; gap: 16px; }
@@ -128,6 +132,20 @@
 .select li[data-active='true']:not([aria-selected='true']), .select li:hover:not([aria-selected='true']) { background: var(--ui-color-panel-hover); }
 .input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 13px; border: 1px solid var(--ui-color-border); border-radius: 8px; font: inherit; font-size: 15px; }
 .input[aria-invalid='true'] { border-color: var(--ui-color-danger); }
+.voiceSection { margin-top: 20px; display: flex; flex-direction: column; gap: 20px; }
+.voiceNotice { padding: 24px; color: var(--ui-color-muted); }
+.voiceForm { padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+.voiceForm select, .voiceForm input { box-sizing: border-box; min-height: 42px; width: 100%; padding: 8px 12px; border: 1px solid var(--ui-color-border); border-radius: 8px; background: var(--ui-color-panel); color: var(--ui-color-ink); font: inherit; }
+.voiceKeyRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.voiceKeyRow > button { min-height: 42px; }
+.voiceFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.voiceHead, .voiceActions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.voiceActions { justify-content: flex-end; padding-top: 4px; }
+.voiceSuccess { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--ui-color-primary-soft); color: var(--ui-color-primary); font-size: 14px; }
+.voiceFacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.voiceFacts dt { color: var(--ui-color-muted); font-size: 13px; }
+.voiceFacts dd { margin: 6px 0 0; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .voiceFields, .voiceFacts { grid-template-columns: 1fr; } .voiceKeyRow { grid-template-columns: 1fr; } }
 .tested { margin-top: 8px; }
 .actions { margin-top: 13px; display: flex; align-items: center; gap: 12px; }
 .spacer { flex-grow: 1; }

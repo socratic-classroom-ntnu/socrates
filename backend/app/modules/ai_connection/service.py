@@ -255,3 +255,37 @@ def _sorted(adapter: str, failure: BaseException) -> str:
     except Exception:  # noqa: BLE001 — an error body nobody foresaw is still "unreachable"
         return "UNREACHABLE"
     return code.removeprefix(_SORTED_PREFIX)
+
+
+# The backend admin uses this module's public service boundary as well; the detailed voice
+# implementation stays private to ai-connection and preserves the caller's error-code namespace.
+def check_voice_fields(
+    adapter: str, model: str, voice_name: str, api_key: str | None, *, prefix: str
+):
+    from app.modules.ai_connection import voice
+
+    return voice.check_fields(adapter, model, voice_name, api_key, prefix=prefix)
+
+
+def check_voice_source(adapter: str, api_key: str | None, *, prefix: str):
+    from app.modules.ai_connection import voice
+
+    return voice.check_source(adapter, api_key, prefix=prefix)
+
+
+def voice_with_key(draft, stored, *, prefix: str):
+    from app.modules.ai_connection import voice
+
+    return voice.with_key(draft, stored, prefix=prefix)
+
+
+async def probe_voice_connection(config, *, prefix: str):
+    from app.modules.ai_connection import voice
+
+    return await voice.probe(config, prefix=prefix)
+
+
+async def list_voice_models(adapter: str, api_key: str, *, prefix: str) -> list[ModelOption]:
+    from app.modules.ai_connection import voice
+
+    return await voice.models(adapter, api_key, prefix=prefix)

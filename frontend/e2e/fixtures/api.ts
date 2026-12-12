@@ -123,7 +123,7 @@ const attempt = {
   ],
   candidate_summary: null, rejected_summary: null, summary_digest: null, principle_hint: null, notice: null,
   final_summary: null, final_digest: null, final_status: null, final_revised: false,
-  available_actions: ['send_message'],
+  available_actions: ['send_message'], voice_available: false,
 } satisfies S['SoloAttemptView']
 
 const progress = {

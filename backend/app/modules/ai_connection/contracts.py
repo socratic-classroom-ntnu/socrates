@@ -91,3 +91,37 @@ class AIConnectionUsageView(BaseModel):
     # May be 0 or below: nothing left.
     remaining: float | None
     limit_reset: Literal["daily", "weekly", "monthly"] | None
+
+
+class VoiceConnectionInput(BaseModel):
+    adapter: str
+    model: str
+    voice_name: str
+    api_key: str | None = None
+
+
+class VoiceConnectionModeInput(BaseModel):
+    mode: Literal["system", "own"]
+
+
+class VoiceConnectionView(BaseModel):
+    mode: Literal["system", "own"]
+    configured: bool
+    adapter: str | None
+    model: str | None
+    voice_name: str | None
+    key_last4: str | None
+    key_usable: bool
+    platform_enabled: bool
+    system_available: bool
+    voices: dict[str, list[str]]
+    default_voices: dict[str, str]
+
+
+class VoiceConnectionModelsInput(BaseModel):
+    adapter: str
+    api_key: str | None = None
+
+
+class VoiceConnectionModelsView(BaseModel):
+    models: list[ModelOption]

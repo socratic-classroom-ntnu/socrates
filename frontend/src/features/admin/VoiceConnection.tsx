@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, listVoiceAIModels, saveVoiceAI, testVoiceAI, type VoiceAIInput, type VoiceAIModelsInput, type VoiceAIView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { Button, describedBy, Field, FieldError, FieldHint, FormError, Select } from '../../ui'
+import { Button, describedBy, Field, FieldError, FieldHint, FormError, VoiceChoiceField, VoiceKeyField, VoiceServiceField } from '../../ui'
 import styles from './Admin.module.css'
 import { adminTime } from './adminTime'
 import { keyFieldType, NOT_A_LOGIN } from './keyField'
@@ -188,18 +188,7 @@ function VoiceForm({ view, onCancel, onSaved, onError }: {
       <p className={styles.panelLead}>{t(setup ? 'systemAI.setupLead' : 'systemAI.editLead')}</p>
     </div>
     <div className={styles.fieldGrid}>
-      <Field id="voice-ai-adapter" label={t('systemAI.service')} invalid={Boolean(errorOn('adapter'))}>
-        <Select
-          id="voice-ai-adapter"
-          value={form.adapter}
-          listLabel={t('systemAI.service')}
-          options={ADAPTERS.map(adapter => ({ value: adapter, label: SERVICES[adapter] }))}
-          invalid={Boolean(errorOn('adapter'))}
-          describedBy={describedBy(errorOn('adapter') && 'voice-ai-adapter-error')}
-          onChange={chooseService}
-        />
-        {errorOn('adapter') && <FieldError id="voice-ai-adapter-error">{message}</FieldError>}
-      </Field>
+      <VoiceServiceField id="voice-ai-adapter" label={t('systemAI.service')} value={form.adapter} options={ADAPTERS.map(adapter => ({ value: adapter, label: SERVICES[adapter] }))} error={errorOn('adapter') ? message : undefined} onChange={chooseService} />
       <Field id="voice-ai-model" label={t('systemAI.model')} invalid={Boolean(errorOn('model'))}>
         <ModelPicker
           id="voice-ai-model"
@@ -215,36 +204,8 @@ function VoiceForm({ view, onCancel, onSaved, onError }: {
         {!canList && <FieldHint id="voice-ai-model-hint">{t('systemAI.needKeyForModels')}</FieldHint>}
       </Field>
     </div>
-    <Field id="voice-ai-voice" label={t('voiceAI.voice')} invalid={Boolean(errorOn('voice'))}>
-      <Select
-        id="voice-ai-voice"
-        value={form.voiceName}
-        listLabel={t('voiceAI.voice')}
-        options={voices}
-        invalid={Boolean(errorOn('voice'))}
-        describedBy={describedBy(errorOn('voice') && 'voice-ai-voice-error')}
-        onChange={voiceName => edit({ voiceName })}
-      />
-      {errorOn('voice') && <FieldError id="voice-ai-voice-error">{message}</FieldError>}
-    </Field>
-    <Field id="voice-ai-apiKey" label={t('systemAI.key')} invalid={Boolean(errorOn('apiKey'))}>
-      <input
-        id="voice-ai-apiKey"
-        {...keyFieldType()}
-        className={styles.input}
-        value={form.apiKey}
-        placeholder={setup ? t('systemAI.keyPlaceholder') : undefined}
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        {...NOT_A_LOGIN}
-        onChange={event => edit({ apiKey: event.target.value })}
-        aria-invalid={errorOn('apiKey') ? true : undefined}
-        aria-describedby={describedBy(errorOn('apiKey') && 'voice-ai-apiKey-error', keyHint && 'voice-ai-apiKey-hint')}
-      />
-      {errorOn('apiKey') && <FieldError id="voice-ai-apiKey-error">{message}</FieldError>}
-      {keyHint && <FieldHint id="voice-ai-apiKey-hint">{keyHint}</FieldHint>}
-    </Field>
+    <VoiceChoiceField id="voice-ai-voice" label={t('voiceAI.voice')} value={form.voiceName} options={voices} error={errorOn('voice') ? message : undefined} onChange={voiceName => edit({ voiceName })} />
+    <VoiceKeyField id="voice-ai-apiKey" label={t('systemAI.key')} value={form.apiKey} error={errorOn('apiKey') ? message : undefined} hint={keyHint} placeholder={setup ? t('systemAI.keyPlaceholder') : undefined} className={styles.input} inputProps={{ ...keyFieldType(), spellCheck: false, autoCapitalize: 'off', autoCorrect: 'off', ...NOT_A_LOGIN }} onChange={apiKey => edit({ apiKey })} />
     {result.state === 'ok' && <p className={styles.success} role="status">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
       {t('voiceAI.tested', { model: result.model, voice: result.voice })}

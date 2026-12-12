@@ -21,6 +21,7 @@ from app.modules.ai_providers.repositories import (
     DEFAULT_BUDGET,
     ProviderProfile,
     SessionProviderSecret,
+    TeacherVoiceConnection,
 )
 from app.modules.identity_access.repositories import Account, LoginSession
 from app.modules.ai_providers.repositories import CallAudit
@@ -108,6 +109,7 @@ def record_direct_call_audit(
         "output_budget_tokens": audit.get("output_budget_tokens"),
         "reasoning_budget_tokens": audit.get("reasoning_budget_tokens"),
         "estimated_cost": audit.get("estimated_cost"),
+        "voice_source": audit.get("voice_source"),
         "reason_code": reason_code,
         "recorded_at": time.time(),
     }
@@ -942,6 +944,77 @@ class VoiceConfig:
     model: str
     voice_name: str
     api_key: str
+
+
+@dataclass(frozen=True)
+class TeacherVoiceSettings:
+    mode: Literal["system", "own"]
+    config: VoiceConfig | None
+    key_last4: str | None
+    key_usable: bool
+    updated_at: float | None
+
+
+def teacher_voice_settings(db, owner_id: str) -> TeacherVoiceSettings:
+    row = db.get(TeacherVoiceConnection, owner_id)
+    if row is None:
+        return TeacherVoiceSettings("system", None, None, False, None)
+    config = None
+    usable = False
+    if row.encrypted_secret and row.adapter in VOICES and row.model and row.voice_name:
+        try:
+            secret = _open(
+                row.encrypted_secret,
+                profile_id=f"teacher-voice:{owner_id}",
+                owner_id=owner_id,
+            )
+            if secret:
+                config = VoiceConfig(row.adapter, row.model, row.voice_name, secret)
+                usable = True
+        except (DomainError, ValueError, KeyError, TypeError, AttributeError):
+            logger.warning("老師語音連線金鑰無法解密（account %s）", owner_id)
+    return TeacherVoiceSettings(
+        row.mode if row.mode in ("system", "own") else "system",
+        config,
+        row.secret_last4,
+        usable,
+        row.updated_at,
+    )
+
+
+def save_teacher_voice(db, owner_id: str, config: VoiceConfig, *, seen: float | None) -> None:
+    lock_owner(db, owner_id)
+    row = db.get(TeacherVoiceConnection, owner_id)
+    if (row.updated_at if row else None) != seen:
+        raise DomainError("AI_CONNECTION_VOICE_CHANGED", 409)
+    if row is None:
+        row = TeacherVoiceConnection(owner_id=owner_id, mode="own")
+        db.add(row)
+    encrypted, version = _seal(
+        config.api_key, profile_id=f"teacher-voice:{owner_id}", owner_id=owner_id
+    )
+    row.mode = "own"
+    row.adapter = config.adapter
+    row.model = config.model
+    row.voice_name = config.voice_name
+    row.encrypted_secret = encrypted
+    row.secret_last4 = config.api_key[-4:]
+    row.key_version = version
+    row.updated_at = time.time()
+    db.flush()
+
+
+def set_teacher_voice_mode(db, owner_id: str, mode: Literal["system", "own"]) -> None:
+    lock_owner(db, owner_id)
+    row = db.get(TeacherVoiceConnection, owner_id)
+    if mode == "own" and (row is None or not teacher_voice_settings(db, owner_id).key_usable):
+        raise DomainError("AI_CONNECTION_VOICE_NO_KEPT_KEY", 409)
+    if row is None:
+        row = TeacherVoiceConnection(owner_id=owner_id)
+        db.add(row)
+    row.mode = mode
+    row.updated_at = time.time()
+    db.flush()
 
 
 def voice_profile_config(env: Mapping[str, str] | None = None) -> VoiceConfig | None:

@@ -35,7 +35,9 @@ from typing import Any, Literal, Protocol
 
 import opencc  # type: ignore[import-untyped]  # ships no type hints
 
+from app.modules.ai_providers import service as ai_service
 from app.modules.ai_providers.service import LiveEvent, VoiceConfig, record_direct_call_audit
+from app.modules.course_management import service as course_service
 from app.modules.identity_access.repositories import Account
 from app.modules.llm_runtime import service as iron_rules
 from app.modules.platform.errors import DomainError
@@ -49,6 +51,7 @@ from app.modules.solo_activity import (
     voice_turns,
     voice_usage,
 )
+from app.modules.solo_activity import voice_selection
 from app.modules.solo_activity.voice_readout import to_script
 from app.modules.solo_activity.voice_turns import Point, VoiceStep
 
@@ -176,6 +179,7 @@ class VoiceRelay:
         attempt_id: str,
         open_live: OpenLive,
         voice: VoiceConfig,
+        source: Literal["system", "teacher"] = "system",
         send_json: Callable[[dict[str, Any]], Awaitable[None]],
         send_audio: Callable[[bytes], Awaitable[None]],
         clock: Callable[[], float] = time.time,
@@ -185,6 +189,7 @@ class VoiceRelay:
         self.open_live = open_live
         # Read once when the student connected: the whole conversation keeps it (後台 spec P44).
         self.voice = voice
+        self.voice_source = source
         self.send_json = send_json
         self.send_audio_out = send_audio
         self.clock = clock
@@ -360,7 +365,7 @@ class VoiceRelay:
                 role="voice",
                 binding={"adapter": AUDIT_ADAPTER[self.voice.adapter], "model": self.voice.model},
                 state="READY",
-                audit={"token_usage": usage},
+                audit={"token_usage": usage, "voice_source": self.voice_source},
             )
         self.usage = []
 
@@ -726,8 +731,13 @@ class VoiceRelay:
         spent, self.counted_at = now - self.counted_at, now
 
         def count(db: Any, account: Account) -> tuple[float, bool]:
-            voice_usage.add(db, self.account_id, spent, now)
-            return voice_usage.remaining(db, self.account_id, now), voice_mode_ready(db)
+            left = voice_usage.settle(db, self.account_id, spent, now, self.voice_source)
+            connection_ready = (
+                self.voice_source == "teacher"
+                or ai_service.usable_voice_config(db, course_service.practice_owner(db).id)
+                is not None
+            )
+            return left, voice_mode_ready(db) and connection_ready
 
         left, ready = await self._db(count)
         if not ready:
@@ -752,13 +762,16 @@ def available(
     # #212: once the activity has ended (time up, or the teacher's 立即結束) voice cannot open
     # either, whatever state the attempt is in; the same refusal every other action gets.
     service._refuse_if_ended(db, row, at)
+    selected = voice_selection.for_attempt(db, row)
+    if selected.config is None:
+        raise DomainError("VOICE_MODE_DISABLED", 403)
     a = service._state(row)
     actions = machine.actions_for(a, at)
     if "send_message" not in actions and a.state != "confirming":
         raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)
     if "send_message" in actions:
         practice_records.ensure_first_message_allowed(db, account, row, at, clock=practice_clock)
-    if voice_usage.remaining(db, account.id, at) <= 0:
+    if selected.counts_toward_daily_limit and voice_usage.remaining(db, account.id, at) <= 0:
         raise DomainError("VOICE_TIME_USED_UP", 429)
     state: machine.AttemptState = a
     return state

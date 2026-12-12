@@ -88,8 +88,8 @@ def toggle_rows(db: Session) -> list[tuple[str, ToggleDef, FeatureToggle | None]
     return [(key, spec, db.get(FeatureToggle, key)) for key, spec in DB_TOGGLES.items()]
 
 
-# What a switch needs besides being on, registered by the modules that know (app_shell/wiring.py):
-# platform imports no module, so it cannot look up the voice connection itself (後台 spec P48).
+# Optional readiness hooks remain available to other toggles; voice availability belongs to the
+# attempt view because a teacher may use a different connection from the platform.
 ReadyCheck = Callable[[Session], bool]
 READY_CHECKS: dict[str, list[ReadyCheck]] = {}
 
@@ -101,16 +101,12 @@ def register_ready_check(key: str, check: ReadyCheck) -> None:
 
 
 def voice_mode_ready(db: Session) -> bool:
-    """On, and a voice connection is set up. With no check registered it stays off: a missing
-    hook must not open voice mode without a connection."""
-    checks = READY_CHECKS.get("voice_mode", [])
-    return toggle_enabled(db, "voice_mode") and bool(checks) and all(c(db) for c in checks)
+    """The platform switch only; each attempt separately reports whether its key is usable."""
+    return toggle_enabled(db, "voice_mode")
 
 
 def features(db: Session) -> dict[str, bool]:
-    shown = {key: toggle_enabled(db, key) for key in DB_TOGGLES}
-    shown["voice_mode"] = voice_mode_ready(db)
-    return shown
+    return {key: toggle_enabled(db, key) for key in DB_TOGGLES}
 
 
 def group_mode_required() -> None:

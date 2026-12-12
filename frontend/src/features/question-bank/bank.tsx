@@ -1,4 +1,5 @@
 import type { components } from '../../contract/classroomTypes'
+import { useT } from '../../i18n/useT'
 
 // 型別一律取自產生的 classroomTypes（/bank/questions 的 response_model）
 export type BankQuestion = components['schemas']['Question']
@@ -7,11 +8,16 @@ export type BankItem = components['schemas']['BankQuestionSummary'] & Partial<Pi
 export type BankPage = components['schemas']['BankSearchResult']
 
 export const BANK_PAGE_SIZE = 12
-export const bankByline = (item: BankItem) => (item.mine ? '我發布的題目' : `${item.author || '其他老師'} 分享`)
+/** 題目是誰分享的；回傳的函式依目前語言組字。 */
+export function useBankByline() {
+  const { t } = useT('bank')
+  return (item: BankItem) => (item.mine ? t('byline.mine') : t('byline.shared', { author: item.author || t('byline.otherTeacher') }))
+}
 export const bankSearchPath = (term: string, offset: number, limit = BANK_PAGE_SIZE) =>
   `/bank/questions?${new URLSearchParams({ q: term, offset: String(offset), limit: String(limit) })}`
 
 export function BankTags({ tags }: { tags: string[] }) {
+  const { t } = useT('bank')
   if (!tags.length) return null
-  return <ul className="bank-tags" aria-label="標籤">{tags.map(tag => <li key={tag}>#{tag}</li>)}</ul>
+  return <ul className="bank-tags" aria-label={t('tags')}>{tags.map(tag => <li key={tag}>#{tag}</li>)}</ul>
 }

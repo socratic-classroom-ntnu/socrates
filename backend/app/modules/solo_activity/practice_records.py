@@ -1,0 +1,120 @@
+"""First student messages define when attempts start and private practice uses quota."""
+
+from collections.abc import Callable
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.modules.course_management import service as courses
+from app.modules.course_management.repositories import Activity, Course
+from app.modules.identity_access.repositories import Account
+from app.modules.platform.errors import DomainError
+from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
+
+
+def first_student_times(db: Session, attempt_ids: list[str]) -> dict[str, float]:
+    if not attempt_ids:
+        return {}
+    rows = db.execute(
+        select(SoloMessage.attempt_id, func.min(SoloMessage.created_at))
+        .where(SoloMessage.attempt_id.in_(attempt_ids), SoloMessage.role == "student")
+        .group_by(SoloMessage.attempt_id)
+    )
+    return {attempt_id: first for attempt_id, first in rows}
+
+
+def started_at(db: Session, attempt_id: str) -> float | None:
+    return first_student_times(db, [attempt_id]).get(attempt_id)
+
+
+def used_today(db: Session, account_id: str, at: float) -> int:
+    day_start, next_day = courses.practice_day_bounds(at)
+    first = func.min(SoloMessage.created_at)
+    started_today = (
+        select(SoloAttempt.id)
+        .select_from(Course)
+        .join(Activity, Activity.course_id == Course.id)
+        .join(SoloAttempt, SoloAttempt.activity_id == Activity.id)
+        .join(SoloMessage, SoloMessage.attempt_id == SoloAttempt.id)
+        .where(
+            Course.practice_account_id == account_id,
+            SoloAttempt.account_id == account_id,
+            SoloMessage.role == "student",
+        )
+        .group_by(SoloAttempt.id)
+        .having(first >= day_start, first < next_day)
+        .subquery()
+    )
+    # Deleted activities still used their quota when the student sent the message.
+    return db.scalar(select(func.count()).select_from(started_today)) or 0
+
+
+def private_course_for_attempt(db: Session, account_id: str, attempt_id: str) -> Course | None:
+    return db.scalar(
+        select(Course)
+        .join(Activity, Activity.course_id == Course.id)
+        .join(SoloAttempt, SoloAttempt.activity_id == Activity.id)
+        .where(
+            SoloAttempt.id == attempt_id,
+            SoloAttempt.account_id == account_id,
+            Course.practice_account_id == account_id,
+        )
+    )
+
+
+def lock_for_attempt(db: Session, account: Account, attempt_id: str) -> None:
+    course = private_course_for_attempt(db, account.id, attempt_id)
+    if course is not None:
+        courses.lock_practice_course(db, course)
+
+
+def is_deleted_for_owner(db: Session, account_id: str, activity_id: str) -> bool:
+    return (
+        db.scalar(
+            select(Activity.id)
+            .join(Course, Course.id == Activity.course_id)
+            .join(SoloAttempt, SoloAttempt.activity_id == Activity.id)
+            .where(
+                Activity.id == activity_id,
+                Activity.deleted.is_(True),
+                Course.practice_account_id == account_id,
+                SoloAttempt.account_id == account_id,
+            )
+        )
+        is not None
+    )
+
+
+def ensure_quota(db: Session, account_id: str, at: float) -> None:
+    if used_today(db, account_id, at) >= courses.practice_daily_limit():
+        raise DomainError("PRACTICE_DAILY_LIMIT", 429)
+
+
+def ensure_first_message_allowed(
+    db: Session,
+    account: Account,
+    row: SoloAttempt,
+    at: float,
+    *,
+    clock: Callable[[], float] | None = None,
+) -> float:
+    if (
+        private_course_for_attempt(db, account.id, row.id) is None
+        or started_at(db, row.id) is not None
+    ):
+        return at
+    # Sample after the Course lock: a first message queued before midnight may belong to tomorrow.
+    accepted_at = clock() if clock is not None else at
+    ensure_quota(db, account.id, accepted_at)
+    return accepted_at
+
+
+def ensure_visible(db: Session, row: SoloAttempt) -> None:
+    # Read the column directly; an Activity in this session's identity map can predate deletion.
+    deleted = db.scalar(
+        select(Activity.deleted)
+        .join(Course, Course.id == Activity.course_id)
+        .where(Activity.id == row.activity_id, Course.practice_account_id.is_not(None))
+    )
+    if deleted:
+        raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)

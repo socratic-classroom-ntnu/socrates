@@ -43,6 +43,7 @@ function renderAt(path: string) {
 const groupMode = {
   key: 'group_mode', name: '多人模式', description: '分組課（多人教室）。', enabled: false, updated_at: null, updated_by_name: null,
   disable_warning: '關掉後，多人模式的網址和功能都不能使用，正在進行中的也會無法繼續。之後可以再打開。',
+  enable_blocked: null,
 }
 
 beforeEach(async () => {
@@ -117,6 +118,45 @@ test('a switch without a warning turns off at once', async () => {
   fireEvent.click(await screen.findByRole('switch', { name: '多人模式' }))
   await waitFor(() => expect(update).toHaveBeenCalledWith('group_mode', false))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test('a switch the backend says cannot be turned on yet is greyed out and says why on hover or focus', async () => {
+  toggles.mockResolvedValue([{ ...groupMode, key: 'system_ai_fallback', name: '老師沒設金鑰時用系統 AI', enable_blocked: 'SYSTEM_AI_NOT_CONFIGURED' }])
+  renderAt('/admin')
+  const blocked = await screen.findByRole('switch', { name: '老師沒設金鑰時用系統 AI' })
+  expect(blocked).toHaveAttribute('aria-disabled', 'true')
+  expect(blocked).toHaveAccessibleDescription('先到「系統 AI」設好連線才能打開')
+  fireEvent.click(blocked)
+  expect(update).not.toHaveBeenCalled()
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  fireEvent.mouseEnter(blocked)
+  expect(screen.getByRole('tooltip')).toHaveTextContent('先到「系統 AI」設好連線才能打開')
+  fireEvent.mouseLeave(blocked)
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  fireEvent.focus(blocked)
+  expect(screen.getByRole('tooltip')).toBeInTheDocument()
+})
+
+test('the voice switch without a voice connection is greyed out and says why', async () => {
+  toggles.mockResolvedValue([{ ...groupMode, key: 'voice_mode', name: '語音模式', enable_blocked: 'VOICE_AI_NOT_CONFIGURED' }])
+  renderAt('/admin')
+  const blocked = await screen.findByRole('switch', { name: '語音模式' })
+  expect(blocked).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.mouseEnter(blocked)
+  expect(screen.getByRole('tooltip')).toHaveTextContent('先到「系統 AI」設好語音連線才能打開')
+  fireEvent.click(blocked)
+  expect(update).not.toHaveBeenCalled()
+})
+
+test('a blocked switch that is already on can still be turned off', async () => {
+  toggles.mockResolvedValue([{ ...groupMode, enabled: true, disable_warning: null, enable_blocked: 'SYSTEM_AI_NOT_CONFIGURED' }])
+  update.mockResolvedValue({ ...groupMode, enabled: false, disable_warning: null, enable_blocked: 'SYSTEM_AI_NOT_CONFIGURED' })
+  renderAt('/admin')
+  const on = await screen.findByRole('switch', { name: '多人模式' })
+  expect(on).not.toHaveAttribute('aria-disabled')
+  fireEvent.click(on)
+  await waitFor(() => expect(update).toHaveBeenCalledWith('group_mode', false))
+  expect(await screen.findByRole('switch', { name: '多人模式' })).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('a failed switch says so and keeps the old state', async () => {

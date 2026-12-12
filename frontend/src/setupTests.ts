@@ -16,6 +16,8 @@ Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query)
         addEventListener() { }, removeEventListener() { }, dispatchEvent() { return true; },
     }) });
 Element.prototype.scrollIntoView = jest.fn();
+// jsdom has no canvas: getContext logs "Not implemented" and returns null. Return null quietly; tests that draw spy on it.
+HTMLCanvasElement.prototype.getContext = () => null;
 // 測試裡的路由器預設跟 App.tsx 用同一組 future 設定，不必每個檔案各寫一次。
 jest.mock('react-router-dom', () => {
     const { createElement } = jest.requireActual('react');

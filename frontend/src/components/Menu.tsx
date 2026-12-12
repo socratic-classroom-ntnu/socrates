@@ -4,6 +4,7 @@ import '../styles/menu.css'
 export type MenuItem = {
   key: string
   label: string
+  ariaLabel?: string
   onSelect(): void
   danger?: boolean
   dividerBefore?: boolean
@@ -123,6 +124,7 @@ export function Menu({ label, trigger, items, align = 'start', placement = 'belo
         type="button"
         ref={node => { refs.current[index] = node }}
         role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+        aria-label={item.ariaLabel}
         aria-checked={item.checked === undefined ? undefined : item.checked}
         aria-haspopup={item.submenu ? 'menu' : undefined}
         aria-expanded={item.submenu ? subKey === item.key : undefined}

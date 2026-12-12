@@ -13,7 +13,7 @@ bash scripts/check_naming.sh || exit 1
 python3 scripts/check_modules.py || exit 1
 
 echo "▶ frontend lint + typecheck + test + build"
-(cd frontend && npm run lint && npm run typecheck && npm test -- --runInBand && npm run build) || exit 1
+(cd frontend && npm run lint && npm run typecheck && npm test && npm run build) || exit 1
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "✗ 找不到 docker 指令。Docker Desktop 的 CLI 裝在 ~/.docker/bin，"
@@ -49,4 +49,11 @@ if ! docker compose exec -T -e DATABASE_URL="postgresql+psycopg://socrates:socra
 fi
 
 echo "▶ backend pytest"
-docker compose exec -T backend python -m pytest tests -q || exit 1
+# 和 CI 一樣用 4 個 worker 平行跑。容器還沒依新的 requirements-dev.txt 重建時，退回單一行程。
+if docker compose exec -T backend python -c "import xdist" >/dev/null 2>&1; then
+  PYTEST_WORKERS="-n 4"
+else
+  PYTEST_WORKERS=""
+  echo "  容器裡沒有 pytest-xdist，先用單一行程跑。重建後會變快：docker compose build backend && docker compose up -d backend"
+fi
+docker compose exec -T backend python -m pytest tests -q $PYTEST_WORKERS || exit 1

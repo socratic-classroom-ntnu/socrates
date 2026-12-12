@@ -2933,6 +2933,17 @@
             "title": "Id",
             "type": "string"
           },
+          "last_activity_created_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Activity Created At"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2958,7 +2969,8 @@
           "code_enabled",
           "student_count",
           "activity_count",
-          "open_activity_count"
+          "open_activity_count",
+          "last_activity_created_at"
         ],
         "title": "CourseTeachingCard",
         "type": "object"
@@ -5800,6 +5812,14 @@
             "title": "Attempt Id",
             "type": "string"
           },
+          "available_actions": {
+            "items": {
+              "const": "delete",
+              "type": "string"
+            },
+            "title": "Available Actions",
+            "type": "array"
+          },
           "body": {
             "title": "Body",
             "type": "string"
@@ -5871,7 +5891,8 @@
           "category",
           "status",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "available_actions"
         ],
         "title": "PracticeDialogue",
         "type": "object"
@@ -8842,6 +8863,17 @@
             "title": "Index",
             "type": "integer"
           },
+          "lead": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead"
+          },
           "status": {
             "enum": [
               "in_progress",
@@ -9456,6 +9488,90 @@
         "title": "TeacherAttemptView",
         "type": "object"
       },
+      "TeacherBankItemInput": {
+        "additionalProperties": false,
+        "description": "題目名稱＋情境描述, with the same limits as an activity. Both are sent on every write.",
+        "properties": {
+          "scenario": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Scenario",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "scenario"
+        ],
+        "title": "TeacherBankItemInput",
+        "type": "object"
+      },
+      "TeacherBankItemList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TeacherBankItemView"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "TeacherBankItemList",
+        "type": "object"
+      },
+      "TeacherBankItemView": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "scenario"
+        ],
+        "title": "TeacherBankItemView",
+        "type": "object"
+      },
+      "TeacherBankSaveResult": {
+        "additionalProperties": false,
+        "description": "created is false when the same question was already in the bank (that one is returned and\nmoved to the top). Always 200: the client tells the two apart by this flag.",
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "item": {
+            "$ref": "#/components/schemas/TeacherBankItemView"
+          }
+        },
+        "required": [
+          "item",
+          "created"
+        ],
+        "title": "TeacherBankSaveResult",
+        "type": "object"
+      },
       "TeacherScenarioView": {
         "additionalProperties": false,
         "properties": {
@@ -9508,6 +9624,17 @@
           "index": {
             "title": "Index",
             "type": "integer"
+          },
+          "lead": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead"
           },
           "rejected_at": {
             "items": {
@@ -9704,6 +9831,21 @@
             ],
             "title": "Disable Warning"
           },
+          "enable_blocked": {
+            "anyOf": [
+              {
+                "enum": [
+                  "SYSTEM_AI_NOT_CONFIGURED",
+                  "VOICE_AI_NOT_CONFIGURED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enable Blocked"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -9746,7 +9888,8 @@
           "enabled",
           "updated_at",
           "updated_by_name",
-          "disable_warning"
+          "disable_warning",
+          "enable_blocked"
         ],
         "title": "ToggleView",
         "type": "object"
@@ -10129,6 +10272,188 @@
           "h"
         ],
         "title": "Viewport",
+        "type": "object"
+      },
+      "VoiceAIInput": {
+        "description": "The voice form. Unchecked here for the same reason as SystemAIInput: `admin.voice_ai`\nchecks every field and answers with an error code only (P37, P49).",
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "voice_name": {
+            "title": "Voice Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "adapter",
+          "model",
+          "voice_name"
+        ],
+        "title": "VoiceAIInput",
+        "type": "object"
+      },
+      "VoiceAIModelsInput": {
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          }
+        },
+        "required": [
+          "adapter"
+        ],
+        "title": "VoiceAIModelsInput",
+        "type": "object"
+      },
+      "VoiceAIView": {
+        "properties": {
+          "adapter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adapter"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "default_voices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Default Voices",
+            "type": "object"
+          },
+          "key_last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Last4"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "admin": "#/components/schemas/AdminAuthor",
+                    "deploy": "#/components/schemas/DeployAuthor"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminAuthor"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeployAuthor"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "voice_mode_enabled": {
+            "title": "Voice Mode Enabled",
+            "type": "boolean"
+          },
+          "voice_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice Name"
+          },
+          "voices": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Voices",
+            "type": "object"
+          }
+        },
+        "required": [
+          "configured",
+          "adapter",
+          "model",
+          "voice_name",
+          "key_last4",
+          "updated_at",
+          "updated_by",
+          "voice_mode_enabled",
+          "voices",
+          "default_voices"
+        ],
+        "title": "VoiceAIView",
         "type": "object"
       },
       "VoiceReportView": {
@@ -11667,6 +11992,149 @@
           }
         },
         "summary": "Put Toggle",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/voice-ai": {
+      "get": {
+        "operationId": "get_voice_ai_api_v2_admin_voice_ai_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceAIView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Voice Ai",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "put_voice_ai_api_v2_admin_voice_ai_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceAIInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceAIView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Voice Ai",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/voice-ai/models": {
+      "post": {
+        "description": "The realtime voice models the chosen service offers (P44); a blank key lists with the\nsaved one, for the same service only.",
+        "operationId": "list_voice_ai_models_api_v2_admin_voice_ai_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceAIModelsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemAIModelsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Voice Ai Models",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/voice-ai/test": {
+      "post": {
+        "operationId": "test_voice_ai_api_v2_admin_voice_ai_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceAIInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemAITestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Voice Ai",
         "tags": [
           "admin"
         ]
@@ -15555,6 +16023,41 @@
         ]
       }
     },
+    "/api/v2/solo/practice/{attempt_id}": {
+      "delete": {
+        "operationId": "delete_practice_api_v2_solo_practice__attempt_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Practice",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
     "/api/v2/suggestions/other": {
       "post": {
         "operationId": "other_suggestion_api_v2_suggestions_other_post",
@@ -15591,6 +16094,191 @@
           }
         },
         "summary": "Other Suggestion"
+      }
+    },
+    "/api/v2/teacher-bank/items": {
+      "get": {
+        "operationId": "list_bank_items_api_v2_teacher_bank_items_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherBankItemList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Bank Items",
+        "tags": [
+          "teacher-bank"
+        ]
+      },
+      "post": {
+        "operationId": "create_bank_item_api_v2_teacher_bank_items_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeacherBankItemInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherBankSaveResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Bank Item",
+        "tags": [
+          "teacher-bank"
+        ]
+      }
+    },
+    "/api/v2/teacher-bank/items/{item_id}": {
+      "delete": {
+        "operationId": "delete_bank_item_api_v2_teacher_bank_items__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Bank Item",
+        "tags": [
+          "teacher-bank"
+        ]
+      },
+      "get": {
+        "operationId": "get_bank_item_api_v2_teacher_bank_items__item_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherBankItemView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Bank Item",
+        "tags": [
+          "teacher-bank"
+        ]
+      },
+      "patch": {
+        "operationId": "update_bank_item_api_v2_teacher_bank_items__item_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeacherBankItemInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherBankItemView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Bank Item",
+        "tags": [
+          "teacher-bank"
+        ]
       }
     },
     "/api/v2/webhooks/resend": {

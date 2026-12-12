@@ -33,7 +33,8 @@ from app.modules.platform.env import env_int
 # Forms that carry an API key: their 422s never quote the request body (後台 spec P37).
 SYSTEM_AI_PATH = "/api/v2/admin/system-ai"
 AI_CONNECTION_PATH = "/api/v2/ai-settings/connection"
-KEY_FORM_PATHS = (SYSTEM_AI_PATH, AI_CONNECTION_PATH)
+VOICE_AI_PATH = "/api/v2/admin/voice-ai"
+KEY_FORM_PATHS = (SYSTEM_AI_PATH, AI_CONNECTION_PATH, VOICE_AI_PATH)
 
 
 @asynccontextmanager
@@ -41,6 +42,8 @@ async def lifespan(app):
     engine()
     # 系統 AI：資料庫沒有可用的連線才讀 env（後台 spec P30）；env 不合法時服務起不來
     practice_startup.prepare_practice(ai_service.platform_profile_config)
+    # 語音連線：同一套規則，只從 VOICE_GEMINI_API_KEY 匯入（後台 spec P43）
+    practice_startup.prepare_voice(ai_service.voice_profile_config)
     with transaction() as db:
         admin_service.bootstrap_from_env(db)  # 第一批平台管理員（後台 spec P3）
         # 放在環境變數之後：先建內建管理員的話，資料庫就不再是「沒有管理員」，環境變數永遠不會套用

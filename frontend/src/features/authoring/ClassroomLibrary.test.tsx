@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ClassroomLibrary } from './ClassroomLibrary'
 import { api } from '../../contract/classroomClient'
+import { applyLocale } from '../../i18n'
 jest.mock('../../contract/classroomClient', () => ({ ...jest.requireActual('../../contract/classroomClient'), api: jest.fn() }))
 jest.mock('../ai-settings/ClassroomAISettings', () => ({ ClassroomAISettings: () => <div>詳細模型參數</div> }))
 jest.mock('../script-builder/ScriptBuilder', () => ({ ScriptBuilder: ({ onSaved, onDirtyChange }) => <section><h2>測試編輯器</h2><button onClick={() => onSaved({id:'new-script',revision:1})}>測試儲存</button><button onClick={() => onDirtyChange(true)}>測試編輯</button></section> }))
@@ -59,4 +60,29 @@ test('a course without scripts explains how to prepare before starting', async (
  render(<ClassroomLibrary initialSelected="course1" />)
  expect(await screen.findByRole('button',{name:'開課 →'})).toBeDisabled()
  expect(screen.getByRole('button',{name:'新增第一份題目'})).toBeEnabled()
+})
+describe('in English (feedback fb029: these pages stayed in Chinese)', () => {
+ beforeEach(async () => { await applyLocale('en') })
+ afterEach(async () => { cleanup(); await applyLocale('zh-Hant') })
+ test('the personal question bank reads in English', async () => {
+  render(<ClassroomLibrary bankOnly />)
+  expect(screen.getByRole('heading',{level:1,name:'My question bank'})).toBeInTheDocument()
+  expect(await screen.findByText('1 question · version 2')).toBeInTheDocument()
+  expect(screen.getByRole('button',{name:'Edit questions'})).toBeInTheDocument()
+  expect(screen.getByRole('link',{name:'Find questions other teachers shared in the question store →'})).toBeInTheDocument()
+ })
+ test('a course page reads in English', async () => {
+  render(<ClassroomLibrary initialSelected="course1" />)
+  expect(await screen.findByRole('button',{name:'Start class →'})).toBeEnabled()
+  expect(screen.getByRole('navigation',{name:'Breadcrumb'})).toHaveTextContent('My courses')
+  expect(screen.getByRole('option',{name:'科技倫理 (1 question)'})).toBeInTheDocument()
+ })
+ test('a class with one question and one group is counted in the singular', async () => {
+  const lesson = (id, questions, groups) => ({lesson_id:id,room_id:'room-'+id,created_at:1764720000,title:'第 '+id+' 堂',question_count:questions,group_count:groups,phase:'finished'})
+  jest.mocked(api).mockImplementation(async (path) => path === '/library/classrooms/course1' ? {...workspace,lessons:[lesson('1',1,1),lesson('2',2,3)]} : path === '/scripts' ? [script] : [])
+  render(<ClassroomLibrary initialSelected="course1" />)
+  fireEvent.click(await screen.findByRole('button',{name:'Class history'}))
+  expect(screen.getByRole('heading',{name:'第 1 堂'}).closest('a')).toHaveTextContent(/1 question · 1 group ·/)
+  expect(screen.getByRole('heading',{name:'第 2 堂'}).closest('a')).toHaveTextContent(/2 questions · 3 groups ·/)
+ })
 })

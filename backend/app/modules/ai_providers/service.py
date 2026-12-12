@@ -7,7 +7,7 @@ import secrets
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, Literal, cast
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import Request
 from sqlalchemy import (
@@ -880,6 +880,165 @@ def save_platform_profile(db, owner_id: str, config: PlatformConfig, updated_by:
     row.metadata_json = {**(row.metadata_json or {}), "updated_by_account_id": updated_by}
 
 
+# ---- 語音連線（後台 spec P43）：系統帳號底下第二筆連線，永遠不是任何人的預設連線 ----
+
+VOICE_PROFILE_NAME = "語音平台連線"
+VoiceAdapter = Literal["gemini", "openai"]
+# The voices each realtime service offers by name (product names, not translated). Checked
+# against Google's and OpenAI's published lists on 2026-12-04; a voice outside them is a field
+# error before any call is made.
+VOICES: dict[VoiceAdapter, tuple[str, ...]] = {
+    "gemini": (
+        "Zephyr",
+        "Puck",
+        "Charon",
+        "Kore",
+        "Fenrir",
+        "Leda",
+        "Orus",
+        "Aoede",
+        "Callirrhoe",
+        "Autonoe",
+        "Enceladus",
+        "Iapetus",
+        "Umbriel",
+        "Algieba",
+        "Despina",
+        "Erinome",
+        "Algenib",
+        "Rasalgethi",
+        "Laomedeia",
+        "Achernar",
+        "Alnilam",
+        "Schedar",
+        "Gacrux",
+        "Pulcherrima",
+        "Achird",
+        "Zubenelgenubi",
+        "Vindemiatrix",
+        "Sadachbia",
+        "Sadaltager",
+        "Sulafat",
+    ),  # fmt: skip
+    "openai": (
+        "alloy",
+        "ash",
+        "ballad",
+        "coral",
+        "echo",
+        "sage",
+        "shimmer",
+        "verse",
+        "marin",
+        "cedar",
+    ),  # fmt: skip
+}
+DEFAULT_VOICE: dict[VoiceAdapter, str] = {"gemini": "Puck", "openai": "marin"}
+
+
+@dataclass(frozen=True)
+class VoiceConfig:
+    adapter: VoiceAdapter
+    model: str
+    voice_name: str
+    api_key: str
+
+
+def voice_profile_config(env: Mapping[str, str] | None = None) -> VoiceConfig | None:
+    """Read VOICE_GEMINI_API_KEY (+ VOICE_MODEL, VOICE_NAME): None without a key. The env only
+    ever holds a Gemini connection; OpenAI is set in the 後台. A voice that Gemini does not offer
+    raises ValueError naming the variable only, so a bad deploy stops at startup."""
+    source = os.environ if env is None else env
+    key = (source.get("VOICE_GEMINI_API_KEY") or "").strip()
+    if not key:
+        return None
+    model = (source.get("VOICE_MODEL") or "").strip() or "gemini-3.8-live"
+    voice = (source.get("VOICE_NAME") or "").strip() or DEFAULT_VOICE["gemini"]
+    if voice not in VOICES["gemini"]:
+        raise ValueError("VOICE_NAME 不是 Gemini Live 提供的聲音")
+    return VoiceConfig("gemini", model, voice, key)
+
+
+def _find_voice_profile(db, owner_id: str) -> ProviderProfile | None:
+    return db.scalar(
+        select(ProviderProfile).where(
+            ProviderProfile.owner_id == owner_id, ProviderProfile.name == VOICE_PROFILE_NAME
+        )
+    )
+
+
+def voice_profile(db, owner_id: str) -> ProviderProfile | None:
+    """The voice connection row, usable or not."""
+    return _find_voice_profile(db, owner_id)
+
+
+def _usable_voice(db, owner_id: str) -> tuple[ProviderProfile, str] | None:
+    """The voice row and its key when present, enabled and decryptable (same rule as P30)."""
+    row = _find_voice_profile(db, owner_id)
+    if row is None or not row.enabled:
+        return None
+    try:
+        secret = profile_secret(db, row, session_token_hash=None)
+    except (DomainError, ValueError, KeyError, TypeError, AttributeError):
+        logger.warning("語音連線的金鑰解不開，視為還沒設定（provider_profile %s）", row.id)
+        return None
+    return (row, secret) if secret else None
+
+
+def usable_voice_profile(db, owner_id: str) -> ProviderProfile | None:
+    found = _usable_voice(db, owner_id)
+    return found[0] if found is not None else None
+
+
+def usable_voice_config(db, owner_id: str) -> VoiceConfig | None:
+    found = _usable_voice(db, owner_id)
+    if found is None:
+        return None
+    row, secret = found
+    adapter = cast(VoiceAdapter, row.adapter)
+    voice = str((row.metadata_json or {}).get("voice_name") or DEFAULT_VOICE[adapter])
+    return VoiceConfig(adapter, row.default_model, voice, secret)
+
+
+def save_voice_profile(db, owner_id: str, config: VoiceConfig, updated_by: str) -> None:
+    """Create or replace the voice connection. Unlike the 系統 AI it never touches the owner's
+    AccountAISettings, so no text call can ever resolve to it."""
+    from sqlalchemy.exc import IntegrityError
+
+    row = _find_voice_profile(db, owner_id)
+    if row is None:
+        try:
+            with db.begin_nested():
+                row = ProviderProfile(
+                    owner_id=owner_id,
+                    name=VOICE_PROFILE_NAME,
+                    adapter=config.adapter,
+                    default_model=config.model,
+                    credential_mode="PERSISTENT",
+                )
+                db.add(row)
+        except IntegrityError:
+            row = _find_voice_profile(db, owner_id)
+            if row is None:
+                raise
+    row.adapter = config.adapter
+    row.base_url = None
+    row.default_model = config.model
+    row.enabled = True
+    row.credential_mode = "PERSISTENT"
+    encrypted, version = _seal(config.api_key, profile_id=row.id, owner_id=owner_id)
+    row.encrypted_secret = encrypted
+    row.secret_last4 = config.api_key[-4:]
+    row.key_version = version
+    row.updated_at = time.time()
+    # A new dict: the JSON column does not notice changes made in place.
+    row.metadata_json = {
+        **(row.metadata_json or {}),
+        "voice_name": config.voice_name,
+        "updated_by_account_id": updated_by,
+    }
+
+
 # ---- 後台「系統 AI」的測試連線（後台 spec P32、P33、P37）：admin 只從這裡取用 ----
 
 
@@ -1122,7 +1281,114 @@ def switch_owner_connection(db, owner_id: str, *, enabled: bool) -> None:
 
 # Voice mode: the Gemini Live session the solo dialogue's relay opens (key read from platform
 # config, never sent to the browser).
+from app.modules.ai_providers import gemini_live, openai_realtime  # noqa: E402
 from app.modules.ai_providers.gemini_live import LiveEvent  # noqa: E402
-from app.modules.ai_providers.gemini_live import open_session as open_voice_session  # noqa: E402
+
+
+async def open_voice_session(config: VoiceConfig, instruction: str, locale: str) -> Any:
+    """A voice model session on the connection's service (後台 spec P48); the relay does not
+    know which one it talks to."""
+    if config.adapter == "openai":
+        return await openai_realtime.open_session(config, instruction, locale)
+    return await gemini_live.open_session(config, instruction, locale)
+
+
+# ---- 語音連線的測試、錯誤分類與模型清單（後台 spec P44–P46）：admin 只從這裡取用 ----
+
+
+@dataclass(frozen=True)
+class VoiceModel:
+    id: str
+    name: str
+
+
+async def probe_voice(config: VoiceConfig) -> None:
+    """Open a session on this connection and close it at once: the service accepted the key,
+    the model and the voice. No instruction, audio or text is sent (P45)."""
+    session = await open_voice_session(config, "", "zh-Hant")
+    await session.close()
+
+
+VoiceFailure = Literal["QUOTA", "MODEL_NOT_FOUND", "VOICE_NOT_FOUND", "KEY_INVALID", "UNREACHABLE"]
+
+
+def _voice_kind(text: str) -> VoiceFailure:
+    """Sort a service's words, in P33's order: quota, model, voice, key; else unreachable."""
+    words = text.lower()
+    if "quota" in words or "resource_exhausted" in words or "insufficient_quota" in words:
+        return "QUOTA"
+    if "model_not_found" in words or ("models/" in words and "not" in words):
+        return "MODEL_NOT_FOUND"
+    if "voice" in words:
+        return "VOICE_NOT_FOUND"
+    if "api key not valid" in words or "api_key_invalid" in words or "invalid_api_key" in words:
+        return "KEY_INVALID"
+    return "UNREACHABLE"
+
+
+def classify_voice_failure(adapter: VoiceAdapter, failure: BaseException) -> VoiceFailure:
+    """Gemini fails with a WebSocket close (code and reason) or a refused handshake; OpenAI with a
+    refused handshake (HTTP status and body) or an `error` event. The strings follow Google's
+    and OpenAI's documentation (後台 spec P46); anything not matched is unreachable."""
+    from websockets.exceptions import ConnectionClosed, InvalidStatus
+
+    if isinstance(failure, openai_realtime.RealtimeError):
+        return _voice_kind(f"{failure.code} {failure.param}")
+    if isinstance(failure, InvalidStatus):
+        status = failure.response.status_code
+        body = bytes(failure.response.body or b"").decode("utf-8", "replace")
+        kind = _voice_kind(body)
+        if kind != "UNREACHABLE":
+            return kind
+        return "KEY_INVALID" if status == 401 else "UNREACHABLE"
+    if isinstance(failure, ConnectionClosed) and failure.rcvd is not None:
+        return _voice_kind(failure.rcvd.reason)
+    return "UNREACHABLE"
+
+
+# OpenAI's realtime family also holds models that only transcribe or translate.
+_NOT_A_VOICE_CHAT = ("transcribe", "whisper", "translat")
+
+
+async def voice_models(adapter: VoiceAdapter, api_key: str) -> list[VoiceModel]:
+    """The models this service offers for realtime voice (P44). Raises like a provider call;
+    the caller sorts the failure."""
+    from app.modules.ai_providers import classroom_gateway
+
+    binding: dict[str, Any] = {
+        "profile_id": None,
+        "adapter": adapter,
+        "base_url": None,
+        "organization": None,
+        "project": None,
+        "secret": api_key,
+        "metadata": {},
+    }
+    if adapter == "gemini":
+        response = await classroom_gateway._bounded_request(
+            binding, method="GET", path="/v1beta/models"
+        )
+        body = classroom_gateway._provider_json(response)
+        return [
+            VoiceModel(
+                str(item["name"]).removeprefix("models/"),
+                str(item.get("displayName") or item["name"]).removeprefix("models/"),
+            )
+            for item in body.get("models", [])
+            if isinstance(item, dict)
+            and item.get("name")
+            and "bidiGenerateContent" in item.get("supportedGenerationMethods", [])
+        ]
+    response = await classroom_gateway._bounded_request(binding, method="GET", path="/models")
+    body = classroom_gateway._provider_json(response)
+    return [
+        VoiceModel(str(item["id"]), str(item.get("name") or item["id"]))
+        for item in body.get("data", [])
+        if isinstance(item, dict)
+        and item.get("id")
+        and "realtime" in str(item["id"])
+        and not any(word in str(item["id"]) for word in _NOT_A_VOICE_CHAT)
+    ]
+
 
 __voice__ = (LiveEvent, open_voice_session)

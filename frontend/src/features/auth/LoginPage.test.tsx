@@ -44,8 +44,8 @@ const submit = async (name: string) => {
 
 beforeEach(() => jest.mocked(api).mockReset())
 
-// 未登入時打開 /teacher/home?view=bank 書籤，登入後要回到題庫分頁，不能只剩 /teacher/home
-test('login returns to the full teacher bookmark, query included', async () => {
+// 未登入時打開舊的 /teacher/home?view=bank 書籤，登入後要落在新的個人題庫頁，不能只剩 /teacher/home
+test('login after an old bank bookmark lands on the new bank page', async () => {
   anonymous(url => (url === '/auth/login' ? { ...account, account_role: 'teacher' } : []))
   openApp('/teacher/home?view=bank#teacher-content')
 
@@ -54,7 +54,7 @@ test('login returns to the full teacher bookmark, query included', async () => {
   await submit('登入')
 
   await waitFor(() => expect(api).toHaveBeenCalledWith('/auth/login', 'POST', { login: 'Fizzy', password: 'secret' }))
-  await waitFor(() => expect(window.location.pathname + window.location.search + window.location.hash).toBe('/teacher/home?view=bank#teacher-content'))
+  await waitFor(() => expect(window.location.pathname + window.location.search + window.location.hash).toBe('/teach/bank/mine'))
   expect(await screen.findByRole('link', { name: /個人題庫/ })).toHaveAttribute('aria-current', 'page')
 })
 
@@ -258,6 +258,7 @@ describe('show password (eye button)', () => {
     openApp(url)
     const field = await screen.findByLabelText(label)
     expect(field).toHaveAttribute('type', 'password')
+    fireEvent.change(field, { target: { value: 'Socratic-123456' } })
     fireEvent.click(screen.getByRole('button', { name: '顯示密碼' }))
     expect(field).toHaveAttribute('type', 'text')
     fireEvent.click(screen.getByRole('button', { name: '隱藏密碼' }))
@@ -268,7 +269,9 @@ describe('show password (eye button)', () => {
   test('switching between login and register hides the password again', async () => {
     anonymous()
     openApp('/login')
-    fireEvent.click(await screen.findByRole('button', { name: '顯示密碼' }))
+    fireEvent.change(await screen.findByLabelText('密碼'), { target: { value: 'Socratic-123456' } })
+    fireEvent.click(screen.getByRole('button', { name: '顯示密碼' }))
+    expect(screen.getByLabelText('密碼')).toHaveAttribute('type', 'text')
     fireEvent.click(screen.getByRole('button', { name: '註冊' }))
     expect(screen.getByLabelText('密碼')).toHaveAttribute('type', 'password')
     expect(screen.getByRole('button', { name: '顯示密碼' })).toHaveAttribute('aria-pressed', 'false')

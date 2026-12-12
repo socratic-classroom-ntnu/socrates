@@ -8,7 +8,15 @@ from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from tests.course_management.conftest import switch, user
 from tests.course_management.test_activities_api import create_activity
 from tests.course_management.test_courses_api import create_course
-from tests.solo_activity.test_solo_attempts_api import SECOND, add_scenario, join, ok, setup, start
+from tests.solo_activity.test_solo_attempts_api import (
+    SECOND,
+    add_scenario,
+    join,
+    ok,
+    setup,
+    start,
+    start_and_answer,
+)
 from tests.solo_activity.test_solo_progress_api import progress
 
 
@@ -46,9 +54,14 @@ def confirmed(reason="理由", conditions=(), **fields):
 
 
 def student(client, s, name):
-    """Another enrolled student with a started attempt (logged in as them)."""
+    """Another enrolled student with an opened attempt (logged in as them)."""
     join(client, s["course"], name)
     return ok(start(client, s["activity_id"]))
+
+
+def answered_student(client, s, name, tutor):
+    join(client, s["course"], name)
+    return start_and_answer(client, s["activity_id"], tutor)
 
 
 def teacher_view(client, s):
@@ -185,7 +198,7 @@ def test_no_private_text_leaks(client, tutor):
 
 def test_an_unconfirmed_student_has_an_empty_viewpoint(client, tutor):
     s = setup(client)
-    attempt = ok(start(client, s["activity_id"]))
+    attempt = start_and_answer(client, s["activity_id"], tutor)
     set_attempt(attempt["id"], "in_dialogue", 0, {"answer": "還在想"})
 
     (row,) = teacher_view(client, s)["students"]
@@ -199,10 +212,11 @@ def test_an_unconfirmed_student_has_an_empty_viewpoint(client, tutor):
 
 def test_each_student_shows_the_latest_confirmed_viewpoint(client, tutor):
     s = setup(client)
-    a = start_with_two_scenarios(client, s["activity_id"])
-    b = student(client, s, "second")
+    a = start_and_answer(client, s["activity_id"], tutor)
+    add_scenario(a["id"], SECOND)
+    b = answered_student(client, s, "second", tutor)
     add_scenario(b["id"], SECOND)
-    c = student(client, s, "third")
+    c = answered_student(client, s, "third", tutor)
     set_attempt(
         a["id"],
         "between_scenarios",
@@ -246,11 +260,31 @@ def test_not_started_students_are_not_listed(client, tutor):
     assert view["students"] == []
 
 
+def test_opened_attempt_without_student_message_is_not_in_analysis(client, tutor):
+    s = setup(client)
+    ok(start(client, s["activity_id"]))
+
+    view = teacher_view(client, s)
+    assert view["summary"] == {"enrolled": 1, "started": 0, "done": 0, "in_progress": 0}
+    assert view["students"] == []
+
+
+def test_first_student_message_is_counted_in_analysis(client, tutor):
+    s = setup(client)
+    start_and_answer(client, s["activity_id"], tutor)
+
+    view = teacher_view(client, s)
+    assert view["summary"] == {"enrolled": 1, "started": 1, "done": 0, "in_progress": 1}
+    (row,) = view["students"]
+    assert row["display_name"] == "student同學"
+    assert row["confirmed_scenarios"] == 0
+
+
 def test_summary_counts_match_progress(client, tutor):
     s = setup(client)
-    talking = ok(start(client, s["activity_id"]))
-    between = student(client, s, "between")
-    review = student(client, s, "review")
+    talking = start_and_answer(client, s["activity_id"], tutor)
+    between = answered_student(client, s, "between", tutor)
+    review = answered_student(client, s, "review", tutor)
     join(client, s["course"], "idle")
     add_scenario(between["id"], SECOND)
     add_scenario(review["id"], SECOND)
@@ -267,8 +301,8 @@ def test_summary_counts_match_progress(client, tutor):
 
 def test_other_revision_not_aggregated(client, tutor):
     s = setup(client)
-    counted = ok(start(client, s["activity_id"]))
-    stray = student(client, s, "stray")
+    counted = start_and_answer(client, s["activity_id"], tutor)
+    stray = answered_student(client, s, "stray", tutor)
     set_attempt(counted["id"], "completed", 0, confirmed("算進來的理由"))
     set_attempt(stray["id"], "completed", 0, confirmed("不該算的理由"))
     with storage.transaction() as db:

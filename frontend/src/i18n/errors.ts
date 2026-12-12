@@ -11,10 +11,13 @@ const COMMON_CODES = new Set([
   'EMAIL_TAKEN',
   'ACCOUNT_PENDING_VERIFICATION',
   'ACCOUNT_ROLE_FORBIDDEN',
-  // 我的對話：每日上限（429）、找不到題目、平台連線不能用
+  // 我的練習：每日上限（429）、找不到題目、平台連線不能用
   'PRACTICE_DAILY_LIMIT',
   'PRACTICE_TOPIC_NOT_FOUND',
   'PRACTICE_UNAVAILABLE',
+  // 個人題庫：撞到另一題、題目不存在或是別人的
+  'TEACHER_BANK_DUPLICATE',
+  'TEACHER_BANK_ITEM_NOT_FOUND',
   'LOGIN_REQUIRED',
   // A stale tab (another login, a dev reload) loses its CSRF token; a reload fixes it.
   'SESSION_CSRF_REQUIRED',

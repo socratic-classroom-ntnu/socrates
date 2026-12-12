@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, getSystemAI, listSystemAIModels, saveSystemAI, testSystemAI, type SystemAIInput, type SystemAIModelsInput, type SystemAIView } from '../../contract/classroomClient'
+import { ApiError, getSystemAI, getVoiceAI, listSystemAIModels, saveSystemAI, testSystemAI, type SystemAIInput, type SystemAIModelsInput, type SystemAIView, type VoiceAIView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
 import { Button, describedBy, Field, FieldError, FieldHint, FormError, Select } from '../../ui'
 import styles from './Admin.module.css'
 import { adminTime } from './adminTime'
+import { keyFieldType, NOT_A_LOGIN } from './keyField'
 import { ModelPicker, type ModelList } from './ModelPicker'
+import { VoiceConnection } from './VoiceConnection'
 
 type OnError = (failure: unknown) => void
 type FieldName = 'adapter' | 'model' | 'apiKey' | 'baseUrl'
@@ -62,21 +64,6 @@ function sourceOf(form: Form): SystemAIModelsInput {
   return { adapter: body.adapter, ...(body.api_key ? { api_key: body.api_key } : {}), ...(body.base_url !== undefined ? { base_url: body.base_url } : {}) }
 }
 
-/** Password managers' own "leave this field alone" marks (1Password, LastPass, Bitwarden). */
-const NOT_A_LOGIN = { 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true } as const
-
-/**
- * The API key is not a login password. A real password field makes the browser treat the whole
- * form as a sign-in form and fill the saved account into it (Fizzy 11/19), so where the browser
- * can mask plain text the field is a masked text field; elsewhere a password field that asks
- * not to be filled with a saved password.
- */
-function keyFieldType() {
-  const canMask = typeof window !== 'undefined' && window.CSS?.supports?.('-webkit-text-security', 'disc')
-  return canMask
-    ? { type: 'text', autoComplete: 'off', 'data-masked': 'true' } as const
-    : { type: 'password', autoComplete: 'new-password' } as const
-}
 
 /** Typing a key waits this long before the list is asked for again. */
 const LIST_DELAY_MS = 500
@@ -92,22 +79,33 @@ export function SystemAITab({ onError }: { onError: OnError }) {
   const [view, setView] = useState<SystemAIView | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [voice, setVoice] = useState<VoiceAIView | null>(null)
+  const [voiceFailed, setVoiceFailed] = useState(false)
   useEffect(() => {
     void getSystemAI().then(setView).catch((failure: unknown) => { setLoadFailed(true); onError(failure) })
+    void getVoiceAI().then(setVoice).catch((failure: unknown) => { setVoiceFailed(true); onError(failure) })
   }, [onError])
 
   if (loadFailed) return <FormError role="alert">{t('systemAI.loadFailed')}</FormError>
   if (!view) return null
-  if (!view.configured || editing) {
-    return <ConnectionForm
-      key={editing ? 'edit' : 'setup'}
-      view={view}
-      onCancel={view.configured ? () => setEditing(false) : undefined}
-      onSaved={next => { setView(next); setEditing(false) }}
-      onError={onError}
-    />
-  }
-  return <Saved view={view} onReplace={() => setEditing(true)} />
+  // The two connections are independent (後台 spec P42): the voice card shows whatever the
+  // 系統 AI's state, and the 系統 AI form does not hide it.
+  const showForm = !view.configured || editing
+  return <>
+    {showForm
+      ? <ConnectionForm
+        key={editing ? 'edit' : 'setup'}
+        view={view}
+        onCancel={view.configured ? () => setEditing(false) : undefined}
+        onSaved={next => { setView(next); setEditing(false) }}
+        onError={onError}
+      />
+      : <Saved view={view} onReplace={() => setEditing(true)} />}
+    {voiceFailed && <FormError role="alert">{t('voiceAI.loadFailed')}</FormError>}
+    {voice && <VoiceConnection view={voice} onSaved={setVoice} onError={onError} />}
+    {!showForm && <Uses view={view} voice={voice} />}
+    {!showForm && <p className={styles.hint}>{t('systemAI.billing')}</p>}
+  </>
 }
 
 function Saved({ view, onReplace }: { view: SystemAIView; onReplace: () => void }) {
@@ -115,8 +113,7 @@ function Saved({ view, onReplace }: { view: SystemAIView; onReplace: () => void 
   const serviceName = useServiceName()
   const time = view.updated_at === null ? '' : adminTime(locale, view.updated_at)
   const by = view.updated_by
-  return <>
-    <section className={`${styles.card} ${styles.panel}`} aria-labelledby="system-ai-title">
+  return <section className={`${styles.card} ${styles.panel}`} aria-labelledby="system-ai-title">
       <div className={styles.panelHead}>
         <div>
           <h2 id="system-ai-title" className={styles.panelTitle}>{t('systemAI.title')}</h2>
@@ -131,7 +128,17 @@ function Saved({ view, onReplace }: { view: SystemAIView; onReplace: () => void 
       </dl>
       {by && <p className={styles.meta}>{by.kind === 'admin' ? t('systemAI.updatedBy', { name: by.name, time }) : t('systemAI.imported', { time })}</p>}
     </section>
-    <section className={styles.card} aria-labelledby="system-ai-uses">
+}
+
+const LINK_SPOT = '\u0000'
+
+/** 用在哪裡：我的對話、老師課程，以及語音對話（後台 spec P31、P42）。 */
+function Uses({ view, voice }: { view: SystemAIView; voice: VoiceAIView | null }) {
+  const { t } = useT('admin')
+  const voiceInUse = Boolean(voice?.configured && voice.voice_mode_enabled)
+  // The link sits where each language puts {{switches}} in the sentence.
+  const [noteBefore, noteAfter = ''] = t('voiceAI.useNote', { switches: LINK_SPOT }).split(LINK_SPOT)
+  return <section className={styles.card} aria-labelledby="system-ai-uses">
       <h2 id="system-ai-uses" className={styles.listTitle}>{t('systemAI.uses')}</h2>
       <ul className={styles.list}>
         <li className={styles.useRow}>
@@ -145,10 +152,15 @@ function Saved({ view, onReplace }: { view: SystemAIView; onReplace: () => void 
           </span>
           <span className={styles.state} data-on={view.fallback_enabled}>{t(view.fallback_enabled ? 'systemAI.inUse' : 'systemAI.notInUse')}</span>
         </li>
+        <li className={styles.useRow}>
+          <span className={styles.useText}>
+            <b>{t('voiceAI.use')}</b>
+            <span className={styles.description}>{noteBefore}<Link to="/admin" className={styles.inlineLink}>{t('tabs.toggles')}</Link>{noteAfter}</span>
+          </span>
+          <span className={styles.state} data-on={voiceInUse}>{t(voiceInUse ? 'systemAI.inUse' : 'systemAI.notInUse')}</span>
+        </li>
       </ul>
     </section>
-    <p className={styles.hint}>{t('systemAI.billing')}</p>
-  </>
 }
 
 function ConnectionForm({ view, onCancel, onSaved, onError }: {

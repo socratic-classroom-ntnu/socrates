@@ -44,7 +44,7 @@
 
 `ai_script_authoring`（AI 協助出題）不經工作佇列：`POST /scripts/assist` 在請求內直接呼叫，program 在 `programs.json`（`prompts.REQUEST_PROGRAMS`），輸出模型是下方的 `ScriptAssistResult`，後端再組成完整題目放進教師尚未存檔的草稿。
 
-`solo_tutor`（課程活動的單人對話）也不經工作佇列：單人活動在請求內經 `guarded_generate` 直接呼叫，program 在 `programs.json`（`prompts.REQUEST_PROGRAMS`），輸出模型是 `PersonalTutorTurn`（分組課的 `personal_tutor` 是它加上 `flags` 的 `GroupTutorTurn`）。
+`solo_tutor`（課程活動的單人對話）也不經工作佇列：單人活動在請求內經 `guarded_generate` 直接呼叫，program 在 `programs.json`（`prompts.REQUEST_PROGRAMS`），輸出模型是 `SoloTutorTurn`（欄位見 PROMPT-DESIGN 第 3 節：`PersonalTutorTurn` 的欄位，加上 `flags`、`observations.stance_id` 與 `summary.sources`）。
 
 ### 個人對話的 `PersonalSummary` 與 `personal_summary` 工作不同
 
@@ -146,7 +146,7 @@
 
 ### `GroupTutorTurn`
 
-`personal_tutor` 在分組課的輸出：`PersonalTutorTurn` 的全部欄位，再加上和單人活動同一套的 `flags`（`SoloFlags`，十個 0／1，定義見 PROMPT-DESIGN 第 3 節），group-dialogue 用它算學生指標。`solo_tutor` 不用這個模型。
+`personal_tutor` 在分組課的輸出：`PersonalTutorTurn` 的全部欄位，再加上和單人活動同一套的 `flags`（`SoloFlags`，十個 0／1，定義見 PROMPT-DESIGN 第 3 節），group-dialogue 用它算學生指標。`solo_tutor` 不用這個模型，用的是 `SoloTutorTurn`。
 
 | 欄位 | 型別 | 必填 | 預設 | 限制 | 說明 |
 |---|---|---|---|---|---|

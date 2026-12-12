@@ -182,9 +182,7 @@ def test_voice_asks_for_confirmation_at_the_same_turn_as_typing(client, tutor):
 
     assert voice_first.view["state"] == typed_first["state"] == "in_dialogue"
     assert voice_second.view["state"] == typed_second["state"] == "confirming"
-    # The HTTP layer adds an empty "sources"; the fields themselves are the same.
-    typed_summary = {k: v for k, v in typed_second["candidate_summary"].items() if k != "sources"}
-    assert voice_second.view["candidate_summary"] == typed_summary
+    assert voice_second.view["candidate_summary"] == typed_second["candidate_summary"]
     assert voice_first.say is None
     assert voice_second.say == readout(MET["summary"], "zh-Hant")
 
@@ -217,7 +215,7 @@ def test_the_models_yes_to_a_summary_read_as_written_confirms_the_summary_that_w
     attempt_id, _, step = voice_to_confirming(client, tutor)
     out = answered(attempt_id, step, "對", replies, model=judged())
     assert out.view["state"] in ("reviewing", "awaiting_reflection_prompt")
-    assert {k: v for k, v in stored_summary(attempt_id).items() if k != "sources"} == MET["summary"]
+    assert stored_summary(attempt_id) == MET["summary"]
     assert readout(stored_summary(attempt_id), "zh-Hant") == step.say
     # The readout and the student's yes are ordinary messages the teacher sees.
     assert messages(attempt_id)[-2:] == [("tutor", step.say), ("student", "對")]
@@ -357,10 +355,16 @@ def test_there_is_no_point_to_answer_outside_one(client, tutor):
         assert vt.point_of(db, _account(db), attempt["id"], 1_000_000.0) is None
 
 
-def test_a_summary_at_the_message_limit_is_acknowledged_as_the_card_does(
-    client, tutor, monkeypatch
+@pytest.mark.parametrize("pressed_first", [False, True], ids=["read_out", "card_pressed_meanwhile"])
+def test_a_summary_at_the_message_limit_is_kept_as_heard_and_left_for_the_student_to_acknowledge(
+    client, tutor, monkeypatch, pressed_first
 ):
+    """Voice reads the capped summary and stops there: what was heard is stored, and the student
+    presses 好，我知道了 on the card as in text mode (Fizzy 12/08). Nothing is acknowledged for them.
+    A student who pressed the card while it was being read has moved on: the readout is not
+    stored after that (it would land in the next scenario, or after the final summary)."""
     from app.modules.solo_activity import attempt_machine as sm
+    from app.modules.solo_activity.contracts import ConfirmViewpointBody
 
     _, replies = tutor
     monkeypatch.setattr(sm, "MESSAGE_LIMIT", 2)
@@ -373,11 +377,29 @@ def test_a_summary_at_the_message_limit_is_acknowledged_as_the_card_does(
     with storage.transaction() as db:
         point = vt.point_of(db, _account(db), attempt["id"], 1_000_000.0)
     assert point.capped and step.say == point.expected
+    if pressed_first:
+        with storage.transaction() as db:
+            out = service.begin_action(
+                db,
+                _account(db),
+                attempt["id"],
+                "confirm_viewpoint",
+                ConfirmViewpointBody(summary_digest=point.digest),
+                1_000_000.0,
+            )
+        if "view" not in out:
+            asyncio.run(service.finish_action(out))
+    before = messages(attempt["id"])
     with storage.transaction() as db:
-        out = vt.acknowledge(db, _account(db), attempt["id"], point, step.say, 1_000_000.0)
-    view = out.view if out.follow is None else asyncio.run(service.finish_action(out.follow))
-    assert view["state"] != "confirming"
+        view = vt.keep_limit_readout(db, _account(db), attempt["id"], point, step.say, 1_000_000.0)
+    if pressed_first:
+        assert view["state"] != "confirming"
+        assert messages(attempt["id"]) == before
+        return
+    assert view["state"] == "confirming"
+    assert "confirm_viewpoint" in view["available_actions"]
     assert current(attempt["id"])["status"] == "capped"
+    assert view["messages"][-1]["role"] == "tutor" and view["messages"][-1]["text"] == step.say
 
 
 # ---- the final summary by voice --------------------------------------------------------------

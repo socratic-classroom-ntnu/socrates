@@ -1,7 +1,7 @@
 """GET /solo/courses/{id}/students: the course owner's roster (spec P1, P4, P7, P10, P12, P16).
 
 Every enrolled student, guests and expired guests included, newest 最近活動 first; 最近活動 is the
-latest update or message of any of the student's attempts in the course (as on the live page), and
+latest update or message of any started attempt in the course (as on the live page), and
 活動進度 counts completed attempts among the course's open and ended activities only."""
 
 import time
@@ -14,7 +14,15 @@ from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from tests.course_management.conftest import switch, user
 from tests.course_management.test_activities_api import act, create_activity
 from tests.course_management.test_courses_api import create_course
-from tests.solo_activity.test_solo_attempts_api import OPENING, answer, join, ok, setup, start
+from tests.solo_activity.test_solo_attempts_api import (
+    OPENING,
+    answer,
+    join,
+    ok,
+    setup,
+    start,
+    start_and_answer,
+)
 from tests.solo_activity.test_solo_guests import as_teacher, expire, join_as_guest
 
 
@@ -138,7 +146,6 @@ def test_who_is_on_the_roster_and_what_it_shows(client, tutor):
 
 
 def test_progress_counts_only_open_and_ended_activities(client, tutor):
-    _, replies = tutor
     s = setup(client)
     course_id = s["course"]["id"]
     open_a = s["activity_id"]
@@ -149,11 +156,9 @@ def test_progress_counts_only_open_and_ended_activities(client, tutor):
     deleted_e = published(client, course_id, "之後會被刪除的活動")
 
     switch(client, s["student"])
-    attempts = {}
-    for activity_id in (open_a, ended_b, deleted_e):
-        attempts[activity_id] = ok(start(client, activity_id))["id"]
-    finish(attempts[open_a])
-    finish(attempts[deleted_e])
+    ok(start(client, ended_b))
+    finish(start_and_answer(client, open_a, tutor)["id"])
+    finish(start_and_answer(client, deleted_e, tutor)["id"])
 
     now = time.time()
     set_times(ended_b, ends_at=now - 10)
@@ -168,8 +173,27 @@ def test_progress_counts_only_open_and_ended_activities(client, tutor):
     assert student["completed_activities"] == 1
 
 
-def test_last_activity_is_the_latest_of_any_attempt_in_the_course(client, tutor):
-    _, replies = tutor
+def test_opened_attempt_without_student_message_has_no_recent_activity(client, tutor):
+    s = setup(client)
+    ok(start(client, s["activity_id"]))
+
+    switch(client, s["teacher"])
+    (row,) = ok(roster(client, s["course"]["id"]))["students"]
+    assert row["last_activity_at"] is None
+
+
+def test_first_student_message_appears_in_recent_activity(client, tutor):
+    s = setup(client)
+    attempt = start_and_answer(client, s["activity_id"], tutor)
+    with storage.transaction() as db:
+        replied_at = db.get(SoloAttempt, attempt["id"]).updated_at
+
+    switch(client, s["teacher"])
+    (row,) = ok(roster(client, s["course"]["id"]))["students"]
+    assert row["last_activity_at"] >= replied_at
+
+
+def test_last_activity_is_the_latest_of_started_attempts_in_the_course(client, tutor):
     s = setup(client)
     course_id = s["course"]["id"]
     switch(client, s["teacher"])
@@ -177,15 +201,13 @@ def test_last_activity_is_the_latest_of_any_attempt_in_the_course(client, tutor)
     deleted = published(client, course_id, "第三個活動：之後會被刪除")
 
     switch(client, s["student"])
-    first = ok(start(client, s["activity_id"]))["id"]
-    replies.append(OPENING)
-    answer(client, first)
+    first = start_and_answer(client, s["activity_id"], tutor)["id"]
     second = ok(start(client, later))["id"]
-    third = ok(start(client, deleted))["id"]
+    third = start_and_answer(client, deleted, tutor)["id"]
 
     base = time.time() - 10_000
     touch(first, base + 100, message_at=base + 500)  # a message later than the attempt's update
-    touch(second, base + 300)
+    touch(second, base + 800)  # opening a different activity must not replace recent activity
     touch(third, base + 900)  # the latest of all, in an activity deleted afterwards
     with storage.transaction() as db:
         db.get(Activity, deleted).deleted = True
@@ -206,10 +228,10 @@ def test_newest_activity_first_and_the_idle_last_by_joining_order(client, tutor)
     course_id = s["course"]["id"]
     join(client, s["course"], "quiet1")
     join(client, s["course"], "busy")
-    busy_attempt = ok(start(client, s["activity_id"]))["id"]
+    busy_attempt = start_and_answer(client, s["activity_id"], tutor)["id"]
     join(client, s["course"], "quiet2")
     switch(client, s["student"])
-    early_attempt = ok(start(client, s["activity_id"]))["id"]
+    early_attempt = start_and_answer(client, s["activity_id"], tutor)["id"]
     touch(busy_attempt, time.time() - 10)
     touch(early_attempt, time.time() - 1000)
 

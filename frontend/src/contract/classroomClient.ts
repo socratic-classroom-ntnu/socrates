@@ -496,6 +496,28 @@ export function listSystemAIModels(body: SystemAIModelsInput) {
   return typedApi('/admin/system-ai/models', 'POST', { body })
 }
 
+export type VoiceAIView = components['schemas']['VoiceAIView']
+export type VoiceAIInput = components['schemas']['VoiceAIInput']
+export type VoiceAIModelsInput = components['schemas']['VoiceAIModelsInput']
+
+/** 語音連線（後台 spec P42–P49）：同系統 AI，讀取只給末四碼；儲存時後端再測一次。 */
+export function getVoiceAI() {
+  return typedApi('/admin/voice-ai', 'GET')
+}
+
+export function testVoiceAI(body: VoiceAIInput) {
+  return typedApi('/admin/voice-ai/test', 'POST', { body })
+}
+
+export function saveVoiceAI(body: VoiceAIInput) {
+  return typedApi('/admin/voice-ai', 'PUT', { body })
+}
+
+/** 這個語音服務有哪些即時語音模型；金鑰留空＝同服務時用已存的。 */
+export function listVoiceAIModels(body: VoiceAIModelsInput) {
+  return typedApi('/admin/voice-ai/models', 'POST', { body })
+}
+
 export type AIConnectionView = components['schemas']['AIConnectionView']
 export type AIConnectionInput = components['schemas']['AIConnectionInput']
 export type AIConnectionModelsInput = components['schemas']['AIConnectionModelsInput']

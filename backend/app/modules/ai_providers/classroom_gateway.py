@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import math
@@ -109,6 +110,30 @@ def _headers(binding: dict) -> dict[str, str]:
     return headers
 
 
+# A connect failure means the request never left: one more try cannot bill twice. A blip in
+# reaching the provider (QA 11/23: one ConnectTimeout) should not cost the student a turn.
+CONNECT_RETRY_PAUSE_SECONDS = 1.0
+
+
+async def _send_with_connect_retry(
+    method: str, url: str, *, payload, query, headers: dict[str, str], timeout
+) -> httpx.Response:
+    for attempt in (1, 2):
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(timeout, connect=10),
+                follow_redirects=False,
+            ) as client:
+                return await client.request(
+                    method, url, json=payload, params=query, headers=headers
+                )
+        except (httpx.ConnectTimeout, httpx.ConnectError):
+            if attempt == 2:
+                raise
+        await asyncio.sleep(CONNECT_RETRY_PAUSE_SECONDS)
+    raise AssertionError("unreachable")
+
+
 async def _bounded_request(
     binding: dict,
     *,
@@ -125,17 +150,9 @@ async def _bounded_request(
         parsed = urlparse(url)
         if binding["adapter"] == "openai-compatible":
             _public_host(parsed.hostname or "")
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(timeout, connect=10),
-            follow_redirects=False,
-        ) as client:
-            response = await client.request(
-                method,
-                url,
-                json=payload,
-                params=query,
-                headers=headers,
-            )
+        response = await _send_with_connect_retry(
+            method, url, payload=payload, query=query, headers=headers, timeout=timeout
+        )
         if response.status_code in {301, 302, 303, 307, 308}:
             location = response.headers.get("location")
             if not location:

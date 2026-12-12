@@ -37,3 +37,30 @@ def prepare_practice(read_env: Callable[[], ai_service.PlatformConfig | None]) -
         return
     with transaction() as db:
         import_env(db, config)
+
+
+# ---- 語音連線（後台 spec P43）：同一套規則，env 是 VOICE_GEMINI_API_KEY ----
+
+
+def needs_voice_import(db: Session) -> bool:
+    owner = course_service.practice_owner(db)
+    return ai_service.usable_voice_profile(db, owner.id) is None
+
+
+def import_voice_env(db: Session, config: ai_service.VoiceConfig) -> None:
+    owner = course_service.lock_practice_owner(db)
+    if ai_service.usable_voice_profile(db, owner.id) is None:
+        ai_service.save_voice_profile(db, owner.id, config, ai_service.DEPLOY_AUTHOR)
+
+
+def prepare_voice(read_env: Callable[[], ai_service.VoiceConfig | None]) -> None:
+    """Run at startup, after prepare_practice; `read_env` raises on an invalid setting."""
+    with transaction() as db:
+        needed = needs_voice_import(db)
+    if not needed:
+        return
+    config = read_env()
+    if config is None:
+        return
+    with transaction() as db:
+        import_voice_env(db, config)

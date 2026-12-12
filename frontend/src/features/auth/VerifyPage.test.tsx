@@ -34,7 +34,7 @@ test('verifies token then continues to next', async () => {
   })
   openApp('/verify?token=t-1&next=' + encodeURIComponent('/teacher/home?view=bank'))
   await waitFor(() => expect(api).toHaveBeenCalledWith('/auth/verify', 'POST', { token: 't-1' }))
-  await waitFor(() => expect(here()).toBe('/teacher/home?view=bank'))
+  await waitFor(() => expect(here()).toBe('/teach/bank/mine'))
 })
 
 test('an anonymous visitor with a valid token is sent to log in', async () => {

@@ -6,11 +6,13 @@ did not exist; only a wrong CSRF token on a write keeps its own 403.
 
 import os
 import time
+from collections.abc import Callable
 
 from fastapi import Request
 from sqlalchemy.orm import Session
 
-from app.modules.admin.contracts import AdminView, ToggleView
+from app.modules.admin import system_ai, voice_ai
+from app.modules.admin.contracts import AdminView, EnableBlocked, ToggleView
 from app.modules.identity_access import service as identity
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
@@ -52,6 +54,19 @@ def _name(db: Session, account_id: str | None) -> str | None:
     return account.username if account is not None else None
 
 
+# A switch that needs something set up before it can be turned on: the code it answers with, and
+# the check. Turning it off is always allowed, so a switch left on can still be switched off.
+_ENABLE_NEEDS: dict[str, tuple[EnableBlocked, Callable[[Session], bool]]] = {
+    "system_ai_fallback": ("SYSTEM_AI_NOT_CONFIGURED", system_ai.configured),
+    "voice_mode": ("VOICE_AI_NOT_CONFIGURED", voice_ai.configured),
+}
+
+
+def _enable_blocked(db: Session, key: str) -> EnableBlocked | None:
+    need = _ENABLE_NEEDS.get(key)
+    return need[0] if need is not None and not need[1](db) else None
+
+
 def toggle_views(db: Session) -> list[ToggleView]:
     return [
         ToggleView(
@@ -62,6 +77,7 @@ def toggle_views(db: Session) -> list[ToggleView]:
             updated_at=row.updated_at if row is not None else None,
             updated_by_name=_name(db, row.updated_by) if row is not None else None,
             disable_warning=spec.disable_warning,
+            enable_blocked=_enable_blocked(db, key),
         )
         for key, spec, row in toggles.toggle_rows(db)
     ]
@@ -70,6 +86,9 @@ def toggle_views(db: Session) -> list[ToggleView]:
 def update_toggle(db: Session, actor: Account, key: str, enabled: bool) -> ToggleView:
     if key not in toggles.DB_TOGGLES:
         raise DomainError("ADMIN_TOGGLE_NOT_FOUND", 404)
+    blocked = _enable_blocked(db, key) if enabled else None
+    if blocked is not None:
+        raise DomainError(blocked, 409)
     toggles.set_toggle(db, key, enabled, actor.id, time.time())
     return next(view for view in toggle_views(db) if view.key == key)
 

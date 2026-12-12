@@ -1,4 +1,8 @@
 @import './styles/responsive.css';
 /* Socrates · quiet editorial palette */
-:root { color-scheme:dark; font-family:Inter,"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; color:#f5eee7; background:#111017; font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; }
+:root { color-scheme:dark; font-family:Inter,"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; color:#f5eee7; background:var(--ui-color-bg); font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; }
+/* html 跟淺色頁面同色：頁面上的東西凸出外框時（例如往下開的下拉選單）不會露出黑塊。
+   示範頁（DemoSurface）沒有自己的底色，靠舊版 body 的深色漸層；外框至少一個畫面高，body 才會蓋滿整個畫面
+   （出題表單是半透明遮罩，後面不能透出淺色的 html） */
+.sc-demo-surface { min-height: 100dvh; }
 * { box-sizing:border-box; } body {margin:0;} button,input,textarea {font:inherit;} button {cursor:pointer;} a {color:#d3bca0;} button:disabled {cursor:default;opacity:.46;} :focus-visible {outline:2px solid #d7be9d;outline-offset:4px;} ::selection {background:#a895c5;color:#14101e;}

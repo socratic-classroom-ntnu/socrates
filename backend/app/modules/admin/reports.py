@@ -180,6 +180,11 @@ def _audio(details: Any) -> int:
     )
 
 
+def _openai_audio(details: Any) -> int:
+    """OpenAI Realtime's audio tokens (後台 spec P48): one number under the details object."""
+    return int(details.get("audio_tokens") or 0) if isinstance(details, dict) else 0
+
+
 def _rates() -> tuple[float, float] | None:
     raw = (env_str(INPUT_RATE_ENV).strip(), env_str(OUTPUT_RATE_ENV).strip())
     if not all(raw):
@@ -236,8 +241,10 @@ def voice_report(db: Session, days: int, now: float | None = None) -> VoiceRepor
                 model=meta.get("actual_model") or meta.get("requested_model"),
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
-                audio_input_tokens=_audio(usage.get("promptTokensDetails")),
-                audio_output_tokens=_audio(usage.get("responseTokensDetails")),
+                audio_input_tokens=_audio(usage.get("promptTokensDetails"))
+                or _openai_audio(usage.get("input_token_details")),
+                audio_output_tokens=_audio(usage.get("responseTokensDetails"))
+                or _openai_audio(usage.get("output_token_details")),
                 cost=cost,
             )
         )

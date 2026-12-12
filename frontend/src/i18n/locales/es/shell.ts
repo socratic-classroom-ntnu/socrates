@@ -136,7 +136,7 @@ const shell: Shape<typeof zhHant> = {
     admin: 'Administración',
     label: 'Menú principal',
     home: 'Inicio',
-    dialogues: 'Mis diálogos',
+    dialogues: 'Mis prácticas',
     groups: 'Clases en grupo',
     me: 'Yo',
     bank: 'Mi banco de preguntas',

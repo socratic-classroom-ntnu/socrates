@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.modules.admin import reports, service, system_ai
+from app.modules.admin import reports, service, system_ai, voice_ai
 from app.modules.admin.contracts import (
     AdminCreate,
     AdminView,
@@ -16,6 +16,9 @@ from app.modules.admin.contracts import (
     SystemAIView,
     ToggleUpdate,
     ToggleView,
+    VoiceAIInput,
+    VoiceAIModelsInput,
+    VoiceAIView,
     VoiceReportView,
 )
 from app.modules.identity_access import service as identity
@@ -105,6 +108,54 @@ async def list_system_ai_models(body: SystemAIModelsInput, request: Request) -> 
         owner_id, stored, _ = system_ai.current(db)
     config = system_ai.with_key(draft, stored)
     return SystemAIModelsView(models=await system_ai.models(config, owner_id))
+
+
+# ---- 語音連線（spec P42–P49）：同系統 AI，服務的呼叫都在兩段 transaction 之間 ----
+
+
+@router.get("/voice-ai", response_model=VoiceAIView)
+def get_voice_ai(request: Request) -> VoiceAIView:
+    with transaction() as db:
+        service.admin_account(db, request)
+        return voice_ai.view(db)
+
+
+@router.post("/voice-ai/test", response_model=SystemAITestView)
+async def test_voice_ai(body: VoiceAIInput, request: Request) -> SystemAITestView:
+    draft = voice_ai.check_fields(body.adapter, body.model, body.voice_name, body.api_key)
+    with transaction() as db:
+        service.admin_account(db, request, mutation=True)
+        stored, _ = voice_ai.current(db)
+    await voice_ai.probe(voice_ai.with_key(draft, stored))
+    return SystemAITestView()
+
+
+@router.put("/voice-ai", response_model=VoiceAIView)
+async def put_voice_ai(body: VoiceAIInput, request: Request) -> VoiceAIView:
+    draft = voice_ai.check_fields(body.adapter, body.model, body.voice_name, body.api_key)
+    with transaction() as db:
+        service.admin_account(db, request, mutation=True)
+        stored, seen = voice_ai.current(db)
+    # Tested again: the page's word is not enough (P44).
+    config = await voice_ai.probe(voice_ai.with_key(draft, stored))
+    with transaction() as db:
+        # Checked again: whoever started this may have lost the admin role during the test.
+        actor = service.admin_account(db, request, mutation=True)
+        voice_ai.save(db, config, actor.id, seen)
+    with transaction() as db:
+        return voice_ai.view(db)
+
+
+@router.post("/voice-ai/models", response_model=SystemAIModelsView)
+async def list_voice_ai_models(body: VoiceAIModelsInput, request: Request) -> SystemAIModelsView:
+    """The realtime voice models the chosen service offers (P44); a blank key lists with the
+    saved one, for the same service only."""
+    draft = voice_ai.check_source(body.adapter, body.api_key)
+    with transaction() as db:
+        service.admin_account(db, request, mutation=True)
+        stored, _ = voice_ai.current(db)
+    config = voice_ai.with_key(draft, stored)
+    return SystemAIModelsView(models=await voice_ai.models(config.adapter, config.api_key))
 
 
 # ---- 報表：從紀錄算，不呼叫模型；days＝往回看幾天 ----

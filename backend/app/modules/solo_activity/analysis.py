@@ -16,8 +16,9 @@ from app.modules.course_management.contracts import ActivityTimes, status
 from app.modules.course_management.repositories import Course, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
-from app.modules.solo_activity.repositories import SoloAttempt
 from app.modules.solo_activity.guest_records import student_kinds
+from app.modules.solo_activity.practice_records import first_student_times
+from app.modules.solo_activity.repositories import SoloAttempt
 from app.modules.solo_activity.service import final_status
 
 
@@ -64,7 +65,13 @@ def analysis_view(db, account: Account, activity_id: str, at: float) -> dict:
         if revision is not None
         else {}
     )
-    started = [(e, attempts[e.account_id]) for e in enrolled if e.account_id in attempts]
+    first_messages = first_student_times(db, [row.id for row in attempts.values()])
+    started_attempts = {
+        account_id: row for account_id, row in attempts.items() if row.id in first_messages
+    }
+    started = [
+        (e, started_attempts[e.account_id]) for e in enrolled if e.account_id in started_attempts
+    ]
     # Numbered over the whole course, not only those who started.
     kinds = student_kinds(db, enrolled, at)
     done = sum(1 for _, row in started if row.state == "completed")

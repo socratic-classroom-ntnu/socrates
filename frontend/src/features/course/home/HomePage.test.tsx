@@ -91,9 +91,9 @@ test('a student with no courses sees the empty state and the code form', async (
   open({})
   expect(await screen.findByRole('heading', { name: '還沒有加入任何課程' })).toBeInTheDocument()
   expect(screen.getByText('輸入老師給的代碼加入課程。')).toBeInTheDocument()
-  // 畫布 MyCoursesEmpty：也可以先到我的對話練習
-  expect(screen.getByText('也可以先到「我的對話」練習。')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /去我的對話/ })).toHaveAttribute('href', '/my-dialogues')
+  // 畫布 MyCoursesEmpty：也可以先到我的練習練習
+  expect(screen.getByText('也可以先到「我的練習」練習。')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /去我的練習/ })).toHaveAttribute('href', '/my-dialogues')
   expect(screen.getByLabelText('課程代碼')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '掃描' })).toBeNull()
   // 沒有課時標題不帶數量，加入課程照樣在標題列
@@ -357,6 +357,31 @@ test('create=1 opens the create-course drawer for a teacher and closing removes 
   fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(where()).toBe('/?tab=teach')
+})
+
+test('closing the drawer opened from the bank also clears topic and bankItem', async () => {
+  open({ teaching: [teaching] }, '/?tab=teach&create=1&topic=t-1&bankItem=b-1', { 'GET /auth/me': signedInTeacher })
+  const dialog = await screen.findByRole('dialog', { name: '建立課程' })
+  fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+  expect(where()).toBe('/?tab=teach')
+})
+
+test('create=1 with bankItem opens the new course\'s new-activity page with that question', async () => {
+  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /courses': { teaching: [], learning: [] }, 'POST /courses': { id: 'c-1' } })
+  renderAt('/?tab=teach&create=1&bankItem=b-1', '/', <HomePage />)
+  fireEvent.change(await screen.findByLabelText(/課程名稱/), { target: { value: '科技倫理' } })
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '建立課程' })) })
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1/activities/new?bankItem=b-1'))
+})
+
+test('after closing a drawer opened from the bank, + create course opens the course page', async () => {
+  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /courses': { teaching: [teaching], learning: [] }, 'POST /courses': { id: 'c-1' } })
+  renderAt('/?tab=teach&create=1&topic=t-1', '/', <HomePage />)
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }))
+  fireEvent.click(screen.getByRole('button', { name: /建立課程/ }))
+  fireEvent.change(await screen.findByLabelText(/課程名稱/), { target: { value: '科技倫理' } })
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '建立課程' })) })
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
 })
 
 test('scan with camera already allowed goes to the scan page', async () => {

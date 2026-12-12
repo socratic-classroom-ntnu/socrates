@@ -58,7 +58,7 @@ def test_solo_tutor_is_a_request_program_under_the_iron_rules():
     with Session(engine) as db:
         messages, schema, _ = prompts.compile_program(db, "solo_tutor", {"answer": "x"})
     assert messages[0]["content"].startswith(iron_rules.rules_for("solo_tutor"))
-    assert schema is prompts.SCHEMAS["PersonalTutorTurn"]
+    assert schema is prompts.SCHEMAS["SoloTutorTurn"]
 
 
 def test_the_tutor_challenges_the_reason_before_it_counts_as_tested():

@@ -136,7 +136,7 @@ const shell: Shape<typeof zhHant> = {
     admin: '后台',
     label: '主菜单',
     home: '首页',
-    dialogues: '我的对话',
+    dialogues: '我的练习',
     groups: '分组课',
     me: '我',
     bank: '个人题库',

@@ -330,3 +330,16 @@ def test_an_expired_guests_words_in_the_teachers_radar_go_with_them(client, tuto
     guests.expire_guests(now=time.time() + 10**7)
     assert "訪客自己的話" not in json.dumps(events(), ensure_ascii=False)
     assert events()  # the teacher's own requests stay
+
+
+def test_the_voice_connection_form_body_is_never_read(client):
+    """Its key can arrive where no field name hides it (a bare string, a list): the body of every
+    /admin/voice-ai request is skipped, like the 系統 AI's (後台 spec P49)."""
+    as_admin(client)
+    secret = "sk-voice-never-logged-6161"
+    client.put("/api/v2/admin/voice-ai", json=secret)
+    client.post("/api/v2/admin/voice-ai/test", json=[secret])
+    client.post("/api/v2/admin/voice-ai/models", json={"adapter": "openai", "k": secret})
+    assert secret not in json.dumps(events(), ensure_ascii=False)
+    voice = [e for e in events("request") if "/api/v2/admin/voice-ai" in e["name"]]
+    assert voice and all(e["data"]["body"] is None for e in voice)

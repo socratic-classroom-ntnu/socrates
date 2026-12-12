@@ -10,6 +10,7 @@ from app.modules.llm_runtime.contracts import (
     OtherSuggestionResult,
     PersonalSummary,
     PersonalTutorTurn,
+    ScenarioExtension,
     SummaryResult,
     TutorTurn,
 )
@@ -28,6 +29,7 @@ MODELS = (
     LLMStudentTurn,
     OtherSuggestionResult,
     ScriptAssistResult,
+    ScenarioExtension,
 )
 
 
@@ -177,3 +179,9 @@ def test_title_field_survives_while_title_annotations_go():
     assert "title" not in schema["properties"]["title"]
     gemini = gemini_response_schema(ScriptAssistResult)
     assert "title" in gemini["properties"] and "title" not in gemini["properties"]["title"]
+
+
+def test_the_scenario_opening_is_required_by_every_provider():
+    """A written scenario always comes with Socrates' opening for it; no provider may leave it out."""
+    assert "lead" in openai_response_schema(ScenarioExtension)["required"]
+    assert "lead" in gemini_response_schema(ScenarioExtension)["required"]

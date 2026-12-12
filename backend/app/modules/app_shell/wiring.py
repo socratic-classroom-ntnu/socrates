@@ -32,7 +32,9 @@ from app.modules.identity_access.service import (
     registered_guest_hooks,
 )
 from app.modules.notifications.guest_records import HOOK as notification_guest_records
+from app.modules.admin import voice_ai
 from app.modules.platform.interaction_log import GUEST_HOOK as interaction_log_guest_records
+from app.modules.platform.toggles import register_ready_check
 from app.modules.solo_activity.enrollment_records import HOOK as solo_enrollment_records
 from app.modules.solo_activity.guest_records import HOOK as solo_guest_records
 
@@ -58,6 +60,8 @@ def install() -> None:
     register_profile_usage_check(ai_student_profile_check)
     register_profile_usage_check(script_profile_check)
     register_active_room_ai_settings_handler(update_ai_student_profiles)
+    # Voice mode also needs a voice connection, which platform cannot look up (後台 spec P48).
+    register_ready_check("voice_mode", voice_ai.configured)
     extend_account_view(account_classroom_progress)
     register_guest_hook("course-management", course_guest_records)
     register_guest_hook("solo-activity", solo_guest_records)

@@ -1,5 +1,6 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '../../i18n/useT'
+import type { VoiceSaid } from './voice/useSoloVoice'
 import { can, currentScenario, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
 import { SummaryRows } from './SummaryRows'
 
@@ -9,15 +10,23 @@ const FOLLOW_LATEST_THRESHOLD = 96
 // Matches the phone breakpoint in solo.css, where the whole conversation scrolls instead of the timeline.
 const PHONE_QUERY = '(max-width: 767px)'
 
+export function onPhone() {
+  return typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
+}
+
 type Props = {
   view: SoloAttemptView
   pendingStudent?: { text: string; first: boolean } | null
+  /** Voice mode: what was said since the last view, shown before the backend stores it (useSoloVoice). */
+  pendingVoice?: VoiceSaid
   waiting?: boolean
   retrying?: boolean
   onRetry?: () => void
+  /** #282: the final review card follows the timeline; on desktop the card decides where the column scrolls. */
+  cardBelow?: boolean
 }
 
-export function SoloTimeline({ view, pendingStudent = null, waiting = false, retrying = false, onRetry }: Props) {
+export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], waiting = false, retrying = false, onRetry, cardBelow = false }: Props) {
   const { t } = useT('solo')
   const timelineRef = useRef<HTMLElement>(null)
   const followLatest = useRef(true)
@@ -25,16 +34,19 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
   const [openEarlier, setOpenEarlier] = useState<ReadonlySet<number>>(new Set())
   const messages = withoutConfirmingFollowUp(view)
   const scenario = currentScenario(view)
-  const contentKey = `${messages.map(message => message.id).join(':')}|${pendingStudent?.text ?? ''}|${waiting}`
+  const contentKey = `${messages.map(message => message.id).join(':')}|${pendingStudent?.text ?? ''}|${pendingVoice.map(item => item.text).join('|')}|${waiting}`
   /** Desktop scrolls the timeline; a phone (A1m) scrolls the whole conversation under the header. */
   function scroller(): HTMLElement | null {
     const timeline = timelineRef.current
-    const phone = typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
-    return phone ? timeline?.closest<HTMLElement>('.solo-conversation') ?? timeline : timeline
+    return onPhone() ? timeline?.closest<HTMLElement>('.solo-conversation') ?? timeline : timeline
   }
+  const cardBelowRef = useRef(cardBelow)
+  cardBelowRef.current = cardBelow
 
   // Instant, not smooth: a smooth scroll is dropped when the layout changes mid-animation.
   function showLatest() {
+    // #282: on desktop the column scrolls as one and stops at the card's title (FinalReview), not at the bottom.
+    if (cardBelowRef.current && !onPhone()) return
     const target = scroller()
     if (target && followLatest.current && typeof target.scrollTo === 'function') {
       target.scrollTo({ top: target.scrollHeight, behavior: 'auto' })
@@ -74,6 +86,8 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
   const savedId = awaitingReply ? messages.filter(message => message.role === 'student').at(-1)?.id : undefined
   // X2, or a reply that never came (stale wait): retry in the conversation instead of thinking.
   const offerRetry = can(view, 'retry') && !retrying
+  // Voice mode: the student's first line in a scenario with no stored answer yet is its first answer.
+  const firstVoiceAnswer = messages.some(message => message.role === 'student') ? -1 : pendingVoice.findIndex(item => item.role === 'student')
   /** One scenario's messages, in order; the student's first one is labelled as the first answer. */
   function messageList(list: Message[]) {
     let studentIndex = 0
@@ -120,14 +134,35 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
       {said.length > 0 && <button type="button" className="solo-earlier__toggle" aria-expanded={opened} aria-controls={opened ? partId : undefined}
         onClick={() => toggleEarlier(item.index)}>{t(opened ? 'earlier.hide' : 'earlier.show', { number })}</button>}
       {opened && <section id={partId} className="solo-earlier" aria-label={t('earlier.label', { number })}>
-        <article className="solo-scenario">
-          <strong>{t('scenarioTitle', { number })}</strong>
-          <p>{item.text}</p>
-        </article>
+        {item.index > 0
+          ? scenarioOpening(item)
+          : <article className="solo-scenario">
+            <strong>{t('scenarioTitle', { number })}</strong>
+            <p>{item.text}</p>
+          </article>}
         {messageList(said)}
       </section>}
       {confirmedCard(item)}
     </Fragment>
+  }
+  /** A written scenario opens with one ordinary message from Socrates: the opening written for it,
+   *  which puts the change as a "what if"; the scenario itself is only on the board (P3, 12/08).
+   *  Without one (written before openings existed) the fixed opening says what changed (fb017) and
+   *  asks for the first intuition; with nothing recorded on what changed, the scenario is shown
+   *  first, as nothing else would tell the student what it is. */
+  function scenarioOpening(item: SoloScenario) {
+    const tutor = (key: string, body: ReactNode) => <article key={key} className="solo-message solo-message--tutor">
+      <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
+      <div><strong>{t('timeline.socrates')}</strong>{body}</div>
+    </article>
+    if (item.lead) return tutor(`opening-${item.id}`, <p>{item.lead}</p>)
+    return <>
+      {!item.change && tutor(`scenario-${item.id}`, <p>{item.text}</p>)}
+      {tutor(`opening-${item.id}`, <>
+        {item.change && <p>{t('next.change', { condition: item.change.condition, before: item.change.before, after: item.change.after })}</p>}
+        <p>{t('next.intuition')}</p>
+      </>)}
+    </>
   }
   function confirmedCard(item: SoloScenario) {
     const summary = item.confirmed_summary ?? item.capped_summary
@@ -142,24 +177,22 @@ export function SoloTimeline({ view, pendingStudent = null, waiting = false, ret
   return <section ref={timelineRef} className="solo-timeline" aria-label={t('timeline.label')} onScroll={trackScroll}>
     {earlier.map(earlierPart)}
     {scenario && scenario.index > 0
-      ? <>
-        <article className="solo-scenario">
-          <strong>{t('scenarioTitle', { number: scenario.index + 1 })}</strong>
-          <span>{t('next.scenarioLabel')}</span>
-          {/* fb017: the new scenario mostly repeats the last one; say first what it changed. */}
-          {scenario.change && <p className="solo-scenario__change">{t('next.change', { condition: scenario.change.condition, before: scenario.change.before, after: scenario.change.after })}</p>}
-          <p>{scenario.text}</p>
-        </article>
-        <article className="solo-message solo-message--tutor">
-          <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-          <div><strong>{t('timeline.socrates')}</strong><p>{t('next.intuition')}</p></div>
-        </article>
-      </>
+      ? scenarioOpening(scenario)
       : <article className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
         <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.opening', { name: view.display_name })}</p></div>
       </article>}
     {messageList(messages)}
+    {pendingVoice.map((item, index) => item.role === 'tutor'
+      ? <article key={`voice-${index}`} className="solo-message solo-message--tutor">
+        <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
+        <div><strong>{t('timeline.socrates')}</strong><p>{item.text}</p></div>
+      </article>
+      : <article key={`voice-${index}`} className="solo-message solo-message--student">
+        {/* Labelled as messageList will label it once stored: this scenario's first answer, or not. */}
+        <strong className="solo-message__label">{firstVoiceAnswer === index ? t('timeline.meFirst') : t('timeline.me')}</strong>
+        <div><p>{item.text}</p></div>
+      </article>)}
     {pendingStudent && <article className="solo-message solo-message--student">
       <strong className="solo-message__label">{pendingStudent.first ? t('timeline.meFirst') : t('timeline.me')}</strong>
       <div><p>{pendingStudent.text}</p></div>

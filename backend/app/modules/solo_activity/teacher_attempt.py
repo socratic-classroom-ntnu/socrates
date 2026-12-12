@@ -36,7 +36,16 @@ from app.modules.solo_activity.service import (
 )
 
 NOT_FOUND = ("ACTIVITY_NOT_FOUND", 404)
-_SCENARIO_FIELDS = ("index", "id", "text", "change", "answer", "status", "confirmed_summary")
+_SCENARIO_FIELDS = (
+    "index",
+    "id",
+    "text",
+    "change",
+    "answer",
+    "status",
+    "confirmed_summary",
+    "lead",
+)
 
 
 def now() -> float:

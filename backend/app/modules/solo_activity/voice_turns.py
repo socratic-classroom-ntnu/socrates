@@ -13,8 +13,9 @@ through the typing path:
 - At a confirmation point the backend offers (a scenario's summary, or the final summary), the
   next thing Socrates says is the readout built from that summary (voice_readout). The student's
   spoken answer is judged (voice_judge) and presses one of the two actions offered there, 對 or
-  不太對 (voice_confirmation.decide); a summary reached at the message limit is only acknowledged,
-  as on the card, with nothing to answer.
+  不太對 (voice_confirmation.decide); a summary reached at the message limit is only read: what
+  was heard is kept, and the student acknowledges it on the card (keep_limit_readout). The relay
+  no longer takes the final summary to voice (Fizzy 12/08); its point stays here for now.
 
 ``VoiceStep.say`` is what the voice model must say next, word for word; the relay hands it back
 as ``spoken`` with the transcript of what was actually heard.
@@ -23,7 +24,7 @@ as ``spoken`` with the transcript of what was actually heard.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -82,12 +83,26 @@ def locale_of(account: Account) -> str:
     return str(account.locale or service.DEFAULT_LOCALE)
 
 
-def begin_turn(db: Any, account: Account, attempt_id: str, said: str, at: float) -> dict[str, Any]:
+def begin_turn(
+    db: Any,
+    account: Account,
+    attempt_id: str,
+    said: str,
+    at: float,
+    *,
+    practice_clock: Callable[[], float] | None = None,
+) -> dict[str, Any]:
     """Tx1 of one exchange: what the student said, as an ordinary message."""
     prepared: dict[str, Any] = service.begin_action(
-        db, account, attempt_id, "send_message", SendMessageBody(text=said), at
+        db,
+        account,
+        attempt_id,
+        "send_message",
+        SendMessageBody(text=said),
+        at,
+        practice_clock=practice_clock,
     )
-    return prepared
+    return {**prepared, "account_id": account.id, "attempt_id": attempt_id}
 
 
 async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceStep:
@@ -97,6 +112,7 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
     """
     if "view" in prepared:
         await heard
+        await service.ensure_prepared_attempt_visible(prepared)
         return VoiceStep(view=prepared["view"])
     # The student hears the voice model, never reply_text: only the summary is held to the script.
     tutor = service._call_tutor(prepared, unshown=("reply_text",))
@@ -117,7 +133,8 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
                 service._add_message(db, row, "tutor", heard_text)
         else:
             turn = called[0]
-            new = machine.apply_tutor_turn(a, key, turn)
+            sources = service._located(turn.summary.sources, prepared["message_texts"])
+            new = machine.apply_tutor_turn(a, key, turn, sources)
             if new is not None:
                 service._add_message(
                     db,
@@ -147,7 +164,7 @@ placements: set[asyncio.Task[None]] = set()
 
 
 def _place_later(placing: dict[str, Any]) -> None:
-    task = asyncio.get_running_loop().create_task(service.write_stance(placing))
+    task = asyncio.get_running_loop().create_task(service.write_deferred(placing))
     placements.add(task)
     task.add_done_callback(placements.discard)
 
@@ -198,22 +215,19 @@ def _note(db: Any, row: Any, audit: dict[str, Any]) -> None:
         db.flush()
 
 
-def acknowledge(
+def keep_limit_readout(
     db: Any, account: Account, attempt_id: str, point: Point, heard: str, at: float
-) -> VoiceStep:
-    """A summary at the message limit: read, then acknowledged as the card does (stored capped)."""
+) -> dict[str, Any]:
+    """A summary at the message limit, read by voice: what the student heard is stored, and the
+    attempt stays at the card, where the student presses 好，我知道了 as in text mode. If the student
+    already pressed it while it was being read, the attempt has moved on and nothing is stored."""
     row = service._locked_attempt(db, account, attempt_id)
     service._refuse_if_ended(db, row, at)  # #212: nothing is written once the activity has ended
-    service._add_message(db, row, "tutor", heard)
-    out = service.begin_action(
-        db,
-        account,
-        attempt_id,
-        "confirm_viewpoint",
-        ConfirmViewpointBody(summary_digest=point.digest),
-        at,
-    )
-    return VoiceStep(view=out.get("view"), follow=None if "view" in out else out)
+    now = point_of(db, account, attempt_id, at)
+    if now is not None and now.kind == point.kind and now.digest == point.digest:
+        service._add_message(db, row, "tutor", heard)
+    view: dict[str, Any] = service._attempt_view(db, row, at)
+    return view
 
 
 def answer(

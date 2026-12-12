@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
 import { useResource } from '../../../../contract/useResource'
@@ -10,6 +10,7 @@ import { errorCode, errorMessage } from '../../../../i18n/errors'
 import { formatDateTime } from '../../../../i18n/format'
 import { useT } from '../../../../i18n/useT'
 import { Button, ButtonLink, describedBy, Field, FieldError, FieldHint, FormError, RequiredMark, StatusPill } from '../../../../ui'
+import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
 import { activityDraftKey } from './draftStorage'
 import {
@@ -19,6 +20,7 @@ import {
 import { ErrorSummary } from './ErrorSummary'
 import { locate } from './problemText'
 import { useActivityDraftRecovery } from './useActivityDraftRecovery'
+import { questionSource, useQuestionPrefill } from './useQuestionPrefill'
 import '../../../../styles/editor.css'
 
 type View = components['schemas']['ActivityTeacherView']
@@ -90,9 +92,29 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const [focusField, setFocusField] = useState<string | null>(null)
   const coursePath = `/teach/courses/${course.id}`
 
-  const draftKey = mode === 'readonly' || !account ? null
+  // 新增活動頁網址帶的題目（題庫 1/3〈新增活動頁帶入題目〉）：只在打開時讀一次
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [source] = useState(() => view ? null : questionSource(searchParams))
+  const prefill = useQuestionPrefill(source, question => {
+    edits.current += 1
+    setForm(current => ({ ...current, ...question }))
+    setDirty(true)
+  }, () => setSearchParams(current => {
+    // 帶入一次就從網址拿掉，之後重新整理照本機暫存平常的規則
+    const next = new URLSearchParams(current)
+    next.delete('topic')
+    next.delete('bankItem')
+    return next
+  }, { replace: true }))
+  const prefilling = prefill.status === 'loading'
+
+  // 讀題目時先不碰本機暫存；帶入成功時帶入的題目優先，不問要不要恢復
+  const draftKey = mode === 'readonly' || !account || prefilling ? null
     : activityDraftKey(account.id, view ? { kind: 'activity', activityId: view.id } : { kind: 'new', courseId: course.id })
-  const recovery = useActivityDraftRecovery({ key: draftKey, form, setForm: restored => { edits.current += 1; setForm(restored); setDirty(true) }, dirty, baseline })
+  const recovery = useActivityDraftRecovery({
+    key: draftKey, form, setForm: restored => { edits.current += 1; setForm(restored); setDirty(true) }, dirty, baseline,
+    skipOffer: prefill.status === 'filled',
+  })
 
   useEffect(() => {
     if (!focusField) return
@@ -106,6 +128,20 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     setDirty(true)
     // 已經顯示的錯誤，補好的就拿掉；沒顯示過的不在打字時冒出來
     if (clientProblems.length) setClientProblems(current => validate(next, nowSeconds(), { startFixed: !startEditable }).filter(p => current.some(c => c.field === p.field)))
+  }
+
+  // 從右側欄或挑選視窗帶入題目（題庫 2/3）：只換兩欄，跟打字一樣會進本機暫存；
+  // 收合的卡片展開、游標到活動名稱，上次存檔留下的錯誤和「找不到這個題目」一併清掉
+  function applyQuestion(question: { title: string; scenario: string }) {
+    edits.current += 1
+    setForm(current => ({ ...current, title: question.title.slice(0, LIMITS.title), scenario: question.scenario.slice(0, LIMITS.scenario) }))
+    setDirty(true)
+    setClientProblems([])
+    setServerProblems([])
+    setFailure(null)
+    prefill.dismiss()
+    setClosed(false)
+    setFocusField('title')
   }
 
   function jump(problem: Problem) {
@@ -239,25 +275,27 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const fieldError = (field: string) => { const p = problems.find(x => x.field === field); return p ? locate(p, t).message : null }
   const startEditable = mode === 'new' || mode === 'draft' || (mode === 'published' && view?.status === 'scheduled')
   const readonlyAll = mode === 'readonly'
+  // 讀網址帶的題目時表單先不能編輯
+  const frozen = readonlyAll || prefilling
 
   const buttons: ReactNode = {
     new: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="outline" className="editor-head__button" disabled={busy} onClick={() => void saveNew(false)}>{t('actions.saveToList')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveNew(true)}>{t('actions.create')}</Button>
+      <Button variant="outline" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveNew(false)}>{t('actions.saveToList')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveNew(true)}>{t('actions.create')}</Button>
     </>,
     draft: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="outline" className="editor-head__button" disabled={busy} onClick={() => void saveExisting(false)}>{t('actions.saveChanges')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveExisting(true)}>{t('actions.create')}</Button>
+      <Button variant="outline" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(false)}>{t('actions.saveChanges')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(true)}>{t('actions.create')}</Button>
     </>,
     published: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveExisting(true)}>{t('actions.saveChanges')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(true)}>{t('actions.saveChanges')}</Button>
     </>,
     locked: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveDetails()}>{t('actions.saveChanges')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveDetails()}>{t('actions.saveChanges')}</Button>
     </>,
     readonly: <ButtonLink variant="quiet" className="editor-head__button" to={coursePath}>{t('actions.back')}</ButtonLink>,
   }[mode]
@@ -273,7 +311,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       </div>
     : null
 
-  return <main className="editor-page">
+  return <main className="editor-page" aria-busy={prefilling || undefined}>
     <header className="editor-head">
       <div className="editor-head__title">
         <nav className="editor-crumbs" aria-label={t('crumb')}><Link to="/?tab=teach">{t('crumb')}</Link><span aria-hidden="true">/</span><Link to={coursePath}>{course.name}</Link></nav>
@@ -296,6 +334,11 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     {banner}
     {problems.length > 0 && <ErrorSummary />}
     {failure !== null && <FormError role="alert">{errorMessage(t, failure)}</FormError>}
+    {prefilling && <p className="editor-banner" role="status">{t('prefill.loading')}</p>}
+    {prefill.status === 'notFound' && <FormError role="alert">{t('prefill.notFound')}</FormError>}
+    {prefill.status === 'failed' && <FormError role="alert">
+      {errorMessage(t, prefill.error)} <Button variant="outline" onClick={prefill.retry}>{t('prefill.retry')}</Button>
+    </FormError>}
     {gone && <FormError role="alert">{t('notices.notFound')} <Link to={coursePath}>{t('actions.toCourse')}</Link></FormError>}
 
     <div className="editor-columns">
@@ -312,8 +355,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
                 <legend>{t('fields.start')}</legend>
                 {startEditable ? <>
                   <div role="radiogroup" aria-label={t('fields.start')} className="segmented">
-                    <button type="button" role="radio" aria-checked={form.start.mode === 'now'} onClick={() => change({ ...form, start: { mode: 'now' } })}>{t('fields.startNow')}</button>
-                    <button type="button" role="radio" aria-checked={form.start.mode === 'at'} onClick={() => change({ ...form, start: form.start.mode === 'at' ? form.start : { mode: 'at', date: '', time: '' } })}>{t('fields.startAt')}</button>
+                    <button type="button" role="radio" aria-checked={form.start.mode === 'now'} disabled={prefilling} onClick={() => change({ ...form, start: { mode: 'now' } })}>{t('fields.startNow')}</button>
+                    <button type="button" role="radio" aria-checked={form.start.mode === 'at'} disabled={prefilling} onClick={() => change({ ...form, start: form.start.mode === 'at' ? form.start : { mode: 'at', date: '', time: '' } })}>{t('fields.startAt')}</button>
                   </div>
                   {form.start.mode === 'at' && <DateTimeField id="start" label={t('fields.start')} value={form.start} invalid={Boolean(fieldError('start'))}
                     describedBy={describedBy(fieldError('start') && 'start-error', !readonlyAll && 'editor-window-hint')}
@@ -323,7 +366,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
               </fieldset>
               <fieldset className="editor-window__end">
                 <legend>{t('fields.end')}<RequiredMark /></legend>
-                <DateTimeField id="end" label={t('fields.end')} value={form.end} readOnly={readonlyAll} invalid={Boolean(fieldError('end'))}
+                <DateTimeField id="end" label={t('fields.end')} value={form.end} readOnly={frozen} invalid={Boolean(fieldError('end'))}
                   describedBy={describedBy(fieldError('end') && 'end-error', !readonlyAll && 'editor-window-hint')}
                   min={form.start.mode === 'at' && form.start.date && form.start.time ? form.start : undefined}
                   onChange={value => change({ ...form, end: value })} />
@@ -332,16 +375,21 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
             </div>
             {!readonlyAll && <FieldHint id="editor-window-hint">{mode === 'locked' ? t('fields.lockedWindowHint') : t('fields.windowHint')}</FieldHint>}
             <EditorField id="title" label={t('fields.title')} required error={fieldError('title')} t={t}>
-              <input id="title" value={form.title} maxLength={LIMITS.title} readOnly={readonlyAll}
+              <input id="title" value={form.title} maxLength={LIMITS.title} readOnly={frozen}
                 aria-invalid={fieldError('title') ? true : undefined} aria-describedby={describedBy(fieldError('title') && 'title-error')} onChange={event => change({ ...form, title: event.target.value })} />
             </EditorField>
             <EditorField id="scenario" label={t('fields.scenario')} hint={t('fields.scenarioHint')} required error={fieldError('scenario')} t={t}>
-              <textarea id="scenario" rows={4} value={form.scenario} maxLength={LIMITS.scenario} readOnly={readonlyAll || mode === 'locked'}
+              <textarea id="scenario" rows={4} value={form.scenario} maxLength={LIMITS.scenario} readOnly={frozen || mode === 'locked'}
                 aria-invalid={fieldError('scenario') ? true : undefined} aria-describedby={describedBy(fieldError('scenario') && 'scenario-error', 'scenario-hint')} onChange={event => change({ ...form, scenario: event.target.value })} />
             </EditorField>
           </div>}
         </section>
       </div>
+      {mode === 'new' && <QuestionSidebar
+        current={form}
+        blocked={busy || frozen || recovery.restoreOpen || recovery.checking}
+        onApply={applyQuestion}
+      />}
     </div>
 
     {recovery.restoreOpen && <Dialog

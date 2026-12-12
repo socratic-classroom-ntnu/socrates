@@ -171,7 +171,7 @@ class PersonalSummaryView(View):
     unresolved_issue: str
     # Why the reasons sit near principle_hint; empty when there is none (or stored before it).
     principle_note: str = ""
-    # Empty until llm-runtime hands solo-activity validated, located citations.
+    # The tutor's quotes, located in the student's messages; empty for summaries stored before.
     sources: list[CitationSourceView] = Field(default_factory=list)
 
 
@@ -195,6 +195,9 @@ class SoloScenarioView(View):
     # A capped scenario: the summary the student saw and acknowledged, so an earlier scenario still
     # shows what it ended with. None otherwise. Only the student's own view carries it.
     capped_summary: PersonalSummaryView | None = None
+    # A written scenario: what Socrates says to open it, shown after its text. None for the
+    # teacher's scenario and for one written before openings existed.
+    lead: str | None = None
 
 
 class FinalSummaryPointView(View):
@@ -405,6 +408,8 @@ class TeacherScenarioView(View):
     rejected_at: list[float]
     # Where the scenario starts in `messages`; None before it has a message. Not affected by `after`.
     first_message_id: str | None
+    # What Socrates said to open a written scenario, as the student read it; None otherwise.
+    lead: str | None = None
     # Where the student's stated position sits in the activity's stance space, oldest first: a
     # change of mind adds one and the earlier ones stay. Empty without a stance space.
     stances: list[TeacherStanceView]
@@ -531,6 +536,7 @@ class PracticeDialogue(View):
     status: Literal["in_progress", "completed"]  # completed only when the attempt is completed
     created_at: float
     updated_at: float  # the attempt's last update; the list is newest first
+    available_actions: list[Literal["delete"]]
     # fb014: a completed dialogue's conclusion, so the list shows it without opening the dialogue.
     # None while in progress, and for one finished without any summary.
     conclusion: str | None = None

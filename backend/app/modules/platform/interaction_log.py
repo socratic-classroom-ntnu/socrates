@@ -60,12 +60,14 @@ HIDDEN_KEYS = frozenset(
         "alias",
     }
 )
-# Requests whose bodies are never read: sign-in, the account, AI connections, the 系統 AI.
+# Requests whose bodies are never read: sign-in, the account, AI connections, the 系統 AI and
+# the voice connection (後台 spec P49).
 NO_BODY = (
     "/api/v2/auth",
     "/api/v2/account",
     "/api/v2/provider-profiles",
     "/api/v2/admin/system-ai",
+    "/api/v2/admin/voice-ai",
 )
 QUIET_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 BODY_LIMIT = 64_000

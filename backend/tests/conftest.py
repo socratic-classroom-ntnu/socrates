@@ -23,6 +23,19 @@ def _to_test_database_url(url: str) -> str:
     return urlunsplit(parts._replace(path=f"/{name}_test"))
 
 
+def _worker_database_url(url: str, worker: str | None) -> str:
+    """pytest-xdist 的每個 worker 各用一個 *_test 資料庫。
+
+    共用時，一個 worker 的 drop_all 會刪掉另一個 worker 正在用的表。
+    """
+    test_url = _to_test_database_url(url)
+    if not worker:
+        return test_url
+    parts = urlsplit(test_url)
+    name = parts.path.lstrip("/").removesuffix("_test")
+    return urlunsplit(parts._replace(path=f"/{name}_{worker}_test"))
+
+
 def _ensure_test_database(url: str) -> None:
     parts = urlsplit(url)
     admin_url = urlunsplit(parts._replace(path="/postgres"))
@@ -40,7 +53,9 @@ def _ensure_test_database(url: str) -> None:
 
 
 _DEFAULT_URL = "postgresql+psycopg://socrates:socrates@localhost:5432/socrates"
-_TEST_URL = _to_test_database_url(os.environ.get("DATABASE_URL", _DEFAULT_URL))
+# xdist 在每個 worker 行程裡設定 PYTEST_XDIST_WORKER（gw0、gw1…）；沒有平行跑時是 None。
+_WORKER = os.environ.get("PYTEST_XDIST_WORKER")
+_TEST_URL = _worker_database_url(os.environ.get("DATABASE_URL", _DEFAULT_URL), _WORKER)
 
 # 機械守衛：規則只能降低犯錯率，擋得住的只有會當場失敗的檢查。
 if not urlsplit(_TEST_URL).path.endswith("_test"):
@@ -48,6 +63,12 @@ if not urlsplit(_TEST_URL).path.endswith("_test"):
 
 os.environ["DATABASE_URL"] = _TEST_URL
 _ensure_test_database(_TEST_URL)
+
+# CI 讓 API 測試（client fixture）跑在基底 Postgres 資料庫上。平行時改用這個 worker 自己的
+# 資料庫，否則各 worker 的 client fixture 會在同一個資料庫裡互相 drop_all。
+# test_practice_concurrency 本來就把兩者設成同一個，它的防護也接受這種設定。
+if _WORKER and os.environ.get("CLASSROOM_TEST_DATABASE_URL"):
+    os.environ["CLASSROOM_TEST_DATABASE_URL"] = _TEST_URL
 
 from sqlalchemy.orm import Session as OrmSession  # noqa: E402
 

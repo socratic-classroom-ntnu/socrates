@@ -231,6 +231,14 @@ test('an ended activity with an attempt offers the record, not continuing (C7)',
   await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/learn/activities/a-1/dialogue'))
 })
 
+test('opening the overview of a deleted practice offers a return to My practice', async () => {
+  mockApi({ 'GET /solo/activities/a-1': () => { throw new ApiError(404, 'PRACTICE_ACTIVITY_DELETED') } })
+  renderPage()
+
+  expect(await screen.findByRole('heading', { name: '這筆練習已無法使用。' })).toBeInTheDocument()
+  expect(within(screen.getByRole('main')).getByRole('link', { name: '回到我的練習' })).toHaveAttribute('href', '/my-dialogues')
+})
+
 test('unknown activity shows not found', async () => {
   mockApi({ 'GET /solo/activities/a-1': () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') } })
   renderPage()
@@ -239,9 +247,9 @@ test('unknown activity shows not found', async () => {
   expect(screen.getByRole('link', { name: '回到首頁' })).toHaveAttribute('href', '/')
 })
 
-// 我的對話的私人活動（spec §10 M16、M20）：沒有期限，所有返回都回「我的對話」，導覽亮「我的對話」
+// 我的練習的私人活動（spec §10 M16、M20）：沒有期限，所有返回都回「我的練習」，導覽亮「我的練習」
 describe('a private practice activity', () => {
-  const practice = { ...activity, title: '電車難題', course_name: '我的對話', ends_at: 4102444800, practice: true }
+  const practice = { ...activity, title: '電車難題', course_name: '我的練習', ends_at: 4102444800, practice: true }
 
   test('shows no open-until date', async () => {
     mockApi({ 'GET /solo/activities/a-1': practice })
@@ -256,8 +264,8 @@ describe('a private practice activity', () => {
     renderPage()
     const path = await screen.findByRole('navigation', { name: '課程路徑' }, { timeout: 5000 })
     expect(within(path).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')]))
-      .toEqual([['我的對話', '/my-dialogues']])
-    expect(screen.getByRole('link', { name: '返回上一層' })).toHaveAttribute('href', '/my-dialogues')
+      .toEqual([['我的練習', '/my-dialogues']])
+    expect(screen.getByRole('link', { name: '回到我的練習' })).toHaveAttribute('href', '/my-dialogues')
   })
 
   test('the sidebar marks my dialogues, not home', async () => {
@@ -265,7 +273,7 @@ describe('a private practice activity', () => {
     renderPage()
     await screen.findByRole('heading', { level: 1, name: '電車難題' })
     const nav = screen.getByRole('navigation', { name: '主選單' })
-    expect(within(nav).getByRole('link', { name: '我的對話' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: '我的練習' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).getByRole('link', { name: '首頁' })).not.toHaveAttribute('aria-current')
   })
 
@@ -279,7 +287,7 @@ describe('a private practice activity', () => {
       mockApi({ 'GET /solo/activities/a-1': practice })
       renderPage()
       await screen.findByRole('heading', { level: 1, name: '電車難題' })
-      const back = screen.getAllByRole('link', { name: '我的對話' }).find(link => link.closest('header'))
+      const back = screen.getAllByRole('link', { name: '我的練習' }).find(link => link.closest('header'))
       expect(back).toHaveAttribute('href', '/my-dialogues')
     } finally {
       Object.defineProperty(window, 'matchMedia', { configurable: true, value: desktop })

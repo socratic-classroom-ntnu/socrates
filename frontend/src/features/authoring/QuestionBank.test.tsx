@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QuestionBank } from './QuestionBank'
 import { PublishQuestions } from '../question-bank/PublishQuestions'
 import { ApiError, api } from '../../contract/classroomClient'
+import { applyLocale } from '../../i18n'
 
 jest.mock('../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
@@ -96,4 +97,27 @@ test('each script question can be published to the bank', async () => {
   fireEvent.click(screen.getByRole('button', { name: '發布「共同資源怎麼分？」到題庫' }))
   await waitFor(() => expect(onNote).toHaveBeenCalledWith('「共同資源怎麼分？」已發布到題庫商店。'))
   expect(api).toHaveBeenCalledWith('/bank/questions', 'POST', { script_id: 's1', question_id: 'q1', action_id: expect.any(String) })
+})
+
+describe('in English (feedback fb029: these pages stayed in Chinese)', () => {
+  beforeEach(async () => { await applyLocale('en') })
+  afterEach(async () => { cleanup(); await applyLocale('zh-Hant') })
+
+  test('the store, its cards and the preview read in English', async () => {
+    render(<QuestionBank />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Question store' })).toBeInTheDocument()
+    const card = (await screen.findByRole('heading', { name: '共同資源怎麼分？' })).closest('article') as HTMLElement
+    expect(card).toHaveTextContent('Shared by fizzy')
+    expect(card).toHaveTextContent('2 options')
+    expect(screen.getByRole('heading', { name: /Recently shared/ })).toHaveTextContent('1 question')
+    fireEvent.click(within(card).getByRole('button', { name: 'Preview “共同資源怎麼分？”' }))
+    const preview = await screen.findByRole('region', { name: 'Question preview' })
+    expect(preview).toHaveTextContent('90 s to answer · A reason is required')
+    expect(within(preview).getByRole('button', { name: 'Add to my course script' })).toBeInTheDocument()
+  })
+
+  test('publishing from a question card reads in English', () => {
+    render(<PublishQuestions script={{ id: 's1', revision: 1, document: { title: 'x', questions: [{ id: 'q1', title: 'Shared garden' }] } } as never} onNote={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Publish “Shared garden” to the question bank' })).toBeInTheDocument()
+  })
 })

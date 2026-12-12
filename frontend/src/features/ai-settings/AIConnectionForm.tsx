@@ -36,8 +36,16 @@ function sourceOf(form: Form): AIConnectionModelsInput {
 
 const sameAddress = (typed: string, saved: string | null) => typed.trim().replace(/\/+$/, '') === (saved ?? '')
 
+/** 更換時從目前的設定開始（比照後台系統 AI）：服務、模型、網址帶入，金鑰不回傳所以留空（Fizzy 12/06）。 */
+function formOf(own: AIConnectionView['own']): Form {
+  return own
+    ? { adapter: own.adapter, model: own.model, apiKey: '', baseUrl: own.adapter === COMPATIBLE ? own.base_url ?? '' : '' }
+    : { adapter: '', model: '', apiKey: '', baseUrl: '' }
+}
+
 /**
  * 設定表單（Figma A02、A05、A07、A10–A12、B04）：選服務 → 貼金鑰 → 選模型（不預選）。
+ * 已有自己的連線時帶入目前的服務與模型，金鑰留空就沿用，欄位提示顯示末四碼。
  * 沒有「進階設定」：連線名稱一律用服務名稱；自訂相容服務的服務網址直接放在服務下面。
  * 「測試」只測；「套用」由後端先測、成功才存，失敗時原本的連線不變。取代正在用的自己的金鑰前
  * 先確認（B01）；第一次設定或從系統提供換過來不確認。
@@ -52,7 +60,7 @@ export function AIConnectionForm({ view, onApplied, onCancel, onState }: {
   const serviceName = useServiceName()
   const failureText = useFailureText()
   const own = view.own
-  const [form, setForm] = useState<Form>({ adapter: '', model: '', apiKey: '', baseUrl: '' })
+  const [form, setForm] = useState<Form>(() => formOf(own))
   const [testing, setTesting] = useState(false)
   const [tested, setTested] = useState(false)
   const [applying, setApplying] = useState(false)
@@ -148,11 +156,11 @@ export function AIConnectionForm({ view, onApplied, onCancel, onState }: {
 
   const fieldWithError = failure ? FIELD_OF[failure.code] : undefined
   const errorOn = (name: FieldName) => (fieldWithError === name ? failure?.message ?? '' : null)
-  // A02：沒選服務時提醒步驟；有自己的金鑰時提醒可以只換模型（A04–A07）；失敗時說這把金鑰還沒存（A10、A12）。
+  // A02：沒選服務時提醒步驟；留空可沿用已存的金鑰時說一聲（A04–A07）；失敗時說這把金鑰還沒存（A10、A12）。
   const keyHint = errorOn('apiKey') ? null
     : failure ? (form.apiKey.trim() ? t('aiSettings.keyNotSaved') : null)
       : !form.adapter ? t('aiSettings.formHint')
-        : own ? t('aiSettings.keepKeyHint') : null
+        : keepsKey ? t('aiSettings.keepKeyHint') : null
   const title = t(failure ? 'aiSettings.checkTitle' : own ? 'aiSettings.formTitle' : 'aiSettings.setupTitle')
 
   return <>
@@ -205,7 +213,8 @@ export function AIConnectionForm({ view, onApplied, onCancel, onState }: {
           <PasswordInput
             id="ai-apiKey"
             value={form.apiKey}
-            placeholder={!form.adapter ? t('aiSettings.keyPlaceholderNoService') : form.adapter === COMPATIBLE ? t('aiSettings.keyPlaceholderAny') : t('aiSettings.keyPlaceholder', { service })}
+            placeholder={keepsKey ? `•••• •••• ${own?.key_last4 ?? ''}`
+              : !form.adapter ? t('aiSettings.keyPlaceholderNoService') : form.adapter === COMPATIBLE ? t('aiSettings.keyPlaceholderAny') : t('aiSettings.keyPlaceholder', { service })}
             disabled={!form.adapter}
             autoComplete="new-password"
             spellCheck={false}

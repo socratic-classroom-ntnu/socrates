@@ -252,6 +252,9 @@ class ScenarioExtension(Strict):
     change: ConditionChange
     # The confirmed words of the student's that this change tests.
     sources: list[Citation] = Field(min_length=1, max_length=3)
+    # What Socrates says to open the new scenario, shown after its text: the viewpoint just
+    # confirmed, the one change, and a question for the first intuition. The student sees it.
+    lead: str = Field(min_length=1, max_length=300)
 
 
 class Stance(Strict):

@@ -145,13 +145,7 @@ export function AIConnectionPage() {
           <OwnCard view={view} onReplace={() => setEditing('replace')} />
           {usage && <UsagePanel usage={usage} adapter={own.adapter} onRefresh={loadUsage} />}
         </div>
-        : <div className={styles.stack}>
-          <SystemCard model={view.system.model} />
-          <div className={styles.columns}>
-            <span />
-            <SideCard title={t('aiSettings.explainTitle')}><p className={styles.sideText}>{t('aiSettings.explainBody')}</p></SideCard>
-          </div>
-        </div>}
+        : <div className={styles.stack}><SystemCard model={view.system.model} /></div>}
 
     {confirmSystem && <Dialog
       title={t('aiSettings.confirmSystemTitle')}
@@ -178,7 +172,10 @@ function TopUp({ adapter, short }: { adapter: string; short?: boolean }) {
   </a>
 }
 
-/** A01：目前使用中的系統提供。 */
+/**
+ * A01、B06：目前使用中的系統提供。說明併在卡片下半段（Fizzy 12/05）：
+ * 系統提供時不顯示用量，原本右下的說明卡旁邊只剩空白。
+ */
 function SystemCard({ model }: { model: string | null }) {
   const { t } = useT('teach')
   return <section className={`${styles.card} ${styles.systemCard}`} aria-labelledby="ai-system-title">
@@ -187,6 +184,10 @@ function SystemCard({ model }: { model: string | null }) {
     <p className={styles.systemModel}><span>{t('aiSettings.systemModel')}</span><b>{model ?? '—'}</b></p>
     <p className={styles.meta}>{t('aiSettings.systemManaged')}</p>
     {model !== null && <span className={styles.readyPill}>●  {t('aiSettings.systemReady')}</span>}
+    <div className={styles.systemExplain}>
+      <h3 className={styles.systemExplainTitle}>{t('aiSettings.explainTitle')}</h3>
+      <p className={styles.sideText}>{t('aiSettings.explainBody')}</p>
+    </div>
   </section>
 }
 
@@ -198,7 +199,7 @@ function OwnCard({ view, onReplace }: { view: AIConnectionView; onReplace: () =>
   return <section className={`${styles.card} ${styles.ownCard}`} aria-labelledby="ai-own-title">
     <div className={styles.cardHead}>
       <h2 id="ai-own-title" className={styles.cardTitle}>{t('aiSettings.ownCardTitle')}</h2>
-      <Button variant="outline" className={styles.replaceButton} onClick={onReplace}>{t('aiSettings.replace')}</Button>
+      <Button variant="outline" onClick={onReplace}>{t('aiSettings.replace')}</Button>
     </div>
     <dl className={styles.facts}>
       <div><dt>{t('aiSettings.service')}</dt><dd>{serviceName(own.adapter)}</dd></div>

@@ -5,7 +5,7 @@ student without a name, email or guest number, and the roster counts them on the
 """
 
 from tests.course_management.conftest import switch
-from tests.solo_activity.test_solo_attempts_api import ok, setup, start
+from tests.solo_activity.test_solo_attempts_api import ok, setup, start_and_answer
 from tests.solo_activity.test_solo_progress_api import progress, student_row
 from tests.solo_activity.test_solo_radar_api import DIMENSIONS, class_of, get_radar, scores
 from tests.solo_activity.test_solo_roster_api import roster
@@ -16,16 +16,16 @@ def delete_account(client, username):
     assert response.status_code == 200, response.text
 
 
-def deleted_student(client):
+def deleted_student(client, tutor):
     s = setup(client)
-    ok(start(client, s["activity_id"]))
+    start_and_answer(client, s["activity_id"], tutor)
     delete_account(client, "student")
     switch(client, s["teacher"])
     return s
 
 
 def test_the_roster_lists_them_as_deleted_and_counts_them_apart(client, tutor):
-    s = deleted_student(client)
+    s = deleted_student(client, tutor)
 
     view = ok(roster(client, s["course"]["id"]))
 
@@ -41,13 +41,14 @@ def test_the_roster_lists_them_as_deleted_and_counts_them_apart(client, tutor):
 
 
 def test_progress_and_analysis_still_show_their_attempt(client, tutor):
-    s = deleted_student(client)
+    s = deleted_student(client, tutor)
 
     live = ok(progress(client, s["activity_id"]))
     row = student_row(live, "")
     assert (row["kind"], row["guest_number"], row["overall"]) == ("deleted", None, "in_progress")
-    analysis = client.get(f"/api/v2/solo/activities/{s['activity_id']}/analysis")
-    assert analysis.status_code == 200, analysis.text
+    analysis = ok(client.get(f"/api/v2/solo/activities/{s['activity_id']}/analysis"))
+    (student,) = analysis["students"]
+    assert student["kind"] == "deleted"
 
 
 def test_the_radar_names_them_deleted(client, tutor):

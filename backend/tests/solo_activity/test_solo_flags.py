@@ -146,12 +146,14 @@ def test_a_malicious_message_marks_the_student(client, tutor):
     assert row["metrics"]["distraction"]["value"] == 100.0
 
 
-def test_replies_without_flags_leave_the_metrics_empty(client, tutor):
+def test_a_reply_without_flags_is_not_a_turn(client, tutor):
+    """The flags are part of every reply now; one without them leaves the turn retryable."""
     _, replies = tutor
     s = setup(client)
     attempt = ok(start(client, s["activity_id"]))
-    replies.append(NOT_MET)
-    answer(client, attempt["id"])
+    replies.extend([{k: v for k, v in NOT_MET.items() if k != "flags"}] * 2)
+    view = answer(client, attempt["id"])
+    assert view["state"] == "tutor_unavailable"
     row = progress_row(client, s)
     assert (row["metrics"], row["marks"], row["mark_message_ids"]) == (None, [], [])
 

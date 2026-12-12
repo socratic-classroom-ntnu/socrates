@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import base64
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import websockets
 
-from app.modules.platform.config import settings
+if TYPE_CHECKING:
+    from app.modules.ai_providers.service import VoiceConfig
 
 URL = (
     "wss://generativelanguage.googleapis.com/ws/"
@@ -78,23 +79,30 @@ class GeminiLiveSession:
         await self.ws.close()
 
 
-async def open_session(instruction: str, locale: str) -> GeminiLiveSession:
-    key = settings.voice_gemini_api_key.strip()
-    if not key:
-        raise RuntimeError("VOICE_KEY_MISSING")
-    ws = await websockets.connect(f"{URL}?key={key}", max_size=None)
+async def open_session(
+    config: VoiceConfig,
+    instruction: str,
+    locale: str,
+    *,
+    connect: Callable[..., Awaitable[Any]] = websockets.connect,
+) -> GeminiLiveSession:
+    """Connect with the voice connection's key in the x-goog-api-key header, never in the URL
+    (後台 spec P45), and return once Gemini confirms the setup."""
+    ws = await connect(URL, additional_headers={"x-goog-api-key": config.api_key}, max_size=None)
     setup = {
-        "model": f"models/{settings.voice_model}",
+        "model": f"models/{config.model}",
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {
-                "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": settings.voice_name}}
+                "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": config.voice_name}}
             },
         },
-        "systemInstruction": {"parts": [{"text": instruction}]},
         "inputAudioTranscription": {"languageCodes": [LANGUAGE_CODES.get(locale, "cmn-Hans-CN")]},
         "outputAudioTranscription": {},
     }
+    if instruction:
+        # A connection test opens with no instruction at all (後台 spec P45).
+        setup["systemInstruction"] = {"parts": [{"text": instruction}]}
     await ws.send(json.dumps({"setup": setup}))
     while True:
         message = json.loads(await ws.recv())

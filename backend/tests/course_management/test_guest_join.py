@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from app.modules.course_management import guest_records
 from app.modules.course_management.repositories import Enrollment
 from app.modules.identity_access.repositories import Account
+from app.modules.identity_access.service import display_name
 from app.modules.platform import storage as storage
 from tests.course_management.conftest import switch, user
 from tests.course_management.test_activities_api import act, create_activity
@@ -333,8 +334,11 @@ def test_reassign_moves_a_course_only_the_guest_was_in(client):
     guest = as_guest(guest_join(client, course["code"]))["account"]
     with storage.transaction() as db:
         guest_records.HOOK.reassign(db, guest["id"], student["id"])
+        account_name = display_name(db.get(Account, student["id"]))
     assert enrollment_of(guest["id"], course["id"]) is None
-    assert enrollment_of(student["id"], course["id"])[1] == "安靜的貓頭鷹"
+    # fb026: the moved enrollment takes the account's name, not the guest nickname.
+    assert enrollment_of(student["id"], course["id"])[1] == account_name
+    assert account_name != "安靜的貓頭鷹"
 
 
 def test_reassign_keeps_the_accounts_enrollment_when_both_are_in(client):

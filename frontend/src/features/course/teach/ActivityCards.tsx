@@ -8,7 +8,8 @@ import { Menu, type MenuItem } from '../../../components/Menu'
 import { errorCode, errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
-import { ButtonLink, Button, Chip, ChipGroup, FormError, iconButtonClass, StatusPill } from '../../../ui'
+import { Button, Chip, ChipGroup, FormError, iconButtonClass, StatusPill } from '../../../ui'
+import { NewActivityMenu } from '../bank/NewActivityMenu'
 import { ActivityCardStats } from './ActivityCardStats'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
 import { InviteDialog } from './InviteDialog'
@@ -127,7 +128,7 @@ export function ActivityCards({ courseId, canCreate }: { courseId: string; canCr
           onClick={() => setParams(key === 'all' ? {} : { filter: key }, { replace: true })}
         >{t(`cards.filters.${key}`)} {count}</Chip>)}
       </ChipGroup>
-      {canCreate && <ButtonLink variant="primary" to={`/teach/courses/${courseId}/activities/new`}><span aria-hidden="true">+</span>{t('empty.newActivity')}</ButtonLink>}
+      {canCreate && <NewActivityMenu courseId={courseId} />}
     </div>
     {notice && <FormError role="alert">{notice}</FormError>}
     {shown.length === 0 && <p className="activity-cards__none">{t('cards.noMatch')}</p>}
@@ -192,6 +193,6 @@ function EmptyActivities({ courseId, canCreate }: { courseId: string; canCreate:
     <span className="teach-empty__icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z" /></svg></span>
     <h2>{t('empty.title')}</h2>
     <p>{t('empty.body')}</p>
-    {canCreate && <ButtonLink variant="primary" to={`/teach/courses/${courseId}/activities/new`}><span aria-hidden="true">+</span>{t('empty.newActivity')}</ButtonLink>}
+    {canCreate && <NewActivityMenu courseId={courseId} align="center" />}
   </section>
 }

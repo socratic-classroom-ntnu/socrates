@@ -1,117 +1,174 @@
-"""Student metrics from the tutor's flags: the one place they are defined (PROMPT-DESIGN §4).
-
-Pure functions over plain data, so the solo activity's progress and the group class's analysis
-compute the same numbers. The population is every student message of an attempt that the tutor
-judged (it carries ten 0/1 flags); the recent window is the last RECENT of them. These are
-reference indicators for the teacher, not scores, and the student never sees them.
-"""
+"""Teacher indicators from existing tutor judgements (PROMPT-DESIGN §4)."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Literal, TypedDict
+from dataclasses import dataclass
+from typing import Any, TypedDict
 
 RECENT = 5
-# A trend is shown only when the recent window and the whole differ by more than this.
-TREND_THRESHOLD = 10.0
-# 思考深度 gains this much when the tutor found the student's reason tested at least once.
-REASON_TESTED_BONUS = 10.0
 MARKS = ("danger_tendency", "malicious_off_topic")
-
-Trend = Literal["up", "down"] | None
+REFLECTION = ("considered_counterpoint", "self_corrected")
+EXTENSION = ("asked_question", "used_example", *REFLECTION)
+STAGES = ("has_position", "has_reason", "reason_tested")
 
 
 class Judged(TypedDict):
-    """One student message the tutor judged: its id and the ten flags (0 or 1)."""
-
     message_id: str
     flags: dict[str, int]
 
 
-def _share(messages: Sequence[Judged], flag: str) -> float:
-    return sum(m["flags"][flag] for m in messages) / len(messages)
+@dataclass(frozen=True)
+class Answer:
+    message_id: str
+    flags: dict[str, int] | None
+    scenario_index: int = 0
+    prompt_id: str | None = None
+    move: str | None = None
+    observations: dict[str, Any] | None = None
+
+    @property
+    def off_topic(self) -> bool:
+        return bool(self.flags and self.flags["off_topic"])
+
+    @property
+    def behaviors(self) -> list[str]:
+        f = self.flags
+        if not f:
+            return []
+        if self.off_topic:
+            return ["off_topic"]
+        found = [key for key in ("gave_reason", *EXTENSION) if f[key]]
+        if f["built_on_tutor"] and not f["low_effort"]:
+            found.append("built_on_tutor")
+        return found
+
+    @property
+    def stage(self) -> int | None:
+        obs = self.observations
+        if not self.flags or not obs or not all(k in obs for k in STAGES):
+            return None
+        for level, key in enumerate(STAGES):
+            if not obs[key]:
+                return level
+        return len(STAGES)
 
 
-def _ids(messages: Sequence[Judged], *flags: str) -> list[str]:
-    """The messages that hold the metric up: those with any of its flags at 1."""
-    return [m["message_id"] for m in messages if any(m["flags"][flag] for flag in flags)]
-
-
-def _trend(recent: float, whole: float) -> Trend:
-    if recent - whole > TREND_THRESHOLD:
-        return "up"
-    if whole - recent > TREND_THRESHOLD:
-        return "down"
-    return None
-
-
-def _engagement(messages: Sequence[Judged]) -> float:
-    return 100 * (
-        0.6 * (1 - _share(messages, "low_effort")) + 0.4 * _share(messages, "built_on_tutor")
-    )
-
-
-def _depth(messages: Sequence[Judged], bonus: float) -> float:
-    parts = ("gave_reason", "used_example", "considered_counterpoint", "self_corrected")
-    mean = sum(sum(m["flags"][p] for p in parts) / len(parts) for m in messages) / len(messages)
-    return min(100.0, 100 * mean + bonus)
-
-
-def _metric(value: float, recent: float | None, ids: list[str]) -> dict[str, Any]:
+def _rate(
+    ids: list[str], total: int, *, count: int | None = None, empty: str = "no_data"
+) -> dict[str, Any]:
+    n = len(ids) if count is None else count
     return {
-        "value": round(value, 1),
-        "trend": None if recent is None else _trend(recent, value),
+        "value": round(100 * n / total, 1) if total else None,
+        "numerator": n,
+        "denominator": total,
+        "unavailable_reason": None if total else empty,
         "message_ids": ids,
+    }
+
+
+def _context(answers: Sequence[Answer]) -> dict[str, Any]:
+    # A missing judgement breaks adjacency; never join the end of one question to the next.
+    streak = longest = 0
+    opportunities = 0
+    recovered = []
+    best: dict[int, tuple[int, str]] = {}
+    challenges = []
+    previous: Answer | None = None
+    evidence = []
+    for a in answers:
+        if previous is None or previous.scenario_index != a.scenario_index:
+            streak = 0
+        elif previous.off_topic and a.flags:
+            opportunities += 1
+            if not a.off_topic:
+                recovered.append(a.message_id)
+        previous = a
+        streak = streak + 1 if a.off_topic else 0
+        longest = max(longest, streak)
+        if a.move in ("challenge", "hypothetical"):
+            challenges.append(a)
+        stage = a.stage
+        if stage is not None and (
+            a.scenario_index not in best or stage > best[a.scenario_index][0]
+        ):
+            best[a.scenario_index] = (stage, a.message_id)
+        evidence.append(
+            {
+                "message_id": a.message_id,
+                "scenario_index": a.scenario_index,
+                "prompt_id": a.prompt_id,
+                "prompt_move": a.move,
+                "judged": bool(a.flags),
+                "behaviors": a.behaviors,
+                "stage": stage,
+                "position_shifted": bool((a.observations or {}).get("position_shifted")),
+            }
+        )
+
+    recent = [a for a in answers[-RECENT:] if a.flags]
+    return {
+        "depth": _rate(
+            [mid for level, mid in best.values() if level],
+            len(STAGES) * len(best),
+            count=sum(level for level, _ in best.values()),
+        ),
+        "reflection": _rate(
+            [a.message_id for a in challenges if set(a.behaviors).intersection(REFLECTION)],
+            sum(bool(a.flags) for a in challenges),
+            empty="no_data" if challenges else "no_opportunity",
+        ),
+        "recent_distraction": _rate([a.message_id for a in recent if a.off_topic], len(recent)),
+        "current_off_topic_streak": streak,
+        "longest_off_topic_streak": longest,
+        "recovery": _rate(recovered, opportunities, empty="no_opportunity"),
+        "coverage": _rate([a.message_id for a in answers if a.flags], len(answers)),
+        "evidence": evidence,
+    }
+
+
+def dialogue_metrics(
+    answers: Sequence[Answer], *, position_shifts: int, private: bool = False
+) -> dict[str, Any]:
+    if not answers:
+        return {"metrics": None, "marks": [], "mark_message_ids": []}
+    judged = [a for a in answers if a.flags]
+    marks = [key for key in MARKS if any(a.flags and a.flags[key] for a in judged)]
+    metrics: dict[str, Any] = {
+        "engagement": _rate(
+            [a.message_id for a in judged if not a.off_topic and a.behaviors], len(judged)
+        ),
+        "distraction": _rate([a.message_id for a in judged if a.off_topic], len(judged)),
+        "initiative": _rate(
+            [a.message_id for a in judged if set(a.behaviors).intersection(EXTENSION)], len(judged)
+        ),
+        "position_shifts": position_shifts,
+        "judged_messages": len(judged),
+    }
+    if private:
+        # The group adapter supplies judged messages only. It cannot establish turn adjacency,
+        # coverage, challenge opportunities or individual scenario stages.
+        for name in ("engagement", "distraction", "initiative"):
+            metrics[name]["message_ids"] = []
+        metrics.update(
+            depth=_rate([], 0, empty="missing_context"),
+            reflection=_rate([], 0, empty="missing_context"),
+        )
+    else:
+        metrics.update(_context(answers))
+    return {
+        "metrics": metrics,
+        "marks": marks,
+        "mark_message_ids": []
+        if private
+        else [a.message_id for a in judged if a.flags and any(a.flags[k] for k in MARKS)],
     }
 
 
 def student_metrics(
     judged: Sequence[Judged], *, position_shifts: int, reason_tested: bool
 ) -> dict[str, Any]:
-    """Metrics, marks and the messages behind them for one attempt.
-
-    ``position_shifts`` counts the tutor turns that reported a change of position;
-    ``reason_tested`` says whether any tutor turn found the student's reason tested.
-    The metrics are None before the tutor has judged any message.
-    """
-    marks = [mark for mark in MARKS if any(m["flags"][mark] for m in judged)]
-    mark_ids = _ids(judged, *MARKS)
-    if not judged:
-        return {
-            "metrics": None,
-            "marks": marks,
-            "mark_message_ids": mark_ids,
-        }
-    recent = judged[-RECENT:]
-    bonus = REASON_TESTED_BONUS if reason_tested else 0.0
-    off_whole, off_recent = _share(judged, "off_topic"), _share(recent, "off_topic")
-    distraction = 100 * (2 * off_recent + off_whole) / 3
-    return {
-        "metrics": {
-            "engagement": _metric(
-                _engagement(judged),
-                _engagement(recent),
-                _ids(judged, "low_effort", "built_on_tutor"),
-            ),
-            # The whole already leans on the recent window; its trend compares the window alone.
-            "distraction": _metric(distraction, 100 * off_recent, _ids(judged, "off_topic")),
-            "depth": _metric(
-                _depth(judged, bonus),
-                _depth(recent, bonus),
-                _ids(
-                    judged,
-                    "gave_reason",
-                    "used_example",
-                    "considered_counterpoint",
-                    "self_corrected",
-                ),
-            ),
-            "initiative": _metric(
-                100 * _share(judged, "asked_question"), None, _ids(judged, "asked_question")
-            ),
-            "position_shifts": position_shifts,
-            "judged_messages": len(judged),
-        },
-        "marks": marks,
-        "mark_message_ids": mark_ids,
-    }
+    """Group adapter. An attempt-wide reason_tested cannot identify a scenario's stage."""
+    return dialogue_metrics(
+        [Answer(**m) for m in judged], position_shifts=position_shifts, private=True
+    )

@@ -37,7 +37,7 @@
      語音模式（`solo_activity/voice_turns.py`）學生聽到的是語音模型的回覆，不是 `reply_text`，所以這一輪呼叫以 `unshown=("reply_text",)` 略過 `reply_text` 的語言與字體檢查；摘要與其他鐵則照查。
    - `citations`：引用的 `quote` 必須逐字出現在 context `student_messages` 裡同一個 `ref` 的那一則；找不到的引用直接丟掉，模型給了引用卻沒有一個有效時算不合格。
 4. **不合格**：附上原因重新產生一次；仍不合格，把可見文字換成路由指定的拉回句。語言或引用仍不合格時一律回 `IronRuleCheckFailed`（`reason` 是 `WRONG_LANGUAGE`／`NO_VALID_CITATION`），因為拉回句是固定的中文、沒有引用，修不好這兩種。摘要與出題沒有拉回句，改為這次呼叫失敗，交給既有的後備流程。
-   - **必填欄位回空、項目太少**：第一次的回覆只因為低於下限而不合格式時（`ProviderSchemaMismatch` 的每個欄位都是 `string_too_short` 或 `too_short`：必填字串是空的，或清單的項目比下限少），提醒裡指名哪些欄位是空的、哪些清單要補足，用同一次重新產生的額度重問；仍然不合格式就照現有流程失敗。原因只有字串回空時記成 `EMPTY_FIELD`，有清單項目太少時記成 `TOO_FEW_ITEMS`。其他格式錯誤（多欄位、列舉值不對）不重問。Claude 系列不保證遵守格式裡的字數與項數下限，這一步就是為它們留的。可以是 null 的立場 id（`stance_id`）回空字串時直接當成 null，不重問：要模型「填內容」反而會讓它挑一個立場。
+   - **必填欄位回空、項目太少**：第一次的回覆只因為低於下限而不合格式時（`ProviderSchemaMismatch` 的每個欄位都是 `string_too_short` 或 `too_short`：必填字串是空的，或清單的項目比下限少），提醒裡指名哪些欄位是空的、哪些清單要補足，用同一次重新產生的額度重問；仍然不合格式就照現有流程失敗。原因只有字串回空時記成 `EMPTY_FIELD`，有清單項目太少時記成 `TOO_FEW_ITEMS`。導師漏了 `flags`（整個或其中一個，欄位是 `missing`）也一樣提醒、重問一次，記成 `MISSING_FLAG`。其他格式錯誤（多欄位、列舉值不對、其他欄位漏掉）不重問。Claude 系列不保證遵守格式裡的字數與項數下限，這一步就是為它們留的。可以是 null 的立場 id（`stance_id`）回空字串時直接當成 null，不重問：要模型「填內容」反而會讓它挑一個立場。
 5. 可見文字只有在檢查通過後才串流給教室；重新產生的那次呼叫也算進用量與費用。每次呼叫的 audit 帶 `iron_rules`（版本、前處理結果、guard、結果 `pass`／`regenerated`／`fallback`、原因）。
 
 ## 測試

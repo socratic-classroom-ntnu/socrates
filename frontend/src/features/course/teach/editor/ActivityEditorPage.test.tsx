@@ -10,7 +10,11 @@ import { emptyForm, fromDraft, toEpochSeconds } from './editorState'
 
 jest.mock('../../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../../contract/classroomClient')>('../../../../contract/classroomClient')
-  return { ApiError: actual.ApiError, api: jest.fn(), command: jest.fn(), setCSRF: jest.fn() }
+  const api = jest.fn()
+  return {
+    ApiError: actual.ApiError, api, command: jest.fn(), setCSRF: jest.fn(),
+    typedApi: (path: string, method: string, options: { body?: Record<string, unknown> } = {}) => api(path, method, options.body),
+  }
 })
 
 let counter = 0
@@ -574,6 +578,18 @@ describe('pick a question while creating (題庫 2/3)', () => {
     expect(screen.queryByRole('button', { name: '已帶入' })).toBeNull()
   })
 
+  // #289 review：題目超過活動上限時，帶入的是截過的內容；「已帶入」也要拿截過的比，不然卡片永遠是「使用這題」、每按一次都問要不要取代
+  test('a question longer than the limits is cut on use and still shows 已帶入', async () => {
+    const long = { id: 't-long', title: 'T'.repeat(45), body: 'S'.repeat(310), category: 'life', recommended: true }
+    openNew({ 'GET /solo/practice/bank': [long] })
+    const use = await cardButton('T'.repeat(45))
+    await act(async () => { fireEvent.click(use) })
+    expect(nameField()).toHaveValue('T'.repeat(40))
+    expect(scenarioField()).toHaveValue('S'.repeat(300))
+    expect(screen.getByRole('button', { name: '已帶入' })).toBeDisabled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   test('only spaces counts as empty', async () => {
     openNew()
     await screen.findByLabelText(/^活動名稱/)
@@ -733,5 +749,70 @@ describe('pick a question while creating (題庫 2/3)', () => {
     const use = await cardButton('Lost wallet')
     await act(async () => { fireEvent.click(use) })
     expect(screen.queryByText(/找不到這個題目/)).toBeNull()
+  })
+})
+
+describe('先試一次 while creating (題庫 3/3)', () => {
+  const trialRoute = <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />
+  function openNewAt(url: string | { pathname: string; state?: unknown }, routes: Record<string, unknown> = {}) {
+    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, ...routes })
+    renderAt(url, '/__none', null, <>{editorRoutes}{trialRoute}</>)
+    return calls
+  }
+  const trialButton = () => screen.getByRole('button', { name: '先試一次' })
+
+  test('cannot be pressed until both fields are filled, and says why', async () => {
+    openNewAt('/teach/courses/c-1/activities/new')
+    await screen.findByLabelText(/^活動名稱/)
+    expect(trialButton()).toBeDisabled()
+    expect(trialButton().parentElement).toHaveAttribute('title', '先填好活動名稱和情境描述，才能試一次')
+    fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: '說謊救朋友' } })
+    expect(trialButton()).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(/^情境描述/), { target: { value: '   ' } })
+    expect(trialButton()).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(/^情境描述/), { target: { value: '你的朋友躲進了你家。' } })
+    expect(trialButton()).toBeEnabled()
+  })
+
+  test('tries the two fields as typed, saving the form here first, and comes back with nothing asked', async () => {
+    const calls = openNewAt('/teach/courses/c-1/activities/new', { 'POST /solo/trials': { trial_id: 't-1' } })
+    await fillNew()
+    await act(async () => { fireEvent.click(trialButton()) })
+    await waitFor(() => expect(where()).toBe('/teach/trials/t-1?returnTo=%2Fteach%2Fcourses%2Fc-1%2Factivities%2Fnew'))
+    expect(calls.find(call => call.key === 'POST /solo/trials')?.body).toEqual({ title: '第三週倫理討論', scenario: '一輛失控的電車正駛向五名工人。' })
+    // 換頁之前表單已經寫進本機暫存，結束時間也在
+    const kept = await loadActivityDraft('u-1:new:c-1')
+    expect(kept?.form.title).toBe('第三週倫理討論')
+    expect(kept?.form.end).toEqual(endPicked)
+
+    cleanup()
+    openNewAt({ pathname: '/teach/courses/c-1/activities/new', state: { fromTrial: true } })
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('第三週倫理討論'))
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue('一輛失控的電車正駛向五名工人。')
+    expect(screen.queryByRole('dialog', { name: /找到/ })).toBeNull()
+    // navigation state 拿掉了：之後重新整理照平常的規則
+    await waitFor(() => expect(screen.getByTestId('where').dataset.state).toBe(''))
+  })
+
+  test('a reload after coming back follows the usual rule and offers to restore', async () => {
+    await saveActivityDraft('u-1:new:c-1', { ...emptyForm(), title: '試答前寫的' }, new Date().toISOString())
+    openNewAt('/teach/courses/c-1/activities/new')
+    expect(await screen.findByRole('dialog', { name: /找到/ })).toBeInTheDocument()
+  })
+
+  test('no AI connection says so next to the field and stays', async () => {
+    openNewAt('/teach/courses/c-1/activities/new', { 'POST /solo/trials': () => { throw new ApiError(503, 'TRIAL_UNAVAILABLE') } })
+    await fillNew()
+    await act(async () => { fireEvent.click(trialButton()) })
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('還沒有可用的 AI 連線')
+    expect(within(alert).getByRole('link', { name: '前往 AI 連線設定' })).toHaveAttribute('href', '/teach/ai-settings')
+    expect(where()).toBe('/teach/courses/c-1/activities/new')
+  })
+
+  test('editing an existing activity has no 先試一次', async () => {
+    openEdit(view())
+    await screen.findByLabelText(/^活動名稱/)
+    expect(screen.queryByRole('button', { name: '先試一次' })).toBeNull()
   })
 })

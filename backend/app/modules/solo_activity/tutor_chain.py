@@ -16,13 +16,19 @@ from app.modules.platform.toggles import toggle_enabled
 
 
 def course_bindings(db: Session, course, role: str) -> list[dict]:
+    """The course owner's chain: a teacher's course and 試答 run on the teacher's, 我的對話 on the
+    system account's."""
+    return owner_bindings(db, course.owner_id, role)
+
+
+def owner_bindings(db: Session, owner_id: str, role: str) -> list[dict]:
     try:
-        bindings, _ = resolve_owner_chain(db, course.owner_id, role)
+        bindings, _ = resolve_owner_chain(db, owner_id, role)
     except DomainError as error:
         # 我的對話 runs on the 系統 AI; a key of it that no longer decrypts counts as no connection
         # (後台 spec P30). A teacher's own broken key stays an error for them to fix (P36).
         if error.code != "PROVIDER_CREDENTIAL_DECRYPTION" or (
-            course.owner_id != course_service.practice_owner(db).id
+            owner_id != course_service.practice_owner(db).id
         ):
             raise
         return []

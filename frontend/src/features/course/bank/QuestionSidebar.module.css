@@ -159,7 +159,9 @@
   overflow-y: auto;
 }
 
-.ai > * {
+/* 虛線框撐滿整個分頁，上下留白才會一樣；要蓋過共用的 .app-shell .placeholder-page--panel { min-height: 420px } */
+.ai > :global(.placeholder-page.placeholder-page--panel) {
+  flex: 1 0 auto;
   min-height: 0;
   padding: 20px 12px;
 }

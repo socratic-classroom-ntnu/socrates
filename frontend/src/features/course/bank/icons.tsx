@@ -11,6 +11,14 @@ export function BookmarkIcon({ size = 16 }: IconProps) {
 }
 
 /** 試答：「先試一次」（第 3 份） */
+// Figma 5-1 黑板下那行的鎖頭（1718-1896），路徑照原檔
+export function LockIcon({ size = 14 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.16667" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M4.08333 6.41667H9.91667C10.561 6.41667 11.0833 6.939 11.0833 7.58333V11.0833C11.0833 11.7277 10.561 12.25 9.91667 12.25H4.08333C3.439 12.25 2.91667 11.7277 2.91667 11.0833V7.58333C2.91667 6.939 3.439 6.41667 4.08333 6.41667Z" />
+    <path d="M4.66667 6.41667V4.08333C4.66667 3.4645 4.9125 2.871 5.35008 2.43342C5.78767 1.99583 6.38116 1.75 7 1.75C7.61884 1.75 8.21233 1.99583 8.64992 2.43342C9.0875 2.871 9.33333 3.4645 9.33333 4.08333V6.41667" />
+  </svg>
+}
+
 export function TrialIcon({ size = 16 }: IconProps) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     <path d="M21 12C20.9925 13.362 20.6373 14.6996 19.9682 15.8859C19.2991 17.0723 18.3382 18.0681 17.1765 18.7792C16.0148 19.4902 14.6908 19.8929 13.3299 19.949C11.969 20.0052 10.6163 19.7129 9.4 19.1L4 20L5 15.4C4.54913 13.2783 4.95958 11.0643 6.14106 9.24523C7.32254 7.42612 9.17827 6.15087 11.3 5.7C13.4217 5.24913 15.6357 5.65959 17.4548 6.84106C19.2739 8.02254 20.5491 9.87827 21 12Z" />

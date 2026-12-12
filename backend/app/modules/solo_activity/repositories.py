@@ -7,7 +7,7 @@ far; the pure state machine in attempt_machine.py owns its shape.
 import time
 from uuid import uuid4
 
-from sqlalchemy import JSON, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.platform.storage import Base
@@ -111,3 +111,25 @@ class VoiceUsage(Base):
     day: Mapped[str] = mapped_column(String(10), primary_key=True)
     seconds: Mapped[float] = mapped_column(Float, default=0.0)
     updated_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class TeacherTrial(Base):
+    """One 試答 (a teacher's 先試一次): the attempt, whose it is, and the question tried, stripped.
+
+    from_bank: opened from 題庫商店, 個人題庫 or the picker, so it counts in the trial record;
+    a trial of the 新增活動 page's unsaved fields does not."""
+
+    __tablename__ = "teacher_trials"
+
+    attempt_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("solo_attempts.id", name="fk_teacher_trials_attempt_id"),
+        primary_key=True,
+    )
+    teacher_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("accounts.id", name="fk_teacher_trials_teacher_id"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(40))
+    scenario: Mapped[str] = mapped_column(String(300))
+    from_bank: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[float] = mapped_column(Float, default=time.time)

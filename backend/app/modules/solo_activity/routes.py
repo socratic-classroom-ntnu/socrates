@@ -28,7 +28,15 @@ from app.modules.identity_access import service as auth
 from app.modules.identity_access.service import account, same_origin
 from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
-from app.modules.solo_activity import analysis, practice, progress, radar, roster, teacher_attempt
+from app.modules.solo_activity import (
+    analysis,
+    practice,
+    progress,
+    radar,
+    roster,
+    teacher_attempt,
+    trials,
+)
 from app.modules.solo_activity import service as service
 from app.modules.solo_activity import voice_relay
 from app.modules.solo_activity.contracts import (
@@ -47,6 +55,10 @@ from app.modules.solo_activity.contracts import (
     PracticeTopic,
     SoloCourseRosterView,
     TeacherTranscriptView,
+    TrialRecord,
+    TrialStart,
+    TrialStarted,
+    TrialView,
 )
 
 router = APIRouter(prefix="/solo", tags=["solo"])
@@ -80,6 +92,29 @@ def delete_practice(attempt_id: str, request: Request) -> Response:
         current, _ = account(db, request, mutation=True)
         practice.delete_practice(db, current, attempt_id)
     return Response(status_code=204)
+
+
+@router.post("/trials", response_model=TrialStarted, status_code=201)
+def start_trial(body: TrialStart, request: Request):
+    """老師的「先試一次」：開一場新的試答；對話之後照樣走 POST /solo/attempts/{id}/{action}。"""
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        return trials.start_trial(db, current, body)
+
+
+@router.get("/trials/records", response_model=list[TrialRecord])
+def get_trial_records(request: Request):
+    with transaction() as db:
+        current, _ = account(db, request)
+        return trials.records(db, current)
+
+
+@router.get("/trials/{trial_id}", response_model=TrialView)
+def get_trial(trial_id: str, request: Request, record: bool = False):
+    """record=1 is 看試答紀錄: the same dialogue, read only (no available_actions)."""
+    with transaction() as db:
+        current, _ = account(db, request)
+        return trials.trial_view(db, current, trial_id, record)
 
 
 @router.get("/activities/{activity_id}", response_model=SoloActivityView)

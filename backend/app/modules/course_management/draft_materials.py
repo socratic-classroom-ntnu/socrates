@@ -60,6 +60,13 @@ Note = Literal[
 
 FILE_LIMIT = 20 * 1024 * 1024
 TOTAL_FILE_LIMIT = 60 * 1024 * 1024
+# The whole request body on the two AI 出題 paths: the same 64 MB the proxy allows on them
+# (deploy/stage/nginx.conf.template). Every other path keeps the app's small limit
+# (classroom_app.REQUEST_LIMIT); test_activity_draft_limits.py holds the three together.
+REQUEST_LIMIT = 64 * 1024 * 1024
+GENERATE_PATH = re.compile(
+    r"^/api/v2/(courses/[^/]+/activity-drafts|teacher-bank/drafts)/generate$"
+)
 MAX_FILES = 10
 MAX_TEXTS = 10
 MAX_URLS = 5

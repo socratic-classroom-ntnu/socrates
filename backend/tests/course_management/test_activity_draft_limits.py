@@ -123,3 +123,16 @@ def test_the_page_checks_the_same_sizes_and_counts_as_the_backend():
     assert value("texts") == draft_materials.MAX_TEXTS
     assert value("urls") == draft_materials.MAX_URLS
     assert value("textChars") == draft_materials.TEXT_INPUT_LIMIT
+
+
+def test_the_app_takes_on_the_generate_paths_what_the_proxy_takes():
+    # classroom_app refuses large bodies before any route; on these two paths it must not cut
+    # what the proxy let through, and everywhere else it keeps its own small limit.
+    from app import classroom_app
+
+    proxy = _size(_directive(_generate_block(), "client_max_body_size"))
+    assert draft_materials.REQUEST_LIMIT == proxy
+    for path in PATHS:
+        assert classroom_app.request_limit(path) == proxy
+    assert classroom_app.request_limit("/api/v2/teacher-bank/items") == classroom_app.REQUEST_LIMIT
+    assert classroom_app.REQUEST_LIMIT < 2 * MB  # the proxy's limit everywhere else

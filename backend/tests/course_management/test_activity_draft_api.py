@@ -11,6 +11,7 @@ import json
 
 import pytest
 
+from app import classroom_app
 from app.modules.ai_providers import classroom_gateway
 from app.modules.course_management import activity_draft, draft_materials
 from app.modules.course_management.draft_materials import Material
@@ -443,6 +444,68 @@ def test_a_file_over_the_limit_is_refused(client, provider, monkeypatch):
     response = generate(client, course["id"], files=[("講義.txt", b"x" * 11, "text/plain")])
     assert response.status_code == 413
     assert response.json()["detail"] == "AI_DRAFT_FILE_TOO_LARGE"
+
+
+# The app refuses any request body over classroom_app.REQUEST_LIMIT (about 1 MB) before routing;
+# AI 出題's two paths take what the proxy takes. Real sizes through the whole app, nothing patched.
+BIG_FILE = ("講義.txt", "某國中近三成心得作業句型相似。\n".encode() * 50_000, "text/plain")
+
+
+def test_a_file_over_a_megabyte_reaches_the_course_draft(client, provider):
+    assert len(BIG_FILE[1]) > 2 * 1024 * 1024
+    _, replies = provider
+    _, course = teacher_course(client)
+    replies.append(draft_reply())
+    response = generate(client, course["id"], files=[BIG_FILE])
+    assert response.status_code == 200, response.text
+    [source] = response.json()["sources"]
+    assert source["kind"] == "file" and source["ok"] is True
+
+
+def test_a_file_over_a_megabyte_reaches_the_bank_draft(client, provider):
+    _, replies = provider
+    user(client, "owner", account_role="teacher")
+    configure_ai(client)
+    replies.append(draft_reply())
+    response = generate_for_bank(client, files=[BIG_FILE])
+    assert response.status_code == 200, response.text
+
+
+def test_a_real_file_over_twenty_megabytes_is_refused_by_the_route(client, provider):
+    calls, _ = provider
+    _, course = teacher_course(client)
+    big = ("講義.txt", b"x" * (draft_materials.FILE_LIMIT + 1), "text/plain")
+    response = generate(client, course["id"], files=[big])
+    assert response.status_code == 413
+    assert response.json()["detail"] == "AI_DRAFT_FILE_TOO_LARGE"
+    assert calls == []
+
+
+def test_a_body_over_the_draft_limit_is_refused_before_the_route(client, provider):
+    _, course = teacher_course(client)
+    response = client.post(
+        f"/api/v2/courses/{course['id']}/activity-drafts/generate",
+        content=b"x",
+        headers={
+            "content-type": "multipart/form-data; boundary=x",
+            "content-length": str(draft_materials.REQUEST_LIMIT + 1),
+        },
+    )
+    assert response.status_code == 413
+    assert response.json()["detail"] == "REQUEST_SIZE"
+
+
+def test_other_paths_keep_the_small_limit(client, provider):
+    _, course = teacher_course(client)
+    over = b"x" * (classroom_app.REQUEST_LIMIT + 1)
+    for path in (
+        "/api/v2/teacher-bank/items",
+        f"/api/v2/courses/{course['id']}/activities",
+        "/api/v2/teacher-bank/drafts/generate/x",
+    ):
+        response = client.post(path, content=over, headers={"content-type": "application/json"})
+        assert response.status_code == 413, path
+        assert response.json()["detail"] == "REQUEST_SIZE"
 
 
 def test_too_many_links_are_refused(client, provider):

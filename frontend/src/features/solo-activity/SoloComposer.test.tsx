@@ -1,0 +1,53 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { applyLocale } from '../../i18n'
+import { SoloComposer } from './SoloComposer'
+import type { SoloAttemptView } from './soloView'
+
+const view = { id: 'attempt', scenario_index: 0, state: 'answering', available_actions: ['send_message'] } as SoloAttemptView
+const entry = { startable: true, startFull: jest.fn() }
+const props = { view, pending: false, onSend: jest.fn(), voiceEntry: entry }
+const start = () => screen.getByRole('button', { name: '開始語音模式' })
+
+beforeEach(async () => {
+  await applyLocale('zh-Hant')
+  localStorage.clear()
+  jest.clearAllMocks()
+})
+
+test('輸入框的靜止球直接開啟全螢幕，不會送出草稿', () => {
+  render(<SoloComposer {...props} />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '我還在想' } })
+  expect(start().querySelector('canvas')).toHaveClass('solo-voice__sphere--off')
+  fireEvent.click(start())
+  expect(entry.startFull).toHaveBeenCalledTimes(1)
+  expect(props.onSend).not.toHaveBeenCalled()
+  expect(screen.getByRole('textbox')).toHaveValue('我還在想')
+})
+
+test('語音停用不影響文字送出', () => {
+  render(<SoloComposer {...props} voiceEntry={{ ...entry, startable: false }} />)
+  expect(start()).toBeDisabled()
+  fireEvent.click(start())
+  expect(entry.startFull).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '理由' } })
+  expect(screen.getByRole('button', { name: '送出回答' })).toBeEnabled()
+})
+
+test('送出中與等待回覆都保留停用的球，回覆後恢復', () => {
+  const { rerender } = render(<SoloComposer {...props} pending />)
+  expect(start()).toBeDisabled()
+  rerender(<SoloComposer {...props} view={{ ...view, state: 'awaiting_tutor', available_actions: [] }} />)
+  expect(start()).toBeDisabled()
+  expect(screen.getByRole('textbox')).toBeDisabled()
+  rerender(<SoloComposer {...props} />)
+  expect(start()).toBeEnabled()
+})
+
+test('沒有入口或沒有輸入框就沒有球', () => {
+  const { rerender } = render(<SoloComposer {...props} voiceEntry={undefined} />)
+  expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
+  expect(screen.getByRole('textbox')).toBeEnabled()
+  rerender(<SoloComposer {...props} view={{ ...view, available_actions: ['confirm_viewpoint'] }} />)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
+})

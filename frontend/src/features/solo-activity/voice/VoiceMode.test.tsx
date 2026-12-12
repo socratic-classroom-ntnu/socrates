@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { openSoloVoiceSocket } from '../../../contract/classroomClient'
 import { applyLocale } from '../../../i18n'
 import { PublicConfigProvider } from '../../../shared/publicConfig'
 import type { SoloAttemptView } from '../soloView'
@@ -58,7 +59,7 @@ const base = {
 
 function renderVoice(view: SoloAttemptView, voiceOn = true, onView = jest.fn(), slot: HTMLElement | null = null) {
   render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: voiceOn }}>
-    <VoiceMode view={view} onView={onView} slot={slot} composer={<textarea aria-label="打字回答" />} />
+    <VoiceMode view={view} onView={onView} slot={slot} composer={() => <textarea aria-label="打字回答" />} />
   </PublicConfigProvider>)
   return onView
 }
@@ -71,6 +72,7 @@ function grantMic() {
 }
 
 beforeEach(async () => {
+  window.localStorage.clear()
   await applyLocale('zh-Hant')
   ;(window as unknown as { AudioContext: unknown }).AudioContext = FakeAudioContext
   FakeSocket.last = null
@@ -114,7 +116,7 @@ describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
     const slot = document.body.appendChild(document.createElement('div'))
     const onView = jest.fn()
     const ui = (view: SoloAttemptView) => <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
-      <VoiceMode view={view} onView={onView} slot={slot} composer={<textarea aria-label="打字回答" />} />
+      <VoiceMode view={view} onView={onView} slot={slot} composer={() => <textarea aria-label="打字回答" />} />
     </PublicConfigProvider>
     const { rerender } = render(ui({ ...base, state: 'awaiting_tutor', available_actions: [] } as unknown as SoloAttemptView))
     const start = screen.getByRole('button', { name: '開始語音模式' })
@@ -169,7 +171,8 @@ describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
 })
 
 describe('蘇格拉底球（Hoberman，Figma 三狀態提案）', () => {
-  it('待命的卡、開著的卡與全螢幕都是同一顆 Hoberman 球：卡上用深底配色，全螢幕用淺底配色', async () => {
+  it('待命的卡、開著的卡與全螢幕都是同一顆 Hoberman 球：卡上用深底配色，全螢幕可用淺底配色', async () => {
+    window.localStorage.setItem('solo:voice-theme', 'light')
     const strokes: string[] = []
     const ctx = new Proxy({}, {
       get: (_, key) => (key === 'strokeStyle' || key === 'fillStyle' || key === 'globalAlpha' || key === 'lineWidth' ? '' : () => undefined),
@@ -195,7 +198,26 @@ describe('蘇格拉底球（Hoberman，Figma 三狀態提案）', () => {
 })
 
 describe('全螢幕的圖示與深淺色', () => {
-  beforeEach(() => window.localStorage.clear())
+  it.each([null, 'dark', 'light', 'invalid'])('儲存值 %s 只有 light 用淺色', async value => {
+    if (value !== null) window.localStorage.setItem('solo:voice-theme', value)
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', String(value !== 'light'))
+  })
+
+  it('讀不到儲存值也預設深色，仍可切回淺色並記住選擇', async () => {
+    const read = jest.spyOn(window.localStorage, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+    try {
+      renderVoice(base)
+    } finally {
+      read.mockRestore()
+    }
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
+    expect(screen.getByRole('dialog')).toHaveClass('solo-voice--dark')
+    fireEvent.click(screen.getByRole('switch'))
+    expect(screen.getByRole('dialog')).not.toHaveClass('solo-voice--dark')
+    expect(window.localStorage.getItem('solo:voice-theme')).toBe('light')
+  })
 
   it('卡片上的「全螢幕」是圖示按鈕，滑過會說「全螢幕」', () => {
     renderVoice(base)
@@ -205,7 +227,8 @@ describe('全螢幕的圖示與深淺色', () => {
     expect(enter.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('全螢幕右上角有深淺色開關：預設淺色，切到深色後背景與球都換深色，下次全螢幕還記得', async () => {
+  it('全螢幕右上角有深淺色開關：已選淺色，切到深色後背景與球都換深色，下次全螢幕還記得', async () => {
+    window.localStorage.setItem('solo:voice-theme', 'light')
     const strokes: string[] = []
     const ctx = new Proxy({}, {
       get: (_, key) => (key === 'strokeStyle' || key === 'fillStyle' || key === 'globalAlpha' || key === 'lineWidth' ? '' : () => undefined),
@@ -338,7 +361,7 @@ describe('聊天室先顯示說過的話（不等 tutor 分析）', () => {
     const onView = jest.fn()
     const onSaid = jest.fn<void, [Said]>()
     render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
-      <VoiceMode view={base} onView={onView} onSaid={onSaid} composer={<textarea aria-label="打字回答" />} />
+      <VoiceMode view={base} onView={onView} onSaid={onSaid} composer={() => <textarea aria-label="打字回答" />} />
     </PublicConfigProvider>)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     const socket = FakeSocket.last!
@@ -467,6 +490,334 @@ describe('語音模式的連線', () => {
     </PublicConfigProvider>)
     act(() => { processor.onaudioprocess?.(frame) })
     expect(FakeSocket.last!.sent).toHaveLength(1)
+  })
+})
+
+describe('全螢幕退出後，待命卡只出現在左欄', () => {
+  let slot: HTMLDivElement
+  beforeEach(() => {
+    slot = document.createElement('div')
+    document.body.append(slot)
+  })
+  afterEach(() => {
+    slot.remove()
+    jest.useRealTimers()
+  })
+
+  async function startFull() {
+    renderVoice(base, true, jest.fn(), slot)
+    await act(async () => { fireEvent.click(within(slot).getByRole('button', { name: '全螢幕' })) })
+  }
+
+  function backToTyping() {
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('textbox')).toBeInTheDocument()
+    expect(slot).toContainElement(screen.getByRole('button', { name: '開始語音模式' }))
+  }
+
+  it('沒有 AudioContext', async () => {
+    Reflect.deleteProperty(window, 'AudioContext')
+    await startFull()
+    expect(screen.getByRole('status')).toHaveTextContent('不支援語音模式')
+    backToTyping()
+  })
+
+  it('拒絕麥克風', async () => {
+    jest.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValueOnce(new DOMException('', 'NotAllowedError'))
+    await startFull()
+    expect(screen.getByRole('status')).toHaveTextContent('麥克風權限被拒')
+    backToTyping()
+  })
+
+  it('無法建立連線時也釋放麥克風', async () => {
+    const stop = jest.fn()
+    jest.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValueOnce({ getTracks: () => [{ stop }] } as unknown as MediaStream)
+    jest.mocked(openSoloVoiceSocket).mockImplementationOnce(() => { throw new Error('offline') })
+    await startFull()
+    expect(stop).toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent('語音服務出錯了')
+    backToTyping()
+  })
+
+  it.each([1000, 1006])('連線以 %i 關閉，沒有結束訊息', async code => {
+    await startFull()
+    act(() => { FakeSocket.last!.onclose?.({ code } as CloseEvent) })
+    backToTyping()
+  })
+
+  it('收到切回打字與正常關閉，要讓剩餘音訊播完', async () => {
+    jest.useFakeTimers()
+    await startFull()
+    const socket = FakeSocket.last!
+    act(() => {
+      socket.onmessage?.({ data: new Int16Array(2400).buffer } as MessageEvent)
+      socket.receive({ type: 'to_typing', reason: 'idle', text: '暫停' })
+      socket.onclose?.({ code: 1000 } as CloseEvent)
+      jest.advanceTimersByTime(50)
+    })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(slot).toBeEmptyDOMElement()
+    act(() => { jest.advanceTimersByTime(60) })
+    backToTyping()
+  })
+
+  it('縮小再手動切換文字模式', async () => {
+    await startFull()
+    fireEvent.click(screen.getByRole('button', { name: '縮小' }))
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    backToTyping()
+  })
+})
+
+describe('同頁能否再開啟語音', () => {
+  async function firstStart() {
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
+    return FakeSocket.last!
+  }
+
+  it.each(['disabled', 'quota', 'unavailable'])('第一次啟動即被拒絕：%s 保留原因、收起卡片', async reason => {
+    const socket = await firstStart()
+    act(() => {
+      socket.receive({ type: 'to_typing', reason, text: '請改用文字' })
+      socket.onclose?.({ code: 4403 } as CloseEvent)
+    })
+    expect(screen.getByRole('status')).toHaveTextContent(reason === 'unavailable' ? '這筆練習已無法使用' : '請改用文字')
+    expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
+    expect(document.querySelector('.solo-voice')).toBeNull()
+    expect(screen.getByRole('textbox')).toBeEnabled()
+  })
+
+  it.each([4403, 4409])('只收到拒絕碼 %i 也收起入口', async code => {
+    const socket = await firstStart()
+    act(() => { socket.onclose?.({ code } as CloseEvent) })
+    expect(screen.getByRole('status')).toHaveTextContent('語音模式目前無法使用')
+    expect(document.querySelector('.solo-voice')).toBeNull()
+  })
+
+  it.each(['idle', 'error'])('%s 仍可重新開始', async reason => {
+    const socket = await firstStart()
+    act(() => { socket.receive({ type: 'to_typing', reason, text: '稍後再試' }) })
+    expect(screen.getByRole('status')).toHaveTextContent('稍後再試')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    expect(FakeSocket.last).not.toBe(socket)
+  })
+
+  it.each(['quota', 'idle'])('結束 %s 又收到連線錯誤時，播完後顯示錯誤，入口依結束原因', async reason => {
+    jest.useFakeTimers()
+    try {
+      const socket = await firstStart()
+      act(() => {
+        socket.onmessage?.({ data: new Int16Array(2400).buffer } as MessageEvent)
+        socket.receive({ type: 'to_typing', reason, text: '結束' })
+        socket.onclose?.({ code: 4409 } as CloseEvent)
+      })
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      act(() => { jest.advanceTimersByTime(110) })
+      expect(screen.getByRole('status')).toHaveTextContent('語音模式目前無法使用')
+      expect(Boolean(document.querySelector('.solo-voice--idle'))).toBe(reason === 'idle')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+})
+
+describe('傳給輸入框的語音入口', () => {
+  function composer(view = base, voiceOn = true) {
+    render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: voiceOn }}>
+      <VoiceMode view={view} onView={jest.fn()} composer={entry => entry
+        ? <button disabled={!entry.startable} onClick={entry.startFull}>輸入框入口</button>
+        : <textarea aria-label="只打字" />} />
+    </PublicConfigProvider>)
+  }
+
+  it('關閉時只打字', () => {
+    composer(base, false)
+    expect(screen.getByRole('textbox', { name: '只打字' })).toBeInTheDocument()
+  })
+
+  it('後端沒有說話動作時傳入停用的入口', () => {
+    composer({ ...base, available_actions: [] })
+    expect(screen.getByRole('button', { name: '輸入框入口' })).toBeDisabled()
+  })
+
+  it('按下直接進全螢幕，額度用盡後只打字', async () => {
+    composer()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '輸入框入口' })) })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByText('輸入框入口')).toBeNull()
+    act(() => { FakeSocket.last!.receive({ type: 'to_typing', reason: 'quota', text: '額度用完' }) })
+    expect(screen.getByRole('textbox', { name: '只打字' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('額度用完')
+  })
+})
+
+describe('手機浮動語音卡', () => {
+  const originalWidth = window.innerWidth
+  const originalHeight = window.innerHeight
+  const originalViewport = window.visualViewport
+  const viewport = Object.assign(new EventTarget(), { width: 375, height: 812, offsetTop: 0, offsetLeft: 0 })
+  let slot: HTMLDivElement
+  let topbar: HTMLElement
+  let barTop: number
+  const capture = jest.fn()
+
+  function card() { return within(slot).getByRole('region', { name: '語音模式' }) }
+  const expand = () => within(card()).getByRole('button', { name: '全螢幕' })
+  function point(target: HTMLElement, type: string, x: number, y: number) {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y })
+    fireEvent(target, Object.assign(event, { pointerId: 7, isPrimary: true }))
+  }
+  function drag(x: number, y: number, target = card()) {
+    const rect = card().getBoundingClientRect()
+    point(target, 'pointerdown', rect.left + 10, rect.top + 10)
+    point(target, 'pointermove', x + 10, y + 10)
+    point(target, 'pointerup', x + 10, y + 10)
+  }
+  async function start() {
+    await act(async () => { fireEvent.click(within(slot).getByRole('button', { name: '開始語音模式' })) })
+  }
+  beforeEach(() => {
+    slot = document.body.appendChild(document.createElement('div'))
+    slot.className = 'solo-voice-slot'
+    topbar = document.body.appendChild(document.createElement('header'))
+    topbar.className = 'solo-dialogue__topbar'
+    barTop = 700
+    viewport.height = 812
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport })
+    Object.assign(window, { innerWidth: 375, innerHeight: 812 })
+    capture.mockClear()
+    const measure = HTMLElement.prototype.getBoundingClientRect
+    jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === topbar) return { bottom: 56 } as DOMRect
+      if (this.matches('.solo-composer--voice')) return { top: barTop } as DOMRect
+      if (this.matches('.solo-voice')) {
+        this.setPointerCapture = capture
+        const left = parseFloat(this.style.left || '251')
+        const top = parseFloat(this.style.top || '138')
+        return { left, top, width: 112, height: 120, bottom: top + 120, right: left + 112 } as DOMRect
+      }
+      return measure.call(this)
+    })
+    renderVoice(base, true, jest.fn(), slot)
+  })
+  afterEach(() => {
+    slot.remove()
+    topbar.remove()
+    Object.assign(window, { innerWidth: originalWidth, innerHeight: originalHeight })
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: originalViewport })
+    jest.restoreAllMocks()
+  })
+
+  it('超過門檻才捕捉指標，移動跟手，放開貼近側', async () => {
+    await start()
+    const target = expand()
+    point(target, 'pointerdown', 275, 150)
+    point(target, 'pointermove', 278, 153)
+    expect(capture).not.toHaveBeenCalled()
+    expect(card().getBoundingClientRect().left).toBe(251)
+    point(target, 'pointermove', 120, 250)
+    expect(capture).toHaveBeenCalledWith(7)
+    expect(card()).toHaveStyle({ left: '96px', top: '238px' })
+    point(target, 'pointerup', 120, 250)
+    expect(card()).toHaveStyle({ left: '12px', top: '238px' })
+    fireEvent.click(target, { detail: 1 })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    drag(170, 340)
+    expect(card()).toHaveStyle({ left: '251px', top: '340px' })
+  })
+
+  it('不蓋住頁首或語音列，視窗縮小時以可見範圍為限', async () => {
+    await start()
+    drag(-80, -300)
+    expect(card()).toHaveStyle({ left: '12px', top: '56px' })
+    drag(500, 999)
+    expect(card()).toHaveStyle({ left: '251px', top: '580px' })
+    viewport.height = 420
+    viewport.dispatchEvent(new Event('resize'))
+    expect(card()).toHaveStyle({ top: '300px' })
+    drag(30, 999)
+    expect(card()).toHaveStyle({ top: '300px' })
+  })
+
+  it('小視窗首次顯示與無 visualViewport 的縮放都限制位置', async () => {
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: null })
+    barTop = 230
+    await start()
+    expect(card()).toHaveStyle({ top: '110px' })
+    window.innerHeight = 210
+    fireEvent(window, new Event('resize'))
+    expect(card()).toHaveStyle({ top: '90px' })
+  })
+
+  it('輕點放大再縮小保留位置，結束後重新開始才回右上', async () => {
+    await start()
+    drag(45, 300, expand())
+    const target = expand()
+    point(target, 'pointerdown', 100, 315)
+    point(target, 'pointerup', 101, 314)
+    fireEvent.click(target)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '縮小' }))
+    expect(card()).toHaveStyle({ left: '12px', top: '300px' })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    await start()
+    expect(card().getBoundingClientRect()).toMatchObject({ left: 251, top: 138 })
+  })
+
+  it('拖動沒有產生 click 時，不會攔下鍵盤啟用按鈕', async () => {
+    await start()
+    drag(40, 220)
+    fireEvent.click(expand(), { detail: 0 })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('左右安全區與縮放後的可見範圍一起計算', async () => {
+    await start()
+    card().style.setProperty('--voice-safe-left', '15px')
+    card().style.setProperty('--voice-safe-right', '20px')
+    card().style.setProperty('--voice-safe-top', '12px')
+    card().style.setProperty('--voice-safe-bottom', '18px')
+    Object.assign(viewport, { offsetLeft: 30, offsetTop: 90, width: 300, height: 440 })
+    try {
+      viewport.dispatchEvent(new Event('scroll'))
+      expect(card()).toHaveStyle({ left: '186px' })
+      drag(-50, -80)
+      expect(card()).toHaveStyle({ left: '57px', top: '102px' })
+      drag(340, 870)
+      expect(card()).toHaveStyle({ left: '186px', top: '392px' })
+    } finally {
+      Object.assign(viewport, { offsetLeft: 0, offsetTop: 0, width: 375, height: 812 })
+    }
+  })
+
+  it('取消拖動後不繼續跟手，下一次輕點可放大', async () => {
+    await start()
+    const target = expand()
+    point(target, 'pointerdown', 340, 150)
+    point(target, 'pointermove', 110, 250)
+    point(target, 'pointercancel', 110, 250)
+    const stopped = card().getBoundingClientRect()
+    point(target, 'pointermove', 300, 400)
+    expect(card().getBoundingClientRect()).toEqual(stopped)
+    fireEvent.click(target)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('桌面不能拖動，從桌面回到手機使用預設位置', async () => {
+    await start()
+    drag(40, 250)
+    expect(card()).toHaveStyle({ left: '12px' })
+    window.innerWidth = 1280
+    fireEvent(window, new Event('resize'))
+    capture.mockClear()
+    drag(45, 440)
+    expect(capture).not.toHaveBeenCalled()
+    expect(card().style.left).toBe('')
+    expect(card().style.top).toBe('')
+    window.innerWidth = 375
+    fireEvent(window, new Event('resize'))
+    expect(card().getBoundingClientRect()).toMatchObject({ left: 251, top: 138 })
   })
 })
 

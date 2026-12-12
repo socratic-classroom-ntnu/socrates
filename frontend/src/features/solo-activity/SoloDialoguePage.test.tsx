@@ -2641,7 +2641,8 @@ test('with voice mode on, the Socrates sphere card sits in the left column next 
       <AuthProvider><AppRoutes /><Where /></AuthProvider>
     </PublicConfigProvider>
   </MemoryRouter>)
-  const start = await screen.findByRole('button', { name: '開始語音模式' })
+  await screen.findByRole('textbox', { name: '你的回答' })
+  const start = within(document.querySelector<HTMLElement>('.solo-question')!).getByRole('button', { name: '開始語音模式' })
   expect(start.closest('.solo-question')).not.toBeNull()
   expect(screen.queryByRole('button', { name: '語音模式' })).toBeNull()
   expect(screen.getByRole('textbox', { name: '你的回答' })).toBeInTheDocument()
@@ -2683,7 +2684,7 @@ describe('the scenario viewpoint card on desktop', () => {
     expect(scrolledTo).toHaveLength(0)
   })
 
-  test('in voice mode the status bar comes after the card, not between the dialogue and the card', async () => {
+  function requestMicrophone() {
     ;(window as unknown as { AudioContext: unknown }).AudioContext = class {
       resume() { return Promise.resolve() }
       close() { return Promise.resolve() }
@@ -2693,6 +2694,40 @@ describe('the scenario viewpoint card on desktop', () => {
       configurable: true,
       value: { getUserMedia: () => new Promise(() => undefined) },
     })
+  }
+
+  test('輸入框語音在送出中停用，收到回覆後可直接開始全螢幕', async () => {
+    requestMicrophone()
+    let finish!: (view: typeof dialogueAttempt) => void
+    const pending = new Promise<typeof dialogueAttempt>(resolve => { finish = resolve })
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': attempt,
+      'POST /solo/attempts/attempt-1/send_message': () => pending,
+    })
+    render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+      <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+        <AuthProvider><AppRoutes /></AuthProvider>
+      </PublicConfigProvider>
+    </MemoryRouter>)
+    const input = await screen.findByRole('textbox', { name: '你的回答' })
+    const composer = within(input.closest<HTMLElement>('.solo-composer')!)
+    const start = () => composer.getByRole('button', { name: '開始語音模式' })
+    expect(start()).toBeEnabled()
+    fireEvent.change(input, { target: { value: '不拉' } })
+    fireEvent.click(composer.getByRole('button', { name: '送出回答' }))
+    expect(start()).toBeDisabled()
+    await act(async () => { finish(dialogueAttempt); await pending })
+    expect(start()).toBeEnabled()
+    fireEvent.click(start())
+    expect(screen.getByRole('dialog', { name: '語音模式' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByRole('button', { name: '切換回文字模式' })).toBeInTheDocument()
+  })
+
+  test('in voice mode the status bar comes after the card, not between the dialogue and the card', async () => {
+    requestMicrophone()
     mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': confirmingAttempt })
     render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
       <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
@@ -2701,6 +2736,8 @@ describe('the scenario viewpoint card on desktop', () => {
     </MemoryRouter>)
 
     const start = await screen.findByRole('button', { name: '開始語音模式' })
+    expect(start.closest('.solo-question')).not.toBeNull()
+    expect(document.querySelector('.solo-composer__voice-mode')).toBeNull()
     await act(async () => { fireEvent.click(start) })
     const bar = screen.getByRole('button', { name: '切換回文字模式' }).closest('.solo-composer')!
     const card = screen.getByRole('region', { name: '我試著整理你的想法，這樣說對嗎？' })

@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useT } from '../../i18n/useT'
+import { IconButton } from '../../ui'
 import { afterEdit, applyResults, newDictation, type Dictation, type SpeechSegment } from './dictationPlacement'
 import { clearSoloDraft, readSoloDraft, soloDraftKey, writeSoloDraft } from './soloDraft'
 import { can, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { useSoloSpeechInput, type SpeechNote } from './useSoloSpeechInput'
+import { HobermanSphere } from './voice/HobermanSphere'
+import type { VoiceEntry } from './voice/VoiceMode'
 
 const VOICE_NOTE: Record<SpeechNote, string> = {
   network: 'composer.voiceNetwork',
@@ -19,10 +22,11 @@ type Props = {
   view: SoloAttemptView
   pending: boolean
   sending?: boolean
+  voiceEntry?: VoiceEntry
   onSend(body: SoloSendMessageBody): Promise<boolean>
 }
 
-export function SoloComposer({ view, pending, sending = false, onSend }: Props) {
+export function SoloComposer({ view, pending, sending = false, voiceEntry, onSend }: Props) {
   const { t, locale } = useT('solo')
   const draftKey = soloDraftKey(view.id, view.scenario_index)
   const [text, setText] = useState(() => readSoloDraft(draftKey))
@@ -244,6 +248,14 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
       </button>}
+      {voiceEntry && <IconButton
+        className="solo-composer__voice-mode"
+        label={t('voice.start')}
+        disabled={disabled || !voiceEntry.startable}
+        onClick={voiceEntry.startFull}
+      >
+        <HobermanSphere status="off" level={() => 0} tone="dark" />
+      </IconButton>}
       {canSend && <button className="solo-composer__send" type="button" aria-label={t('composer.send')} disabled={sendDisabled} onClick={() => { void submit() }}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
       </button>}

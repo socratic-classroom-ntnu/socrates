@@ -277,7 +277,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               onView={setView}
               onSaid={setVoiceSaid}
               slot={voiceSlot}
-              composer={<SoloComposer
+              composer={entry => <SoloComposer
+                voiceEntry={entry}
                 key={`composer-${view.id}-${scenario.index}`}
                 view={view}
                 pending={pendingAction !== null}

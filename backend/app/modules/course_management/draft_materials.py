@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import fcntl
 import io
 import ipaddress
 import json
@@ -26,12 +27,15 @@ import multiprocessing
 import re
 import resource
 import socket
+import tempfile
 import time
 import zipfile
 import zlib
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 from xml.etree import ElementTree
@@ -78,12 +82,20 @@ IMAGE_SIDE = 1600
 PDF_PAGES = 300
 PPTX_SLIDES = 300
 UNZIPPED_LIMIT = 80 * 1024 * 1024
-IMAGE_PIXELS = 60_000_000
+# Pictures decoded at full size (PNG, WebP): the largest one peaks at about 350 MB in its child
+# (a 4K or 5K screenshot fits). A JPEG is decoded already shrunk (draft), so it may be larger.
+IMAGE_PIXELS = 16_000_000
+JPEG_PIXELS = 60_000_000
 # One file's extraction (PDF, Office, picture) in its child process: a file that takes longer is
-# reported unreadable and its process killed. At most EXTRACTIONS children at once per request.
+# reported unreadable and its process killed.
 EXTRACT_SECONDS = 30.0
 EXTRACT_MEMORY = 2 * 1024 * 1024 * 1024
-EXTRACTIONS = 3
+# At most EXTRACTIONS children at once in the whole container: every request and every web worker
+# (uvicorn --workers) shares these slots, so teachers sending big files at the same time wait for
+# one another instead of adding up. A slot is a lock file; the lock goes with a process that dies.
+EXTRACTIONS = 2
+SLOT_DIR = Path(tempfile.gettempdir()) / "socrates-draft-extract"
+SLOT_POLL = 0.1
 # Reading everything (files and links, side by side) before the question is written.
 READ_SECONDS = 60.0
 
@@ -282,7 +294,10 @@ def pptx_text(data: bytes) -> tuple[str, Note | None]:
 
 
 def shrink_image(data: bytes) -> dict[str, str] | None:
-    """A JPEG at most IMAGE_SIDE on its long side, base64; None when it is not a picture."""
+    """A JPEG at most IMAGE_SIDE on its long side, base64; None when it is not a picture.
+
+    Memory stays near one full-size copy of the picture: a JPEG is decoded already shrunk
+    (draft), and a picture with transparency is shrunk before it is laid on white."""
     from PIL import Image, UnidentifiedImageError
 
     try:
@@ -290,18 +305,25 @@ def shrink_image(data: bytes) -> dict[str, str] | None:
             # Opening reads only the header. Pillow merely warns below twice its own limit,
             # so a small, highly compressed picture is refused here before any pixel is decoded.
             width, height = opened.size
-            if width * height > IMAGE_PIXELS:
+            limit = JPEG_PIXELS if opened.format == "JPEG" else IMAGE_PIXELS
+            if width * height > limit:
                 return None
-            opened.load()
+            # JPEG only: decode at 1/2, 1/4 or 1/8 of the size, never below the size it ends at.
+            scale = min(1.0, IMAGE_SIDE / max(width, height))
+            opened.draft("RGB", (max(1, int(width * scale)), max(1, int(height * scale))))
             picture: Image.Image = opened
-            if picture.mode in ("RGBA", "LA", "P"):
+            if picture.mode == "P":
+                picture = picture.convert("RGBA" if "transparency" in picture.info else "RGB")
+            elif picture.mode not in ("RGB", "RGBA", "L", "LA"):
+                picture = picture.convert("RGB")
+            picture.thumbnail((IMAGE_SIDE, IMAGE_SIDE))
+            if picture.mode in ("RGBA", "LA"):
                 picture = picture.convert("RGBA")
                 flat = Image.new("RGB", picture.size, (255, 255, 255))
-                flat.paste(picture, mask=picture.split()[-1])
+                flat.paste(picture, mask=picture.getchannel("A"))
                 picture = flat
             elif picture.mode != "RGB":
                 picture = picture.convert("RGB")
-            picture.thumbnail((IMAGE_SIDE, IMAGE_SIDE))
             out = io.BytesIO()
             picture.save(out, format="JPEG", quality=85)
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
@@ -373,6 +395,30 @@ def bound(materials: list[Material]) -> list[Material]:
 # (a child starts in milliseconds), never from the web server's own threads.
 _CHILDREN = multiprocessing.get_context("forkserver")
 _CHILDREN.set_forkserver_preload([__name__, "pypdf", "PIL.Image"])
+
+
+@asynccontextmanager
+async def extraction_slot(deadline: float) -> AsyncIterator[bool]:
+    """Hold one of the container's EXTRACTIONS slots; False when ``deadline`` (monotonic) came
+    before one was free."""
+    SLOT_DIR.mkdir(mode=0o700, exist_ok=True)
+    while True:
+        for number in range(EXTRACTIONS):
+            handle = open(SLOT_DIR / f"{number}.lock", "a")  # noqa: SIM115 — held across the yield
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                handle.close()
+                continue
+            try:
+                yield True
+            finally:
+                handle.close()  # closing the only descriptor releases the lock
+            return
+        if time.monotonic() >= deadline:
+            yield False
+            return
+        await asyncio.sleep(SLOT_POLL)
 
 
 def _child(send: Any, target: Callable[..., Any], args: tuple[Any, ...], seconds: float) -> None:
@@ -823,9 +869,11 @@ async def read_link(index: int, url: str) -> Material:
     ):
         return html_material(material, fetched)
     if kind == "application/pdf":
-        read: tuple[str, Note | None] | None = await isolated(
-            pdf_text, (fetched.body,), EXTRACT_SECONDS
-        )
+        # The link's own deadline (read_materials' wait_for) bounds the wait for a slot.
+        async with extraction_slot(float("inf")):
+            read: tuple[str, Note | None] | None = await isolated(
+                pdf_text, (fetched.body,), EXTRACT_SECONDS
+            )
         text, note = read or ("", "unreadable")
         if not text:
             return material.fail(note or "empty")
@@ -955,12 +1003,13 @@ async def read_materials(
             raise DomainError("AI_DRAFT_FILE_TOO_LARGE", 413)
         uploads.append((index, upload.filename or "", data))
     deadline = time.monotonic() + READ_SECONDS
-    slots = asyncio.Semaphore(EXTRACTIONS)
 
     async def one_file(index: int, name: str, data: bytes) -> Material:
-        async with slots:
-            seconds = min(EXTRACT_SECONDS, deadline - time.monotonic())
-            material: Material | None = await isolated(read_file, (index, name, data), seconds)
+        material: Material | None = None
+        async with extraction_slot(deadline) as free:
+            if free:
+                seconds = min(EXTRACT_SECONDS, deadline - time.monotonic())
+                material = await isolated(read_file, (index, name, data), seconds)
         if material is None:
             return Material(kind="file", index=index, name=name or f"file-{index + 1}").fail(
                 "unreadable"
@@ -981,7 +1030,8 @@ async def read_materials(
         if len(text) > TEXT_INPUT_LIMIT and material.ok:
             material.note = "truncated"
         texts_read.append(material)
-    # Files and links side by side: each file in its own child process, at most EXTRACTIONS at once.
+    # Files and links side by side: each file in its own child process, in one of the container's
+    # EXTRACTIONS slots.
     read = await asyncio.gather(
         *(one_file(*upload) for upload in uploads),
         *(one_link(index, url) for index, url in enumerate(urls)),

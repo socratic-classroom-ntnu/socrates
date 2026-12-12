@@ -205,6 +205,111 @@ def test_a_picture_with_too_many_pixels_is_refused_before_decoding(monkeypatch):
     assert dm.read_file(0, "huge.png", png.getvalue()).note == "unreadable"
 
 
+def test_a_large_jpeg_is_decoded_already_shrunk():
+    from PIL import Image
+
+    jpeg = io.BytesIO()
+    Image.new("RGB", (8000, 2000), (40, 80, 120)).save(jpeg, format="JPEG")
+    decoded = []
+    real = Image.Image.load
+
+    def watched(self):
+        decoded.append(self.size)
+        return real(self)
+
+    import unittest.mock
+
+    with unittest.mock.patch.object(Image.Image, "load", watched):
+        material = dm.read_file(0, "photo.jpg", jpeg.getvalue())
+    assert material.ok
+    picture = Image.open(io.BytesIO(base64.b64decode(material.image["data"])))
+    assert picture.size == (1600, 400)
+    # draft: the decoder never builds the 16-megapixel picture, only a quarter of each side.
+    assert decoded and max(w * h for w, h in decoded) <= 2000 * 500
+
+
+def test_a_jpeg_may_be_larger_than_a_png_because_it_is_decoded_shrunk():
+    from PIL import Image
+
+    jpeg, png = io.BytesIO(), io.BytesIO()
+    Image.new("RGB", (5000, 4000)).save(jpeg, format="JPEG")
+    Image.new("L", (5000, 4000)).save(png, format="PNG")
+    assert 5000 * 4000 > dm.IMAGE_PIXELS and 5000 * 4000 <= dm.JPEG_PIXELS
+    assert dm.read_file(0, "photo.jpg", jpeg.getvalue()).ok
+    assert dm.read_file(0, "scan.png", png.getvalue()).note == "unreadable"
+
+
+def test_transparency_is_laid_on_white_after_shrinking():
+    from PIL import Image
+
+    png = io.BytesIO()
+    picture = Image.new("P", (3200, 400), 0)
+    picture.putpalette([255, 0, 0] * 256)
+    picture.save(png, format="PNG", transparency=0)
+    material = dm.read_file(0, "logo.png", png.getvalue())
+    shrunk = Image.open(io.BytesIO(base64.b64decode(material.image["data"])))
+    assert shrunk.size == (1600, 200) and shrunk.mode == "RGB"
+    assert all(channel > 245 for channel in shrunk.getpixel((800, 100)))
+
+
+def test_extraction_slots_are_shared_and_the_wait_ends_at_the_deadline(tmp_path, monkeypatch):
+    monkeypatch.setattr(dm, "SLOT_DIR", tmp_path)
+    monkeypatch.setattr(dm, "EXTRACTIONS", 2)
+    monkeypatch.setattr(dm, "SLOT_POLL", 0.01)
+
+    async def run():
+        holding = asyncio.Event()
+        release = asyncio.Event()
+
+        async def hold():
+            async with dm.extraction_slot(time.monotonic() + 5) as free:
+                assert free
+                holding.set()
+                await release.wait()
+
+        holders = [asyncio.create_task(hold()) for _ in range(dm.EXTRACTIONS)]
+        while sum(1 for _ in tmp_path.iterdir()) < dm.EXTRACTIONS or not holding.is_set():
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        # Every slot is taken (by another request, or another web worker): the third waits
+        # until its deadline and is told no slot was free.
+        started = time.monotonic()
+        async with dm.extraction_slot(time.monotonic() + 0.2) as free:
+            assert free is False
+        assert 0.15 <= time.monotonic() - started < 2
+        # A slot that is given back is taken by the next one waiting.
+        waiting = asyncio.create_task(_takes_a_slot())
+        await asyncio.sleep(0.05)
+        assert not waiting.done()
+        release.set()
+        await asyncio.gather(*holders)
+        assert await asyncio.wait_for(waiting, 2) is True
+
+    asyncio.run(run())
+
+
+async def _takes_a_slot() -> bool:
+    async with dm.extraction_slot(time.monotonic() + 5) as free:
+        return free
+
+
+def test_a_slot_held_by_another_process_counts(tmp_path, monkeypatch):
+    import fcntl
+
+    monkeypatch.setattr(dm, "SLOT_DIR", tmp_path)
+    monkeypatch.setattr(dm, "EXTRACTIONS", 1)
+    # flock is per open file, so another descriptor stands in for another worker process.
+    with open(tmp_path / "0.lock", "a") as other:
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        async def try_once():
+            async with dm.extraction_slot(time.monotonic()) as free:
+                return free
+
+        assert asyncio.run(try_once()) is False
+    assert asyncio.run(_takes_a_slot()) is True
+
+
 # Module level, so a child process can import them by name.
 def _pid_then_sleep(path: str) -> None:
     import os

@@ -153,7 +153,8 @@ export default {
       confirm: 'Reemplazar',
     },
     errors: {
-      unavailable: 'Todavía no hay una conexión de IA disponible. Configúrala primero en «Conexión de IA».',
+      unavailable: 'Sin conexión de IA. ',
+      settingsLink: 'Ir a Conexiones de IA',
       fileType: '«{{name}}» tiene un formato que no se puede leer. Usa PDF, Word, PowerPoint, imágenes o archivos de texto.',
       fileTypeAny: 'Un archivo tiene un formato que no se puede leer. Usa PDF, Word, PowerPoint, imágenes o archivos de texto.',
       fileTooLarge: '«{{name}}» supera los 20 MB. Usa un archivo más pequeño.',

@@ -207,6 +207,7 @@ describe('AI 出題 in 建立題目', () => {
     pasteText(panel, '資料')
     await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: /生成題目/ })) })
     expect(within(panel).getByRole('alert')).toHaveTextContent('還沒有可用的 AI 連線')
+    expect(within(within(panel).getByRole('alert')).getByRole('link', { name: '前往 AI 連線設定' })).toHaveAttribute('href', '/teach/ai-settings')
     expect(within(dialog()).getByLabelText(/題目名稱/)).toHaveValue('')
   })
 })

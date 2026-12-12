@@ -145,7 +145,8 @@ export default {
       confirm: '覆蓋',
     },
     errors: {
-      unavailable: '還沒有可用的 AI 連線，請先到「AI 連線設定」設定。',
+      unavailable: '還沒有可用的 AI 連線。',
+      settingsLink: '前往 AI 連線設定',
       fileType: '「{{name}}」的格式還不能讀，請用 PDF、Word、PPT、圖片或文字檔。',
       fileTypeAny: '有檔案的格式還不能讀，請用 PDF、Word、PPT、圖片或文字檔。',
       fileTooLarge: '「{{name}}」超過 20 MB，請換小一點的檔案。',

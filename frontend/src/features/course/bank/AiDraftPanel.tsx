@@ -1,4 +1,5 @@
 import { type DragEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ApiError, generateActivityDraft, type ActivityDraftGenerated } from '../../../contract/classroomClient'
 import { Dialog } from '../../../components/Dialog'
 import { errorCode } from '../../../i18n/errors'
@@ -89,7 +90,7 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
   const [dragging, setDragging] = useState(false)
   const [dropError, setDropError] = useState<string | null>(null)
   const [phase, setPhase] = useState<Phase>('idle')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<ReactNode>(null)
   const [result, setResult] = useState<ActivityDraftGenerated | null>(null)
   // 每一列的讀取結果：列 id → 後端的 source
   const [read, setRead] = useState<Record<string, Source>>({})
@@ -243,9 +244,10 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
     }
   }
 
-  function problemText(failure: unknown): string {
+  function problemText(failure: unknown): ReactNode {
     const code = errorCode(failure)
-    if (code === 'AI_DRAFT_UNAVAILABLE') return t('ai.errors.unavailable')
+    // 沒有連線時只寫一行（元件庫的提示訊息規則；跟「先試一次」同一種寫法）：一句說明，後半是連結
+    if (code === 'AI_DRAFT_UNAVAILABLE') return <>{t('ai.errors.unavailable')}<Link className={styles.errorLink} to="/teach/ai-settings">{t('ai.errors.settingsLink')}</Link></>
     if (code === 'AI_DRAFT_UNREADABLE') return t('ai.errors.unreadable')
     if (code === 'AI_DRAFT_FILE_TOO_LARGE') return t('ai.errors.tooLarge')
     if (code === 'AI_DRAFT_FILE_TYPE') return t('ai.errors.fileTypeAny')

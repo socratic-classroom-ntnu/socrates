@@ -419,6 +419,12 @@
   font-size: 13px;
 }
 
+.errorLink {
+  color: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .foot {
   flex-shrink: 0;
   display: flex;

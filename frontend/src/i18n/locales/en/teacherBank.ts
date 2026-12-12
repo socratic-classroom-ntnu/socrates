@@ -153,7 +153,8 @@ export default {
       confirm: 'Replace',
     },
     errors: {
-      unavailable: 'No AI connection is available yet. Set one up in “AI connection” first.',
+      unavailable: 'No AI connection yet. ',
+      settingsLink: 'Go to AI connections',
       fileType: '“{{name}}” is in a format that cannot be read. Use PDF, Word, PowerPoint, images or text files.',
       fileTypeAny: 'A file is in a format that cannot be read. Use PDF, Word, PowerPoint, images or text files.',
       fileTooLarge: '“{{name}}” is over 20 MB. Please use a smaller file.',

@@ -258,7 +258,6 @@ test('a material that could not be read is marked on its row', async () => {
 })
 
 test.each([
-  ['AI_DRAFT_UNAVAILABLE', 424, '還沒有可用的 AI 連線，請先到「AI 連線設定」設定。'],
   ['AI_DRAFT_UNREADABLE', 422, '這些資料都讀不到內容，請換一份再試。'],
   ['AI_DRAFT_FAILED', 502, '題目沒有生成成功，請稍後再試。'],
   ['AI_DRAFT_FILE_TOO_LARGE', 413, '檔案太大了：每個檔案最多 20 MB，全部加起來最多 60 MB。'],
@@ -278,6 +277,19 @@ test.each([
   expect(nameField()).toHaveValue('')
   // The items stay, so the teacher can try again.
   expect(within(panel).getByRole('button', { name: '生成題目' })).toBeEnabled()
+})
+
+test('no AI connection: one line, the second half links to AI 連線設定', async () => {
+  openAi()
+  const panel = await aiTab()
+  pasteText(panel, '某國中')
+  generate.mockRejectedValue(new ApiError(424, 'AI_DRAFT_UNAVAILABLE'))
+  await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: '生成題目' })) })
+  const alert = within(panel).getByRole('alert')
+  // 跟「先試一次」同一種寫法：一句說明＋連結，「AI 連線設定」不重複
+  expect(alert).toHaveTextContent(/^還沒有可用的 AI 連線。前往 AI 連線設定$/)
+  expect(within(alert).getByRole('link', { name: '前往 AI 連線設定' })).toHaveAttribute('href', '/teach/ai-settings')
+  expect(nameField()).toHaveValue('')
 })
 
 test('「先試一次」 waits while the AI is generating: leaving the page would drop the panel', async () => {

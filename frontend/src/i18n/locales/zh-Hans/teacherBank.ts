@@ -145,7 +145,8 @@ export default {
       confirm: '覆盖',
     },
     errors: {
-      unavailable: '还没有可用的 AI 连接，请先到“AI 连接设置”设置。',
+      unavailable: '还没有可用的 AI 连接。',
+      settingsLink: '前往 AI 连接设置',
       fileType: '“{{name}}”的格式还不能读，请用 PDF、Word、PPT、图片或文本文件。',
       fileTypeAny: '有文件的格式还不能读，请用 PDF、Word、PPT、图片或文本文件。',
       fileTooLarge: '“{{name}}”超过 20 MB，请换小一点的文件。',

@@ -24,7 +24,7 @@ import urllib.request
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import checks
 
@@ -73,7 +73,8 @@ class Workspace:
         for rel in ("app/modules/llm_runtime/eval_cases.json", "eval_cases.json"):
             if (self.root / rel).is_file():
                 return self.root / rel
-        return None
+        own = DATA / "sample" / "eval_cases.json"  # --root 底下沒有題庫檔時，用工作台自己附的那份
+        return own if own.is_file() else None
 
     def segments(self) -> list[dict]:
         router = json.loads((self.rules / "ROUTER.json").read_text(encoding="utf-8"))
@@ -241,7 +242,7 @@ class Workspace:
 
 # ───────────────────────── 設定與模型 ─────────────────────────
 
-DEFAULT_SETTINGS = {"provider": "demo", "base_url": "", "model": "", "api_key": "", "max_tokens": 1500, "thinking_budget": 0, "effort": ""}
+DEFAULT_SETTINGS = {"provider": "demo", "base_url": "", "model": "", "api_key": "", "max_tokens": 600, "thinking_budget": 0, "effort": ""}
 EFFORTS = ("", "low", "medium", "high")
 PROVIDERS = {
     "demo": {"label": "示範（不連線）", "model": "", "base_url": ""},
@@ -303,6 +304,85 @@ def save_settings(incoming: dict) -> dict:
     return s
 
 
+TAG_TYPES = ("bool", "enum", "text")
+TAG_MAX = 8
+
+
+def clean_tags(raw) -> list[dict]:
+    """試跑欄位（tag）：只在工作台試，不是後端契約。名稱要是小寫 snake_case，不能和現有的 observations 欄位撞名。"""
+    out, seen = [], set()
+    for t in raw or []:
+        if not isinstance(t, dict):
+            raise ValueError("tag 格式不對")
+        name, typ = str(t.get("name", "")).strip(), str(t.get("type", "bool"))
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", name):
+            raise ValueError(f"tag 名稱「{name}」要是小寫英文、數字、底線，且以英文開頭")
+        if name in checks.OBS_KEYS or name in seen:
+            raise ValueError(f"tag 名稱「{name}」重複了")
+        if typ not in TAG_TYPES:
+            raise ValueError(f"tag「{name}」的類型要是 {'、'.join(TAG_TYPES)}")
+        values = [str(v).strip() for v in (t.get("values") or []) if str(v).strip()]
+        if typ == "enum" and len(set(values)) < 2:
+            raise ValueError(f"tag「{name}」是列舉，至少要兩個不同的選項")
+        seen.add(name)
+        out.append({"name": name, "type": typ, "values": list(dict.fromkeys(values)) if typ == "enum" else [], "desc": str(t.get("desc", "")).strip()[:400]})
+    if len(out) > TAG_MAX:
+        raise ValueError(f"最多 {TAG_MAX} 個試跑欄位")
+    return out
+
+
+def _tag_schema(t: dict) -> dict:
+    return {"type": "boolean"} if t["type"] == "bool" else {"type": "string", "enum": t["values"]} if t["type"] == "enum" else {"type": "string"}
+
+
+def tag_contract(tags: list[dict]) -> str:
+    if not tags:
+        return ""
+    def one(t):
+        shape = "bool" if t["type"] == "bool" else "|".join(json.dumps(v, ensure_ascii=False) for v in t["values"]) if t["type"] == "enum" else "str"
+        return f'  "{t["name"]}": {shape}' + (f'　// {t["desc"]}' if t["desc"] else "")
+    return "\n【工作台試跑欄位】observations 物件裡除了上面的欄位，還必須多這幾個（每個都要有）：\n" + "\n".join(one(t) for t in tags)
+
+
+def tag_report(parsed: dict, tags: list[dict], expect: dict | None = None) -> dict:
+    """逐個檢查模型有沒有回、型別對不對。試跑欄位出問題只記錄，不算這次回覆失敗。
+    expect（題庫的 tags）只比對已設定的試跑欄位：match 為 True／False，模型沒給有效值時是 None。"""
+    obs = parsed.get("observations") if isinstance(parsed, dict) else None
+    out = {}
+    for t in tags:
+        v = obs.get(t["name"], KeyError) if isinstance(obs, dict) else KeyError
+        if v is KeyError:
+            out[t["name"]] = {"ok": False, "problem": "模型沒有回這個欄位"}
+        elif t["type"] == "bool" and not isinstance(v, bool):
+            out[t["name"]] = {"ok": False, "problem": f"要是 true/false，收到 {json.dumps(v, ensure_ascii=False)}"}
+        elif t["type"] == "enum" and v not in t["values"]:
+            out[t["name"]] = {"ok": False, "problem": f"不在選項裡：{json.dumps(v, ensure_ascii=False)}"}
+        elif t["type"] == "text" and not isinstance(v, str):
+            out[t["name"]] = {"ok": False, "problem": "要是文字"}
+        else:
+            out[t["name"]] = {"ok": True, "value": v}
+        if isinstance(expect, dict) and t["name"] in expect:
+            r = out[t["name"]]
+            r["expected"] = expect[t["name"]]
+            r["match"] = (r["value"] == r["expected"]) if r["ok"] else None
+    return out
+
+
+def _output_schema(tags: list[dict] | None = None) -> dict:
+    """PersonalTutorTurn 的 JSON schema（欄位清單直接取自 checks.py，不重寫一份）。strict：每個欄位都必須出現。"""
+    str_ = {"type": "string"}
+    bool_ = {"type": "boolean"}
+    obj = lambda props: {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+    return obj({
+        "reply_text": str_,
+        "observations": obj({**{k: bool_ for k in checks.OBS_KEYS if k != "principle_label"}, "principle_label": {"type": "string", "enum": list(checks.LABELS)},
+                             **{t["name"]: _tag_schema(t) for t in tags or []}}),
+        "move": {"type": "string", "enum": list(checks.MOVES)},
+        "summary": obj({k: ({"type": "array", "items": str_} if k == "relevant_conditions" else str_) for k in checks.SUMMARY_KEYS}),
+        "guard": {"type": "string", "enum": list(checks.GUARDS)},
+    })
+
+
 class ModelError(Exception):
     def __init__(self, kind: str, message: str):
         super().__init__(message)
@@ -317,13 +397,13 @@ def _post(url: str, headers: dict, body: dict, timeout: int = 90) -> dict:
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:300]
         e.close()
-        kind = "bad_key" if e.code in (401, 403) else "no_connection"
+        kind = "bad_key" if e.code in (401, 403) else "no_credit" if e.code == 402 else "no_connection"
         raise ModelError(kind, f"HTTP {e.code}：{detail}")
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise ModelError("no_connection", f"連不上模型：{getattr(e, 'reason', e)}")
 
 
-def call_model(settings: dict, system: str, user: str, max_tokens: int = 1500) -> tuple[str, dict]:
+def call_model(settings: dict, system: str, user: str, max_tokens: int = 1500, tags: list[dict] | None = None) -> tuple[str, dict]:
     p = settings["provider"]
     key = settings["api_key"] or os.environ.get(KEY_ENV.get(p, ""), "")
     if p == "demo":
@@ -347,7 +427,8 @@ def call_model(settings: dict, system: str, user: str, max_tokens: int = 1500) -
         text = ("" if "thinking" in body else "{") + "".join(b.get("text", "") for b in r.get("content", []) if b.get("type", "text") == "text")
         u = r.get("usage", {})
         return text, {"input": u.get("input_tokens"), "output": u.get("output_tokens")}
-    body = {"model": settings["model"], "max_tokens": cap, "response_format": {"type": "json_object"},
+    body = {"model": settings["model"], "max_tokens": cap,
+            "response_format": {"type": "json_schema", "json_schema": {"name": "PersonalTutorTurn", "strict": True, "schema": _output_schema(tags)}},
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
     if p == "openrouter":  # OpenRouter 的 reasoning 只能二選一：給 max_tokens 或給 effort
         if budget > 0:
@@ -356,12 +437,19 @@ def call_model(settings: dict, system: str, user: str, max_tokens: int = 1500) -
             body["reasoning"] = {"effort": effort}
     elif effort:
         body["reasoning_effort"] = effort
-    r = _post(base + "/chat/completions", {"authorization": "Bearer " + key, **EXTRA_HEADERS.get(p, {})}, body)
+    headers = {"authorization": "Bearer " + key, **EXTRA_HEADERS.get(p, {})}
+    try:
+        r = _post(base + "/chat/completions", headers, body)
+    except ModelError as e:
+        if not re.match(r"HTTP (400|422)", e.message):
+            raise
+        body["response_format"] = {"type": "json_object"}  # 這個模型／服務不支援 json_schema：退回只要求 JSON
+        r = _post(base + "/chat/completions", headers, body)
     u = r.get("usage", {})
     return r["choices"][0]["message"]["content"], {"input": u.get("prompt_tokens"), "output": u.get("completion_tokens")}
 
 
-def demo_reply(context: dict) -> dict:
+def demo_reply(context: dict, tags: list[dict] | None = None) -> dict:
     """沒有模型連線時的示意回覆（固定規則，不是真的模型輸出）。"""
     answer = str(context.get("answer", ""))
     hist = [m for m in context.get("history") or [] if m.get("role") == "student"]
@@ -372,7 +460,7 @@ def demo_reply(context: dict) -> dict:
           "請你說說，對自己最強的反駁是什麼？", "這和你剛才說的，差在哪裡？"]
     word = re.split(r"[，。,\s]", last.strip())[0][:8] or "你的想法"
     reply = f"我聽到「{word}」。{qs[(n - 1) % len(qs)]}"
-    return {
+    out = {
         "reply_text": reply,
         "observations": {"has_position": bool(last.strip()), "has_reason": "因為" in last, "reason_tested": n > 2,
                          "position_shifted": False, "principle_label": "後果主義" if "多" in last else "未明"},
@@ -380,6 +468,9 @@ def demo_reply(context: dict) -> dict:
         "summary": {"current_position": last[:40], "reason_summary": "", "relevant_conditions": [], "unresolved_issue": "", "principle_note": ""},
         "guard": "on_topic",
     }
+    for t in tags or []:  # 示範模式沒有模型，試跑欄位只填預設值（布林 false、列舉第一項、文字空白）
+        out["observations"][t["name"]] = False if t["type"] == "bool" else t["values"][0] if t["type"] == "enum" else ""
+    return out
 
 
 def extract_json(text: str) -> dict:
@@ -392,21 +483,32 @@ def extract_json(text: str) -> dict:
 
 
 def run_once(ws: Workspace, body: dict) -> dict:
-    texts = body.get("segments") or [s["text"] for s in ws.segments()]
-    # 和 backend compile_program 一樣：鐵則 L1、L2 各自去頭尾空白，其餘照原文，段與段之間空一行，最後接模板。
-    system = "\n\n".join(t.strip() if i < 2 else t for i, t in enumerate(texts[:-1])) + "\n\n" + texts[-1]
+    # 和 backend compile_program 一樣：鐵則 L1、L2 各自去頭尾空白，其餘照原文，段與段之間空一行（模板在最後）。
+    # parts＝依畫面上的順序送來的 [{id, text}]（可以調過順序、含只在工作台試跑的段落）；舊的 segments＝純文字陣列，照檔案順序。
+    parts = body.get("parts")
+    if parts:
+        pairs = [(str(p.get("id", "")), str(p.get("text", ""))) for p in parts if isinstance(p, dict)]
+    else:
+        given = body.get("segments") or [s["text"] for s in ws.segments()]
+        pairs = [(sid, tx) for sid, tx in zip([s["id"] for s in ws.segments()], given)]
+    if not pairs:
+        raise ValueError("沒有任何段落")
+    texts = [tx for _, tx in pairs]
+    system = "\n\n".join(tx.strip() if sid in ("l1", "l2") else tx for sid, tx in pairs)
+    tags = clean_tags(body.get("tags"))
+    contract = CONTRACT + tag_contract(tags)
     ctx = {k: v for k, v in (body.get("context") or {}).items() if v not in (None, "")}
     user = json.dumps(ctx, ensure_ascii=False)
     settings = load_settings()
-    sent = {"system": system, "user": user, "contract": CONTRACT, "segment_chars": [len(t) for t in texts]}
+    sent = {"system": system, "user": user, "contract": contract, "segment_chars": [len(t) for t in texts]}
     t0 = time.time()
     res: dict = {"sent": sent, "model": f"{settings['provider']}・{settings['model'] or '（示範）'}"}
     try:
         if settings["provider"] == "demo":
-            parsed, raw, usage, demo = demo_reply(ctx), None, {}, True
+            parsed, raw, usage, demo = demo_reply(ctx, tags), None, {}, True
             raw = json.dumps(parsed, ensure_ascii=False, indent=2)
         else:
-            raw, usage = call_model(settings, system + "\n\n" + CONTRACT, user)
+            raw, usage = call_model(settings, system + "\n\n" + contract, user, tags=tags)
             demo = False
             try:
                 parsed = extract_json(raw)
@@ -421,6 +523,8 @@ def run_once(ws: Workspace, body: dict) -> dict:
     if errs:
         res["error"] = {"kind": "bad_format", "message": "缺欄位：這次回覆算失敗，不是「沒達成」", "errors": errs}
         return res
+    if tags:
+        res["tags"] = tag_report(parsed, tags, body.get("expect"))
     cs = checks.run_checks(parsed, ctx, ws.sources(), ws.hans())
     res["checks"] = cs
     res["failed"] = checks.failed(cs)
@@ -432,9 +536,179 @@ def run_once(ws: Workspace, body: dict) -> dict:
 def eval_bank(ws: Workspace) -> dict:
     p = ws.eval_path()
     if not p:
-        return {"scenario": "", "tutor_goal": "", "cases": []}
+        return {"scenario": "", "tutor_goal": "", "followups": [], "cases": []}
     d = json.loads(p.read_text(encoding="utf-8"))
-    return {"scenario": d.get("scenario", ""), "tutor_goal": d.get("tutor_goal", ""), "cases": d.get("cases", [])}
+    return {"scenario": d.get("scenario", ""), "tutor_goal": d.get("tutor_goal", ""), "followups": d.get("followups", []), "cases": d.get("cases", [])}
+
+
+# ───────────────────────── 範例題目（讀 repo 的 ladders/*.yaml） ─────────────────────────
+
+def _scalar(t: str):
+    t = t.strip()
+    if len(t) >= 2 and t[0] == t[-1] and t[0] in "\"'":
+        return t[1:-1]
+    if t in ("true", "True"):
+        return True
+    if t in ("false", "False"):
+        return False
+    if t in ("", "null", "~"):
+        return None
+    try:
+        return int(t)
+    except ValueError:
+        return t
+
+
+def mini_yaml(text: str):
+    """沒有 PyYAML 時的備用：只懂 ladder 檔用到的子集（映射、清單、| 區塊字串、純量）。"""
+    lines = [l.rstrip() for l in text.splitlines()]
+    ind = lambda l: len(l) - len(l.lstrip(" "))
+
+    def skip(i):
+        while i < len(lines) and (not lines[i].strip() or lines[i].lstrip().startswith("#")):
+            i += 1
+        return i
+
+    def block(i):
+        i = skip(i)
+        if i >= len(lines):
+            return None, i
+        return (seq if lines[i].lstrip().startswith("- ") else mapping)(i, ind(lines[i]))
+
+    def seq(i, indent):
+        out = []
+        while True:
+            i = skip(i)
+            if i >= len(lines) or ind(lines[i]) != indent or not lines[i].lstrip().startswith("- "):
+                return out, i
+            rest = lines[i].lstrip()[2:]
+            if re.match(r"^[^\s\"'][^:]*:(\s|$)", rest):  # 清單項目本身是映射
+                lines[i] = " " * (indent + 2) + rest
+                v, i = mapping(i, indent + 2)
+            else:
+                v, i = _scalar(rest), i + 1
+            out.append(v)
+
+    def mapping(i, indent):
+        out = {}
+        while True:
+            i = skip(i)
+            if i >= len(lines) or ind(lines[i]) != indent:
+                return out, i
+            m = re.match(r"^(\S[^:]*?):(?:\s+(.*))?$", lines[i].strip())
+            if not m:
+                raise ValueError(f"看不懂的行：{lines[i].strip()[:40]}")
+            k, v, i = m.group(1), (m.group(2) or ""), i + 1
+            if v in ("|", "|-"):
+                j, body = i, []
+                while j < len(lines) and (not lines[j].strip() or ind(lines[j]) > indent):
+                    body.append(lines[j]); j += 1
+                while body and not body[-1].strip():
+                    body.pop()
+                common = min((ind(l) for l in body if l.strip()), default=0)
+                out[k] = "\n".join(l[common:] for l in body) + ("\n" if v == "|" else "")
+                i = j
+            elif v == "":
+                j = skip(i)
+                nested = j < len(lines) and (ind(lines[j]) > indent or (ind(lines[j]) == indent and lines[j].lstrip().startswith("- ")))
+                out[k], i = block(j) if nested else (None, i)
+            else:
+                out[k] = _scalar(v)
+
+    return block(0)[0]
+
+
+def parse_yaml(text: str):
+    try:
+        import yaml  # 有裝就用；沒有就用上面的備用解析
+        return yaml.safe_load(text)
+    except ImportError:
+        return mini_yaml(text)
+
+
+def _first_dir_files(dirs, pattern: str) -> list[Path]:
+    for d in dirs:
+        files = sorted(d.glob(pattern)) if d.is_dir() else []
+        if files:
+            return files
+    return []
+
+
+def load_samples(ws: "Workspace") -> list[dict]:
+    """範例題目：每次都現場讀 repo 的題目檔，不是抄一份寫死。
+    ① ladders/*.yaml 的各階段（socrates 範例選擇器）② practice_bank.yaml（學生「我的對話」的題庫）。"""
+    out = []
+    for f in _first_dir_files((ws.root / "ladders", ws.root.parent / "ladders", DATA / "sample" / "ladders"), "*.y*ml"):
+        try:
+            doc = parse_yaml(f.read_text(encoding="utf-8")) or {}
+        except Exception:
+            continue
+        for st in doc.get("stages") or []:
+            if isinstance(st, dict) and str(st.get("opening_statement") or "").strip():
+                out.append({"id": f"{f.stem}:{st.get('key')}", "title": str(st.get("title") or st.get("key")).strip(),
+                            "group": "ladder:" + str(doc.get("title") or f.stem), "scenario": str(st["opening_statement"]).strip(),
+                            "tutor_goal": str(st.get("teaching_goal") or "").strip(),
+                            "probe_hints": [str(x).strip() for x in (st.get("probe_hints") or []) if str(x).strip()],
+                            "source": f"{f.parent.name}/{f.name}"})
+    bank = _first_dir_files((ws.root / "app/modules/course_management", DATA / "sample"), "practice_bank.y*ml")
+    for f in bank[:1]:
+        try:
+            items = parse_yaml(f.read_text(encoding="utf-8")) or []
+        except Exception:
+            items = []
+        for it in items if isinstance(items, list) else []:
+            if isinstance(it, dict) and str(it.get("body") or "").strip():
+                out.append({"id": f"{f.stem}:{it.get('id')}", "title": str(it.get("title") or it.get("id")).strip(),
+                            "group": "bank:" + str(it.get("category") or ""), "scenario": str(it["body"]).strip(),
+                            "tutor_goal": "", "probe_hints": [], "source": f.name})
+    return out
+
+
+# ───────────────────────── 模型清單 ─────────────────────────
+
+def _get(url: str, headers: dict, timeout: int = 20):
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:200]
+        e.close()
+        raise ModelError("bad_key" if e.code in (401, 403) else "no_connection", f"HTTP {e.code}：{detail}")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+        raise ModelError("no_connection", f"連不上：{getattr(e, 'reason', e)}")
+
+
+# 讀不到清單時的備用（常用模型；以各家目前公布的為準）
+MODEL_FALLBACK = {
+    "anthropic": ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+    "openrouter": ["anthropic/claude-sonnet-5.5", "anthropic/claude-opus-5.5", "anthropic/claude-haiku-5.5", "openai/gpt-4o-mini", "google/gemini-2.5-flash"],
+    "openai": ["gpt-4o-mini", "gpt-4o"],
+}
+
+
+def list_models(settings: dict, provider: str, base_url: str) -> dict:
+    """讓設定畫面用選的：向服務要模型清單，要不到就給備用清單。"""
+    if provider not in PROVIDERS or provider == "demo":
+        return {"models": [], "live": False}
+    base = (base_url or PROVIDERS[provider]["base_url"]).rstrip("/")
+    key = settings.get("api_key") or os.environ.get(KEY_ENV.get(provider, ""), "")
+    headers = dict(EXTRA_HEADERS.get(provider, {}))
+    if provider == "anthropic":
+        url = base + "/v1/models?limit=100"
+        headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
+    else:
+        url = base + "/models"
+        if key:
+            headers["authorization"] = "Bearer " + key
+    try:
+        r = _get(url, headers)
+        ids = sorted({m["id"] for m in r.get("data", []) if isinstance(m, dict) and m.get("id")})
+        if ids:
+            return {"models": ids, "live": True}
+    except ModelError as e:
+        return {"models": MODEL_FALLBACK.get(provider, []), "live": False, "note": e.message}
+    return {"models": MODEL_FALLBACK.get(provider, []), "live": False}
 
 
 # ───────────────────────── HTTP ─────────────────────────
@@ -496,10 +770,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/roles":
             return self._send(200, self.ws.role_map())
+        if path == "/api/models":
+            if self.token:  # 分享模式不能用主人的金鑰去查
+                return self._send(403, {"error": "分享模式唯讀"})
+            qs = parse_qs(u.query)
+            arg = lambda k: (qs.get(k) or [""])[0]
+            return self._send(200, list_models(load_settings(), arg("provider"), arg("base_url")))
         if path == "/api/state":
             segs = self.ws.segments()
             return self._send(200, {"root": str(self.ws.root), "write_in_place": self.ws.allow_write, "segments": segs,
-                                    "checks": self.ws.checks_of_role(), "bank": eval_bank(self.ws), "settings": public_settings(load_settings()),
+                                    "checks": self.ws.checks_of_role(), "bank": eval_bank(self.ws), "samples": load_samples(self.ws), "obs_keys": list(checks.OBS_KEYS), "settings": public_settings(load_settings()),
                                     "role": KIND, "branch": os.environ.get("WB_BRANCH", "")})
         rel = "index.html" if path in ("/", "") else path.lstrip("/")
         f = (STATIC / rel).resolve()

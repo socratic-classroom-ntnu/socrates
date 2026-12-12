@@ -1,35 +1,67 @@
 import { toDisplay, fromDisplay, dispToRaw, rawToDisp, h, svg, ICON, fmt, api, copy, toast, openModal, banner, chip, tagsOf, highlightHtml, cut, diffUnits, inspectTabs, diffJudge, judgeView, rawView } from './ui.js';
 
-const FOLLOWUPS = [
-  '因為五個人比一個人多，我覺得結果比較重要。',
-  '如果那一個人是我認識的人，我可能就不會拉了。',
-  '親手去拉和沒有阻止，我覺得還是不一樣。',
-  '我想想……也許理由不只是人數。',
-];
 
 const S = {
   server: null, texts: {}, orig: {}, sel: 0, view: 'single',
   ctx: { scenario: '', tutor_goal: '', answer: '', output_locale: 'zh-Hant', revise_hint: '' },
-  src: { label: '', caseId: '' }, ctxOpen: false, importError: null,
+  src: { label: '', caseId: '', sampleId: '' }, ctxOpen: false, importError: null,
   conv: [], busy: false, abort: null, selTurn: null, tab: 'judge', input: '',
-  replay: { script: [], A: [], B: [], running: false, sel: null, sync: true, inA: '', inB: '', shared: '', showScript: false },
+  tags: JSON.parse(localStorage.getItem('wb.tags') || '[]'),   // 試跑欄位：只加進 B 邊／單次呼叫的輸出格式，不是後端契約
+  order: [], extra: [],   // 段落的順序（可拖曳調整）和「只在工作台試跑」的新增段落
+  replay: { A: [], B: [], running: false, sel: null, sync: true, inA: '', inB: '', shared: '', showScript: false },
+  // 學生接下來的台詞（第 2 句起）：對話和整段重播的灰字都只看這一份；來源是題庫檔的 followups 或載入檔案的 history
+  lines: [], linesFor: '', linesFrom: '',
 };
 const $app = document.getElementById('app');
-const segs = () => S.server.segments;
-const modified = (id) => S.texts[id] !== S.orig[id];
-const editedCount = () => segs().filter((s) => modified(s.id)).length;
-const totalChars = (texts) => segs().reduce((a, s) => a + texts[s.id].length, 0) + 2 * (segs().length - 1);
-const textsArray = (t) => segs().map((s) => t[s.id]);
+// 學生的台詞只有一份（S.lines）：對話、整段重播（左右兩邊、共用框）的灰字都從 suggestLine 拿，不會兩邊不一樣。
+// 台詞只在 scenario 還是「設定它的那一題」時才用；換題或手改 scenario 就不給，避免問到不相干的話。
+const followups = () => (S.lines.length && S.ctx.scenario === S.linesFor ? S.lines : []);
+/** count＝學生已經說了幾句。0 → 第 1 句（answer）；之後照台詞往下，用完從頭循環；沒有台詞就空白，自己輸入 */
+const suggestLine = (count) => (count <= 0 ? S.ctx.answer.trim() : followups().length ? followups()[(count - 1) % followups().length] : '');
+/** 換了題目／檔案：設定台詞來源，並清掉屬於上一題的對話和重播 */
+function setSource(src, lines, from) {
+  S.src = src; S.lines = (lines || []).map((l) => String(l)); S.linesFor = S.ctx.scenario; S.linesFrom = S.lines.length ? from : '';
+  S.conv = []; S.selTurn = null; S.input = '';
+  Object.assign(S.replay, { A: [], B: [], sel: null, inA: '', inB: '', shared: '' });
+}
+const segs0 = () => S.server.segments;
+const allSegs = () => [...S.server.segments, ...S.extra];
+const segs = () => { const by = Object.fromEntries(allSegs().map((g) => [g.id, g])); return S.order.map((id) => by[id]).filter(Boolean); };
+const fileSegs = () => S.server.segments;   // 真的有檔案的段落（寫回只處理這些）
+const orderChanged = () => S.order.join() !== S.server.segments.map((g) => g.id).join();
+function moveSeg(from, to) {
+  if (to < 0 || to >= S.order.length || from === to) return;
+  const id = S.order[S.sel];
+  const [x] = S.order.splice(from, 1); S.order.splice(to, 0, x);
+  S.sel = S.order.indexOf(id); render();
+}
+function addSeg() {
+  const n = S.extra.length + 1;
+  const g = { id: 'extra:' + Date.now(), title: '新增段落 ' + n, file: '（還沒有檔案，只在工作台試跑）', kind: 'extra', shared: false, reach: '試跑用：會加進送給模型的 system，不會寫回', text: '' };
+  S.extra.push(g); S.texts[g.id] = ''; S.orig[g.id] = ''; S.order.push(g.id); S.sel = S.order.length - 1; render();
+  setTimeout(() => document.getElementById('ed')?.focus(), 0);
+}
+function removeSeg(id) {
+  S.extra = S.extra.filter((g) => g.id !== id); S.order = S.order.filter((x) => x !== id); delete S.texts[id]; delete S.orig[id];
+  S.sel = Math.min(S.sel, S.order.length - 1); render();
+}
+const isExtra = (id) => String(id).startsWith('extra:');
+const modified = (id) => !isExtra(id) && S.texts[id] !== S.orig[id];
+const editedCount = () => fileSegs().filter((s) => modified(s.id)).length;
+const usedSegs = () => segs().filter((g) => g.kind !== 'extra' || S.texts[g.id].trim());   // 空的新增段落不送
+const totalChars = (texts) => usedSegs().reduce((a, s) => a + texts[s.id].length, 0) + 2 * (usedSegs().length - 1);
+/** 送給伺服器的段落（含 id，伺服器依 id 決定要不要去頭尾空白）。A 邊永遠是檔案原本的順序、沒有新增的段落。 */
+const partsOf = (t, original) => (original ? fileSegs() : usedSegs()).map((g) => ({ id: g.id, text: t[g.id] }));
 
 // ───────────── 啟動 ─────────────
 async function boot() {
   S.server = await api('/api/state');
-  for (const s of segs()) { S.texts[s.id] = s.text; S.orig[s.id] = s.text; }
+  for (const s of segs0()) { S.texts[s.id] = s.text; S.orig[s.id] = s.text; }
+  S.order = S.server.segments.map((g) => g.id);
   const c = S.server.bank.cases[0];
   S.ctx.scenario = S.server.bank.scenario;
   S.ctx.tutor_goal = S.server.bank.tutor_goal;
-  if (c) { S.ctx.answer = c.answer; S.src = { label: '評估題庫・' + c.id, caseId: c.id }; }
-  S.replay.script = [S.ctx.answer, ...FOLLOWUPS.slice(0, 3)];
+  if (c) { S.ctx.answer = c.answer; setSource({ label: '評估題庫・' + c.id, caseId: c.id, sampleId: '' }, S.server.bank.followups, '評估題庫（eval_cases.json）'); }
   render();
 }
 
@@ -102,28 +134,39 @@ function editorCard() {
     const t = S.texts[s.id];
     hl.innerHTML = highlightHtml(S.orig[s.id], t);
     // 段落頁籤
-    parts.tabs.replaceChildren(...segs().map((g, i) => h('button', { class: 'segtab', role: 'tab', 'aria-selected': String(i === S.sel), onClick: () => { S.sel = i; S.tab = S.tab; render(); } },
+    parts.tabs.replaceChildren(...segs().map((g, i) => h('button', { class: 'segtab' + (g.kind === 'extra' ? ' extra' : ''), role: 'tab', draggable: 'true', title: '可以拖曳換順序', 'aria-selected': String(i === S.sel), onClick: () => { S.sel = i; render(); },
+      onDragstart: (e) => { e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; },
+      onDragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('over'); },
+      onDragleave: (e) => e.currentTarget.classList.remove('over'),
+      onDrop: (e) => { e.preventDefault(); const from = Number(e.dataTransfer.getData('text/plain')); S.sel = from; moveSeg(from, i); } },
       h('span', { class: 't' }, h('span', { class: 'n' }, i + 1), g.title, modified(g.id) ? h('span', { class: 'edit-dot', title: '這段改過，還沒寫回', 'aria-label': '這段改過，還沒寫回' }) : null),
-      h('span', { class: 's' }, fmt(S.texts[g.id].length) + ' 字'))));
+      h('span', { class: 's' }, fmt(S.texts[g.id].length) + ' 字' + (g.kind === 'extra' ? '・試跑用' : '')))),
+      h('button', { class: 'segtab add', title: '新增一段 prompt（只在工作台試跑）', onClick: addSeg }, h('span', { class: 't' }, '＋ 新增一段'), h('span', { class: 's' }, '放在最後，可拖曳')));
     // 標頭
     const dl = t.length - S.orig[s.id].length;
     fill(parts.head,
       h('div', { class: 'row' },
         h('h2', { id: 'ed-h' }, 'prompt 編輯器'),
-        h('span', { class: 'note' }, `system ${segs().length} 段・共 ${fmt(totalChars(S.texts))} 字 ＋ user（右邊的 context）`),
+        h('span', { class: 'note' }, `system ${usedSegs().length} 段・共 ${fmt(totalChars(S.texts))} 字 ＋ user（右邊的 context）`),
         h('button', { class: 'btn primary ml-auto', id: 'start', onClick: startTest, disabled: S.busy }, S.busy ? '測試中…' : '開始測試　⌘↵')),
       h('div', { class: 'row' },
+        s.kind === 'extra' ? h('input', { id: 'seg-name', type: 'text', value: s.title, 'aria-label': '這一段的名稱', style: 'width:200px', onInput: (e) => { s.title = e.target.value || '（沒有名稱）'; render(); } }) : null,
         h('span', { class: 'mono note', style: 'overflow-wrap:anywhere' }, s.file),
         h('span', { class: 'chip ' + (s.shared ? 'gold' : 'guard'), style: 'font-weight:700' }, s.reach),
-        h('span', { class: 'note ml-auto' }, fmt(t.length) + ' 字', modified(s.id) ? h('b', { style: `margin-left:4px;color:${dl >= 0 ? 'var(--ok)' : '#7A2419'}` }, `（${dl >= 0 ? '+' : '−'}${Math.abs(dl)}）`) : null)));
+        h('span', { class: 'row ml-auto', style: 'gap:6px' },
+          h('button', { class: 'btn sm', disabled: S.sel === 0, title: '這一段往前移（也可以拖曳頁籤）', onClick: () => moveSeg(S.sel, S.sel - 1) }, '← 前移'),
+          h('button', { class: 'btn sm', disabled: S.sel === S.order.length - 1, title: '這一段往後移', onClick: () => moveSeg(S.sel, S.sel + 1) }, '後移 →'),
+          s.kind === 'extra' ? h('button', { class: 'btn sm', onClick: () => removeSeg(s.id) }, '刪除這段') : null),
+        h('span', { class: 'note' }, fmt(t.length) + ' 字', modified(s.id) ? h('b', { style: `margin-left:4px;color:${dl >= 0 ? 'var(--ok)' : '#7A2419'}` }, `（${dl >= 0 ? '+' : '−'}${Math.abs(dl)}）`) : null)));
     // 差異
-    if (!modified(s.id)) parts.diff.replaceChildren();
+    const orderNote = (S.extra.length || orderChanged()) ? h('div', { class: 'note', style: 'padding:6px 16px' }, `順序${orderChanged() ? '已調整，' : ''}${S.extra.length ? `有 ${S.extra.length} 段新增的內容，` : ''}只用在「開始測試」和「整段重播」的 B 邊；A 邊永遠是檔案原本的順序。寫回只處理原本就有檔案的段落，順序和新增的段落不會寫進檔案。`) : null;
+    if (!modified(s.id)) parts.diff.replaceChildren(...[orderNote].filter(Boolean));
     else {
       const ops = diffUnits(cut(S.orig[s.id]), cut(t));
       const rows = []; let run = [];
       const flush = () => { if (run.length > 2) rows.push(run[0], { k: 'gap', t: `… 中間 ${run.length - 2} 句沒有改` }, run.at(-1)); else rows.push(...run); run = []; };
       ops.forEach((o) => (o.k === 'same' ? run.push(o) : (flush(), rows.push(o)))); flush();
-      parts.diff.replaceChildren(h('div', { class: 'diffbox' },
+      parts.diff.replaceChildren(...[orderNote].filter(Boolean), h('div', { class: 'diffbox' },
         h('div', { class: 'h' }, '這一段和檔案的差異', h('span', { class: 'muted', style: 'font-weight:400' }, `＋${ops.filter((o) => o.k === 'add').length} 句　−${ops.filter((o) => o.k === 'del').length} 句`)),
         rows.slice(0, 40).map((r) => h('div', { class: 'diffrow ' + r.k }, h('b', { 'aria-hidden': 'true' }, r.k === 'add' ? '＋' : r.k === 'del' ? '−' : ''), h('span', {}, r.t.replace(/\n+$/, ''))))));
     }
@@ -133,7 +176,8 @@ function editorCard() {
       h('button', { class: 'btn icon', title: '複製這一段', 'aria-label': '複製這一段', onClick: () => copy(S.texts[s.id]) }, svg(ICON.copy, 20)),
       h('button', { class: 'btn', disabled: !modified(s.id), onClick: () => { S.texts[s.id] = S.orig[s.id]; render(); } }, '還原這段'),
       h('span', { class: 'note grow' }, n ? `${n} 個檔案有修改，還沒寫回` : '全部和檔案一致。改任何一段，這裡就會出現「寫回檔案」。'),
-      n ? h('button', { class: 'btn', onClick: () => { for (const g of segs()) S.texts[g.id] = S.orig[g.id]; render(); } }, '全部還原') : null,
+      n ? h('button', { class: 'btn', onClick: () => { for (const g of fileSegs()) S.texts[g.id] = S.orig[g.id]; render(); } }, '全部還原') : null,
+      h('button', { class: 'btn', title: '試著在模型的輸出多加一個欄位', onClick: openTags }, '試跑欄位（tag）' + (S.tags.length ? ` ${S.tags.length}` : '') + '…'),
       h('button', { class: 'btn primary', disabled: !n, onClick: openWriteback }, '寫回檔案…'));
     syncScroll();
   };
@@ -164,16 +208,19 @@ function updateHeaderChip() {
 
 // ───────────── context ─────────────
 function contextCard() {
-  const bank = S.server.bank;
+  const bank = S.server.bank, samples = S.server.samples || [];
   const set = (k) => (e) => { S.ctx[k] = e.target.value; };
   const closed = h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
     h('div', { class: 'row', style: 'gap:8px' }, chip('', 'turn_index 1'), chip('', S.ctx.output_locale), S.ctx.revise_hint ? chip('', 'revise_hint：' + S.ctx.revise_hint) : null),
     h('div', { style: 'font-size:14px' }, h('span', { class: 'mono note' }, 'answer'), '　', S.ctx.answer || h('span', { class: 'muted' }, '（還沒有）')));
   const open = h('div', { style: 'display:flex;flex-direction:column;gap:12px' },
-    h('div', { class: 'field' }, h('label', { for: 'f-case' }, '題目 ', h('span', {}, `評估題庫，共 ${bank.cases.length} 題`)),
-      h('select', { id: 'f-case', onChange: (e) => pickCase(e.target.value) },
-        h('option', { value: '' }, S.src.caseId ? '（改過的）' : '（不是題庫）'),
-        bank.cases.map((c) => h('option', { value: c.id, selected: S.src.caseId === c.id }, `${c.id}・${c.category}`)))),
+    h('div', { class: 'field' }, h('label', { for: 'f-case' }, '題目 ', h('span', {}, `範例題目 ${samples.length} 個（題目檔現場讀）・評估題庫 ${bank.cases.length} 題`)),
+      h('select', { id: 'f-case', onChange: (e) => pickQuestion(e.target.value) },
+        h('option', { value: '' }, S.src.caseId || S.src.sampleId ? '（改成自己輸入）' : '（手動輸入）'),
+        sampleGroups(samples).map(([label, xs]) => h('optgroup', { label }, xs.map((x) => h('option', { value: 'sample:' + x.id, selected: S.src.sampleId === x.id }, x.title)))),
+        bank.cases.length ? h('optgroup', { label: '評估題庫（固定測試題，附學生的第一個回答）' }, bank.cases.map((c) => h('option', { value: 'case:' + c.id, selected: S.src.caseId === c.id }, `${c.id}・${c.category}`))) : null),
+      S.src.sampleId ? h('div', { class: 'note' }, '範例題目沒有學生的回答；answer 請自己輸入，或改選評估題庫的題目。') : null,
+      h('div', { class: 'note' }, '評估題庫＝solo_tutor 的固定測試題（eval_cases.json，共 ' + bank.cases.length + ' 題，分一般作答、敷衍、離題、提到自殺、指令覆寫…等類型）。每題有一句學生的第一個回答，和「這種回答該不該被標記、蘇格拉底該用哪種提問」的期望，送出後的「判定與檢查」就是拿它對。')),
     h('div', { class: 'field' }, h('label', { for: 'f-scenario' }, 'scenario'), h('textarea', { id: 'f-scenario', onInput: set('scenario') }, S.ctx.scenario)),
     h('div', { class: 'field' }, h('label', { for: 'f-goal' }, 'tutor_goal ', h('span', {}, '追問方向')), h('input', { id: 'f-goal', type: 'text', value: S.ctx.tutor_goal, onInput: set('tutor_goal') })),
     h('div', { class: 'field' }, h('label', { for: 'f-answer' }, 'answer ', h('span', {}, '學生的第一個回答')), h('input', { id: 'f-answer', type: 'text', value: S.ctx.answer, onInput: (e) => { S.ctx.answer = e.target.value; S.src.caseId = ''; } })),
@@ -192,12 +239,35 @@ function contextCard() {
     S.importError ? banner({ title: `${S.importError.file} 不是後台「分析紀錄」匯出的格式`, errs: [S.importError.reason], actions: [{ label: '知道了', run: () => { S.importError = null; render(); } }] }) : null,
     S.ctxOpen ? open : closed));
 }
+
+// 範例題目：工作台每次開啟都現場讀 repo 的題目檔（ladders/*.yaml 和 practice_bank.yaml），依檔案裡的分組排；分類名稱只是顯示用，沒對到的就顯示原字
+const CATEGORY = { life: '生命與責任', honesty: '誠實', self: '自我與身分', tech: '科技' };
+function sampleGroups(samples) {
+  const groups = new Map();
+  for (const x of samples) {
+    const [kind, name] = [x.group.split(':')[0], x.group.slice(x.group.indexOf(':') + 1)];
+    const label = (kind === 'bank' ? '題庫・' + (CATEGORY[name] || name || '未分類') : '範例階梯・' + name) + '（沒有學生的回答）';
+    groups.set(label, [...(groups.get(label) || []), x]);
+  }
+  return [...groups];
+}
+function pickQuestion(v) {
+  if (v.startsWith('case:')) return pickCase(v.slice(5));
+  if (v.startsWith('sample:')) return pickSample(v.slice(7));
+  S.src = { label: '', caseId: '', sampleId: '' }; render();   // 手動：台詞留著，scenario 一改就自動不用
+}
+function pickSample(id) {
+  const x = (S.server.samples || []).find((y) => y.id === id);
+  if (!x) return;
+  S.ctx.scenario = x.scenario; S.ctx.tutor_goal = x.tutor_goal;   // 沒有追問方向的題目就不送，不沿用上一題的
+  setSource({ label: '範例題目・' + x.title, caseId: '', sampleId: x.id }, [], ''); render();
+}
 function pickCase(id) {
   const c = S.server.bank.cases.find((x) => x.id === id);
   if (!c) return;
-  S.ctx.answer = c.answer; S.src = { label: '評估題庫・' + c.id, caseId: c.id };
-  S.replay.script = [c.answer, ...S.replay.script.slice(1)];
-  S.conv = []; S.selTurn = null; render();
+  S.ctx.scenario = S.server.bank.scenario || S.ctx.scenario; S.ctx.tutor_goal = S.server.bank.tutor_goal || S.ctx.tutor_goal;
+  S.ctx.answer = c.answer;
+  setSource({ label: '評估題庫・' + c.id, caseId: c.id, sampleId: '' }, S.server.bank.followups, '評估題庫（eval_cases.json）'); render();
 }
 async function importFile(file) {
   if (!file) return;
@@ -206,7 +276,9 @@ async function importFile(file) {
     const c = Array.isArray(j) ? j.find((x) => x && x.context)?.context : j.context || j;
     if (!c || typeof c.answer !== 'string') throw new Error('找不到 context.answer（學生的第一個回答）。');
     S.ctx = { ...S.ctx, scenario: c.scenario ?? S.ctx.scenario, tutor_goal: c.tutor_goal ?? S.ctx.tutor_goal, answer: c.answer, output_locale: c.output_locale || S.ctx.output_locale, revise_hint: c.revise_hint || '' };
-    S.src = { label: file.name, caseId: '' }; S.importError = null; S.conv = []; S.selTurn = null; S.replay.script = [c.answer, ...S.replay.script.slice(1)];
+    const hist = Array.isArray(c.history) ? c.history.filter((m) => m && m.role === 'student' && typeof m.text === 'string').map((m) => m.text) : [];
+    if (hist[0] === c.answer) hist.shift();   // history 裡第一句就是 answer，不重複
+    setSource({ label: file.name, caseId: '', sampleId: '' }, hist, file.name + ' 的 history'); S.importError = null;
   } catch (e) {
     S.importError = { file: file.name, reason: e instanceof SyntaxError ? '不是有效的 JSON。' : e.message + ' 沒有動到目前的 context。' };
   }
@@ -219,8 +291,14 @@ function contextFor(conv) {
   const hist = conv.slice(1).filter((m) => m.role === 'student' || m.res?.parsed).map((m) => ({ role: m.role, text: m.role === 'student' ? m.text : m.res.parsed.reply_text }));
   return { scenario: S.ctx.scenario, tutor_goal: S.ctx.tutor_goal, answer: students[0].text, history: hist, turn_index: students.length, output_locale: S.ctx.output_locale, revise_hint: S.ctx.revise_hint };
 }
-async function ask(texts, conv, signal) {
-  try { return await api('/api/run', { segments: textsArray(texts), context: contextFor(conv) }, signal); }
+// 題庫的 tag 期望值：只有「這題的第一個回答、沒被改過」才有意義，後面幾輪或改過答案就不比
+function expectFor(conv) {
+  if (!S.src.caseId || conv.filter((m) => m.role === 'student').length !== 1) return undefined;
+  const c = S.server.bank.cases.find((x) => x.id === S.src.caseId);
+  return c && c.answer === S.ctx.answer ? c.tags : undefined;
+}
+async function ask(texts, conv, signal, original = false) {
+  try { return await api('/api/run', { parts: partsOf(texts, original), tags: original ? [] : S.tags, expect: original ? undefined : expectFor(conv), context: contextFor(conv) }, signal); }
   catch (e) { if (e.name === 'AbortError') return { error: { kind: 'aborted', message: '已取消' } }; return { error: { kind: 'no_connection', message: '工作台後端沒有回應：' + e.message } }; }
 }
 async function startTest() {
@@ -258,6 +336,7 @@ function errorBanner(res, idx) {
     case 'bad_format': return banner({ title: e.message, errs: e.errors, actions: [{ label: '看原始回傳', run: () => { S.tab = 'raw'; S.selTurn = idx; render(); } }, again] });
     case 'check_failed': return banner({ title: e.message, actions: [{ label: '看檢查', run: () => { S.tab = 'judge'; S.selTurn = idx; render(); } }, again] });
     case 'no_key': case 'no_model': case 'bad_key': return banner({ title: e.kind === 'bad_key' ? '金鑰被拒絕' : '沒有模型連線', errs: [e.message], actions: [goSettings, again] });
+    case 'no_credit': return banner({ title: '額度不夠：回答上限太大（服務會先預留最大費用）', errs: [e.message, '到「AI 設定 → 進階」把回答上限調低（例如 600），或幫帳戶加值。'], actions: [goSettings, again] });
     default: return banner({ title: '沒有模型連線', errs: [e.message], actions: [goSettings, again] });
   }
 }
@@ -301,7 +380,7 @@ function ghostInput(value, ghost, onChange, onSend, disabled, id) {
 function chatCard() {
   const st = S.server.settings;
   const students = S.conv.filter((m) => m.role === 'student').length;
-  const ghost = FOLLOWUPS[(students - 1) % FOLLOWUPS.length];
+  const ghost = suggestLine(students);
   return h('section', { class: 'card', 'aria-labelledby': 'chat-h' }, h('div', { class: 'pad', style: 'display:flex;flex-direction:column;gap:14px' },
     h('div', { class: 'row' }, h('h2', { id: 'chat-h' }, '對話'), usedChip(),
       h('span', { class: 'note ml-auto' }, '模型：', h('strong', { style: 'color:var(--ink)' }, st.provider === 'demo' ? '示範（不連線）' : `${st.provider}・${st.model || '（未填）'}`))),
@@ -309,7 +388,8 @@ function chatCard() {
       : h('div', { class: 'note', style: 'border:1px dashed var(--field-line);border-radius:10px;padding:24px;text-align:center' }, '學生的第一句已經帶進來了。按左上「開始測試」，蘇格拉底會回第一句。'),
     S.conv.length ? h('div', { class: 'row', style: 'gap:10px' },
       ghostInput(S.input, ghost, (v) => { S.input = v; }, () => sendLine(S.input || ''), S.busy, 'cin'),
-      h('button', { class: 'btn primary', disabled: S.busy, onClick: () => sendLine(S.input) }, '送出這句')) : null));
+      h('button', { class: 'btn primary', disabled: S.busy, onClick: () => sendLine(S.input) }, '送出這句')) : null,
+    S.conv.length ? h('div', { class: 'note' }, ghost ? `灰字（Tab 採用）：第 ${students + 1} 句，來自 ${S.linesFrom}；和「整段重播」同一份，可在那邊的「學生台詞」改。` : '這題沒有預設的下一句，請自己輸入。') : null));
 }
 
 function openPeek(res, tab) {
@@ -324,6 +404,7 @@ function openPeek(res, tab) {
 function openSettings() {
   const st = S.server.settings;
   const form = { provider: st.provider, base_url: st.base_url, model: st.model, api_key: '', max_tokens: st.max_tokens, thinking_budget: st.thinking_budget, effort: st.effort };
+  const models = { list: [], live: false, note: '', loading: false, custom: false };
   const status = h('div', { role: 'status', class: 'note' });
   const body = h('div', { style: 'display:flex;flex-direction:column;gap:14px' });
   // 金鑰欄位不用 type=password：瀏覽器會跳「儲存密碼／強密碼」提示，第一下點「儲存」只是把提示關掉。
@@ -337,10 +418,19 @@ function openSettings() {
   const draw = () => {
     const p = st.providers[form.provider];
     fill(body,
-      h('div', { class: 'field' }, h('label', { for: 's-prov' }, '服務'), h('select', { id: 's-prov', onChange: (e) => { form.provider = e.target.value; form.base_url = st.providers[form.provider].base_url; form.model = st.providers[form.provider].model; draw(); } },
+      h('div', { class: 'field' }, h('label', { for: 's-prov' }, '服務'), h('select', { id: 's-prov', onChange: (e) => { form.provider = e.target.value; form.base_url = st.providers[form.provider].base_url; form.model = ''; models.list = []; models.note = ''; models.custom = false; draw(); loadModels(); } },
         Object.entries(st.providers).map(([k, v]) => h('option', { value: k, selected: k === form.provider }, v.label)))),
       form.provider === 'demo' ? h('div', { class: 'note' }, '示範模式不連線，回覆是固定規則產生的示意資料，只用來看畫面。要真的測 prompt，請選一個服務並填金鑰。') : [
-        h('div', { class: 'field' }, h('label', { for: 's-model' }, '模型'), h('input', { id: 's-model', value: form.model, placeholder: p.model || '例如 gpt-4o-mini', onInput: (e) => { form.model = e.target.value; } }),
+        h('div', { class: 'field' }, h('label', { for: 's-model' }, '模型 ', h('span', {}, models.loading ? '讀清單中…' : models.list.length ? `${models.list.length} 個可選${models.live ? '' : '（備用清單）'}` : '')),
+          h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' },
+            models.list.length && !models.custom
+              ? h('select', { id: 's-model', onChange: (e) => { if (e.target.value === '__custom__') { models.custom = true; draw(); document.getElementById('s-model')?.focus(); } else form.model = e.target.value; } },
+                  !form.model ? h('option', { value: '' }, '（選一個模型）') : null,
+                  [...new Set([form.model, ...models.list].filter(Boolean))].map((m) => h('option', { value: m, selected: m === form.model }, m)),
+                  h('option', { value: '__custom__' }, '自己輸入其他名稱…'))
+              : h('input', { id: 's-model', autocomplete: 'off', value: form.model, placeholder: p.model || '例如 gpt-4o-mini', onInput: (e) => { form.model = e.target.value; } }),
+            h('button', { class: 'btn sm', disabled: models.loading, onClick: () => { models.custom = false; loadModels(); } }, '更新清單')),
+          models.note ? h('div', { class: 'note bad-t' }, '讀不到即時清單：' + models.note) : null,
           form.provider === 'openrouter' ? h('div', { class: 'note' }, '模型名稱要連廠商一起寫，例如 anthropic/claude-sonnet-5.5；金鑰在 openrouter.ai/keys 申請。') : null),
         h('div', { class: 'field' }, h('label', { for: 's-key' }, 'API 金鑰（不顯示明碼）'),
           h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' },
@@ -358,7 +448,18 @@ function openSettings() {
           st.key_saved ? h('button', { class: 'btn sm danger', style: 'margin-top:10px', onClick: async () => { S.server.settings = await api('/api/settings', { clear_key: true }); m.close(); render(); toast('已清除金鑰'); } }, '清除已儲存的金鑰') : null)],
       status);
   };
+  const loadModels = async () => {
+    if (form.provider === 'demo') { models.list = []; models.note = ''; return draw(); }
+    models.loading = true; draw();
+    try {
+      const r = await api(`/api/models?provider=${encodeURIComponent(form.provider)}&base_url=${encodeURIComponent(form.base_url)}`);
+      models.list = r.models || []; models.live = !!r.live; models.note = r.note || '';
+      if (!form.model && models.list.includes(st.providers[form.provider].model)) form.model = st.providers[form.provider].model;  // 只在清單裡真的有這個模型時才預選
+    } catch (e) { models.list = []; models.note = e.message; }
+    models.loading = false; draw();
+  };
   draw();
+  loadModels();
   const test = h('button', { class: 'btn', onClick: async () => {
     readKey(); status.textContent = '連線中…'; status.className = 'note';
     const r = await api('/api/settings/test', form);
@@ -370,9 +471,45 @@ function openSettings() {
       h('button', { class: 'btn primary', onClick: async () => { try { readKey(); const wantKey = !!form.api_key; S.server.settings = await api('/api/settings', form); if (wantKey && !S.server.settings.key_saved) throw new Error('金鑰沒有存進去，請再貼一次'); m.close(); render(); toast('已儲存'); } catch (e) { status.textContent = e.message; status.className = 'note bad-t'; } } }, '儲存')] });
 }
 
+// ───────────── 試跑欄位（tag） ─────────────
+// 在模型輸出的 observations 多加欄位：會同時改「說明給模型的格式文字」和「嚴格 JSON schema」，每一輪都檢查有沒有回、型別對不對。
+// 只在工作台試：A 邊（檔案原本的）不加；後端的 Observations 是 strict，要正式加得另外改契約。
+const TAG_TYPE = { bool: '是／否', enum: '列舉', text: '文字' };
+function openTags() {
+  const draft = S.tags.map((t) => ({ ...t, values: (t.values || []).join('、') }));
+  const list = h('div', { style: 'display:flex;flex-direction:column;gap:14px' });
+  const err = h('div', { class: 'note bad-t', role: 'alert' });
+  const draw = () => list.replaceChildren(...draft.map((t, i) => h('div', { class: 'tagrow' },
+    h('input', { type: 'text', value: t.name, placeholder: 'tag 名稱，如 needs_example', 'aria-label': 'tag 名稱', onInput: (e) => { t.name = e.target.value; } }),
+    h('select', { 'aria-label': '類型', onChange: (e) => { t.type = e.target.value; draw(); } }, Object.entries(TAG_TYPE).map(([k, l]) => h('option', { value: k, selected: t.type === k }, l))),
+    t.type === 'enum' ? h('input', { type: 'text', value: t.values, placeholder: '選項，用頓號分隔：高、中、低', 'aria-label': '選項', onInput: (e) => { t.values = e.target.value; } }) : h('span', { class: 'note' }, t.type === 'bool' ? 'true／false' : '一段文字'),
+    h('button', { class: 'btn sm', onClick: () => { draft.splice(i, 1); draw(); } }, '刪除'),
+    h('input', { class: 'full', type: 'text', value: t.desc, placeholder: '什麼時候標？（會寫進給模型的格式說明）', 'aria-label': '說明', onInput: (e) => { t.desc = e.target.value; } }))),
+    draft.length ? null : h('div', { class: 'note' }, '還沒有試跑欄位。'),
+    h('div', {}, h('button', { class: 'btn sm', disabled: draft.length >= 8, onClick: () => { draft.push({ name: '', type: 'bool', values: '', desc: '' }); draw(); } }, '＋ 加一個欄位')));
+  draw();
+  const m = openModal({ title: '試跑欄位（tag）', size: 'md', body: h('div', { style: 'display:flex;flex-direction:column;gap:12px' },
+    h('div', { class: 'note' }, '加在模型輸出的 observations 裡。會同時改兩處：給模型看的輸出格式說明，和嚴格 JSON schema（模型被要求每個欄位都要回）。每一輪的結果會顯示在泡泡下方的標籤和「判定與檢查」；模型沒回或型別不對只會標出來，不算這輪失敗。'),
+    h('div', { class: 'note' }, '只有「單次呼叫」和「整段重播」的 B 邊會加；A 邊是檔案原本的格式，所以兩邊並排時會看到 A 沒有這個欄位。'),
+    list, err),
+    footer: [h('span', { class: 'grow' }), h('button', { class: 'btn', onClick: () => m.close() }, '取消'),
+      h('button', { class: 'btn primary', onClick: () => {
+        const next = draft.map((t) => ({ name: t.name.trim(), type: t.type, values: t.type === 'enum' ? t.values.split(/[、,，]/).map((v) => v.trim()).filter(Boolean) : [], desc: t.desc.trim() }));
+        const names = new Set(), bad = next.map((t) => {
+          if (!/^[a-z][a-z0-9_]{0,39}$/.test(t.name)) return `「${t.name || '（空）'}」名稱要小寫英文、數字、底線，且以英文開頭`;
+          if (names.has(t.name) || (S.server.obs_keys || []).includes(t.name)) return `「${t.name}」和別的欄位重複`;
+          names.add(t.name);
+          if (t.type === 'enum' && new Set(t.values).size < 2) return `「${t.name}」是列舉，至少要兩個不同的選項`;
+          return '';
+        }).find(Boolean);
+        if (bad) { err.textContent = bad; return; }
+        S.tags = next; localStorage.setItem('wb.tags', JSON.stringify(next)); m.close(); render(); toast(next.length ? `已設定 ${next.length} 個試跑欄位` : '已清除試跑欄位');
+      } }, '儲存')] });
+}
+
 // ───────────── 寫回前確認 ─────────────
 async function openWriteback() {
-  const texts = Object.fromEntries(segs().filter((s) => modified(s.id)).map((s) => [s.id, S.texts[s.id]]));
+  const texts = Object.fromEntries(fileSegs().filter((s) => modified(s.id)).map((s) => [s.id, S.texts[s.id]]));
   const box = h('div', { class: 'note' }, '檢查中…');
   const foot = h('div', { style: 'display:contents' });
   const m = openModal({ title: '寫回前先檢查（自動執行）', size: 'md', body: box, footer: foot });
@@ -394,7 +531,7 @@ async function openWriteback() {
   const go = h('button', { class: 'btn primary', disabled: !plan.ok, onClick: async () => {
     const r = await api('/api/writeback/apply', { texts });
     if (!r.ok) return toast('沒有寫入：' + (r.plan?.problems || []).join('、'));
-    if (r.in_place) { for (const s of segs()) S.orig[s.id] = S.texts[s.id]; }
+    if (r.in_place) { for (const s of fileSegs()) S.orig[s.id] = S.texts[s.id]; }
     m.close(); render();
     openModal({ title: '寫回完成', size: 'sm', body: h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, h('p', { style: 'margin:0' }, r.note), r.written.map((p) => h('div', { class: 'mono note', style: 'overflow-wrap:anywhere' }, p)), r.backup_dir ? h('div', { class: 'note' }, '備份：' + r.backup_dir) : null) });
   } }, '確認寫回');
@@ -437,13 +574,12 @@ async function replaySide(side, texts, line) {
   conv.push({ role: 'student', text: line });
   const entry = { role: 'tutor', pending: true };
   conv.push(entry); render();
-  const res = await ask(texts, conv.slice(0, -1));
+  const res = await ask(texts, conv.slice(0, -1), undefined, side === 'A');
   delete entry.pending; entry.res = res;
 }
-const scriptLines = () => R.script.map((l) => l.trim()).filter(Boolean);
 const countOf = (side) => R[side].filter((m) => m.role === 'student').length;
-/** 預設的下一句：照「學生台詞」往下走；台詞用完就循環內建的追問 */
-const defaultLine = (side) => scriptLines()[countOf(side)] ?? FOLLOWUPS[countOf(side) % FOLLOWUPS.length];
+/** 預設的下一句：和「對話」同一份台詞（suggestLine），沒有就空白，要自己輸入 */
+const defaultLine = (side) => suggestLine(countOf(side));
 const textsOf = (side) => (side === 'A' ? S.orig : S.texts);
 /** 一次只送一輪：先左（A）、再右（B），一個回來再送下一個。 */
 async function runTurn(sides, lineFor) {
@@ -453,8 +589,8 @@ async function runTurn(sides, lineFor) {
 }
 async function runScript() {  // 開始重播：重頭來，只送第 1 句（先 A 再 B），後面的等你按送出
   if (R.running) return;
-  const first = scriptLines()[0];
-  if (!first) return toast('先寫至少一句學生台詞');
+  const first = suggestLine(0);
+  if (!first) return toast('先在 context 填學生的第一個回答');
   R.A = []; R.B = []; R.sel = null; R.inA = R.inB = R.shared = '';
   await runTurn(['A', 'B'], () => first);
 }
@@ -463,6 +599,7 @@ async function sendReplay() {  // 兩邊一起送（同步或選了泡泡）：�
   const shared = R.sel != null;
   const typed = (shared ? R.shared : (R.inA || R.inB)).trim();
   const line = typed || defaultLine('A');
+  if (!line) return toast('這題沒有預設的下一句，請在框裡輸入學生要說的話');
   if (shared) { R.A = R.A.slice(0, R.sel + 1); R.B = R.B.slice(0, R.sel + 1); R.sel = null; }
   R.inA = R.inB = R.shared = '';
   await runTurn(['A', 'B'], () => line);
@@ -470,6 +607,7 @@ async function sendReplay() {  // 兩邊一起送（同步或選了泡泡）：�
 async function sendSide(side) {  // 沒勾同步：左邊的送出只送 A，右邊的只送 B
   if (R.running) return;
   const line = R['in' + side].trim() || defaultLine(side);
+  if (!line) return toast('這題沒有預設的下一句，請在框裡輸入學生要說的話');
   R['in' + side] = '';
   await runTurn([side], () => line);
 }
@@ -508,21 +646,25 @@ function replayView() {
   return h('div', { style: 'display:flex;flex-direction:column;gap:20px' },
     h('section', { class: 'card' }, h('div', { class: 'pad', style: 'display:flex;flex-direction:column;gap:12px' },
       h('div', { class: 'row' }, h('h2', {}, '整段重播'),
-        h('span', { class: 'note' }, 'A：檔案目前的 prompt　B：你改過的 prompt（', n ? n + ' 段改過' : '還沒改', '）'),
-        h('button', { class: 'btn sm ml-auto', 'aria-expanded': String(R.showScript), onClick: () => { R.showScript = !R.showScript; render(); } }, '學生台詞（' + R.script.filter((l) => l.trim()).length + ' 輪）'),
+        h('span', { class: 'note' }, 'A：檔案目前的 prompt　B：你改過的 prompt（', n ? n + ' 段改過' : orderChanged() || S.extra.length ? '只調了順序／新增段落' : '還沒改', '）'),
+        h('button', { class: 'btn sm ml-auto', 'aria-expanded': String(R.showScript), onClick: () => { R.showScript = !R.showScript; render(); } }, '學生台詞（' + (1 + followups().length) + ' 句）'),
         h('button', { class: 'btn primary', disabled: R.running, onClick: runScript }, R.running ? '送出中…' : R.A.length ? '重新開始（送第 1 句）' : '開始重播（送第 1 句）')),
-      R.showScript ? h('div', { class: 'field' }, h('label', { for: 'r-script' }, '一行一輪，預設的下一句照這些台詞往下走；按送出才送下一輪'), h('textarea', { id: 'r-script', style: 'min-height:120px', onInput: (e) => { R.script = e.target.value.split('\n'); } }, R.script.join('\n'))) : null,
-      !n ? banner({ kind: 'info', title: 'B 和 A 現在一模一樣', errs: ['先到「單次呼叫」改一段 prompt，再回來比；沒改也能重播，只是兩邊會很像。'], actions: [{ label: '去改 prompt', run: () => { S.view = 'single'; render(); } }] }) : null)),
+      R.showScript ? h('div', { class: 'field' },
+        h('label', { for: 'r-script' }, '第 2 句起的學生台詞，一行一句 ', h('span', {}, S.linesFrom ? '來自 ' + S.linesFrom : '這題沒有現成的台詞')),
+        h('div', { class: 'note' }, '第 1 句固定是 context 的 answer：', S.ctx.answer || '（還沒有）'),
+        h('textarea', { id: 'r-script', style: 'min-height:120px', onInput: (e) => { S.lines = e.target.value.split('\n').map((l) => l.trim()).filter(Boolean); S.linesFor = S.ctx.scenario; S.linesFrom = S.lines.length ? '你在這裡改的台詞' : ''; } }, followups().join('\n')),
+        h('div', { class: 'note' }, '對話和這裡的灰字（Tab 採用）都用這一份；按送出才送下一輪。')) : null,
+      !n && !orderChanged() && !S.extra.length ? banner({ kind: 'info', title: 'B 和 A 現在一模一樣', errs: ['先到「單次呼叫」改一段 prompt，再回來比；沒改也能重播，只是兩邊會很像。'], actions: [{ label: '去改 prompt', run: () => { S.view = 'single'; render(); } }] }) : null)),
     sharedMode ? h('div', { class: 'banner info', style: 'max-width:none;align-items:center' }, svg(ICON.alert, 20), h('div', { class: 'b' }, h('strong', {}, `已選第 ${Math.floor(R.sel / 2) + 1} 輪：A、B 共用一個輸入框，從這輪之後一起接`)),
       h('button', { class: 'btn sm ml-auto', onClick: () => { R.sel = null; render(); } }, '取消選取')) : null,
     h('div', { class: 'note' }, 'A、B 各自捲動；點任一則泡泡開「檢視」小視窗'),
     h('div', { class: 'panes' }, pane('A', 'A　檔案目前的 prompt', S.server.settings.provider === 'demo' ? '示範模式' : ''), pane('B', 'B　修改後的 prompt', n ? n + ' 段改過' : '')),
     sharedMode ? h('section', { class: 'card' }, h('div', { class: 'pad row', style: 'gap:10px' },
-      ghostInput(R.shared, FOLLOWUPS[(Math.floor(R.sel / 2) + 1) % FOLLOWUPS.length], (v) => { R.shared = v; }, sendReplay, R.running, 'rin-shared'),
-      h('button', { class: 'btn primary', disabled: R.running, onClick: sendReplay }, '送出（先 A 再 B）'))) :
+      ghostInput(R.shared, suggestLine(Math.floor(R.sel / 2) + 1), (v) => { R.shared = v; }, sendReplay, R.running, 'rin-shared'),
+      h('button', { class: 'btn primary', disabled: R.running, onClick: sendReplay }, '送出'))) :
       h('div', { class: 'row' }, h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: R.sync, onChange: (e) => { R.sync = e.target.checked; if (R.sync) R.inB = R.inA = R.inA || R.inB; render(); } }),
-        R.sync ? '兩邊輸入同步；按「送出」時先送 A、再送 B（一次一輪）' : '兩邊分開：左邊的框只送 A，右邊的框只送 B，內容不同步'),
-        R.sync ? h('button', { class: 'btn primary ml-auto', disabled: R.running, onClick: sendReplay }, '送出（先 A 再 B）') : h('span', { class: 'note ml-auto' }, '框留空就送預設的下一句（Tab 採用）')),
+        R.sync ? '兩邊輸入同步；按「送出」一次送一輪' : '兩邊分開：左邊的框只送 A，右邊的框只送 B，內容不同步'),
+        R.sync ? h('button', { class: 'btn primary ml-auto', disabled: R.running, onClick: sendReplay }, '送出') : h('span', { class: 'note ml-auto' }, '框留空就送預設的下一句（Tab 採用）')),
     compareTable());
 }
 

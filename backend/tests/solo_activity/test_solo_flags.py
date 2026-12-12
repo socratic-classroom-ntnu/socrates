@@ -29,8 +29,8 @@ def flags(**on):
     return {**ZERO, **on}
 
 
-def judged(*sets):
-    return [{"message_id": f"m{i}", "flags": flags(**s)} for i, s in enumerate(sets, start=1)]
+def reply(mid, **on):
+    return metrics.Answer(mid, flags(**on))
 
 
 def turn(**on):
@@ -45,61 +45,92 @@ def test_nothing_judged_gives_no_metrics():
     assert out == {"metrics": None, "marks": [], "mark_message_ids": []}
 
 
-def test_the_formulas_of_the_first_version():
-    out = metrics.student_metrics(
-        judged(
-            {"low_effort": 1},
-            {"built_on_tutor": 1, "gave_reason": 1, "used_example": 1},
-            {"built_on_tutor": 1, "off_topic": 1, "asked_question": 1},
-            {"built_on_tutor": 1, "gave_reason": 1},
-        ),
+def test_only_observed_on_topic_behaviors_count_once_per_answer():
+    out = metrics.dialogue_metrics(
+        [
+            reply("a"),
+            reply("b", low_effort=1, built_on_tutor=1),
+            reply("c", off_topic=1, asked_question=1),
+            reply("d", gave_reason=1, low_effort=1),
+            reply("e", asked_question=1, used_example=1),
+        ],
         position_shifts=2,
-        reason_tested=False,
     )["metrics"]
-    # 100 × (0.6 × (1 − 1/4) + 0.4 × 3/4) = 75
-    assert out["engagement"]["value"] == 75.0
-    assert out["engagement"]["message_ids"] == ["m1", "m2", "m3", "m4"]
-    # Every message is in the recent window: 100 × (2 × 1/4 + 1/4) ÷ 3 = 25
-    assert out["distraction"]["value"] == 25.0
-    assert out["distraction"]["message_ids"] == ["m3"]
-    # mean of 0, 2/4, 0, 1/4 = 3/16
-    assert out["depth"]["value"] == 18.8
-    assert out["initiative"] == {"value": 25.0, "trend": None, "message_ids": ["m3"]}
-    assert (out["position_shifts"], out["judged_messages"]) == (2, 4)
+    assert out["engagement"]["value"] == 40
+    assert out["engagement"]["message_ids"] == ["d", "e"]
+    assert out["distraction"]["value"] == 20
+    assert out["initiative"]["message_ids"] == ["e"]
+    assert out["position_shifts"] == 2
+    assert out["reflection"]["unavailable_reason"] == "no_opportunity"
+    assert out["depth"]["value"] is None
 
 
-def test_depth_gains_ten_once_a_reason_was_tested_and_stays_under_a_hundred():
-    full = {"gave_reason": 1, "used_example": 1, "considered_counterpoint": 1, "self_corrected": 1}
-    tested = metrics.student_metrics(
-        judged({"gave_reason": 1}), position_shifts=0, reason_tested=True
-    )
-    assert tested["metrics"]["depth"]["value"] == 35.0
-    capped = metrics.student_metrics(judged(full), position_shifts=0, reason_tested=True)
-    assert capped["metrics"]["depth"]["value"] == 100.0
-
-
-def test_the_trend_compares_the_last_five_with_the_whole():
-    rising = metrics.student_metrics(
-        judged(*[{"low_effort": 1}] * 5, *[{"built_on_tutor": 1}] * 5),
+def test_missing_judgements_break_streaks_and_still_occupy_the_recent_window():
+    out = metrics.dialogue_metrics(
+        [
+            reply("a", off_topic=1),
+            reply("b", off_topic=1),
+            metrics.Answer("c", None),
+            reply("d", off_topic=1),
+            reply("e"),
+            reply("f", off_topic=1),
+            metrics.Answer("g", flags(), scenario_index=1),
+        ],
         position_shifts=0,
-        reason_tested=False,
     )["metrics"]
-    assert rising["engagement"]["trend"] == "up"
-    level = metrics.student_metrics(
-        judged(*[{"built_on_tutor": 1}] * 10), position_shifts=0, reason_tested=False
+    assert out["coverage"]["value"] == 85.7
+    assert out["recent_distraction"]["value"] == 50
+    assert out["distraction"]["value"] == 66.7
+    assert out["longest_off_topic_streak"] == 2
+    assert out["current_off_topic_streak"] == 0
+    assert out["recovery"]["denominator"] == 2
+    assert out["recovery"]["message_ids"] == ["e"]
+    assert out["evidence"][2]["judged"] is False
+
+
+def test_depth_uses_each_scenarios_highest_complete_stage():
+    full = {"has_position": True, "has_reason": True, "reason_tested": True}
+    out = metrics.dialogue_metrics(
+        [
+            metrics.Answer("a", flags(), observations={**full, "reason_tested": False}),
+            metrics.Answer("b", flags(), observations=full),
+            metrics.Answer("c", flags(), 1, observations={**full, "has_reason": False}),
+            metrics.Answer("d", flags(), 2),
+        ],
+        position_shifts=0,
     )["metrics"]
-    assert level["engagement"]["trend"] is None
-    drifting = metrics.student_metrics(
-        judged(*[{}] * 5, *[{"off_topic": 1}] * 5), position_shifts=0, reason_tested=False
-    )["metrics"]
-    assert drifting["distraction"]["trend"] == "up"
+    assert out["depth"]["value"] == 66.7
+    assert out["depth"]["message_ids"] == ["b", "c"]
+    assert [e["stage"] for e in out["evidence"]] == [2, 3, 1, None]
+
+
+def test_an_unanswered_challenge_is_distinct_from_a_judged_response_without_reflection():
+    def reflection(data):
+        a = metrics.Answer("answer", data, move="hypothetical")
+        return metrics.dialogue_metrics([a], position_shifts=0)["metrics"]["reflection"]
+
+    assert reflection(None)["unavailable_reason"] == "no_data"
+    assert reflection(flags(gave_reason=1))["value"] == 0
+    assert reflection(flags(off_topic=1, self_corrected=1))["value"] == 0
+    assert reflection(flags(self_corrected=1))["value"] == 100
+
+
+def test_group_input_does_not_imply_a_history_or_disclose_message_ids():
+    out = metrics.student_metrics(
+        [{"message_id": "personal", "flags": flags(gave_reason=1, danger_tendency=1)}],
+        position_shifts=0,
+        reason_tested=True,
+    )
+    assert out["metrics"]["engagement"]["value"] == 100
+    assert out["metrics"]["depth"]["unavailable_reason"] == "missing_context"
+    assert "personal" not in json.dumps(out)
+    assert out["marks"] == ["danger_tendency"]
 
 
 def test_marks_name_the_messages_behind_them():
-    out = metrics.student_metrics(
-        judged({}, {"danger_tendency": 1}, {"malicious_off_topic": 1}),
+    out = metrics.dialogue_metrics(
+        [reply("m1"), reply("m2", danger_tendency=1), reply("m3", malicious_off_topic=1)],
         position_shifts=0,
-        reason_tested=False,
     )
     assert out["marks"] == ["danger_tendency", "malicious_off_topic"]
     assert out["mark_message_ids"] == ["m2", "m3"]
@@ -113,6 +144,22 @@ def progress_row(client, s):
     body = client.get(f"/api/v2/solo/activities/{s['activity_id']}/progress")
     assert body.status_code == 200, body.text
     return body.json()["students"][0]
+
+
+def test_a_challenge_applies_to_the_following_answer(client, tutor):
+    _, replies = tutor
+    s = setup(client)
+    attempt = ok(start(client, s["activity_id"]))
+    replies.append({**turn(), "move": "challenge"})
+    answer(client, attempt["id"])
+    replies.append(turn(considered_counterpoint=1))
+    view = answer(client, attempt["id"], "如果換成我，我會重新考慮。")
+    result = progress_row(client, s)["metrics"]
+    mid = [m["id"] for m in view["messages"] if m["role"] == "student"][-1]
+    assert result["reflection"]["message_ids"] == [mid]
+    assert result["reflection"]["denominator"] == 1
+    assert result["evidence"][-1]["prompt_id"] == view["messages"][-3]["id"]
+    assert result["evidence"][-1]["behaviors"] == ["considered_counterpoint"]
 
 
 def test_a_danger_flag_marks_the_student_for_the_teacher_only(client, tutor):
@@ -146,7 +193,7 @@ def test_a_malicious_message_marks_the_student(client, tutor):
     assert row["metrics"]["distraction"]["value"] == 100.0
 
 
-def test_a_reply_without_flags_is_not_a_turn(client, tutor):
+def test_a_reply_without_flags_counts_only_towards_coverage(client, tutor):
     """The flags are part of every reply now; one without them leaves the turn retryable."""
     _, replies = tutor
     s = setup(client)
@@ -155,7 +202,13 @@ def test_a_reply_without_flags_is_not_a_turn(client, tutor):
     view = answer(client, attempt["id"])
     assert view["state"] == "tutor_unavailable"
     row = progress_row(client, s)
-    assert (row["metrics"], row["marks"], row["mark_message_ids"]) == (None, [], [])
+    assert row["marks"] == row["mark_message_ids"] == []
+    assert row["metrics"]["coverage"]["value"] == 0
+    assert row["metrics"]["coverage"]["denominator"] == 1
+    assert row["metrics"]["judged_messages"] == 0
+    for name in ("engagement", "distraction", "initiative", "depth", "reflection"):
+        assert row["metrics"][name]["value"] is None
+        assert row["metrics"][name]["message_ids"] == []
 
 
 def test_a_student_who_has_not_started_has_no_metrics(client, tutor):

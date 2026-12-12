@@ -312,19 +312,49 @@ StudentKind = Literal["registered", "guest", "expired_guest", "deleted"]
 
 
 class SoloMetricView(View):
-    value: float  # 0–100, a reference indicator for the teacher, not a score
-    # The recent window against the whole, shown only past ±10; None when level or not tracked.
-    trend: Literal["up", "down"] | None
-    message_ids: list[str]  # the student's messages behind it (the flags at 1)
+    value: float | None  # percentage; null when the denominator is zero
+    numerator: int
+    denominator: int
+    unavailable_reason: Literal["no_data", "no_opportunity", "missing_context"] | None
+    message_ids: list[str]
+
+
+class SoloAnswerEvidenceView(View):
+    message_id: str
+    scenario_index: int
+    prompt_id: str | None
+    prompt_move: str | None
+    judged: bool
+    behaviors: list[
+        Literal[
+            "off_topic",
+            "built_on_tutor",
+            "gave_reason",
+            "asked_question",
+            "used_example",
+            "considered_counterpoint",
+            "self_corrected",
+        ]
+    ]
+    stage: Literal[0, 1, 2, 3] | None
+    position_shifted: bool
 
 
 class SoloMetricsView(View):
-    engagement: SoloMetricView  # 認真度
-    distraction: SoloMetricView  # 分心度
-    depth: SoloMetricView  # 思考深度
-    initiative: SoloMetricView  # 主動性 (no trend)
-    position_shifts: int  # 立場變化: tutor turns that reported a change of position
-    judged_messages: int  # how many of the student's messages the tutor judged
+    engagement: SoloMetricView
+    distraction: SoloMetricView
+    depth: SoloMetricView
+    initiative: SoloMetricView
+    reflection: SoloMetricView
+    position_shifts: int
+    judged_messages: int
+    # Only the solo teacher progress view has the entire sequence of answers.
+    coverage: SoloMetricView | None = None
+    recent_distraction: SoloMetricView | None = None
+    current_off_topic_streak: int | None = None
+    longest_off_topic_streak: int | None = None
+    recovery: SoloMetricView | None = None
+    evidence: list[SoloAnswerEvidenceView] = Field(default_factory=list)
 
 
 SoloMark = Literal["danger_tendency", "malicious_off_topic"]
@@ -344,7 +374,7 @@ class SoloStudentProgressView(View):
     # The later of the last message and the attempt's last update; None before starting.
     last_activity_at: float | None
     attention: bool  # activity not ended, in progress and idle for over ATTENTION_SECONDS
-    # From the tutor's flags (solo_activity/metrics.py); None before any message was judged.
+    # From the tutor's flags (solo_activity/metrics.py); None before the first student message.
     metrics: SoloMetricsView | None
     # 危險傾向／惡意離題 on any message: the teacher's row is marked; the student never sees it.
     marks: list[SoloMark]

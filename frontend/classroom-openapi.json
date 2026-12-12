@@ -8276,6 +8276,94 @@
         "title": "SoloAnalysisSummaryView",
         "type": "object"
       },
+      "SoloAnswerEvidenceView": {
+        "additionalProperties": false,
+        "properties": {
+          "behaviors": {
+            "items": {
+              "enum": [
+                "off_topic",
+                "built_on_tutor",
+                "gave_reason",
+                "asked_question",
+                "used_example",
+                "considered_counterpoint",
+                "self_corrected"
+              ],
+              "type": "string"
+            },
+            "title": "Behaviors",
+            "type": "array"
+          },
+          "judged": {
+            "title": "Judged",
+            "type": "boolean"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "position_shifted": {
+            "title": "Position Shifted",
+            "type": "boolean"
+          },
+          "prompt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Id"
+          },
+          "prompt_move": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Move"
+          },
+          "scenario_index": {
+            "title": "Scenario Index",
+            "type": "integer"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          }
+        },
+        "required": [
+          "message_id",
+          "scenario_index",
+          "prompt_id",
+          "prompt_move",
+          "judged",
+          "behaviors",
+          "stage",
+          "position_shifted"
+        ],
+        "title": "SoloAnswerEvidenceView",
+        "type": "object"
+      },
       "SoloAttemptBrief": {
         "additionalProperties": false,
         "properties": {
@@ -8687,6 +8775,10 @@
       "SoloMetricView": {
         "additionalProperties": false,
         "properties": {
+          "denominator": {
+            "title": "Denominator",
+            "type": "integer"
+          },
           "message_ids": {
             "items": {
               "type": "string"
@@ -8694,12 +8786,17 @@
             "title": "Message Ids",
             "type": "array"
           },
-          "trend": {
+          "numerator": {
+            "title": "Numerator",
+            "type": "integer"
+          },
+          "unavailable_reason": {
             "anyOf": [
               {
                 "enum": [
-                  "up",
-                  "down"
+                  "no_data",
+                  "no_opportunity",
+                  "missing_context"
                 ],
                 "type": "string"
               },
@@ -8707,16 +8804,25 @@
                 "type": "null"
               }
             ],
-            "title": "Trend"
+            "title": "Unavailable Reason"
           },
           "value": {
-            "title": "Value",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
           }
         },
         "required": [
           "value",
-          "trend",
+          "numerator",
+          "denominator",
+          "unavailable_reason",
           "message_ids"
         ],
         "title": "SoloMetricView",
@@ -8725,6 +8831,27 @@
       "SoloMetricsView": {
         "additionalProperties": false,
         "properties": {
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_off_topic_streak": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Off Topic Streak"
+          },
           "depth": {
             "$ref": "#/components/schemas/SoloMetricView"
           },
@@ -8734,6 +8861,13 @@
           "engagement": {
             "$ref": "#/components/schemas/SoloMetricView"
           },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/SoloAnswerEvidenceView"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
           "initiative": {
             "$ref": "#/components/schemas/SoloMetricView"
           },
@@ -8741,9 +8875,43 @@
             "title": "Judged Messages",
             "type": "integer"
           },
+          "longest_off_topic_streak": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longest Off Topic Streak"
+          },
           "position_shifts": {
             "title": "Position Shifts",
             "type": "integer"
+          },
+          "recent_distraction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reflection": {
+            "$ref": "#/components/schemas/SoloMetricView"
           }
         },
         "required": [
@@ -8751,6 +8919,7 @@
           "distraction",
           "depth",
           "initiative",
+          "reflection",
           "position_shifts",
           "judged_messages"
         ],

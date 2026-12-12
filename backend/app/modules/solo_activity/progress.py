@@ -6,6 +6,7 @@ summaries never leave this module: the teacher sees confirmed viewpoints in stat
 """
 
 import time
+from itertools import groupby
 from typing import Any, cast
 
 from sqlalchemy import func, select
@@ -16,7 +17,7 @@ from app.modules.course_management.repositories import Course, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity.guest_records import student_kinds
-from app.modules.solo_activity.metrics import Judged, student_metrics
+from app.modules.solo_activity.metrics import Answer, dialogue_metrics
 from app.modules.solo_activity.practice_records import first_student_times
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from app.modules.solo_activity.service import REVIEW_STATES, final_status, review_status
@@ -56,41 +57,52 @@ def _cells(row: SoloAttempt | None) -> list[dict]:
 
 
 def _flag_metrics(db, activity_id: str) -> dict[str, dict]:
-    """Each attempt's metrics from its judged student messages and its tutor turns."""
-    judged: dict[str, list[Judged]] = {}
-    shifts: dict[str, int] = {}
-    tested: dict[str, bool] = {}
+    """Load the ordered dialogue once, without selecting any message text."""
     rows = db.execute(
         select(
             SoloMessage.attempt_id,
             SoloMessage.id,
             SoloMessage.role,
+            SoloMessage.scenario_index,
+            SoloMessage.meta,
             SoloMessage.flags,
             SoloMessage.observations,
         )
         .join(SoloAttempt, SoloAttempt.id == SoloMessage.attempt_id)
         .where(SoloAttempt.activity_id == activity_id)
         .order_by(SoloMessage.attempt_id, SoloMessage.seq)
-    ).all()
-    for attempt_id, message_id, role, flags, observations in rows:
-        if role == "student" and flags:
-            judged.setdefault(attempt_id, []).append({"message_id": message_id, "flags": flags})
-        elif role == "tutor" and observations:
-            shifts[attempt_id] = shifts.get(attempt_id, 0) + bool(
-                observations.get("position_shifted")
+    )
+    result = {}
+    for attempt_id, group in groupby(rows, key=lambda row: row.attempt_id):
+        messages = list(group)
+        answers = []
+        shifts = 0
+        for i, m in enumerate(messages):
+            if m.role == "tutor":
+                shifts += bool((m.observations or {}).get("position_shifted"))
+            if m.role != "student":
+                continue
+            # The previous tutor asks the question. The next tutor assesses this reply.
+            prev = messages[i - 1] if i else None
+            nxt = messages[i + 1] if i + 1 < len(messages) else None
+            if prev is not None and (
+                prev.role != "tutor" or prev.scenario_index != m.scenario_index
+            ):
+                prev = None
+            if nxt is not None and (nxt.role != "tutor" or nxt.scenario_index != m.scenario_index):
+                nxt = None
+            answers.append(
+                Answer(
+                    message_id=m.id,
+                    flags=m.flags,
+                    scenario_index=m.scenario_index,
+                    prompt_id=prev.id if prev is not None else None,
+                    move=(prev.meta or {}).get("move") if prev is not None else None,
+                    observations=nxt.observations if nxt is not None else None,
+                )
             )
-            tested[attempt_id] = tested.get(attempt_id, False) or bool(
-                observations.get("reason_tested")
-            )
-    attempts = set(judged) | set(shifts)
-    return {
-        attempt_id: student_metrics(
-            judged.get(attempt_id, []),
-            position_shifts=shifts.get(attempt_id, 0),
-            reason_tested=tested.get(attempt_id, False),
-        )
-        for attempt_id in attempts
-    }
+        result[attempt_id] = dialogue_metrics(answers, position_shifts=shifts)
+    return result
 
 
 NO_METRICS: dict[str, Any] = {"metrics": None, "marks": [], "mark_message_ids": []}

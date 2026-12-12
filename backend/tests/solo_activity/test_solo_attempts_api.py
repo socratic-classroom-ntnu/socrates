@@ -27,15 +27,35 @@ OPENING = {
         "reason_tested": True,
         "position_shifted": False,
         "principle_label": "義務論",
+        "stance_id": None,
     },
     "move": "probe",
+    "flags": {
+        **dict.fromkeys(
+            (
+                "off_topic",
+                "malicious_off_topic",
+                "danger_tendency",
+                "low_effort",
+                "used_example",
+                "considered_counterpoint",
+                "asked_question",
+                "self_corrected",
+            ),
+            0,
+        ),
+        "gave_reason": 1,
+        "built_on_tutor": 1,
+    },
     "summary": {
         "current_position": "不拉",
         "reason_summary": "不能主動害人",
         "relevant_conditions": [],
         "unresolved_issue": "",
         "principle_note": "",
+        "sources": [],
     },
+    "guard": "on_topic",
 }
 MET = {
     **OPENING,
@@ -46,6 +66,7 @@ MET = {
         "relevant_conditions": ["工人不知情"],
         "unresolved_issue": "",
         "principle_note": "",
+        "sources": [],
     },
 }
 NOT_MET = {**OPENING, "observations": {**OPENING["observations"], "reason_tested": False}}
@@ -415,7 +436,7 @@ def test_owner_chain_uses_teacher_profile(client, tutor):
     assert call["binding"]["owner_id"] == s["teacher"]["id"]
     assert call["binding"]["model"] == "tutor-model"
     assert call["binding"]["role"] == "socratic_tutor"
-    assert call["schema"].__name__ == "PersonalTutorTurn"
+    assert call["schema"].__name__ == "SoloTutorTurn"
 
 
 def test_solo_prompt_keeps_summaries_out_of_the_reply(client, tutor):

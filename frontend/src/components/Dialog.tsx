@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useT } from '../i18n/useT'
+import { useVisualViewport } from '../shared/useVisualViewport'
 import '../styles/dialog.css'
 
 type Props = {
@@ -19,6 +20,8 @@ type Props = {
   closeOnBackdrop?: boolean
   /** `wide` is 820px for two-column content (M3 topic picker); phones still get the full width. */
   size?: 'default' | 'medium' | 'wide'
+  /** Extra class on the panel, for a page's own look (the feedback sheet's side margins). */
+  className?: string
 }
 
 // 開著的對話框；鍵盤只交給最上面那一個。序號在 render 時就決定，巢狀時父層先拿到較小的號碼
@@ -32,12 +35,14 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), texta
  * Modal dialog: dims the page, keeps Tab inside, closes on Esc and ×, and gives focus back to
  * whatever opened it. An element marked `data-autofocus` gets the first focus.
  */
-export function Dialog({ title, eyebrow, onClose, children, footer, description, tone = 'default', placement = 'center', closeOnBackdrop = true, size = 'default' }: Props) {
+export function Dialog({ title, eyebrow, onClose, children, footer, description, tone = 'default', placement = 'center', closeOnBackdrop = true, size = 'default', className }: Props) {
   const { t } = useT('common')
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const close = useRef(onClose)
   const [order] = useState(() => ++sequence)
+  // A bottom sheet sits on what is visible: above an iPhone keyboard rather than behind it.
+  const visible = useVisualViewport(placement === 'bottom')
   close.current = onClose
 
   useEffect(() => {
@@ -73,14 +78,17 @@ export function Dialog({ title, eyebrow, onClose, children, footer, description,
     }
   }, [order])
 
-  return <div className={`dialog dialog--${placement}`} onMouseDown={event => { if (closeOnBackdrop && event.target === event.currentTarget) onClose() }}>
+  return <div
+    className={`dialog dialog--${placement}`}
+    style={visible ? { top: visible.top, bottom: 'auto', height: visible.height } : undefined}
+    onMouseDown={event => { if (closeOnBackdrop && event.target === event.currentTarget) onClose() }}>
     <div
       ref={panel}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
       tabIndex={-1}
-      className={`dialog__panel dialog__panel--${tone}${size === 'default' ? '' : ` dialog__panel--${size}`}`}
+      className={`dialog__panel dialog__panel--${tone}${size === 'default' ? '' : ` dialog__panel--${size}`}${className ? ` ${className}` : ''}`}
     >
       {placement === 'bottom'
         ? <><span className="dialog__handle" aria-hidden="true" /><h2 id={titleId} className="sr-only">{title}</h2></>

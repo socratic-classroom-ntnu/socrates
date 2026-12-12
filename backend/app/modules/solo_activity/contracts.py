@@ -171,7 +171,7 @@ class PersonalSummaryView(View):
     unresolved_issue: str
     # Why the reasons sit near principle_hint; empty when there is none (or stored before it).
     principle_note: str = ""
-    # Empty until llm-runtime hands solo-activity validated, located citations.
+    # The tutor's quotes, located in the student's messages; empty for summaries stored before.
     sources: list[CitationSourceView] = Field(default_factory=list)
 
 
@@ -566,3 +566,48 @@ class PracticeStarted(View):
     attempt_id: str
     # fb023: the topic was already in dialogue, so this is that dialogue, not a new one.
     resumed: bool = False
+
+
+# ---- 先試一次（老師的試答） ----------------------------------------------------------------
+
+
+class TrialStart(TrimmedModel):
+    """Exactly one source: a 題庫商店 topic, a 個人題庫 item, or the 新增活動 page's two fields
+    (with an activity's limits). The first two count in the trial record."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    topic_id: str | None = Field(default=None, min_length=1, max_length=40)
+    bank_item_id: str | None = Field(default=None, min_length=1, max_length=36)
+    title: str | None = Field(default=None, min_length=1, max_length=40)
+    scenario: str | None = Field(default=None, min_length=1, max_length=300)
+
+    @model_validator(mode="after")
+    def one_source(self) -> "TrialStart":
+        typed = self.title is not None or self.scenario is not None
+        if typed and (self.title is None or self.scenario is None):
+            raise ValueError("title and scenario go together")
+        if [self.topic_id is not None, self.bank_item_id is not None, typed].count(True) != 1:
+            raise ValueError("give exactly one of topic_id, bank_item_id, or title with scenario")
+        return self
+
+
+class TrialStarted(View):
+    trial_id: str  # the attempt id: the trial page and the attempt actions both use it
+
+
+class TrialView(View):
+    title: str
+    # The same as the student's dialogue page; with ?record=1 available_actions is always empty.
+    attempt: SoloAttemptView
+
+
+class TrialRecord(View):
+    """Trials of one question (same stripped title and scenario) opened from a bank, counting only
+    those the teacher replied in at least once."""
+
+    title: str
+    scenario: str
+    count: int
+    last_at: float  # the latest trial's first reply
+    latest_trial_id: str

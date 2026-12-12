@@ -10076,6 +10076,133 @@
         "title": "TokenRequest",
         "type": "object"
       },
+      "TrialRecord": {
+        "additionalProperties": false,
+        "description": "Trials of one question (same stripped title and scenario) opened from a bank, counting only\nthose the teacher replied in at least once.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "last_at": {
+            "title": "Last At",
+            "type": "number"
+          },
+          "latest_trial_id": {
+            "title": "Latest Trial Id",
+            "type": "string"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "scenario",
+          "count",
+          "last_at",
+          "latest_trial_id"
+        ],
+        "title": "TrialRecord",
+        "type": "object"
+      },
+      "TrialStart": {
+        "additionalProperties": false,
+        "description": "Exactly one source: a 題庫商店 topic, a 個人題庫 item, or the 新增活動 page's two fields\n(with an activity's limits). The first two count in the trial record.",
+        "properties": {
+          "bank_item_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Item Id"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          }
+        },
+        "title": "TrialStart",
+        "type": "object"
+      },
+      "TrialStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "trial_id": {
+            "title": "Trial Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trial_id"
+        ],
+        "title": "TrialStarted",
+        "type": "object"
+      },
+      "TrialView": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt": {
+            "$ref": "#/components/schemas/SoloAttemptView"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "attempt"
+        ],
+        "title": "TrialView",
+        "type": "object"
+      },
       "UpdateProfile": {
         "additionalProperties": false,
         "properties": {
@@ -16273,6 +16400,126 @@
           }
         },
         "summary": "Delete Practice",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/trials": {
+      "post": {
+        "description": "老師的「先試一次」：開一場新的試答；對話之後照樣走 POST /solo/attempts/{id}/{action}。",
+        "operationId": "start_trial_api_v2_solo_trials_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Trial",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/trials/records": {
+      "get": {
+        "operationId": "get_trial_records_api_v2_solo_trials_records_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TrialRecord"
+                  },
+                  "title": "Response Get Trial Records Api V2 Solo Trials Records Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Trial Records",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/trials/{trial_id}": {
+      "get": {
+        "description": "record=1 is 看試答紀錄: the same dialogue, read only (no available_actions).",
+        "operationId": "get_trial_api_v2_solo_trials__trial_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trial_id",
+            "required": true,
+            "schema": {
+              "title": "Trial Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "record",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Record",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Trial",
         "tags": [
           "solo"
         ]

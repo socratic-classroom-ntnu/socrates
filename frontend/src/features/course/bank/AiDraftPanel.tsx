@@ -65,6 +65,8 @@ type Props = {
   blocked: boolean
   /** 把兩欄換成生成的題目（只有這兩欄，不動時間），左邊短暫高亮 */
   onApply(question: QuestionText): void
+  /** 開始／結束生成時通知外面（新增活動頁生成中不能「先試一次」：離開頁面會丟掉這裡的資料和結果） */
+  onGeneratingChange?(generating: boolean): void
 }
 
 /**
@@ -72,7 +74,7 @@ type Props = {
  * 拖放或選檔、貼上文字、加入連結，全部列在同一張清單；「生成題目」交給後端讀資料、出題，
  * 結果只填進左邊兩欄，不存檔（按「建立活動」／「存到個人題庫」才存）。左邊有字時先問要不要覆蓋。
  */
-export function AiDraftPanel({ courseId, current, blocked, onApply }: Props) {
+export function AiDraftPanel({ courseId, current, blocked, onApply, onGeneratingChange }: Props) {
   const { t } = useT('teacherBank')
   const idBase = useId()
   const nextId = useRef(0)
@@ -106,6 +108,9 @@ export function AiDraftPanel({ courseId, current, blocked, onApply }: Props) {
   }, [error, dropError])
 
   const generating = phase === 'generating'
+  const reportGenerating = useRef(onGeneratingChange)
+  useEffect(() => { reportGenerating.current = onGeneratingChange })
+  useEffect(() => { reportGenerating.current?.(generating) }, [generating])
   const count = (kind: Kind) => items.filter(item => item.kind === kind).length
 
   function changed(next: Item[]) {

@@ -40,6 +40,7 @@ const common: Shape<typeof zhHant> = {
     PRACTICE_UNAVAILABLE: '练习暂时无法使用，请稍后再试。',
     TEACHER_BANK_DUPLICATE: '个人题库已经有一样的题目。',
     TEACHER_BANK_ITEM_NOT_FOUND: '找不到这个题目，可能已经被删除。',
+    TRIAL_UNAVAILABLE: '还没有可用的 AI 连接，请先到「AI 连接设置」设置。',
     LOGIN_REQUIRED: '请先登录。',
     SESSION_CSRF_REQUIRED: '登录状态已过期，请刷新页面。',
     RATE_LIMITED: '操作太频繁，请稍后再试。',

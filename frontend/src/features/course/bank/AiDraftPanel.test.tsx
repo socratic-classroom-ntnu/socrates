@@ -280,6 +280,23 @@ test.each([
   expect(within(panel).getByRole('button', { name: '生成題目' })).toBeEnabled()
 })
 
+test('「先試一次」 waits while the AI is generating: leaving the page would drop the panel', async () => {
+  openAi()
+  fireEvent.change(await screen.findByLabelText(/^活動名稱/), { target: { value: '說謊救朋友' } })
+  fireEvent.change(scenarioField(), { target: { value: '朋友請你幫他圓謊。' } })
+  const trial = screen.getByRole('button', { name: /先試一次/ })
+  expect(trial).toBeEnabled()
+  const panel = await aiTab()
+  pasteText(panel, '某國中')
+  let finish: (value: typeof RESULT) => void = () => {}
+  generate.mockReturnValue(new Promise(resolve => { finish = resolve }))
+  await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: '生成題目' })) })
+  expect(screen.getByRole('button', { name: /先試一次/ })).toBeDisabled()
+  await act(async () => { finish(RESULT) })
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保留原本的' }))
+  expect(screen.getByRole('button', { name: /先試一次/ })).toBeEnabled()
+})
+
 test('switching tabs keeps what was added', async () => {
   openAi()
   const panel = await aiTab()

@@ -14,6 +14,7 @@ test.each([
   ['/teach/activities/a1/students/e1', '', 'pageTitle.transcript'],
   ['/teach/bank/mine', '', 'nav.bank'],
   ['/teach/bank/store/', '', 'nav.store'],
+  ['/teach/trials/t-1', '?returnTo=%2Fteach%2Fbank%2Fstore', 'pageTitle.trial'],
   ['/teacher/home', '', 'nav.groups'],
   ['/admin/feedback', '', 'nav.admin'],
   ['/no-such-page', '', 'pageTitle.notFound'],

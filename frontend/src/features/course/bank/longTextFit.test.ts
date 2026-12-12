@@ -17,8 +17,8 @@ test('AI 出題覆蓋確認的預覽：固定高度、捲得到後面，不截�
 })
 
 test('新增活動頁的情境描述：固定高度，放不下在欄位裡捲', () => {
-  expect(read('../../../styles/editor.css')).toContain('.editor-page .editor-scenario { height: 232px; overflow-y: auto; }')
-  expect(read('../teach/editor/ActivityEditorPage.tsx')).toMatch(/<textarea id="scenario" className=\{highlight \? 'editor-scenario editor-ai-filled' : 'editor-scenario'\}/)
+  expect(read('../../../styles/editor.css')).toContain('.editor-page .editor-scenario__input { height: 232px; overflow-y: auto; }')
+  expect(read('../teach/editor/ActivityEditorPage.tsx')).toMatch(/<textarea id="scenario" className=\{highlight \? 'editor-scenario__input editor-ai-filled' : 'editor-scenario__input'\}/)
 })
 
 test('個人題庫建立題目的情境描述：固定高度，放不下在欄位裡捲；編輯題目維持原本的 rows', () => {

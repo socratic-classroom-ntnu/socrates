@@ -7,7 +7,7 @@ import { Button, FormError } from '../../../ui'
 import { AiDraftPanel } from './AiDraftPanel'
 import { BookIcon, CheckIcon, ChevronRightIcon } from './icons'
 import { PickQuestionDialog } from './PickQuestionDialog'
-import { pyStrip, type QuestionText, sameQuestion } from './sameQuestion'
+import { isApplied, pyStrip, type QuestionText } from './sameQuestion'
 import { tabPanel, Tabs } from './Tabs'
 import styles from './QuestionSidebar.module.css'
 
@@ -23,6 +23,8 @@ type Props = {
   blocked: boolean
   /** 把兩欄換成這題（只有這兩欄，不動時間）；from 是題庫或 AI 出題 */
   onApply(question: QuestionText, from: 'bank' | 'ai'): void
+  /** AI 出題開始／結束生成 */
+  onGeneratingChange?(generating: boolean): void
 }
 
 const isEmpty = (form: QuestionText) => pyStrip(form.title) === '' && pyStrip(form.scenario) === ''
@@ -32,9 +34,9 @@ const isEmpty = (form: QuestionText) => pyStrip(form.title) === '' && pyStrip(fo
  * 「題庫推薦」列推薦題，底部「查看所有題目」開挑選視窗；「AI 出題」見 AiDraftPanel
  * （換分頁時不卸載，加入的資料和生成結果都留著）。
  * 兩欄已經有自己寫的內容時，「使用這題」先問要不要取代（〈取代確認〉；Figma 1721-11368），
- * 確認視窗疊在挑選視窗上面。「已帶入」和要不要問用同一個 sameQuestion。
+ * 確認視窗疊在挑選視窗上面。「已帶入」和要不要問用同一個 isApplied。
  */
-export function QuestionSidebar({ courseId, current, blocked, onApply }: Props) {
+export function QuestionSidebar({ courseId, current, blocked, onApply, onGeneratingChange }: Props) {
   const { t } = useT('teacherBank')
   const idBase = useId()
   const store = useResource<Topic[]>('/solo/practice/bank')
@@ -51,7 +53,7 @@ export function QuestionSidebar({ courseId, current, blocked, onApply }: Props) 
   }
 
   function request(question: QuestionText, fromPicker: boolean) {
-    if (blocked || sameQuestion(current, question)) return
+    if (blocked || isApplied(current, question)) return
     if (isEmpty(current)) apply(question, fromPicker)
     else setConfirm({ question, fromPicker })
   }
@@ -76,7 +78,7 @@ export function QuestionSidebar({ courseId, current, blocked, onApply }: Props) 
           {store.error == null && store.data === null && <p className={styles.status}>{t('loading')}</p>}
           {store.data !== null && <ul className={styles.cards} aria-label={t('side.listLabel')}>
             {recommended.map(topic => {
-              const applied = sameQuestion(current, topic)
+              const applied = isApplied(current, topic)
               return <li key={topic.id} className={`${styles.card}${applied ? ` ${styles.applied}` : ''}`}>
                 <h3 id={`${idBase}-${topic.id}`} className={styles.cardTitle}>{topic.title}</h3>
                 <p className={styles.cardBody}>{topic.scenario}</p>
@@ -100,7 +102,7 @@ export function QuestionSidebar({ courseId, current, blocked, onApply }: Props) 
         </div>
       </div>}
       <div {...tabPanel(idBase, 'ai')} className={styles.body} hidden={tab !== 'ai'}>
-        <AiDraftPanel courseId={courseId} current={current} blocked={blocked} onApply={question => onApply(question, 'ai')} />
+        <AiDraftPanel courseId={courseId} current={current} blocked={blocked} onApply={question => onApply(question, 'ai')} onGeneratingChange={onGeneratingChange} />
       </div>
     </div>
     {picking && <PickQuestionDialog current={current} disabled={blocked} onClose={() => setPicking(false)} onUse={question => request(question, true)} />}

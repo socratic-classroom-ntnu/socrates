@@ -11,6 +11,8 @@ import { formatDateTime } from '../../../../i18n/format'
 import { useT } from '../../../../i18n/useT'
 import { Button, ButtonLink, describedBy, Field, FieldError, FieldHint, FormError, RequiredMark, StatusPill } from '../../../../ui'
 import { QuestionSidebar } from '../../bank/QuestionSidebar'
+import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type TrialSource } from '../../bank/Trial'
+import { clipQuestion, pyStrip } from '../../bank/sameQuestion'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
 import { activityDraftKey } from './draftStorage'
 import {
@@ -26,7 +28,7 @@ import '../../../../styles/editor.css'
 type View = components['schemas']['ActivityTeacherView']
 type Course = components['schemas']['CourseTeacherView']
 type Mode = 'new' | 'draft' | 'published' | 'locked' | 'readonly'
-type NavState = { copiedFrom?: string; notice?: 'savedToList'; publishError?: string; publishStatus?: number } | null
+type NavState = { copiedFrom?: string; notice?: 'savedToList'; publishError?: string; publishStatus?: number; fromTrial?: boolean } | null
 
 function modeOf(view: View | null): Mode {
   if (!view) return 'new'
@@ -71,7 +73,10 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const { t, locale } = useT('editor')
   const { account } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const mode = modeOf(view)
+  // 從「先試一次」回來（題庫 3/3）：去之前表單已寫進本機暫存，直接用它、不問要不要恢復
+  const fromTrial = mode === 'new' && navState?.fromTrial === true
   const [form, setForm] = useState<ActivityForm>(() => view ? fromDraft(view.draft) : emptyForm())
   const [dirty, setDirty] = useState(false)
   // 每次改表單加一：存檔回來時，送出後又改過的內容不算已存，草稿與未存狀態要留著
@@ -94,6 +99,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   // AI 出題填入兩欄：短暫淺綠高亮（每次填入加一，計時從頭算）
   const [aiFilled, setAiFilled] = useState(0)
   const [highlight, setHighlight] = useState(false)
+  // AI 出題生成中不能「先試一次」：試答會離開這頁，右側欄加入的資料和生成結果都會不見
+  const [aiGenerating, setAiGenerating] = useState(false)
   const coursePath = `/teach/courses/${course.id}`
 
   // 新增活動頁網址帶的題目（題庫 1/3〈新增活動頁帶入題目〉）：只在打開時讀一次
@@ -118,7 +125,20 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const recovery = useActivityDraftRecovery({
     key: draftKey, form, setForm: restored => { edits.current += 1; setForm(restored); setDirty(true) }, dirty, baseline,
     skipOffer: prefill.status === 'filled',
+    adopt: fromTrial,
   })
+  const trial = useTrialStart()
+  // 跟後端一樣去掉頭尾空白再看（pyStrip，不用 trim）：兩欄都有字、在活動上限內才能試
+  const trialTitle = pyStrip(form.title)
+  const trialScenario = pyStrip(form.scenario)
+  const trialSource: TrialSource | null = trialTitle && trialScenario && trialTitle.length <= LIMITS.title && trialScenario.length <= LIMITS.scenario
+    ? { kind: 'typed', title: trialTitle, scenario: trialScenario } : null
+
+  // 讀完暫存就把 navigation state 拿掉：之後重新整理照平常的規則（會問要不要恢復）
+  const adopted = fromTrial && draftKey !== null && !recovery.checking
+  useEffect(() => {
+    if (adopted) navigate(location.pathname + location.search, { replace: true, state: null })
+  }, [adopted, location.pathname, location.search, navigate])
 
   useEffect(() => {
     if (!aiFilled) return
@@ -146,7 +166,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   function applyQuestion(question: { title: string; scenario: string }, from: 'bank' | 'ai' = 'bank') {
     if (from === 'ai') setAiFilled(current => current + 1)
     edits.current += 1
-    setForm(current => ({ ...current, title: question.title.slice(0, LIMITS.title), scenario: question.scenario.slice(0, LIMITS.scenario) }))
+    setForm(current => ({ ...current, ...clipQuestion(question) }))
     setDirty(true)
     setClientProblems([])
     setServerProblems([])
@@ -323,7 +343,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       </div>
     : null
 
-  return <main className="editor-page" aria-busy={prefilling || undefined}>
+  // 挑選視窗裡的「先試一次」「看試答紀錄」也要先把表單寫進本機暫存再走
+  return <BeforeTrialProvider value={recovery.saveNow}><main className="editor-page" aria-busy={prefilling || undefined}>
     <header className="editor-head">
       <div className="editor-head__title">
         <nav className="editor-crumbs" aria-label={t('crumb')}><Link to="/?tab=teach">{t('crumb')}</Link><span aria-hidden="true">/</span><Link to={coursePath}>{course.name}</Link></nav>
@@ -390,10 +411,15 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
               <input id="title" className={highlight ? 'editor-ai-filled' : undefined} value={form.title} maxLength={LIMITS.title} readOnly={frozen}
                 aria-invalid={fieldError('title') ? true : undefined} aria-describedby={describedBy(fieldError('title') && 'title-error')} onChange={event => change({ ...form, title: event.target.value })} />
             </EditorField>
-            <EditorField id="scenario" label={t('fields.scenario')} hint={t('fields.scenarioHint')} required error={fieldError('scenario')} t={t}>
-              <textarea id="scenario" className={highlight ? 'editor-scenario editor-ai-filled' : 'editor-scenario'} rows={4} value={form.scenario} maxLength={LIMITS.scenario} readOnly={frozen || mode === 'locked'}
-                aria-invalid={fieldError('scenario') ? true : undefined} aria-describedby={describedBy(fieldError('scenario') && 'scenario-error', 'scenario-hint')} onChange={event => change({ ...form, scenario: event.target.value })} />
-            </EditorField>
+            <div className="editor-scenario">
+              <EditorField id="scenario" label={t('fields.scenario')} hint={t('fields.scenarioHint')} required error={fieldError('scenario')} t={t}>
+                <textarea id="scenario" className={highlight ? 'editor-scenario__input editor-ai-filled' : 'editor-scenario__input'} rows={4} value={form.scenario} maxLength={LIMITS.scenario} readOnly={frozen || mode === 'locked'}
+                  aria-invalid={fieldError('scenario') ? true : undefined} aria-describedby={describedBy(fieldError('scenario') && 'scenario-error', 'scenario-hint')} onChange={event => change({ ...form, scenario: event.target.value })} />
+              </EditorField>
+              {/* 先試一次（Figma 1721-10955）：用目前兩欄的內容，還沒存也可以；不記試答紀錄 */}
+              {mode === 'new' && <TrialButton trial={trial} source={frozen || busy || aiGenerating ? null : trialSource} className="editor-scenario__trial" />}
+            </div>
+            {mode === 'new' && <TrialError trial={trial} align="start" />}
           </div>}
         </section>
       </div>
@@ -402,6 +428,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
         current={form}
         blocked={busy || frozen || recovery.restoreOpen || recovery.checking}
         onApply={applyQuestion}
+        onGeneratingChange={setAiGenerating}
       />}
     </div>
 
@@ -419,7 +446,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       onCancel={() => setDeleting(false)}
       onDeleted={() => { void recovery.clear(); navigate(coursePath) }}
     />}
-  </main>
+  </main></BeforeTrialProvider>
 }
 
 type Translate = (key: string, options?: Record<string, unknown>) => string

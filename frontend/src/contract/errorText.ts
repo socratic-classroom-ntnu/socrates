@@ -27,6 +27,7 @@ const CODES: Record<string, string> = {
   AI_DRAFT_UNREADABLE: '加入的資料都讀不到內容，請換一份再試。',
   AI_DRAFT_FAILED: '題目沒有生成成功，請稍後再試。',
   AI_DRAFT_TIMEOUT: '生成太久了，請少放一些資料或稍後再試。',
+  TRIAL_UNAVAILABLE: '還沒有可用的 AI 連線，請先到「AI 連線設定」設定。',
   PRACTICE_ACTIVITY_DELETED: '這筆練習已無法使用。',
   ALREADY_SIGNED_IN: '這個裝置已經登入了，會用目前的身分繼續加入。',
   ACTION_SCOPE_REQUIRED: '這個操作不適用於目前的對象。',

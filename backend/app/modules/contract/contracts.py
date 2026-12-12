@@ -176,6 +176,7 @@ REASON_CODES: dict[str, tuple[str, ...]] = {
     "TEACHER_BANK_ITEM_NOT_FOUND": ("course_management",),
     "TEACHER_MEMBERSHIP_REQUIRED": ("classroom_core", "group_dialogue"),
     "TEACHER_TEMPORARY_ALIAS_CONFIRMATION_REQUIRED": ("group_dialogue",),
+    "TRIAL_UNAVAILABLE": ("solo_activity",),
     "TYPED_STATEMENT_AND_PARENT_IDS_REQUIRED": ("group_dialogue",),
 }
 

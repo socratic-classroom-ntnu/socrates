@@ -11,6 +11,8 @@ type Options = {
   baseline?: ActivityForm
   /** The form was just filled from a question in the URL: it wins over what this device kept, so nothing is offered. */
   skipOffer?: boolean
+  /** Back from 先試一次: what this device kept is this page's own form, so it is put back without asking. */
+  adopt?: boolean
 }
 
 const comparable = (form: ActivityForm): string => JSON.stringify(form)
@@ -21,7 +23,7 @@ const DEBOUNCE_MS = 300
  * Keeps an unfinished form on this device: saves 300ms after the last change, flushes when the
  * page hides, unloads or the editor unmounts, and on load offers what it found without overwriting the server copy.
  */
-export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, skipOffer = false }: Options) {
+export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, skipOffer = false, adopt = false }: Options) {
   const [found, setFound] = useState<ActivityDraftSnapshot | null>(null)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   // 哪個 key 已經讀完本機暫存（讀完之前不能從題庫帶入，免得帶入的內容又被當成沒寫完的內容問一次）
@@ -32,6 +34,10 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, 
   compareWith.current = baseline ? comparable(baseline) : null
   const skip = useRef(skipOffer)
   skip.current = skipOffer
+  const adopting = useRef(adopt)
+  adopting.current = adopt
+  const apply = useRef(setForm)
+  apply.current = setForm
   latest.current = { key, form, dirty, choosing: found !== null }
 
   const cancel = () => {
@@ -53,10 +59,18 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, 
   useEffect(() => {
     setFound(null)
     if (!key) return
-    if (skip.current) { setCheckedKey(key); return }
+    // 只看打開這一刻：回來之後頁面會把 navigation state 拿掉，之後重新整理照平常的規則
+    const adoptNow = adopting.current
+    // 從試答回來時，暫存的就是這一頁剛才的表單，比網址帶的題目優先（網址的題目讀失敗留在網址上、回來才讀到時）
+    if (skip.current && !adoptNow) { setCheckedKey(key); return }
     let live = true
     void purgeExpiredActivityDrafts(new Date()).then(() => loadActivityDraft(key)).then(async snapshot => {
       if (!live) return
+      if (adoptNow && snapshot) {
+        apply.current(snapshot.form)
+        setCheckedKey(key)
+        return
+      }
       // 和剛載入的內容一樣：沒什麼好恢復的，靜靜清掉
       if (snapshot && compareWith.current !== null && comparable(snapshot.form) === compareWith.current) {
         await clearActivityDraft(key)
@@ -114,5 +128,14 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, 
       if (key) await clearActivityDraft(key)
     },
     flush,
+    /** Write the form now, pending or not (before leaving for 先試一次; resolves once it is stored). */
+    async saveNow() {
+      cancel()
+      const { key: k, form: f, dirty: d, choosing } = latest.current
+      if (!k || !d || choosing) return
+      const at = new Date().toISOString()
+      await saveActivityDraft(k, f, at)
+      setSavedAt(at)
+    },
   }
 }

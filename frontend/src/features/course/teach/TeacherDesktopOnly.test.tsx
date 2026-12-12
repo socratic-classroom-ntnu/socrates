@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { screen, waitFor } from '@testing-library/react'
-import { Route } from 'react-router-dom'
+import { Outlet, Route } from 'react-router-dom'
 import { mockApi, renderAt } from '../../../testing/pageHarness'
+import { CourseProjectorPage } from './ProjectorPages'
 import { TeacherCoursePage } from './TeacherCoursePage'
 import { TeacherDesktopOnly } from './TeacherDesktopOnly'
 
@@ -50,3 +52,37 @@ test('desktop width renders the page', async () => {
   expect(screen.queryByText('暫時不支援手機操作')).toBeNull()
   await waitFor(() => expect(calls.some(call => call.key === 'GET /courses/c-1?role=teacher')).toBe(true))
 })
+
+// 投影頁是全螢幕、不包 AppShell：提示畫面若沒有自己的底色，就會露出舊版 body 的深紫漸層，深色字壓在深色底上。
+// jsdom 不套用 CSS 檔、也不解 var()：這裡把 tokens.css 的值代進 placeholder-page.css 再掛進文件，讀算出來的樣式。
+function withPlaceholderStyles(run: () => Promise<void>) {
+  const tokens = new Map(Array.from(readFileSync(`${process.cwd()}/src/ui/tokens.css`, 'utf8').matchAll(/(--[\w-]+):\s*([^;]+);/g), ([, name, value]) => [name, value.trim()]))
+  const stylesheet = document.createElement('style')
+  stylesheet.textContent = readFileSync(`${process.cwd()}/src/styles/placeholder-page.css`, 'utf8')
+    .replace(/var\((--[\w-]+)\)/g, (token, name: string) => tokens.get(name) ?? token)
+  document.head.append(stylesheet)
+  return run().finally(() => stylesheet.remove())
+}
+
+test('on a full-screen teacher page (projector) the phone notice paints its own light page, a full screen high', () => withPlaceholderStyles(async () => {
+  phone()
+  mockApi({})
+  renderAt('/teach/courses/c-1/projector', '/', null, <Route element={<TeacherDesktopOnly />}>
+    <Route path="/teach/courses/:courseId/projector" element={<CourseProjectorPage />} />
+  </Route>)
+  const page = (await screen.findByRole('heading', { name: '暫時不支援手機操作' })).closest('main') as HTMLElement
+  expect(getComputedStyle(page).backgroundColor).toBe('rgb(243, 243, 241)') // --ui-color-bg
+  expect(getComputedStyle(page).minHeight).toMatch(/^100d?vh$/)
+}))
+
+test('inside the app shell the phone notice stays plain, on the shell\'s own background', () => withPlaceholderStyles(async () => {
+  phone()
+  mockApi({})
+  renderAt('/teach/courses/c-1', '/', null, <Route element={<div className="app-shell"><Outlet /></div>}>
+    <Route element={<TeacherDesktopOnly />}>
+      <Route path="/teach/courses/:courseId" element={<TeacherCoursePage />} />
+    </Route>
+  </Route>)
+  const page = (await screen.findByRole('heading', { name: '暫時不支援手機操作' })).closest('main') as HTMLElement
+  expect(getComputedStyle(page).backgroundColor).toBe('transparent')
+}))

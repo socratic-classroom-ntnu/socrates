@@ -31,8 +31,7 @@
 
 /* 右側欄（題庫 2/3，只在新增活動）跟表單同一列等高：stretch；欄寬照 Figma 1721-10955 */
 .editor-columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: stretch; }
-.editor-main { align-self: start; }
-.editor-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.editor-main { display: flex; flex-direction: column; align-self: start; gap: 16px; min-width: 0; }
 .editor-card { border: 1px solid var(--ui-color-line); border-radius: 12px; background: var(--ui-color-panel); }
 .editor-card--question { border: 2px solid var(--ui-color-primary); }
 .editor-card__head { display: flex; align-items: center; gap: 10px; padding: 18px 22px; }
@@ -81,9 +80,12 @@
   .editor-columns { grid-template-columns: minmax(0, 1fr); }
 }
 .segmented button, .editor-followup__toggle { color: var(--ui-color-ink); }
+/* 先試一次（題庫 3/3；Figma 1721-10955）：情境描述欄位標題那一行的右邊 */
+.editor-scenario { position: relative; }
+.editor-scenario__trial { position: absolute; top: -14px; right: 0; }
 
 /* 情境描述：固定高度（原本 4 行約 116px 的兩倍），放不下就在欄位裡捲動 */
-.editor-page .editor-scenario { height: 232px; overflow-y: auto; }
+.editor-page .editor-scenario__input { height: 232px; overflow-y: auto; }
 
 /* AI 出題填入兩欄後短暫的淺綠高亮（畫面稿 state D） */
 .editor-page .editor-ai-filled { border-color: var(--ui-color-primary); background: var(--ui-color-primary-soft); box-shadow: 0 0 0 3px rgba(46, 80, 69, 0.16); transition: background 0.3s, border-color 0.3s, box-shadow 0.3s; }

@@ -29,7 +29,8 @@ def _sort_key(student: dict[str, Any]) -> tuple[bool, float, float, str]:
 def roster_view(db: Session, account: Account, course_id: str, at: float) -> dict[str, Any]:
     course = db.get(Course, course_id)
     # Students, other teachers and strangers alike: the course does not exist for them.
-    if course is None or course.owner_id != account.id:
+    # A private course (我的對話, 試答) has no teacher view, even for a teacher who owns their 試答.
+    if course is None or course.owner_id != account.id or course.practice_account_id is not None:
         raise DomainError("COURSE_NOT_FOUND", 404)
 
     enrolled = list(

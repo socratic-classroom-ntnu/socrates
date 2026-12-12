@@ -702,7 +702,7 @@ def update_account_ai_settings(db, account, session, body: SettingsUpdate):
 
 # ---- 學生「我的對話」的平台連線（spec §10 M3） ----
 # 金鑰由部署的環境變數帶入，啟動時寫成系統帳號的一組 PERSISTENT 連線設定並設為預設；
-# 私人課程的擁有者是系統帳號，所以單人作答照舊走 resolve_owner_chain(course.owner_id)。
+# 我的對話課程的擁有者是系統帳號，所以單人作答照舊走 resolve_owner_chain(course.owner_id)。
 
 PLATFORM_PROFILE_NAME = "我的對話平台連線"
 

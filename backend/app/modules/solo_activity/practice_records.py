@@ -38,6 +38,8 @@ def used_today(db: Session, account_id: str, at: float) -> int:
         .join(SoloMessage, SoloMessage.attempt_id == SoloAttempt.id)
         .where(
             Course.practice_account_id == account_id,
+            # 試答（老師的「先試一次」）不算進每日新對話上限。
+            Course.practice_kind == courses.PRACTICE_DIALOGUE,
             SoloAttempt.account_id == account_id,
             SoloMessage.role == "student",
         )
@@ -50,6 +52,8 @@ def used_today(db: Session, account_id: str, at: float) -> int:
 
 
 def private_course_for_attempt(db: Session, account_id: str, attempt_id: str) -> Course | None:
+    """The 我的對話 course behind the account's own attempt; a trial's course is not one: trials
+    take no quota and need no course lock."""
     return db.scalar(
         select(Course)
         .join(Activity, Activity.course_id == Course.id)
@@ -58,6 +62,7 @@ def private_course_for_attempt(db: Session, account_id: str, attempt_id: str) ->
             SoloAttempt.id == attempt_id,
             SoloAttempt.account_id == account_id,
             Course.practice_account_id == account_id,
+            Course.practice_kind == courses.PRACTICE_DIALOGUE,
         )
     )
 

@@ -15,6 +15,7 @@ from app.modules.llm_runtime.contracts import (
     RadarScores,
     ScenarioExtension,
     ScriptAssistResult,
+    SoloTutorTurn,
     StanceClassification,
     SummaryResult,
     TutorTurn,
@@ -41,6 +42,7 @@ SCHEMAS = {
     "RadarDimensions": RadarDimensions,
     "RadarScores": RadarScores,
     "StanceClassification": StanceClassification,
+    "SoloTutorTurn": SoloTutorTurn,
     "VoiceConfirmation": VoiceConfirmation,
     "ActivityDraftOutput": ActivityDraftOutput,
     "WebResearch": WebResearch,
@@ -57,8 +59,8 @@ JOB_KINDS = (
     "llm_student_turn",
 )
 # Request-time programs (no classroom job); same file, same validation.
-# solo_tutor shares personal_tutor's output schema but never recaps in its reply: in a solo
-# activity the backend alone decides when the student confirms.
+# solo_tutor never recaps in its reply: in a solo activity the backend alone decides when the
+# student confirms.
 # scenario_extension writes a solo student's next scenario; the first one is the teacher's text.
 # The rest are the solo activity's programs, called by course-management and solo-activity;
 # voice_confirmation judges a spoken answer to a summary read out in voice mode.

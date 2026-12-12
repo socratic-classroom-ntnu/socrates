@@ -151,8 +151,9 @@ export function SoloComposer({ view, pending, sending = false, onSend }: Props) 
     if (!message || disabled) return
     const body: SoloSendMessageBody = { text: message }
     if (view.revising && reviseHint) body.revise_hint = reviseHint
-    // Dictation no longer stops by itself: end it, or later words would land after the send.
-    speech.stop()
+    // Dictation no longer stops by itself: end it, or later words would land after the send. Let go
+    // of the microphone at once: the next dictation starts right after the reply.
+    speech.discard()
     dictation.current = null
     waiting.current = null
     sentRef.current = true

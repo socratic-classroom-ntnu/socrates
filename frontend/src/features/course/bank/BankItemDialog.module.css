@@ -14,8 +14,9 @@
 
 /* 建立題目：左邊兩欄，右邊 AI 出題（同新增活動頁右側欄的 AiDraftPanel）；窄螢幕疊成上下 */
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: stretch; }
+/* 右欄撐滿左欄的高度：contain: size 讓面板的內容不把這一列撐高，高度跟著左欄；清單太長就在面板裡捲 */
 .ai {
-  display: flex; flex-direction: column; min-height: 0; height: 480px; overflow: hidden;
+  display: flex; flex-direction: column; min-height: 480px; contain: size; overflow: hidden;
   border: 1px solid var(--ui-color-line); border-radius: 14px; background: var(--ui-color-panel);
 }
 .aiHeader { flex-shrink: 0; padding: 14px 16px 10px; border-bottom: 1px solid var(--ui-color-line); }
@@ -29,5 +30,5 @@
 }
 @media (max-width: 767px) {
   .split { grid-template-columns: minmax(0, 1fr); }
-  .ai { height: 460px; }
+  .ai { contain: none; min-height: 0; height: 460px; }
 }

@@ -378,3 +378,43 @@ class RadarScores(Strict):
         if len({s.dimension_index for s in self.scores}) != len(self.scores):
             raise ValueError("每個維度只能評一次")
         return self
+
+
+class ActivityDraftOutput(Strict):
+    """activity_draft output: the teacher's materials (and searched reports) → a title and a
+    scenario for a new solo activity.
+
+    The fields are written in this order on purpose: the model first argues the dispute
+    (why_contested, pro_case, con_case), then says whether it needs more facts, and only then
+    writes the question. needs_research=1 asks the backend to search the web with research_focus;
+    title and scenario are then empty. source_ids may only name ids of kind=search materials: the
+    backend maps them back to the reports it found, the model never writes a link. The lengths
+    leave room over the activity's own caps (40／300); a longer answer is asked again shorter by
+    the caller, since a schema failure here would not be retried.
+    """
+
+    why_contested: str = Field(max_length=400)
+    pro_case: str = Field(max_length=400)
+    con_case: str = Field(max_length=400)
+    # 0/1 rather than bool or Literal, as in the solo activity's contracts (Gemini's responseSchema).
+    needs_research: int = Field(ge=0, le=1)
+    research_focus: str = Field(max_length=400)
+    title: str = Field(max_length=80)
+    scenario: str = Field(max_length=600)
+    source_ids: list[str] = Field(max_length=12)
+
+
+class WebSource(Strict):
+    """A page the provider's web search attached to its answer (not a link the model wrote)."""
+
+    url: str = Field(min_length=1, max_length=2000)
+    title: str = Field(max_length=300)
+    quote: str = Field(max_length=1500)
+
+
+class WebResearch(Strict):
+    """activity_research output: a briefing written from a web search, and the pages the
+    provider says it rests on. Built by the provider adapter from the answer and its citations."""
+
+    text: str = Field(min_length=1, max_length=8000)
+    sources: list[WebSource] = Field(max_length=20)

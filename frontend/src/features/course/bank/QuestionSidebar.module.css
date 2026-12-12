@@ -154,20 +154,22 @@
   line-height: 1.7;
 }
 
-.ai {
-  padding: 16px 18px;
-  overflow-y: auto;
+.body[hidden] {
+  display: none;
 }
 
-/* 虛線框撐滿整個分頁，上下留白才會一樣；要蓋過共用的 .app-shell .placeholder-page--panel { min-height: 420px } */
-.ai > :global(.placeholder-page.placeholder-page--panel) {
-  flex: 1 0 auto;
-  min-height: 0;
-  padding: 20px 12px;
+/* AI 出題：上傳框、兩張卡片、清單、底部按鈕都要放得下，比題庫推薦高（畫面稿 .side 740px） */
+.side.tall {
+  min-height: 740px;
 }
 
 @media (max-width: 1100px) {
   .side {
     height: 480px;
+  }
+
+  .side.tall {
+    min-height: 0;
+    height: 640px;
   }
 }

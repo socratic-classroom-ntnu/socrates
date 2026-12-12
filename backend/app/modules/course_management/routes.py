@@ -4,11 +4,13 @@ Activity fixed paths (join-preview, join, copy) are registered before the generi
 route so a student join is never mistaken for a teacher transition.
 """
 
-from typing import Literal
+from collections.abc import Callable
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Form, Request, Response
 
 from app.modules.course_management import activities as activity_service
+from app.modules.course_management import activity_draft as draft_service
 from app.modules.course_management import courses as service
 from app.modules.course_management import enrollment
 from app.modules.course_management import expansion as expansion_service
@@ -16,6 +18,8 @@ from app.modules.course_management import teacher_bank
 from app.modules.course_management.contracts import (
     ActivityDetailsUpdate,
     ActivityDraft,
+    ActivityDraftGenerated,
+    ActivityDraftMaterials,
     ActivityJoin,
     ActivityJoinPreview,
     ActivityJoinResult,
@@ -199,6 +203,33 @@ def create_activity(course_id: str, body: ActivityDraft, request: Request):
         # Here, not in create_draft: 我的對話 also calls create_draft for the system account.
         teacher_bank.bank_activity(db, current.id, activity.draft)
         return activity_service.teacher_view(db, activity, activity_service.now())
+
+
+@router.post("/{course_id}/activity-drafts/generate", response_model=ActivityDraftGenerated)
+async def generate_activity_draft(
+    course_id: str,
+    body: Annotated[ActivityDraftMaterials, Form(media_type="multipart/form-data")],
+    request: Request,
+):
+    """AI 出題 on 新增活動: the course's teacher sends files, pasted texts and links, and gets a
+    title and scenario for the form. Nothing is stored; the AI is the teacher's own connection."""
+    return await _generate_draft(
+        request, body, lambda db, current: _teacher_course(db, current, course_id)
+    )
+
+
+async def _generate_draft(
+    request: Request, body: ActivityDraftMaterials, allow: Callable[[Any, Any], object]
+) -> ActivityDraftGenerated:
+    """Both AI 出題 paths (新增活動 and 個人題庫): ``allow`` checks who may use this one. One rate
+    limit for both — the teacher's own connection pays for either. The provider call runs after
+    the transaction, so a long search holds no database connection."""
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        allow(db, current)
+        prepared = draft_service.prepare(db, current)
+        enforce_rate_limit(db, f"activity-draft:{current.id}", 20, 3600, error_code="RATE_LIMITED")
+    return await draft_service.answer(prepared, body.texts, body.urls, body.files)
 
 
 @router.get(
@@ -445,6 +476,18 @@ def update_bank_item(item_id: str, body: TeacherBankItemInput, request: Request)
         owner_id = _bank_owner(db, request, mutation=True)
         item = teacher_bank.update(db, owner_id, item_id, body.title, body.scenario)
         return teacher_bank.view(item)
+
+
+@teacher_bank_router.post("/drafts/generate", response_model=ActivityDraftGenerated)
+async def generate_bank_draft(
+    body: Annotated[ActivityDraftMaterials, Form(media_type="multipart/form-data")],
+    request: Request,
+):
+    """AI 出題 on 個人題庫's 建立題目: the same materials and answer as a course's, for any teacher
+    account (no course). Nothing is stored; 建立 in the form saves the item."""
+    return await _generate_draft(
+        request, body, lambda db, current: service.require_account_role(current, "teacher")
+    )
 
 
 @teacher_bank_router.delete("/items/{item_id}", status_code=204)

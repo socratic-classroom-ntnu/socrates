@@ -63,3 +63,78 @@ export function ChevronRightIcon({ size = 18 }: IconProps) {
     <path d="M6.75 4.5L11.25 9L6.75 13.5" />
   </svg>
 }
+
+// 以下是 AI 出題分頁的圖示，顏色跟著文字
+
+const strokeProps = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false } as const
+
+/** 文件：拖放框左邊那張、Word／文字檔的列 */
+export function DocumentIcon({ size = 16 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...strokeProps}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h6M9 9h2" />
+  </svg>
+}
+
+/** PDF：拖放框中間那張、PDF 的列 */
+export function PdfIcon({ size = 16 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...strokeProps}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" />
+    <path d="M8.5 17.5c1.5-1 3.5-4 4-7 .2-1.2-1.2-1.4-1.3-.2-.3 2.7 2.3 5.3 4.6 5.6 1 .1 1-1.1 0-1.2-2.4-.2-6.2 1.4-7.3 2.8z" />
+  </svg>
+}
+
+/** 圖片：拖放框右邊那張、圖片的列 */
+export function ImageIcon({ size = 16 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...strokeProps}>
+    <rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="9.5" r="1.6" /><path d="M21 16l-5-5-9 9" />
+  </svg>
+}
+
+/** 簡報：PPT 的列 */
+export function SlidesIcon({ size = 16 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...strokeProps}>
+    <rect x="3" y="4" width="18" height="13" rx="2" /><path d="M12 17v4M8 21h8" />
+  </svg>
+}
+
+/** T 字：「貼上文字」 */
+export function TextIcon({ size = 16 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...strokeProps}>
+    <path d="M5 5h14M12 5v15M9 20h6" />
+  </svg>
+}
+
+/** 地球：「加入連結」 */
+export function GlobeIcon({ size = 16 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...strokeProps}>
+    <circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
+  </svg>
+}
+
+/** 上傳箭頭：「上傳」 */
+export function UploadIcon({ size = 14 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...strokeProps} strokeWidth={2.2}>
+    <path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+  </svg>
+}
+
+/** 星芒：「生成題目」 */
+export function SparkleIcon({ size = 16 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+    <path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9z" />
+  </svg>
+}
+
+/** 繞圈箭頭：「重新生成」 */
+export function RegenerateIcon({ size = 16 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...strokeProps} strokeWidth={2}>
+    <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
+  </svg>
+}
+
+/** ✕：移除一列 */
+export function CloseIcon({ size = 14 }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...strokeProps} strokeWidth={2}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+}

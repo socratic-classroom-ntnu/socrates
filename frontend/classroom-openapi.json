@@ -642,6 +642,173 @@
         "title": "ActivityDraft",
         "type": "object"
       },
+      "ActivityDraftGenerated": {
+        "additionalProperties": false,
+        "description": "AI 出題's answer: the form's two fields (not saved), where they came from, and — when the\nmaterials were thin and the connection could not search — what is worth adding.",
+        "properties": {
+          "scenario": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Scenario",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityDraftSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion"
+          },
+          "title": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "scenario",
+          "sources"
+        ],
+        "title": "ActivityDraftGenerated",
+        "type": "object"
+      },
+      "ActivityDraftMaterials": {
+        "additionalProperties": false,
+        "description": "AI 出題's request (multipart/form-data): what the teacher added in the panel. Each field\nrepeats once per item; at least one item is needed (AI_DRAFT_MATERIALS_REQUIRED), and at most\n10 texts, 5 links and 10 files (AI_DRAFT_TOO_MANY).",
+        "properties": {
+          "files": {
+            "items": {
+              "format": "binary",
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "texts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Texts",
+            "type": "array"
+          },
+          "urls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Urls",
+            "type": "array"
+          }
+        },
+        "title": "ActivityDraftMaterials",
+        "type": "object"
+      },
+      "ActivityDraftSource": {
+        "additionalProperties": false,
+        "description": "One source of a generated draft: a material the teacher added (file, text, url — index is\nits place among the request's items of that kind) with whether it could be read, or a report\nthe AI's web search found and used (search; url is the report's, outlet its media name).",
+        "properties": {
+          "chars": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chars"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "file",
+              "text",
+              "url",
+              "search"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "enum": [
+                  "truncated",
+                  "empty",
+                  "unreadable",
+                  "scanned",
+                  "encrypted",
+                  "too_many_images",
+                  "blocked",
+                  "timeout",
+                  "too_large",
+                  "unsupported",
+                  "fetch_failed",
+                  "not_used"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "outlet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outlet"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "kind",
+          "index",
+          "name",
+          "ok"
+        ],
+        "title": "ActivityDraftSource",
+        "type": "object"
+      },
       "ActivityExpansion": {
         "additionalProperties": false,
         "description": "activity_expansion output: the teacher's narrative → a stance space and probe directions.\n\nThe teacher reviews and edits this before it is locked into the ActivityRevision.",
@@ -13939,6 +14106,59 @@
         ]
       }
     },
+    "/api/v2/courses/{course_id}/activity-drafts/generate": {
+      "post": {
+        "description": "AI 出題 on 新增活動: the course's teacher sends files, pasted texts and links, and gets a\ntitle and scenario for the form. Nothing is stored; the AI is the teacher's own connection.",
+        "operationId": "generate_activity_draft_api_v2_courses__course_id__activity_drafts_generate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityDraftMaterials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityDraftGenerated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Activity Draft",
+        "tags": [
+          "courses"
+        ]
+      }
+    },
     "/api/v2/courses/{course_id}/students/{enrollment_id}": {
       "delete": {
         "description": "Remove a student from the course with every answer of theirs in it; there is no undo.",
@@ -16341,6 +16561,48 @@
           }
         },
         "summary": "Other Suggestion"
+      }
+    },
+    "/api/v2/teacher-bank/drafts/generate": {
+      "post": {
+        "description": "AI 出題 on 個人題庫's 建立題目: the same materials and answer as a course's, for any teacher\naccount (no course). Nothing is stored; 建立 in the form saves the item.",
+        "operationId": "generate_bank_draft_api_v2_teacher_bank_drafts_generate_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityDraftMaterials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityDraftGenerated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Bank Draft",
+        "tags": [
+          "teacher-bank"
+        ]
       }
     },
     "/api/v2/teacher-bank/items": {

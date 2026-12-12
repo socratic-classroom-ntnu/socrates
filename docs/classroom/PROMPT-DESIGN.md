@@ -23,6 +23,8 @@
 | final_summary | 多次確認統整 → 思想脈絡 | **新增** | FinalSummary | solo-activity |
 | radar_axis_naming | 向量軸 → 軸名與兩端描述 | **新增** | RadarAxisNames | solo-activity |
 | radar_dimensions／radar_scoring | 備援路線：LLM 定維度與打分 | **新增** | RadarDimensions／RadarScores | solo-activity |
+| activity_draft | 老師上傳的資料 → 活動名稱與情境（真的有爭議、正反都有力、結尾問選哪邊） | **新增** | ActivityDraftOutput | course-management |
+| activity_research | 資料不夠時用 AI 服務的網路搜尋找可信報導（台灣媒體優先） | **新增** | WebResearch | course-management |
 
 ## 2. 共用輸入
 - `output_locale`：學生的語言（帳號 locale；訪客在加入時選）。鐵則 L1 加一條「回覆語言＝output_locale」。回覆後檢查語言，不符就重新產生一次（接 `guarded_generate` 的重試）。

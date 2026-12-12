@@ -21,11 +21,21 @@ takes over. A summary at the message limit is read, kept as heard, and voice end
 student acknowledges it on the card, as in text mode. Transcripts are kept in the student's script.
 The relay opens one voice model session per scenario, counts voice time against the daily limit,
 and ends voice mode at those points, when the limit is reached, or when voice mode is switched off.
+
+Talking over Socrates. The browser stops playing as soon as the student talks over him and reports
+one number, how many milliseconds of that reply it played (``heard``); it never sends text. The
+relay works out the part heard (voice_cut), stops the rest of the reply, tells the voice model
+(``LiveSession.cut``), and keeps that part followed by 「⋯」: in the reply still to be stored, in
+the stored message (changed, and the page sent again), or, for a summary being read, as what the
+student's answer is judged against. A scenario's opening keeps its written text. If the voice model
+does not take the cut (its session ends right after), a new session is opened that carries the
+conversation as the student heard it.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -45,6 +55,7 @@ from app.modules.solo_activity import attempt_machine as machine
 from app.modules.solo_activity import (
     practice_records,
     service,
+    voice_cut,
     voice_judge,
     voice_turns,
     voice_usage,
@@ -72,6 +83,9 @@ IDLE_SECONDS = 180.0
 # that may run ahead of its transcript. Audio arriving after that waits for the next sentence to
 # pass; the rest goes when the whole reply is checked at the turn's end.
 HOLD_BACK_BYTES = 14_400
+# A voice session that ends this soon after it was told of a cut did not take it (Gemini models that
+# refuse a client turn mid-session close it): a new one is opened with the cut history.
+CUT_REFUSED_SECONDS = 10.0
 
 _SENTENCE_END = re.compile(r"[。！？!?.；;…]")
 _TO_TRADITIONAL = opencc.OpenCC("s2t")
@@ -122,6 +136,7 @@ class LiveSession(Protocol):
 
     async def send_audio(self, pcm: bytes) -> None: ...
     async def send_text(self, text: str) -> None: ...
+    async def cut(self, heard_ms: int, heard: str) -> None: ...
     def events(self) -> AsyncIterator[LiveEvent]: ...
     async def close(self) -> None: ...
 
@@ -140,6 +155,21 @@ def system_instruction(scenario: str, locale: str = "zh-Hant") -> str:
         f"{_SPEECH.get(locale, '')}"
         "收到「請照著念出」時，只念引號裡的文字，不改變它的意思。"
     )
+
+
+def heard_report(raw: str) -> tuple[int, int] | None:
+    """The browser's report that it stopped a reply, ``{"type": "heard", "reply": n, "ms": n}``,
+    as (reply, ms); None for anything else. Only whole numbers are taken, never text."""
+    try:
+        message = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(message, dict) or message.get("type") != "heard":
+        return None
+    reply, ms = message.get("reply"), message.get("ms")
+    if type(reply) is not int or type(ms) is not int or reply < 0:
+        return None
+    return reply, ms
 
 
 def leaks(text: str) -> bool:
@@ -166,6 +196,11 @@ class _Turn:
     # Socrates reading a scenario's opening: the page already shows it (the view brought it),
     # so its captions are marked and the chat does not show it a second time.
     opening: bool = False
+    readout: bool = False  # Socrates reading a summary (or asking about it again)
+    # The student talked over it: the part heard, as transcribed (None while not cut).
+    cut: str | None = None
+    stored: str | None = None  # what was stored for it, once it was
+    said_at: int | None = None  # its line in the relay's history
 
 
 class VoiceRelay:
@@ -209,6 +244,15 @@ class VoiceRelay:
         # Token usage each voice model session reported, for the cost readback (one per scenario).
         self.usage: list[dict[str, Any]] = []
         self.practice = False
+        # Replies are numbered by the turn_complete messages the browser got before them: the
+        # browser's report names the reply it stopped. The last finished reply may still be
+        # playing when the student talks over it.
+        self.completed = 0
+        self.last: _Turn | None = None
+        self.recut: tuple[str, str] | None = None  # (stored, kept) to change once stored
+        self.cut_at: float | None = None
+        # This session's conversation as the student heard it, for a session opened after a cut.
+        self.history: list[list[str]] = []
 
     # ---- database work, off the event loop ----------------------------------------------------
 
@@ -240,11 +284,12 @@ class VoiceRelay:
                 {"account_id": self.account_id, "attempt_id": self.attempt_id}
             )
 
-    async def _open(self, scenario: str) -> LiveSession | None:
+    async def _open(self, scenario: str, history: str = "") -> LiveSession | None:
         await self._ensure_visible()
         if self.ended is not None or self.stopped:
             return None
-        live = await self.open_live(system_instruction(scenario, self.locale), self.locale)
+        instruction = system_instruction(scenario, self.locale) + history
+        live = await self.open_live(instruction, self.locale)
         if self.ended is not None or self.stopped:
             await live.close()
             return None
@@ -328,9 +373,34 @@ class VoiceRelay:
             else:
                 if self.stopped:
                     break
+                if live is self.live and self._cut_refused():
+                    await self._reopen_after_cut(live)
+                    continue
                 if live is self.live:
                     await self._end("error")
         return self.ended or "done"
+
+    def _cut_refused(self) -> bool:
+        return self.cut_at is not None and self.clock() - self.cut_at <= CUT_REFUSED_SECONDS
+
+    async def _reopen_after_cut(self, old: LiveSession) -> None:
+        """The voice model ended its session right after it was told of a cut: a new one, told the
+        conversation so far as the student heard it, goes on from there."""
+        self.cut_at = None
+        self._keep_usage(old)
+        _, scenario = await self._scenario()
+        lines = "\n".join(f"{who}：{text}" for who, text in self.history)
+        history = (
+            "\n\n到目前為止的對話（蘇格拉底的話只到學生聽到的地方，「⋯」之後學生沒有聽到）：\n"
+            f"{lines}\n接下來先聽學生說。"
+            if lines
+            else ""
+        )
+        live = await self._open(scenario, history)
+        if live is None:
+            return
+        self.live = live
+        self.turn = _Turn()
 
     async def close(self) -> None:
         """The browser left: count the time, end the voice model session, say nothing more."""
@@ -392,7 +462,8 @@ class VoiceRelay:
             self.turn.interrupted = True
             self.turn.held.clear()
             if self.phase == "readout":
-                # Cut off mid-summary: what was heard so far is what the answer is about.
+                # Cut off mid-summary: what was heard so far is what the answer is about, until the
+                # browser reports where it stopped (heard_from_browser).
                 heard = to_script(self.turn.released.strip(), self.locale)
                 self.heard_readout, self.readout_interrupted = heard, True
                 self.phase = "answer"
@@ -403,6 +474,7 @@ class VoiceRelay:
     async def _student_finished(self) -> None:
         """The voice model began answering: the student's sentence is complete."""
         said, self.said = to_script(self.said.strip(), self.locale), ""
+        self.history.append(["學生", said])
         if self.phase == "dialogue" or self.point is None:
             prepared = await self._db(
                 lambda db, acc: voice_turns.begin_turn(
@@ -451,6 +523,7 @@ class VoiceRelay:
                 point=point,
                 spoken=spoken,
                 heard=heard,
+                cut=interrupted,
                 said=said,
                 judgment=judgment,
                 asks=self.asks,
@@ -497,6 +570,8 @@ class VoiceRelay:
         t = self.turn
         if t.blocked or t.dropped or t.interrupted:
             return
+        if t.audio_bytes == 0:
+            t.readout = self.phase == "readout"
         t.held.append(chunk)
         t.audio_bytes += len(chunk)
         if t.checked_to:
@@ -554,6 +629,8 @@ class VoiceRelay:
         if self.ended is not None or self.stopped:
             return
         self.turn = _Turn()
+        self.last = t
+        self.completed += 1
         await self.send_json({"type": "turn_complete"})
         if t.blocked:
             await self._leaked()
@@ -562,7 +639,10 @@ class VoiceRelay:
         if t.dropped:
             await self._run_after()
             return
-        heard = to_script(t.released.strip(), self.locale)
+        heard = to_script((t.released if t.cut is None else t.cut).strip(), self.locale)
+        if t.released_bytes and not t.opening:
+            t.said_at = len(self.history)
+            self.history.append(["蘇格拉底", voice_cut.kept(heard, t.cut is not None)])
         if self.phase == "readout":
             self.heard_readout, self.readout_interrupted = heard, t.interrupted
             self.phase = "answer"
@@ -580,14 +660,80 @@ class VoiceRelay:
             await self._count_time()
             return
         if self.heard is not None and not self.heard.done():
-            self.heard.set_result(heard)
+            t.stored = voice_cut.kept(heard, t.cut is not None)
+            self.heard.set_result(t.stored)
         if self.pending is not None:
             step = await self.pending
+            # Cut after it was handed over but before it was stored: changed now, shown once.
+            view = await self._apply_recut() or step.view
+            await self._view(view)
             self.pending, self.heard = None, None
-            await self._view(step.view)
+            again = await self._apply_recut()
+            if again is not None:
+                await self._view(again)
             if step.say is not None:
                 await self._read_point()
         await self._count_time()
+
+    # ---- talking over Socrates ------------------------------------------------------------------
+
+    async def heard_from_browser(self, reply: int, ms: int) -> None:
+        """The browser stopped reply number ``reply`` after playing ``ms`` milliseconds of it."""
+        if self.ended is not None or self.stopped:
+            return
+        if reply == self.completed:
+            t, live = self.turn, True
+        elif reply == self.completed - 1 and self.last is not None:
+            t, live = self.last, False
+        else:
+            return
+        if t.released_bytes == 0 or t.cut is not None or t.dropped or t.blocked:
+            return  # nothing of it was playing, or it is already cut
+        ms = voice_cut.clamp_ms(ms, t.released_bytes)
+        part, cut = voice_cut.heard_part(t.text, t.audio_bytes, ms)
+        if len(part) > len(t.released):
+            part = t.released
+        if live:
+            cut = True  # still being said: whatever comes after it goes unheard
+        if not cut:
+            return  # the student heard all of it
+        self.active_at = self.clock()
+        t.cut = part
+        if live:
+            t.interrupted = True
+            t.held.clear()
+        heard = to_script(part.strip(), self.locale)
+        if t.opening:
+            # A scenario's opening keeps the teacher's text: only its sound stopped.
+            return
+        kept = voice_cut.kept(heard, True)
+        if self.live is not None:
+            self.cut_at = self.clock()
+            await self.live.cut(ms, heard)
+        await self.send_json({"type": "cut", "text": kept})
+        if t.said_at is not None:
+            self.history[t.said_at][1] = kept
+        if t.readout:
+            # The summary's answer is judged against what was heard of it (without 「⋯」).
+            self.heard_readout, self.readout_interrupted = heard, True
+            if live and self.phase == "readout":
+                self.phase = "answer"
+            return
+        if t.stored is None:
+            return  # stored as cut when it is handed over (_turn_complete)
+        self.recut = (t.stored, kept)
+        if self.pending is None:
+            await self._view(await self._apply_recut())
+
+    async def _apply_recut(self) -> dict[str, Any] | None:
+        if self.recut is None:
+            return None
+        stored, kept = self.recut
+        self.recut = None
+        view: dict[str, Any] | None = await self._db(
+            lambda db, acc: voice_turns.cut_reply(db, acc, self.attempt_id, stored, kept)
+        )
+        return view
 
     async def _leaked(self) -> None:
         if self.leak_retries == 0:
@@ -710,6 +856,7 @@ class VoiceRelay:
             return
         self.live = live
         self._leave_point()
+        self.history = []
         if old is not None:
             self._keep_usage(old)
             await old.close()

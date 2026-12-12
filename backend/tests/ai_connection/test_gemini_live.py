@@ -70,3 +70,35 @@ def test_opening_dispatches_on_the_service(monkeypatch):
     other = VoiceConfig("openai", "gpt-realtime", "marin", "sk-test")
     asyncio.run(ai_service.open_voice_session(other, "x", "zh-Hant"))
     assert opened_with == [("gemini", "gemini-next-live"), ("openai", "gpt-realtime")]
+
+
+def cut(heard_ms, heard):
+    connector = Connector()
+
+    async def run():
+        session = await gemini_live.open_session(CONFIG, "x", "zh-Hant", connect=connector)
+        await session.cut(heard_ms, heard)
+
+    asyncio.run(run())
+    return connector.socket.sent[1:]
+
+
+def test_a_cut_reply_tells_gemini_what_the_student_heard_without_asking_for_a_reply():
+    """Gemini cannot truncate what it said: it is told, in a turn that is not complete (so it does
+    not answer it), which part the student heard and that the rest went unheard."""
+    (message,) = cut(800, "你說不能主動害人，")
+    content = message["clientContent"]
+    assert content["turnComplete"] is False
+    (turn,) = content["turns"]
+    assert turn["role"] == "user"
+    note = turn["parts"][0]["text"]
+    assert "「你說不能主動害人，」" in note
+    assert "沒有聽到" in note
+    assert "realtimeInput" not in message
+
+
+def test_a_reply_cut_before_any_word_says_the_student_heard_nothing():
+    (message,) = cut(0, "")
+    note = message["clientContent"]["turns"][0]["parts"][0]["text"]
+    assert "一個字都沒有聽到" in note
+    assert message["clientContent"]["turnComplete"] is False

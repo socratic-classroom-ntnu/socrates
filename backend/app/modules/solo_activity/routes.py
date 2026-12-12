@@ -281,6 +281,13 @@ async def voice(ws: WebSocket, attempt_id: str):
                 await relay.from_browser(frame["bytes"])
                 if relay.ended is not None:
                     break
+            elif frame.get("text"):
+                # Text from the browser is never stored or passed on: the one message taken is its
+                # report of how long it played a reply it stopped (numbers only). Anything else is
+                # ignored, and nothing here can close the connection.
+                report = voice_relay.heard_report(frame["text"])
+                if report is not None:
+                    await relay.heard_from_browser(*report)
     except WebSocketDisconnect:
         pass
     finally:

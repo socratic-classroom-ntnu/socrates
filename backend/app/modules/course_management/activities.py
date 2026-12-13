@@ -53,6 +53,11 @@ def has_opened(activity: Activity, at: float) -> bool:
     return _status(activity, at) in ("open", "ended")
 
 
+def has_ended(activity: Activity, at: float) -> bool:
+    """Ended: its materials are gone (materials.purge_ended)."""
+    return _status(activity, at) == "ended"
+
+
 def get_activity(db, activity_id: str) -> Activity:
     """A soft-deleted activity is indistinguishable from a missing one."""
     activity = db.scalar(

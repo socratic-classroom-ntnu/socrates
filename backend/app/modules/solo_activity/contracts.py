@@ -630,6 +630,8 @@ class TrialStart(TrimmedModel):
     bank_item_id: str | None = Field(default=None, min_length=1, max_length=36)
     title: str | None = Field(default=None, min_length=1, max_length=40)
     scenario: str | None = Field(default=None, min_length=1, max_length=300)
+    # 新增活動's 給學生看的資料, in order: the trial's 老師的資料 (only with the typed fields)
+    material_ids: list[str] = Field(default_factory=list, max_length=12)
 
     @model_validator(mode="after")
     def one_source(self) -> "TrialStart":
@@ -638,6 +640,8 @@ class TrialStart(TrimmedModel):
             raise ValueError("title and scenario go together")
         if [self.topic_id is not None, self.bank_item_id is not None, typed].count(True) != 1:
             raise ValueError("give exactly one of topic_id, bank_item_id, or title with scenario")
+        if self.material_ids and not typed:
+            raise ValueError("material_ids go with title and scenario")
         return self
 
 

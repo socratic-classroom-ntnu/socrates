@@ -426,3 +426,108 @@ def test_record_reads_the_same_trial_with_no_actions(client, tutor):
     assert live["attempt"]["available_actions"]
     assert shown["attempt"]["available_actions"] == []
     assert shown["attempt"]["messages"] == live["attempt"]["messages"]
+
+
+# ---- 老師的資料與查一查 ----------------------------------------------------------------------
+
+
+def editor_materials(client) -> tuple[str, list[str]]:
+    """新增活動's 給學生看的資料: an upload and a link, still unattached, on a course of the teacher."""
+    from tests.course_management.test_activity_materials import upload
+
+    course = create_course(client)
+    first = upload(client, course["id"], name="電車難題講義.pdf").json()
+    second = upload(client, course["id"], name="補充.pdf").json()
+    return course["id"], [second["id"], first["id"]]
+
+
+def test_a_typed_trial_shows_the_editors_materials(client):
+    from app.modules.course_management.repositories import ActivityMaterial
+
+    teacher(client)
+    _, ids = editor_materials(client)
+    trial_id = started(client, title=TITLE, scenario=SCENARIO, material_ids=ids)
+    activity_id = trial(client, trial_id).json()["attempt"]["activity_id"]
+
+    listed = client.get(f"/api/v2/activities/{activity_id}/materials")
+    assert listed.status_code == 200, listed.text
+    items = listed.json()["items"]
+    assert [item["title"] for item in items] == ["補充.pdf", "電車難題講義.pdf"]
+    assert all(item["visible"] and item["id"] not in ids for item in items)
+    file = client.get(f"/api/v2/activities/{activity_id}/materials/{items[0]['id']}/file")
+    assert file.status_code == 200 and file.content.startswith(b"%PDF-")
+    # The editor's own rows stay as they were: unattached, for the activity still to be saved.
+    with storage.transaction() as db:
+        assert all(db.get(ActivityMaterial, i).activity_id is None for i in ids)
+
+
+def test_a_trial_from_a_bank_has_no_materials(client):
+    teacher(client)
+    trial_id = started(client, bank_item_id=bank_item(client))
+    activity_id = trial(client, trial_id).json()["attempt"]["activity_id"]
+    assert client.get(f"/api/v2/activities/{activity_id}/materials").json()["items"] == []
+
+
+def test_materials_go_only_with_the_typed_fields(client):
+    teacher(client)
+    _, ids = editor_materials(client)
+    before = counts()
+    r = open_trial(client, bank_item_id=bank_item(client), material_ids=ids)
+    assert r.status_code == 422
+    assert counts() == before
+
+
+def test_another_teachers_materials_open_nothing(client):
+    teacher(client, "other")
+    _, ids = editor_materials(client)
+    teacher(client, "owner")
+    before = counts()
+    r = open_trial(client, title=TITLE, scenario=SCENARIO, material_ids=ids)
+    assert r.status_code == 404 and r.json()["detail"] == "MATERIAL_NOT_FOUND"
+    assert counts() == before
+
+
+def test_a_trials_copies_are_swept_after_a_day(client):
+    import time as clock
+
+    from app.modules.course_management import materials
+    from app.modules.course_management.repositories import ActivityMaterial
+
+    teacher(client)
+    _, ids = editor_materials(client)
+    started(client, title=TITLE, scenario=SCENARIO, material_ids=ids)
+    with storage.transaction() as db:
+        assert db.scalar(select(func.count()).select_from(ActivityMaterial)) == 4
+        assert materials.purge(db, clock.time()) == 0
+    with storage.transaction() as db:
+        assert materials.purge(db, clock.time() + materials.TRIAL_SECONDS + 1) == 2
+    with storage.transaction() as db:
+        left = set(db.scalars(select(ActivityMaterial.id)))
+    assert left == set(ids)
+
+
+def test_a_trial_searches_on_its_own_count(client, monkeypatch):
+    """查一查 in a trial: the teacher's connection, SEARCH_LIMIT per trial, apart from students'."""
+    import json
+
+    from app.modules.ai_providers import classroom_gateway
+    from app.modules.solo_activity.contracts import SEARCH_LIMIT
+    from tests.solo_activity.test_solo_searches import FOUND, SCREEN
+
+    replies = [SCREEN, FOUND]
+
+    async def generate(binding, messages, schema, on_delta, **options):
+        return json.loads(json.dumps(replies.pop(0))), {"provider": binding["adapter"]}
+
+    monkeypatch.setattr(classroom_gateway, "generate", generate)
+    teacher(client)
+    trial_id = started(client, title=TITLE, scenario=SCENARIO)
+    activity_id = trial(client, trial_id).json()["attempt"]["activity_id"]
+    r = client.post(f"/api/v2/solo/activities/{activity_id}/searches", json={"query": "真實案例"})
+    assert r.status_code == 201, r.text
+    listed = client.get(f"/api/v2/solo/activities/{activity_id}/searches").json()
+    assert (listed["limit"], listed["used"]) == (SEARCH_LIMIT, 1)
+    # The next trial starts again from nothing.
+    other = trial(client, started(client, title=TITLE, scenario=SCENARIO)).json()
+    again = client.get(f"/api/v2/solo/activities/{other['attempt']['activity_id']}/searches")
+    assert again.json()["used"] == 0

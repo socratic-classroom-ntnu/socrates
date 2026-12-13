@@ -408,7 +408,7 @@ def copy_activity(activity_id: str, request: Request):
         at = activity_service.now()
         activity_service.require_action(db, activity, "copy", at)
         duplicate = activity_service.copy(db, activity)
-        material_service.copy_to(db, activity, duplicate)
+        material_service.copy_to(db, activity, duplicate, at)
         teacher_bank.bank_activity(db, current.id, duplicate.draft)
         return activity_service.teacher_view(db, duplicate, at)
 
@@ -444,14 +444,19 @@ def update_expansion(activity_id: str, body: ActivityExpansion, request: Request
 
 def _material_reader(db, current, activity_id: str):
     """(activity, students' view): the course's teacher sees every material, an enrolled
-    student the visible ones of an activity that has opened (an ended one included)."""
+    student the visible ones of an activity that has opened. An ended activity's materials are
+    deleted here if the background loop has not got to them yet: no read ever serves one."""
     activity = activity_service.get_activity(db, activity_id)
-    access = service.access_for(db, current, activity.course_id)
-    if access.teacher:
-        return activity, False
-    if not activity_service.has_opened(activity, activity_service.now()):
+    # 試答 (先試一次): the teacher reads the copies on their own trial as its student.
+    if service.is_own_trial_course(db, current, activity.course_id):
+        teacher = False
+    else:
+        teacher = service.access_for(db, current, activity.course_id).teacher
+    at = activity_service.now()
+    if not teacher and not activity_service.has_opened(activity, at):
         raise DomainError("MATERIAL_NOT_FOUND", 404)
-    return activity, True
+    material_service.purge_ended(db, activity, at)
+    return activity, not teacher
 
 
 @activities_router.get("/{activity_id}/materials", response_model=ActivityMaterialList)
@@ -490,9 +495,14 @@ def activity_material_file(activity_id: str, material_id: str, request: Request)
     with transaction() as db:
         current, _ = account(db, request, allow_guest=True)
         activity, students = _material_reader(db, current, activity_id)
-        row = material_service.get(db, activity, material_id, visible_only=students)
-        stored = material_service.file_of(db, row)
-        data, content_type = stored.data, stored.content_type
+        stored = None
+        if not activity_service.has_ended(activity, activity_service.now()):
+            row = material_service.get(db, activity, material_id, visible_only=students)
+            stored = material_service.file_of(db, row)
+            data, content_type = stored.data, stored.content_type
+    # Outside the transaction: the ended activity's purge is kept, not rolled back by the 404.
+    if stored is None:
+        raise DomainError("MATERIAL_NOT_FOUND", 404)
     return Response(
         content=data,
         media_type=content_type,
@@ -511,8 +521,13 @@ def activity_material_reader(activity_id: str, material_id: str, request: Reques
     with transaction() as db:
         current, _ = account(db, request, allow_guest=True)
         activity, students = _material_reader(db, current, activity_id)
-        row = material_service.get(db, activity, material_id, visible_only=students)
-        return material_service.reader_view(row)
+        page = None
+        if not activity_service.has_ended(activity, activity_service.now()):
+            row = material_service.get(db, activity, material_id, visible_only=students)
+            page = material_service.reader_view(row)
+    if page is None:
+        raise DomainError("MATERIAL_NOT_FOUND", 404)
+    return page
 
 
 @activities_router.get("/{activity_id}", response_model=ActivityTeacherView)
@@ -572,6 +587,8 @@ def transition_activity(
             activity = activity_service.start_now(db, activity, at)
         else:
             activity = activity_service.end_now(db, activity, at)
+            # 結束就清掉老師的資料（背景迴圈與每次讀取也會清，時間到結束的不會漏）
+            material_service.purge_ended(db, activity, at)
         return activity_service.teacher_view(db, activity, at)
 
 

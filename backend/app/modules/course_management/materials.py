@@ -3,7 +3,15 @@
 The editor adds a material before the activity may exist (新增活動 has no id yet): an upload or a
 link makes an unattached row for the course, and saving the activity sends the whole list (which
 ones, in what order, which are 給學生看), which attaches them. Rows nobody attached are removed
-after UNATTACHED_SECONDS, the next time the teacher adds one.
+after UNATTACHED_SECONDS, the next time the teacher adds one or when the purge loop runs.
+
+Only what the activity's students may see is kept, and only while the activity runs: the moment
+it ends (its time is up or the teacher ends it) its materials are deleted, rows and file bytes.
+``purge_ended`` does that for one activity, wherever an ended activity is ended or read
+(結束活動, every materials read, 複製活動), and ``purge`` for all of them from a background loop,
+so a time-up end is never missed. An ended activity therefore never has materials, and the pages
+say they were removed. A 試答 (先試一次) gets copies of the editor's list (``copy_for_trial``),
+removed after TRIAL_SECONDS.
 
 What the student sees is decided here, when the teacher adds it, never by the page:
 
@@ -26,7 +34,7 @@ import time
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.course_management import draft_materials
@@ -50,6 +58,8 @@ TEXT_LIMIT = 60_000
 PDF_TEXT_PAGES = 300
 READ_SECONDS = 25.0
 UNATTACHED_SECONDS = 2 * 24 * 3600
+# 試答's copies of the editor's materials: one sitting, then gone.
+TRIAL_SECONDS = 24 * 3600
 TITLE_LIMIT = 200
 _VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
 
@@ -272,6 +282,47 @@ def _cleanup(db: Session, course_id: str) -> None:
     _remove(db, stale)
 
 
+def _ended(activity: Activity, at: float) -> bool:
+    return activity.ends_at is not None and activity.ends_at <= at
+
+
+def purge_ended(db: Session, activity: Activity, at: float) -> bool:
+    """An ended activity's materials, deleted now; whether it has ended."""
+    if not _ended(activity, at):
+        return False
+    ids = list(
+        db.scalars(select(ActivityMaterial.id).where(ActivityMaterial.activity_id == activity.id))
+    )
+    _remove(db, ids)
+    return True
+
+
+def purge(db: Session, at: float) -> int:
+    """Every ended activity's materials, 試答 copies past TRIAL_SECONDS, and rows never attached
+    past UNATTACHED_SECONDS: the background loop's sweep. Safe to run again, on every pod."""
+    ended = select(Activity.id).where(Activity.ends_at.is_not(None), Activity.ends_at <= at)
+    trials = (
+        select(Activity.id)
+        .join(Course, Course.id == Activity.course_id)
+        .where(Course.practice_kind == "trial")
+    )
+    ids = list(
+        db.scalars(
+            select(ActivityMaterial.id).where(
+                or_(
+                    ActivityMaterial.activity_id.in_(ended),
+                    (ActivityMaterial.activity_id.in_(trials))
+                    & (ActivityMaterial.created_at < at - TRIAL_SECONDS),
+                    ActivityMaterial.activity_id.is_(None)
+                    & (ActivityMaterial.created_at < at - UNATTACHED_SECONDS),
+                )
+            )
+        )
+    )
+    _remove(db, ids)
+    return len(ids)
+
+
 def _remove(db: Session, ids: list[str]) -> None:
     if not ids:
         return
@@ -362,38 +413,77 @@ def choose(db: Session, activity: Activity, choices: list[tuple[str, bool]]) -> 
     db.flush()
 
 
-def copy_to(db: Session, source: Activity, duplicate: Activity) -> None:
-    """複製活動 keeps its materials, file bytes included."""
+def copy_to(db: Session, source: Activity, duplicate: Activity, at: float) -> None:
+    """複製活動 keeps its materials, file bytes included; an ended one has none left to copy."""
+    if purge_ended(db, source, at):
+        return
     for row in of_activity(db, source.id, visible_only=False):
-        twin = ActivityMaterial(
-            course_id=duplicate.course_id,
-            owner_id=row.owner_id,
-            activity_id=duplicate.id,
-            kind=row.kind,
-            display=row.display,
-            title=row.title,
-            url=row.url,
-            source=row.source,
-            video_id=row.video_id,
-            page_count=row.page_count,
-            text=row.text,
-            fetched_at=row.fetched_at,
-            visible=row.visible,
-            position=row.position,
-        )
-        db.add(twin)
-        db.flush()
-        stored = db.get(ActivityMaterialFile, row.id)
-        if stored is not None:
-            db.add(
-                ActivityMaterialFile(
-                    material_id=twin.id,
-                    content_type=stored.content_type,
-                    size=stored.size,
-                    data=stored.data,
-                )
-            )
+        _twin(db, row, duplicate.course_id, duplicate.id, row.visible, row.position)
     db.flush()
+
+
+def trial_materials(db: Session, owner_id: str, material_ids: list[str]) -> list[ActivityMaterial]:
+    """先試一次 from 新增活動: the editor's 給學生看的資料, in this order. Only materials of a
+    course this teacher owns; any other is refused, not skipped. Checked before the trial opens."""
+    if len(set(material_ids)) != len(material_ids) or len(material_ids) > MATERIALS_PER_ACTIVITY:
+        raise DomainError("MATERIAL_SELECTION_INVALID", 422)
+    rows = {
+        row.id: row
+        for row in db.scalars(select(ActivityMaterial).where(ActivityMaterial.id.in_(material_ids)))
+    }
+    for material_id in material_ids:
+        row = rows.get(material_id)
+        course = db.get(Course, row.course_id) if row is not None else None
+        if row is None or course is None or course.owner_id != owner_id:
+            raise DomainError("MATERIAL_NOT_FOUND", 404)
+    return [rows[material_id] for material_id in material_ids]
+
+
+def copy_for_trial(db: Session, rows: list[ActivityMaterial], trial: Activity, at: float) -> None:
+    """The checked materials, copied onto the 試答 activity as its 老師的資料."""
+    for position, row in enumerate(rows):
+        twin = _twin(db, row, trial.course_id, trial.id, True, position)
+        twin.created_at = at
+    db.flush()
+
+
+def _twin(
+    db: Session,
+    row: ActivityMaterial,
+    course_id: str,
+    activity_id: str,
+    visible: bool,
+    position: int,
+) -> ActivityMaterial:
+    twin = ActivityMaterial(
+        course_id=course_id,
+        owner_id=row.owner_id,
+        activity_id=activity_id,
+        kind=row.kind,
+        display=row.display,
+        title=row.title,
+        url=row.url,
+        source=row.source,
+        video_id=row.video_id,
+        page_count=row.page_count,
+        text=row.text,
+        fetched_at=row.fetched_at,
+        visible=visible,
+        position=position,
+    )
+    db.add(twin)
+    db.flush()
+    stored = db.get(ActivityMaterialFile, row.id)
+    if stored is not None:
+        db.add(
+            ActivityMaterialFile(
+                material_id=twin.id,
+                content_type=stored.content_type,
+                size=stored.size,
+                data=stored.data,
+            )
+        )
+    return twin
 
 
 def view(row: ActivityMaterial) -> dict[str, Any]:

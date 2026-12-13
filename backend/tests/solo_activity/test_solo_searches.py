@@ -201,6 +201,22 @@ def test_an_ended_activity_takes_no_search_but_still_lists_them(client, provider
     assert len(searches(client, s["activity_id"])["items"]) == 1
 
 
+def test_an_ended_activitys_searches_no_longer_point_at_the_deleted_materials(client, provider):
+    _, replies = provider
+    s = setup(client)
+    replies += [SCREEN, FOUND]
+    found = search(client, s["activity_id"], query="例子").json()
+    passage = {"material_id": "m1", "title": "電車難題講義.pdf", "excerpt": "五條命多於一條命"}
+    with storage.transaction() as db:
+        row = db.get(SoloSearch, found["id"])
+        row.result = {**row.result, "material": passage}
+    assert searches(client, s["activity_id"])["items"][0]["material"] == passage
+    switch(client, s["teacher"])
+    act(client, s["activity_id"], "end_now")
+    switch(client, s["student"])
+    assert searches(client, s["activity_id"])["items"][0]["material"] is None
+
+
 def test_without_a_connection_that_can_search_nothing_is_called(client, provider, monkeypatch):
     calls, _ = provider
     s = setup(client)

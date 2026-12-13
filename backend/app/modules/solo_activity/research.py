@@ -582,6 +582,10 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
         .order_by(SoloSearch.created_at.desc(), SoloSearch.id)
     )
     items = [view(row, service._student_locale(account)) for row in rows]
+    if service._ended(activity, at):
+        # 老師的資料 is deleted when the activity ends: no passage of it is pointed at any more.
+        for item in items:
+            item["material"] = None
     return {
         "limit": SEARCH_LIMIT,
         "used": sum(1 for item in items if item["counted"]),

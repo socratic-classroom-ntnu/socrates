@@ -41,6 +41,11 @@ from app.modules.course_management.draft_materials import (  # noqa: F401
 practice_daily_limit = practice.daily_limit
 # 查一查 matches a student's search against the words of the teacher's visible materials.
 visible_material_texts = _materials.visible_texts
+# 先試一次 from 新增活動: the editor's materials, copied onto the 試答 activity.
+trial_materials = _materials.trial_materials
+copy_materials_for_trial = _materials.copy_for_trial
+# The background sweep: ended activities' materials, old 試答 copies, rows never attached.
+purge_materials = _materials.purge
 # Private course kinds: a student's 我的對話, a teacher's 試答 (先試一次).
 PRACTICE_DIALOGUE = practice.DIALOGUE
 PRACTICE_TRIAL = practice.TRIAL

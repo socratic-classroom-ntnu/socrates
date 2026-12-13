@@ -29,6 +29,7 @@ from app.modules.app_shell.llm_workers import (
     guest_expiry_loop,
     interaction_log_purge_loop,
     llm_loop,
+    material_purge_loop,
     mail_loop,
 )
 from app.modules.platform.env import env_int
@@ -65,6 +66,7 @@ async def lifespan(app):
     worker_count = max(1, env_int("CLASSROOM_LLM_WORKERS", 4))
     loops = [BUS.listen, BUS.sweep, clock_loop, mail_loop, guest_expiry_loop, feedback_purge_loop]
     loops.append(interaction_log_purge_loop)
+    loops.append(material_purge_loop)
     loops += [llm_loop] * worker_count
     tasks = [asyncio.create_task(fn()) for fn in loops]
     try:

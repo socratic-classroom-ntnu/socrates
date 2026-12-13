@@ -64,6 +64,16 @@ def access_for(db, account: Account, course_id: str) -> CourseAccess:
     return CourseAccess(course=course, teacher=teacher, enrollment=enrollment)
 
 
+def is_own_trial_course(db, account: Account, course_id: str) -> bool:
+    """This teacher's own 試答 course: they read its 老師的資料 as its one student."""
+    course = db.get(Course, course_id)
+    return (
+        course is not None
+        and course.practice_kind == "trial"
+        and course.practice_account_id == account.id
+    )
+
+
 def select_role(
     access: CourseAccess, requested: Literal["teacher", "student"] | None
 ) -> Literal["teacher", "student"]:

@@ -141,16 +141,83 @@ def test_someone_outside_the_course_cannot_read_the_materials(client):
     assert client.get(path).status_code == 404
 
 
-def test_an_ended_activity_still_shows_its_materials(client):
+def ended_activity_with_materials(client, pages):
+    """The seed's two hand-added materials (電車講義 PDF, Trolley wiki) on a published activity."""
     teacher, course = teacher_with_course(client)
-    material = upload(client, course["id"]).json()
+    pdf = upload(client, course["id"], name="電車難題講義.pdf").json()
+    pages["https://en.wikipedia.org/wiki/Trolley_problem"] = ("text/html", PAGE, {})
+    wiki = add_link(client, course["id"], "https://en.wikipedia.org/wiki/Trolley_problem").json()
     activity = create_activity(client, course["id"])
-    choose(client, activity["id"], [{"id": material["id"], "visible": True}])
+    choose(
+        client,
+        activity["id"],
+        [{"id": pdf["id"], "visible": True}, {"id": wiki["id"], "visible": True}],
+    )
     act(client, activity["id"], "publish")
-    act(client, activity["id"], "end_now")
+    return teacher, course, activity, pdf
+
+
+def test_ending_an_activity_deletes_its_materials_at_once(client, pages):
+    teacher, course, activity, pdf = ended_activity_with_materials(client, pages)
+    assert count(ActivityMaterial) == 2 and count(ActivityMaterialFile) == 1
+    assert act(client, activity["id"], "end_now").status_code == 200
+    assert count(ActivityMaterial) == 0 and count(ActivityMaterialFile) == 0
+
     enrolled_student(client, course)
-    items = client.get(f"/api/v2/activities/{activity['id']}/materials").json()["items"]
-    assert len(items) == 1
+    assert client.get(f"/api/v2/activities/{activity['id']}/materials").json()["items"] == []
+    path = f"/api/v2/activities/{activity['id']}/materials/{pdf['id']}/file"
+    assert client.get(path).status_code == 404
+    switch(client, teacher)
+    assert client.get(f"/api/v2/activities/{activity['id']}/materials").json()["items"] == []
+
+
+def test_an_activity_whose_time_is_up_serves_no_materials_even_before_the_sweep(
+    client, pages, monkeypatch
+):
+    teacher, course, activity, pdf = ended_activity_with_materials(client, pages)
+    from app.modules.course_management import activities as activity_service
+
+    later = time.time() + 10 * 24 * 3600
+    monkeypatch.setattr(activity_service, "now", lambda: later)
+    enrolled_student(client, course)
+    path = f"/api/v2/activities/{activity['id']}/materials/{pdf['id']}/file"
+    assert client.get(path).status_code == 404
+    assert count(ActivityMaterial) == 0 and count(ActivityMaterialFile) == 0
+
+
+def test_the_sweep_deletes_ended_activities_materials_and_keeps_running_ones(client, pages):
+    _, course, activity, _ = ended_activity_with_materials(client, pages)
+    running = create_activity(client, course["id"])
+    kept = upload(client, course["id"], name="kept.pdf").json()
+    choose(client, running["id"], [{"id": kept["id"], "visible": True}])
+    act(client, running["id"], "publish")
+    now = time.time()
+    with storage.transaction() as db:
+        assert materials.purge(db, now) == 0
+        # Its time ran out a minute ago; nobody reads it again, so only the sweep finds it.
+        db.get(materials.Activity, activity["id"]).ends_at = now - 60
+    with storage.transaction() as db:
+        assert materials.purge(db, now) == 2
+    assert count(ActivityMaterial) == 1 and count(ActivityMaterialFile) == 1
+    with storage.transaction() as db:
+        assert db.get(ActivityMaterial, kept["id"]) is not None
+
+
+def test_the_sweep_runs_in_the_background():
+    from app.modules.app_shell import llm_workers
+
+    assert llm_workers.MATERIAL_PURGE_SECONDS <= 60
+    assert "material_purge_loop" in classroom_app.lifespan.__wrapped__.__code__.co_names
+
+
+def test_copying_an_ended_activity_copies_no_materials(client, pages):
+    _, _, activity, _ = ended_activity_with_materials(client, pages)
+    act(client, activity["id"], "end_now")
+    copied = client.post(f"/api/v2/activities/{activity['id']}/copy")
+    assert copied.status_code == 201, copied.text
+    items = client.get(f"/api/v2/activities/{copied.json()['id']}/materials").json()["items"]
+    assert items == []
+    assert count(ActivityMaterial) == 0
 
 
 def test_only_pdfs_are_taken(client):
@@ -300,6 +367,15 @@ def test_unattached_materials_are_cleaned_up_later(client):
     with storage.transaction() as db:
         assert db.get(ActivityMaterial, old["id"]) is None
     assert count(ActivityMaterial) == 1
+
+
+def test_the_sweep_also_removes_materials_never_attached(client):
+    _, course = teacher_with_course(client)
+    old = upload(client, course["id"]).json()
+    with storage.transaction() as db:
+        db.get(ActivityMaterial, old["id"]).created_at = time.time() - 3 * 24 * 3600
+    with storage.transaction() as db:
+        assert materials.purge(db, time.time()) == 1
 
 
 def test_the_upload_path_takes_a_pdf_sized_body():

@@ -246,7 +246,7 @@ export interface components { schemas: {
   "ToggleView": { "key": string; "name": string; "description": string; "enabled": boolean; "updated_at": (number | null); "updated_by_name": (string | null); "disable_warning": (string | null); "enable_blocked": ("SYSTEM_AI_NOT_CONFIGURED" | "VOICE_AI_NOT_CONFIGURED" | null) };
   "TokenRequest": { "token": string };
   "TrialRecord": { "title": string; "scenario": string; "count": number; "last_at": number; "latest_trial_id": string };
-  "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null) };
+  "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null); "material_ids"?: Array<string> };
   "TrialStarted": { "trial_id": string };
   "TrialView": { "title": string; "attempt": components["schemas"]["SoloAttemptView"] };
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
@@ -517,7 +517,7 @@ export interface requestComponents { schemas: {
   "ToggleView": { "key": string; "name": string; "description": string; "enabled": boolean; "updated_at": (number | null); "updated_by_name": (string | null); "disable_warning": (string | null); "enable_blocked": ("SYSTEM_AI_NOT_CONFIGURED" | "VOICE_AI_NOT_CONFIGURED" | null) };
   "TokenRequest": { "token": string };
   "TrialRecord": { "title": string; "scenario": string; "count": number; "last_at": number; "latest_trial_id": string };
-  "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null) };
+  "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null); "material_ids"?: Array<string> };
   "TrialStarted": { "trial_id": string };
   "TrialView": { "title": string; "attempt": requestComponents["schemas"]["SoloAttemptView"] };
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };

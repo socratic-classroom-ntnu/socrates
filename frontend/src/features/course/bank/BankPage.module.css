@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   /* AppShell 的內容欄會跟著內容長高，100% 擋不住；用視窗高度，列表才會在卡片裡自己捲、按鈕留在畫面上。
-     扣掉外框底部替意見回饋圓鈕留的空間（app-shell.css），右下的「使用這題」「✓ 已收進」才不會被圓鈕壓住；
+     扣掉外框底部替意見回饋圓鈕留的空間（app-shell.css），右下的「收進我的題目」「✓ 已收進」才不會被圓鈕壓住；
      那段空間已經比原本的底部內距大，所以底部不再加內距 */
   height: calc(100dvh - var(--app-floating-clearance, 0px));
   min-height: 0;
@@ -34,9 +34,8 @@
 .iconButton { display: inline-flex; align-items: center; gap: 8px; }
 .actionError { margin: 0 8px 0 0; align-self: center; }
 
-/* 標題右邊是「AI 出題」「＋ 建立題目」（A 方案；Figma 1706-605 只有建立題目） */
+/* 標題右邊是「＋ 建立題目」（Figma 1706-605） */
 .headerRow { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.headerActions { display: flex; flex-shrink: 0; gap: 10px; }
 
 /* 標題下：左邊分頁切換，右邊搜尋框 */
 .tabRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; }

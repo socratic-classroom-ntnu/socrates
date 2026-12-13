@@ -10,7 +10,7 @@
   --shell-muted: var(--ui-color-muted);
   /*
    * 右下角意見回饋圓鈕（features/feedback/placement.ts 的 FAB_DESKTOP：離底 28、高 56）再加 12 間距。
-   * 內容區底部留這麼多，捲到底時最後一排按鈕（題庫的「使用這題」、學生名單的「下一頁」）不會被圓鈕壓住；
+   * 內容區底部留這麼多，捲到底時最後一排按鈕（題庫的「收進我的題目」、學生名單的「下一頁」）不會被圓鈕壓住；
    * 整頁固定一個視窗高的頁面，高度要扣掉它：calc(100dvh - var(--app-floating-clearance))。
    * placement.test.ts 會比對這裡的數值。手機的圓鈕改靠 data-feedback-avoid 浮在底部元素上方，不留。
    */

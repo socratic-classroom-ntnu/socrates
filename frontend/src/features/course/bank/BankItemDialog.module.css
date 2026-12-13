@@ -19,8 +19,6 @@
   display: flex; flex-direction: column; min-height: 480px; contain: size; overflow: hidden;
   border: 1px solid var(--ui-color-line); border-radius: 14px; background: var(--ui-color-panel);
 }
-/* 頁首「AI 出題」打開時焦點在這一半：框線換主色，看得出從這裡開始 */
-.ai:focus { outline: none; border-color: var(--ui-color-primary); box-shadow: 0 0 0 1px var(--ui-color-primary); }
 .aiHeader { flex-shrink: 0; padding: 14px 16px 10px; border-bottom: 1px solid var(--ui-color-line); }
 .aiTitle { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; font-weight: 700; }
 .aiTitle svg { color: var(--ui-color-primary); }

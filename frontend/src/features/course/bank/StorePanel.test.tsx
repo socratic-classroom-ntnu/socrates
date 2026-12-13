@@ -44,8 +44,8 @@ test('lists every topic in file order and previews the first one', async () => {
   const preview = screen.getByRole('region', { name: '語言模型與學校學習' })
   expect(preview).toHaveTextContent('學校要不要開放使用語言模型？')
   expect(preview).toHaveTextContent('科技')
-  expect(preview).toHaveTextContent('收進「我的題目」會存一份副本，之後可以自己改。「使用這題」先選課程，再帶進新增活動頁。')
-  expect(within(preview).getByRole('button', { name: '使用這題' })).toBeEnabled()
+  expect(preview).toHaveTextContent('收進「我的題目」會存一份副本，之後可以自己改。要出成活動，到課程頁按「新增活動」，再選「從題庫挑選」。')
+  expect(within(preview).queryByRole('button', { name: '使用這題' })).not.toBeInTheDocument()
   await waitFor(() => expect(where()).toBe('/teach/bank/store?item=llm-school'))
 })
 
@@ -131,6 +131,5 @@ describe('save to my bank', () => {
     open({ 'GET /teacher-bank/items': () => { throw new ApiError(500, 'BOOM') } })
     await waitFor(() => expect(rows()).toHaveLength(5))
     expect(screen.getByRole('button', { name: '收進我的題目' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: '使用這題' })).toBeEnabled()
   })
 })

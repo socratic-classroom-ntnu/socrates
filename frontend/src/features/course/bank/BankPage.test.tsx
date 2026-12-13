@@ -13,7 +13,7 @@ jest.mock('../../../contract/classroomClient', () => {
   }
 })
 
-// 題庫一頁兩個分頁（A 方案）：預設分頁、分頁切換與題數、跨分頁的「我的題目」列表、頁首的 AI 出題
+// 題庫一頁兩個分頁（A 方案）：預設分頁、分頁切換與題數、跨分頁的「我的題目」列表、頁首只有「＋ 建立題目」、預覽不能直接出成活動
 const STORE = [
   { id: 'trolley', title: '電車難題', body: '一輛失控的電車正駛向五名工人。', category: 'life', recommended: true },
   { id: 'lie', title: '說謊救朋友', body: '你的朋友躲進了你家。', category: 'honesty', recommended: true },
@@ -146,13 +146,23 @@ describe('store tab', () => {
 })
 
 describe('header actions', () => {
-  test('AI 出題 opens the create dialog with focus on the AI half', async () => {
+  // 頁首不另放「AI 出題」：建立視窗的右半邊就是 AI 出題，兩顆按鈕打開的是同一個視窗
+  test('the header has only ＋ 建立題目, and its dialog still has the AI half', async () => {
     open('/teach/bank/mine')
-    const ai = await screen.findByRole('button', { name: 'AI 出題' })
-    await waitFor(() => expect(ai).toBeEnabled())
-    fireEvent.click(ai)
-    const dialog = screen.getByRole('dialog', { name: '建立題目' })
-    await waitFor(() => expect(within(dialog).getByRole('region', { name: 'AI 出題' })).toHaveFocus())
+    const create = await screen.findByRole('button', { name: '＋ 建立題目' })
+    expect(screen.queryByRole('button', { name: /AI 出題/ })).not.toBeInTheDocument()
+    await waitFor(() => expect(create).toBeEnabled())
+    fireEvent.click(create)
+    expect(within(screen.getByRole('dialog', { name: '建立題目' })).getByRole('region', { name: 'AI 出題' })).toBeInTheDocument()
+  })
+
+  // 老師一律從課程頁的「新增活動」出題：題庫頁兩個分頁都不能直接出成活動
+  test.each(['/teach/bank/mine', '/teach/bank/store'])('%s has no 使用這題 and points to 新增活動 instead', async url => {
+    open(url)
+    const preview = await screen.findByRole('region', { name: /電車難題|說謊救朋友|自己的題目/ })
+    expect(within(preview).getByRole('button', { name: '先試一次' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '使用這題' })).not.toBeInTheDocument()
+    expect(preview).toHaveTextContent('要出成活動，到課程頁按「新增活動」，再選「從題庫挑選」。')
   })
 
   test('＋ 建立題目 focuses the title field', async () => {
@@ -180,7 +190,6 @@ describe('header actions', () => {
 
   test('the store tab keeps the header actions even when 我的題目 is empty', async () => {
     open('/teach/bank/store', { 'GET /teacher-bank/items': { items: [] } })
-    expect(await screen.findByRole('button', { name: 'AI 出題' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '＋ 建立題目' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '＋ 建立題目' })).toBeInTheDocument()
   })
 })

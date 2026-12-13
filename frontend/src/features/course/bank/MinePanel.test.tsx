@@ -53,8 +53,8 @@ test('lists my questions with the first scenario line and previews the first one
   expect(first).toHaveTextContent('有些學校規定一進教室就把手機放進講台的盒子。')
   expect(first).not.toHaveTextContent('第二行')
   const preview = screen.getByRole('region', { name: '上課該不該把手機交出去？' })
-  expect(preview).toHaveTextContent('放進課程後會變成新的活動，原本的活動不受影響。')
-  expect(within(preview).getByRole('button', { name: '使用這題' })).toBeEnabled()
+  expect(preview).toHaveTextContent('要出成活動，到課程頁按「新增活動」，再選「從題庫挑選」。')
+  expect(within(preview).queryByRole('button', { name: '使用這題' })).not.toBeInTheDocument()
   await waitFor(() => expect(where()).toBe('/teach/bank/mine?item=phone'))
 })
 
@@ -82,14 +82,14 @@ test('loading shows a line and the create button waits; a failure offers a retry
   await waitFor(() => expect(rows()).toHaveLength(3))
 })
 
-test('an empty bank shows the empty state with create, AI and a way to the store', async () => {
+test('an empty bank shows the empty state with create and a way to the store', async () => {
   open({ 'GET /teacher-bank/items': { items: [] } })
   expect(await screen.findByRole('heading', { level: 2, name: '還沒有自己的題目' })).toBeInTheDocument()
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
   expect(screen.queryByRole('list')).not.toBeInTheDocument()
   // 建立的按鈕只在空白卡片裡，頁首不重複
   expect(screen.getAllByRole('button', { name: '＋ 建立題目' })).toHaveLength(1)
-  expect(screen.getAllByRole('button', { name: 'AI 出題' })).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: /AI 出題/ })).not.toBeInTheDocument()
   expect(await screen.findByRole('link', { name: '逛逛題庫商店（2 題）→' })).toHaveAttribute('href', '/teach/bank/store')
   fireEvent.click(screen.getByRole('button', { name: '＋ 建立題目' }))
   expect(within(dialog()).getByRole('heading', { name: '建立題目' })).toBeInTheDocument()

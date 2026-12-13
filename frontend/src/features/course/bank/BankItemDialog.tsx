@@ -16,8 +16,6 @@ type BankItem = components['schemas']['TeacherBankItemView']
 type Props = {
   /** 沒有就是建立題目（Figma 1686-538），有就是編輯這一題（Figma 1686-782） */
   item?: BankItem
-  /** 建立時焦點先放在哪一半：頁首「AI 出題」打開時是右半邊的 AI 出題 */
-  startWith?: 'form' | 'ai'
   onClose(): void
   /** 存好的那一題；`moved` 為 false 表示內容沒改，不算「放進題庫」 */
   onSaved(item: BankItem, moved: boolean): void
@@ -26,11 +24,11 @@ type Props = {
 /**
  * 個人題庫的建立／編輯題目視窗（題庫 1/3〈個人題庫〉）：兩欄＋字數。存之前去掉頭尾空白；
  * 建立時右半邊是「AI 出題」（跟新增活動頁同一個 AiDraftPanel，走不綁課程的端點），生成的結果只填進兩欄，
- * 按「收進我的題目」才存；存檔中不能填入。頁首的「AI 出題」打開同一個視窗，焦點先放在 AI 那一半。
+ * 按「收進我的題目」才存；存檔中不能填入。
  * 建立時撞到完全相同的題目，後端回那一題（created: false），一樣當作成功。
  * 編輯成跟另一題完全相同時後端回 409，錯誤顯示在欄位上方；內容沒改就直接關掉。
  */
-export function BankItemDialog({ item, startWith = 'form', onClose, onSaved }: Props) {
+export function BankItemDialog({ item, onClose, onSaved }: Props) {
   const { t } = useT('teacherBank')
   const formId = useId()
   const [title, setTitle] = useState(item?.title ?? '')
@@ -75,7 +73,7 @@ export function BankItemDialog({ item, startWith = 'form', onClose, onSaved }: P
     {duplicate && <FormError role="alert" className={styles.error}>{errorMessage(t, failure)}</FormError>}
     <Field id={`${formId}-title`} label={t('title')} required requiredText={t('form.required')} className={styles.field}>
       <span id={`${formId}-title-count`} className={styles.count}>{t('form.count', { count: title.length, max: LIMITS.title })}</span>
-      <input id={`${formId}-title`} ref={titleRef} className={filledClass} value={title} maxLength={LIMITS.title} data-autofocus={startWith === 'form' ? true : undefined}
+      <input id={`${formId}-title`} ref={titleRef} className={filledClass} value={title} maxLength={LIMITS.title} data-autofocus
         aria-describedby={`${formId}-title-count`} onChange={event => { setTitle(event.target.value); setAiFilled(false) }} />
     </Field>
     <Field id={`${formId}-scenario`} label={t('scenario')} required requiredText={t('form.required')} className={styles.field}>
@@ -101,7 +99,7 @@ export function BankItemDialog({ item, startWith = 'form', onClose, onSaved }: P
   >
     {item ? form : <div className={styles.split}>
       {form}
-      <section className={styles.ai} aria-labelledby={`${formId}-ai`} tabIndex={startWith === 'ai' ? -1 : undefined} data-autofocus={startWith === 'ai' ? true : undefined}>
+      <section className={styles.ai} aria-labelledby={`${formId}-ai`}>
         <header className={styles.aiHeader}>
           <h3 id={`${formId}-ai`} className={styles.aiTitle}><SparkleIcon size={16} />{t('side.ai')}</h3>
           <p className={styles.aiLead}>{t('form.aiLead')}</p>

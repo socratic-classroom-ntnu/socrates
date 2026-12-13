@@ -5,7 +5,6 @@ import { useResource } from '../../../contract/useResource'
 import { useT } from '../../../i18n/useT'
 import { Button } from '../../../ui'
 import { BankItemDialog } from './BankItemDialog'
-import { SparkleIcon } from './icons'
 import { MinePanel } from './MinePanel'
 import { SearchBox } from './SearchBox'
 import { StorePanel } from './StorePanel'
@@ -74,7 +73,8 @@ export function BankPage() {
 
 /**
  * 題庫（題庫 1/3，A 方案「上方切換」）：一頁，標題下切換「我的題目 N · 題庫商店 N」，兩個分頁共用搜尋框、
- * 頁首的「AI 出題」「＋ 建立題目」（同一個建立視窗，AI 出題打開時焦點在 AI 那一半）。
+ * 頁首的「＋ 建立題目」（建立視窗的右半邊就是 AI 出題，所以頁首不另放 AI 出題）。
+ * 這頁不直接出成活動：老師一律從課程頁的「新增活動」走。
  * 兩份列表都在這裡讀，分頁上的題數才對；「我的題目」的列表也在這裡改，題庫商店收進來的題目馬上算進去。
  * 換分頁換網址（push），選中的題目（?item=）屬於分頁，不帶過去。
  */
@@ -85,7 +85,7 @@ function Bank({ tab }: { tab: BankTab }) {
   const bank = useMyBank()
   const store = useResource<Topic[]>(STORE_PATH)
   const [query, setQuery] = useState('')
-  const [creating, setCreating] = useState<'form' | 'ai' | null>(null)
+  const [creating, setCreating] = useState(false)
 
   const mineEmpty = bank.items !== null && bank.items.length === 0
   const mineFailed = bank.error !== null && bank.items === null
@@ -93,7 +93,7 @@ function Bank({ tab }: { tab: BankTab }) {
   const quietMine = tab === 'mine' && (mineEmpty || mineFailed)
 
   function created(item: BankItem) {
-    setCreating(null)
+    setCreating(false)
     setQuery('')
     bank.putOnTop(item)
     navigate(`/teach/bank/mine?item=${encodeURIComponent(item.id)}`, { replace: tab === 'mine' })
@@ -107,10 +107,7 @@ function Bank({ tab }: { tab: BankTab }) {
         <h1 className={styles.title}>{t('page.title')}</h1>
         <p className={styles.lead}>{t('page.lead')}</p>
       </div>
-      {!quietMine && <div className={styles.headerActions}>
-        <Button variant="outline" className={styles.iconButton} disabled={bank.items === null} onClick={() => setCreating('ai')}><SparkleIcon />{t('mine.ai')}</Button>
-        <Button variant="dark" disabled={bank.items === null} onClick={() => setCreating('form')}>{t('mine.create')}</Button>
-      </div>}
+      {!quietMine && <Button variant="dark" disabled={bank.items === null} onClick={() => setCreating(true)}>{t('mine.create')}</Button>}
     </header>
     <div className={styles.tabRow}>
       <Tabs
@@ -128,9 +125,9 @@ function Bank({ tab }: { tab: BankTab }) {
     </div>
     <div {...tabPanel(idBase, tab)} className={styles.panel}>
       {tab === 'mine'
-        ? <MinePanel bank={bank} query={query} storeCount={store.data?.length ?? null} onCreate={setCreating} />
+        ? <MinePanel bank={bank} query={query} storeCount={store.data?.length ?? null} onCreate={() => setCreating(true)} />
         : <StorePanel store={store} bank={bank} query={query} />}
     </div>
-    {creating && <BankItemDialog startWith={creating} onClose={() => setCreating(null)} onSaved={created} />}
+    {creating && <BankItemDialog onClose={() => setCreating(false)} onSaved={created} />}
   </main>
 }

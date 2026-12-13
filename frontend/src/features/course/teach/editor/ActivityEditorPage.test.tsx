@@ -36,7 +36,7 @@ function view(extra: Record<string, unknown> = {}) {
     draft, starts_at: null, ends_at: draft.ends_at, available_actions: ['update', 'publish', 'copy', 'delete'], ...extra,
   }
 }
-// 新增活動頁右側欄會讀題庫商店（題庫 2/3）；用非中文題目，西班牙文頁面的測試才驗得出介面有沒有中文
+// 新增活動頁右側欄會讀題庫商店和老師自己的題目（題庫 2/3）；用非中文題目，西班牙文頁面的測試才驗得出介面有沒有中文
 const storeTopics = [
   { id: 't-r', title: 'Lost wallet', body: 'You find a wallet on the bus.', category: 'life', recommended: true },
   { id: 't-n', title: 'Group project', body: 'One member does nothing.', category: 'self', recommended: false },
@@ -48,7 +48,7 @@ const editorRoutes = <>
 </>
 
 function openNew(routes: Record<string, unknown> = {}) {
-  const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, ...routes })
+  const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, 'GET /teacher-bank/items': { items: [] }, ...routes })
   renderAt('/teach/courses/c-1/activities/new', '/__none', null, editorRoutes)
   return calls
 }
@@ -654,7 +654,7 @@ describe('pick a question while creating (題庫 2/3)', () => {
 describe('先試一次 while creating (題庫 3/3)', () => {
   const trialRoute = <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />
   function openNewAt(url: string | { pathname: string; state?: unknown }, routes: Record<string, unknown> = {}) {
-    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, ...routes })
+    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, 'GET /teacher-bank/items': { items: [] }, ...routes })
     renderAt(url, '/__none', null, <>{editorRoutes}{trialRoute}</>)
     return calls
   }

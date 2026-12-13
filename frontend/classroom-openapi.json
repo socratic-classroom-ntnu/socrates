@@ -10020,6 +10020,34 @@
         "title": "SoloSearchBody",
         "type": "object"
       },
+      "SoloSearchDigestView": {
+        "additionalProperties": false,
+        "description": "查一查's 重點卡: a lead, up to three points and a 想一想 question. The whole summary stays in\nSoloSearchView.summary (看完整摘要).",
+        "properties": {
+          "lead": {
+            "title": "Lead",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchPointView"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "think": {
+            "title": "Think",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lead",
+          "points",
+          "think"
+        ],
+        "title": "SoloSearchDigestView",
+        "type": "object"
+      },
       "SoloSearchList": {
         "additionalProperties": false,
         "properties": {
@@ -10072,8 +10100,29 @@
         "title": "SoloSearchMaterialView",
         "type": "object"
       },
+      "SoloSearchPointView": {
+        "additionalProperties": false,
+        "description": "One 重點 of the 重點卡: label is its kind as the AI named it (真實案例, 研究 …); text may mark\nits key words with **…**, nothing else.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "text"
+        ],
+        "title": "SoloSearchPointView",
+        "type": "object"
+      },
       "SoloSearchSourceView": {
         "additionalProperties": false,
+        "description": "title and excerpt are in the student's language when the search translated them; then\ntranslated_from is the page's own language (BCP 47: en, ja, zh-Hans …). None: shown as cited.",
         "properties": {
           "excerpt": {
             "title": "Excerpt",
@@ -10087,6 +10136,17 @@
             "title": "Title",
             "type": "string"
           },
+          "translated_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated From"
+          },
           "url": {
             "title": "Url",
             "type": "string"
@@ -10096,7 +10156,8 @@
           "url",
           "title",
           "outlet",
-          "excerpt"
+          "excerpt",
+          "translated_from"
         ],
         "title": "SoloSearchSourceView",
         "type": "object"
@@ -10111,6 +10172,16 @@
           "created_at": {
             "title": "Created At",
             "type": "number"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloSearchDigestView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "title": "Id",
@@ -10188,6 +10259,7 @@
           "outcome",
           "counted",
           "summary",
+          "digest",
           "sources",
           "material",
           "suggestions",

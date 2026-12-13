@@ -735,10 +735,31 @@ class SoloSearchBody(TrimmedModel):
 
 
 class SoloSearchSourceView(View):
+    """title and excerpt are in the student's language when the search translated them; then
+    translated_from is the page's own language (BCP 47: en, ja, zh-Hans …). None: shown as cited."""
+
     url: str
     title: str
     outlet: str
     excerpt: str
+    translated_from: str | None
+
+
+class SoloSearchPointView(View):
+    """One 重點 of the 重點卡: label is its kind as the AI named it (真實案例, 研究 …); text may mark
+    its key words with **…**, nothing else."""
+
+    label: str
+    text: str
+
+
+class SoloSearchDigestView(View):
+    """查一查's 重點卡: a lead, up to three points and a 想一想 question. The whole summary stays in
+    SoloSearchView.summary (看完整摘要)."""
+
+    lead: str
+    points: list[SoloSearchPointView]
+    think: str
 
 
 class SoloSearchMaterialView(View):
@@ -780,6 +801,8 @@ class SoloSearchView(View):
     outcome: SearchOutcome
     counted: bool
     summary: str
+    # None for searches kept before the 重點卡, and when the AI's answer was plain prose.
+    digest: SoloSearchDigestView | None
     sources: list[SoloSearchSourceView]
     material: SoloSearchMaterialView | None
     suggestions: list[str]

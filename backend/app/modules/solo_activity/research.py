@@ -13,7 +13,9 @@ deadline plus a minute for cleanup, so a crashed worker cannot consume quota per
    page can point at a passage of 老師的資料.
 3. student_research searches the web with the provider's own search, on the first of the course's
    connections that can, then the next one when a search fails. The sources are the pages the
-   provider cites, never links the model wrote.
+   provider cites, never links the model wrote. The same call writes the 重點卡 (a lead, up to
+   three labelled points, a 想一想 question) and each cited page's title and excerpt in the
+   student's language (research_digest); a page it did not translate is shown as cited.
 
 Only searches that found something count toward the limit; declines and searches that found
 nothing are kept but not counted, failures are not kept. The tutor never sees any of it, and
@@ -29,6 +31,7 @@ import time
 import unicodedata
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import unquote
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -46,7 +49,7 @@ from app.modules.llm_runtime.service import compile_program, guarded_generate
 from app.modules.platform.errors import DomainError
 from app.modules.platform.rate_limit import enforce_rate_limit
 from app.modules.platform.storage import transaction
-from app.modules.solo_activity import philosophers, service
+from app.modules.solo_activity import philosophers, research_digest, service
 from app.modules.solo_activity.contracts import SEARCH_LIMIT, SoloSearchBody
 from app.modules.solo_activity.repositories import SoloSearch
 from app.modules.solo_activity.tutor_chain import course_bindings
@@ -285,9 +288,30 @@ def _excerpt(text: str, limit: int = EXCERPT) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-async def _sources(found: WebResearch) -> list[dict[str, str]]:
+def _page_text(
+    pages: list[research_digest.PageText], *urls: str
+) -> research_digest.PageText | None:
+    """The model's text for a cited page: matched by the page (host prefix, tracking parameters
+    and the provider's redirect aside), never by position."""
+    keys = {_page_key(url) for url in urls if url}
+    for page in pages:
+        if _page_key(page.url) in keys:
+            return page
+    return None
+
+
+def _page_key(url: str) -> str:
+    # The model may write a link percent-decoded (中文 paths) or in another case.
+    return unquote(course_service.same_page_key(url)).casefold()
+
+
+async def _sources(
+    found: WebResearch, pages: list[research_digest.PageText], locale: str
+) -> list[dict[str, Any]]:
+    """The cited pages, shown in the student's language when the model translated them in the same
+    call; as cited (without markdown) otherwise. translated_from names the page's own language."""
     urls = await course_service.original_urls([source.url for source in found.sources])
-    out: list[dict[str, str]] = []
+    out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for source, url in zip(found.sources, urls, strict=True):
         if not url.startswith(("https://", "http://")):
@@ -297,14 +321,33 @@ async def _sources(found: WebResearch) -> list[dict[str, str]]:
             continue
         seen.add(key)
         name = course_service.outlet(url)
-        title = source.title if source.title and source.title != name else name
-        out.append({"url": url, "title": title, "outlet": name, "excerpt": _excerpt(source.quote)})
+        cited = research_digest.plain(source.title)
+        title = cited if cited and cited != name else name
+        excerpt = _excerpt(research_digest.plain(source.quote))
+        translated_from: str | None = None
+        page = _page_text(pages, url, source.url)
+        if page is not None and not research_digest.same_language(page.language, locale):
+            if page.title or page.excerpt:
+                title = page.title or title
+                excerpt = _excerpt(page.excerpt) if page.excerpt else excerpt
+                translated_from = page.language
+        out.append(
+            {
+                "url": url,
+                "title": title,
+                "outlet": name,
+                "excerpt": excerpt,
+                "translated_from": translated_from,
+            }
+        )
     return out[:SOURCES_SHOWN]
 
 
-async def _research(prepared: dict[str, Any], terms: str) -> tuple[str, list[dict[str, str]]]:
-    """The first search with sources; ("", []) when every search ran and found none.
-    SOLO_SEARCH_FAILED when none of them ran."""
+async def _research(
+    prepared: dict[str, Any], terms: str
+) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]]:
+    """The first search with sources: (summary, digest, sources); ("", None, []) when every
+    search ran and found none. SOLO_SEARCH_FAILED when none of them ran."""
     context = {**prepared["context"], "search_query": terms}
     context.pop("student_query", None)
     ran = False
@@ -320,12 +363,13 @@ async def _research(prepared: dict[str, Any], terms: str) -> tuple[str, list[dic
         except Exception:  # noqa: BLE001 — a failed search moves on to the next connection
             continue
         ran = True
-        sources = await _sources(found)
+        summary, digest, pages = research_digest.read(found.text)
+        sources = await _sources(found, pages, prepared["locale"])
         if sources:
-            return found.text.strip(), sources
+            return summary, digest, sources
     if not ran:
         raise DomainError("SOLO_SEARCH_FAILED", 502)
-    return "", []
+    return "", None, []
 
 
 # ---- the teacher's materials (no AI) -------------------------------------------------------
@@ -410,6 +454,7 @@ def _result(**found: Any) -> dict[str, Any]:
     return {
         "search_terms": "",
         "summary": "",
+        "digest": None,
         "sources": [],
         "material": None,
         "suggestions": [],
@@ -425,10 +470,11 @@ async def _look_up(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         return "declined", _result()
     terms = screened.query.strip() or prepared["query"]
     material = match_material(prepared["materials"], terms, prepared["query"])
-    summary, sources = await _research(prepared, terms)
+    summary, digest, sources = await _research(prepared, terms)
     return ("results" if sources else "empty"), _result(
         search_terms=terms,
         summary=summary,
+        digest=digest,
         sources=sources,
         material=material,
         suggestions=suggestions,
@@ -505,7 +551,17 @@ def view(row: SoloSearch, locale: str) -> dict[str, Any]:
         "outcome": row.outcome,
         "counted": row.counted,
         "summary": result.get("summary", ""),
-        "sources": result.get("sources", []),
+        # Kept before 重點卡: no digest, and sources without translated_from.
+        "digest": result.get("digest"),
+        "sources": [
+            {
+                **source,
+                "title": research_digest.plain(source.get("title", "")),
+                "excerpt": research_digest.plain(source.get("excerpt", "")),
+                "translated_from": source.get("translated_from"),
+            }
+            for source in result.get("sources", [])
+        ],
         "material": result.get("material"),
         "suggestions": result.get("suggestions", []),
         "quotes": [q for q in quotes if q is not None],

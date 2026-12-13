@@ -1,0 +1,212 @@
+"""查一查's answer, read from the one research call: the 重點卡 and each page in the student's language.
+
+student_research writes a JSON object as its answer text (the provider's web search takes no
+schema): lead, up to three labelled points, a 想一想 question, the whole summary, and for each page
+it used the page's language with its title and excerpt in output_locale. Everything here is
+checked on the server; whatever does not pass falls back to what was there before: the whole
+answer as the summary, and each page as the provider cited it.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+POINTS = 3
+LABEL = 12
+POINT_TEXT = 400
+LEAD = 300
+THINK = 200
+SUMMARY = 2000
+TITLE = 300
+EXCERPT = 600
+
+
+class _Loose(BaseModel):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+
+class Point(_Loose):
+    label: str = Field(min_length=1, max_length=LABEL)
+    text: str = Field(min_length=1, max_length=POINT_TEXT)
+
+
+class Digest(_Loose):
+    lead: str = Field(min_length=1, max_length=LEAD)
+    points: list[Point] = Field(min_length=1, max_length=POINTS)
+    think: str = Field(min_length=1, max_length=THINK)
+
+
+class PageText(_Loose):
+    """A page as the model gave it: its language and, in output_locale, its title and excerpt."""
+
+    url: str = Field(min_length=1, max_length=2000)
+    language: str = Field(min_length=2, max_length=20)
+    title: str = Field(default="", max_length=TITLE)
+    excerpt: str = Field(default="", max_length=EXCERPT)
+
+
+# ---- cleaning ------------------------------------------------------------------------------
+
+_LINK = re.compile(r"\(?\[([^\]]*)\]\((?:https?://[^)\s]+)\)\)?")
+_BARE_URL_IN_PARENS = re.compile(r"\s*\((?:https?://[^)\s]+)\)")
+# Asterisks of any kind go (bold, italics, stray ones a model leaves); pages almost never need one.
+_MARKS = re.compile(r"\*+|__|`")
+_LINE_MARKS = re.compile(r"(?m)^\s*(?:#{1,6}\s+|[-*•]\s+|>\s?)")
+
+
+def _link_words(match: re.Match[str]) -> str:
+    """A link keeps its words; a citation link that only names the site ([cnn.com](…)) goes."""
+    words = match.group(1).strip()
+    return "" if re.fullmatch(r"[\w.-]+\.[a-z]{2,}", words) else words
+
+
+def plain(text: str) -> str:
+    """Text without markdown: no **, __, `, headings, bullets or [links](…) (their words stay)."""
+    text = _LINK.sub(_link_words, text)
+    text = _BARE_URL_IN_PARENS.sub("", text)
+    text = _LINE_MARKS.sub("", text)
+    text = _MARKS.sub("", text)
+    return " ".join(text.split())
+
+
+_EMPHASIS_ONLY = re.compile(r"\*\*(.+?)\*\*")
+
+
+def emphasis_only(text: str) -> str:
+    """A point keeps its **key words** (the page bolds them) and loses every other mark."""
+    kept: list[str] = []
+
+    def hold(match: re.Match[str]) -> str:
+        kept.append(plain(match.group(1)))
+        return f"\x00{len(kept) - 1}\x00"
+
+    held = _EMPHASIS_ONLY.sub(hold, text)
+    out = plain(held)
+    return re.sub("\x00(\\d+)\x00", lambda m: f"**{kept[int(m.group(1))]}**", out)
+
+
+# ---- language ------------------------------------------------------------------------------
+
+_HANT = ("zh-hant", "zh-tw", "zh-hk", "zh-mo")
+_HANS = ("zh-hans", "zh-cn", "zh-sg", "zh-my")
+
+
+def language(tag: str) -> str:
+    """A BCP 47 tag as the page shows it: zh-Hant / zh-Hans for Chinese, else the language alone
+    (en-US is en). A bare zh says nothing about the script: it stays zh."""
+    tag = tag.strip().replace("_", "-").lower()
+    if tag.startswith(_HANT):
+        return "zh-Hant"
+    if tag.startswith(_HANS):
+        return "zh-Hans"
+    primary = tag.split("-")[0]
+    return primary if re.fullmatch(r"[a-z]{2,3}", primary) else ""
+
+
+def same_language(page: str, locale: str) -> bool:
+    """Whether a page in ``page`` needs no translation for a student reading ``locale``. A bare
+    zh page is taken as the student's own script only when the student reads Chinese at all, and
+    then it is shown as the model gave it."""
+    student = language(locale)
+    if page == "zh":
+        return student.startswith("zh")
+    return page == student
+
+
+# The page puts its own 想一想 label before the question.
+_THINK_LABEL = re.compile(
+    r"^(?:想一想|想想看|想一想看|think about it|think|piénsalo|para pensar)\s*[:：]\s*", re.I
+)
+
+
+# ---- reading the answer ----------------------------------------------------------------------
+
+_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
+
+
+def _object(text: str) -> dict[str, Any] | None:
+    body = _FENCE.sub("", text.strip())
+    start, end = body.find("{"), body.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        found = json.loads(body[start : end + 1], strict=False)
+    except ValueError:
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def _salvaged_summary(text: str) -> str:
+    """A JSON-looking answer that did not parse: its summary (or lead) string, if one reads."""
+    for key in ("summary", "lead"):
+        match = re.search(rf'"{key}"\s*:\s*"((?:[^"\\]|\\.)*)"', text, re.S)
+        if match:
+            try:
+                return plain(json.loads(f'"{match.group(1)}"', strict=False))
+            except ValueError:
+                return plain(match.group(1))
+    return ""
+
+
+def read(text: str) -> tuple[str, dict[str, Any] | None, list[PageText]]:
+    """(summary, digest or None, the pages the model put in output_locale).
+
+    A plain-prose answer (a provider that ignored the format, or a recorded reply) is the summary
+    as before, without markdown; no digest, no page texts."""
+    found = _object(text)
+    if found is None:
+        stripped = text.strip()
+        if stripped.startswith(("{", "```")):
+            return _salvaged_summary(stripped), None, []
+        return plain(stripped), None, []
+
+    digest: dict[str, Any] | None = None
+    raw_points = found.get("points")
+    try:
+        parsed = Digest.model_validate(
+            {
+                "lead": plain(str(found.get("lead") or "")),
+                "points": [
+                    {
+                        "label": plain(str(p.get("label") or "")),
+                        "text": emphasis_only(str(p.get("text") or "")),
+                    }
+                    for p in (raw_points if isinstance(raw_points, list) else [])[:POINTS]
+                    if isinstance(p, dict)
+                ],
+                "think": _THINK_LABEL.sub("", plain(str(found.get("think") or ""))),
+            }
+        )
+        digest = parsed.model_dump()
+    except ValidationError:
+        digest = None
+
+    summary = plain(str(found.get("summary") or ""))[:SUMMARY]
+    if not summary and digest is not None:
+        summary = " ".join(
+            [digest["lead"], *(plain(p["text"]) for p in digest["points"]), digest["think"]]
+        )
+
+    pages: list[PageText] = []
+    raw_sources = found.get("sources")
+    for item in raw_sources if isinstance(raw_sources, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            page = PageText.model_validate(
+                {
+                    "url": str(item.get("url") or ""),
+                    "language": language(str(item.get("language") or "")),
+                    "title": plain(str(item.get("title") or ""))[:TITLE],
+                    "excerpt": plain(str(item.get("excerpt") or ""))[:EXCERPT],
+                }
+            )
+        except ValidationError:
+            continue
+        if page.url.startswith(("https://", "http://")):
+            pages.append(page)
+    return summary, digest, pages

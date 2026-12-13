@@ -12,6 +12,7 @@ import { ShelfIcon } from './icons'
 import { matchesSearch } from './sameQuestion'
 import { nextAfterDelete, useSelectedItem } from './selection'
 import { SearchBox } from './SearchBox'
+import { TrialAction, trialNote, useTrialRecords } from './Trial'
 import styles from './BankPage.module.css'
 
 type BankItem = components['schemas']['TeacherBankItemView']
@@ -26,6 +27,7 @@ type Open = { kind: 'create' } | { kind: 'use'; item: BankItem } | { kind: 'edit
 export function MinePage() {
   const { t } = useT('teacherBank')
   const mine = useResource<BankList>('/teacher-bank/items')
+  const records = useTrialRecords()
   // 建立／編輯／刪除之後直接改畫面上的列表（後端的順序規則：放進題庫的移到最上面），不用重新讀
   const [local, setLocal] = useState<BankItem[] | null>(null)
   const items = local ?? mine.data?.items ?? null
@@ -94,16 +96,20 @@ export function MinePage() {
         fieldLabel={t('title')}
         emptyText={items === null ? t('loading') : t('noMatch')}
         rowDetail={item => item.scenario.split('\n')[0]}
-        headerActions={item => <Menu
-          label={t('mine.more', { title: item.title })}
-          trigger={<span aria-hidden="true">⋮</span>}
-          align="end"
-          triggerClassName={iconButtonClass('quiet')}
-          items={[
-            { key: 'edit', label: t('mine.edit'), onSelect: () => setOpen({ kind: 'edit', item }) },
-            { key: 'delete', label: t('mine.delete'), danger: true, onSelect: () => setOpen({ kind: 'delete', item }) },
-          ]}
-        />}
+        headerActions={item => <>
+          <TrialAction source={{ kind: 'bankItem', id: item.id }} />
+          <Menu
+            label={t('mine.more', { title: item.title })}
+            trigger={<span aria-hidden="true">⋮</span>}
+            align="end"
+            triggerClassName={iconButtonClass('quiet')}
+            items={[
+              { key: 'edit', label: t('mine.edit'), onSelect: () => setOpen({ kind: 'edit', item }) },
+              { key: 'delete', label: t('mine.delete'), danger: true, onSelect: () => setOpen({ kind: 'delete', item }) },
+            ]}
+          />
+        </>}
+        note={item => trialNote(records.data, item)}
         footnote={t('mine.footnote')}
         footerActions={item => <Button variant="dark" onClick={() => setOpen({ kind: 'use', item })}>{t('use')}</Button>}
       />

@@ -1,11 +1,16 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { ApiError } from '../../../contract/classroomClient'
+import { Route } from 'react-router-dom'
 import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
 import { NewActivityMenu } from './NewActivityMenu'
 
 jest.mock('../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
-  return { ApiError: actual.ApiError, api: jest.fn(), command: jest.fn(), setCSRF: jest.fn() }
+  const api = jest.fn()
+  return {
+    ApiError: actual.ApiError, api, command: jest.fn(), setCSRF: jest.fn(),
+    typedApi: (path: string, method: string, options: { body?: Record<string, unknown> } = {}) => api(path, method, options.body),
+  }
 })
 
 const STORE = [
@@ -16,8 +21,8 @@ const MINE = { items: [{ id: 'b-1', title: '借錢不還', scenario: '朋友向�
 const where = () => screen.getByTestId('where').textContent
 
 function open(routes: Record<string, unknown> = {}) {
-  const calls = mockApi({ 'GET /auth/me': signedInTeacher, 'GET /solo/practice/bank': STORE, 'GET /teacher-bank/items': MINE, ...routes })
-  renderAt('/teach/courses/c-1', '/teach/courses/:courseId', <NewActivityMenu courseId="c-1" />)
+  const calls = mockApi({ 'GET /auth/me': signedInTeacher, 'GET /solo/practice/bank': STORE, 'GET /teacher-bank/items': MINE, 'GET /solo/trials/records': [], ...routes })
+  renderAt('/teach/courses/c-1', '/teach/courses/:courseId', <NewActivityMenu courseId="c-1" />, <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />)
   return calls
 }
 
@@ -164,5 +169,30 @@ describe('pick dialog from the course page', () => {
     const again = screen.getByRole('menuitem', { name: /^從題庫挑選/ })
     await act(async () => { fireEvent.click(again) })
     await waitFor(() => expect(screen.getByRole('tab', { name: '題庫商店' })).toHaveAttribute('aria-selected', 'true'))
+  })
+})
+
+describe('先試一次 in the picker (題庫 3/3)', () => {
+  const RECORDS = [{ title: '借錢不還', scenario: '朋友向你借了錢。\n一直沒有還。', count: 1, last_at: new Date(2026, 10, 12, 9).getTime() / 1000, latest_trial_id: 't-7' }]
+
+  test('both tabs offer 先試一次 next to the name and show the record of a tried question', async () => {
+    const { dialog } = await openPicker({ 'GET /solo/trials/records': RECORDS })
+    const store = within(dialog).getByRole('region', { name: '電車難題' })
+    expect(within(store).getByRole('button', { name: '先試一次' })).toBeInTheDocument()
+    expect(within(store).queryByText(/你試過這題/)).toBeNull()
+    await act(async () => { fireEvent.click(within(dialog).getByRole('tab', { name: '個人題庫' })) })
+    const mine = within(dialog).getByRole('region', { name: '借錢不還' })
+    expect(within(mine).getByRole('button', { name: '先試一次' })).toBeInTheDocument()
+    expect(within(mine).getByText('你試過這題 1 次（11/12）')).toBeInTheDocument()
+    expect(within(mine).getByRole('link', { name: '看試答紀錄' })).toHaveAttribute('href', '/teach/trials/t-7?returnTo=%2Fteach%2Fcourses%2Fc-1&record=1')
+  })
+
+  test('trying from the picker goes to the trial and comes back to the course page, the picker closed', async () => {
+    const { calls, dialog } = await openPicker({ 'POST /solo/trials': { trial_id: 't-3' } })
+    const store = within(dialog).getByRole('region', { name: '電車難題' })
+    await act(async () => { fireEvent.click(within(store).getByRole('button', { name: '先試一次' })) })
+    await waitFor(() => expect(where()).toBe('/teach/trials/t-3?returnTo=%2Fteach%2Fcourses%2Fc-1'))
+    expect(calls.find(call => call.key === 'POST /solo/trials')?.body).toEqual({ topic_id: 't-1' })
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

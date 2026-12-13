@@ -126,11 +126,16 @@ def _published_activity(db, activity_id: str) -> tuple[Activity, ActivityRevisio
 def _enrollment(
     db, account: Account, course: Course, missing: str, lock: bool = False
 ) -> Enrollment:
-    """Only enrolled students; a course's teacher is not a student of it. lock holds the
-    enrollment (shared) until the transaction ends, so a removal cannot slip in between."""
+    """Only enrolled students; a course's teacher is not a student of it, except in the teacher's
+    own 試答 course. lock holds the enrollment (shared) until the transaction ends, so a removal
+    cannot slip in between."""
     lookup = activities.locked_enrollment if lock else activities.existing_enrollment
     found = lookup(db, account, course)
-    if found is None or course.owner_id == account.id:
+    own_trial = (
+        course.practice_kind == activities.PRACTICE_TRIAL
+        and course.practice_account_id == account.id
+    )
+    if found is None or (course.owner_id == account.id and not own_trial):
         raise DomainError(missing, 404)
     return found
 
@@ -247,8 +252,9 @@ def _messages(db, attempt_id: str) -> list[SoloMessage]:
 
 
 def _display_title(activity: Activity, course: Course) -> str:
-    """我的對話的私人活動存的是整段情境；畫面上顯示題庫的短標題（spec §10 M16）。"""
-    if course.practice_account_id is None:
+    """我的對話的私人活動存的是整段情境；畫面上顯示題庫的短標題（spec §10 M16）。
+    一般課程與試答存的就是題目名稱。"""
+    if course.practice_account_id is None or course.practice_kind == activities.PRACTICE_TRIAL:
         return activity.title
     item = activities.practice_bank_item(activity.bank_item_id or "")
     return activities.practice_display_title(item, activity.title)

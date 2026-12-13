@@ -19,6 +19,7 @@ const RULES: Rule[] = [
   [/^\/teach\/ai-settings$/, 'nav.settings'],
   [/^\/teach\/bank\/mine$/, 'nav.bank'],
   [/^\/teach\/bank\/store$/, 'nav.store'],
+  [/^\/teach\/trials\/[^/]+$/, 'pageTitle.trial'],
   [/^\/(admin(\/[^/]+)?|feedback)$/, 'nav.admin'],
   [/^\/account(\/(avatar|password|delete))?$/, 'pageTitle.account'],
   [/^\/(login|guest\/login)$/, 'pageTitle.login'],

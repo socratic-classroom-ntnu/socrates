@@ -18,6 +18,8 @@ const COMMON_CODES = new Set([
   // 個人題庫：撞到另一題、題目不存在或是別人的
   'TEACHER_BANK_DUPLICATE',
   'TEACHER_BANK_ITEM_NOT_FOUND',
+  // 先試一次：老師沒有可用的 AI 連線
+  'TRIAL_UNAVAILABLE',
   'LOGIN_REQUIRED',
   // A stale tab (another login, a dev reload) loses its CSRF token; a reload fixes it.
   'SESSION_CSRF_REQUIRED',

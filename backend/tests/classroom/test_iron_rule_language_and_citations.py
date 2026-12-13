@@ -147,6 +147,7 @@ LANGUAGE_ROLES = (
     "final_summary",
     "radar_axis_naming",
     "radar_dimensions",
+    "activity_draft",
 )
 MIXED = "你提到 John Stuart Mill 的 utilitarianism，你同意這個說法嗎？"
 STUDENT_ENGLISH = "你說「I would never push him myself」，親手做為什麼不一樣？"

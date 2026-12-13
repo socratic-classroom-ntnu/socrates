@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
-import { LIMITS } from './editorState'
+import { clipQuestion } from '../../bank/sameQuestion'
 
 type Topic = components['schemas']['PracticeTopic']
 type BankItem = components['schemas']['TeacherBankItemView']
@@ -58,7 +58,7 @@ export function useQuestionPrefill(source: QuestionSource | null, onFilled: (que
     fetchQuestion(source).then(
       question => {
         if (!live) return
-        callbacks.current.onFilled({ title: question.title.slice(0, LIMITS.title), scenario: question.scenario.slice(0, LIMITS.scenario) })
+        callbacks.current.onFilled(clipQuestion(question))
         setStatus('filled')
         callbacks.current.done()
       },

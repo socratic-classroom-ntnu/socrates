@@ -83,19 +83,22 @@
 
 .head {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 0 16px;
   align-items: flex-start;
   margin-bottom: 16px;
 }
 
+/* 右上放不下（窄畫面＋試答的錯誤提示）就換到下一行靠右，不要把題目名稱擠成一字一行 */
 .headText {
-  flex: 1;
+  flex: 1 1 8em;
   min-width: 0;
 }
 
 .headActions {
   display: flex;
   flex-shrink: 0;
+  margin-left: auto;
   gap: 8px;
   margin-top: 20px;
 }

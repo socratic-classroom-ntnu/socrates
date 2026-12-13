@@ -37,6 +37,7 @@ export default {
     PRACTICE_UNAVAILABLE: '練習暫時無法使用，請稍後再試。',
     TEACHER_BANK_DUPLICATE: '個人題庫已經有一樣的題目。',
     TEACHER_BANK_ITEM_NOT_FOUND: '找不到這個題目，可能已經被刪除。',
+    TRIAL_UNAVAILABLE: '還沒有可用的 AI 連線，請先到「AI 連線設定」設定。',
     LOGIN_REQUIRED: '請先登入。',
     SESSION_CSRF_REQUIRED: '登入狀態已過期，請重新整理頁面。',
     RATE_LIMITED: '操作太頻繁，請稍候再試。',

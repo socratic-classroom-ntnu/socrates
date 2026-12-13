@@ -68,3 +68,19 @@ test('what plays goes through the analyser on its way to the speakers', () => {
   const names = connections.map(([from, to]) => `${(from as { name?: string }).name ?? 'source'}→${(to as { name: string }).name}`)
   expect(names).toEqual(['analyser→speakers', 'source→analyser'])
 })
+
+test("played counts what the speakers played of the current reply, and a new reply counts from its own start", () => {
+  const { context } = playingContext()
+  const player = new Player(context as unknown as AudioContext)
+  expect(player.played()).toBe(0)
+  player.play(chunk(0.1, 1))
+  player.play(chunk(0.1, 1))
+  context.currentTime = 0.75
+  expect(player.played()).toBe(750)
+  context.currentTime = 9
+  expect(player.played()).toBe(2000) // never past what was queued
+  player.startReply()
+  player.play(chunk(0.1, 1))
+  context.currentTime = 9.4
+  expect(player.played()).toBe(400)
+})

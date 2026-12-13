@@ -21,6 +21,13 @@ export interface components { schemas: {
   "ActivityJoin": { "display_name": string };
   "ActivityJoinPreview": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "teacher_name": string; "starts_at": number; "ends_at": number; "status": "scheduled" | "open" | "ended"; "already_enrolled": boolean; "default_display_name": string; "allow_guest": boolean };
   "ActivityJoinResult": { "course_id": string; "activity_id": string; "enrolled_now": boolean };
+  "ActivityMaterialChoice": { "id": string; "visible": boolean };
+  "ActivityMaterialLink": { "url": string };
+  "ActivityMaterialList": { "items": Array<components["schemas"]["ActivityMaterialView"]> };
+  "ActivityMaterialReader": { "id": string; "title": string; "url": (string | null); "fetched_at": (number | null); "paragraphs": Array<string> };
+  "ActivityMaterialSelection": { "items": Array<components["schemas"]["ActivityMaterialChoice"]> };
+  "ActivityMaterialUpload": { "file": string };
+  "ActivityMaterialView": { "id": string; "kind": "pdf" | "youtube" | "link"; "display": "pdf" | "youtube" | "embed" | "reader"; "title": string; "source": string; "url": (string | null); "video_id": (string | null); "page_count": (number | null); "visible": boolean; "readable": boolean };
   "ActivityNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type": "activity"; "course_name": string; "activity_id": string; "activity_name": string };
   "ActivityStudentCard": { "id": string; "title": string; "status": "scheduled" | "open" | "ended"; "starts_at": number; "ends_at": number };
   "ActivityStudentList": { "role": "student"; "items": Array<components["schemas"]["ActivityStudentCard"]> };
@@ -277,6 +284,13 @@ export interface requestComponents { schemas: {
   "ActivityJoin": { "display_name": string };
   "ActivityJoinPreview": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "teacher_name": string; "starts_at": number; "ends_at": number; "status": "scheduled" | "open" | "ended"; "already_enrolled": boolean; "default_display_name": string; "allow_guest": boolean };
   "ActivityJoinResult": { "course_id": string; "activity_id": string; "enrolled_now": boolean };
+  "ActivityMaterialChoice": { "id": string; "visible": boolean };
+  "ActivityMaterialLink": { "url": string };
+  "ActivityMaterialList": { "items": Array<requestComponents["schemas"]["ActivityMaterialView"]> };
+  "ActivityMaterialReader": { "id": string; "title": string; "url": (string | null); "fetched_at": (number | null); "paragraphs": Array<string> };
+  "ActivityMaterialSelection": { "items": Array<requestComponents["schemas"]["ActivityMaterialChoice"]> };
+  "ActivityMaterialUpload": { "file": string };
+  "ActivityMaterialView": { "id": string; "kind": "pdf" | "youtube" | "link"; "display": "pdf" | "youtube" | "embed" | "reader"; "title": string; "source": string; "url": (string | null); "video_id": (string | null); "page_count": (number | null); "visible": boolean; "readable": boolean };
   "ActivityNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type"?: "activity"; "course_name": string; "activity_id": string; "activity_name": string };
   "ActivityStudentCard": { "id": string; "title": string; "status": "scheduled" | "open" | "ended"; "starts_at": number; "ends_at": number };
   "ActivityStudentList": { "role": "student"; "items": Array<requestComponents["schemas"]["ActivityStudentCard"]> };
@@ -554,6 +568,16 @@ export interface paths {
   "/activities/{activity_id}/join-preview": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["ActivityJoinPreview"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
   };
+  "/activities/{activity_id}/materials": {
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["ActivityMaterialList"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
+    "put": { body: requestComponents["schemas"]["ActivityMaterialSelection"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["ActivityMaterialList"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
+  };
+  "/activities/{activity_id}/materials/{material_id}/file": {
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: unknown; responseMedia: "application/pdf"; path: { "activity_id": string; "material_id": string }; query: never };
+  };
+  "/activities/{activity_id}/materials/{material_id}/reader": {
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["ActivityMaterialReader"]; responseMedia: "application/json"; path: { "activity_id": string; "material_id": string }; query: never };
+  };
   "/activities/{activity_id}/public-preview": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["PublicActivityPreview"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
   };
@@ -743,6 +767,12 @@ export interface paths {
   };
   "/courses/{course_id}/activity-drafts/generate": {
     "post": { body: requestComponents["schemas"]["ActivityDraftMaterials"]; bodyRequired: true; requestMedia: "multipart/form-data"; response: components["schemas"]["ActivityDraftGenerated"]; responseMedia: "application/json"; path: { "course_id": string }; query: never };
+  };
+  "/courses/{course_id}/activity-materials/link": {
+    "post": { body: requestComponents["schemas"]["ActivityMaterialLink"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["ActivityMaterialView"]; responseMedia: "application/json"; path: { "course_id": string }; query: never };
+  };
+  "/courses/{course_id}/activity-materials/upload": {
+    "post": { body: requestComponents["schemas"]["ActivityMaterialUpload"]; bodyRequired: true; requestMedia: "multipart/form-data"; response: components["schemas"]["ActivityMaterialView"]; responseMedia: "application/json"; path: { "course_id": string }; query: never };
   };
   "/courses/{course_id}/students/{enrollment_id}": {
     "delete": { body: never; bodyRequired: false; requestMedia: "none"; response: null; responseMedia: "none"; path: { "course_id": string; "enrollment_id": string }; query: never };

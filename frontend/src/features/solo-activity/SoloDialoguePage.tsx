@@ -11,6 +11,7 @@ import { ScenarioBoard } from './ScenarioBoard'
 import { SoloColumns } from './SoloColumns'
 import { SoloComposer } from './SoloComposer'
 import { SoloProgress } from './SoloProgress'
+import { SoloSide } from './SoloSide'
 import { SoloTimeline } from './SoloTimeline'
 import { can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
@@ -239,13 +240,20 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         <span className="solo-dialogue__count">{t('dialogue.count', { current: view.scenario_index + 1 })}</span>
         <span className="solo-dialogue__person" aria-label={view.display_name}>{view.display_name.slice(0, 1)}</span>
       </header>}
-    <SoloColumns board={<ScenarioBoard
-      scenario={scenario}
-      progress={view.scenarios.length > 1 ? <SoloProgress view={view} /> : null}
-      voice={<div ref={setVoiceSlot} className="solo-voice-slot" />}
-      note={frame?.boardNote}
-      footer={frame?.aside}
-    />}>
+    <SoloColumns board={(() => {
+      const board = (tabs: ReactNode = null, panel: ReactNode = null) => <ScenarioBoard
+        scenario={scenario}
+        progress={view.scenarios.length > 1 ? <SoloProgress view={view} /> : null}
+        voice={<div ref={setVoiceSlot} className="solo-voice-slot" />}
+        note={frame?.boardNote}
+        footer={frame?.aside}
+        tabs={tabs}
+        panel={panel}
+      />
+      // 老師的資料 belongs to a course activity: 試答 and 我的練習 keep the board alone.
+      if (frame || practice) return board()
+      return <SoloSide activityId={activityId} ended={ended} scenario={scenario}>{board}</SoloSide>
+    })()}>
       <section className="solo-conversation">
         {REVIEW_STATES.includes(view.state)
           ? <>

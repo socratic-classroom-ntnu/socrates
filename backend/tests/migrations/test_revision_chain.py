@@ -15,7 +15,7 @@ def test_classroom_migration_extends_the_solo_dialogue_head() -> None:
     script = _script()
 
     # 單一 head：分岔會讓 `alembic upgrade head` 在部署時失敗。
-    assert script.get_heads() == ["0040"]
+    assert script.get_heads() == ["0041"]
     # 教室的 schema 接在單人對話的最後一支上，而不是另起一條鏈。
     assert script.get_revision("0010").down_revision == "9a0c1d2e3f42"
     # 題庫商店（issue #17）接在教室 schema 之後。
@@ -76,6 +76,8 @@ def test_classroom_migration_extends_the_solo_dialogue_head() -> None:
     assert script.get_revision("0039").down_revision == "0038"
     # 教師自備語音連線接在先試一次之後。
     assert script.get_revision("0040").down_revision == "0039"
+    # 給學生看的資料：新表 activity_materials 與 activity_material_files（上傳的 PDF）。
+    assert script.get_revision("0041").down_revision == "0040"
 
 
 @pytest.mark.parametrize("revision", SQUASHED)

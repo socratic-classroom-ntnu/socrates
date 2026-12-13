@@ -1,0 +1,70 @@
+/* 學生對話頁左欄的分頁與「老師的資料」（設計稿版本 1：V1-01～V1-04、V1-13）。色值沿用 solo.css 的教室米白、深綠。 */
+
+.tabs { display: flex; flex: none; gap: 4px; padding: 4px; border-radius: 12px; background: var(--ui-classroom-line); }
+.tab { display: inline-flex; flex: 1; min-height: 44px; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; color: #57514a; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.tab[aria-selected='true'] { background: var(--ui-classroom-paper); color: #1e1c18; box-shadow: 0 1px 2px rgb(55 45 32 / 18%); }
+.tab:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
+.tab[aria-disabled='true'] { color: #8f877b; cursor: not-allowed; }
+.badge { padding: 0 7px; border-radius: 999px; background: var(--ui-classroom-gold); color: var(--ui-color-dark); font-size: 12px; font-weight: 700; }
+.kbd { padding: 0 5px; border: 1px solid #a99e8a; border-bottom-width: 2px; border-radius: 5px; background: var(--ui-classroom-paper); color: #57514a; font-size: 11px; font-weight: 700; line-height: 16px; }
+
+.strip { display: flex; flex: none; align-items: center; gap: 10px; min-height: 48px; box-sizing: border-box; padding: 6px 8px 6px 14px; border: 4px solid #6e5034; border-radius: 8px; background: var(--ui-color-dark); color: #efebe0; }
+.stripLabel { flex: none; color: var(--ui-classroom-gold); font-size: 13px; font-weight: 700; }
+.stripText { flex: 1; min-width: 0; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.stripToggle { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.stripToggle:focus-visible { outline: 2px solid var(--ui-classroom-gold); }
+
+.panel { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 12px; }
+
+.list { display: flex; flex-direction: column; gap: 10px; }
+.listHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.listHead h3 { margin: 0; font-size: 15px; }
+.listHead span { color: #57514a; font-size: 12px; }
+.item { display: flex; width: 100%; min-height: 64px; box-sizing: border-box; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--ui-classroom-line); border-radius: 12px; background: var(--ui-classroom-paper); color: #1e1c18; font: inherit; text-align: left; cursor: pointer; }
+.item:hover { border-color: #a99e8a; }
+.item:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
+.itemIcon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 9px; background: #edf2ef; color: var(--ui-classroom-board-green); }
+.itemText { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+.itemText strong { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.itemMeta { display: flex; align-items: center; gap: 6px; color: #57514a; font-size: 12px; }
+.kind { flex: none; padding: 0 6px; border-radius: 5px; background: #efebe0; color: #3a362f; font-size: 11px; font-weight: 700; line-height: 18px; }
+.itemChevron { display: flex; padding-top: 8px; color: #57514a; }
+
+.endedNote { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #efebe0; color: #3a362f; font-size: 13px; }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 18px; border: 1px dashed #c9bfae; border-radius: 12px; background: var(--ui-classroom-paper); text-align: center; }
+.empty p { margin: 0; color: #57514a; font-size: 14px; line-height: 1.6; }
+.emptyIcon { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 50%; background: #efebe0; color: #6e5034; }
+.notice { margin: 0; color: #57514a; font-size: 14px; }
+.small { margin: 0; color: #57514a; font-size: 12px; }
+
+.open { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 12px; }
+.openHead { display: flex; flex: none; align-items: center; gap: 8px; }
+.back { display: inline-flex; min-height: 44px; align-items: center; gap: 4px; padding: 0 10px 0 4px; border: 0; border-radius: 8px; background: transparent; color: var(--ui-classroom-board-green); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.back:focus-visible, .outlineLink:focus-visible, .outline:focus-visible { outline: 2px solid var(--ui-color-primary); }
+.spacer { flex: 1; }
+.outlineLink, .outline { display: inline-flex; min-height: 44px; box-sizing: border-box; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid #a99e8a; border-radius: 10px; background: var(--ui-classroom-paper); color: var(--ui-classroom-board-green); font: inherit; font-size: 13px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.openTitle { display: flex; flex: none; flex-direction: column; gap: 3px; }
+.openTitle strong { font-size: 17px; line-height: 1.45; overflow-wrap: anywhere; }
+.openTitle span { color: #57514a; font-size: 12px; }
+
+.pdf { display: flex; flex: 1; min-height: 320px; flex-direction: column; gap: 10px; }
+.pdfTools { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; }
+.toolButton, .toolSquare { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 2px; padding: 0 12px 0 8px; border: 1px solid var(--ui-classroom-line); border-radius: 10px; background: var(--ui-classroom-paper); color: var(--ui-classroom-board-green); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.toolSquare { width: 44px; padding: 0; }
+.toolButton:disabled, .toolSquare:disabled { color: #a99e8a; cursor: not-allowed; }
+.pdfPosition { min-width: 52px; font-size: 14px; font-weight: 700; text-align: center; }
+.pdfZoom { min-width: 44px; color: #3a362f; font-size: 13px; text-align: center; }
+.pdfFrame { flex: 1; min-height: 300px; overflow: auto; padding: 12px; border-radius: 10px; background: #d9d2c4; text-align: center; }
+.pdfCanvas { display: inline-block; background: #ffffff; box-shadow: 0 4px 14px rgb(30 28 24 / 22%); }
+
+.video { position: relative; flex: none; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: #141414; }
+.video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+.embed { display: flex; flex: 1; min-height: 360px; flex-direction: column; overflow: hidden; border: 1px solid var(--ui-classroom-line); border-radius: 10px; background: #ffffff; }
+.embedBar { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--ui-classroom-line); background: #f6f3ec; }
+.embedUrl { flex: 1; min-width: 0; overflow: hidden; color: #57514a; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.embedOpen { display: inline-flex; min-height: 36px; align-items: center; gap: 4px; padding: 0 8px; color: var(--ui-classroom-board-green); font-size: 13px; font-weight: 700; text-decoration: none; }
+.embed iframe { flex: 1; width: 100%; min-height: 320px; border: 0; }
+
+.reader { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid #ddd5c6; }
+.reader p { margin: 0; font-family: 'LXGW WenKai TC', 'Noto Serif TC', serif; font-size: 17px; line-height: 1.75; overflow-wrap: anywhere; }

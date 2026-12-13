@@ -95,6 +95,10 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-dialogue__columns--resizing { cursor: col-resize; user-select: none; }
 /* 左欄和對話一樣限制在一個畫面高，內容多（我的進度）時自己捲動，整頁不被撐高 */
 .solo-question { display: flex; min-width: 0; max-height: calc(100vh - 72px); box-sizing: border-box; flex-direction: column; gap: 18px; overflow-y: auto; padding: 28px 26px; border-right: 1px solid #ddd5c6; background: #ece6da; }
+.solo-question--tabs { gap: 14px; padding: 20px 26px 24px; }
+/* 情境 tab's content: laid out as the column's own children; hidden (not unmounted) under another tab */
+.solo-question__content { display: contents; }
+.solo-question__content--away { display: none; }
 /* 黑板：木框、金色題號、霞鶩文楷的情境原文（spec §4.9、設計稿 A0／A1） */
 .solo-question__board { padding: 22px 24px; border: 10px solid #6e5034; border-radius: 6px; background: var(--ui-color-dark); color: #efebe0; }
 .solo-question__board h1 { margin: 0 0 10px; color: #e8c46a; font-size: 14px; font-weight: 400; }

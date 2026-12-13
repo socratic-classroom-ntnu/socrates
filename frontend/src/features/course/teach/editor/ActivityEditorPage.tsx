@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ApiError, api } from '../../../../contract/classroomClient'
+import { ApiError, api, type ActivityMaterial, type ActivityMaterialChoice } from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
 import { useResource } from '../../../../contract/useResource'
 import { useAuth } from '../../../auth/AuthContext'
@@ -20,6 +20,7 @@ import {
   toEpochSeconds, validate,
 } from './editorState'
 import { ErrorSummary } from './ErrorSummary'
+import { MaterialsCard } from './MaterialsCard'
 import { locate } from './problemText'
 import { useActivityDraftRecovery } from './useActivityDraftRecovery'
 import { questionSource, useQuestionPrefill } from './useQuestionPrefill'
@@ -102,6 +103,34 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   // AI 出題生成中不能「先試一次」：試答會離開這頁，右側欄加入的資料和生成結果都會不見
   const [aiGenerating, setAiGenerating] = useState(false)
   const coursePath = `/teach/courses/${course.id}`
+  // 給學生看的資料：上傳與加連結時就存進伺服器（還沒掛到活動上），按儲存時才把整份清單送出
+  const [materials, setMaterials] = useState<ActivityMaterial[]>([])
+  const [materialsChanged, setMaterialsChanged] = useState(false)
+  const [materialsFailed, setMaterialsFailed] = useState(false)
+  const viewId = view?.id ?? null
+  useEffect(() => {
+    if (!viewId) return
+    let live = true
+    ;(api(`/activities/${viewId}/materials`) as Promise<{ items: ActivityMaterial[] }>).then(
+      list => { if (live) setMaterials(list.items) },
+      () => { if (live) setMaterialsFailed(true) },
+    )
+    return () => { live = false }
+  }, [viewId])
+
+  function changeMaterials(items: ActivityMaterial[]) {
+    setMaterials(items)
+    setMaterialsChanged(true)
+  }
+
+  /** The whole list onto the activity; nothing to send when it was not touched. */
+  async function saveMaterials(activityId: string) {
+    if (!materialsChanged) return
+    const items: ActivityMaterialChoice[] = materials.map(item => ({ id: item.id, visible: item.visible }))
+    const saved = await api(`/activities/${activityId}/materials`, 'PUT', { items }) as { items: ActivityMaterial[] }
+    setMaterials(saved.items)
+    setMaterialsChanged(false)
+  }
 
   // 新增活動頁網址帶的題目（題庫 1/3〈新增活動頁帶入題目〉）：只在打開時讀一次
   const [searchParams, setSearchParams] = useSearchParams()
@@ -241,6 +270,12 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       const sent = edits.current
       const created: View = await api(`/courses/${course.id}/activities`, 'POST', draftBody())
       await saved(sent)
+      try {
+        await saveMaterials(created.id)
+      } catch (error) {
+        // The activity exists now: never stay on 新增活動 (a second click would make another one).
+        return navigate(`/teach/activities/${created.id}/edit`, { replace: true, state: { publishError: errorCode(error) ?? 'UNKNOWN', publishStatus: error instanceof ApiError ? error.status : 0 } })
+      }
       if (!publish) return navigate(`/teach/activities/${created.id}/edit`, { replace: true, state: { notice: 'savedToList' } })
       try {
         await api(`/activities/${created.id}/publish`, 'POST')
@@ -257,6 +292,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       const sent = edits.current
       await api(`/activities/${view.id}`, 'PUT', draftBody())
       const current = await saved(sent)
+      await saveMaterials(view.id)
       if (!publish || !current) {
         setNotice(t('notices.saved'))
         return
@@ -282,10 +318,11 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     const end = toEpochSeconds(form.end.date, form.end.time)
     if (end !== null && (original?.date !== form.end.date || original?.time !== form.end.time)) body.ends_at = end
     // 沒有改任何東西：和成功一樣回課程頁，不送 PATCH
-    if (Object.keys(body).length === 0) return navigate(coursePath)
+    if (Object.keys(body).length === 0 && !materialsChanged) return navigate(coursePath)
     await run(async () => {
       const sent = edits.current
-      await api(`/activities/${view.id}`, 'PATCH', body)
+      if (Object.keys(body).length > 0) await api(`/activities/${view.id}`, 'PATCH', body)
+      await saveMaterials(view.id)
       if (!(await saved(sent))) return setNotice(t('notices.saved'))
       navigate(coursePath)
     })
@@ -422,6 +459,9 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
             {mode === 'new' && <TrialError trial={trial} align="start" />}
           </div>}
         </section>
+        {materialsFailed
+          ? <p className="editor-banner editor-banner--warn">{t('materials:teacher.loadFailed')}</p>
+          : <MaterialsCard courseId={course.id} items={materials} onChange={changeMaterials} readOnly={readonlyAll} />}
       </div>
       {mode === 'new' && <QuestionSidebar
         courseId={course.id}

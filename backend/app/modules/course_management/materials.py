@@ -1,0 +1,433 @@
+"""給學生看的資料: PDFs and links a teacher adds to an activity for its students.
+
+The editor adds a material before the activity may exist (新增活動 has no id yet): an upload or a
+link makes an unattached row for the course, and saving the activity sends the whole list (which
+ones, in what order, which are 給學生看), which attaches them. Rows nobody attached are removed
+after UNATTACHED_SECONDS, the next time the teacher adds one.
+
+What the student sees is decided here, when the teacher adds it, never by the page:
+
+- an uploaded PDF (or a link to one) is stored and shown in the site's own viewer;
+- a YouTube link is shown with YouTube's official embed;
+- another page is shown in a frame only when its own headers allow that (X-Frame-Options and
+  CSP frame-ancestors, read from the server's fetch), and otherwise as reader text: the page's
+  main text, read once by the server with the same SSRF-safe fetch as AI 出題 (public addresses
+  only, every redirect checked, a few seconds and a bounded size).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import os
+import re
+import time
+from typing import Any
+from urllib.parse import unquote, urlsplit
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.modules.course_management import draft_materials
+from app.modules.course_management.contracts import MATERIALS_PER_ACTIVITY
+from app.modules.course_management.draft_materials import LinkRefused, Material
+from app.modules.course_management.repositories import (
+    Activity,
+    ActivityMaterial,
+    ActivityMaterialFile,
+    Course,
+)
+from app.modules.platform.errors import DomainError
+
+PDF_LIMIT = draft_materials.FILE_LIMIT
+# The upload path takes one PDF plus the form around it; every other path keeps the app's limit.
+UPLOAD_PATH = re.compile(r"^/api/v2/courses/[^/]+/activity-materials/upload$")
+UPLOAD_REQUEST_LIMIT = 21 * 1024 * 1024
+# A page's HTML read for its text: the rest of a larger page is not parsed.
+HTML_LIMIT = draft_materials.LINK_BYTES
+TEXT_LIMIT = 60_000
+PDF_TEXT_PAGES = 300
+READ_SECONDS = 25.0
+UNATTACHED_SECONDS = 2 * 24 * 3600
+TITLE_LIMIT = 200
+_VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
+
+
+# ---- reading what the teacher added ----
+
+
+def pdf_info(data: bytes) -> tuple[int, str] | None:
+    """(pages, text layer) of a PDF the viewer can open; None when it is encrypted or broken.
+    Runs in draft_materials.isolated's child process."""
+    from pypdf import PdfReader
+    from pypdf.errors import PyPdfError
+
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            return None
+        pages = len(reader.pages)
+        texts: list[str] = []
+        length = 0
+        for page in reader.pages[:PDF_TEXT_PAGES]:
+            text = page.extract_text() or ""
+            texts.append(text)
+            length += len(text)
+            if length > TEXT_LIMIT:
+                break
+    except (PyPdfError, ValueError, KeyError, TypeError, OSError, NotImplementedError):
+        return None
+    if pages < 1:
+        return None
+    return pages, draft_materials._clean("\n\n".join(texts))[:TEXT_LIMIT]
+
+
+async def read_pdf(data: bytes) -> tuple[int, str]:
+    if b"%PDF-" not in data[:1024]:
+        raise DomainError("MATERIAL_FILE_TYPE", 415)
+    if len(data) > PDF_LIMIT:
+        raise DomainError("MATERIAL_FILE_TOO_LARGE", 413)
+    deadline = time.monotonic() + READ_SECONDS
+    info: tuple[int, str] | None = None
+    async with draft_materials.extraction_slot(deadline) as free:
+        if not free:
+            raise DomainError("MATERIAL_BUSY", 503)
+        info = await draft_materials.isolated(
+            pdf_info, (data,), min(draft_materials.EXTRACT_SECONDS, deadline - time.monotonic())
+        )
+    if info is None:
+        raise DomainError("MATERIAL_PDF_UNREADABLE", 422)
+    return info
+
+
+def _public_origin() -> str:
+    return os.environ.get("SOCRATES_PUBLIC_ORIGIN", "http://localhost:5173")
+
+
+def _source_allows(source: str, origin: str) -> bool:
+    """One CSP source expression against our origin (scheme://host[:port])."""
+    ours = urlsplit(origin)
+    scheme, host, port = ours.scheme, (ours.hostname or ""), ours.port
+    source = source.strip().lower()
+    if source == "*":
+        return True
+    if source.endswith(":") and "/" not in source:  # a scheme source such as https:
+        return source[:-1] == scheme
+    if source.startswith("'"):  # 'self', 'none': never this site
+        return False
+    match = re.match(r"^(?:([a-z][a-z0-9+.-]*)://)?([^/:]+)(?::(\d+|\*))?", source)
+    if not match:
+        return False
+    want_scheme, want_host, want_port = match.groups()
+    if want_scheme and want_scheme != scheme:
+        return False
+    if want_host.startswith("*."):
+        if not host.endswith(want_host[1:]):
+            return False
+    elif want_host != host:
+        return False
+    if want_port and want_port != "*":
+        default = 443 if scheme == "https" else 80
+        return int(want_port) == (port or default)
+    return True
+
+
+def frame_allowed(headers: dict[str, str], page_url: str, origin: str | None = None) -> bool:
+    """Whether a browser would show ``page_url`` in a frame on this site, from the page's own
+    response headers. CSP frame-ancestors wins over X-Frame-Options, as browsers do; an http page
+    never shows inside an https site."""
+    origin = origin or _public_origin()
+    if urlsplit(origin).scheme == "https" and urlsplit(page_url).scheme != "https":
+        return False
+    found = False
+    for policy in headers.get("content-security-policy", "").split(","):
+        for directive in policy.split(";"):
+            parts = directive.split()
+            if not parts or parts[0].lower() != "frame-ancestors":
+                continue
+            found = True
+            if not any(_source_allows(source, origin) for source in parts[1:]):
+                return False
+    if found:
+        return True
+    option = headers.get("x-frame-options", "").strip().lower()
+    return not (option in ("deny", "sameorigin") or option.startswith("allow-from"))
+
+
+def _host(url: str) -> str:
+    host = (urlsplit(url).hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def _file_title(url: str) -> str:
+    name = unquote(urlsplit(url).path.rstrip("/").rpartition("/")[2])
+    return name[:TITLE_LIMIT] or _host(url)
+
+
+async def _youtube(url: str, video: str) -> dict[str, Any]:
+    if not _VIDEO_ID.match(video):
+        raise DomainError("MATERIAL_LINK_INVALID", 422)
+    watch = f"https://www.youtube.com/watch?v={video}"
+    title, channel = "", ""
+    try:
+        embed = await draft_materials.fetch(
+            "https://www.youtube.com/oembed?url=" + watch + "&format=json", 200_000
+        )
+        info = json.loads(embed.body.decode("utf-8", errors="replace"))
+        title, channel = str(info.get("title") or ""), str(info.get("author_name") or "")
+    except (LinkRefused, ValueError, AttributeError):
+        pass
+    return {
+        "kind": "youtube",
+        "display": "youtube",
+        "title": (title or "YouTube")[:TITLE_LIMIT],
+        "source": f"YouTube · {channel}" if channel else "YouTube",
+        "url": watch,
+        "video_id": video,
+    }
+
+
+def _paragraphs(material: Material, title: str) -> str:
+    """The page's main text without the title it starts with."""
+    lines = material.content.split("\n")
+    while lines and lines[0].strip() in ("", title.strip()):
+        lines = lines[1:]
+    return draft_materials._clean("\n".join(lines))[:TEXT_LIMIT]
+
+
+async def read_link(url: str) -> tuple[dict[str, Any], bytes | None]:
+    """The row's fields for a pasted link, and a linked PDF's bytes."""
+    try:
+        target, _, _ = draft_materials.checked_url(url)
+    except LinkRefused:
+        raise DomainError("MATERIAL_LINK_INVALID", 422) from None
+    video = draft_materials.youtube_id(target)
+    if video:
+        return await _youtube(target, video), None
+    try:
+        fetched = await asyncio.wait_for(draft_materials.fetch(target, PDF_LIMIT), READ_SECONDS)
+    except LinkRefused as refused:
+        if refused.note == "blocked":
+            raise DomainError("MATERIAL_LINK_BLOCKED", 422) from None
+        raise DomainError("MATERIAL_LINK_UNREADABLE", 422) from None
+    except TimeoutError:
+        raise DomainError("MATERIAL_LINK_UNREADABLE", 422) from None
+    kind = fetched.content_type.split(";")[0].strip().lower()
+    if kind == "application/pdf" or (not kind and fetched.body.startswith(b"%PDF-")):
+        pages, text = await read_pdf(fetched.body)
+        fields = {
+            "kind": "pdf",
+            "display": "pdf",
+            "title": _file_title(fetched.url),
+            "source": _host(fetched.url),
+            "url": target,
+            "page_count": pages,
+            "text": text,
+        }
+        return fields, fetched.body
+    if kind in ("text/html", "application/xhtml+xml") or (
+        not kind and b"<html" in fetched.body[:2048].lower()
+    ):
+        page = draft_materials.Fetched(
+            fetched.url, fetched.content_type, fetched.body[:HTML_LIMIT], None
+        )
+        material = draft_materials.html_material(
+            Material(kind="url", index=0, name=_host(fetched.url)), page
+        )
+        title = material.name or _host(fetched.url)
+        text = _paragraphs(material, title) if material.ok else ""
+    elif kind.startswith("text/"):
+        title = _file_title(fetched.url)
+        text = draft_materials._clean(draft_materials.decode_text(fetched.body[:HTML_LIMIT]))
+        text = text[:TEXT_LIMIT]
+    else:
+        raise DomainError("MATERIAL_LINK_UNSUPPORTED", 422)
+    embed = kind != "" and not kind.startswith("text/plain")
+    embed = embed and frame_allowed(fetched.frame_headers, fetched.url)
+    return {
+        "kind": "link",
+        "display": "embed" if embed else "reader",
+        "title": title[:TITLE_LIMIT],
+        "source": _host(fetched.url),
+        "url": fetched.url if embed else target,
+        "text": text,
+    }, None
+
+
+# ---- rows ----
+
+
+def _cleanup(db: Session, course_id: str) -> None:
+    """Unattached materials the editor left behind (the teacher never saved)."""
+    stale = list(
+        db.scalars(
+            select(ActivityMaterial.id).where(
+                ActivityMaterial.course_id == course_id,
+                ActivityMaterial.activity_id.is_(None),
+                ActivityMaterial.created_at < time.time() - UNATTACHED_SECONDS,
+            )
+        )
+    )
+    _remove(db, stale)
+
+
+def _remove(db: Session, ids: list[str]) -> None:
+    if not ids:
+        return
+    db.execute(delete(ActivityMaterialFile).where(ActivityMaterialFile.material_id.in_(ids)))
+    db.execute(delete(ActivityMaterial).where(ActivityMaterial.id.in_(ids)))
+
+
+def create(
+    db: Session, course: Course, owner_id: str, fields: dict[str, Any], data: bytes | None
+) -> ActivityMaterial:
+    _cleanup(db, course.id)
+    row = ActivityMaterial(course_id=course.id, owner_id=owner_id, visible=True, **fields)
+    row.fetched_at = time.time()
+    db.add(row)
+    db.flush()
+    if data is not None:
+        db.add(
+            ActivityMaterialFile(
+                material_id=row.id, content_type="application/pdf", size=len(data), data=data
+            )
+        )
+        db.flush()
+    return row
+
+
+def pdf_fields(filename: str, pages: int, text: str) -> dict[str, Any]:
+    title = (filename or "").strip()[:TITLE_LIMIT] or "PDF"
+    return {
+        "kind": "pdf",
+        "display": "pdf",
+        "title": title,
+        "source": "",
+        "url": None,
+        "page_count": pages,
+        "text": text,
+    }
+
+
+def of_activity(db: Session, activity_id: str, *, visible_only: bool) -> list[ActivityMaterial]:
+    query = select(ActivityMaterial).where(ActivityMaterial.activity_id == activity_id)
+    if visible_only:
+        query = query.where(ActivityMaterial.visible.is_(True))
+    return list(db.scalars(query.order_by(ActivityMaterial.position, ActivityMaterial.created_at)))
+
+
+def get(
+    db: Session, activity: Activity, material_id: str, *, visible_only: bool
+) -> ActivityMaterial:
+    row = db.get(ActivityMaterial, material_id)
+    if row is None or row.activity_id != activity.id or (visible_only and not row.visible):
+        raise DomainError("MATERIAL_NOT_FOUND", 404)
+    return row
+
+
+def file_of(db: Session, row: ActivityMaterial) -> ActivityMaterialFile:
+    stored = db.get(ActivityMaterialFile, row.id)
+    if stored is None:
+        raise DomainError("MATERIAL_NOT_FOUND", 404)
+    return stored
+
+
+def choose(db: Session, activity: Activity, choices: list[tuple[str, bool]]) -> None:
+    """The activity's whole list, in order: attach what is new, remove what is gone."""
+    ids = [material_id for material_id, _ in choices]
+    if len(set(ids)) != len(ids) or len(ids) > MATERIALS_PER_ACTIVITY:
+        raise DomainError("MATERIAL_SELECTION_INVALID", 422)
+    rows = {
+        row.id: row
+        for row in db.scalars(select(ActivityMaterial).where(ActivityMaterial.id.in_(ids)))
+    }
+    for material_id in ids:
+        row = rows.get(material_id)
+        if (
+            row is None
+            or row.course_id != activity.course_id
+            or row.activity_id not in (None, activity.id)
+        ):
+            raise DomainError("MATERIAL_NOT_FOUND", 404)
+    gone = [
+        row.id for row in of_activity(db, activity.id, visible_only=False) if row.id not in rows
+    ]
+    _remove(db, gone)
+    for position, (material_id, visible) in enumerate(choices):
+        row = rows[material_id]
+        row.activity_id = activity.id
+        row.visible = visible
+        row.position = position
+    db.flush()
+
+
+def copy_to(db: Session, source: Activity, duplicate: Activity) -> None:
+    """複製活動 keeps its materials, file bytes included."""
+    for row in of_activity(db, source.id, visible_only=False):
+        twin = ActivityMaterial(
+            course_id=duplicate.course_id,
+            owner_id=row.owner_id,
+            activity_id=duplicate.id,
+            kind=row.kind,
+            display=row.display,
+            title=row.title,
+            url=row.url,
+            source=row.source,
+            video_id=row.video_id,
+            page_count=row.page_count,
+            text=row.text,
+            fetched_at=row.fetched_at,
+            visible=row.visible,
+            position=row.position,
+        )
+        db.add(twin)
+        db.flush()
+        stored = db.get(ActivityMaterialFile, row.id)
+        if stored is not None:
+            db.add(
+                ActivityMaterialFile(
+                    material_id=twin.id,
+                    content_type=stored.content_type,
+                    size=stored.size,
+                    data=stored.data,
+                )
+            )
+    db.flush()
+
+
+def view(row: ActivityMaterial) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "display": row.display,
+        "title": row.title,
+        "source": row.source,
+        "url": row.url,
+        "video_id": row.video_id,
+        "page_count": row.page_count,
+        "visible": row.visible,
+        "readable": bool(row.text.strip()) if row.display == "reader" else True,
+    }
+
+
+def reader_view(row: ActivityMaterial) -> dict[str, Any]:
+    if row.display != "reader":
+        raise DomainError("MATERIAL_NOT_FOUND", 404)
+    paragraphs = [line.strip() for line in row.text.split("\n") if line.strip()]
+    return {
+        "id": row.id,
+        "title": row.title,
+        "url": row.url,
+        "fetched_at": row.fetched_at,
+        "paragraphs": paragraphs,
+    }
+
+
+def visible_texts(db: Session, activity_id: str) -> list[dict[str, str]]:
+    """The text a student may search in 查一查: the visible materials' own words."""
+    return [
+        {"id": row.id, "title": row.title, "text": row.text}
+        for row in of_activity(db, activity_id, visible_only=True)
+        if row.text.strip()
+    ]

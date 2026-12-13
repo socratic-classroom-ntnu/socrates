@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from app.modules.llm_runtime import prompts
 from app.modules.platform import interaction_log
 from app.modules.course_management import draft_materials
+from app.modules.course_management import materials as activity_materials
 from app.modules.course_management import service as course_service
 from app.modules.ai_providers import service as ai_service
 from app.modules.admin import service as admin_service
@@ -45,6 +46,8 @@ REQUEST_LIMIT = 1_100_000
 def request_limit(path: str) -> int:
     if draft_materials.GENERATE_PATH.match(path):
         return draft_materials.REQUEST_LIMIT
+    if activity_materials.UPLOAD_PATH.match(path):
+        return activity_materials.UPLOAD_REQUEST_LIMIT
     return REQUEST_LIMIT
 
 

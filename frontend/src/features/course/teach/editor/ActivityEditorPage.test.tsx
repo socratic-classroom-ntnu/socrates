@@ -148,7 +148,8 @@ test('the editor has a name and a scenario input and no question, option or pane
   openNew()
   const name = await screen.findByLabelText(/^活動名稱/)
   const scenario = screen.getByLabelText(/^情境描述/)
-  expect(screen.getAllByRole('textbox')).toEqual([name, scenario])
+  // 給學生看的資料只多一個貼網址的欄位，沒有「給學生的話」之類的其他欄位
+  expect(screen.getAllByRole('textbox')).toEqual([name, scenario, screen.getByLabelText('貼上網址')])
   expect(name.tagName).toBe('INPUT')
   expect(name).toHaveAttribute('maxlength', '40')
   expect(scenario.tagName).toBe('TEXTAREA')

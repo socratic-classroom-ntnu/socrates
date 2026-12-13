@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     JSON,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -140,3 +141,57 @@ class TeacherBankItem(Base):
     # by creating an activity): the list shows the latest first.
     banked_at: Mapped[float] = mapped_column(Float)
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class ActivityMaterial(Base):
+    """給學生看的資料: a PDF the teacher uploaded or a link they pasted, shown to the activity's
+    students under 老師的資料 when ``visible``. A material is made for the teacher before the
+    activity exists (新增活動 has no id yet); saving the activity attaches it (activity_id).
+    It sits outside the revision: changing the list never touches the questions."""
+
+    __tablename__ = "activity_materials"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    course_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("courses.id", name="fk_activity_materials_course_id"), index=True
+    )
+    owner_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("accounts.id", name="fk_activity_materials_owner_id")
+    )
+    activity_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("activities.id", name="fk_activity_materials_activity_id"),
+        nullable=True,
+        index=True,
+    )
+    # pdf (uploaded file), youtube (official player) or link (a web page)
+    kind: Mapped[str] = mapped_column(String(16))
+    # How a student sees it: pdf, youtube, embed (the page in a frame) or reader (its text here)
+    display: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(200))
+    url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The site's name or host, shown under the title (課程網站, youtube.com · 頻道…)
+    source: Mapped[str] = mapped_column(String(200), default="")
+    video_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The readable text: a reader page's paragraphs, or a PDF's text layer for 查一查
+    text: Mapped[str] = mapped_column(Text, default="")
+    fetched_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+    visible: Mapped[bool] = mapped_column(Boolean, default=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class ActivityMaterialFile(Base):
+    """An uploaded PDF's bytes, apart from its row so listing materials never reads them."""
+
+    __tablename__ = "activity_material_files"
+
+    material_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("activity_materials.id", name="fk_activity_material_files_material_id"),
+        primary_key=True,
+    )
+    content_type: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary)

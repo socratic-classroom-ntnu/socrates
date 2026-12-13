@@ -48,6 +48,11 @@ def _status(activity: Activity, at: float) -> ActivityStatus:
     return status(cast(ActivityTimes, activity), at)
 
 
+def has_opened(activity: Activity, at: float) -> bool:
+    """Open or ended: what its students may see (給學生看的資料)."""
+    return _status(activity, at) in ("open", "ended")
+
+
 def get_activity(db, activity_id: str) -> Activity:
     """A soft-deleted activity is indistinguishable from a missing one."""
     activity = db.scalar(

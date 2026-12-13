@@ -1,0 +1,22 @@
+/* 新增／編輯活動的「給學生看的資料」卡片（設計稿 V1-15） */
+.intro { margin: 4px 0 0; color: var(--ui-color-muted); font-size: 13px; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.url { flex: 1 1 260px; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--ui-color-border); border-radius: 10px; background: var(--ui-color-panel); color: var(--ui-color-ink); font: inherit; font-size: 15px; }
+.url:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
+.addButton { display: inline-flex; align-items: center; gap: 6px; }
+.hint { margin: 0; color: var(--ui-color-muted); font-size: 13px; }
+.empty { margin: 0; padding: 14px; border: 1px dashed var(--ui-color-border); border-radius: 10px; color: var(--ui-color-muted); font-size: 14px; }
+.list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--ui-color-line); border-radius: 10px; background: var(--ui-color-panel); }
+.icon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 9px; background: var(--ui-color-primary-soft); color: var(--ui-color-primary); }
+.text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.text strong { font-size: 15px; overflow-wrap: anywhere; }
+.meta { color: var(--ui-color-muted); font-size: 12px; overflow-wrap: anywhere; }
+.status, .statusReader { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-color-success); font-size: 12px; font-weight: 700; }
+.statusReader { color: var(--ui-color-warn-ink); }
+.visible { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.visible input { width: 18px; height: 18px; accent-color: var(--ui-color-primary); }
+.remove { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--ui-color-muted); cursor: pointer; }
+.remove:hover { background: var(--ui-color-danger-soft); color: var(--ui-color-danger); }
+.remove:focus-visible { outline: 2px solid var(--ui-color-primary); }

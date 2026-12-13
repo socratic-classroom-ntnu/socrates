@@ -39,6 +39,20 @@ const SOLO_CODES = new Set([
   'SOLO_STEP_NOT_READY',
 ]);
 
+// 給學生看的資料：上傳與加連結時的錯誤（materials:errors）
+const MATERIAL_CODES = new Set([
+  'MATERIAL_BUSY',
+  'MATERIAL_FILE_TOO_LARGE',
+  'MATERIAL_FILE_TYPE',
+  'MATERIAL_LINK_BLOCKED',
+  'MATERIAL_LINK_INVALID',
+  'MATERIAL_LINK_UNREADABLE',
+  'MATERIAL_LINK_UNSUPPORTED',
+  'MATERIAL_NOT_FOUND',
+  'MATERIAL_PDF_UNREADABLE',
+  'MATERIAL_SELECTION_INVALID',
+]);
+
 /** New pages translate errors by code and status only; a backend sentence (often Chinese) is never shown. */
 export function errorMessage(t: Translate, error: unknown, namespace = 'common'): string {
   if (!(error instanceof ApiError)) return t('common:errors.generic');
@@ -46,6 +60,7 @@ export function errorMessage(t: Translate, error: unknown, namespace = 'common')
   if (typeof error.detail === 'string' && COMMON_CODES.has(error.detail)) return t(`common:errors.${error.detail}`);
   if (error.status === 429) return t('common:errors.RATE_LIMITED');
   if (typeof error.detail === 'string' && namespace === 'solo' && SOLO_CODES.has(error.detail)) return t(`solo:errors.${error.detail}`);
+  if (typeof error.detail === 'string' && namespace === 'materials' && MATERIAL_CODES.has(error.detail)) return t(`materials:errors.${error.detail}`);
   if (error.status === 422) return t('common:errors.invalidInput');
   if (error.status >= 500) return t('common:errors.server');
   return t('common:errors.generic');

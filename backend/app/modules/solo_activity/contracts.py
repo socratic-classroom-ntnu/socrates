@@ -713,7 +713,7 @@ class DecisionFactorsView(View):
 
 # A student's searches in one activity; failed searches, declines and searches that found nothing
 # do not count.
-SEARCH_LIMIT = 10
+SEARCH_LIMIT = 20
 SEARCH_QUERY_LIMIT = 200
 SearchKind = Literal["free", "news", "philosophers", "opposing", "terms"]
 SearchOutcome = Literal["results", "empty", "declined"]

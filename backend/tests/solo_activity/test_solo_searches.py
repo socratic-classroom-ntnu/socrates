@@ -400,3 +400,148 @@ def test_every_quote_names_its_source(quote):
     assert quote["reading"]["url"].startswith("https://plato.stanford.edu/entries/")
     assert quote.get("source_url", "https://").startswith("https://")
     assert quote["keywords"]
+
+
+# ---- durable quota reservations -----------------------------------------------------------
+
+
+def seed_results(activity_id, account_id, count):
+    with storage.transaction() as db:
+        for _ in range(count):
+            db.add(
+                SoloSearch(
+                    activity_id=activity_id,
+                    account_id=account_id,
+                    kind="free",
+                    query="例子",
+                    outcome="results",
+                    counted=True,
+                    result={},
+                )
+            )
+
+
+def reserve(s, at=None):
+    from app.modules.identity_access.repositories import Account
+    from app.modules.solo_activity.contracts import SoloSearchBody
+
+    with storage.transaction() as db:
+        return research.prepare(
+            db,
+            db.get(Account, s["student"]["id"]),
+            s["activity_id"],
+            SoloSearchBody(query="例子"),
+            research.service.now() if at is None else at,
+        )
+
+
+def test_twentieth_result_is_persistent_and_twenty_first_is_rejected(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    assert SEARCH_LIMIT == 20
+    seed_results(s["activity_id"], s["student"]["id"], 19)
+    replies += [SCREEN, FOUND]
+    assert search(client, s["activity_id"], query="最後一次").status_code == 201
+    # New read/transaction, as on a page reload: the durable count remains exhausted.
+    assert searches(client, s["activity_id"])["used"] == 20
+    assert search(client, s["activity_id"], query="更多").json() == {"detail": "SOLO_SEARCH_LIMIT"}
+    assert len(calls) == 2
+
+
+def test_pending_slot_blocks_overbooking_and_is_private(client, provider):
+    s = setup(client)
+    seed_results(s["activity_id"], s["student"]["id"], 19)
+    prepared = reserve(s)
+    assert len(searches(client, s["activity_id"])["items"]) == 19
+    assert search(client, s["activity_id"], query="另一分頁").status_code == 429
+    research._keep(prepared, "results", research._result(), at=research.service.now())
+    assert searches(client, s["activity_id"])["used"] == 20
+
+
+def test_failed_last_slot_can_be_retried(client, provider):
+    _, replies = provider
+    s = setup(client)
+    seed_results(s["activity_id"], s["student"]["id"], 19)
+    replies += [SCREEN, RuntimeError("down"), SCREEN, FOUND]
+    assert search(client, s["activity_id"], query="先試").status_code == 502
+    assert search(client, s["activity_id"], query="再試").status_code == 201
+    assert searches(client, s["activity_id"])["used"] == 20
+
+
+def test_quota_is_separate_for_each_student_and_activity(client, provider):
+    from tests.course_management.test_activities_api import create_activity
+
+    _, replies = provider
+    s = setup(client)
+    seed_results(s["activity_id"], s["student"]["id"], 20)
+    switch(client, s["teacher"])
+    other = create_activity(client, s["course"]["id"])
+    assert act(client, other["id"], "publish").status_code == 200
+    switch(client, s["student"])
+    replies += [SCREEN, FOUND]
+    assert search(client, other["id"], query="另一活動").status_code == 201
+    assert searches(client, other["id"])["used"] == 1
+    switch(client, s["teacher"])
+    join(client, s["course"], "classmate")
+    replies += [SCREEN, FOUND]
+    assert search(client, s["activity_id"], query="另一學生").status_code == 201
+    assert searches(client, s["activity_id"])["used"] == 1
+
+
+def test_crashed_worker_reservation_expires(client, provider):
+    s = setup(client)
+    seed_results(s["activity_id"], s["student"]["id"], 19)
+    now = research.service.now()
+    old = reserve(s, now)
+    new = reserve(s, now + research.REQUEST_SECONDS + 61)
+    assert old["reservation_id"] != new["reservation_id"]
+    with storage.transaction() as db:
+        assert db.get(SoloSearch, old["reservation_id"]) is None
+
+
+def test_private_practice_can_search_with_capable_provider(client, student, at, provider):
+    from tests.solo_activity.test_practice_api import start
+
+    _, replies = provider
+    started = start(client).json()
+    replies += [SCREEN, FOUND]
+    response = search(client, started["activity_id"], query="例子")
+    assert response.status_code == 201, response.text
+    assert searches(client, started["activity_id"])["used"] == 1
+
+
+def test_cancelled_search_releases_reservation(client, provider, monkeypatch):
+    s = setup(client)
+    prepared = reserve(s)
+
+    async def cancelled(_):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(research, "_look_up", cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(research.run(prepared, research.service.now))
+    assert kept() == 0
+
+
+def test_concurrent_preparations_cannot_reserve_beyond_twenty(client, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from app.modules.platform.errors import DomainError
+
+    if storage.engine().dialect.name != "postgresql":
+        pytest.skip("requires PostgreSQL row locks")
+    s = setup(client)
+    seed_results(s["activity_id"], s["student"]["id"], 19)
+    ready = Barrier(2, timeout=5)
+
+    def attempt():
+        ready.wait()
+        try:
+            return reserve(s)["reservation_id"]
+        except DomainError as error:
+            return error.code
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda _: attempt(), range(2)))
+    assert results.count("SOLO_SEARCH_LIMIT") == 1
+    assert kept() == 20

@@ -3,6 +3,8 @@
 One search runs in three steps, like a tutor turn: Tx1 checks the student may search (enrolled,
 the activity open, under SEARCH_LIMIT, a connection that can search) and prepares the request; the
 provider is awaited outside any transaction, through the iron rules; Tx2 keeps the result.
+Tx1 reserves a durable slot under a student row lock; pending slots expire after the request
+deadline plus a minute for cleanup, so a crashed worker cannot consume quota permanently.
 
 1. student_research_screen reads what the student typed. A request for the answer itself (what to
    think, which side is right) is not searched: the page sends the student back to the tutor. It
@@ -28,7 +30,7 @@ import unicodedata
 from collections.abc import Callable
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.modules.ai_providers.service import (
@@ -121,12 +123,20 @@ def prepare(
     db: Session, account: Account, activity_id: str, body: SoloSearchBody, at: float
 ) -> dict[str, Any]:
     activity, revision, course = _open_activity(db, account, activity_id, at)
-    if course.practice_account_id is not None:
-        raise DomainError("SOLO_SEARCH_UNAVAILABLE", 424)
     if service._ended(activity, at):
         raise DomainError("ACTIVITY_ENDED", 409)
     if service._status(activity, at) != "open":
         raise DomainError("ACTIVITY_NOT_OPEN", 409)
+    # Serialize reservations across tabs/processes; no lock spans the provider call.
+    db.scalar(select(Account).where(Account.id == account.id).with_for_update())
+    db.execute(
+        delete(SoloSearch).where(
+            SoloSearch.activity_id == activity.id,
+            SoloSearch.account_id == account.id,
+            SoloSearch.outcome == "pending",
+            SoloSearch.created_at < at - REQUEST_SECONDS - 60,
+        )
+    )
     if _used(db, activity.id, account.id) >= SEARCH_LIMIT:
         raise DomainError("SOLO_SEARCH_LIMIT", 429)
     enforce_rate_limit(db, f"solo-search:{account.id}", HOURLY, 3600, error_code="RATE_LIMITED")
@@ -165,7 +175,20 @@ def prepare(
             "candidates": philosophers.candidates(),
             "output_locale": context["output_locale"],
         }
+    reservation = SoloSearch(
+        activity_id=activity.id,
+        account_id=account.id,
+        kind=body.kind,
+        query=body.query,
+        outcome="pending",
+        counted=True,
+        result={},
+        created_at=at,
+    )
+    db.add(reservation)
+    db.flush()
     return {
+        "reservation_id": reservation.id,
         "locale": service._student_locale(account),
         "account_id": account.id,
         "activity_id": activity.id,
@@ -368,10 +391,19 @@ async def run(prepared: dict[str, Any], at_end: Callable[[], float]) -> dict[str
     SOLO_SEARCH_FAILED past REQUEST_SECONDS: the proxy in front gives up at 130 seconds."""
     look_up = _philosophers if prepared["kind"] == "philosophers" else _look_up
     try:
-        outcome, result = await asyncio.wait_for(look_up(prepared), REQUEST_SECONDS)
-    except TimeoutError:
-        raise DomainError("SOLO_SEARCH_FAILED", 502) from None
-    return _keep(prepared, outcome, result, at=at_end())
+        try:
+            outcome, result = await asyncio.wait_for(look_up(prepared), REQUEST_SECONDS)
+        except TimeoutError:
+            raise DomainError("SOLO_SEARCH_FAILED", 502) from None
+        return _keep(prepared, outcome, result, at=at_end())
+    finally:
+        # Includes provider failure, timeout and cancellation. Completed results survive.
+        with transaction() as db:
+            db.execute(
+                delete(SoloSearch).where(
+                    SoloSearch.id == prepared["reservation_id"], SoloSearch.outcome == "pending"
+                )
+            )
 
 
 def _result(**found: Any) -> dict[str, Any]:
@@ -444,17 +476,13 @@ def _keep(
         course = db.get(Course, activity.course_id)
         # Removed from the course meanwhile: nothing is kept.
         service._enrollment(db, account, course, "ACTIVITY_NOT_FOUND", lock=True)
-        row = SoloSearch(
-            activity_id=activity.id,
-            account_id=account.id,
-            kind=prepared["kind"],
-            query=prepared["query"],
-            outcome=outcome,
-            counted=outcome == "results",
-            result=result,
-            created_at=at,
-        )
-        db.add(row)
+        row = db.get(SoloSearch, prepared["reservation_id"])
+        if row is None or row.outcome != "pending":
+            raise DomainError("SOLO_SEARCH_FAILED", 502)
+        row.outcome = outcome
+        row.counted = outcome == "results"
+        row.result = result
+        row.created_at = at
         db.flush()
         return view(row, prepared["locale"])
 
@@ -490,7 +518,11 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
     activity, _, _ = _open_activity(db, account, activity_id, at)
     rows = db.scalars(
         select(SoloSearch)
-        .where(SoloSearch.activity_id == activity.id, SoloSearch.account_id == account.id)
+        .where(
+            SoloSearch.activity_id == activity.id,
+            SoloSearch.account_id == account.id,
+            SoloSearch.outcome != "pending",
+        )
         .order_by(SoloSearch.created_at.desc(), SoloSearch.id)
     )
     items = [view(row, service._student_locale(account)) for row in rows]

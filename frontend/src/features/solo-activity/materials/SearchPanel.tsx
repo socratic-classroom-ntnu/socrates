@@ -23,7 +23,6 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
   const { list, current, pending, problem, last } = search
   const [query, setQuery] = useState('')
   const [followUp, setFollowUp] = useState('')
-  const limit = list?.limit ?? null
   const left = list ? Math.max(0, list.limit - list.used) : null
   const usedUp = problem === 'limit' || left === 0
   const closed = problem === 'ended' || problem === 'unavailable'
@@ -45,13 +44,8 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
     search.run({ kind: 'free', query: words })
   }
 
-  const note = problem === 'failed' ? t('search.notCountedFailed')
-    : current && !current.counted && !pending && !problem ? t('search.notCounted') : ''
-  const counter = usedUp && limit !== null ? t('search.usedUp', { used: limit, count: limit })
-    : left !== null ? t('search.left', { count: left }) + (note ? ` · ${note}` : '') : ''
-
   return <div className={styles.search}>
-    <div className={styles.listHead}><h3>{t('search.title')}</h3>{counter && <span>{counter}</span>}</div>
+    <div className={styles.listHead}><h3>{t('search.title')}</h3></div>
     <form role="search" className={styles.searchForm} onSubmit={submit}>
       <label htmlFor="solo-search-input" className={styles.searchLabel}><SearchIcon /><span className={styles.visuallyHidden}>{t('search.title')}</span></label>
       <input
@@ -76,7 +70,7 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
           <button type="button" className={styles.outline} onClick={search.cancel}>{t('search.cancel')}</button>
         </div>
         : problem === 'limit' || (usedUp && !current)
-          ? <Limit search={search} limit={limit ?? 0} onShowMaterials={onShowMaterials} />
+          ? <Limit search={search} onShowMaterials={onShowMaterials} />
           : problem === 'ended'
             ? <p className={styles.endedNote}><InfoIcon />{t('search.ended')}</p>
             : problem === 'unavailable'
@@ -145,11 +139,11 @@ function History({ search }: { search: SoloSearchState }) {
   </div>
 }
 
-function Limit({ search, limit, onShowMaterials }: { search: SoloSearchState; limit: number; onShowMaterials(): void }) {
+function Limit({ search, onShowMaterials }: { search: SoloSearchState; onShowMaterials(): void }) {
   const { t } = useT('materials')
   return <>
     <div className={styles.searchCard}>
-      <strong>{t('search.limitTitle', { count: limit })}</strong>
+      <strong>{t('search.limitTitle')}</strong>
       <p>{t('search.limitBody')}</p>
     </div>
     <History search={search} />

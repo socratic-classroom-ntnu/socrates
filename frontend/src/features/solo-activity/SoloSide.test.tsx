@@ -193,8 +193,8 @@ test('a suggested direction searches the web and shows sources', async () => {
   jest.mocked(typedApi).mockResolvedValue(found() as never)
   show()
   searchTab()
-  expect(await screen.findByText('這次還能查 10 次')).toBeInTheDocument()
-  expect(screen.getByText('你查了什麼，蘇格拉底不會知道。')).toBeInTheDocument()
+  expect(await screen.findByText('你查了什麼，蘇格拉底不會知道。')).toBeInTheDocument()
+  expect(screen.queryByText(/還能查|不算次數/)).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /相關新聞/ }))
   expect(typedApi).toHaveBeenCalledWith('/solo/activities/{activity_id}/searches', 'POST', expect.objectContaining({
     path: { activity_id: 'a-1' },
@@ -204,7 +204,7 @@ test('a suggested direction searches the web and shows sources', async () => {
   expect(card).toHaveAttribute('href', 'https://www.nature.com/articles/x')
   expect(card).toHaveAttribute('target', '_blank')
   expect(screen.getByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
-  expect(screen.getByText('這次還能查 9 次')).toBeInTheDocument()
+  expect(screen.queryByText(/還能查|不算次數/)).not.toBeInTheDocument()
 })
 
 test('typed words are searched, and a follow-up names the search before it', async () => {
@@ -231,7 +231,7 @@ test('asking for the answer is turned back to Socrates and does not count', asyn
   fireEvent.change(await screen.findByRole('searchbox'), { target: { value: '到底要不要扳？' } })
   fireEvent.click(screen.getByRole('button', { name: '查' }))
   expect(await screen.findByText('這一題要你自己想')).toBeInTheDocument()
-  expect(screen.getByText('這次還能查 10 次 · 這一問不算次數')).toBeInTheDocument()
+  expect(screen.queryByText(/還能查|不算次數/)).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '回到對話，告訴蘇格拉底' }))
   expect(onTalk).toHaveBeenCalled()
 })
@@ -259,7 +259,7 @@ test('a failed search keeps the words and can be tried again', async () => {
   fireEvent.click(screen.getByRole('button', { name: '查' }))
   expect(await screen.findByText('網路搜尋暫時沒有回應')).toBeInTheDocument()
   expect(screen.getByRole('searchbox')).toHaveValue('例子')
-  expect(screen.getByText('這次還能查 10 次 · 失敗不算次數')).toBeInTheDocument()
+  expect(screen.queryByText(/還能查|不算次數/)).not.toBeInTheDocument()
   jest.mocked(typedApi).mockResolvedValueOnce(found() as never)
   fireEvent.click(screen.getByRole('button', { name: '再試一次' }))
   expect(await screen.findByRole('link', { name: /The Moral Machine/ })).toBeInTheDocument()
@@ -273,8 +273,8 @@ test('once the limit is used up only what was found stays', async () => {
   })
   show()
   searchTab()
-  expect(await screen.findByText('10 / 10 次已用完')).toBeInTheDocument()
-  expect(screen.getByText('這次活動最多查 10 次，你已經查完了')).toBeInTheDocument()
+  expect(await screen.findByText('目前無法繼續查詢')).toBeInTheDocument()
+  expect(screen.queryByText(/10|次/)).not.toBeInTheDocument()
   expect(screen.getByRole('searchbox')).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: /真實的例子/ }))
   expect(screen.getByRole('link', { name: /The Moral Machine/ })).toBeInTheDocument()

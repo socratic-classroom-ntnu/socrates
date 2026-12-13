@@ -20,7 +20,7 @@ test('search stays usable without displaying quota or remaining searches', () =>
   const { container, search } = show(19)
   expect(container).not.toHaveTextContent(/19|20|次|剩餘|還能查/)
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '新聞' } })
-  fireEvent.click(screen.getByRole('button', { name: '查', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: /^查$/ }))
   expect(search.run).toHaveBeenCalledWith({ kind: 'free', query: '新聞' })
 })
 

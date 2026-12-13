@@ -57,6 +57,14 @@ export function InfoIcon() {
   return <svg {...base} width={16} height={16}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
 }
 
+export function SearchIcon() {
+  return <svg {...base}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg>
+}
+
+export function BookIcon() {
+  return <svg {...base} width={16} height={16}><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M9 7h6" /></svg>
+}
+
 export function materialIcon(display: string) {
   if (display === 'pdf') return <FileIcon />
   if (display === 'youtube') return <PlayIcon />

@@ -420,6 +420,21 @@ class ActivityDraftOutput(Strict):
     source_ids: list[str] = Field(max_length=12)
 
 
+class ResearchScreen(Strict):
+    """student_research_screen output: before a student's 查一查 is searched, whether it asks
+    for the answer to the activity's question, and the search terms to use.
+
+    own_thinking=1: the student asks what to think or which side is right — nothing is searched,
+    the page sends them back to the tutor. query: short search terms (empty when own_thinking=1).
+    suggestions: other, shorter ways to search for the same thing, shown when nothing is found.
+    """
+
+    # 0/1 rather than bool, as in the solo activity's contracts (Gemini's responseSchema).
+    own_thinking: int = Field(ge=0, le=1)
+    query: str = Field(max_length=120)
+    suggestions: list[str] = Field(max_length=3)
+
+
 class WebSource(Strict):
     """A page the provider's web search attached to its answer (not a link the model wrote)."""
 

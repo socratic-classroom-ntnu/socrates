@@ -707,3 +707,63 @@ class DecisionFactorsView(View):
     taxonomy_version: str
     stances: list[FactorStanceView]
     students: list[FactorStudentView]
+
+
+# ---- 查一查 ------------------------------------------------------------------------------------
+
+# A student's searches in one activity; failed searches, declines and searches that found nothing
+# do not count.
+SEARCH_LIMIT = 10
+SEARCH_QUERY_LIMIT = 200
+SearchKind = Literal["free", "news", "opposing", "terms"]
+SearchOutcome = Literal["results", "empty", "declined"]
+
+
+class SoloSearchBody(TrimmedModel):
+    """query: the student's words (may be empty when a suggested direction is picked).
+    after: the search this one follows up (追問一句)."""
+
+    kind: SearchKind = "free"
+    query: str = Field(default="", max_length=SEARCH_QUERY_LIMIT)
+    after: str | None = Field(default=None, max_length=36)
+
+    @model_validator(mode="after")
+    def has_words(self) -> "SoloSearchBody":
+        if self.kind == "free" and not self.query:
+            raise ValueError("free search needs a query")
+        return self
+
+
+class SoloSearchSourceView(View):
+    url: str
+    title: str
+    outlet: str
+    excerpt: str
+
+
+class SoloSearchMaterialView(View):
+    """The teacher's material whose words match the search best (local match, no AI)."""
+
+    material_id: str
+    title: str
+    excerpt: str
+
+
+class SoloSearchView(View):
+    id: str
+    kind: SearchKind
+    query: str
+    search_terms: str
+    outcome: SearchOutcome
+    counted: bool
+    summary: str
+    sources: list[SoloSearchSourceView]
+    material: SoloSearchMaterialView | None
+    suggestions: list[str]
+    created_at: float
+
+
+class SoloSearchList(View):
+    limit: int
+    used: int
+    items: list[SoloSearchView]

@@ -1,0 +1,446 @@
+"""查一查: a solo student looks things up beside the dialogue, in an open activity.
+
+One search runs in three steps, like a tutor turn: Tx1 checks the student may search (enrolled,
+the activity open, under SEARCH_LIMIT, a connection that can search) and prepares the request; the
+provider is awaited outside any transaction, through the iron rules; Tx2 keeps the result.
+
+1. student_research_screen reads what the student typed. A request for the answer itself (what to
+   think, which side is right) is not searched: the page sends the student back to the tutor. It
+   otherwise picks the search terms, and shorter ones for when nothing is found.
+2. The teacher's visible materials are matched against those words on the server (no AI), so the
+   page can point at a passage of 老師的資料.
+3. student_research searches the web with the provider's own search, on the first of the course's
+   connections that can, then the next one when a search fails. The sources are the pages the
+   provider cites, never links the model wrote.
+
+Only searches that found something count toward the limit; declines and searches that found
+nothing are kept but not counted, failures are not kept. The tutor never sees any of it, and
+neither does the teacher.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import re
+import time
+import unicodedata
+from collections.abc import Callable
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.modules.ai_providers.service import (
+    provider_generate,
+    record_direct_call_audit,
+    supports_web_search,
+)
+from app.modules.course_management import service as course_service
+from app.modules.course_management.repositories import Activity, ActivityRevision, Course
+from app.modules.identity_access.repositories import Account
+from app.modules.llm_runtime.contracts import ResearchScreen, WebResearch
+from app.modules.llm_runtime.service import compile_program, guarded_generate
+from app.modules.platform.errors import DomainError
+from app.modules.platform.rate_limit import enforce_rate_limit
+from app.modules.platform.storage import transaction
+from app.modules.solo_activity import service
+from app.modules.solo_activity.contracts import SEARCH_LIMIT, SoloSearchBody
+from app.modules.solo_activity.repositories import SoloSearch
+from app.modules.solo_activity.tutor_chain import course_bindings
+
+SCREEN = "student_research_screen"
+RESEARCH = "student_research"
+# The whole search ends within REQUEST_SECONDS, under the proxy's 130 seconds
+# (deploy/stage/nginx.conf.template); each call has its own cap inside it.
+REQUEST_SECONDS = 120
+SCREEN_SECONDS = 30
+RESEARCH_SECONDS = 80
+OUTPUT_TOKENS = 4096
+SEARCH_USES = 4
+# Anthropic's web_search only, as in AI 出題: sources that do not refuse its crawler.
+ANTHROPIC_DOMAINS = (
+    "twreporter.org",
+    "pts.org.tw",
+    "cna.com.tw",
+    "cw.com.tw",
+    "theinitium.com",
+    "cnn.com",
+    "wikipedia.org",
+    "plato.stanford.edu",
+    "iep.utm.edu",
+    "britannica.com",
+)
+SOURCES_SHOWN = 5
+EXCERPT = 360
+PREVIOUS_SUMMARY = 600
+# Every search, whatever its outcome, per student per hour: declines and empty searches are free
+# for the limit but not for the provider.
+HOURLY = 30
+
+
+# ---- Tx1 ---------------------------------------------------------------------------------------
+
+
+def _open_activity(
+    db: Session, account: Account, activity_id: str, at: float
+) -> tuple[Activity, ActivityRevision, Course]:
+    activity, revision = service._published_activity(db, activity_id)
+    course = db.get(Course, activity.course_id)
+    service._enrollment(db, account, course, "ACTIVITY_NOT_FOUND")
+    return activity, revision, course
+
+
+def _used(db: Session, activity_id: str, account_id: str) -> int:
+    return int(
+        db.scalar(
+            select(func.count())
+            .select_from(SoloSearch)
+            .where(
+                SoloSearch.activity_id == activity_id,
+                SoloSearch.account_id == account_id,
+                SoloSearch.counted.is_(True),
+            )
+        )
+        or 0
+    )
+
+
+def _scenario(db: Session, activity_id: str, account_id: str, revision: ActivityRevision) -> str:
+    """The scenario the student is on now; the activity's first one before they start."""
+    row = service._own_attempt(db, activity_id, account_id)
+    if row is not None:
+        state = service._state(row)
+        if 0 <= state.scenario_index < len(state.progress):
+            return str(state.progress[state.scenario_index].text)
+    return str((revision.content or {}).get("scenario", ""))
+
+
+def prepare(
+    db: Session, account: Account, activity_id: str, body: SoloSearchBody, at: float
+) -> dict[str, Any]:
+    activity, revision, course = _open_activity(db, account, activity_id, at)
+    if course.practice_account_id is not None:
+        raise DomainError("SOLO_SEARCH_UNAVAILABLE", 424)
+    if service._ended(activity, at):
+        raise DomainError("ACTIVITY_ENDED", 409)
+    if service._status(activity, at) != "open":
+        raise DomainError("ACTIVITY_NOT_OPEN", 409)
+    if _used(db, activity.id, account.id) >= SEARCH_LIMIT:
+        raise DomainError("SOLO_SEARCH_LIMIT", 429)
+    enforce_rate_limit(db, f"solo-search:{account.id}", HOURLY, 3600, error_code="RATE_LIMITED")
+    bindings = course_bindings(db, course, service.ROLE)
+    searchers = [b for b in bindings if supports_web_search(b)]
+    if not searchers:
+        raise DomainError("SOLO_SEARCH_UNAVAILABLE", 424)
+    previous: dict[str, str] | None = None
+    if body.after is not None:
+        before = db.get(SoloSearch, body.after)
+        if (
+            before is None
+            or before.activity_id != activity.id
+            or before.account_id != account.id
+            or before.outcome != "results"
+        ):
+            raise DomainError("SOLO_SEARCH_NOT_FOUND", 404)
+        previous = {
+            "query": before.result.get("search_terms", ""),
+            "summary": before.result.get("summary", "")[:PREVIOUS_SUMMARY],
+        }
+    context: dict[str, Any] = {
+        # A teacher key (llm_runtime's TEACHER_KEYS): never screened as student input.
+        "scenario": _scenario(db, activity.id, account.id, revision),
+        "student_query": body.query,
+        "search_kind": body.kind,
+        "output_locale": service._student_locale(account),
+    }
+    if previous is not None:
+        context["previous"] = previous
+    return {
+        "account_id": account.id,
+        "activity_id": activity.id,
+        "kind": body.kind,
+        "query": body.query,
+        # The course's connections, in order: any of them screens; only searchers search.
+        "bindings": bindings,
+        "searchers": searchers,
+        "context": context,
+        "materials": course_service.visible_material_texts(db, activity.id),
+    }
+
+
+# ---- the provider ----------------------------------------------------------------------------
+
+
+async def _call(
+    prepared: dict[str, Any],
+    binding: dict[str, Any],
+    kind: str,
+    context: dict[str, Any],
+    seconds: float,
+    **options: Any,
+) -> dict[str, Any]:
+    with transaction() as db:
+        messages, schema, _ = compile_program(db, kind, context)
+
+    async def no_delta(_: str) -> None:
+        return None
+
+    endpoint = "solo.search_screen" if kind == SCREEN else "solo.search"
+    started = time.monotonic()
+    try:
+        result, audit = await asyncio.wait_for(
+            guarded_generate(
+                binding,
+                messages,
+                schema,
+                no_delta,
+                kind=kind,
+                context=context,
+                generate=functools.partial(
+                    provider_generate, max_output_tokens=OUTPUT_TOKENS, **options
+                ),
+            ),
+            seconds,
+        )
+    except Exception as exc:
+        reason = (
+            getattr(exc, "reason", None)
+            or getattr(exc, "code", None)
+            or ("PROVIDER_TIMEOUT" if isinstance(exc, TimeoutError) else type(exc).__name__)
+        )
+        _audit(prepared, binding, endpoint, started, None, str(reason))
+        raise
+    _audit(prepared, binding, endpoint, started, audit, None)
+    return dict(result)
+
+
+def _audit(
+    prepared: dict[str, Any],
+    binding: dict[str, Any],
+    endpoint: str,
+    started: float,
+    audit: dict[str, Any] | None,
+    reason: str | None,
+) -> None:
+    record_direct_call_audit(
+        actor_id=prepared["account_id"],
+        endpoint=endpoint,
+        role=service.ROLE,
+        binding=binding,
+        state="FAILED" if reason else "READY",
+        audit=audit,
+        reason_code=reason,
+        latency_ms=round((time.monotonic() - started) * 1000),
+    )
+
+
+async def _screen(prepared: dict[str, Any]) -> ResearchScreen:
+    for binding in prepared["bindings"]:
+        try:
+            raw = await _call(prepared, binding, SCREEN, prepared["context"], SCREEN_SECONDS)
+            return ResearchScreen.model_validate(raw)
+        except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
+            continue
+    raise DomainError("SOLO_SEARCH_FAILED", 502)
+
+
+def _excerpt(text: str, limit: int = EXCERPT) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+async def _sources(found: WebResearch) -> list[dict[str, str]]:
+    urls = await course_service.original_urls([source.url for source in found.sources])
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for source, url in zip(found.sources, urls, strict=True):
+        if not url.startswith(("https://", "http://")):
+            continue
+        key = course_service.same_page_key(url)
+        if key in seen:
+            continue
+        seen.add(key)
+        name = course_service.outlet(url)
+        title = source.title if source.title and source.title != name else name
+        out.append({"url": url, "title": title, "outlet": name, "excerpt": _excerpt(source.quote)})
+    return out[:SOURCES_SHOWN]
+
+
+async def _research(prepared: dict[str, Any], terms: str) -> tuple[str, list[dict[str, str]]]:
+    """The first search with sources; ("", []) when every search ran and found none.
+    SOLO_SEARCH_FAILED when none of them ran."""
+    context = {**prepared["context"], "search_query": terms}
+    context.pop("student_query", None)
+    ran = False
+    for binding in prepared["searchers"]:
+        search: dict[str, Any] = {"max_uses": SEARCH_USES}
+        if binding.get("adapter") == "anthropic":
+            search["allowed_domains"] = list(ANTHROPIC_DOMAINS)
+        try:
+            raw = await _call(
+                prepared, binding, RESEARCH, context, RESEARCH_SECONDS, web_search=search
+            )
+            found = WebResearch.model_validate(raw)
+        except Exception:  # noqa: BLE001 — a failed search moves on to the next connection
+            continue
+        ran = True
+        sources = await _sources(found)
+        if sources:
+            return found.text.strip(), sources
+    if not ran:
+        raise DomainError("SOLO_SEARCH_FAILED", 502)
+    return "", []
+
+
+# ---- the teacher's materials (no AI) -------------------------------------------------------
+
+_CJK = re.compile(r"[㐀-鿿豈-﫿]+")
+_WORD = re.compile(r"[a-z0-9]{3,}")
+_CHUNK = 320
+_STOP = frozenset({"the", "and", "for", "what", "with", "什麼", "怎麼", "為什", "是什", "一個"})
+
+
+def _words(text: str) -> set[str]:
+    text = unicodedata.normalize("NFKC", text).lower()
+    found = set(_WORD.findall(text))
+    for run in _CJK.findall(text):
+        found |= {run[i : i + 2] for i in range(len(run) - 1)}
+    return found - _STOP
+
+
+def _chunks(text: str) -> list[str]:
+    """Passages of about _CHUNK characters, made of whole lines."""
+    out: list[str] = []
+    current = ""
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            if current:
+                out.append(current)
+                current = ""
+            continue
+        current = f"{current} {line}".strip() if current else line
+        if len(current) >= _CHUNK:
+            out.append(current)
+            current = ""
+    if current:
+        out.append(current)
+    return out
+
+
+def match_material(materials: list[dict[str, str]], *texts: str) -> dict[str, str] | None:
+    """The passage of the teacher's visible materials sharing the most of the search's words:
+    at least two of them and half of all. None when none does."""
+    want = set().union(*(_words(t) for t in texts if t))
+    if len(want) < 2:
+        return None
+    best: tuple[float, dict[str, str], str] | None = None
+    for material in materials:
+        for passage in _chunks(material["text"]):
+            shared = _words(passage) & want
+            score = len(shared) / len(want)
+            if len(shared) >= 2 and score >= 0.5 and (best is None or score > best[0]):
+                best = (score, material, passage)
+    if best is None:
+        return None
+    _, material, passage = best
+    return {"material_id": material["id"], "title": material["title"], "excerpt": _excerpt(passage)}
+
+
+# ---- the whole search ---------------------------------------------------------------------
+
+
+async def run(prepared: dict[str, Any], at_end: Callable[[], float]) -> dict[str, Any]:
+    """The search, then Tx2 keeps it. ``at_end`` is the clock read when keeping it.
+    SOLO_SEARCH_FAILED past REQUEST_SECONDS: the proxy in front gives up at 130 seconds."""
+    try:
+        found = await asyncio.wait_for(_look_up(prepared), REQUEST_SECONDS)
+    except TimeoutError:
+        raise DomainError("SOLO_SEARCH_FAILED", 502) from None
+    return _keep(prepared, *found, at=at_end())
+
+
+async def _look_up(prepared: dict[str, Any]) -> tuple[Any, ...]:
+    screened = await _screen(prepared)
+    suggestions = [s.strip() for s in screened.suggestions if s.strip()][:3]
+    if screened.own_thinking:
+        return "declined", "", "", [], None, []
+    terms = screened.query.strip() or prepared["query"]
+    material = match_material(prepared["materials"], terms, prepared["query"])
+    summary, sources = await _research(prepared, terms)
+    return ("results" if sources else "empty"), terms, summary, sources, material, suggestions
+
+
+def _keep(
+    prepared: dict[str, Any],
+    outcome: str,
+    terms: str,
+    summary: str,
+    sources: list[dict[str, str]],
+    material: dict[str, str] | None,
+    suggestions: list[str],
+    *,
+    at: float,
+) -> dict[str, Any]:
+    with transaction() as db:
+        account = db.get(Account, prepared["account_id"])
+        activity = db.get(Activity, prepared["activity_id"])
+        course = db.get(Course, activity.course_id)
+        # Removed from the course meanwhile: nothing is kept.
+        service._enrollment(db, account, course, "ACTIVITY_NOT_FOUND", lock=True)
+        row = SoloSearch(
+            activity_id=activity.id,
+            account_id=account.id,
+            kind=prepared["kind"],
+            query=prepared["query"],
+            outcome=outcome,
+            counted=outcome == "results",
+            result={
+                "search_terms": terms,
+                "summary": summary,
+                "sources": sources,
+                "material": material,
+                "suggestions": suggestions,
+            },
+            created_at=at,
+        )
+        db.add(row)
+        db.flush()
+        return view(row)
+
+
+# ---- reading -----------------------------------------------------------------------------
+
+
+def view(row: SoloSearch) -> dict[str, Any]:
+    result = row.result or {}
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "query": row.query,
+        "search_terms": result.get("search_terms", ""),
+        "outcome": row.outcome,
+        "counted": row.counted,
+        "summary": result.get("summary", ""),
+        "sources": result.get("sources", []),
+        "material": result.get("material"),
+        "suggestions": result.get("suggestions", []),
+        "created_at": row.created_at,
+    }
+
+
+def searches(db: Session, account: Account, activity_id: str, at: float) -> dict[str, Any]:
+    """The student's own searches in this activity, newest first; also after it ended."""
+    activity, _, _ = _open_activity(db, account, activity_id, at)
+    rows = db.scalars(
+        select(SoloSearch)
+        .where(SoloSearch.activity_id == activity.id, SoloSearch.account_id == account.id)
+        .order_by(SoloSearch.created_at.desc(), SoloSearch.id)
+    )
+    items = [view(row) for row in rows]
+    return {
+        "limit": SEARCH_LIMIT,
+        "used": sum(1 for item in items if item["counted"]),
+        "items": items,
+    }

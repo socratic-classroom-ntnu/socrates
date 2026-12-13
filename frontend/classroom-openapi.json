@@ -9880,6 +9880,211 @@
         "title": "SoloScenarioView",
         "type": "object"
       },
+      "SoloSearchBody": {
+        "additionalProperties": false,
+        "description": "query: the student's words (may be empty when a suggested direction is picked).\nafter: the search this one follows up (追問一句).",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "kind": {
+            "default": "free",
+            "enum": [
+              "free",
+              "news",
+              "opposing",
+              "terms"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "query": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "title": "SoloSearchBody",
+        "type": "object"
+      },
+      "SoloSearchList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "used",
+          "items"
+        ],
+        "title": "SoloSearchList",
+        "type": "object"
+      },
+      "SoloSearchMaterialView": {
+        "additionalProperties": false,
+        "description": "The teacher's material whose words match the search best (local match, no AI).",
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "material_id",
+          "title",
+          "excerpt"
+        ],
+        "title": "SoloSearchMaterialView",
+        "type": "object"
+      },
+      "SoloSearchSourceView": {
+        "additionalProperties": false,
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "outlet": {
+            "title": "Outlet",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "outlet",
+          "excerpt"
+        ],
+        "title": "SoloSearchSourceView",
+        "type": "object"
+      },
+      "SoloSearchView": {
+        "additionalProperties": false,
+        "properties": {
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "free",
+              "news",
+              "opposing",
+              "terms"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloSearchMaterialView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "results",
+              "empty",
+              "declined"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "search_terms": {
+            "title": "Search Terms",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchSourceView"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "query",
+          "search_terms",
+          "outcome",
+          "counted",
+          "summary",
+          "sources",
+          "material",
+          "suggestions",
+          "created_at"
+        ],
+        "title": "SoloSearchView",
+        "type": "object"
+      },
       "SoloStudentProgressView": {
         "additionalProperties": false,
         "properties": {
@@ -12708,6 +12913,7 @@
     },
     "/api/v2/activities/{activity_id}/materials/{material_id}/file": {
       "get": {
+        "description": "An uploaded PDF for the site's viewer. Typed as bytes so the contract gate sees a\nresponse model; returning a Response skips it.",
         "operationId": "activity_material_file_api_v2_activities__activity_id__materials__material_id__file_get",
         "parameters": [
           {
@@ -17745,6 +17951,100 @@
           }
         },
         "summary": "Rename Radar Dimension",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/searches": {
+      "get": {
+        "description": "The student's own 查一查 in this activity (剛才查過的).",
+        "operationId": "get_searches_api_v2_solo_activities__activity_id__searches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoloSearchList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Searches",
+        "tags": [
+          "solo"
+        ]
+      },
+      "post": {
+        "description": "查一查: the provider is awaited outside the transaction that checked the student may.",
+        "operationId": "search_api_v2_solo_activities__activity_id__searches_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SoloSearchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoloSearchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search",
         "tags": [
           "solo"
         ]

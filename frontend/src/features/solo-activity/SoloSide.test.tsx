@@ -1,14 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { activityMaterialFile, api, type ActivityMaterial } from '../../contract/classroomClient'
+import { activityMaterialFile, api, ApiError, typedApi, type ActivityMaterial } from '../../contract/classroomClient'
 import { applyLocale } from '../../i18n'
 import { loadPdf } from './materials/pdfLoader'
 import { SoloSide } from './SoloSide'
 import type { SoloScenario } from './soloView'
 
-jest.mock('../../contract/classroomClient', () => ({ api: jest.fn(), activityMaterialFile: jest.fn() }))
+jest.mock('../../contract/classroomClient', () => {
+  const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
+  return { ApiError: actual.ApiError, api: jest.fn(), typedApi: jest.fn(), activityMaterialFile: jest.fn() }
+})
 jest.mock('./materials/pdfLoader', () => ({ loadPdf: jest.fn() }))
 
 beforeAll(() => { void applyLocale('zh-Hant') })
+beforeEach(() => { jest.mocked(typedApi).mockReset() })
 
 const scenario = { id: 's-1', index: 0, text: '一輛失控的電車沿著軌道衝過來。你會扳動轉轍器嗎？', answer: null } as unknown as SoloScenario
 
@@ -23,8 +27,11 @@ const items = [
   material({ id: 'm-4', kind: 'link', display: 'embed', title: 'Doing vs. Allowing Harm', source: 'plato.stanford.edu', url: 'https://plato.stanford.edu/entries/doing-allowing/', page_count: null }),
 ]
 
+const NO_SEARCHES = { limit: 10, used: 0, items: [] }
+
 function routes(map: Record<string, unknown>) {
   jest.mocked(api).mockImplementation(async (path: string) => {
+    if (path === '/solo/activities/a-1/searches' && !(path in map)) return NO_SEARCHES
     if (!(path in map)) throw new Error('unexpected ' + path)
     const value = map[path]
     if (value instanceof Error) throw value
@@ -32,8 +39,8 @@ function routes(map: Record<string, unknown>) {
   })
 }
 
-function show(ended = false) {
-  return render(<SoloSide activityId="a-1" ended={ended} scenario={scenario}>
+function show(ended = false, onTalk = jest.fn()) {
+  return render(<SoloSide activityId="a-1" ended={ended} scenario={scenario} onTalk={onTalk}>
     {(tabs, panel) => <aside>{tabs}{panel}<div hidden={Boolean(panel)}><p>黑板上的情境</p></div></aside>}
   </SoloSide>)
 }
@@ -43,7 +50,7 @@ test('the 情境 tab is first; 老師的資料 shows how many there are', async 
   show()
   await screen.findByLabelText('4 份')
   const tabs = screen.getAllByRole('tab')
-  expect(tabs.map(tab => tab.textContent)).toEqual(['情境', '老師的資料4'])
+  expect(tabs.map(tab => tab.textContent)).toEqual(['情境', '老師的資料4', '查一查Alt K'])
   expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
   fireEvent.click(tabs[1])
   expect(screen.getByRole('tabpanel')).toHaveTextContent('點一下在站上打開')
@@ -136,4 +143,159 @@ test('an ended activity still opens the materials and says so', async () => {
   fireEvent.click(screen.getAllByRole('tab')[1])
   expect(await screen.findByRole('note')).toHaveTextContent('活動已結束：老師的資料仍然可以看。')
   expect(screen.getAllByRole('button', { name: /講義|Justice|補充|Doing/ })).toHaveLength(4)
+})
+
+// ---- 查一查 ----------------------------------------------------------------------------------
+
+function found(extra: Record<string, unknown> = {}) {
+  return {
+    id: 'q-1',
+    kind: 'news',
+    query: '',
+    search_terms: '電車難題 真實案例',
+    outcome: 'results',
+    counted: true,
+    summary: '研究團隊收集了許多國家的選擇，多數人傾向救較多的人。',
+    sources: [{ url: 'https://www.nature.com/articles/x', title: 'The Moral Machine experiment', outlet: 'nature.com', excerpt: '多數人傾向救較多的人。' }],
+    material: null,
+    suggestions: [],
+    created_at: 1,
+    ...extra,
+  }
+}
+
+function searchTab() {
+  fireEvent.click(screen.getAllByRole('tab')[2])
+}
+
+test('a suggested direction searches the web and shows sources', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found() as never)
+  show()
+  searchTab()
+  expect(await screen.findByText('這次還能查 10 次')).toBeInTheDocument()
+  expect(screen.getByText('你查了什麼，蘇格拉底不會知道。')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /相關新聞/ }))
+  expect(typedApi).toHaveBeenCalledWith('/solo/activities/{activity_id}/searches', 'POST', expect.objectContaining({
+    path: { activity_id: 'a-1' },
+    body: { kind: 'news', query: '', after: null },
+  }))
+  const card = await screen.findByRole('link', { name: /The Moral Machine experiment/ })
+  expect(card).toHaveAttribute('href', 'https://www.nature.com/articles/x')
+  expect(card).toHaveAttribute('target', '_blank')
+  expect(screen.getByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
+  expect(screen.getByText('這次還能查 9 次')).toBeInTheDocument()
+})
+
+test('typed words are searched, and a follow-up names the search before it', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found({ kind: 'free', query: '真實的例子' }) as never)
+  show()
+  searchTab()
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '真實的例子' } })
+  fireEvent.click(screen.getByRole('button', { name: '查' }))
+  await screen.findByRole('link', { name: /The Moral Machine/ })
+  fireEvent.change(screen.getByRole('textbox', { name: '追問一句' }), { target: { value: '那醫院呢？' } })
+  fireEvent.submit(screen.getByRole('textbox', { name: '追問一句' }))
+  await waitFor(() => expect(typedApi).toHaveBeenLastCalledWith('/solo/activities/{activity_id}/searches', 'POST', expect.objectContaining({
+    body: { kind: 'free', query: '那醫院呢？', after: 'q-1' },
+  })))
+})
+
+test('asking for the answer is turned back to Socrates and does not count', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found({ outcome: 'declined', counted: false, sources: [], summary: '' }) as never)
+  const onTalk = jest.fn()
+  show(false, onTalk)
+  searchTab()
+  fireEvent.change(await screen.findByRole('searchbox'), { target: { value: '到底要不要扳？' } })
+  fireEvent.click(screen.getByRole('button', { name: '查' }))
+  expect(await screen.findByText('這一題要你自己想')).toBeInTheDocument()
+  expect(screen.getByText('這次還能查 10 次 · 這一問不算次數')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '回到對話，告訴蘇格拉底' }))
+  expect(onTalk).toHaveBeenCalled()
+})
+
+test('nothing found offers other words to try', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found({ outcome: 'empty', counted: false, sources: [], suggestions: ['緊急避難 法律'] }) as never)
+  show()
+  searchTab()
+  fireEvent.change(await screen.findByRole('searchbox'), { target: { value: '很冷門的判決' } })
+  fireEvent.click(screen.getByRole('button', { name: '查' }))
+  expect(await screen.findByText('網路上也沒有找到相符的資料')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '緊急避難 法律' }))
+  expect(typedApi).toHaveBeenLastCalledWith('/solo/activities/{activity_id}/searches', 'POST', expect.objectContaining({
+    body: { kind: 'free', query: '緊急避難 法律', after: null },
+  }))
+})
+
+test('a failed search keeps the words and can be tried again', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockRejectedValueOnce(new ApiError(502, 'SOLO_SEARCH_FAILED'))
+  show()
+  searchTab()
+  fireEvent.change(await screen.findByRole('searchbox'), { target: { value: '例子' } })
+  fireEvent.click(screen.getByRole('button', { name: '查' }))
+  expect(await screen.findByText('網路搜尋暫時沒有回應')).toBeInTheDocument()
+  expect(screen.getByRole('searchbox')).toHaveValue('例子')
+  expect(screen.getByText('這次還能查 10 次 · 失敗不算次數')).toBeInTheDocument()
+  jest.mocked(typedApi).mockResolvedValueOnce(found() as never)
+  fireEvent.click(screen.getByRole('button', { name: '再試一次' }))
+  expect(await screen.findByRole('link', { name: /The Moral Machine/ })).toBeInTheDocument()
+  expect(typedApi).toHaveBeenCalledTimes(2)
+})
+
+test('once the limit is used up only what was found stays', async () => {
+  routes({
+    '/activities/a-1/materials': { items },
+    '/solo/activities/a-1/searches': { limit: 10, used: 10, items: [found({ query: '真實的例子' })] },
+  })
+  show()
+  searchTab()
+  expect(await screen.findByText('10 / 10 次已用完')).toBeInTheDocument()
+  expect(screen.getByText('這次活動最多查 10 次，你已經查完了')).toBeInTheDocument()
+  expect(screen.getByRole('searchbox')).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: /真實的例子/ }))
+  expect(screen.getByRole('link', { name: /The Moral Machine/ })).toBeInTheDocument()
+})
+
+test('a matched passage of the teacher’s materials opens it', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found({ material: { material_id: 'm-2', title: 'Justice: Episode 01', excerpt: '做與允許' } }) as never)
+  show()
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /名詞解釋/ }))
+  expect(await screen.findByText('老師的資料〈Justice: Episode 01〉有相關段落')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '打開' }))
+  expect(screen.getAllByRole('tab')[1]).toHaveAttribute('aria-selected', 'true')
+  expect(screen.getByTitle('YouTube 影片：Justice: Episode 01')).toBeInTheDocument()
+})
+
+test('Alt+K opens 查一查 with the cursor in the search box', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  show()
+  fireEvent.keyDown(window, { key: 'k', code: 'KeyK', altKey: true })
+  expect(screen.getAllByRole('tab')[2]).toHaveAttribute('aria-selected', 'true')
+  await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus())
+})
+
+test('no materials: the empty state offers 查一查', async () => {
+  routes({ '/activities/a-1/materials': { items: [] } })
+  show()
+  fireEvent.click(screen.getAllByRole('tab')[1])
+  fireEvent.click(await screen.findByRole('button', { name: '去查一查' }))
+  expect(screen.getAllByRole('tab')[2]).toHaveAttribute('aria-selected', 'true')
+})
+
+test('an ended activity closes 查一查', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  show(true)
+  const search = screen.getAllByRole('tab')[2]
+  expect(search).toHaveAttribute('aria-disabled', 'true')
+  expect(within(search).getByLabelText('活動已結束，查一查已關閉')).toBeInTheDocument()
+  fireEvent.click(search)
+  fireEvent.keyDown(window, { key: 'k', code: 'KeyK', altKey: true })
+  expect(search).toHaveAttribute('aria-selected', 'false')
+  expect(typedApi).not.toHaveBeenCalled()
 })

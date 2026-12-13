@@ -133,3 +133,27 @@ class TeacherTrial(Base):
     scenario: Mapped[str] = mapped_column(String(300))
     from_bank: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class SoloSearch(Base):
+    """One 查一查 of a student in an activity, kept so 剛才查過的 can show it again.
+
+    Only the student reads it: the tutor and the teacher never see what was searched. kind is the
+    direction picked (news, opposing, terms, philosophers, or free for typed words); query is what
+    the student typed. outcome is results, empty (nothing found) or declined (the student asked for
+    the answer); only results count toward the activity's search limit. result holds what the page
+    shows (the summary, the sources, the teacher's material that matched, other ways to search).
+    A search that failed is not kept.
+    """
+
+    __tablename__ = "solo_searches"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    activity_id: Mapped[str] = mapped_column(String(36), ForeignKey("activities.id"), index=True)
+    account_id: Mapped[str] = mapped_column(String(36), ForeignKey("accounts.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    query: Mapped[str] = mapped_column(String(200))
+    outcome: Mapped[str] = mapped_column(String(20))
+    counted: Mapped[bool] = mapped_column(Boolean)
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[float] = mapped_column(Float, default=time.time)

@@ -13,6 +13,7 @@ from app.modules.llm_runtime.contracts import (
     RadarAxisNames,
     RadarDimensions,
     RadarScores,
+    ResearchScreen,
     ScenarioExtension,
     ScriptAssistResult,
     SoloTutorTurn,
@@ -46,6 +47,7 @@ SCHEMAS = {
     "VoiceConfirmation": VoiceConfirmation,
     "ActivityDraftOutput": ActivityDraftOutput,
     "WebResearch": WebResearch,
+    "ResearchScreen": ResearchScreen,
 }
 
 
@@ -66,6 +68,8 @@ JOB_KINDS = (
 # voice_confirmation judges a spoken answer to a summary read out in voice mode.
 # activity_draft writes a new activity's title and scenario from the teacher's materials (AI 出題);
 # activity_research looks up reports with the provider's web search when those are too thin.
+# student_research_screen and student_research are a solo student's 查一查: the first turns away a
+# request for the answer and picks the search terms, the second searches the web.
 REQUEST_PROGRAMS = (
     "ai_script_authoring",
     "solo_tutor",
@@ -79,6 +83,8 @@ REQUEST_PROGRAMS = (
     "voice_confirmation",
     "activity_draft",
     "activity_research",
+    "student_research_screen",
+    "student_research",
 )
 # L0 路由；compile_program 依角色載入 L1＋L2（app/modules/llm_runtime/iron_rules.py）。
 IRON_RULES_SKILL = "iron-rules/ROUTER.json"

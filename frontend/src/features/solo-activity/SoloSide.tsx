@@ -1,30 +1,38 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api, type ActivityMaterial } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { ChevronDown } from './materials/icons'
+import { ChevronDown, LockIcon } from './materials/icons'
 import { MaterialsPanel } from './materials/MaterialsPanel'
+import { SearchPanel } from './materials/SearchPanel'
+import { useSoloSearch } from './materials/useSoloSearch'
 import type { SoloScenario } from './soloView'
 import styles from './materials/Materials.module.css'
 
-export type SideTab = 'scenario' | 'materials'
+export type SideTab = 'scenario' | 'materials' | 'search'
 
 type Props = {
   activityId: string
   ended: boolean
   scenario: SoloScenario
+  /** 回到對話，告訴蘇格拉底: where the student answers */
+  onTalk(): void
   /** The left column itself: ScenarioBoard with these tabs on top and, off the 情境 tab, this panel
    * in place of the board (the board stays mounted: voice mode's card lives in it). */
   children(tabs: ReactNode, panel: ReactNode | null): ReactNode
 }
 
-/** The dialogue page's left column for a course activity: 情境 / 老師的資料 (design version 1). */
-export function SoloSide({ activityId, ended, scenario, children }: Props) {
+/** The dialogue page's left column for a course activity: 情境 / 老師的資料 / 查一查 (design
+ * version 1). 查一查 closes when the activity ends; Alt+K opens it from anywhere on the page. */
+export function SoloSide({ activityId, ended, scenario, onTalk, children }: Props) {
   const { t } = useT('materials')
   const [tab, setTab] = useState<SideTab>('scenario')
   const [opened, setOpened] = useState<string | null>(null)
   const [items, setItems] = useState<ActivityMaterial[] | null>(null)
   const [failed, setFailed] = useState(false)
-  const tabRefs = useRef<Record<SideTab, HTMLButtonElement | null>>({ scenario: null, materials: null })
+  const tabRefs = useRef<Record<SideTab, HTMLButtonElement | null>>({ scenario: null, materials: null, search: null })
+  const searchInput = useRef<HTMLInputElement>(null)
+  const search = useSoloSearch(activityId)
+  const [focusSearch, setFocusSearch] = useState(false)
 
   const load = useCallback(() => {
     setFailed(false)
@@ -33,7 +41,28 @@ export function SoloSide({ activityId, ended, scenario, children }: Props) {
   }, [activityId])
   useEffect(() => { void load() }, [load])
 
-  const order: SideTab[] = ['scenario', 'materials']
+  const openSearch = useCallback(() => {
+    if (ended) return
+    setTab('search')
+    setFocusSearch(true)
+  }, [ended])
+  useEffect(() => {
+    if (!focusSearch || tab !== 'search') return
+    setFocusSearch(false)
+    searchInput.current?.focus()
+  }, [focusSearch, tab])
+  useEffect(() => {
+    function onKey(event: globalThis.KeyboardEvent) {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.code !== 'KeyK') return
+      event.preventDefault()
+      openSearch()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [openSearch])
+  useEffect(() => { if (ended) setTab(current => current === 'search' ? 'scenario' : current) }, [ended])
+
+  const order: SideTab[] = ended ? ['scenario', 'materials'] : ['scenario', 'materials', 'search']
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
     if (!step) return
@@ -43,23 +72,32 @@ export function SoloSide({ activityId, ended, scenario, children }: Props) {
     tabRefs.current[next]?.focus()
   }
 
-  const tabButton = (id: SideTab, label: ReactNode) => <button
+  const tabButton = (id: SideTab, label: ReactNode, disabled = false) => <button
     ref={element => { tabRefs.current[id] = element }}
     type="button"
     role="tab"
     id={`solo-side-tab-${id}`}
     aria-selected={tab === id}
-    aria-controls={`solo-side-panel-${id}`}
+    aria-controls={tab === id ? `solo-side-panel-${id}` : undefined}
+    aria-disabled={disabled || undefined}
     tabIndex={tab === id ? 0 : -1}
     className={styles.tab}
-    onClick={() => setTab(id)}
+    onClick={() => { if (!disabled) setTab(id) }}
   >{label}</button>
 
   const count = items?.length ?? 0
   const tabs = <div role="tablist" aria-label={t('tabs.label')} className={styles.tabs} onKeyDown={onKeyDown}>
     {tabButton('scenario', t('tabs.scenario'))}
     {tabButton('materials', <>{t('tabs.materials')}{count > 0 && <span className={styles.badge} aria-label={t('tabs.count', { count })}>{count}</span>}</>)}
+    {ended
+      ? tabButton('search', <>{t('tabs.search')}<span className={styles.tabLock} aria-label={t('tabs.searchClosed')}><LockIcon /></span></>, true)
+      : tabButton('search', <>{t('tabs.search')}<kbd className={styles.kbd} aria-label={t('tabs.shortcut')}>Alt K</kbd></>)}
   </div>
+
+  const showMaterials = (id: string | null) => {
+    setOpened(id)
+    setTab('materials')
+  }
 
   const panel = tab === 'scenario' ? null : <>
     <div className={styles.strip}>
@@ -68,15 +106,24 @@ export function SoloSide({ activityId, ended, scenario, children }: Props) {
       <button type="button" className={styles.stripToggle} aria-label={t('strip.expand')} onClick={() => setTab('scenario')}><ChevronDown /></button>
     </div>
     <div role="tabpanel" id={`solo-side-panel-${tab}`} aria-labelledby={`solo-side-tab-${tab}`} className={styles.panel}>
-      <MaterialsPanel
-        activityId={activityId}
-        items={items}
-        failed={failed}
-        onRetry={() => { void load() }}
-        ended={ended}
-        opened={opened}
-        onOpen={setOpened}
-      />
+      {tab === 'search'
+        ? <SearchPanel
+          search={search}
+          inputRef={searchInput}
+          onOpenMaterial={showMaterials}
+          onShowMaterials={() => showMaterials(null)}
+          onTalk={onTalk}
+        />
+        : <MaterialsPanel
+          activityId={activityId}
+          items={items}
+          failed={failed}
+          onRetry={() => { void load() }}
+          ended={ended}
+          opened={opened}
+          onOpen={setOpened}
+          emptyAction={ended ? undefined : <button type="button" className={styles.outline} onClick={openSearch}>{t('list.toSearch')}</button>}
+        />}
     </div>
   </>
   return children(tabs, panel)

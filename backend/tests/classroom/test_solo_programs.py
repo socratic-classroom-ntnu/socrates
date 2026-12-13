@@ -27,6 +27,14 @@ INPUTS = {
     "voice_confirmation": ("summary", "spoken", "student_text", "output_locale"),
     "activity_draft": ("materials", "allow_research", "output_locale"),
     "activity_research": ("materials", "research_focus", "output_locale"),
+    "student_research_screen": (
+        "scenario",
+        "student_query",
+        "search_kind",
+        "previous",
+        "output_locale",
+    ),
+    "student_research": ("scenario", "search_query", "search_kind", "previous", "output_locale"),
 }
 CITING = ("final_summary", "radar_scoring")
 

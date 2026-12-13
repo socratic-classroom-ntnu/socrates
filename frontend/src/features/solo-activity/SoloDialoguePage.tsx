@@ -53,6 +53,11 @@ export interface SoloDialogueFrame {
 
 type Framed = { attempt: SoloAttemptView }
 
+/** 查一查's 回到對話，告訴蘇格拉底: the answer box, when there is one now. */
+function focusAnswer() {
+  document.getElementById('solo-answer')?.focus()
+}
+
 export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) {
   const { t } = useT('solo')
   // fb023: 從挑題視窗開始，但這題還有沒聊完的對話，後端把學生帶回那一段（resumed）。
@@ -252,7 +257,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
       />
       // 老師的資料 belongs to a course activity: 試答 and 我的練習 keep the board alone.
       if (frame || practice) return board()
-      return <SoloSide activityId={activityId} ended={ended} scenario={scenario}>{board}</SoloSide>
+      return <SoloSide activityId={activityId} ended={ended} scenario={scenario} onTalk={focusAnswer}>{board}</SoloSide>
     })()}>
       <section className="solo-conversation">
         {REVIEW_STATES.includes(view.state)

@@ -224,7 +224,8 @@ test('the first answer is written in the same composer, in the student’s own w
   const input = await screen.findByLabelText('你的回答')
   expect(input).toBeEnabled()
   expect(screen.getByPlaceholderText('用你自己的話說說，你會怎麼做、為什麼…')).toBe(input)
-  expect(screen.getByText('用自己的話回答就好，不用選立場，也沒有標準答案。草稿會自動保存。')).toBeInTheDocument()
+  // 第一次回答時輸入框下面也沒有常駐小字
+  expect(document.querySelector('.solo-composer__hint')).toBeNull()
   expect(screen.queryByRole('button', { name: /拉下拉桿|不拉/ })).toBeNull()
   expect(screen.queryByRole('group', { name: '我的立場' })).toBeNull()
 })
@@ -1403,9 +1404,12 @@ test('quick option is single-select, cancellable, and sends revise_hint', async 
   </MemoryRouter>)
 
   const reasonHint = await screen.findByRole('button', { name: '理由不太對' })
+  // 修改整理時輸入框下面平常沒有小字；選了快速選項才回饋一句
+  expect(document.querySelector('.solo-composer__hint')).toBeNull()
   fireEvent.click(reasonHint)
   const input = screen.getByLabelText('說說哪裡不對') as HTMLTextAreaElement
   expect(reasonHint).toHaveAttribute('aria-pressed', 'true')
+  expect(document.querySelector('.solo-composer__hint')).toHaveTextContent('已選「理由不太對」')
   expect(input).toHaveValue('')
   await waitFor(() => expect(document.activeElement).toBe(input))
 

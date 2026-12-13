@@ -35,7 +35,6 @@ export default {
     voiceNetwork: 'This browser cannot reach a speech recognition service (browsers without Google services, such as Helium or Brave, have none built in). Use Chrome or Edge, or type instead.', voiceDenied: 'The microphone is not allowed. Allow it in the site settings left of the address bar, then press the microphone again.', voiceNoMic: 'No microphone was found. Check that one is connected and not in use by another app.', voiceNoSpeech: 'No speech was heard. Move closer to the microphone and try again, or type instead.', voiceLanguage: 'This browser\'s speech recognition does not support this language. Use Chrome or Edge.', voiceOther: 'Voice input stopped. What you typed is still here; press the microphone again or type.', pauseVoice: 'Pause dictation', resumeVoice: 'Resume dictation', voiceListeningOpen: 'Listening… just send when you are done, there is no need to press the microphone again; press it to pause.', voicePaused: 'Paused: what you say now does not go into the box. The iPhone microphone stays on until you leave this conversation.', voiceCooling: 'The microphone just closed. An iPhone needs about {{seconds}} s before it can listen again; you can type meanwhile.', voiceHidden: 'An iPhone takes the microphone away when you leave the screen (lock or another app), so dictation was ended. What you typed is still here.',
     label: 'Reply to Socrates', placeholder: 'Tell me your reasons, or what you are unsure about…', waitingPlaceholder: 'You can continue after Socrates replies', unavailablePlaceholder: 'You can keep answering once Socrates responds',
     answerLabel: 'Your answer', answerPlaceholder: 'Say in your own words what you would do and why…',
-    answerHint: 'Just answer in your own words. You do not need to pick a side, and there is no standard answer. Your draft is saved automatically.',
     send: 'Send reply', voice: 'Use voice', stopVoice: 'Stop recording', voiceListening: 'Listening… press the microphone again when you are done.',
     sendingHint: 'Sending your message…',
   },
@@ -64,7 +63,7 @@ export default {
     quickLabel: 'What is off? (Choose one)', quickPrompt: 'What is off?',
     quickPosition: 'The position is off', quickReason: 'The reason is off', quickConditions: 'The conditions are off', quickChanged: 'I actually changed my mind',
     selectedHint: '“{{option}}” is selected. Select it again to cancel. After you send, Socrates will ask at least one more question about that part before summarizing again.',
-    label: 'Say what is off', hint: 'After you explain, Socrates may ask a question or two, then summarize again for you to confirm.',
+    label: 'Say what is off',
   },
   viewpoint: {
     title: 'I tried to summarize your view. Does this sound right?',

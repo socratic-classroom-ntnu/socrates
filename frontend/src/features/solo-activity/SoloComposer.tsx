@@ -223,12 +223,11 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
   }
 
   const selectedHint = quick.find(option => option.value === reviseHint)?.label
+  // 只放當下動作的回饋（送出中、草稿等上一句、已選的快速選項）；常駐說明都拿掉了
   const hint = sending
     ? t('composer.sendingHint')
     : drafting ? t('composer.finishing')
-    : selectedHint
-      ? t('revise.selectedHint', { option: selectedHint })
-      : view.revising ? t('revise.hint') : answering ? t('composer.answerHint') : null
+    : selectedHint ? t('revise.selectedHint', { option: selectedHint }) : null
   const sendDisabled = disabled || !text.trim()
 
   // data-feedback-avoid：意見回饋按鈕浮在輸入區上方
@@ -301,7 +300,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     {speech.paused && <p className="solo-composer__hint solo-composer__voice-paused" role="status">{t('composer.voicePaused')}</p>}
     {speech.note && !speech.recording && <p className="solo-composer__hint solo-composer__voice-note" role="status">{t(VOICE_NOTE[speech.note])}</p>}
     {speech.cooling > 0 && !speech.recording && <p className="solo-composer__hint solo-composer__voice-cooling" role="status">{t('composer.voiceCooling', { seconds: speech.cooling })}</p>}
-    {/* 輸入框下面不放常駐小字（題庫合併 12/14）：一般對話時這裡是空的 */}
+    {/* 輸入框下面不放常駐小字（12/14）：平常、第一次回答、修改整理時這裡都是空的 */}
     {hint && <p className="solo-composer__hint">{hint}</p>}
   </section>
 }

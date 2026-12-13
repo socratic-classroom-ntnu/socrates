@@ -35,7 +35,6 @@ export default {
     voiceNetwork: '这个浏览器连不到语音识别服务（Helium、Brave 这类去掉 Google 服务的浏览器没有内置语音识别），请改用 Chrome 或 Edge，或直接打字。', voiceDenied: '麦克风没有被允许：请在地址栏左侧的网站设置允许麦克风，再按一次麦克风。', voiceNoMic: '找不到可用的麦克风，请确认麦克风已接上、没有被其他程序占用。', voiceNoSpeech: '没有听到声音，请靠近麦克风再按一次，也可以直接打字。', voiceLanguage: '这个浏览器的语音识别不支持这个语言，请改用 Chrome 或 Edge。', voiceOther: '语音输入中断了，打好的字都还在；可以再按一次麦克风，或直接打字。', pauseVoice: '暂停听写', resumeVoice: '继续听写', voiceListeningOpen: '正在听…说完直接发送就好，不用再按麦克风；要暂停请按麦克风。', voicePaused: '已暂停：现在说的话不会进输入框。iPhone 的麦克风仍然开着，离开这个对话才会关。', voiceCooling: '麦克风刚关闭，iPhone 要等约 {{seconds}} 秒才能再用；这段时间可以先打字。', voiceHidden: '离开画面（锁屏或切到别的 app）时 iPhone 会收回麦克风，已帮你结束听写；打好的字都还在。',
     label: '回答苏格拉底', placeholder: '说说你的理由，或者你在犹豫什么…', waitingPlaceholder: '苏格拉底回复后，就可以接着写', unavailablePlaceholder: '等苏格拉底回复后，就可以继续回答',
     answerLabel: '你的回答', answerPlaceholder: '用你自己的话说说，你会怎么做、为什么…',
-    answerHint: '用自己的话回答就好，不用选立场，也没有标准答案。草稿会自动保存。',
     send: '发送回答', voice: '用说的', stopVoice: '停止录音', voiceListening: '正在听…说完请再按一次麦克风结束。',
     sendingHint: '消息正在发送，请稍候。',
   },
@@ -64,7 +63,7 @@ export default {
     quickLabel: '哪里不太对？（可选一项）', quickPrompt: '哪里不太对？',
     quickPosition: '立场不太对', quickReason: '理由不太对', quickConditions: '条件不太对', quickChanged: '我其实改变想法了',
     selectedHint: '已选“{{option}}”，再点一次可以取消。发送后，苏格拉底会针对这个部分至少再问你一句，然后重新整理给你确认。',
-    label: '说说哪里不对', hint: '说完后，苏格拉底可能再问你一两句，然后重新整理给你确认。',
+    label: '说说哪里不对',
   },
   viewpoint: {
     title: '我试着整理你的想法，这样说对吗？',

@@ -35,7 +35,6 @@ export default {
     voiceNetwork: 'Este navegador no puede usar un servicio de reconocimiento de voz (los navegadores sin servicios de Google, como Helium o Brave, no lo incluyen). Usa Chrome o Edge, o escribe.', voiceDenied: 'El micrófono no está permitido. Permítelo en la configuración del sitio, a la izquierda de la barra de direcciones, y vuelve a pulsar el micrófono.', voiceNoMic: 'No se encontró un micrófono. Comprueba que esté conectado y que otra aplicación no lo esté usando.', voiceNoSpeech: 'No se oyó nada. Acércate al micrófono y vuelve a intentarlo, o escribe.', voiceLanguage: 'El reconocimiento de voz de este navegador no admite este idioma. Usa Chrome o Edge.', voiceOther: 'La entrada por voz se detuvo. Lo que escribiste sigue aquí; vuelve a pulsar el micrófono o escribe.', pauseVoice: 'Pausar el dictado', resumeVoice: 'Reanudar el dictado', voiceListeningOpen: 'Escuchando… envía cuando termines, no hace falta volver a pulsar el micrófono; púlsalo para pausar.', voicePaused: 'En pausa: lo que digas ahora no entra en el cuadro. El micrófono del iPhone sigue encendido hasta que salgas de esta conversación.', voiceCooling: 'El micrófono se acaba de cerrar. Un iPhone necesita unos {{seconds}} s antes de poder escuchar otra vez; mientras tanto puedes escribir.', voiceHidden: 'Un iPhone retira el micrófono al salir de la pantalla (bloqueo u otra app), así que se terminó el dictado. Lo que escribiste sigue aquí.',
     label: 'Responder a Sócrates', placeholder: 'Cuéntame tus razones, o qué te hace dudar…', waitingPlaceholder: 'Podrás continuar cuando Sócrates responda', unavailablePlaceholder: 'Podrás seguir respondiendo cuando Sócrates responda',
     answerLabel: 'Tu respuesta', answerPlaceholder: 'Cuenta con tus palabras qué harías y por qué…',
-    answerHint: 'Responde con tus palabras. No hace falta elegir un bando y no hay una respuesta estándar. El borrador se guarda automáticamente.',
     send: 'Enviar respuesta', voice: 'Usar la voz', stopVoice: 'Detener la grabación', voiceListening: 'Escuchando… vuelve a pulsar el micrófono cuando termines.',
     sendingHint: 'Enviando tu mensaje…',
   },
@@ -64,7 +63,7 @@ export default {
     quickLabel: '¿Qué no encaja? (Elige una opción)', quickPrompt: '¿Qué no encaja?',
     quickPosition: 'La postura no encaja', quickReason: 'La razón no encaja', quickConditions: 'Las condiciones no encajan', quickChanged: 'En realidad cambié de opinión',
     selectedHint: 'Seleccionaste «{{option}}». Vuelve a pulsarla para cancelar. Al enviar, Sócrates hará al menos otra pregunta sobre esa parte antes de volver a resumir.',
-    label: 'Di qué no encaja', hint: 'Después, Sócrates puede hacerte una o dos preguntas y luego volverá a resumirlo para que lo confirmes.',
+    label: 'Di qué no encaja',
   },
   viewpoint: {
     title: 'Intenté resumir tu postura. ¿Está bien expresada?',

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { createPortal } from 'react-dom'
 import { api, type ActivityMaterial } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { BookIcon, ChevronDown, LockIcon, SearchIcon } from './materials/icons'
+import { BookIcon, LockIcon, SearchIcon } from './materials/icons'
 import { MaterialsPanel } from './materials/MaterialsPanel'
 import { SearchPanel } from './materials/SearchPanel'
 import { SideDrawer, type DrawerHeight } from './materials/SideDrawer'
@@ -22,7 +22,7 @@ type Props = {
   /** On a phone: where the 老師的資料／查一查 buttons go, right above the answer box */
   dockSlot?: HTMLElement | null
   /** The left column itself: ScenarioBoard with these tabs on top and, off the 情境 tab, this panel
-   * in place of the board (the board stays mounted: voice mode's card lives in it). */
+   * alone in place of the board (the board stays mounted: voice mode's card lives in it). */
   children(tabs: ReactNode, panel: ReactNode | null): ReactNode
 }
 
@@ -171,13 +171,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, childr
     </>
   }
 
-  const panel = tab === 'scenario' ? null : <>
-    <div className={styles.strip}>
-      <span className={styles.stripLabel}>{t('solo:scenarioTitle', { number: scenario.index + 1 })}</span>
-      <span className={styles.stripText}>{scenario.text}</span>
-      <button type="button" className={styles.stripToggle} aria-label={t('strip.expand')} onClick={() => setTab('scenario')}><ChevronDown /></button>
-    </div>
-    {body}
-  </>
+  // Off the 情境 tab the column is the tabs and that tab's panel only: no scenario above it.
+  const panel = tab === 'scenario' ? null : body
   return children(tabs, panel)
 }

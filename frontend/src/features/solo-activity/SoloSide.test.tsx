@@ -56,10 +56,22 @@ test('the 情境 tab is first; 老師的資料 shows how many there are', async 
   expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
   fireEvent.click(tabs[1])
   expect(screen.getByRole('tabpanel')).toHaveTextContent('點一下在站上打開')
-  // The scenario folds into one line with a way back
-  expect(screen.getByText(scenario.text)).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: '展開情境' }))
+  // No scenario above another tab's panel; the 情境 tab brings it back
+  expect(screen.queryByText(scenario.text)).not.toBeInTheDocument()
+  expect(screen.queryByText('情境 1')).not.toBeInTheDocument()
+  fireEvent.click(tabs[0])
   expect(screen.getAllByRole('tab')[0]).toHaveAttribute('aria-selected', 'true')
+})
+
+test('the 查一查 tab shows the tabs and the search panel only, no scenario above it', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  show()
+  fireEvent.click(screen.getAllByRole('tab')[2])
+  expect(screen.getAllByRole('tab')[2]).toHaveAttribute('aria-selected', 'true')
+  expect(screen.getByRole('tabpanel')).toBeInTheDocument()
+  expect(screen.queryByText(scenario.text)).not.toBeInTheDocument()
+  expect(screen.queryByText('情境 1')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '展開情境' })).not.toBeInTheDocument()
 })
 
 test('arrow keys move between the tabs', async () => {

@@ -26,7 +26,6 @@ const materials: Shape<typeof zhHant> = {
     loadFailed: '读不到这个活动的资料清单。',
   },
   tabs: { label: '情境与资料', scenario: '情境', materials: '老师的资料', count: '{{count}} 份', search: '查一查', searchClosed: '活动已结束，查一查已关闭', shortcut: '快捷键 Alt K' },
-  strip: { expand: '展开情境' },
   list: {
     title: '老师的资料',
     hint: '点一下在站上打开',

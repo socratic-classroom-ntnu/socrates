@@ -8,11 +8,6 @@
 .badge { padding: 0 7px; border-radius: 999px; background: var(--ui-classroom-gold); color: var(--ui-color-dark); font-size: 12px; font-weight: 700; }
 .kbd { padding: 0 5px; border: 1px solid #a99e8a; border-bottom-width: 2px; border-radius: 5px; background: var(--ui-classroom-paper); color: #57514a; font-size: 11px; font-weight: 700; line-height: 16px; }
 
-.strip { display: flex; flex: none; align-items: center; gap: 10px; min-height: 48px; box-sizing: border-box; padding: 6px 8px 6px 14px; border: 4px solid #6e5034; border-radius: 8px; background: var(--ui-color-dark); color: #efebe0; }
-.stripLabel { flex: none; color: var(--ui-classroom-gold); font-size: 13px; font-weight: 700; }
-.stripText { flex: 1; min-width: 0; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.stripToggle { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
-.stripToggle:focus-visible { outline: 2px solid var(--ui-classroom-gold); }
 
 .panel { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 12px; }
 

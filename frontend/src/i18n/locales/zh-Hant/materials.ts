@@ -32,9 +32,6 @@ export default {
     searchClosed: '活動已結束，查一查已關閉',
     shortcut: '快捷鍵 Alt K',
   },
-  strip: {
-    expand: '展開情境',
-  },
   list: {
     title: '老師的資料',
     hint: '點一下在站上打開',

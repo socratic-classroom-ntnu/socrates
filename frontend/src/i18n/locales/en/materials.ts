@@ -30,7 +30,6 @@ const materials: Shape<typeof zhHant> = {
     loadFailed: 'Could not read this activity’s materials.',
   },
   tabs: { label: 'Scenario and materials', scenario: 'Scenario', materials: 'Teacher’s materials', count: '{{count}} items', count_one: '{{count}} item', count_other: '{{count}} items', search: 'Look it up', searchClosed: 'The activity has ended; Look it up is closed', shortcut: 'Shortcut Alt K' },
-  strip: { expand: 'Show the scenario' },
   list: {
     title: 'Teacher’s materials',
     hint: 'Click to open on the site',

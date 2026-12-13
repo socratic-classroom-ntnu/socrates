@@ -21,10 +21,6 @@ export function ChevronLeft() {
   return <svg {...base}><path d="M15 6l-6 6 6 6" /></svg>
 }
 
-export function ChevronDown() {
-  return <svg {...base}><path d="M6 9l6 6 6-6" /></svg>
-}
-
 export function ExternalIcon() {
   return <svg {...base} width={16} height={16}><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
 }

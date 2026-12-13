@@ -115,3 +115,18 @@ test('dismiss closes the question but keeps the snapshot', async () => {
   expect(result.current.recovery.restoreOpen).toBe(false)
   expect((await loadActivityDraft(KEY))?.form.title).toBe('上次寫到這裡')
 })
+
+// 先試一次（題庫 3/3）回來：直接用暫存、不問；網址帶的題目（skipOffer）也不能蓋過它
+test('back from a trial, the kept form comes back without asking, even over a question from the URL', async () => {
+  await saveActivityDraft(KEY, { ...emptyForm(), title: '我自己寫的', scenario: '還沒存的情境' }, new Date().toISOString())
+  const { result } = renderHook(() => {
+    const [form, setForm] = useState<ActivityForm>({ ...emptyForm(), title: '網址帶的題目', scenario: '題庫原文' })
+    const recovery = useActivityDraftRecovery({ key: KEY, form, setForm, dirty: true, skipOffer: true, adopt: true })
+    return { form, recovery }
+  })
+  await settle()
+  expect(result.current.form.title).toBe('我自己寫的')
+  expect(result.current.form.scenario).toBe('還沒存的情境')
+  expect(result.current.recovery.restoreOpen).toBe(false)
+  expect(result.current.recovery.checking).toBe(false)
+})

@@ -100,7 +100,8 @@ def progress_view(db, account: Account, activity_id: str, at: float) -> dict:
     activity = activities.get_activity(db, activity_id)
     course = db.get(Course, activity.course_id)
     # Students, other teachers and strangers alike: the activity does not exist for them.
-    if course is None or course.owner_id != account.id:
+    # A private course (我的對話, 試答) has no teacher view, even for a teacher who owns their 試答.
+    if course is None or course.owner_id != account.id or course.practice_account_id is not None:
         raise DomainError("ACTIVITY_NOT_FOUND", 404)
 
     enrolled = list(

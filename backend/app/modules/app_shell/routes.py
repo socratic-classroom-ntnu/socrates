@@ -33,6 +33,7 @@ CLASSROOM_ROUTERS = (
     course_management.router,
     course_management.preview_router,
     course_management.activities_router,
+    course_management.teacher_bank_router,
     solo_activity.router,
     feedback.router,
     admin.router,

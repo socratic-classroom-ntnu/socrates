@@ -5,7 +5,6 @@
 """
 
 import time
-from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
@@ -50,7 +49,7 @@ def fallback(on=True):
 
 def bindings(teacher_id):
     with storage.transaction() as db:
-        return tutor_chain.course_bindings(db, SimpleNamespace(owner_id=teacher_id), ROLE)
+        return tutor_chain.owner_bindings(db, teacher_id, ROLE)
 
 
 def teacher(client, name="owner", ai=False):

@@ -23,7 +23,9 @@ from app.modules.platform.storage import Base
 class Course(Base):
     __tablename__ = "courses"
     __table_args__ = (
-        UniqueConstraint("practice_account_id", name="uq_courses_practice_account_id"),
+        UniqueConstraint(
+            "practice_account_id", "practice_kind", name="uq_courses_practice_account_kind"
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
@@ -40,13 +42,15 @@ class Course(Base):
     )
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
     updated_at: Mapped[float] = mapped_column(Float, default=time.time)
-    # 學生「我的對話」的私人課程：屬於哪位學生（每人最多一門）；一般課程是 None。
+    # 私人課程：學生「我的對話」或老師「先試一次」的課程，屬於哪個帳號；一般課程是 None。
     # 擁有者是系統帳號，所以老師端 API 對它本來就找不到；清單、代碼、預覽另外排除它。
     practice_account_id: Mapped[str | None] = mapped_column(
         String(36),
         ForeignKey("accounts.id", name="fk_courses_practice_account_id"),
         nullable=True,
     )
+    # 私人課程是哪一種：dialogue（我的對話）或 trial（試答）；每個帳號每種最多一門。一般課程是 None。
+    practice_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class Enrollment(Base):
@@ -110,4 +114,29 @@ class ActivityRevision(Base):
     content: Mapped[dict] = mapped_column(JSON)
     content_hash: Mapped[str] = mapped_column(String(64))
     locked_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class TeacherBankItem(Base):
+    """A teacher's own copy of a question (個人題庫). Title and scenario are stored stripped; the
+    same pair is kept once per teacher. Editing an activity never touches it, and editing it never
+    touches an activity."""
+
+    __tablename__ = "teacher_bank_items"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_id", "title", "scenario", name="uq_teacher_bank_items_owner_content"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    # 不另建索引：唯一限制的第一欄就是 owner_id，查某位老師的題目用它就夠
+    owner_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("accounts.id", name="fk_teacher_bank_items_owner_id")
+    )
+    title: Mapped[str] = mapped_column(String(40))
+    scenario: Mapped[str] = mapped_column(String(300))
+    # Last time it was put into the bank (created, edited, saved from the store, or banked again
+    # by creating an activity): the list shows the latest first.
+    banked_at: Mapped[float] = mapped_column(Float)
     created_at: Mapped[float] = mapped_column(Float, default=time.time)

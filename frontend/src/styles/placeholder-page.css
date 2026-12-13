@@ -27,4 +27,6 @@
   .app-shell .placeholder-page { margin: 16px; min-height: calc(100dvh - 100px); }
 }
 .desktop-only-illustration { max-width: 100%; height: auto; }
-.app-shell .placeholder-page--plain, .placeholder-page--plain { border: 0; background: transparent; }
+/* S4m 在外框裡透出外框的底；外框外（投影這類全螢幕頁）保留自己的淺色底，不露出舊版 body 的深色漸層 */
+.placeholder-page--plain { border: 0; }
+.app-shell .placeholder-page--plain { border: 0; background: transparent; }

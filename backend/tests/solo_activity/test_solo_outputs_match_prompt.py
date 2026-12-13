@@ -1,14 +1,14 @@
-"""The solo_tutor prompt's output schema is llm_runtime's PersonalTutorTurn itself, not a copy."""
+"""The solo_tutor prompt's output schema is llm_runtime's SoloTutorTurn itself, not a copy."""
 
 import json
 
-from app.modules.llm_runtime.contracts import PersonalTutorTurn
+from app.modules.llm_runtime.contracts import PersonalTutorTurn, SoloTutorTurn
 from app.modules.llm_runtime.prompts import ROOT, SCHEMAS
 
 
-def test_solo_tutor_schema_is_personal_tutor_turn():
+def test_solo_tutor_schema_is_solo_tutor_turn():
     spec = json.loads((ROOT / "prompts/classroom/programs.json").read_text())
-    assert SCHEMAS[spec["programs"]["solo_tutor"]["schema"]] is PersonalTutorTurn
+    assert SCHEMAS[spec["programs"]["solo_tutor"]["schema"]] is SoloTutorTurn
 
 
 def test_personal_tutor_schema_accepts_new_fields():

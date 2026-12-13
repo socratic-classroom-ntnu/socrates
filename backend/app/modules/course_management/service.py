@@ -25,10 +25,15 @@ from app.modules.course_management.practice import (  # noqa: F401
     practice_course as practice_course,
     ensure_practice_course as ensure_practice_course,
     create_practice_activity as create_practice_activity,
+    create_private_activity as create_private_activity,
     lock_practice_course as lock_practice_course,
     practice_activities as practice_activities,
     display_title as practice_display_title,
 )
+from app.modules.course_management.teacher_bank import get as teacher_bank_item  # noqa: F401
 
 practice_daily_limit = practice.daily_limit
+# Private course kinds: a student's 我的對話, a teacher's 試答 (先試一次).
+PRACTICE_DIALOGUE = practice.DIALOGUE
+PRACTICE_TRIAL = practice.TRIAL
 practice_day_bounds = practice.day_bounds

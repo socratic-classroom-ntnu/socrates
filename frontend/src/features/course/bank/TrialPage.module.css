@@ -1,0 +1,85 @@
+/* 試答頁（Figma 5-1 · 1718-1865）：頁首的題目、標籤與副標，右上的結束鈕，左下的說明框 */
+
+.titleRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.tag {
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 22px;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: #e3e9f7;
+  color: #1f3366;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.subtitle {
+  margin: 0;
+  color: #57514a;
+  font-size: 13px;
+}
+
+.end {
+  height: 34px;
+  padding: 0 14px;
+  border-color: var(--ui-color-info);
+  border-radius: 8px;
+  background: var(--ui-color-info);
+  color: var(--ui-color-panel);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.end:hover {
+  border-color: #233c73;
+  background: #233c73;
+}
+
+/* 黑板正下方：🔒 初始情境固定…（1718-1895） */
+.boardNote {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #57514a;
+  font-size: 13px;
+}
+
+.boardNote svg {
+  flex-shrink: 0;
+}
+
+/* 左欄最下面：虛線框 */
+.explain {
+  margin-top: auto;
+  padding: 15px 19px;
+  border: 1px dashed #a99e8a;
+  border-radius: 12px;
+}
+
+.explain h2 {
+  margin: 0 0 6px;
+  color: var(--ui-classroom-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.explain p {
+  margin: 0;
+  color: #3a362f;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.explain p + p {
+  margin-top: 6px;
+}

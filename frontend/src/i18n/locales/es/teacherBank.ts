@@ -25,7 +25,7 @@ export default {
     all: 'Todas {{count}}',
     category: '{{name}} {{count}}',
     listLabel: 'Preguntas de la tienda',
-    footnote: 'Al añadirla a Mis preguntas se guarda una copia que puedes editar. Para usarla en una actividad, abre un curso, pulsa «Nueva actividad» y elige «Elegir del banco».',
+    footnote: 'Al añadirla a Mis preguntas se guarda una copia que puedes editar. Para usarla en una actividad, abre un curso, pulsa «Nueva actividad» y elígela en Recomendadas o «Ver todas las preguntas» a la derecha.',
     save: 'Añadir a mis preguntas',
     saved: '✓ Añadida',
     savedBadge: '✓ Añadida',
@@ -33,7 +33,7 @@ export default {
   mine: {
     create: '+ Nueva pregunta',
     listLabel: 'Mis preguntas',
-    footnote: 'Para usarla en una actividad, abre un curso, pulsa «Nueva actividad» y elige «Elegir del banco».',
+    footnote: 'Para usarla en una actividad, abre un curso, pulsa «Nueva actividad» y elígela en Recomendadas o «Ver todas las preguntas» a la derecha.',
     more: 'Más acciones para «{{title}}»',
     edit: 'Editar',
     delete: 'Eliminar',
@@ -63,12 +63,6 @@ export default {
     confirm: 'Eliminar',
   },
   // Banco de preguntas 2/3: elegir una pregunta al crear una actividad
-  newMenu: {
-    blank: 'Actividad en blanco',
-    blankHint: 'Escribe tú el nombre y el escenario',
-    fromBank: 'Elegir del banco',
-    fromBankHint: 'Elige una pregunta y pásala a la nueva actividad',
-  },
   pick: {
     title: 'Elegir una pregunta del banco',
     lead: 'Rellena el nombre de la actividad y el escenario; luego puedes editarlos',

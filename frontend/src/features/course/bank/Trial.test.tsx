@@ -14,7 +14,7 @@ jest.mock('../../../contract/classroomClient', () => {
   }
 })
 
-// 先試一次（題庫 3/3）的按鈕與試答紀錄：題庫商店、個人題庫用同一個元件（挑選視窗在 NewActivityMenu.test）
+// 先試一次（題庫 3/3）的按鈕與試答紀錄：題庫商店、個人題庫用同一個元件（挑選視窗在 ActivityEditorPage.test）
 const BANK = [
   { id: 'trolley', title: '電車難題', body: '一輛失控的電車正駛向五名工人。', category: 'life', recommended: true },
   { id: 'lie', title: '說謊救朋友', body: '你的朋友躲進了你家。', category: 'honesty', recommended: true },

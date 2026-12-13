@@ -25,7 +25,7 @@ export default {
     all: '全部 {{count}}',
     category: '{{name}} {{count}}',
     listLabel: '題庫商店的題目',
-    footnote: '收進「我的題目」會存一份副本，之後可以自己改。要出成活動，到課程頁按「新增活動」，再選「從題庫挑選」。',
+    footnote: '收進「我的題目」會存一份副本，之後可以自己改。要出成活動，到課程頁按「新增活動」，在右邊的題庫推薦或「查看所有題目」裡挑。',
     save: '收進我的題目',
     saved: '✓ 已收進',
     savedBadge: '✓ 已收進',
@@ -33,7 +33,7 @@ export default {
   mine: {
     create: '＋ 建立題目',
     listLabel: '我的題目',
-    footnote: '要出成活動，到課程頁按「新增活動」，再選「從題庫挑選」。',
+    footnote: '要出成活動，到課程頁按「新增活動」，在右邊的題庫推薦或「查看所有題目」裡挑。',
     more: '「{{title}}」的更多動作',
     edit: '編輯',
     delete: '刪除',
@@ -59,13 +59,6 @@ export default {
     question: '確定要刪除「{{title}}」嗎？',
     body: '只會從我的題目移除，已經出到課程裡的活動不受影響。刪除後無法恢復。',
     confirm: '確認刪除',
-  },
-  // 題庫 2/3：出題時挑題
-  newMenu: {
-    blank: '空白活動',
-    blankHint: '自己寫活動名稱和情境',
-    fromBank: '從題庫挑選',
-    fromBankHint: '打開挑選視窗，選好後帶進新增活動頁',
   },
   pick: {
     title: '從題庫挑選題目',

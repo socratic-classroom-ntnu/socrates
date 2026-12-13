@@ -25,7 +25,7 @@ export default {
     all: 'All {{count}}',
     category: '{{name}} {{count}}',
     listLabel: 'Questions in the store',
-    footnote: 'Adding it to My questions saves a copy you can edit. To use it in an activity, open a course, click “New activity” and choose “Pick from the bank”.',
+    footnote: 'Adding it to My questions saves a copy you can edit. To use it in an activity, open a course, click “New activity” and pick it from Recommended or “See all questions” on the right.',
     save: 'Add to my questions',
     saved: '✓ Added',
     savedBadge: '✓ Added',
@@ -33,7 +33,7 @@ export default {
   mine: {
     create: '+ New question',
     listLabel: 'My questions',
-    footnote: 'To use it in an activity, open a course, click “New activity” and choose “Pick from the bank”.',
+    footnote: 'To use it in an activity, open a course, click “New activity” and pick it from Recommended or “See all questions” on the right.',
     more: 'More actions for “{{title}}”',
     edit: 'Edit',
     delete: 'Delete',
@@ -63,12 +63,6 @@ export default {
     confirm: 'Delete',
   },
   // Question bank 2/3: pick a question while creating an activity
-  newMenu: {
-    blank: 'Blank activity',
-    blankHint: 'Write the name and scenario yourself',
-    fromBank: 'Pick from the bank',
-    fromBankHint: 'Choose a question, then fill it into a new activity',
-  },
   pick: {
     title: 'Pick a question from the bank',
     lead: 'It fills in the activity name and scenario; you can still edit them',

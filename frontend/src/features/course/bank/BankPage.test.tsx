@@ -162,7 +162,7 @@ describe('header actions', () => {
     const preview = await screen.findByRole('region', { name: /電車難題|說謊救朋友|自己的題目/ })
     expect(within(preview).getByRole('button', { name: '先試一次' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '使用這題' })).not.toBeInTheDocument()
-    expect(preview).toHaveTextContent('要出成活動，到課程頁按「新增活動」，再選「從題庫挑選」。')
+    expect(preview).toHaveTextContent('要出成活動，到課程頁按「新增活動」，在右邊的題庫推薦或「查看所有題目」裡挑。')
   })
 
   test('＋ 建立題目 focuses the title field', async () => {

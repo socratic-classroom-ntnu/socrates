@@ -25,7 +25,7 @@ export default {
     all: '全部 {{count}}',
     category: '{{name}} {{count}}',
     listLabel: '题库商店的题目',
-    footnote: '收进“我的题目”会存一份副本，之后可以自己改。要出成活动，到课程页按“新建活动”，再选“从题库挑选”。',
+    footnote: '收进“我的题目”会存一份副本，之后可以自己改。要出成活动，到课程页按“新建活动”，在右边的题库推荐或“查看所有题目”里挑。',
     save: '收进我的题目',
     saved: '✓ 已收进',
     savedBadge: '✓ 已收进',
@@ -33,7 +33,7 @@ export default {
   mine: {
     create: '＋ 创建题目',
     listLabel: '我的题目',
-    footnote: '要出成活动，到课程页按“新建活动”，再选“从题库挑选”。',
+    footnote: '要出成活动，到课程页按“新建活动”，在右边的题库推荐或“查看所有题目”里挑。',
     more: '“{{title}}”的更多操作',
     edit: '编辑',
     delete: '删除',
@@ -61,12 +61,6 @@ export default {
     confirm: '确认删除',
   },
   // 题库 2/3：出题时挑题
-  newMenu: {
-    blank: '空白活动',
-    blankHint: '自己写活动名称和情境',
-    fromBank: '从题库挑选',
-    fromBankHint: '打开挑选窗口，选好后带进新增活动页',
-  },
   pick: {
     title: '从题库挑选题目',
     lead: '选好会带入活动名称和情境描述，可以再修改',

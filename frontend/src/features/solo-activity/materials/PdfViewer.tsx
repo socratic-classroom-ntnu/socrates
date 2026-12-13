@@ -78,17 +78,13 @@ export function PdfViewer({ activityId, materialId, title }: { activityId: strin
   const total = doc?.numPages ?? 0
   return <div className={styles.pdf}>
     <div role="toolbar" aria-label={t('pdf.toolbar')} className={styles.pdfTools}>
-      <button type="button" className={styles.toolButton} disabled={!doc || page <= 1} onClick={() => setPage(value => value - 1)}>
-        <ChevronLeft /><span className={styles.toolLabel}>{t('pdf.prev')}</span>
-      </button>
+      <button type="button" className={styles.toolSquare} aria-label={t('pdf.prev')} title={t('pdf.prev')} disabled={!doc || page <= 1} onClick={() => setPage(value => value - 1)}><ChevronLeft /></button>
       <span aria-live="polite" className={styles.pdfPosition}>{doc ? t('pdf.position', { current: page, total }) : '…'}</span>
-      <button type="button" className={styles.toolButton} disabled={!doc || page >= total} onClick={() => setPage(value => value + 1)}>
-        <span className={styles.toolLabel}>{t('pdf.next')}</span><ChevronRight />
-      </button>
+      <button type="button" className={styles.toolSquare} aria-label={t('pdf.next')} title={t('pdf.next')} disabled={!doc || page >= total} onClick={() => setPage(value => value + 1)}><ChevronRight /></button>
       <span className={styles.spacer} />
-      <button type="button" className={styles.toolSquare} aria-label={t('pdf.zoomOut')} disabled={!doc || zoom <= 0} onClick={() => setZoom(value => value - 1)}><MinusIcon /></button>
+      <button type="button" className={styles.toolSquare} aria-label={t('pdf.zoomOut')} title={t('pdf.zoomOut')} disabled={!doc || zoom <= 0} onClick={() => setZoom(value => value - 1)}><MinusIcon /></button>
       <span className={styles.pdfZoom}>{Math.round(ZOOMS[zoom] * 100)}%</span>
-      <button type="button" className={styles.toolSquare} aria-label={t('pdf.zoomIn')} disabled={!doc || zoom >= ZOOMS.length - 1} onClick={() => setZoom(value => value + 1)}><PlusIcon /></button>
+      <button type="button" className={styles.toolSquare} aria-label={t('pdf.zoomIn')} title={t('pdf.zoomIn')} disabled={!doc || zoom >= ZOOMS.length - 1} onClick={() => setZoom(value => value + 1)}><PlusIcon /></button>
     </div>
     <div ref={frame} className={styles.pdfFrame}>
       {failed

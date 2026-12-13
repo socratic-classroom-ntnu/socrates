@@ -32,23 +32,26 @@
 .notice { margin: 0; color: #57514a; font-size: 14px; }
 .small { margin: 0; color: #57514a; font-size: 12px; }
 
-.open { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 12px; }
-.openHead { display: flex; flex: none; align-items: center; gap: 8px; }
-.back { display: inline-flex; min-height: 44px; align-items: center; gap: 4px; padding: 0 10px 0 4px; border: 0; border-radius: 8px; background: transparent; color: var(--ui-classroom-board-green); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.open { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 6px; }
+/* 打開的資料：返回、標題、開原網頁擠在一列，標題過長就截斷 */
+.openHead { display: flex; flex: none; min-width: 0; align-items: center; gap: 4px; }
+.back { display: grid; width: 36px; height: 36px; flex: none; place-items: center; margin-left: -6px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ui-classroom-board-green); cursor: pointer; }
+.back:hover { background: #efebe0; }
 .back:focus-visible, .outlineLink:focus-visible, .outline:focus-visible { outline: 2px solid var(--ui-color-primary); }
 .spacer { flex: 1; }
 .outlineLink, .outline { display: inline-flex; min-height: 44px; box-sizing: border-box; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid #a99e8a; border-radius: 10px; background: var(--ui-classroom-paper); color: var(--ui-classroom-board-green); font: inherit; font-size: 13px; font-weight: 700; text-decoration: none; cursor: pointer; }
-.openTitle { display: flex; flex: none; flex-direction: column; gap: 3px; }
-.openTitle strong { font-size: 17px; line-height: 1.45; overflow-wrap: anywhere; }
-.openTitle span { color: #57514a; font-size: 12px; }
+.openTitle { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 15px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.openHead .outlineLink { flex: none; min-height: 36px; padding: 0 10px; font-size: 12px; }
 
-.pdf { display: flex; flex: 1; min-height: 320px; flex-direction: column; gap: 10px; }
-.pdfTools { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; }
-.toolButton, .toolSquare { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 2px; padding: 0 12px 0 8px; border: 1px solid var(--ui-classroom-line); border-radius: 10px; background: var(--ui-classroom-paper); color: var(--ui-classroom-board-green); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.toolSquare { width: 44px; padding: 0; }
-.toolButton:disabled, .toolSquare:disabled { color: #a99e8a; cursor: not-allowed; }
-.pdfPosition { min-width: 52px; font-size: 14px; font-weight: 700; text-align: center; }
-.pdfZoom { min-width: 44px; color: #3a362f; font-size: 13px; text-align: center; }
+.pdf { display: flex; flex: 1; min-height: 320px; flex-direction: column; gap: 6px; }
+/* 翻頁與縮放：一列小圖示鈕，名稱在 aria-label */
+.pdfTools { display: flex; flex: none; min-width: 0; flex-wrap: nowrap; align-items: center; gap: 2px; }
+.toolSquare { display: grid; width: 32px; height: 32px; flex: none; place-items: center; padding: 0; border: 1px solid var(--ui-classroom-line); border-radius: 8px; background: var(--ui-classroom-paper); color: var(--ui-classroom-board-green); cursor: pointer; }
+.toolSquare:hover:not(:disabled) { border-color: #a99e8a; }
+.toolSquare:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
+.toolSquare:disabled { color: #a99e8a; cursor: not-allowed; }
+.pdfPosition { min-width: 44px; font-size: 13px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.pdfZoom { min-width: 40px; color: #3a362f; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
 .pdfFrame { flex: 1; min-height: 300px; overflow: auto; padding: 12px; border-radius: 10px; background: #d9d2c4; text-align: center; }
 .pdfCanvas { display: inline-block; background: #ffffff; box-shadow: 0 4px 14px rgb(30 28 24 / 22%); }
 
@@ -147,9 +150,8 @@
 .drawerBody { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 12px; overflow: auto; }
 .drawerScenario { margin: 0; font-family: 'LXGW WenKai TC', 'Noto Serif TC', serif; font-size: 17px; line-height: 1.75; white-space: pre-wrap; }
 @media (prefers-reduced-motion: reduce) { .drawer { transition: none; } }
-/* 窄螢幕：上一頁／下一頁只留箭頭（文字仍給螢幕報讀），工具列不換行 */
+/* 窄螢幕：「開原網頁」只留圖示（文字仍給螢幕報讀），讓標題有地方放 */
 @media (max-width: 480px) {
-  .toolLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .toolButton { width: 44px; padding: 0; }
-  .pdfTools { flex-wrap: nowrap; gap: 4px; }
+  .linkLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .openHead .outlineLink { width: 36px; justify-content: center; padding: 0; }
 }

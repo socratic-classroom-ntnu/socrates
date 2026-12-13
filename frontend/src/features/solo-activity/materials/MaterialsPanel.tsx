@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { api, type ActivityMaterial, type ActivityMaterialReader } from '../../../contract/classroomClient'
-import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { ChevronLeft, ChevronRight, ExternalIcon, InfoIcon, materialIcon } from './icons'
 import { PdfViewer } from './PdfViewer'
@@ -56,12 +55,14 @@ export function MaterialsPanel({ activityId, items, failed, onRetry, ended, open
   </div>
 }
 
-function OpenHead({ onBack, href, label }: { onBack(): void; href?: string | null; label?: string }) {
+/** One row: back (icon, named 老師的資料), the title cut to fit, and the way out to the original. */
+function OpenHead({ onBack, title, href, label }: { onBack(): void; title: string; href?: string | null; label?: string }) {
   const { t } = useT('materials')
+  const outside = label ?? t('open.original')
   return <div className={styles.openHead}>
-    <button type="button" className={styles.back} onClick={onBack}><ChevronLeft />{t('open.back')}</button>
-    <span className={styles.spacer} />
-    {href && <a className={styles.outlineLink} href={href} target="_blank" rel="noopener noreferrer"><ExternalIcon />{label ?? t('open.original')}</a>}
+    <button type="button" className={styles.back} aria-label={t('open.back')} title={t('open.back')} onClick={onBack}><ChevronLeft /></button>
+    <h3 className={styles.openTitle} title={title}>{title}</h3>
+    {href && <a className={styles.outlineLink} href={href} target="_blank" rel="noopener noreferrer" title={outside}><ExternalIcon /><span className={styles.linkLabel}>{outside}</span></a>}
   </div>
 }
 
@@ -69,17 +70,13 @@ function MaterialView({ activityId, material, onBack }: { activityId: string; ma
   const { t } = useT('materials')
   if (material.display === 'pdf') {
     return <div className={styles.open}>
-      <OpenHead onBack={onBack} href={material.url} />
-      <div className={styles.openTitle}>
-        <strong>{material.title}</strong>
-        <span>{t('open.pdfMeta', { count: material.page_count ?? 0 })}</span>
-      </div>
+      <OpenHead onBack={onBack} title={material.title} href={material.url} />
       <PdfViewer activityId={activityId} materialId={material.id} title={material.title} />
     </div>
   }
   if (material.display === 'youtube' && material.video_id) {
     return <div className={styles.open}>
-      <OpenHead onBack={onBack} href={material.url} label={t('open.youtube')} />
+      <OpenHead onBack={onBack} title={material.title} href={material.url} label={t('open.youtube')} />
       <div className={styles.video}>
         <iframe
           src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(material.video_id)}?rel=0`}
@@ -89,15 +86,11 @@ function MaterialView({ activityId, material, onBack }: { activityId: string; ma
           referrerPolicy="strict-origin-when-cross-origin"
         />
       </div>
-      <div className={styles.openTitle}>
-        <strong>{material.title}</strong>
-        <span>{material.source} · {t('open.videoMeta')}</span>
-      </div>
     </div>
   }
   if (material.display === 'embed' && material.url) {
     return <div className={styles.open}>
-      <OpenHead onBack={onBack} />
+      <OpenHead onBack={onBack} title={material.title} />
       <div className={styles.embed}>
         <div className={styles.embedBar}>
           <span className={styles.embedUrl}>{material.url.replace(/^https?:\/\//, '')}</span>
@@ -116,7 +109,7 @@ function MaterialView({ activityId, material, onBack }: { activityId: string; ma
 }
 
 function ReaderView({ activityId, material, onBack }: { activityId: string; material: ActivityMaterial; onBack(): void }) {
-  const { t, locale } = useT('materials')
+  const { t } = useT('materials')
   const [page, setPage] = useState<ActivityMaterialReader | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -131,11 +124,7 @@ function ReaderView({ activityId, material, onBack }: { activityId: string; mate
     return () => { live = false }
   }, [activityId, material.id])
   return <div className={styles.open}>
-    <OpenHead onBack={onBack} href={material.url} />
-    <div className={styles.openTitle}>
-      <strong>{material.title}</strong>
-      <span>{t('open.readerMeta', { date: page?.fetched_at ? formatDateTime(page.fetched_at, locale, 'date') : '—' })}</span>
-    </div>
+    <OpenHead onBack={onBack} title={material.title} href={material.url} />
     <div className={styles.reader}>
       {failed && <p role="alert" className={styles.notice}>{t('open.failed')}</p>}
       {!failed && !page && <p role="status" className={styles.notice}>{t('open.loading')}</p>}

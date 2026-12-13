@@ -236,7 +236,9 @@ test('composer uses the A1 copy', async () => {
   })
 
   expect(await screen.findByPlaceholderText('說說你的理由，或者你在猶豫什麼…')).toBeEnabled()
-  expect(screen.getByText('不限回覆次數，慢慢想就好。訊息會先存下來，網路斷了也不會不見。')).toBeInTheDocument()
+  // 輸入框下面沒有常駐小字，頁首也只有標題那一列
+  expect(document.querySelector('.solo-composer__hint')).toBeNull()
+  expect(screen.queryByText('和蘇格拉底談談你的想法')).toBeNull()
   expect(screen.getByRole('button', { name: '送出回答' })).toBeInTheDocument()
 })
 
@@ -907,7 +909,9 @@ test('a send is marked saved once the server has it, before the reply', async ()
   const timeline = screen.getByRole('region', { name: '對話紀錄' })
   const latest = within(timeline).getByText('我覺得沒有行動也算一種選擇。').closest('article') as HTMLElement
   expect(within(latest).getByText('已保存')).toBeInTheDocument()
-  expect(screen.getByText('你的訊息已經存好了。蘇格拉底回覆後，輸入框會重新打開。')).toBeInTheDocument()
+  // No note under the box: the locked box and Socrates thinking in the conversation say it is waiting.
+  expect(document.querySelector('.solo-composer__hint')).toBeNull()
+  expect(screen.getByPlaceholderText('蘇格拉底回覆後，就可以接著寫')).toBeDisabled()
   expect(screen.getByRole('status')).toHaveTextContent('正在想你說的話…')
 })
 

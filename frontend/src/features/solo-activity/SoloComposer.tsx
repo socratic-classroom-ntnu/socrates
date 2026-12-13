@@ -223,6 +223,12 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
   }
 
   const selectedHint = quick.find(option => option.value === reviseHint)?.label
+  const hint = sending
+    ? t('composer.sendingHint')
+    : drafting ? t('composer.finishing')
+    : selectedHint
+      ? t('revise.selectedHint', { option: selectedHint })
+      : view.revising ? t('revise.hint') : answering ? t('composer.answerHint') : null
   const sendDisabled = disabled || !text.trim()
 
   // data-feedback-avoid：意見回饋按鈕浮在輸入區上方
@@ -295,13 +301,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     {speech.paused && <p className="solo-composer__hint solo-composer__voice-paused" role="status">{t('composer.voicePaused')}</p>}
     {speech.note && !speech.recording && <p className="solo-composer__hint solo-composer__voice-note" role="status">{t(VOICE_NOTE[speech.note])}</p>}
     {speech.cooling > 0 && !speech.recording && <p className="solo-composer__hint solo-composer__voice-cooling" role="status">{t('composer.voiceCooling', { seconds: speech.cooling })}</p>}
-    <p className="solo-composer__hint">{sending
-      ? t('composer.sendingHint')
-      : drafting ? t('composer.finishing')
-      : pending || awaiting
-        ? t('composer.savedHint')
-        : selectedHint
-          ? t('revise.selectedHint', { option: selectedHint })
-          : view.revising ? t('revise.hint') : answering ? t('composer.answerHint') : t('composer.hint')}</p>
+    {/* 輸入框下面不放常駐小字（題庫合併 12/14）：一般對話時這裡是空的 */}
+    {hint && <p className="solo-composer__hint">{hint}</p>}
   </section>
 }

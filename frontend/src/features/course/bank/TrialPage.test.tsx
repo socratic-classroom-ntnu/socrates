@@ -54,7 +54,9 @@ test('shows the dialogue under the trial header, with the note and no avatar', a
   open('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fstore%3Fitem%3Dlie')
   expect(await screen.findByText('試答 · 說謊救朋友')).toBeInTheDocument()
   expect(screen.getByText('試答中')).toBeInTheDocument()
-  expect(screen.getByText('和蘇格拉底談談你的想法')).toBeInTheDocument()
+  // 頁首只有標題那一列；說明框只講試答的隱私，不再有「蘇格拉底不評對錯…」
+  expect(screen.queryByText('和蘇格拉底談談你的想法')).toBeNull()
+  expect(screen.queryByText(/不評對錯/)).toBeNull()
   // 第一個情境是原文
   expect(screen.getByText('你的朋友躲進了你家。那個人敲門，問你朋友在不在裡面。')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: '這段對話在做什麼' })).toBeInTheDocument()

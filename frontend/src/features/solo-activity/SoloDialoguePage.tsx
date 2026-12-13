@@ -240,7 +240,6 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         </Link>
         <div className="solo-dialogue__course">
           <strong><span className="solo-dialogue__course-name">{practice ? t('shell:nav.dialogues') : view.course_name} · </span>{view.activity_title}</strong>
-          <span>{t('dialogue.subtitle')}</span>
         </div>
         {/* fb001: a plain way out besides the logo; a practice dialogue goes back to 我的練習 */}
         <Link className="solo-dialogue__exit" to={practice ? '/my-dialogues' : `/learn/courses/${view.course_id}`}>

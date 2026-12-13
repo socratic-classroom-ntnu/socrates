@@ -40,13 +40,11 @@ export function TrialPage() {
         <strong>{t('trial.label')} · {view.activity_title}</strong>
         <b className={styles.tag}>{t(record ? 'trial.recordTag' : 'trial.running')}</b>
       </div>
-      <p className={styles.subtitle}>{t('trial.subtitle')}</p>
     </>,
     exit,
     boardNote: <p className={styles.boardNote}><LockIcon />{t('trial.boardNote')}</p>,
     aside: <section className={styles.explain} aria-labelledby="trial-explain-title">
       <h2 id="trial-explain-title">{t('trial.explainTitle')}</h2>
-      <p>{t('trial.explainMethod')}</p>
       <p>{t('trial.explainPrivate')}</p>
     </section>,
     missing: <>

@@ -52,6 +52,8 @@ export function TrialPage() {
       <Button variant="outline" onClick={leave}>{t('trial.back')}</Button>
     </>,
     finished: { noSummaryTitle: t('trial.doneNoSummary') },
+    // 看試答紀錄只是回顧那場對話：不再查一查，也不開資料
+    side: !record,
   }
   // 換一場試答（或切換唯讀）就是另一份資料：重新掛上，不沿用上一場的畫面狀態
   return <SoloDialoguePage key={frame.path} frame={frame} />

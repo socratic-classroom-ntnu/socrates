@@ -170,3 +170,29 @@ describe('voice, when the admin has it on', () => {
     expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
   })
 })
+
+test('情境／老師的資料／查一查 as a student has them: the trial activity\'s own materials', async () => {
+  open('/teach/trials/t-1?returnTo=%2Fteach%2Fcourses%2Fc-1%2Factivities%2Fnew', {
+    'GET /activities/a-1/materials': { items: [{ id: 'm-1', kind: 'pdf', display: 'pdf', title: '電車難題講義.pdf', source: '', url: null, video_id: null, page_count: 4, visible: true, readable: true }] },
+    'GET /solo/activities/a-1/searches': { limit: 20, used: 0, items: [] },
+  })
+  const tabs = await screen.findAllByRole('tab')
+  expect(tabs.map(tab => tab.textContent)).toEqual(['情境', '老師的資料1', '查一查Alt K'])
+  fireEvent.click(tabs[1])
+  expect(await screen.findByRole('button', { name: /電車難題講義\.pdf/ })).toBeInTheDocument()
+})
+
+test('a trial from a bank has an empty 老師的資料', async () => {
+  open('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fstore', {
+    'GET /activities/a-1/materials': { items: [] },
+    'GET /solo/activities/a-1/searches': { limit: 20, used: 0, items: [] },
+  })
+  fireEvent.click((await screen.findAllByRole('tab'))[1])
+  expect(await screen.findByText('老師這次沒有附資料')).toBeInTheDocument()
+})
+
+test('看試答紀錄 keeps the board alone', async () => {
+  open('/teach/trials/t-1?record=1&returnTo=%2Fteach%2Fbank%2Fstore')
+  expect(await screen.findByText('試答 · 說謊救朋友')).toBeInTheDocument()
+  expect(screen.queryByRole('tab')).toBeNull()
+})

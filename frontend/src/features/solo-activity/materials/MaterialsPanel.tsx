@@ -20,6 +20,9 @@ type Props = {
 /** 老師的資料: the teacher's PDFs and links, opened on the site (V1-02 to V1-04, V1-13). */
 export function MaterialsPanel({ activityId, items, failed, onRetry, ended, opened, onOpen, emptyAction }: Props) {
   const { t } = useT('materials')
+  // The materials are deleted the moment the activity ends (an open one too): say so, never
+  // "the teacher added none".
+  if (ended) return <div className={styles.list}><div role="note" className={styles.endedNote}><InfoIcon />{t('list.ended')}</div></div>
   const current = items?.find(item => item.id === opened) ?? null
   if (current) return <MaterialView activityId={activityId} material={current} onBack={() => onOpen(null)} />
   if (failed) {
@@ -30,7 +33,6 @@ export function MaterialsPanel({ activityId, items, failed, onRetry, ended, open
   }
   if (!items) return <p role="status" className={styles.notice}>{t('list.loading')}</p>
   return <div className={styles.list}>
-    {ended && <div role="note" className={styles.endedNote}><InfoIcon />{t('list.ended')}</div>}
     {items.length === 0
       ? <div className={styles.empty}>
         <span className={styles.emptyIcon}>{materialIcon('pdf')}</span>

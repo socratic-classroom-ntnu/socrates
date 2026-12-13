@@ -49,6 +49,9 @@ export interface SoloDialogueFrame {
   /** The finished review card: no 回到活動 (that is the student's activity page), and this
    * title instead of 「這個活動已經完成」 when it ended without a summary */
   finished?: { noSummaryTitle: string }
+  /** 情境／老師的資料／查一查 on the left, as a student has them: 試答 reads its own activity's
+   * materials (the editor's list, copied when it started) and searches on its own count. */
+  side?: boolean
 }
 
 type Framed = { attempt: SoloAttemptView }
@@ -216,7 +219,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     || pendingAction === 'retry'
   // On a phone SoloSide puts its 老師的資料／查一查 buttons here: in the answer box, or on their
   // own once the activity has ended. Only a course activity has them.
-  const dock = frame || practice ? null : <div ref={setDockSlot} className="solo-dock-slot" />
+  const sided = frame ? frame.side === true : !practice
+  const dock = sided ? <div ref={setDockSlot} className="solo-dock-slot" /> : null
 
   return <main className="solo-dialogue">
     {frame
@@ -258,9 +262,9 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         tabs={tabs}
         panel={panel}
       />
-      // 老師的資料 belongs to a course activity: 試答 and 我的練習 keep the board alone.
-      if (frame || practice) return board()
-      return <SoloSide activityId={activityId} ended={ended} scenario={scenario} onTalk={focusAnswer} dockSlot={dockSlot}>{board}</SoloSide>
+      // 老師的資料 belongs to a course activity and to 試答; 我的練習 and 看試答紀錄 keep the board alone.
+      if (!sided) return board()
+      return <SoloSide activityId={frame ? view.activity_id : activityId} ended={ended} scenario={scenario} onTalk={focusAnswer} dockSlot={dockSlot}>{board}</SoloSide>
     })()}>
       <section className="solo-conversation">
         {REVIEW_STATES.includes(view.state)

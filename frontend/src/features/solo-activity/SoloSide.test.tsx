@@ -156,12 +156,13 @@ test('a PDF opens in the site’s viewer, a page at a time', async () => {
   expect(within(toolbar).getByText('125%')).toBeInTheDocument()
 })
 
-test('an ended activity still opens the materials and says so', async () => {
+test('an ended activity says its materials were removed, even ones still loaded', async () => {
   routes({ '/activities/a-1/materials': { items } })
   show(true)
   fireEvent.click(screen.getAllByRole('tab')[1])
-  expect(await screen.findByRole('note')).toHaveTextContent('活動已結束：老師的資料仍然可以看。')
-  expect(screen.getAllByRole('button', { name: /講義|Justice|補充|Doing/ })).toHaveLength(4)
+  expect(await screen.findByRole('note')).toHaveTextContent('活動已結束，老師的資料已移除。')
+  expect(screen.queryByRole('button', { name: /講義|Justice|補充|Doing/ })).not.toBeInTheDocument()
+  expect(screen.queryByText('老師這次沒有附資料')).not.toBeInTheDocument()
 })
 
 // ---- 查一查 ----------------------------------------------------------------------------------
@@ -502,7 +503,7 @@ test('on a phone 查一查 opens with the search box and goes back to the answer
   }
 })
 
-test('on a phone an ended activity still opens the materials, not 查一查', async () => {
+test('on a phone an ended activity opens 老師的資料 (removed), not 查一查', async () => {
   const restore = onPhone()
   try {
     routes({ '/activities/a-1/materials': { items } })
@@ -512,7 +513,7 @@ test('on a phone an ended activity still opens the materials, not 查一查', as
     fireEvent.click(search)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     fireEvent.click(within(dock).getByRole('button', { name: /老師的資料/ }))
-    expect(await screen.findByRole('note')).toHaveTextContent('活動已結束：老師的資料仍然可以看。')
+    expect(await screen.findByRole('note')).toHaveTextContent('活動已結束，老師的資料已移除。')
   } finally {
     restore()
   }

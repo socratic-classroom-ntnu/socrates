@@ -292,6 +292,80 @@ test('a matched passage of the teacher’s materials opens it', async () => {
   expect(screen.getByTitle('YouTube 影片：Justice: Episode 01')).toBeInTheDocument()
 })
 
+const DIGEST = {
+  lead: '你想的「主動造成傷害」跟「袖手不作為」有沒有差別，剛好有兩個真實狀況可以參考。',
+  points: [
+    { label: '真實案例', text: '**2003 年洛杉磯**：調度員把失控的貨運列車換到第 4 軌。' },
+    { label: '研究', text: '親手推人時，**情感區域**先參與。' },
+  ],
+  think: '把「轉移或旁觀」跟「主動做」放在一起，差在哪裡？',
+}
+const TRANSLATED = {
+  url: 'https://en.wikipedia.org/wiki/Trolley_problem',
+  title: '電車難題',
+  outlet: 'en.wikipedia.org',
+  excerpt: '這個區分反映了作為與不作為原則（act–omission doctrine）。',
+  translated_from: 'en',
+}
+
+test('a result is a 重點卡 with the whole summary folded, and pages say what they were translated from', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found({
+    query: '主動造成傷害和袖手不作為有差別嗎',
+    summary: '完整的整段摘要。',
+    digest: DIGEST,
+    sources: [TRANSLATED, { url: 'https://www.cna.com.tw/news/1', title: '電車難題的真實版本', outlet: '中央社', excerpt: '中央社報導', translated_from: null }],
+  }) as never)
+  show()
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /相關新聞/ }))
+  const card = await screen.findByRole('region', { name: 'AI 整理' })
+  expect(within(card).getByText('根據下方 2 筆網路資料')).toBeInTheDocument()
+  expect(within(card).getByText(DIGEST.lead)).toBeInTheDocument()
+  expect(within(card).getByText('真實案例')).toBeInTheDocument()
+  // **key words** are bold, with no asterisks left on the page
+  expect(within(card).getByText('2003 年洛杉磯').tagName).toBe('STRONG')
+  expect(card).not.toHaveTextContent('**')
+  expect(within(card).getByText(DIGEST.think)).toHaveTextContent(/^想一想：把/)
+  expect(within(card).queryByText('完整的整段摘要。')).not.toBeInTheDocument()
+  fireEvent.click(within(card).getByRole('button', { name: '看完整摘要' }))
+  expect(within(card).getByText('完整的整段摘要。')).toBeInTheDocument()
+  expect(within(card).getByRole('button', { name: '收起完整摘要' })).toHaveAttribute('aria-expanded', 'true')
+
+  const english = screen.getByRole('link', { name: /電車難題 .*act–omission doctrine/ })
+  expect(english).toHaveAttribute('href', TRANSLATED.url)
+  expect(within(english).getByText('譯自英文')).toBeInTheDocument()
+  expect(within(screen.getByRole('link', { name: /中央社報導/ })).queryByText(/譯自/)).not.toBeInTheDocument()
+})
+
+test('the top row goes back, and tapping what was searched changes it', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found({ kind: 'free', query: '主動造成傷害和袖手不作為有差別嗎', digest: DIGEST }) as never)
+  show()
+  searchTab()
+  fireEvent.change(await screen.findByRole('searchbox'), { target: { value: '主動造成傷害和袖手不作為有差別嗎' } })
+  fireEvent.click(screen.getByRole('button', { name: '查' }))
+  const back = await screen.findByRole('button', { name: '回到查一查' })
+  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '修改查詢' }))
+  await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus())
+  expect(screen.getByRole('searchbox')).toHaveValue('主動造成傷害和袖手不作為有差別嗎')
+  expect(back).not.toBeInTheDocument()
+})
+
+test('a search kept before the 重點卡 shows its whole summary', async () => {
+  routes({
+    '/activities/a-1/materials': { items },
+    '/solo/activities/a-1/searches': { limit: 10, used: 1, items: [found({ query: '舊的查詢', digest: null })] },
+  })
+  show()
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /舊的查詢/ }))
+  const card = screen.getByRole('region', { name: 'AI 整理' })
+  expect(within(card).getByText('研究團隊收集了許多國家的選擇，多數人傾向救較多的人。')).toBeInTheDocument()
+  expect(within(card).queryByRole('button', { name: '看完整摘要' })).not.toBeInTheDocument()
+})
+
 test('Alt+K opens 查一查 with the cursor in the search box', async () => {
   routes({ '/activities/a-1/materials': { items } })
   show()

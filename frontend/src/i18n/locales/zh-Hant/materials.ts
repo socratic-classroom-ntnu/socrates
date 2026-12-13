@@ -103,6 +103,13 @@ export default {
     ended: '活動已結束：「查一查」已經關閉。',
     unavailable: '目前使用的 AI 連線不支援網路搜尋。可以先看老師的資料，或直接跟蘇格拉底聊。',
     private: '你查了什麼，蘇格拉底不會知道。',
+    editQuery: '修改查詢',
+    aiDigest: 'AI 整理',
+    basedOn: '根據下方 {{count}} 筆網路資料',
+    think: '想一想：',
+    fullSummary: '看完整摘要',
+    hideSummary: '收起完整摘要',
+    translatedFrom: '譯自{{language}}',
   },
   quotes: {
     title: '哲學家怎麼說',

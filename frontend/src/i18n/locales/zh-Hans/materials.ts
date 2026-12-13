@@ -89,6 +89,13 @@ const materials: Shape<typeof zhHant> = {
     ended: '活动已结束：“查一查”已经关闭。',
     unavailable: '目前使用的 AI 连接不支持网络搜索。可以先看老师的资料，或直接跟苏格拉底聊。',
     private: '你查了什么，苏格拉底不会知道。',
+    editQuery: '修改查询',
+    aiDigest: 'AI 整理',
+    basedOn: '根据下方 {{count}} 笔网络资料',
+    think: '想一想：',
+    fullSummary: '看完整摘要',
+    hideSummary: '收起完整摘要',
+    translatedFrom: '译自{{language}}',
   },
   quotes: {
     title: '哲学家怎么说',

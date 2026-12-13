@@ -113,7 +113,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, childr
     setTab('materials')
   }
 
-  const body = <div role="tabpanel" id={`solo-side-panel-${tab}`} aria-labelledby={`solo-side-tab-${tab}`} className={styles.panel}>
+  const body = <div role="tabpanel" id={`solo-side-panel-${tab}`} aria-labelledby={`solo-side-tab-${tab}`} className={tab === 'search' ? `${styles.panel} ${styles.panelFlow}` : styles.panel}>
     {tab === 'search'
       ? <SearchPanel
         search={search}

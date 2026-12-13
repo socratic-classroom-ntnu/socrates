@@ -1,7 +1,7 @@
-import { useState, type FormEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { useT } from '../../../i18n/useT'
 import { PhilosopherQuotes } from './PhilosopherQuotes'
-import { BookIcon, ChevronLeft, ExternalIcon, InfoIcon, SearchIcon } from './icons'
+import { BookIcon, ChevronDown, ChevronLeft, ExternalIcon, InfoIcon, LockIcon, PencilIcon, SearchIcon } from './icons'
 import type { SearchKind, SoloSearch, SoloSearchState } from './useSoloSearch'
 import styles from './Materials.module.css'
 
@@ -44,23 +44,58 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
     search.run({ kind: 'free', query: words })
   }
 
+  // A result on screen: the top row is 返回 and what was searched (tap it to change the words).
+  const showing = current && !pending && !problem ? current : null
+  const [focusInput, setFocusInput] = useState(false)
+  useEffect(() => {
+    if (!focusInput || showing) return
+    setFocusInput(false)
+    inputRef.current?.focus()
+  }, [focusInput, showing, inputRef])
+  // A new result (or a follow-up asked at the bottom) starts at the top row: the column or the
+  // sheet scrolls back so 查一查 and what was searched are in view.
+  const head = useRef<HTMLDivElement>(null)
+  const shownId = showing?.id
+  useEffect(() => {
+    if (shownId) head.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [shownId])
+  function edit(found: SoloSearch) {
+    setQuery(found.query)
+    search.show(null)
+    setFocusInput(true)
+  }
+
   return <div className={styles.search}>
-    <div className={styles.listHead}><h3>{t('search.title')}</h3></div>
-    <form role="search" className={styles.searchForm} onSubmit={submit}>
-      <label htmlFor="solo-search-input" className={styles.searchLabel}><SearchIcon /><span className={styles.visuallyHidden}>{t('search.title')}</span></label>
-      <input
-        ref={inputRef}
-        id="solo-search-input"
-        type="search"
-        className={styles.searchInput}
-        value={query}
-        maxLength={200}
-        placeholder={t('search.placeholder')}
-        disabled={usedUp || closed}
-        onChange={event => setQuery(event.target.value)}
-      />
-      <button type="submit" className={styles.searchSubmit} disabled={!query.trim() || Boolean(pending) || usedUp || closed}>{t('search.submit')}</button>
-    </form>
+    <div ref={head} className={styles.searchHead}>
+      <h3 className={styles.searchTitle}>{t('search.title')}</h3>
+      <span className={styles.private}><LockIcon />{t('search.private')}</span>
+    </div>
+    {showing
+      ? <div className={styles.resultBar}>
+        <button type="button" className={styles.resultBack} aria-label={t('search.back')} onClick={() => search.show(null)}>
+          <ChevronLeft /><span className={styles.resultBackLabel} aria-hidden="true">{t('search.title')}</span>
+        </button>
+        <button type="button" className={styles.resultQuery} aria-label={t('search.editQuery')} onClick={() => edit(showing)}>
+          <SearchIcon />
+          <span className={styles.resultQueryText}>{showing.query || t(`search.kinds.${showing.kind}`)}</span>
+          <PencilIcon />
+        </button>
+      </div>
+      : <form role="search" className={styles.searchForm} onSubmit={submit}>
+        <label htmlFor="solo-search-input" className={styles.searchLabel}><SearchIcon /><span className={styles.visuallyHidden}>{t('search.title')}</span></label>
+        <input
+          ref={inputRef}
+          id="solo-search-input"
+          type="search"
+          className={styles.searchInput}
+          value={query}
+          maxLength={200}
+          placeholder={t('search.placeholder')}
+          disabled={usedUp || closed}
+          onChange={event => setQuery(event.target.value)}
+        />
+        <button type="submit" className={styles.searchSubmit} disabled={!query.trim() || Boolean(pending) || usedUp || closed}>{t('search.submit')}</button>
+      </form>}
     <div className={styles.searchBody} aria-live="polite">
       {pending
         ? <div className={styles.searchLoading} role="status">
@@ -87,7 +122,6 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
                 : current
                   ? <Result
                     found={current}
-                    onBack={() => search.show(null)}
                     onOpenMaterial={onOpenMaterial}
                     onTalk={onTalk}
                     onDirection={direction}
@@ -104,7 +138,6 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
                   />
                   : <Start search={search} onDirection={direction} />}
     </div>
-    <p className={styles.small}>{t('search.private')}</p>
   </div>
 }
 
@@ -167,7 +200,6 @@ function MaterialLine({ found, onOpenMaterial }: { found: SoloSearch; onOpenMate
 
 type ResultProps = {
   found: SoloSearch
-  onBack(): void
   onOpenMaterial(id: string): void
   onTalk(): void
   onDirection(kind: SearchKind): void
@@ -178,12 +210,10 @@ type ResultProps = {
   canFollow: boolean
 }
 
-function Result({ found, onBack, onOpenMaterial, onTalk, onDirection, onAsk, followUp, setFollowUp, onFollowUp, canFollow }: ResultProps) {
-  const { t } = useT('materials')
-  const back = <button type="button" className={styles.back} onClick={onBack}><ChevronLeft />{t('search.back')}</button>
+function Result({ found, onOpenMaterial, onTalk, onDirection, onAsk, followUp, setFollowUp, onFollowUp, canFollow }: ResultProps) {
+  const { t, locale } = useT('materials')
   if (found.outcome === 'declined') {
     return <>
-      {back}
       <div className={styles.searchCard}>
         <strong>{t('search.declineTitle')}</strong>
         <p>{t('search.declineBody')}</p>
@@ -194,7 +224,6 @@ function Result({ found, onBack, onOpenMaterial, onTalk, onDirection, onAsk, fol
   }
   if (found.outcome === 'empty') {
     return <>
-      {back}
       <MaterialLine found={found} onOpenMaterial={onOpenMaterial} />
       <div className={styles.searchCard}>
         <strong>{t('search.emptyTitle')}</strong>
@@ -209,23 +238,22 @@ function Result({ found, onBack, onOpenMaterial, onTalk, onDirection, onAsk, fol
   }
   if (found.kind === 'philosophers') {
     return <>
-      {back}
       <MaterialLine found={found} onOpenMaterial={onOpenMaterial} />
       <PhilosopherQuotes key={found.id} found={found} />
     </>
   }
   return <>
-    {back}
     <MaterialLine found={found} onOpenMaterial={onOpenMaterial} />
-    {found.summary && <p className={styles.summary}>{found.summary}</p>}
+    {(found.digest || found.summary) && <Digest found={found} />}
     <h4 className={styles.subhead}>{t('search.web')}<span>{t('search.found', { count: found.sources.length })}</span></h4>
     {found.sources.map(source => <a key={source.url} className={styles.source} href={source.url} target="_blank" rel="noopener noreferrer">
       <span className={styles.sourceMeta}>
         <span className={styles.sourceTag}>{t(`search.tags.${found.kind}`)}</span>
         <span className={styles.sourceOutlet}>{source.outlet}</span>
+        {source.translated_from && <span className={styles.sourceTranslated}>{t('search.translatedFrom', { language: languageName(source.translated_from, locale) })}</span>}
         <span className={styles.sourceOpen}>{t('search.original')}<ExternalIcon /></span>
       </span>
-      <strong>{source.title}</strong>
+      <strong className={styles.sourceTitle}>{source.title}</strong>
       {source.excerpt && <span className={styles.sourceExcerpt}>{source.excerpt}</span>}
     </a>)}
     {canFollow && <form className={styles.followUp} onSubmit={event => { event.preventDefault(); onFollowUp() }}>
@@ -241,4 +269,50 @@ function Result({ found, onBack, onOpenMaterial, onTalk, onDirection, onAsk, fol
       <button type="submit" className={styles.outline} disabled={!followUp.trim()}>{t('search.submit')}</button>
     </form>}
   </>
+}
+
+/** 重點卡 (design A): a lead, labelled points and 想一想, the whole summary behind 看完整摘要.
+ * A search kept before the card, or one whose AI answered in plain prose, shows the summary. */
+function Digest({ found }: { found: SoloSearch }) {
+  const { t } = useT('materials')
+  const [whole, setWhole] = useState(false)
+  const digest = found.digest
+  return <section className={styles.digest} aria-label={t('search.aiDigest')}>
+    <div className={styles.digestHead}>
+      <span className={styles.digestTag}>{t('search.aiDigest')}</span>
+      {found.sources.length > 0 && t('search.basedOn', { count: found.sources.length })}
+    </div>
+    {digest
+      ? <>
+        <p className={styles.digestLead}>{digest.lead}</p>
+        <ul className={styles.points}>
+          {digest.points.map((point, index) => <li key={index} className={styles.point}>
+            <span className={styles.pointLabel}>{point.label}</span>
+            <p>{emphasis(point.text)}</p>
+          </li>)}
+        </ul>
+        <p className={styles.think}><strong>{t('search.think')}</strong>{digest.think}</p>
+        {found.summary && <>
+          <button type="button" className={styles.wholeToggle} aria-expanded={whole} aria-controls={`solo-search-whole-${found.id}`} onClick={() => setWhole(open => !open)}>
+            {t(whole ? 'search.hideSummary' : 'search.fullSummary')}<span className={whole ? styles.chevronUp : undefined}><ChevronDown /></span>
+          </button>
+          {whole && <p id={`solo-search-whole-${found.id}`} className={styles.summary}>{found.summary}</p>}
+        </>}
+      </>
+      : <p className={styles.summary}>{found.summary}</p>}
+  </section>
+}
+
+/** A point's **key words** in bold; nothing else of markdown is kept (the server strips it). */
+function emphasis(text: string): ReactNode[] {
+  return text.split(/\*\*(.+?)\*\*/g).map((part, index) => index % 2 ? <strong key={index}>{part}</strong> : part)
+}
+
+/** 譯自〇〇: the page's language named in the student's (英文, 簡體中文, English, inglés…). */
+function languageName(tag: string, locale: string): string {
+  try {
+    return new Intl.DisplayNames([locale], { type: 'language' }).of(tag) ?? tag
+  } catch {
+    return tag
+  }
 }

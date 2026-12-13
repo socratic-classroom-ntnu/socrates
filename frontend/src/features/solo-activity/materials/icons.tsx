@@ -57,6 +57,14 @@ export function SearchIcon() {
   return <svg {...base}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg>
 }
 
+export function PencilIcon() {
+  return <svg {...base} width={14} height={14}><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
+}
+
+export function ChevronDown() {
+  return <svg {...base} width={14} height={14}><path d="M6 9l6 6 6-6" /></svg>
+}
+
 export function BookIcon() {
   return <svg {...base} width={16} height={16}><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M9 7h6" /></svg>
 }

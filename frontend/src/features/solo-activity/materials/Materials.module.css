@@ -10,6 +10,9 @@
 
 
 .panel { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 12px; }
+/* 查一查 grows with its results: the column (desktop) or the sheet (phone) is the one scroll, so the
+   last source card is never cut by a box inside it. */
+.panelFlow { flex: none; min-height: auto; }
 
 .list { display: flex; flex-direction: column; gap: 10px; }
 .listHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -68,7 +71,19 @@
 .reader p { margin: 0; font-family: 'LXGW WenKai TC', 'Noto Serif TC', serif; font-size: 17px; line-height: 1.75; overflow-wrap: anywhere; }
 
 /* 查一查（V1-05～V1-11） */
-.search { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 12px; }
+.search { display: flex; flex-direction: column; gap: 12px; }
+.searchHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.searchTitle { margin: 0; font-size: 18px; }
+.private { display: inline-flex; align-items: center; gap: 5px; color: #6b645a; font-size: 12px; }
+.drawer .searchTitle { display: none; }
+/* 看結果時的頂列：返回（圖示加「查一查」）與查過的字，點字可以改 */
+.resultBar { display: flex; flex: none; min-width: 0; align-items: center; gap: 8px; }
+.resultBack { display: inline-flex; min-height: 44px; flex: none; align-items: center; gap: 2px; padding: 0 12px 0 6px; border: 1px solid var(--ui-classroom-line); border-radius: 10px; background: var(--ui-classroom-paper); color: var(--ui-classroom-board-green); font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.resultQuery { display: flex; min-width: 0; min-height: 44px; flex: 1; align-items: center; gap: 8px; padding: 0 12px; border: 2px solid var(--ui-color-dark); border-radius: 10px; background: var(--ui-classroom-paper); color: #1e1c18; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.resultQuery svg { flex: none; color: #57514a; }
+.resultQueryText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resultBack:hover { border-color: #a99e8a; }
+.resultBack:focus-visible, .resultQuery:focus-visible, .wholeToggle:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .searchForm { display: flex; flex: none; align-items: center; gap: 8px; margin: 0; padding: 5px 5px 5px 14px; border: 2px solid var(--ui-color-dark); border-radius: 12px; background: var(--ui-classroom-paper); }
 .searchForm:focus-within { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
@@ -78,7 +93,7 @@
 .searchSubmit, .primary { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 0 16px; border: 0; border-radius: 9px; background: var(--ui-color-dark); color: var(--ui-classroom-paper); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .searchSubmit:disabled { background: #a99e8a; cursor: not-allowed; }
 .searchSubmit:focus-visible, .primary:focus-visible, .direction:focus-visible, .suggestion:focus-visible, .historyItem:focus-visible, .source:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
-.searchBody { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 10px; overflow: auto; }
+.searchBody { display: flex; flex-direction: column; gap: 14px; }
 .searchLoading { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 18px; border: 1px solid var(--ui-classroom-line); border-radius: 12px; background: var(--ui-classroom-paper); text-align: center; }
 .searchLoading span:not(.spinner) { color: #57514a; font-size: 13px; }
 .spinner { width: 22px; height: 22px; border: 3px solid #ddd5c6; border-top-color: var(--ui-classroom-board-green); border-radius: 50%; animation: spin 0.9s linear infinite; }
@@ -97,19 +112,37 @@
 .subhead span { color: #57514a; font-size: 12px; font-weight: 400; }
 .history { display: flex; flex-direction: column; gap: 6px; }
 .historyItem { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; border: 1px solid var(--ui-classroom-line); border-radius: 10px; background: var(--ui-classroom-paper); color: #1e1c18; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.materialLine { display: flex; align-items: center; gap: 6px; margin: 0; color: #57514a; font-size: 13px; }
+.materialLine { display: flex; align-items: center; gap: 6px; margin: 0; color: #6b645a; font-size: 12px; }
 .materialMatch { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #edf2ef; color: var(--ui-classroom-board-green); }
 .materialMatchText { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
 .materialMatchText strong { font-size: 13px; }
 .materialMatchText span { overflow: hidden; color: #3a362f; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .summary { margin: 0; color: #1e1c18; font-size: 14px; line-height: 1.7; }
-.source { display: flex; flex: none; flex-direction: column; gap: 4px; padding: 10px 14px; border: 1px solid var(--ui-classroom-line); border-radius: 12px; background: var(--ui-classroom-paper); color: #1e1c18; text-decoration: none; }
-.source strong { overflow: hidden; font-size: 15px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+/* 重點卡（設計 A）：導語、標好類別的重點、想一想；整段摘要收在「看完整摘要」 */
+.digest { display: flex; flex: none; flex-direction: column; gap: 14px; padding: 18px 18px 12px; border: 1px solid var(--ui-classroom-line); border-radius: 14px; background: var(--ui-classroom-paper); }
+.digestHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #57514a; font-size: 12px; }
+.digestTag { padding: 2px 8px; border-radius: 6px; background: #e7eeea; color: var(--ui-classroom-board-green); font-weight: 700; }
+.digestLead { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.75; }
+.points { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.point { display: flex; align-items: flex-start; gap: 10px; }
+.point p { flex: 1; min-width: 0; margin: 0; color: #3a362f; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.point p strong { color: #1e1c18; }
+.pointLabel { flex: none; min-width: 64px; max-width: 40%; box-sizing: border-box; padding: 2px 8px; border-radius: 6px; background: #f6ebcb; color: #6e5034; font-size: 12px; font-weight: 700; line-height: 1.6; text-align: center; }
+.think { margin: 0; padding: 10px 12px; border-radius: 10px; background: #e7eeea; color: var(--ui-classroom-board-green); font-size: 14px; font-weight: 500; line-height: 1.65; }
+.think strong { font-weight: 700; }
+.wholeToggle { display: inline-flex; min-height: 36px; align-self: flex-start; align-items: center; gap: 4px; padding: 0 4px; border: 0; border-radius: 8px; background: transparent; color: var(--ui-classroom-board-green); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.wholeToggle span { display: flex; }
+.chevronUp { transform: rotate(180deg); }
+.source { display: flex; flex: none; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--ui-classroom-line); border-radius: 12px; background: var(--ui-classroom-paper); color: #1e1c18; text-decoration: none; }
+/* 標題與摘錄最多兩行 */
+.sourceTitle, .sourceExcerpt { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.sourceTitle { font-size: 15px; line-height: 1.5; }
+.sourceTranslated { flex: none; padding: 0 6px; border: 1px solid var(--ui-classroom-line); border-radius: 6px; color: #57514a; font-size: 11px; line-height: 18px; }
 .sourceMeta { display: flex; align-items: center; gap: 8px; color: #57514a; font-size: 12px; }
 .sourceTag { flex: none; padding: 1px 8px; border-radius: 6px; background: #e8edf7; color: #2d4b8e; font-weight: 700; }
 .sourceOutlet { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sourceOpen { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--ui-classroom-board-green); font-weight: 700; }
-.sourceExcerpt { color: #3a362f; font-size: 14px; line-height: 1.6; }
+.sourceExcerpt { color: #57514a; font-size: 13px; line-height: 1.65; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
 .suggestion { min-height: 36px; padding: 0 12px; border: 1px solid #a99e8a; border-radius: 999px; background: var(--ui-classroom-paper); color: var(--ui-classroom-board-green); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .followUp { display: flex; flex: none; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid #a99e8a; border-radius: 12px; background: var(--ui-classroom-paper); }
@@ -154,4 +187,8 @@
 @media (max-width: 480px) {
   .linkLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .openHead .outlineLink { width: 36px; justify-content: center; padding: 0; }
+  .resultBack { width: 44px; justify-content: center; padding: 0; }
+  .resultBackLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .digest { padding: 14px; gap: 12px; }
+  .pointLabel { min-width: 60px; }
 }

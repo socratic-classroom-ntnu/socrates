@@ -8,6 +8,13 @@
   --shell-ink: var(--ui-color-ink);
   --shell-ink-soft: var(--ui-color-ink-soft);
   --shell-muted: var(--ui-color-muted);
+  /*
+   * 右下角意見回饋圓鈕（features/feedback/placement.ts 的 FAB_DESKTOP：離底 28、高 56）再加 12 間距。
+   * 內容區底部留這麼多，捲到底時最後一排按鈕（題庫的「使用這題」、學生名單的「下一頁」）不會被圓鈕壓住；
+   * 整頁固定一個視窗高的頁面，高度要扣掉它：calc(100dvh - var(--app-floating-clearance))。
+   * placement.test.ts 會比對這裡的數值。手機的圓鈕改靠 data-feedback-avoid 浮在底部元素上方，不留。
+   */
+  --app-floating-clearance: 96px;
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
   min-height: 100dvh;
@@ -76,7 +83,7 @@
 }
 .app-shell__collapse:hover { background: var(--shell-bg); }
 .app-shell a:focus-visible, .app-shell button:focus-visible, .app-shell select:focus-visible { outline: 2px solid var(--shell-green); outline-offset: 2px; }
-.app-shell__content { min-width: 0; }
+.app-shell__content { min-width: 0; padding-bottom: var(--app-floating-clearance); }
 /* 按需載入的頁面第一次載入時，只有內容區顯示的載入中（外框留著） */
 .app-shell__loading { display: grid; place-content: center; min-height: 60vh; }
 .app-shell__loading-pulse {
@@ -98,7 +105,7 @@
 .app-shell--collapsed .app-shell__collapse { justify-content: center; width: 44px; padding: 0; }
 
 /* 手機：側邊欄換成頂部列。老師是品牌＋頭像選單；學生頂部列沒有頭像，導覽在底部（見最下方） */
-.app-shell--phone { display: block; }
+.app-shell--phone { display: block; --app-floating-clearance: 0px; }
 .app-shell__topbar {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 60px; box-sizing: border-box; padding: 10px 16px; background: var(--shell-panel); border-bottom: 1px solid var(--shell-line);

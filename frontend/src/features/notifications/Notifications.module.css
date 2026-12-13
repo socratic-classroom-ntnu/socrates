@@ -3,7 +3,8 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
-  min-height: 100dvh;
+  /* 扣掉外框底部替意見回饋圓鈕留的空間（app-shell.css），短的列表不會多捲一段 */
+  min-height: calc(100dvh - var(--app-floating-clearance, 0px));
   padding: 32px 40px 48px;
   color: var(--ui-color-ink);
   font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;

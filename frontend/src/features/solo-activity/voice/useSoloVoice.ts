@@ -5,7 +5,7 @@ import { demoLevel } from './sphere/hoberman'
 import { audioContextClass, level, Player, toPcm16 } from './voiceAudio'
 
 export type VoiceStatus = 'off' | 'connecting' | 'listening' | 'thinking' | 'speaking'
-export type VoiceError = 'micDenied' | 'unsupported' | 'unavailable' | 'service'
+export type VoiceError = 'micDenied' | 'micLost' | 'unsupported' | 'unavailable' | 'service'
 export type VoiceEnd = { reason: string; text: string }
 /** What was said since the last view, in order: shown in the chat before the backend stores it. */
 export type VoiceSaid = { role: 'student' | 'tutor'; text: string }[]
@@ -25,6 +25,15 @@ const SPEECH = { on: 34, off: 20, hangMs: 650, giveUpMs: 8000 }
 
 // Actions a spoken answer can press: a message, or 對／不太對 on a scenario's or the final summary.
 const SPOKEN_ACTIONS: SoloAction[] = ['send_message', 'confirm_viewpoint', 'submit_reflection']
+
+async function microphonePermission() {
+  try {
+    return await navigator.permissions?.query({ name: 'microphone' as PermissionName })
+  } catch {
+    // Some browsers expose Permissions but don't accept microphone queries.
+    return undefined
+  }
+}
 
 /** Whether the microphone may be open: only when the backend offers a spoken step. */
 export function micAllowed(view: SoloAttemptView): boolean {
@@ -50,6 +59,7 @@ export function useSoloVoice(
   const socket = useRef<WebSocket | null>(null)
   const context = useRef<AudioContext | null>(null)
   const stream = useRef<MediaStream | null>(null)
+  const unwatchMic = useRef<(() => void) | null>(null)
   const player = useRef<Player | null>(null)
   const processor = useRef<ScriptProcessorNode | null>(null)
   // Each start gets its own number; stop (and unmount) moves it on, so a start still waiting
@@ -81,6 +91,14 @@ export function useSoloVoice(
   }, [])
   micOpen.current = micAllowed(view)
 
+  const releaseMic = useCallback(() => {
+    unwatchMic.current?.()
+    unwatchMic.current = null
+    stream.current?.getTracks().forEach(track => track.stop())
+    stream.current = null
+    micLevel.current = 0
+  }, [])
+
   const stop = useCallback(() => {
     run.current += 1
     timers.current.forEach(timer => window.clearTimeout(timer))
@@ -88,16 +106,15 @@ export function useSoloVoice(
     closing.current = false
     if (processor.current) processor.current.onaudioprocess = null
     processor.current = null
-    socket.current?.close()
+    const ws = socket.current
     socket.current = null
-    stream.current?.getTracks().forEach(track => track.stop())
-    stream.current = null
+    ws?.close()
+    releaseMic()
     player.current?.stop()
     player.current = null
     void context.current?.close().catch(() => undefined)
     context.current = null
     setStatus('off')
-    micLevel.current = 0
     speech.current = { talking: false, quietSince: 0, guessedAt: 0 }
     replying.current = false
     publish([])
@@ -105,15 +122,13 @@ export function useSoloVoice(
     const view = held.current
     held.current = null
     if (view) viewRef.current(view)
-  }, [publish])
+  }, [publish, releaseMic])
 
   /** Voice is ending: the microphone goes off now, while what Socrates is saying plays out. */
   const closeMic = useCallback(() => {
     closing.current = true
-    stream.current?.getTracks().forEach(track => track.stop())
-    stream.current = null
-    micLevel.current = 0
-  }, [])
+    releaseMic()
+  }, [releaseMic])
 
   /** Runs ``then`` once the audio already queued has played out (at once when nothing is). */
   const afterPlayback = useCallback((then: () => void) => {
@@ -222,6 +237,40 @@ export function useSoloVoice(
     context.current = audio
     void audio.resume().catch(() => undefined)
     setStatus('connecting')
+
+    // Watch permission even while getUserMedia is pending. Neither a late query nor a
+    // device event during the final playback may stop a different session.
+    let permission: PermissionStatus | undefined
+    let tracks: MediaStreamTrack[] = []
+    const current = () => run.current === mine && !closing.current
+    const lost = () => {
+      if (!current()) return
+      const denied = permission?.state === 'denied'
+      setError(denied ? 'micDenied' : 'micLost')
+      stop()
+      // The track may end before PermissionStatus changes. Release everything immediately,
+      // then refine only this session's message if the browser confirms a denial.
+      if (!denied) {
+        const stopped = run.current
+        void microphonePermission().then(status => {
+          if (run.current === stopped && status?.state === 'denied') setError('micDenied')
+        })
+      }
+    }
+    const checkPermission = () => {
+      if (permission?.state === 'denied') lost()
+    }
+    unwatchMic.current = () => {
+      permission?.removeEventListener?.('change', checkPermission)
+      tracks.forEach(track => track.removeEventListener?.('ended', lost))
+    }
+    void microphonePermission().then(status => {
+      if (!current() || !status) return
+      permission = status
+      permission.addEventListener?.('change', checkPermission)
+      checkPermission()
+    })
+
     let media: MediaStream
     try {
       media = await navigator.mediaDevices.getUserMedia({
@@ -237,10 +286,17 @@ export function useSoloVoice(
     if (run.current !== mine) {
       // Cancelled (or unmounted, or started again) while the browser asked for the microphone.
       media.getTracks().forEach(track => track.stop())
-      void audio.close().catch(() => undefined)
       return
     }
     stream.current = media
+    // Only audio was requested. A temporary mute is not the end of an audio source.
+    tracks = media.getTracks()
+    tracks.forEach(track => track.addEventListener?.('ended', lost))
+    const trackEnded = () => tracks.some(track => track.readyState === 'ended')
+    if (!tracks.length || trackEnded()) {
+      lost()
+      return
+    }
     let ws: WebSocket
     try {
       player.current = new Player(audio)
@@ -264,8 +320,13 @@ export function useSoloVoice(
     const node = audio.createScriptProcessor(4096, 1, 1)
     processor.current = node
     node.onaudioprocess = frame => {
+      if (!current()) return
+      if (trackEnded() || permission?.state === 'denied') {
+        lost()
+        return
+      }
+      if (!micOpen.current || ws.readyState !== WebSocket.OPEN) return
       const samples = frame.inputBuffer.getChannelData(0)
-      if (!micOpen.current || closing.current || ws.readyState !== WebSocket.OPEN) return
       ws.send(toPcm16(samples, audio.sampleRate))
       micLevel.current = level(samples)
       hearSpeech(demoLevel(micLevel.current), performance.now())

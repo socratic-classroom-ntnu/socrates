@@ -82,7 +82,8 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer }: {
   const ended = reason === 'unavailable' ? t('practiceUnavailable')
     : reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
     : voice.ended?.text
-  const note = !voice.active ? (voice.error ? t(`voice.${voice.error}`) : ended) : null
+  const error = voice.error === 'micLost' ? t('composer.voiceNoMic') : voice.error && t(`voice.${voice.error}`)
+  const note = voice.active ? null : error ?? ended
 
   // On phones a long conversation scrolls behind the sticky composer. A new note alone
   // doesn't resize the timeline, so its usual follow-latest observer won't reveal the note.

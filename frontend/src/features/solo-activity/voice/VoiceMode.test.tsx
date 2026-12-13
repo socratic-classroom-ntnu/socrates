@@ -1005,6 +1005,208 @@ describe('新情境的開場（useSoloVoice）', () => {
   })
 })
 
+describe('語音連線中的麥克風失效', () => {
+  const originalPermissions = Object.getOwnPropertyDescriptor(navigator, 'permissions')
+
+  function permissions(query?: () => Promise<unknown>) {
+    Object.defineProperty(navigator, 'permissions', { configurable: true, value: query && { query } })
+  }
+
+  function microphone() {
+    const track = Object.assign(new EventTarget(), { readyState: 'live', stop: jest.fn() })
+    // Even if a device reports an end during cleanup, deliberate stops are not failures.
+    track.stop.mockImplementation(() => track.dispatchEvent(new Event('ended')))
+    const media = { getTracks: () => [track] } as unknown as MediaStream
+    jest.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValueOnce(media)
+    return track
+  }
+
+  function permissionStatus() {
+    const status = Object.assign(new EventTarget(), { state: 'granted' })
+    permissions(async () => status)
+    return status
+  }
+
+  function deny(status: EventTarget & { state: string }) {
+    status.state = 'denied'
+    status.dispatchEvent(new Event('change'))
+  }
+
+  async function start(open = true) {
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
+    const socket = FakeSocket.last!
+    if (open) act(() => { socket.onopen?.() })
+    return socket
+  }
+
+  function expectTyping() {
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('region', { name: '語音模式' })).toBeNull()
+    expect(screen.getByRole('textbox', { name: '打字回答' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '開始語音模式' })).toBeEnabled()
+  }
+
+  afterEach(() => {
+    if (originalPermissions) Object.defineProperty(navigator, 'permissions', originalPermissions)
+    else Reflect.deleteProperty(navigator, 'permissions')
+    jest.restoreAllMocks()
+    jest.useRealTimers()
+  })
+
+  it.each(['missing', 'unsupported', 'granted'])('權限查詢 %s：短暫靜音不退出，音軌結束才提示裝置失效', async mode => {
+    if (mode === 'granted') permissionStatus()
+    else permissions(mode === 'missing' ? undefined : async () => { throw new TypeError('unsupported') })
+    const track = microphone()
+    const closeAudio = jest.spyOn(FakeAudioContext.prototype, 'close')
+    renderVoice(base)
+    const socket = await start()
+    const closeSocket = jest.spyOn(socket, 'close')
+    act(() => { track.dispatchEvent(new Event('mute')) })
+    expect(screen.getByRole('dialog')).toHaveTextContent('正在聽你說')
+    act(() => { track.dispatchEvent(new Event('ended')) })
+    expectTyping()
+    expect(screen.getByRole('status')).toHaveTextContent('找不到可用的麥克風')
+    expect(track.stop).toHaveBeenCalledTimes(1)
+    expect(closeSocket).toHaveBeenCalledTimes(1)
+    expect(closeAudio).toHaveBeenCalledTimes(1)
+    expect(processor.onaudioprocess).toBeNull()
+  })
+
+  it.each([true, false])('權限被撤銷時立即退出，恢復後能重開（已連線 %s）', async open => {
+    const status = permissionStatus()
+    const track = microphone()
+    renderVoice(base)
+    const old = await start(open)
+    const close = jest.spyOn(old, 'close')
+    act(() => {
+      deny(status)
+      track.dispatchEvent(new Event('ended'))
+    })
+    expectTyping()
+    expect(screen.getByRole('status')).toHaveTextContent('麥克風權限被拒')
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(track.stop).toHaveBeenCalledTimes(1)
+    permissionStatus()
+    microphone()
+    const current = await start()
+    act(() => {
+      track.dispatchEvent(new Event('ended'))
+      deny(status)
+    })
+    expect(current).not.toBe(old)
+    expect(current.readyState).toBe(1)
+    expect(screen.getByRole('dialog')).toHaveTextContent('正在聽你說')
+    expect(screen.queryByText(/麥克風權限被拒/)).toBeNull()
+  })
+
+  it('等待授權時收到拒絕，稍後抵達的音軌會釋放且不開連線', async () => {
+    const status = permissionStatus()
+    let grant!: (media: MediaStream) => void
+    const pending = new Promise<MediaStream>(resolve => { grant = resolve })
+    jest.mocked(navigator.mediaDevices.getUserMedia).mockReturnValueOnce(pending)
+    const closeAudio = jest.spyOn(FakeAudioContext.prototype, 'close')
+    renderVoice(base)
+    await start(false)
+    act(() => { deny(status) })
+    expectTyping()
+    expect(screen.getByRole('status')).toHaveTextContent('麥克風權限被拒')
+    const stop = jest.fn()
+    await act(async () => { grant({ getTracks: () => [{ stop }] } as unknown as MediaStream) })
+    expect(stop).toHaveBeenCalledTimes(1)
+    expect(closeAudio).toHaveBeenCalledTimes(1)
+    expect(FakeSocket.last).toBeNull()
+  })
+
+  it('音軌先結束，權限狀態尚未更新時重新確認原因', async () => {
+    permissionStatus()
+    const track = microphone()
+    renderVoice(base)
+    const socket = await start()
+    const close = jest.spyOn(socket, 'close')
+    permissions(async () => ({ state: 'denied' }))
+    await act(async () => { track.dispatchEvent(new Event('ended')) })
+    expectTyping()
+    expect(screen.getByRole('status')).toHaveTextContent('麥克風權限被拒')
+    expect(close).toHaveBeenCalledTimes(1)
+  })
+
+  it('收音時軌道已經停止，即使沒有 ended 事件也會退出', async () => {
+    const track = microphone()
+    renderVoice(base)
+    const socket = await start()
+    track.readyState = 'ended'
+    act(() => { processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => new Float32Array(4800) } }) })
+    expectTyping()
+    expect(socket.sent).toHaveLength(0)
+    expect(screen.getByRole('status')).toHaveTextContent('找不到可用的麥克風')
+  })
+
+  it('取得音軌時已經結束，不開連線', async () => {
+    const track = microphone()
+    track.readyState = 'ended'
+    renderVoice(base)
+    await start(false)
+    expectTyping()
+    expect(FakeSocket.last).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('找不到可用的麥克風')
+  })
+
+  it('手動切回文字先移除兩個監聽器，不顯示錯誤', async () => {
+    const status = permissionStatus()
+    const track = microphone()
+    const removeTrack = jest.spyOn(track, 'removeEventListener')
+    const removePermission = jest.spyOn(status, 'removeEventListener')
+    renderVoice(base)
+    await start()
+    fireEvent.click(screen.getByRole('button', { name: '縮小' }))
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    act(() => { deny(status) })
+    expectTyping()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(removeTrack).toHaveBeenCalledWith('ended', expect.any(Function))
+    expect(removePermission).toHaveBeenCalledWith('change', expect.any(Function))
+  })
+
+  it('後端切回文字時釋放音軌，播放期間的權限變化不打斷最後一句', async () => {
+    jest.useFakeTimers()
+    const status = permissionStatus()
+    const track = microphone()
+    renderVoice(base)
+    const socket = await start()
+    act(() => {
+      socket.onmessage?.({ data: new Int16Array(2400).buffer } as MessageEvent)
+      socket.receive({ type: 'to_typing', reason: 'idle', text: '已暫停語音' })
+      deny(status)
+      jest.advanceTimersByTime(50)
+    })
+    expect(track.stop).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('dialog')).toHaveTextContent('蘇格拉底說話中')
+    act(() => { jest.advanceTimersByTime(100) })
+    expectTyping()
+    expect(screen.getByRole('status')).toHaveTextContent('已暫停語音')
+    expect(track.stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('舊連線的權限查詢晚到，不註冊監聽器也不關掉新連線', async () => {
+    let resolve!: (status: EventTarget) => void
+    const pending = new Promise<EventTarget>(done => { resolve = done })
+    permissions(() => pending)
+    microphone()
+    renderVoice(base)
+    await start()
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    permissionStatus()
+    microphone()
+    const current = await start()
+    const old = Object.assign(new EventTarget(), { state: 'denied' })
+    const add = jest.spyOn(old, 'addEventListener')
+    await act(async () => { resolve(old) })
+    expect(add).not.toHaveBeenCalled()
+    expect(current.readyState).toBe(1)
+    expect(screen.getByRole('dialog')).toHaveTextContent('正在聽你說')
+  })
+})
+
 describe('語音模式的取消與重啟（useSoloVoice）', () => {
   function pendingMic() {
     const tracks: Array<{ stop: jest.Mock }> = []

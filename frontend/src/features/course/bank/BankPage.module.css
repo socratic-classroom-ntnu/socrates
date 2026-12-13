@@ -12,7 +12,6 @@
   color: var(--ui-color-ink);
 }
 
-.header { display: flex; flex-direction: column; }
 .title { margin: 0; font-size: 30px; line-height: 1.5; color: var(--ui-color-dark); }
 .lead { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--ui-color-muted); }
 
@@ -34,11 +33,11 @@
 .iconButton { display: inline-flex; align-items: center; gap: 8px; }
 .actionError { margin: 0 8px 0 0; align-self: center; }
 
-/* 標題右邊是「＋ 建立題目」（Figma 1706-605） */
-.headerRow { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+/* 標題右邊是「＋ 建立題目」（Figma 1706-605）；標題下沒有說明，按鈕跟標題置中對齊 */
+.headerRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 
 /* 標題下：左邊分頁切換，右邊搜尋框 */
-.tabRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; }
+.tabRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
 .tabRow .searchBox { width: min(340px, 100%); }
 .tabCount { font-weight: 400; color: var(--ui-color-muted); }
 

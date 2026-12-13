@@ -13,7 +13,6 @@ export default {
   // Question bank page (option A: switch between My questions / Question store under the title)
   page: {
     title: 'Question bank',
-    lead: 'Your questions and the ones curated by Socrates Classroom, all in one place. Pick one for a course; you can still edit it afterwards.',
     tabsLabel: 'Question source',
   },
   tabs: {

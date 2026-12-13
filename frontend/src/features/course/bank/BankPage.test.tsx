@@ -94,6 +94,8 @@ describe('opening /teach/bank', () => {
 test('one page titled 題庫 with both tabs and their counts', async () => {
   open('/teach/bank/mine')
   expect(await screen.findByRole('heading', { level: 1, name: '題庫' })).toBeInTheDocument()
+  // 標題下不放說明（使用者要求刪掉），分頁直接接在標題下面
+  expect(screen.queryByText(/整理好的題目都在這裡/)).toBeNull()
   const tabs = screen.getByRole('tablist', { name: '題目來源' })
   await waitFor(() => expect(within(tabs).getAllByRole('tab').map(item => item.textContent)).toEqual(['我的題目 2', '題庫商店 3']))
   expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', tab(/我的題目/).id)

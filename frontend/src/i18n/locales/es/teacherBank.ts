@@ -13,7 +13,6 @@ export default {
   // Página del banco (opción A: cambiar entre Mis preguntas / Tienda de preguntas bajo el título)
   page: {
     title: 'Banco de preguntas',
-    lead: 'Tus preguntas y las seleccionadas por Socrates Classroom, todas aquí. Elige una para un curso; después aún podrás editarla.',
     tabsLabel: 'Origen de la pregunta',
   },
   tabs: {

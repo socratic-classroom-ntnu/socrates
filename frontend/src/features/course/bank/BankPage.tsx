@@ -103,10 +103,7 @@ function Bank({ tab }: { tab: BankTab }) {
 
   return <main className={styles.page}>
     <header className={styles.headerRow}>
-      <div className={styles.header}>
-        <h1 className={styles.title}>{t('page.title')}</h1>
-        <p className={styles.lead}>{t('page.lead')}</p>
-      </div>
+      <h1 className={styles.title}>{t('page.title')}</h1>
       {!quietMine && <Button variant="dark" disabled={bank.items === null} onClick={() => setCreating(true)}>{t('mine.create')}</Button>}
     </header>
     <div className={styles.tabRow}>

@@ -113,7 +113,7 @@ export function AIConnectionPage() {
         <span>{t('aiSettings.breadcrumbTeacher')}</span><span aria-hidden="true">/</span><span>{t('aiSettings.breadcrumbSettings')}</span>
       </nav>
       <h1 className={styles.title}>{t('aiSettings.title')}</h1>
-      <p className={styles.lead}>{t(lead)}</p>
+      <p className={styles.lead}>{t(tab === 'voice' ? 'aiSettings.voice.pageLead' : lead)}</p>
     </header>
 
     <nav className={styles.settingsTabs} role="tablist" aria-label={t('aiSettings.tabsLabel')}>

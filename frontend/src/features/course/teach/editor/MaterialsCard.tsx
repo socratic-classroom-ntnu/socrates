@@ -1,27 +1,53 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { addActivityMaterialLink, ApiError, uploadActivityMaterial, type ActivityMaterial } from '../../../../contract/classroomClient'
 import { errorMessage } from '../../../../i18n/errors'
 import { useT } from '../../../../i18n/useT'
-import { Button, FormError } from '../../../../ui'
-import { LinkIcon, LockIcon, materialIcon, TrashIcon, UploadIcon } from '../../../solo-activity/materials/icons'
+import { Button, FormError, IconButton } from '../../../../ui'
+import { InfoIcon, LinkIcon, LockIcon, materialIcon, UploadIcon } from '../../../solo-activity/materials/icons'
+import { CloseIcon, SparkleIcon } from '../../bank/icons'
 import styles from './MaterialsCard.module.css'
 
 /** Same limits as the backend (course_management/materials.py PDF_LIMIT, contracts MATERIALS_PER_ACTIVITY). */
 export const MATERIAL_LIMITS = { pdfBytes: 20 * 1024 * 1024, perActivity: 12 }
+/** How long 復原 stays after × (the list is only the page's until the editor saves). */
+export const UNDO_MS = 8000
 
 type Props = {
   courseId: string
   items: ActivityMaterial[]
   onChange(items: ActivityMaterial[]): void
   readOnly?: boolean
+  /** Brought in by AI 出題 (marked 來自 AI 出題) */
+  fromAi?: ReadonlySet<string>
+  /** × took it out / 復原 put it back: the editor remembers it so AI 出題 never brings it back */
+  onRemoved?(item: ActivityMaterial): void
+  onRestored?(item: ActivityMaterial): void
+  /** The activity ended: its materials were deleted then */
+  removed?: boolean
+  /** A copy of an ended activity: the original's materials were deleted when it ended */
+  copiedFromEnded?: boolean
+  /** AI 出題 is bringing its PDFs and links in, or could not bring some */
+  importing?: boolean
+  importFailed?: number
 }
 
 /**
  * 給學生看的資料 (V1-15): upload a PDF or paste a link; the server says how students will see it.
- * Nothing here is saved to the activity until the editor's save button sends the whole list.
+ * Everything in the list is for students; × takes one out (復原 for UNDO_MS). Nothing here is
+ * saved to the activity until the editor's save button sends the whole list, and the materials
+ * are deleted when the activity ends.
  */
-export function MaterialsCard({ courseId, items, onChange, readOnly = false }: Props) {
+export function MaterialsCard({
+  courseId, items, onChange, readOnly = false, fromAi, onRemoved, onRestored, removed = false, copiedFromEnded = false,
+  importing = false, importFailed = 0,
+}: Props) {
   const { t } = useT('materials')
+  const [undo, setUndo] = useState<{ item: ActivityMaterial; index: number } | null>(null)
+  useEffect(() => {
+    if (!undo) return
+    const timer = setTimeout(() => setUndo(null), UNDO_MS)
+    return () => clearTimeout(timer)
+  }, [undo])
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -86,6 +112,31 @@ export function MaterialsCard({ courseId, items, onChange, readOnly = false }: P
       : t('teacher.pdfMeta', { count: item.page_count ?? 0 })
   }
 
+  function remove(item: ActivityMaterial) {
+    const index = items.findIndex(other => other.id === item.id)
+    onChange(items.filter(other => other.id !== item.id))
+    onRemoved?.(item)
+    setUndo({ item, index })
+  }
+
+  function restore() {
+    if (!undo) return
+    const next = [...latest.current]
+    next.splice(Math.min(undo.index, next.length), 0, undo.item)
+    onChange(next)
+    onRestored?.(undo.item)
+    setUndo(null)
+  }
+
+  if (removed) {
+    return <section className="editor-card" aria-labelledby="editor-materials">
+      <header className="editor-card__head"><div><h2 id="editor-materials">{t('teacher.title')}</h2></div></header>
+      <div className="editor-card__body">
+        <p className={styles.removed} role="note"><InfoIcon />{t('teacher.removed')}</p>
+      </div>
+    </section>
+  }
+
   return <section className="editor-card" aria-labelledby="editor-materials">
     <header className="editor-card__head">
       <div>
@@ -94,6 +145,7 @@ export function MaterialsCard({ courseId, items, onChange, readOnly = false }: P
       </div>
     </header>
     <div className="editor-card__body">
+      {copiedFromEnded && <p className={styles.removed} role="note"><InfoIcon />{t('teacher.copiedFromEnded')}</p>}
       {!readOnly && <>
         <form className={styles.add} onSubmit={event => { void addLink(event) }}>
           <label htmlFor="material-url" className={styles.srOnly}>{t('teacher.urlLabel')}</label>
@@ -105,6 +157,8 @@ export function MaterialsCard({ courseId, items, onChange, readOnly = false }: P
         </form>
         <p id="material-hint" className={styles.hint}>{full ? t('teacher.tooMany', { count: MATERIAL_LIMITS.perActivity }) : t('teacher.hint')}</p>
         {busy && <p role="status" className={styles.hint}>{busy}</p>}
+        {importing && <p role="status" className={styles.hint}>{t('teacher.importing')}</p>}
+        {!importing && importFailed > 0 && <p role="status" className={styles.hint}>{t('teacher.importFailed', { count: importFailed })}</p>}
         {error !== null && <FormError role="alert">{errorMessage(t, error, 'materials')}</FormError>}
       </>}
       {items.length === 0
@@ -116,16 +170,16 @@ export function MaterialsCard({ courseId, items, onChange, readOnly = false }: P
               <strong>{item.title}</strong>
               {meta(item) && <span className={styles.meta}>{meta(item)}</span>}
               <span className={item.display === 'reader' ? styles.statusReader : styles.status}>{item.display === 'reader' && <LockIcon />}{status(item)}</span>
+              {fromAi?.has(item.id) && <span className={styles.fromAi}><SparkleIcon size={12} />{t('teacher.fromAi')}</span>}
             </span>
-            <label className={styles.visible}>
-              <input type="checkbox" checked={item.visible} disabled={readOnly}
-                onChange={event => onChange(items.map(other => other.id === item.id ? { ...other, visible: event.target.checked } : other))} />
-              {t('teacher.visible')}
-            </label>
-            {!readOnly && <button type="button" className={styles.remove} aria-label={t('teacher.remove', { title: item.title })}
-              disabled={Boolean(busy)} onClick={() => onChange(items.filter(other => other.id !== item.id))}><TrashIcon /></button>}
+            {!readOnly && <IconButton tone="quiet" className={styles.remove} label={t('teacher.remove', { title: item.title })}
+              disabled={Boolean(busy)} onClick={() => remove(item)}><CloseIcon size={16} /></IconButton>}
           </li>)}
         </ul>}
+      {undo && <div className={styles.undo} role="status">
+        <span className={styles.undoText}>{t('teacher.removedOne', { title: undo.item.title })}</span>
+        <Button variant="quiet" className={styles.undoButton} onClick={restore}>{t('teacher.undo')}</Button>
+      </div>}
     </div>
   </section>
 }

@@ -4,7 +4,7 @@ import { useResource } from '../../../contract/useResource'
 import { Dialog } from '../../../components/Dialog'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
-import { AiDraftPanel } from './AiDraftPanel'
+import { AiDraftPanel, type AiMaterial } from './AiDraftPanel'
 import { BookIcon, CheckIcon, ChevronRightIcon } from './icons'
 import { PickQuestionDialog } from './PickQuestionDialog'
 import { isApplied, pyStrip, type QuestionText, sameQuestion } from './sameQuestion'
@@ -45,6 +45,8 @@ type Props = {
   onApply(question: QuestionText, from: 'bank' | 'ai'): void
   /** AI 出題開始／結束生成 */
   onGeneratingChange?(generating: boolean): void
+  /** AI 出題生成成功：用到的 PDF 和連結，帶入「給學生看的資料」 */
+  onMaterials?(materials: AiMaterial[]): void
 }
 
 const isEmpty = (form: QuestionText) => pyStrip(form.title) === '' && pyStrip(form.scenario) === ''
@@ -56,7 +58,7 @@ const isEmpty = (form: QuestionText) => pyStrip(form.title) === '' && pyStrip(fo
  * 兩欄已經有自己寫的內容時，「使用這題」先問要不要取代（〈取代確認〉；Figma 1721-11368），
  * 確認視窗疊在挑選視窗上面。「已帶入」和要不要問用同一個 isApplied。
  */
-export function QuestionSidebar({ courseId, current, blocked, onApply, onGeneratingChange }: Props) {
+export function QuestionSidebar({ courseId, current, blocked, onApply, onGeneratingChange, onMaterials }: Props) {
   const { t } = useT('teacherBank')
   const idBase = useId()
   const store = useResource<Topic[]>('/solo/practice/bank')
@@ -128,7 +130,7 @@ export function QuestionSidebar({ courseId, current, blocked, onApply, onGenerat
         </div>
       </div>}
       <div {...tabPanel(idBase, 'ai')} className={styles.body} hidden={tab !== 'ai'}>
-        <AiDraftPanel courseId={courseId} current={current} blocked={blocked} onApply={question => onApply(question, 'ai')} onGeneratingChange={onGeneratingChange} />
+        <AiDraftPanel courseId={courseId} current={current} blocked={blocked} onApply={question => onApply(question, 'ai')} onGeneratingChange={onGeneratingChange} onMaterials={onMaterials} />
       </div>
     </div>
     {picking && <PickQuestionDialog current={current} disabled={blocked} onClose={() => setPicking(false)} onUse={question => request(question, true)} />}

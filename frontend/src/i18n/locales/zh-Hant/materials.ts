@@ -2,7 +2,7 @@
 export default {
   teacher: {
     title: '給學生看的資料',
-    intro: '勾選「給學生看」的資料，會出現在學生的「老師的資料」分頁。',
+    intro: '清單裡的資料都會出現在學生的「老師的資料」分頁；活動結束時會一併刪除。',
     urlLabel: '貼上網址',
     urlPlaceholder: '貼上網址（網頁或 YouTube）',
     addLink: '加連結',
@@ -17,10 +17,16 @@ export default {
     showEmbed: '可直接嵌入',
     showReader: '網站不允許嵌入，將以閱讀模式顯示',
     showUnreadable: '網站不允許嵌入，也讀不到正文：學生只能開原網頁',
-    visible: '給學生看',
-    remove: '刪除「{{title}}」',
+    remove: '移除「{{title}}」',
     empty: '還沒有資料。學生的「老師的資料」分頁會顯示「老師這次沒有附資料」。',
     tooMany: '每個活動最多 {{count}} 份資料。',
+    fromAi: '來自 AI 出題',
+    removedOne: '已移除「{{title}}」',
+    undo: '復原',
+    removed: '活動已結束，老師的資料已在結束時移除。',
+    copiedFromEnded: '原活動的資料已在結束時移除，需要的話請重新上傳。',
+    importing: '正在把 AI 出題用的 PDF 和連結帶進來…',
+    importFailed: '有 {{count}} 份 AI 出題用的資料沒辦法給學生看，沒有帶入。',
     loadFailed: '讀不到這個活動的資料清單。',
   },
   tabs: {
@@ -45,7 +51,7 @@ export default {
     emptyTitle: '老師這次沒有附資料',
     emptyBody: '直接跟蘇格拉底說你的想法也可以。',
     toSearch: '去查一查',
-    ended: '活動已結束：老師的資料仍然可以看。',
+    ended: '活動已結束，老師的資料已移除。',
   },
   open: {
     back: '老師的資料',

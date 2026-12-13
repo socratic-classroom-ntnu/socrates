@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, api, type ActivityMaterial, type ActivityMaterialChoice } from '../../../../contract/classroomClient'
+import {
+  addActivityMaterialLink, ApiError, api, uploadActivityMaterial, type ActivityMaterial, type ActivityMaterialChoice,
+} from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
 import { useResource } from '../../../../contract/useResource'
 import { useAuth } from '../../../auth/AuthContext'
@@ -10,6 +12,7 @@ import { errorCode, errorMessage } from '../../../../i18n/errors'
 import { formatDateTime } from '../../../../i18n/format'
 import { useT } from '../../../../i18n/useT'
 import { Button, ButtonLink, describedBy, Field, FieldError, FieldHint, FormError, RequiredMark, StatusPill } from '../../../../ui'
+import type { AiMaterial } from '../../bank/AiDraftPanel'
 import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type TrialSource } from '../../bank/Trial'
 import { clipQuestion, pyStrip } from '../../bank/sameQuestion'
@@ -20,7 +23,8 @@ import {
   toEpochSeconds, validate,
 } from './editorState'
 import { ErrorSummary } from './ErrorSummary'
-import { MaterialsCard } from './MaterialsCard'
+import { MATERIAL_LIMITS, MaterialsCard } from './MaterialsCard'
+import { type AiMaterialState, dismissKeys, emptyAiState, presentKeys, readMaterialSnapshot, saveMaterialSnapshot } from './aiMaterials'
 import { locate } from './problemText'
 import { useActivityDraftRecovery } from './useActivityDraftRecovery'
 import '../../../../styles/editor.css'
@@ -28,7 +32,7 @@ import '../../../../styles/editor.css'
 type View = components['schemas']['ActivityTeacherView']
 type Course = components['schemas']['CourseTeacherView']
 type Mode = 'new' | 'draft' | 'published' | 'locked' | 'readonly'
-type NavState = { copiedFrom?: string; notice?: 'savedToList'; publishError?: string; publishStatus?: number; fromTrial?: boolean } | null
+type NavState = { copiedFrom?: string; copiedFromEnded?: boolean; notice?: 'savedToList'; publishError?: string; publishStatus?: number; fromTrial?: boolean } | null
 
 function modeOf(view: View | null): Mode {
   if (!view) return 'new'
@@ -103,9 +107,20 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const [aiGenerating, setAiGenerating] = useState(false)
   const coursePath = `/teach/courses/${course.id}`
   // 給學生看的資料：上傳與加連結時就存進伺服器（還沒掛到活動上），按儲存時才把整份清單送出
-  const [materials, setMaterials] = useState<ActivityMaterial[]>([])
-  const [materialsChanged, setMaterialsChanged] = useState(false)
+  // 從「先試一次」回來：去之前的清單（含 AI 帶入的標記）還在這個分頁的 sessionStorage 裡
+  const [snapshot] = useState(() => fromTrial && account ? readMaterialSnapshot(account.id, course.id) : null)
+  const [materials, setMaterials] = useState<ActivityMaterial[]>(snapshot?.materials ?? [])
+  const [materialsChanged, setMaterialsChanged] = useState(Boolean(snapshot?.materials.length))
   const [materialsFailed, setMaterialsFailed] = useState(false)
+  // AI 出題帶入的是哪幾筆、老師按 × 移除過哪些（不再帶回）；只在這一頁，存檔前不打後端
+  const [ai, setAi] = useState<AiMaterialState>(snapshot?.ai ?? emptyAiState())
+  const [importing, setImporting] = useState(false)
+  const [importFailed, setImportFailed] = useState(0)
+  const materialsNow = useRef(materials)
+  materialsNow.current = materials
+  const aiNow = useRef(ai)
+  aiNow.current = ai
+  const importQueue = useRef<Promise<void>>(Promise.resolve())
   const viewId = view?.id ?? null
   useEffect(() => {
     if (!viewId) return
@@ -122,10 +137,54 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     setMaterialsChanged(true)
   }
 
-  /** The whole list onto the activity; nothing to send when it was not touched. */
+  function removedMaterial(item: ActivityMaterial) {
+    setAi(current => ({ ...current, dismissed: [...current.dismissed, ...dismissKeys(item, current)] }))
+  }
+
+  function restoredMaterial(item: ActivityMaterial) {
+    setAi(current => { const keys = dismissKeys(item, current); return { ...current, dismissed: current.dismissed.filter(key => !keys.includes(key)) } })
+  }
+
+  /** AI 出題 generated: its PDFs and links join 給學生看的資料, through the same upload and link
+   * calls as the card. Not one already in the list, nor one the teacher took out with ×. */
+  function importAiMaterials(sources: AiMaterial[]) {
+    importQueue.current = importQueue.current.then(async () => {
+      const seen = presentKeys(materialsNow.current, aiNow.current)
+      const wanted = sources.filter(source => {
+        const keys = source.kind === 'pdf' ? [source.key, `pdfname:${source.file.name}`] : [source.key]
+        if (keys.some(key => seen.has(key) || aiNow.current.dismissed.includes(key))) return false
+        keys.forEach(key => seen.add(key))
+        return true
+      })
+      if (!wanted.length) return
+      setImporting(true)
+      setImportFailed(0)
+      let failed = 0
+      for (const source of wanted) {
+        if (materialsNow.current.length >= MATERIAL_LIMITS.perActivity) break
+        try {
+          const added = source.kind === 'pdf'
+            ? await uploadActivityMaterial(course.id, source.file)
+            : await addActivityMaterialLink(course.id, source.url)
+          materialsNow.current = [...materialsNow.current, added]
+          aiNow.current = { ...aiNow.current, fromAi: { ...aiNow.current.fromAi, [added.id]: source.key } }
+          setMaterials(materialsNow.current)
+          setAi(aiNow.current)
+          setMaterialsChanged(true)
+        } catch {
+          failed += 1
+        }
+      }
+      setImporting(false)
+      setImportFailed(failed)
+    })
+  }
+
+  /** The whole list onto the activity; nothing to send when it was not touched. Everything in the
+   * list is for students (× takes one out). */
   async function saveMaterials(activityId: string) {
     if (!materialsChanged) return
-    const items: ActivityMaterialChoice[] = materials.map(item => ({ id: item.id, visible: item.visible }))
+    const items: ActivityMaterialChoice[] = materials.map(item => ({ id: item.id, visible: true }))
     const saved = await api(`/activities/${activityId}/materials`, 'PUT', { items }) as { items: ActivityMaterial[] }
     setMaterials(saved.items)
     setMaterialsChanged(false)
@@ -137,12 +196,18 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     key: draftKey, form, setForm: restored => { edits.current += 1; setForm(restored); setDirty(true) }, dirty, baseline,
     adopt: fromTrial,
   })
-  const trial = useTrialStart()
+  const trial = useTrialStart(beforeTrial)
   // 跟後端一樣去掉頭尾空白再看（pyStrip，不用 trim）：兩欄都有字、在活動上限內才能試
   const trialTitle = pyStrip(form.title)
   const trialScenario = pyStrip(form.scenario)
+  // 試答的「老師的資料」就是目前清單上的資料（試答時複製一份，不動這裡的）
   const trialSource: TrialSource | null = trialTitle && trialScenario && trialTitle.length <= LIMITS.title && trialScenario.length <= LIMITS.scenario
-    ? { kind: 'typed', title: trialTitle, scenario: trialScenario } : null
+    && !importing
+    ? { kind: 'typed', title: trialTitle, scenario: trialScenario, materialIds: materials.map(item => item.id) } : null
+  async function beforeTrial() {
+    if (account && mode === 'new') saveMaterialSnapshot(account.id, course.id, { materials: materialsNow.current, ai: aiNow.current })
+    await recovery.saveNow()
+  }
 
   // 讀完暫存就把 navigation state 拿掉：之後重新整理照平常的規則（會問要不要恢復）
   const adopted = fromTrial && draftKey !== null && !recovery.checking
@@ -312,7 +377,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     if (!view) return
     await run(async () => {
       const created: View = await api(`/activities/${view.id}/copy`, 'POST')
-      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: view.draft.title } })
+      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: view.draft.title, copiedFromEnded: view.status === 'ended' } })
     })
   }
 
@@ -361,7 +426,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     : null
 
   // 挑選視窗裡的「先試一次」「看試答紀錄」也要先把表單寫進本機暫存再走
-  return <BeforeTrialProvider value={recovery.saveNow}><main className="editor-page">
+  return <BeforeTrialProvider value={beforeTrial}><main className="editor-page">
     <header className="editor-head">
       <div className="editor-head__title">
         <nav className="editor-crumbs" aria-label={t('crumb')}><Link to="/?tab=teach">{t('crumb')}</Link><span aria-hidden="true">/</span><Link to={coursePath}>{course.name}</Link></nav>
@@ -436,7 +501,10 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
         </section>
         {materialsFailed
           ? <p className="editor-banner editor-banner--warn">{t('materials:teacher.loadFailed')}</p>
-          : <MaterialsCard courseId={course.id} items={materials} onChange={changeMaterials} readOnly={readonlyAll} />}
+          : <MaterialsCard courseId={course.id} items={materials} onChange={changeMaterials} readOnly={readonlyAll}
+            fromAi={new Set(Object.keys(ai.fromAi))} onRemoved={removedMaterial} onRestored={restoredMaterial}
+            removed={view?.status === 'ended'} copiedFromEnded={navState?.copiedFromEnded === true && materials.length === 0}
+            importing={importing} importFailed={importFailed} />}
       </div>
       {mode === 'new' && <QuestionSidebar
         courseId={course.id}
@@ -444,6 +512,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
         blocked={busy || frozen || recovery.restoreOpen || recovery.checking}
         onApply={applyQuestion}
         onGeneratingChange={setAiGenerating}
+        onMaterials={importAiMaterials}
       />}
     </div>
 

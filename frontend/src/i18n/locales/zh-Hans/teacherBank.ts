@@ -102,6 +102,10 @@ export default {
     listLabel: '已加入的资料',
     remove: '移除“{{name}}”',
     unread: '没读到',
+    toStudents: '会带入',
+    toStudentsHint: '生成后会带入下方“给学生看的资料”',
+    aiOnly: '只给 AI',
+    aiOnlyHint: '学生端无法显示这种资料，只给 AI 出题用',
     partial: '只读了前 {{count}} 字',
     note: {
       truncated: '太长了，只读了前面一部分',

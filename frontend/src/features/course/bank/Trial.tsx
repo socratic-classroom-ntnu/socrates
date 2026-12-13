@@ -22,7 +22,7 @@ type TrialRecord = components['schemas']['TrialRecord']
 export type TrialSource =
   | { kind: 'topic'; id: string }
   | { kind: 'bankItem'; id: string }
-  | { kind: 'typed'; title: string; scenario: string }
+  | { kind: 'typed'; title: string; scenario: string; materialIds?: string[] }
 
 /**
  * 離開這一頁去試答之前要先做完的事。新增活動頁放「把表單寫進本機暫存」，
@@ -43,14 +43,19 @@ export function trialPath(trialId: string, returnTo: string, record = false): st
 function body(source: TrialSource) {
   if (source.kind === 'topic') return { topic_id: source.id }
   if (source.kind === 'bankItem') return { bank_item_id: source.id }
-  return { title: source.title, scenario: source.scenario }
+  // 新增活動頁的「給學生看的資料」：試答的「老師的資料」
+  return source.materialIds?.length
+    ? { title: source.title, scenario: source.scenario, material_ids: source.materialIds }
+    : { title: source.title, scenario: source.scenario }
 }
 
-/** 開一場試答再換到試答頁；開好之前不能再按。錯誤由用的地方決定放哪（TrialError）。 */
-export function useTrialStart() {
+/** 開一場試答再換到試答頁；開好之前不能再按。錯誤由用的地方決定放哪（TrialError）。
+ * beforeLeave：提供 BeforeTrialProvider 的那一頁自己的按鈕不在 provider 裡面，直接傳進來。 */
+export function useTrialStart(beforeLeaveHere?: () => Promise<void>) {
   const navigate = useNavigate()
   const location = useLocation()
-  const beforeLeave = useContext(BeforeTrial)
+  const fromContext = useContext(BeforeTrial)
+  const beforeLeave = beforeLeaveHere ?? fromContext
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   async function start(source: TrialSource) {

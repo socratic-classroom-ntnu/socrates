@@ -256,7 +256,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         voice={<div ref={setVoiceSlot} className="solo-voice-slot" />}
         note={frame?.boardNote}
         footer={frame?.aside}
-        tabs={tabs}
+        tabs={panel ? tabs : null}
         panel={panel}
       />
       // 老師的資料 belongs to a course activity: 試答 and 我的練習 keep the board alone.

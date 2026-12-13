@@ -1,8 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { applyLocale } from '../../../i18n'
 import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
-import { MinePage } from './MinePage'
-import { StorePage } from './StorePage'
+import { BankPage } from './BankPage'
 
 jest.mock('../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
@@ -36,13 +35,13 @@ function openStore(routes: Record<string, unknown> = {}) {
     'GET /courses': COURSES,
     ...routes,
   })
-  renderAt('/teach/bank/store', '/teach/bank/store', <StorePage />)
+  renderAt('/teach/bank/store', '/teach/bank/:tab', <BankPage />)
   return calls
 }
 
 function openMine(routes: Record<string, unknown> = {}) {
-  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /teacher-bank/items': MINE, 'GET /courses': COURSES, ...routes })
-  renderAt('/teach/bank/mine', '/teach/bank/mine', <MinePage />)
+  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /teacher-bank/items': MINE, 'GET /solo/practice/bank': BANK, 'GET /courses': COURSES, ...routes })
+  renderAt('/teach/bank/mine', '/teach/bank/:tab', <BankPage />)
 }
 
 // 視窗一打開就去讀 /courses：包在 async act 裡，讀完的那次更新才不會落在 act 外面
@@ -127,8 +126,8 @@ describe('a teacher with no course', () => {
     await clickUse()
     const dialog = await screen.findByRole('dialog', { name: '你還沒有課程' })
     expect(dialog).toHaveTextContent('先建立一門課，才能把「16歲以下禁用社群媒體，是保護還是剝奪？」放進去，建好課程後會直接帶入這題。')
-    fireEvent.click(within(dialog).getByRole('button', { name: '先存到個人題庫' }))
-    expect(await within(dialog).findByRole('button', { name: '✓ 已存到個人題庫' })).toBeDisabled()
+    fireEvent.click(within(dialog).getByRole('button', { name: '先收進我的題目' }))
+    expect(await within(dialog).findByRole('button', { name: '✓ 已收進' })).toBeDisabled()
     expect(calls.filter(call => call.key === 'POST /teacher-bank/items')).toHaveLength(1)
     expect(screen.getByRole('dialog', { name: '你還沒有課程' })).toBeInTheDocument()
   })
@@ -137,7 +136,7 @@ describe('a teacher with no course', () => {
     openStore({ ...NONE, 'GET /teacher-bank/items': { items: [{ id: 'b-9', title: ` ${BANK[0].title}\n`, scenario: BANK[0].body }] } })
     await clickUse()
     const dialog = await screen.findByRole('dialog', { name: '你還沒有課程' })
-    expect(within(dialog).getByRole('button', { name: '✓ 已存到個人題庫' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: '✓ 已收進' })).toBeDisabled()
   })
 
   test('from the store: 建立課程 opens the home drawer carrying ?topic=', async () => {
@@ -151,7 +150,7 @@ describe('a teacher with no course', () => {
     openMine(NONE)
     await clickUse()
     const dialog = await screen.findByRole('dialog', { name: '你還沒有課程' })
-    expect(within(dialog).queryByRole('button', { name: /個人題庫/ })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /收進我的題目|已收進/ })).not.toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: '建立課程' }))
     await waitFor(() => expect(where()).toBe('/?tab=teach&create=1&bankItem=b-1'))
   })

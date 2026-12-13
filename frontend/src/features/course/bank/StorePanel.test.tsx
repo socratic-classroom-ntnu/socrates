@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { ApiError } from '../../../contract/classroomClient'
 import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
-import { StorePage } from './StorePage'
+import { BankPage } from './BankPage'
 
 jest.mock('../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
@@ -28,7 +28,7 @@ function open(routes: Record<string, unknown> = {}, url = '/teach/bank/store') {
     'GET /teacher-bank/items': { items: [] },
     ...routes,
   })
-  renderAt(url, '/teach/bank/store', <StorePage />)
+  renderAt(url, '/teach/bank/:tab', <BankPage />)
   return calls
 }
 
@@ -38,13 +38,13 @@ const where = () => screen.getByTestId('where').textContent
 
 test('lists every topic in file order and previews the first one', async () => {
   open()
-  expect(await screen.findByRole('heading', { level: 1, name: '題庫商店' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: '題庫' })).toBeInTheDocument()
   await waitFor(() => expect(rows()).toEqual(['語言模型與學校學習', '電車難題', '說謊救朋友', '忒修斯之船', 'AI 演員']))
   expect(within(list()).getAllByRole('button')[1]).toHaveTextContent('生命與責任')
   const preview = screen.getByRole('region', { name: '語言模型與學校學習' })
   expect(preview).toHaveTextContent('學校要不要開放使用語言模型？')
   expect(preview).toHaveTextContent('科技')
-  expect(preview).toHaveTextContent('蘇格拉底會以這段描述為起點，替每位學生寫出第一個情境。')
+  expect(preview).toHaveTextContent('收進「我的題目」會存一份副本，之後可以自己改。「使用這題」先選課程，再帶進新增活動頁。')
   expect(within(preview).getByRole('button', { name: '使用這題' })).toBeEnabled()
   await waitFor(() => expect(where()).toBe('/teach/bank/store?item=llm-school'))
 })
@@ -99,38 +99,38 @@ test('loading shows a line and the chips cannot be pressed; a failure offers a r
 describe('save to my bank', () => {
   test('saves a copy and turns into "saved" right away', async () => {
     const calls = open({ 'POST /teacher-bank/items': { item: { id: 'b-1', title: '語言模型與學校學習', scenario: '學校要不要開放使用語言模型？' }, created: true } })
-    const save = await screen.findByRole('button', { name: '存到個人題庫' })
+    const save = await screen.findByRole('button', { name: '收進我的題目' })
     await waitFor(() => expect(save).toBeEnabled())
     await act(async () => { fireEvent.click(save) })
     expect(calls.find(call => call.key === 'POST /teacher-bank/items')?.body).toEqual({ title: '語言模型與學校學習', scenario: '學校要不要開放使用語言模型？' })
-    expect(screen.getByRole('button', { name: '✓ 已存到個人題庫' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '✓ 已收進' })).toBeDisabled()
   })
 
   test('a topic already in my bank (after stripping) shows as saved', async () => {
     open({ 'GET /teacher-bank/items': { items: [{ id: 'b-1', title: ' 語言模型與學校學習\n', scenario: '學校要不要開放使用語言模型？　' }] } })
-    expect(await screen.findByRole('button', { name: '✓ 已存到個人題庫' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: '✓ 已收進' })).toBeDisabled()
     // 改過的那題不算已存
     fireEvent.click(within(list()).getByRole('button', { name: /電車難題/ }))
-    expect(await screen.findByRole('button', { name: '存到個人題庫' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: '收進我的題目' })).toBeEnabled()
   })
 
   test('a failed save shows the error next to the button and can be tried again', async () => {
     let fail = true
     open({ 'POST /teacher-bank/items': () => { if (fail) throw new ApiError(500, 'BOOM'); return { item: { id: 'b-1', title: '語言模型與學校學習', scenario: '學校要不要開放使用語言模型？' }, created: true } } })
-    const save = await screen.findByRole('button', { name: '存到個人題庫' })
+    const save = await screen.findByRole('button', { name: '收進我的題目' })
     await waitFor(() => expect(save).toBeEnabled())
     await act(async () => { fireEvent.click(save) })
     expect(screen.getByRole('alert')).toBeInTheDocument()
     expect(save).toBeEnabled()
     fail = false
     await act(async () => { fireEvent.click(save) })
-    expect(screen.getByRole('button', { name: '✓ 已存到個人題庫' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '✓ 已收進' })).toBeDisabled()
   })
 
   test('cannot save while my bank failed to load', async () => {
     open({ 'GET /teacher-bank/items': () => { throw new ApiError(500, 'BOOM') } })
     await waitFor(() => expect(rows()).toHaveLength(5))
-    expect(screen.getByRole('button', { name: '存到個人題庫' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '收進我的題目' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '使用這題' })).toBeEnabled()
   })
 })

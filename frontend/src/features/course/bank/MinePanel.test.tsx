@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { ApiError, generateActivityDraft } from '../../../contract/classroomClient'
 import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
-import { MinePage } from './MinePage'
+import { BankPage } from './BankPage'
 
 jest.mock('../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
@@ -19,19 +19,24 @@ const ITEMS = [
   { id: 'trolley', title: '電車難題', scenario: '一輛失控的電車正駛向五名工人。' },
   { id: 'lie', title: '說謊救朋友', scenario: '你的朋友為了躲一個想傷害他的人，躲進了你家。' },
 ]
+const STORE = [
+  { id: 'trolley', title: '電車難題', body: '一輛失控的電車正駛向五名工人。', category: 'life', recommended: true },
+  { id: 'theseus', title: '忒修斯之船', body: '全部換完之後，它還是同一艘船嗎？', category: 'self', recommended: false },
+]
 
 function open(routes: Record<string, unknown> = {}, url = '/teach/bank/mine') {
   const calls = mockApi({
     'GET /auth/me': signedInTeacher,
     'GET /solo/trials/records': [],
     'GET /teacher-bank/items': { items: ITEMS },
+    'GET /solo/practice/bank': STORE,
     ...routes,
   })
-  renderAt(url, '/teach/bank/mine', <MinePage />, <></>)
+  renderAt(url, '/teach/bank/:tab', <BankPage />, <></>)
   return calls
 }
 
-const list = () => screen.getByRole('list', { name: '個人題庫的題目' })
+const list = () => screen.getByRole('list', { name: '我的題目' })
 const rows = () => within(list()).queryAllByRole('button').map(row => row.querySelector('span')?.textContent)
 const where = () => screen.getByTestId('where').textContent
 const dialog = () => screen.getByRole('dialog')
@@ -42,7 +47,7 @@ async function openMenu(item: string) {
 
 test('lists my questions with the first scenario line and previews the first one', async () => {
   open()
-  expect(await screen.findByRole('heading', { level: 1, name: '個人題庫' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: '題庫' })).toBeInTheDocument()
   await waitFor(() => expect(rows()).toEqual(['上課該不該把手機交出去？', '電車難題', '說謊救朋友']))
   const first = within(list()).getAllByRole('button')[0]
   expect(first).toHaveTextContent('有些學校規定一進教室就把手機放進講台的盒子。')
@@ -68,7 +73,7 @@ test('loading shows a line and the create button waits; a failure offers a retry
   let reject: (error: unknown) => void = () => {}
   let fail = true
   open({ 'GET /teacher-bank/items': () => fail ? new Promise((_, no) => { reject = no }) : { items: ITEMS } })
-  expect(within(await screen.findByRole('list', { name: '個人題庫的題目' })).getByText('載入中')).toBeInTheDocument()
+  expect(within(await screen.findByRole('list', { name: '我的題目' })).getByText('載入中')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '＋ 建立題目' })).toBeDisabled()
   await act(async () => { reject(new ApiError(500, 'BOOM')) })
   expect(await screen.findByRole('alert')).toHaveTextContent('題目載入失敗')
@@ -77,12 +82,15 @@ test('loading shows a line and the create button waits; a failure offers a retry
   await waitFor(() => expect(rows()).toHaveLength(3))
 })
 
-test('an empty bank shows the empty state with a way to the store', async () => {
+test('an empty bank shows the empty state with create, AI and a way to the store', async () => {
   open({ 'GET /teacher-bank/items': { items: [] } })
-  expect(await screen.findByRole('heading', { level: 2, name: '還沒有題目' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 2, name: '還沒有自己的題目' })).toBeInTheDocument()
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
   expect(screen.queryByRole('list')).not.toBeInTheDocument()
-  expect(screen.getByRole('link', { name: '去題庫商店看看' })).toHaveAttribute('href', '/teach/bank/store')
+  // 建立的按鈕只在空白卡片裡，頁首不重複
+  expect(screen.getAllByRole('button', { name: '＋ 建立題目' })).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: 'AI 出題' })).toHaveLength(1)
+  expect(await screen.findByRole('link', { name: '逛逛題庫商店（2 題）→' })).toHaveAttribute('href', '/teach/bank/store')
   fireEvent.click(screen.getByRole('button', { name: '＋ 建立題目' }))
   expect(within(dialog()).getByRole('heading', { name: '建立題目' })).toBeInTheDocument()
 })
@@ -94,7 +102,7 @@ describe('create', () => {
     await waitFor(() => expect(rows()).toHaveLength(3))
     fireEvent.change(screen.getByRole('searchbox', { name: '搜尋題目' }), { target: { value: '電車' } })
     fireEvent.click(screen.getByRole('button', { name: '＋ 建立題目' }))
-    const save = within(dialog()).getByRole('button', { name: '存到個人題庫' })
+    const save = within(dialog()).getByRole('button', { name: '收進我的題目' })
     expect(save).toBeDisabled()
     fireEvent.change(within(dialog()).getByLabelText(/題目名稱/), { target: { value: '  匿名留言的責任 ' } })
     fireEvent.change(within(dialog()).getByLabelText(/情境描述/), { target: { value: '在網路上匿名留言，是不是就不用負責？\n' } })
@@ -113,7 +121,7 @@ describe('create', () => {
     fireEvent.click(screen.getByRole('button', { name: '＋ 建立題目' }))
     fireEvent.change(within(dialog()).getByLabelText(/題目名稱/), { target: { value: ITEMS[2].title } })
     fireEvent.change(within(dialog()).getByLabelText(/情境描述/), { target: { value: ITEMS[2].scenario } })
-    await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: '存到個人題庫' })) })
+    await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: '收進我的題目' })) })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(rows()).toEqual(['說謊救朋友', '上課該不該把手機交出去？', '電車難題'])
     await waitFor(() => expect(where()).toBe('/teach/bank/mine?item=lie'))
@@ -125,10 +133,10 @@ describe('create', () => {
     fireEvent.click(screen.getByRole('button', { name: '＋ 建立題目' }))
     fireEvent.change(within(dialog()).getByLabelText(/題目名稱/), { target: { value: '新題目' } })
     fireEvent.change(within(dialog()).getByLabelText(/情境描述/), { target: { value: '描述' } })
-    await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: '存到個人題庫' })) })
+    await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: '收進我的題目' })) })
     expect(within(dialog()).getByRole('alert')).toBeInTheDocument()
     expect(within(dialog()).getByLabelText(/題目名稱/)).toHaveValue('新題目')
-    expect(within(dialog()).getByRole('button', { name: '存到個人題庫' })).toBeEnabled()
+    expect(within(dialog()).getByRole('button', { name: '收進我的題目' })).toBeEnabled()
   })
 })
 
@@ -166,7 +174,7 @@ describe('AI 出題 in 建立題目', () => {
     expect(within(dialog()).queryByRole('region', { name: 'AI 出題' })).not.toBeInTheDocument()
   })
 
-  test('generating without a course fills both fields; nothing is saved until 存到個人題庫', async () => {
+  test('generating without a course fills both fields; nothing is saved until 收進我的題目', async () => {
     generate.mockResolvedValue(DRAFT)
     const created = { id: 'new', title: DRAFT.title, scenario: DRAFT.scenario }
     const { calls, panel } = await openCreate({ 'POST /teacher-bank/items': { item: created, created: true } })
@@ -180,7 +188,7 @@ describe('AI 出題 in 建立題目', () => {
     expect(calls.some(call => call.key === 'POST /teacher-bank/items')).toBe(false)
     // 老師改一個字再存：存的是改過的
     fireEvent.change(title, { target: { value: 'AI 寫的作業算誰的？' } })
-    await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: '存到個人題庫' })) })
+    await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: '收進我的題目' })) })
     expect(calls.find(call => call.key === 'POST /teacher-bank/items')?.body).toEqual({ title: 'AI 寫的作業算誰的？', scenario: DRAFT.scenario })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -218,7 +226,7 @@ describe('edit', () => {
     await openMenu('說謊救朋友')
     fireEvent.click(screen.getByRole('menuitem', { name: '編輯' }))
     expect(within(dialog()).getByRole('heading', { name: '編輯題目' })).toBeInTheDocument()
-    expect(dialog()).toHaveTextContent('修改只會存到個人題庫。已經出到課程裡的活動不會跟著改。')
+    expect(dialog()).toHaveTextContent('修改只會存到我的題目。已經出到課程裡的活動不會跟著改。')
     const title = within(dialog()).getByLabelText(/題目名稱/)
     expect(title).toHaveValue('說謊救朋友')
     fireEvent.change(title, { target: { value: '說謊救朋友（改寫）' } })
@@ -246,7 +254,7 @@ describe('edit', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '編輯' }))
     fireEvent.change(within(dialog()).getByLabelText(/題目名稱/), { target: { value: '電車難題' } })
     await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: '儲存' })) })
-    expect(within(dialog()).getByRole('alert')).toHaveTextContent('個人題庫已經有一樣的題目')
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent('我的題目裡已經有一樣的題目')
     expect(within(dialog()).getByLabelText(/題目名稱/)).toHaveValue('電車難題')
   })
 })
@@ -258,7 +266,7 @@ describe('delete', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '刪除' }))
     expect(within(dialog()).getByRole('heading', { name: '刪除題目' })).toBeInTheDocument()
     expect(dialog()).toHaveTextContent('確定要刪除「電車難題」嗎？')
-    expect(dialog()).toHaveTextContent('只會從個人題庫移除，已經出到課程裡的活動不受影響。刪除後無法恢復。')
+    expect(dialog()).toHaveTextContent('只會從我的題目移除，已經出到課程裡的活動不受影響。刪除後無法恢復。')
     await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: '確認刪除' })) })
     expect(calls.some(call => call.key === 'DELETE /teacher-bank/items/trolley')).toBe(true)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -281,7 +289,7 @@ describe('delete', () => {
     await openMenu('上課該不該把手機交出去？')
     fireEvent.click(screen.getByRole('menuitem', { name: '刪除' }))
     await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: '確認刪除' })) })
-    expect(screen.getByRole('heading', { level: 2, name: '還沒有題目' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: '還沒有自己的題目' })).toBeInTheDocument()
   })
 
   test('a failure keeps the dialog open with the error', async () => {

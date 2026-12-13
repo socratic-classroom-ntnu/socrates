@@ -95,9 +95,9 @@ describe('pick dialog from the course page', () => {
     const preview = within(dialog).getByRole('region', { name: '電車難題' })
     expect(within(preview).getByText('活動名稱')).toBeInTheDocument()
     expect(within(preview).getByText('一輛失控的電車正駛向五名工人。')).toBeInTheDocument()
-    // 視窗裡沒有搜尋、分類、存到個人題庫
+    // 視窗裡沒有搜尋、分類、收進我的題目
     expect(within(dialog).queryByRole('searchbox')).toBeNull()
-    expect(within(dialog).queryByRole('button', { name: /存到個人題庫/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /收進我的題目/ })).toBeNull()
     expect(calls.map(call => call.key)).toEqual(expect.arrayContaining(['GET /solo/practice/bank', 'GET /teacher-bank/items']))
   })
 
@@ -110,10 +110,10 @@ describe('pick dialog from the course page', () => {
 
   test('my bank tab lists the first scenario line and uses ?bankItem=', async () => {
     const { dialog } = await openPicker()
-    const mine = within(dialog).getByRole('tab', { name: '個人題庫' })
+    const mine = within(dialog).getByRole('tab', { name: '我的題目' })
     fireEvent.click(mine)
     expect(mine).toHaveAttribute('aria-selected', 'true')
-    const list = await within(dialog).findByRole('list', { name: '個人題庫' })
+    const list = await within(dialog).findByRole('list', { name: '我的題目' })
     expect(within(list).getByRole('button').textContent).toBe('借錢不還朋友向你借了錢。')
     fireEvent.click(within(dialog).getByRole('button', { name: '使用這題' }))
     expect(where()).toBe('/teach/courses/c-1/activities/new?bankItem=b-1')
@@ -124,16 +124,16 @@ describe('pick dialog from the course page', () => {
     fireEvent.click(await within(dialog).findByRole('button', { name: /^說謊救朋友/ }))
     const store = within(dialog).getByRole('tab', { name: '題庫商店' })
     fireEvent.keyDown(store, { key: 'ArrowRight' })
-    expect(within(dialog).getByRole('tab', { name: '個人題庫' })).toHaveFocus()
-    fireEvent.keyDown(within(dialog).getByRole('tab', { name: '個人題庫' }), { key: 'ArrowLeft' })
+    expect(within(dialog).getByRole('tab', { name: '我的題目' })).toHaveFocus()
+    fireEvent.keyDown(within(dialog).getByRole('tab', { name: '我的題目' }), { key: 'ArrowLeft' })
     expect(store).toHaveAttribute('aria-selected', 'true')
     expect(within(dialog).getByRole('region', { name: '電車難題' })).toBeInTheDocument()
   })
 
   test('empty personal bank: one line, no preview, use disabled', async () => {
     const { dialog } = await openPicker({ 'GET /teacher-bank/items': { items: [] } })
-    fireEvent.click(within(dialog).getByRole('tab', { name: '個人題庫' }))
-    expect(await within(dialog).findByText('個人題庫還沒有題目')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('tab', { name: '我的題目' }))
+    expect(await within(dialog).findByText('還沒有自己的題目')).toBeInTheDocument()
     expect(within(dialog).queryByRole('region')).toBeNull()
     expect(within(dialog).getByRole('button', { name: '使用這題' })).toBeDisabled()
   })
@@ -149,7 +149,7 @@ describe('pick dialog from the course page', () => {
     expect(within(dialog).getByRole('button', { name: '使用這題' })).toBeDisabled()
     await act(async () => { answer(STORE) })
     expect(await within(dialog).findByRole('region', { name: '電車難題' })).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('tab', { name: '個人題庫' }))
+    fireEvent.click(within(dialog).getByRole('tab', { name: '我的題目' }))
     const retry = within(dialog).getByRole('button', { name: '重試' })
     expect(within(dialog).getByRole('alert')).toHaveTextContent('題目載入失敗')
     fail = false
@@ -161,7 +161,7 @@ describe('pick dialog from the course page', () => {
 
   test('cancel closes, and reopening starts on the store tab again', async () => {
     const { dialog } = await openPicker()
-    fireEvent.click(within(dialog).getByRole('tab', { name: '個人題庫' }))
+    fireEvent.click(within(dialog).getByRole('tab', { name: '我的題目' }))
     fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(where()).toBe('/teach/courses/c-1')
@@ -180,7 +180,7 @@ describe('先試一次 in the picker (題庫 3/3)', () => {
     const store = within(dialog).getByRole('region', { name: '電車難題' })
     expect(within(store).getByRole('button', { name: '先試一次' })).toBeInTheDocument()
     expect(within(store).queryByText(/你試過這題/)).toBeNull()
-    await act(async () => { fireEvent.click(within(dialog).getByRole('tab', { name: '個人題庫' })) })
+    await act(async () => { fireEvent.click(within(dialog).getByRole('tab', { name: '我的題目' })) })
     const mine = within(dialog).getByRole('region', { name: '借錢不還' })
     expect(within(mine).getByRole('button', { name: '先試一次' })).toBeInTheDocument()
     expect(within(mine).getByText('你試過這題 1 次（11/12）')).toBeInTheDocument()

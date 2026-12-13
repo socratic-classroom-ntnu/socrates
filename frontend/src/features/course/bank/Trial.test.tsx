@@ -2,8 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route } from 'react-router-dom'
 import { ApiError } from '../../../contract/classroomClient'
 import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
-import { MinePage } from './MinePage'
-import { StorePage } from './StorePage'
+import { BankPage } from './BankPage'
 
 jest.mock('../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
@@ -36,7 +35,7 @@ function openStore(routes: Record<string, unknown> = {}, url = '/teach/bank/stor
     'GET /solo/trials/records': RECORDS,
     ...routes,
   })
-  renderAt(url, '/teach/bank/store', <StorePage />, <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />)
+  renderAt(url, '/teach/bank/:tab', <BankPage />, <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />)
   return calls
 }
 
@@ -44,10 +43,11 @@ function openMine(routes: Record<string, unknown> = {}, url = '/teach/bank/mine?
   const calls = mockApi({
     'GET /auth/me': signedInTeacher,
     'GET /teacher-bank/items': { items: ITEMS },
+    'GET /solo/practice/bank': BANK,
     'GET /solo/trials/records': RECORDS,
     ...routes,
   })
-  renderAt(url, '/teach/bank/mine', <MinePage />, <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />)
+  renderAt(url, '/teach/bank/:tab', <BankPage />, <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />)
   return calls
 }
 

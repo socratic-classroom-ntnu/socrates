@@ -706,7 +706,7 @@ describe('pick a question while creating (題庫 2/3)', () => {
     await screen.findByRole('list', { name: '推薦題目' })
     fireEvent.click(screen.getByRole('button', { name: '查看所有題目' }))
     const dialog = await screen.findByRole('dialog', { name: '從題庫挑選題目' })
-    fireEvent.click(within(dialog).getByRole('tab', { name: '個人題庫' }))
+    fireEvent.click(within(dialog).getByRole('tab', { name: '我的題目' }))
     await within(dialog).findByRole('heading', { name: 'Borrowed money' })
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '使用這題' })) })
     expect(screen.queryByRole('dialog')).toBeNull()

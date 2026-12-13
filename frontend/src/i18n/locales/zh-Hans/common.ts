@@ -43,7 +43,7 @@ const common: Shape<typeof zhHant> = {
     PRACTICE_DAILY_LIMIT: '今天的新练习次数用完了，明天再来。之前的练习可以继续。',
     PRACTICE_TOPIC_NOT_FOUND: '找不到这个题目，请刷新后再选一次。',
     PRACTICE_UNAVAILABLE: '练习暂时无法使用，请稍后再试。',
-    TEACHER_BANK_DUPLICATE: '个人题库已经有一样的题目。',
+    TEACHER_BANK_DUPLICATE: '我的题目里已经有一样的题目。',
     TEACHER_BANK_ITEM_NOT_FOUND: '找不到这个题目，可能已经被删除。',
     TRIAL_UNAVAILABLE: '还没有可用的 AI 连接，请先到「AI 连接设置」设置。',
     LOGIN_REQUIRED: '请先登录。',

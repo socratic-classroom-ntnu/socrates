@@ -95,11 +95,11 @@ const AccountSubpage = lazy(() =>
 const NotificationsPage = lazy(() =>
   import('../features/notifications/NotificationsPage').then(m => ({ default: m.NotificationsPage })),
 )
-const MinePage = lazy(() =>
-  import('../features/course/bank/MinePage').then(m => ({ default: m.MinePage })),
+const BankPage = lazy(() =>
+  import('../features/course/bank/BankPage').then(m => ({ default: m.BankPage })),
 )
-const StorePage = lazy(() =>
-  import('../features/course/bank/StorePage').then(m => ({ default: m.StorePage })),
+const BankIndexRedirect = lazy(() =>
+  import('../features/course/bank/BankPage').then(m => ({ default: m.BankIndexRedirect })),
 )
 const TrialPage = lazy(() =>
   import('../features/course/bank/TrialPage').then(m => ({ default: m.TrialPage })),
@@ -227,8 +227,9 @@ export function AppRoutes() {
           <Route path="/teach/activities/:activityId/analysis" element={<TeacherAnalysisPage />} />
           <Route path="/teach/activities/:activityId/analysis/ai" element={<TeachPlaceholder kind="aiAnalysis" />} />
           <Route path="/teach/ai-settings" element={<AIConnectionPage />} />
-          <Route path="/teach/bank/mine" element={<MinePage />} />
-          <Route path="/teach/bank/store" element={<StorePage />} />
+          {/* 題庫一頁兩個分頁（mine、store）；/teach/bank 照「有自己的題目先開我的題目，沒有先開商店」轉過去 */}
+          <Route path="/teach/bank" element={<BankIndexRedirect />} />
+          <Route path="/teach/bank/:tab" element={<BankPage />} />
         </Route>
         <Route element={<TeacherDesktopOnly />}>
           {/* 舊教師頁：多人課程首頁與課程頁要多人模式（P8）；個人題庫、題庫商店、AI 連線設定的 ?view= 已由 legacyRedirect 轉走 */}

@@ -1,4 +1,4 @@
-/* 題庫商店、個人題庫共用的頁面版面：照 Figma 題庫商店 1721-10791（左右 36 內距）；寬螢幕跟首頁、課程頁一樣填滿內容區 */
+/* 題庫頁（我的題目、題庫商店兩個分頁）的版面：照 Figma 題庫商店 1721-10791（左右 36 內距）；寬螢幕跟首頁、課程頁一樣填滿內容區 */
 .page {
   box-sizing: border-box;
   display: flex;
@@ -13,8 +13,6 @@
 .header { display: flex; flex-direction: column; }
 .title { margin: 0; font-size: 30px; line-height: 1.5; color: var(--ui-color-dark); }
 .lead { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--ui-color-muted); }
-
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
 
 .searchBox { position: relative; display: inline-flex; align-items: center; width: min(320px, 100%); }
 .searchIcon { position: absolute; left: 14px; color: var(--ui-color-muted); pointer-events: none; }
@@ -34,10 +32,26 @@
 .iconButton { display: inline-flex; align-items: center; gap: 8px; }
 .actionError { margin: 0 8px 0 0; align-self: center; }
 
-/* 個人題庫：標題右邊是「＋ 建立題目」（Figma 1706-605） */
-.headerRow { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+/* 標題右邊是「AI 出題」「＋ 建立題目」（A 方案；Figma 1706-605 只有建立題目） */
+.headerRow { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.headerActions { display: flex; flex-shrink: 0; gap: 10px; }
 
-/* 個人題庫空白（Figma 1686-471）：同一張白卡，內容置中 */
+/* 標題下：左邊分頁切換，右邊搜尋框 */
+.tabRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; }
+.tabRow .searchBox { width: min(340px, 100%); }
+.tabCount { font-weight: 400; color: var(--ui-color-muted); }
+
+/* 分頁內容填滿剩下的高度（列表＋預覽在裡面自己捲） */
+.panel { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.chips { margin-top: 16px; }
+
+/* 題庫商店列表：已經收進「我的題目」的題目在分類後面標出來 */
+.savedBadge {
+  display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 6px;
+  background: var(--ui-color-primary-soft); color: var(--ui-color-primary); font-size: 12px; font-weight: 700;
+}
+
+/* 「我的題目」空白（Figma 1686-471；A 方案多了 AI 出題）：同一張白卡，內容置中 */
 .emptyCard {
   flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
   margin-top: 18px; min-height: 420px; padding: 32px; text-align: center;
@@ -48,5 +62,5 @@
   border-radius: 50%; background: var(--ui-color-primary-soft); color: var(--ui-color-primary);
 }
 .emptyTitle { margin: 16px 0 0; font-size: 18px; color: var(--ui-color-dark); }
-.emptyBody { max-width: 340px; margin: 12px 0 0; font-size: 13px; line-height: 1.6; color: var(--ui-color-muted); }
-.emptyActions { display: flex; gap: 8px; margin-top: 18px; }
+.emptyBody { max-width: 480px; margin: 12px 0 0; font-size: 13px; line-height: 1.6; color: var(--ui-color-muted); }
+.emptyActions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 18px; }

@@ -27,6 +27,7 @@
 | activity_research | 資料不夠時用 AI 服務的網路搜尋找可信報導（台灣媒體優先） | **新增** | WebResearch | course-management |
 | student_research_screen | 學生的「查一查」→ 要答案就不查；否則挑搜尋關鍵字與換個說法 | **新增** | ResearchScreen | solo-activity |
 | student_research | 「查一查」用 AI 服務的網路搜尋找可信來源，整理給學生看（不選邊、不代答） | **新增** | WebResearch | solo-activity |
+| philosopher_pick | 「哲學家怎麼看」：從整理好、附出處的名言清單挑二到四則（至少兩個學派），寫套用到情境的說明；不寫名言 | **新增** | PhilosopherPick | solo-activity |
 
 ## 2. 共用輸入
 - `output_locale`：學生的語言（帳號 locale；訪客在加入時選）。鐵則 L1 加一條「回覆語言＝output_locale」。回覆後檢查語言，不符就重新產生一次（接 `guarded_generate` 的重試）。

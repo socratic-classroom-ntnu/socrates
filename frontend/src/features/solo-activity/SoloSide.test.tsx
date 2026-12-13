@@ -159,6 +159,7 @@ function found(extra: Record<string, unknown> = {}) {
     sources: [{ url: 'https://www.nature.com/articles/x', title: 'The Moral Machine experiment', outlet: 'nature.com', excerpt: '多數人傾向救較多的人。' }],
     material: null,
     suggestions: [],
+    quotes: [],
     created_at: 1,
     ...extra,
   }
@@ -298,4 +299,51 @@ test('an ended activity closes 查一查', async () => {
   fireEvent.keyDown(window, { key: 'k', code: 'KeyK', altKey: true })
   expect(search).toHaveAttribute('aria-selected', 'false')
   expect(typedApi).not.toHaveBeenCalled()
+})
+
+const KANT = {
+  id: 'kant-humanity',
+  name: '康德',
+  name_original: 'Immanuel Kant',
+  years: '1724–1804',
+  school: '義務論',
+  quote: '要這樣行動：無論是你自己或任何其他人身上的人性，你都永遠同時把它當作目的，絕不只當作手段。',
+  original: 'So act that you use humanity, whether in your own person or in the person of any other, always at the same time as an end, never merely as a means.',
+  original_note: '英譯：Mary Gregor（劍橋版，1997）',
+  work: '《道德形上學基礎》Groundwork of the Metaphysics of Morals',
+  year: '1785',
+  locator: '第二章（學院版 4:429）',
+  plain: '每個人本身就有價值。',
+  objection: '這樣的堅持是否反而忽略了那些人的價值？',
+  application: '有人認為扳動轉轍器沒有利用工人；也有人認為選擇讓他死就是把他當成工具。',
+  source_url: null,
+  reading_title: "Stanford Encyclopedia of Philosophy: Kant's Moral Philosophy",
+  reading_url: 'https://plato.stanford.edu/entries/kant-moral/',
+}
+const BENTHAM = { ...KANT, id: 'bentham-greatest-happiness', name: '邊沁', name_original: 'Jeremy Bentham', school: '效益主義', quote: '最大多數人的最大幸福，是衡量對錯的標準。', application: '' }
+
+test('哲學家怎麼看 shows sourced quotes side by side, each with its details', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found({ kind: 'philosophers', sources: [], summary: '', quotes: [BENTHAM, KANT] }) as never)
+  show()
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /哲學家怎麼看/ }))
+  expect(typedApi).toHaveBeenCalledWith('/solo/activities/{activity_id}/searches', 'POST', expect.objectContaining({
+    body: { kind: 'philosophers', query: '', after: null },
+  }))
+  expect(await screen.findByText('哲學家怎麼說')).toBeInTheDocument()
+  expect(screen.getByText('不同立場並列，不判斷誰對 · 點卡片看詳細')).toBeInTheDocument()
+  const cards = screen.getAllByRole('button', { name: /詳細/ })
+  expect(cards).toHaveLength(2)
+  fireEvent.click(cards[1])
+  expect(screen.getByRole('heading', { name: /康德/ })).toBeInTheDocument()
+  expect(screen.getByText(/So act that you use humanity/)).toBeInTheDocument()
+  expect(screen.getByText('中文是本站的翻譯，以原句為準。')).toBeInTheDocument()
+  expect(screen.getByText('出處：《道德形上學基礎》Groundwork of the Metaphysics of Morals · 1785，第二章（學院版 4:429）')).toBeInTheDocument()
+  expect(screen.getByText('套到這個情境')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /延伸閱讀/ })).toHaveAttribute('href', 'https://plato.stanford.edu/entries/kant-moral/')
+  fireEvent.click(screen.getByRole('button', { name: '名言列表' }))
+  fireEvent.click(screen.getAllByRole('button', { name: /詳細/ })[0])
+  // No note was written for this one: the section is left out, never made up.
+  expect(screen.queryByText('套到這個情境')).not.toBeInTheDocument()
 })

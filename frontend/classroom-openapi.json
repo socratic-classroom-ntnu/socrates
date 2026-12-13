@@ -6486,6 +6486,108 @@
         "title": "PersonalSummaryView",
         "type": "object"
       },
+      "PhilosopherQuoteView": {
+        "additionalProperties": false,
+        "description": "One of 哲學家怎麼看's quotes, from the curated list (never written by the AI). application\nis the AI's note on how the idea could bear on this scenario; empty when it wrote none.",
+        "properties": {
+          "application": {
+            "title": "Application",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "locator": {
+            "title": "Locator",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_original": {
+            "title": "Name Original",
+            "type": "string"
+          },
+          "objection": {
+            "title": "Objection",
+            "type": "string"
+          },
+          "original": {
+            "title": "Original",
+            "type": "string"
+          },
+          "original_note": {
+            "title": "Original Note",
+            "type": "string"
+          },
+          "plain": {
+            "title": "Plain",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "reading_title": {
+            "title": "Reading Title",
+            "type": "string"
+          },
+          "reading_url": {
+            "title": "Reading Url",
+            "type": "string"
+          },
+          "school": {
+            "title": "School",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "work": {
+            "title": "Work",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "string"
+          },
+          "years": {
+            "title": "Years",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "name_original",
+          "years",
+          "school",
+          "quote",
+          "original",
+          "original_note",
+          "work",
+          "year",
+          "locator",
+          "plain",
+          "objection",
+          "application",
+          "source_url",
+          "reading_title",
+          "reading_url"
+        ],
+        "title": "PhilosopherQuoteView",
+        "type": "object"
+      },
       "PracticeDialogue": {
         "additionalProperties": false,
         "properties": {
@@ -9901,6 +10003,7 @@
             "enum": [
               "free",
               "news",
+              "philosophers",
               "opposing",
               "terms"
             ],
@@ -10017,6 +10120,7 @@
             "enum": [
               "free",
               "news",
+              "philosophers",
               "opposing",
               "terms"
             ],
@@ -10045,6 +10149,13 @@
           "query": {
             "title": "Query",
             "type": "string"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/PhilosopherQuoteView"
+            },
+            "title": "Quotes",
+            "type": "array"
           },
           "search_terms": {
             "title": "Search Terms",
@@ -10080,6 +10191,7 @@
           "sources",
           "material",
           "suggestions",
+          "quotes",
           "created_at"
         ],
         "title": "SoloSearchView",

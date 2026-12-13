@@ -39,18 +39,19 @@ from app.modules.ai_providers.service import (
 from app.modules.course_management import service as course_service
 from app.modules.course_management.repositories import Activity, ActivityRevision, Course
 from app.modules.identity_access.repositories import Account
-from app.modules.llm_runtime.contracts import ResearchScreen, WebResearch
+from app.modules.llm_runtime.contracts import PhilosopherPick, ResearchScreen, WebResearch
 from app.modules.llm_runtime.service import compile_program, guarded_generate
 from app.modules.platform.errors import DomainError
 from app.modules.platform.rate_limit import enforce_rate_limit
 from app.modules.platform.storage import transaction
-from app.modules.solo_activity import service
+from app.modules.solo_activity import philosophers, service
 from app.modules.solo_activity.contracts import SEARCH_LIMIT, SoloSearchBody
 from app.modules.solo_activity.repositories import SoloSearch
 from app.modules.solo_activity.tutor_chain import course_bindings
 
 SCREEN = "student_research_screen"
 RESEARCH = "student_research"
+PICK = "philosopher_pick"
 # The whole search ends within REQUEST_SECONDS, under the proxy's 130 seconds
 # (deploy/stage/nginx.conf.template); each call has its own cap inside it.
 REQUEST_SECONDS = 120
@@ -131,7 +132,8 @@ def prepare(
     enforce_rate_limit(db, f"solo-search:{account.id}", HOURLY, 3600, error_code="RATE_LIMITED")
     bindings = course_bindings(db, course, service.ROLE)
     searchers = [b for b in bindings if supports_web_search(b)]
-    if not searchers:
+    # 哲學家怎麼看 reads the curated quotes, not the web: any connection will do.
+    if not (bindings if body.kind == "philosophers" else searchers):
         raise DomainError("SOLO_SEARCH_UNAVAILABLE", 424)
     previous: dict[str, str] | None = None
     if body.after is not None:
@@ -156,7 +158,15 @@ def prepare(
     }
     if previous is not None:
         context["previous"] = previous
+    if body.kind == "philosophers":
+        context = {
+            "scenario": context["scenario"],
+            "student_query": body.query,
+            "candidates": philosophers.candidates(),
+            "output_locale": context["output_locale"],
+        }
     return {
+        "locale": service._student_locale(account),
         "account_id": account.id,
         "activity_id": activity.id,
         "kind": body.kind,
@@ -186,7 +196,9 @@ async def _call(
     async def no_delta(_: str) -> None:
         return None
 
-    endpoint = "solo.search_screen" if kind == SCREEN else "solo.search"
+    endpoint = {SCREEN: "solo.search_screen", PICK: "solo.search_philosophers"}.get(
+        kind, "solo.search"
+    )
     started = time.monotonic()
     try:
         result, audit = await asyncio.wait_for(
@@ -354,34 +366,77 @@ def match_material(materials: list[dict[str, str]], *texts: str) -> dict[str, st
 async def run(prepared: dict[str, Any], at_end: Callable[[], float]) -> dict[str, Any]:
     """The search, then Tx2 keeps it. ``at_end`` is the clock read when keeping it.
     SOLO_SEARCH_FAILED past REQUEST_SECONDS: the proxy in front gives up at 130 seconds."""
+    look_up = _philosophers if prepared["kind"] == "philosophers" else _look_up
     try:
-        found = await asyncio.wait_for(_look_up(prepared), REQUEST_SECONDS)
+        outcome, result = await asyncio.wait_for(look_up(prepared), REQUEST_SECONDS)
     except TimeoutError:
         raise DomainError("SOLO_SEARCH_FAILED", 502) from None
-    return _keep(prepared, *found, at=at_end())
+    return _keep(prepared, outcome, result, at=at_end())
 
 
-async def _look_up(prepared: dict[str, Any]) -> tuple[Any, ...]:
+def _result(**found: Any) -> dict[str, Any]:
+    return {
+        "search_terms": "",
+        "summary": "",
+        "sources": [],
+        "material": None,
+        "suggestions": [],
+        "quotes": [],
+        **found,
+    }
+
+
+async def _look_up(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     screened = await _screen(prepared)
     suggestions = [s.strip() for s in screened.suggestions if s.strip()][:3]
     if screened.own_thinking:
-        return "declined", "", "", [], None, []
+        return "declined", _result()
     terms = screened.query.strip() or prepared["query"]
     material = match_material(prepared["materials"], terms, prepared["query"])
     summary, sources = await _research(prepared, terms)
-    return ("results" if sources else "empty"), terms, summary, sources, material, suggestions
+    return ("results" if sources else "empty"), _result(
+        search_terms=terms,
+        summary=summary,
+        sources=sources,
+        material=material,
+        suggestions=suggestions,
+    )
+
+
+# Quotation marks: an application that quotes is dropped (the quotes come from the list only).
+_QUOTING = re.compile('[「」『』“”"]')
+
+
+async def _philosophers(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """哲學家怎麼看: quotes from the curated list, picked by the first connection that answers."""
+    picked: PhilosopherPick | None = None
+    for binding in prepared["bindings"]:
+        try:
+            raw = await _call(prepared, binding, PICK, prepared["context"], RESEARCH_SECONDS)
+            picked = PhilosopherPick.model_validate(raw)
+            break
+        except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
+            continue
+    if picked is None:
+        raise DomainError("SOLO_SEARCH_FAILED", 502)
+    if picked.own_thinking:
+        return "declined", _result()
+    scenario = prepared["context"]["scenario"]
+    applications = {
+        p.id: p.application.strip()
+        for p in picked.picks
+        if p.application.strip() and not _QUOTING.search(p.application)
+    }
+    ids = philosophers.balanced([p.id for p in picked.picks], f"{scenario} {prepared['query']}")
+    material = match_material(prepared["materials"], prepared["query"] or scenario)
+    return "results", _result(
+        material=material,
+        quotes=[{"id": i, "application": applications.get(i, "")} for i in ids],
+    )
 
 
 def _keep(
-    prepared: dict[str, Any],
-    outcome: str,
-    terms: str,
-    summary: str,
-    sources: list[dict[str, str]],
-    material: dict[str, str] | None,
-    suggestions: list[str],
-    *,
-    at: float,
+    prepared: dict[str, Any], outcome: str, result: dict[str, Any], *, at: float
 ) -> dict[str, Any]:
     with transaction() as db:
         account = db.get(Account, prepared["account_id"])
@@ -396,25 +451,24 @@ def _keep(
             query=prepared["query"],
             outcome=outcome,
             counted=outcome == "results",
-            result={
-                "search_terms": terms,
-                "summary": summary,
-                "sources": sources,
-                "material": material,
-                "suggestions": suggestions,
-            },
+            result=result,
             created_at=at,
         )
         db.add(row)
         db.flush()
-        return view(row)
+        return view(row, prepared["locale"])
 
 
 # ---- reading -----------------------------------------------------------------------------
 
 
-def view(row: SoloSearch) -> dict[str, Any]:
+def view(row: SoloSearch, locale: str) -> dict[str, Any]:
+    """``locale``: the student's, for 哲學家怎麼看's quotes (kept by id, shown in their language)."""
     result = row.result or {}
+    quotes = [
+        philosophers.view(item.get("id", ""), item.get("application", ""), locale)
+        for item in result.get("quotes", [])
+    ]
     return {
         "id": row.id,
         "kind": row.kind,
@@ -426,6 +480,7 @@ def view(row: SoloSearch) -> dict[str, Any]:
         "sources": result.get("sources", []),
         "material": result.get("material"),
         "suggestions": result.get("suggestions", []),
+        "quotes": [q for q in quotes if q is not None],
         "created_at": row.created_at,
     }
 
@@ -438,7 +493,7 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
         .where(SoloSearch.activity_id == activity.id, SoloSearch.account_id == account.id)
         .order_by(SoloSearch.created_at.desc(), SoloSearch.id)
     )
-    items = [view(row) for row in rows]
+    items = [view(row, service._student_locale(account)) for row in rows]
     return {
         "limit": SEARCH_LIMIT,
         "used": sum(1 for item in items if item["counted"]),

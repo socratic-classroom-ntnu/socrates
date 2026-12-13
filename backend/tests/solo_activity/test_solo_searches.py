@@ -14,7 +14,7 @@ from sqlalchemy import delete, func, select
 from app.modules.ai_providers import classroom_gateway
 from app.modules.course_management.repositories import Enrollment
 from app.modules.platform import storage
-from app.modules.solo_activity import research
+from app.modules.solo_activity import philosophers, research
 from app.modules.solo_activity.contracts import SEARCH_LIMIT
 from app.modules.solo_activity.enrollment_records import HOOK
 from app.modules.solo_activity.repositories import SoloSearch
@@ -306,3 +306,97 @@ def test_a_search_past_its_time_fails_and_is_not_kept(client, provider, monkeypa
     assert response.status_code == 502
     assert response.json() == {"detail": "SOLO_SEARCH_FAILED"}
     assert kept() == 0
+
+
+# ---- 哲學家怎麼看 ----------------------------------------------------------------------------
+
+PICK = {
+    "own_thinking": 0,
+    "picks": [
+        {
+            "id": "bentham-greatest-happiness",
+            "application": "有人認為救五個人比較好；也有人認為人數不是唯一要看的。",
+        },
+        {
+            "id": "kant-humanity",
+            "application": "有人認為扳動轉轍器沒有利用工人；也有人認為選擇讓他死就是把他當成工具。",
+        },
+        {"id": "made-up-quote", "application": "不存在的名言。"},
+    ],
+}
+
+
+def test_philosophers_come_only_from_the_curated_list(client, provider, monkeypatch):
+    calls, replies = provider
+    s = setup(client)
+    # No web search is needed: any connection picks from the list.
+    monkeypatch.setattr(research, "supports_web_search", lambda binding: False)
+    replies.append(PICK)
+
+    response = search(client, s["activity_id"], kind="philosophers")
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["outcome"] == "results" and body["counted"] is True
+    assert [q["id"] for q in body["quotes"]] == ["bentham-greatest-happiness", "kant-humanity"]
+    kant = body["quotes"][1]
+    data = philosophers.quotes()["kant-humanity"]
+    assert kant["quote"] == data["quote"]["zh-Hant"]
+    assert kant["original"] == data["original"]
+    assert kant["school"] == "義務論" and kant["year"] == "1785"
+    assert kant["application"].startswith("有人認為扳動")
+    [call] = calls
+    sent = context(call)
+    assert {c["id"] for c in sent["candidates"]} == set(philosophers.quotes())
+    assert all("quote" not in c for c in sent["candidates"])
+    assert "web_search" not in call["options"]
+
+
+def test_one_school_only_gets_another_beside_it(client, provider):
+    _, replies = provider
+    s = setup(client)
+    replies.append(
+        {
+            "own_thinking": 0,
+            "picks": [
+                {"id": "kant-humanity", "application": ""},
+                {"id": "kant-universal-law", "application": "他說「照規則做」。"},
+            ],
+        }
+    )
+    body = search(client, s["activity_id"], kind="philosophers").json()
+    schools = {q["school"] for q in body["quotes"]}
+    assert len(schools) >= 2
+    # A note that quotes is not shown: the quotes come from the list only.
+    assert all(q["application"] == "" for q in body["quotes"])
+
+
+def test_asking_the_philosophers_for_the_answer_is_turned_back(client, provider):
+    _, replies = provider
+    s = setup(client)
+    replies.append({"own_thinking": 1, "picks": []})
+    body = search(client, s["activity_id"], kind="philosophers", query="哪個哲學家是對的？").json()
+    assert body["outcome"] == "declined" and body["quotes"] == []
+
+
+def test_quotes_are_shown_in_the_students_language(client, provider):
+    _, replies = provider
+    s = setup(client)
+    replies.append(PICK)
+    search(client, s["activity_id"], kind="philosophers")
+    with storage.transaction() as db:
+        row = db.scalars(select(SoloSearch)).one()
+        shown = research.view(row, "en")
+    assert shown["quotes"][0]["name"] == "Jeremy Bentham"
+    assert shown["quotes"][0]["school"] == "Utilitarianism"
+
+
+@pytest.mark.parametrize("quote", list(philosophers.quotes().values()), ids=lambda q: q["id"])
+def test_every_quote_names_its_source(quote):
+    for field in ("name", "quote", "original_note", "work", "locator", "plain", "objection"):
+        assert quote[field]["zh-Hant"].strip() and quote[field]["en"].strip(), field
+    assert quote["original"].strip() and quote["year"].strip() and quote["years"].strip()
+    assert quote["school"] in philosophers._data()["schools"]
+    assert quote["reading"]["url"].startswith("https://plato.stanford.edu/entries/")
+    assert quote.get("source_url", "https://").startswith("https://")
+    assert quote["keywords"]

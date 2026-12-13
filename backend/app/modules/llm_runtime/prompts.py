@@ -10,6 +10,7 @@ from app.modules.llm_runtime.contracts import (
     FinalSummary,
     LLMStudentTurn,
     PersonalTutorTurn,
+    PhilosopherPick,
     RadarAxisNames,
     RadarDimensions,
     RadarScores,
@@ -48,6 +49,7 @@ SCHEMAS = {
     "ActivityDraftOutput": ActivityDraftOutput,
     "WebResearch": WebResearch,
     "ResearchScreen": ResearchScreen,
+    "PhilosopherPick": PhilosopherPick,
 }
 
 
@@ -69,7 +71,8 @@ JOB_KINDS = (
 # activity_draft writes a new activity's title and scenario from the teacher's materials (AI 出題);
 # activity_research looks up reports with the provider's web search when those are too thin.
 # student_research_screen and student_research are a solo student's 查一查: the first turns away a
-# request for the answer and picks the search terms, the second searches the web.
+# request for the answer and picks the search terms, the second searches the web; philosopher_pick
+# picks 哲學家怎麼看's quotes from the curated list (solo_activity/philosophers.json).
 REQUEST_PROGRAMS = (
     "ai_script_authoring",
     "solo_tutor",
@@ -85,6 +88,7 @@ REQUEST_PROGRAMS = (
     "activity_research",
     "student_research_screen",
     "student_research",
+    "philosopher_pick",
 )
 # L0 路由；compile_program 依角色載入 L1＋L2（app/modules/llm_runtime/iron_rules.py）。
 IRON_RULES_SKILL = "iron-rules/ROUTER.json"

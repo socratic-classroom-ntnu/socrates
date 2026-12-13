@@ -38,6 +38,7 @@
     "activity_draft": {"L2": "L2/activity_draft.md", "checks": ["no_leak", "language"], "fallback": null},
     "activity_research": {"L2": "L2/activity_research.md", "checks": ["no_leak"], "fallback": null},
     "student_research_screen": {"L2": "L2/student_research_screen.md", "checks": ["no_leak", "screen_input"], "fallback": null},
-    "student_research": {"L2": "L2/student_research.md", "checks": ["no_leak", "screen_input"], "fallback": null}
+    "student_research": {"L2": "L2/student_research.md", "checks": ["no_leak", "screen_input"], "fallback": null},
+    "philosopher_pick": {"L2": "L2/philosopher_pick.md", "checks": ["no_leak", "screen_input"], "fallback": null}
   }
 }

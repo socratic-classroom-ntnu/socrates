@@ -35,6 +35,7 @@ INPUTS = {
         "output_locale",
     ),
     "student_research": ("scenario", "search_query", "search_kind", "previous", "output_locale"),
+    "philosopher_pick": ("scenario", "student_query", "candidates", "output_locale"),
 }
 CITING = ("final_summary", "radar_scoring")
 

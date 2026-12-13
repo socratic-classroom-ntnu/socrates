@@ -715,7 +715,7 @@ class DecisionFactorsView(View):
 # do not count.
 SEARCH_LIMIT = 10
 SEARCH_QUERY_LIMIT = 200
-SearchKind = Literal["free", "news", "opposing", "terms"]
+SearchKind = Literal["free", "news", "philosophers", "opposing", "terms"]
 SearchOutcome = Literal["results", "empty", "declined"]
 
 
@@ -749,6 +749,29 @@ class SoloSearchMaterialView(View):
     excerpt: str
 
 
+class PhilosopherQuoteView(View):
+    """One of 哲學家怎麼看's quotes, from the curated list (never written by the AI). application
+    is the AI's note on how the idea could bear on this scenario; empty when it wrote none."""
+
+    id: str
+    name: str
+    name_original: str
+    years: str
+    school: str
+    quote: str
+    original: str
+    original_note: str
+    work: str
+    year: str
+    locator: str
+    plain: str
+    objection: str
+    application: str
+    source_url: str | None
+    reading_title: str
+    reading_url: str
+
+
 class SoloSearchView(View):
     id: str
     kind: SearchKind
@@ -760,6 +783,7 @@ class SoloSearchView(View):
     sources: list[SoloSearchSourceView]
     material: SoloSearchMaterialView | None
     suggestions: list[str]
+    quotes: list[PhilosopherQuoteView]
     created_at: float
 
 

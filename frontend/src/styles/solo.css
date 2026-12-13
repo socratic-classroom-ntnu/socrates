@@ -284,6 +284,12 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-action-error { margin: 12px 24px 0; color: #c4501f; }
 
 /* ---------- 手機版（設計稿 A0m／A1m／A2m）：一欄，黑板收在上方，對話整頁捲動，輸入區固定在底部 ---------- */
+/* 手機：老師的資料／查一查的按鈕（SoloSide 放進來）；桌面沒有內容 */
+.solo-dock-slot:empty { display: none; }
+@media (max-width: 767px) {
+  .solo-conversation > .solo-dock-slot { position: sticky; bottom: 0; z-index: 1; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--solo-line); background: var(--solo-bg); }
+}
+
 @media (max-width: 767px) {
   .solo-dialogue:not(.solo-dialogue--message) { display: flex; height: 100vh; height: 100dvh; min-height: 0; flex-direction: column; }
   .solo-dialogue__topbar { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px; min-height: 56px; padding: 0 12px 0 4px; }

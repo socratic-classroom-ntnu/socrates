@@ -133,6 +133,7 @@ const materials: Shape<typeof zhHant> = {
     curated: 'Las citas vienen de una lista revisada con la fuente de cada una; la IA solo elige entre ellas.',
     loading: 'Eligiendo citas de filósofos…',
   },
+  drawer: { label: 'Materiales del docente y Buscar', raise: 'Ampliar a pantalla completa', lower: 'Reducir a media altura', close: 'Cerrar' },
   errors: {
     MATERIAL_BUSY: 'El servidor está leyendo otro archivo. Inténtalo de nuevo en unos segundos.',
     MATERIAL_FILE_TOO_LARGE: 'El archivo es demasiado grande: cada PDF puede tener hasta 20 MB.',

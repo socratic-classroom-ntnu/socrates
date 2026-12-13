@@ -133,6 +133,7 @@ const materials: Shape<typeof zhHant> = {
     curated: 'Quotes come from a curated list with a source for each; the AI only picks among them.',
     loading: 'Picking quotes from philosophers…',
   },
+  drawer: { label: 'Teacher’s materials and Look it up', raise: 'Expand to full screen', lower: 'Shrink to half height', close: 'Close' },
   errors: {
     MATERIAL_BUSY: 'The server is reading another file. Please try again in a few seconds.',
     MATERIAL_FILE_TOO_LARGE: 'The file is too large: each PDF can be up to 20 MB.',

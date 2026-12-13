@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { activityMaterialFile, api, ApiError, typedApi, type ActivityMaterial } from '../../contract/classroomClient'
 import { applyLocale } from '../../i18n'
 import { loadPdf } from './materials/pdfLoader'
+import { usePhone } from './materials/usePhone'
 import { SoloSide } from './SoloSide'
 import type { SoloScenario } from './soloView'
 
@@ -10,6 +11,7 @@ jest.mock('../../contract/classroomClient', () => {
   return { ApiError: actual.ApiError, api: jest.fn(), typedApi: jest.fn(), activityMaterialFile: jest.fn() }
 })
 jest.mock('./materials/pdfLoader', () => ({ loadPdf: jest.fn() }))
+jest.mock('./materials/usePhone', () => ({ usePhone: jest.fn(() => false) }))
 
 beforeAll(() => { void applyLocale('zh-Hant') })
 beforeEach(() => { jest.mocked(typedApi).mockReset() })
@@ -346,4 +348,81 @@ test('哲學家怎麼看 shows sourced quotes side by side, each with its detail
   fireEvent.click(screen.getAllByRole('button', { name: /詳細/ })[0])
   // No note was written for this one: the section is left out, never made up.
   expect(screen.queryByText('套到這個情境')).not.toBeInTheDocument()
+})
+
+// ---- on a phone ------------------------------------------------------------------------------
+
+function onPhone() {
+  jest.mocked(usePhone).mockReturnValue(true)
+  return () => { jest.mocked(usePhone).mockReturnValue(false) }
+}
+
+function showOnPhone(ended = false, onTalk = jest.fn()) {
+  const dock = document.createElement('div')
+  document.body.appendChild(dock)
+  const view = render(<SoloSide activityId="a-1" ended={ended} scenario={scenario} onTalk={onTalk} dockSlot={dock}>
+    {(tabs, panel) => <aside data-testid="board">{tabs}{panel}<p>黑板上的情境</p></aside>}
+  </SoloSide>)
+  return { ...view, dock }
+}
+
+test('on a phone two buttons above the answer box open the tabs in a sheet', async () => {
+  const restore = onPhone()
+  try {
+    routes({ '/activities/a-1/materials': { items } })
+    const { dock } = showOnPhone()
+    // The board keeps only the scenario.
+    expect(within(screen.getByTestId('board')).queryByRole('tab')).not.toBeInTheDocument()
+    const open = await within(dock).findByRole('button', { name: /老師的資料/ })
+    await within(dock).findByLabelText('4 份')
+    fireEvent.click(open)
+    const sheet = screen.getByRole('dialog', { name: '老師的資料與查一查' })
+    expect(within(sheet).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['情境', '老師的資料4', '查一查'])
+    expect(within(sheet).getAllByRole('tab')[1]).toHaveFocus()
+    expect(within(sheet).getByRole('button', { name: '拉高到全螢幕' })).toBeInTheDocument()
+    // Opening a material takes the whole sheet.
+    fireEvent.click(within(sheet).getByRole('button', { name: /Justice: Episode 01/ }))
+    expect(within(sheet).getByRole('button', { name: '縮回半高' })).toBeInTheDocument()
+    fireEvent.keyDown(sheet, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(open).toHaveFocus()
+  } finally {
+    restore()
+  }
+})
+
+test('on a phone 查一查 opens with the search box and goes back to the answer box', async () => {
+  const restore = onPhone()
+  try {
+    routes({ '/activities/a-1/materials': { items } })
+    jest.mocked(typedApi).mockResolvedValue(found({ outcome: 'declined', counted: false, sources: [], summary: '' }) as never)
+    const onTalk = jest.fn()
+    const { dock } = showOnPhone(false, onTalk)
+    fireEvent.click(within(dock).getByRole('button', { name: '查一查' }))
+    const sheet = screen.getByRole('dialog')
+    await waitFor(() => expect(within(sheet).getByRole('searchbox')).toHaveFocus())
+    fireEvent.change(within(sheet).getByRole('searchbox'), { target: { value: '到底要不要扳？' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: '查' }))
+    fireEvent.click(await within(sheet).findByRole('button', { name: '回到對話，告訴蘇格拉底' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(onTalk).toHaveBeenCalled()
+  } finally {
+    restore()
+  }
+})
+
+test('on a phone an ended activity still opens the materials, not 查一查', async () => {
+  const restore = onPhone()
+  try {
+    routes({ '/activities/a-1/materials': { items } })
+    const { dock } = showOnPhone(true)
+    const search = within(dock).getByRole('button', { name: /查一查/ })
+    expect(search).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(search)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(within(dock).getByRole('button', { name: /老師的資料/ }))
+    expect(await screen.findByRole('note')).toHaveTextContent('活動已結束：老師的資料仍然可以看。')
+  } finally {
+    restore()
+  }
 })

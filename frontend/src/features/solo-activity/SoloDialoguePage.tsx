@@ -79,6 +79,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const [pendingStudent, setPendingStudent] = useState<{ text: string; first: boolean } | null>(null)
   const [pendingAction, setPendingAction] = useState<SoloAction | null>(null)
   const [voiceSlot, setVoiceSlot] = useState<HTMLDivElement | null>(null)
+  const [dockSlot, setDockSlot] = useState<HTMLDivElement | null>(null)
   // Voice mode: what was said since the last view, shown in the chat before the tutor's analysis is stored.
   const [voiceSaid, setVoiceSaid] = useState<VoiceSaid>([])
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
@@ -213,6 +214,9 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const waiting = view.state === 'awaiting_tutor'
     || pendingAction === 'send_message'
     || pendingAction === 'retry'
+  // On a phone SoloSide puts its 老師的資料／查一查 buttons here: in the answer box, or on their
+  // own once the activity has ended. Only a course activity has them.
+  const dock = frame || practice ? null : <div ref={setDockSlot} className="solo-dock-slot" />
 
   return <main className="solo-dialogue">
     {frame
@@ -257,7 +261,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
       />
       // 老師的資料 belongs to a course activity: 試答 and 我的練習 keep the board alone.
       if (frame || practice) return board()
-      return <SoloSide activityId={activityId} ended={ended} scenario={scenario} onTalk={focusAnswer}>{board}</SoloSide>
+      return <SoloSide activityId={activityId} ended={ended} scenario={scenario} onTalk={focusAnswer} dockSlot={dockSlot}>{board}</SoloSide>
     })()}>
       <section className="solo-conversation">
         {REVIEW_STATES.includes(view.state)
@@ -305,6 +309,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
                 pending={pendingAction !== null}
                 sending={pendingAction === 'send_message' && !savedEarly}
                 onSend={sendMessage}
+                dock={dock}
               />}
             />}
             {can(view, 'next_scenario') && <div className="solo-next">
@@ -313,6 +318,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               </button>
             </div>}
           </>}
+        {ended && dock}
         {ended && <p className="solo-ended" role="status">{t('dialogue.ended')}</p>}
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}
         {actionError && <p className="solo-action-error" role="alert">{errorMessage(t, actionError, 'solo')}</p>}

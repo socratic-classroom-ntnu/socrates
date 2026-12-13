@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useT } from '../../i18n/useT'
 import { IconButton } from '../../ui'
@@ -26,9 +26,11 @@ type Props = {
   sending?: boolean
   voiceEntry?: VoiceEntry
   onSend(body: SoloSendMessageBody): Promise<boolean>
+  /** On a phone, the 老師的資料／查一查 buttons right above the answer box (SoloSide puts them there) */
+  dock?: ReactNode
 }
 
-export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend }: Props) {
+export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend, dock = null }: Props) {
   const { t, locale } = useT('solo')
   const draftKey = soloDraftKey(view.id, view.scenario_index)
   const [text, setText] = useState(() => readSoloDraft(draftKey))
@@ -154,7 +156,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
   const answering = view.state === 'answering'
   // X2: the retry lives in the conversation; here only a note that answering resumes later.
   if (view.state === 'tutor_unavailable') {
-    return <section className="solo-composer" data-feedback-avoid=""><p className="solo-composer__paused">{t('composer.unavailablePlaceholder')}</p></section>
+    return <section className="solo-composer" data-feedback-avoid="">{dock}<p className="solo-composer__paused">{t('composer.unavailablePlaceholder')}</p></section>
   }
 
   if (!canSend && !awaiting) return null
@@ -227,6 +229,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
   // --voice-entry: on phones the sphere takes the idle dictation microphone's place; a site
   // without voice mode has no sphere, so the microphone stays (solo.css).
   return <section className={voiceEntry ? 'solo-composer solo-composer--voice-entry' : 'solo-composer'} data-feedback-avoid="">
+    {dock}
     {view.revising && canSend && <div className="solo-composer__quick" role="group" aria-label={t('revise.quickLabel')}>
       <strong>{t('revise.quickPrompt')}</strong>
       {quick.map(option => <button

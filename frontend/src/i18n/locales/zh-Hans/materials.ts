@@ -117,6 +117,7 @@ const materials: Shape<typeof zhHant> = {
     curated: '名言取自整理好、每句附出处的资料；AI 只负责挑选。',
     loading: '正在挑选相关的哲学家名言…',
   },
+  drawer: { label: '老师的资料与查一查', raise: '拉高到全屏', lower: '缩回半高', close: '关闭' },
   errors: {
     MATERIAL_BUSY: '服务器正在读别的文件，请过几秒再试一次。',
     MATERIAL_FILE_TOO_LARGE: '文件太大了：每个 PDF 最多 20 MB。',

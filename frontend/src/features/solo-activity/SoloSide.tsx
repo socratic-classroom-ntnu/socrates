@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { api, type ActivityMaterial } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { ChevronDown, LockIcon } from './materials/icons'
+import { BookIcon, ChevronDown, LockIcon, SearchIcon } from './materials/icons'
 import { MaterialsPanel } from './materials/MaterialsPanel'
 import { SearchPanel } from './materials/SearchPanel'
+import { SideDrawer, type DrawerHeight } from './materials/SideDrawer'
+import { usePhone } from './materials/usePhone'
 import { useSoloSearch } from './materials/useSoloSearch'
 import type { SoloScenario } from './soloView'
 import styles from './materials/Materials.module.css'
@@ -16,14 +19,18 @@ type Props = {
   scenario: SoloScenario
   /** 回到對話，告訴蘇格拉底: where the student answers */
   onTalk(): void
+  /** On a phone: where the 老師的資料／查一查 buttons go, right above the answer box */
+  dockSlot?: HTMLElement | null
   /** The left column itself: ScenarioBoard with these tabs on top and, off the 情境 tab, this panel
    * in place of the board (the board stays mounted: voice mode's card lives in it). */
   children(tabs: ReactNode, panel: ReactNode | null): ReactNode
 }
 
 /** The dialogue page's left column for a course activity: 情境 / 老師的資料 / 查一查 (design
- * version 1). 查一查 closes when the activity ends; Alt+K opens it from anywhere on the page. */
-export function SoloSide({ activityId, ended, scenario, onTalk, children }: Props) {
+ * version 1). 查一查 closes when the activity ends; Alt+K opens it from anywhere on the page.
+ * On a phone the board keeps only the scenario, and two buttons above the answer box open the
+ * same tabs in a sheet from the bottom (V1-14). */
+export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, children }: Props) {
   const { t } = useT('materials')
   const [tab, setTab] = useState<SideTab>('scenario')
   const [opened, setOpened] = useState<string | null>(null)
@@ -33,6 +40,9 @@ export function SoloSide({ activityId, ended, scenario, onTalk, children }: Prop
   const searchInput = useRef<HTMLInputElement>(null)
   const search = useSoloSearch(activityId)
   const [focusSearch, setFocusSearch] = useState(false)
+  const phone = usePhone()
+  const [drawer, setDrawer] = useState<DrawerHeight | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
 
   const load = useCallback(() => {
     setFailed(false)
@@ -45,7 +55,11 @@ export function SoloSide({ activityId, ended, scenario, onTalk, children }: Prop
     if (ended) return
     setTab('search')
     setFocusSearch(true)
-  }, [ended])
+    if (phone) setDrawer(current => current ?? 'half')
+  }, [ended, phone])
+  // On a phone an opened PDF, video or page takes the whole sheet (V1-14c, V1-14e).
+  useEffect(() => { if (opened && drawer) setDrawer('full') }, [opened, drawer])
+  useEffect(() => { if (!phone) setDrawer(null) }, [phone])
   useEffect(() => {
     if (!focusSearch || tab !== 'search') return
     setFocusSearch(false)
@@ -91,12 +105,70 @@ export function SoloSide({ activityId, ended, scenario, onTalk, children }: Prop
     {tabButton('materials', <>{t('tabs.materials')}{count > 0 && <span className={styles.badge} aria-label={t('tabs.count', { count })}>{count}</span>}</>)}
     {ended
       ? tabButton('search', <>{t('tabs.search')}<span className={styles.tabLock} aria-label={t('tabs.searchClosed')}><LockIcon /></span></>, true)
-      : tabButton('search', <>{t('tabs.search')}<kbd className={styles.kbd} aria-label={t('tabs.shortcut')}>Alt K</kbd></>)}
+      : tabButton('search', <>{t('tabs.search')}{!phone && <kbd className={styles.kbd} aria-label={t('tabs.shortcut')}>Alt K</kbd>}</>)}
   </div>
 
   const showMaterials = (id: string | null) => {
     setOpened(id)
     setTab('materials')
+  }
+
+  const body = <div role="tabpanel" id={`solo-side-panel-${tab}`} aria-labelledby={`solo-side-tab-${tab}`} className={styles.panel}>
+    {tab === 'search'
+      ? <SearchPanel
+        search={search}
+        inputRef={searchInput}
+        onOpenMaterial={showMaterials}
+        onShowMaterials={() => showMaterials(null)}
+        onTalk={() => {
+          setDrawer(null)
+          onTalk()
+        }}
+      />
+      : <MaterialsPanel
+        activityId={activityId}
+        items={items}
+        failed={failed}
+        onRetry={() => { void load() }}
+        ended={ended}
+        opened={opened}
+        onOpen={setOpened}
+        emptyAction={ended ? undefined : <button type="button" className={styles.outline} onClick={openSearch}>{t('list.toSearch')}</button>}
+      />}
+  </div>
+
+  if (phone) {
+    const open = (next: SideTab, from: HTMLElement) => {
+      opener.current = from
+      if (next === 'search') openSearch()
+      else {
+        setTab(next)
+        setDrawer('half')
+      }
+    }
+    const dock = <div className={styles.dock} role="group" aria-label={t('drawer.label')}>
+      <button type="button" className={styles.dockButton} aria-haspopup="dialog" onClick={event => open('materials', event.currentTarget)}>
+        <BookIcon />{t('tabs.materials')}{count > 0 && <span className={styles.badge} aria-label={t('tabs.count', { count })}>{count}</span>}
+      </button>
+      {ended
+        ? <button type="button" className={styles.dockButton} aria-disabled="true"><SearchIcon />{t('tabs.search')}<span className={styles.tabLock} aria-label={t('tabs.searchClosed')}><LockIcon /></span></button>
+        : <button type="button" className={styles.dockButton} aria-haspopup="dialog" onClick={event => open('search', event.currentTarget)}><SearchIcon />{t('tabs.search')}</button>}
+    </div>
+    return <>
+      {children(null, null)}
+      {dockSlot && createPortal(dock, dockSlot)}
+      {drawer && <SideDrawer height={drawer} onHeight={setDrawer} onClose={() => setDrawer(null)} opener={opener.current}>
+        {tabs}
+        <div className={styles.drawerBody}>
+          {tab === 'scenario'
+            ? <div role="tabpanel" id="solo-side-panel-scenario" aria-labelledby="solo-side-tab-scenario">
+              <p className={styles.small}>{t('solo:scenarioTitle', { number: scenario.index + 1 })}</p>
+              <p className={styles.drawerScenario}>{scenario.text}</p>
+            </div>
+            : body}
+        </div>
+      </SideDrawer>}
+    </>
   }
 
   const panel = tab === 'scenario' ? null : <>
@@ -105,26 +177,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, children }: Prop
       <span className={styles.stripText}>{scenario.text}</span>
       <button type="button" className={styles.stripToggle} aria-label={t('strip.expand')} onClick={() => setTab('scenario')}><ChevronDown /></button>
     </div>
-    <div role="tabpanel" id={`solo-side-panel-${tab}`} aria-labelledby={`solo-side-tab-${tab}`} className={styles.panel}>
-      {tab === 'search'
-        ? <SearchPanel
-          search={search}
-          inputRef={searchInput}
-          onOpenMaterial={showMaterials}
-          onShowMaterials={() => showMaterials(null)}
-          onTalk={onTalk}
-        />
-        : <MaterialsPanel
-          activityId={activityId}
-          items={items}
-          failed={failed}
-          onRetry={() => { void load() }}
-          ended={ended}
-          opened={opened}
-          onOpen={setOpened}
-          emptyAction={ended ? undefined : <button type="button" className={styles.outline} onClick={openSearch}>{t('list.toSearch')}</button>}
-        />}
-    </div>
+    {body}
   </>
   return children(tabs, panel)
 }

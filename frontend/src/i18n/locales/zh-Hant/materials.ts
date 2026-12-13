@@ -133,6 +133,7 @@ export default {
     curated: '名言取自整理好、每句附出處的資料；AI 只負責挑選。',
     loading: '正在挑選相關的哲學家名言…',
   },
+  drawer: { label: '老師的資料與查一查', raise: '拉高到全螢幕', lower: '縮回半高', close: '關閉' },
   errors: {
     MATERIAL_BUSY: '伺服器正在讀別的檔案，請過幾秒再試一次。',
     MATERIAL_FILE_TOO_LARGE: '檔案太大了：每個 PDF 最多 20 MB。',

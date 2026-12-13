@@ -79,11 +79,11 @@ export function PdfViewer({ activityId, materialId, title }: { activityId: strin
   return <div className={styles.pdf}>
     <div role="toolbar" aria-label={t('pdf.toolbar')} className={styles.pdfTools}>
       <button type="button" className={styles.toolButton} disabled={!doc || page <= 1} onClick={() => setPage(value => value - 1)}>
-        <ChevronLeft />{t('pdf.prev')}
+        <ChevronLeft /><span className={styles.toolLabel}>{t('pdf.prev')}</span>
       </button>
       <span aria-live="polite" className={styles.pdfPosition}>{doc ? t('pdf.position', { current: page, total }) : '…'}</span>
       <button type="button" className={styles.toolButton} disabled={!doc || page >= total} onClick={() => setPage(value => value + 1)}>
-        {t('pdf.next')}<ChevronRight />
+        <span className={styles.toolLabel}>{t('pdf.next')}</span><ChevronRight />
       </button>
       <span className={styles.spacer} />
       <button type="button" className={styles.toolSquare} aria-label={t('pdf.zoomOut')} disabled={!doc || zoom <= 0} onClick={() => setZoom(value => value - 1)}><MinusIcon /></button>

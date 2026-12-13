@@ -134,3 +134,27 @@
 .quoteSection { display: flex; flex-direction: column; gap: 4px; }
 .quoteSection h5 { margin: 0; color: #3a362f; font-size: 13px; }
 .quoteSection p { margin: 0; font-size: 14px; line-height: 1.7; }
+
+/* 手機：底部按鈕與抽屜（V1-14a～V1-14e） */
+.dock { display: flex; gap: 8px; padding: 0 0 8px; }
+.dockButton { display: inline-flex; flex: 1; min-height: 44px; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--ui-classroom-line); border-radius: 12px; background: #edf2ef; color: var(--ui-classroom-board-green); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.dockButton:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
+.dockButton[aria-disabled='true'] { color: #8f877b; cursor: not-allowed; }
+.drawerBackdrop { position: fixed; inset: 0; z-index: 60; background: rgb(30 28 24 / 40%); }
+.drawer { position: fixed; color: #1e1c18; color-scheme: light; font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif; top: 35dvh; right: 0; bottom: 0; left: 0; z-index: 61; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; padding: 6px 16px calc(16px + env(safe-area-inset-bottom)); overflow: hidden; border-radius: 20px 20px 0 0; background: var(--ui-classroom-paper); box-shadow: 0 -10px 30px rgb(30 28 24 / 25%); transition: top .2s ease; }
+.drawerFull { top: calc(8px + env(safe-area-inset-top)); }
+.drawer:focus { outline: none; }
+.drawerHead { position: relative; display: flex; flex: none; align-items: center; justify-content: center; min-height: 32px; }
+.drawerHandle { display: grid; width: 64px; height: 32px; place-items: center; border: 0; background: transparent; cursor: grab; touch-action: none; }
+.drawerHandle span { display: block; width: 40px; height: 5px; border-radius: 3px; background: #cfcfc9; }
+.drawerHandle:focus-visible, .drawerClose:focus-visible { outline: 2px solid var(--ui-color-primary); }
+.drawerClose { position: absolute; right: -6px; display: grid; width: 44px; height: 44px; place-items: center; border: 0; border-radius: 10px; background: transparent; color: #57514a; cursor: pointer; }
+.drawerBody { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 12px; overflow: auto; }
+.drawerScenario { margin: 0; font-family: 'LXGW WenKai TC', 'Noto Serif TC', serif; font-size: 17px; line-height: 1.75; white-space: pre-wrap; }
+@media (prefers-reduced-motion: reduce) { .drawer { transition: none; } }
+/* 窄螢幕：上一頁／下一頁只留箭頭（文字仍給螢幕報讀），工具列不換行 */
+@media (max-width: 480px) {
+  .toolLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .toolButton { width: 44px; padding: 0; }
+  .pdfTools { flex-wrap: nowrap; gap: 4px; }
+}

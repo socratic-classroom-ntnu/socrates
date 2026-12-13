@@ -107,6 +107,14 @@ class RunOnce(unittest.TestCase):
             for name in c.get("off", []): self.assertIs(exp.get(name), False, c["id"] + ":" + name)
             for name in exp: self.assertRegex(name, r"[a-z][a-z0-9_]{0,39}")
 
+    def test_tag_description_becomes_a_hard_rule_about_the_latest_student_line(self):
+        c = server.tag_contract([{"name": "ad", "type": "bool", "values": [], "desc": "學生一提到「廣告」就標 true"},
+                                 {"name": "depth", "type": "enum", "values": ["淺", "深"], "desc": ""}])
+        self.assertIn("判斷規則", c); self.assertIn("最新", c); self.assertIn("必須填 true", c)
+        self.assertIn("- ad", c); self.assertIn("學生一提到「廣告」就標 true", c)
+        self.assertNotIn("- depth", c)  # 沒寫說明的欄位沒有規則可列
+        self.assertEqual(server.tag_contract([]), "")
+
     def test_without_tags_nothing_changes(self):
         REPLY.pop("status", None); REPLY["content"] = json.dumps(GOOD, ensure_ascii=False)
         r = self.run_()

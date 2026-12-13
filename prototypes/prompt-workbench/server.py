@@ -338,10 +338,15 @@ def _tag_schema(t: dict) -> dict:
 def tag_contract(tags: list[dict]) -> str:
     if not tags:
         return ""
-    def one(t):
-        shape = "bool" if t["type"] == "bool" else "|".join(json.dumps(v, ensure_ascii=False) for v in t["values"]) if t["type"] == "enum" else "str"
-        return f'  "{t["name"]}": {shape}' + (f'　// {t["desc"]}' if t["desc"] else "")
-    return "\n【工作台試跑欄位】observations 物件裡除了上面的欄位，還必須多這幾個（每個都要有）：\n" + "\n".join(one(t) for t in tags)
+    def shape(t):
+        return "bool" if t["type"] == "bool" else "|".join(json.dumps(v, ensure_ascii=False) for v in t["values"]) if t["type"] == "enum" else "str"
+    out = "\n【工作台試跑欄位】observations 物件裡除了上面的欄位，還必須多這幾個（每個都要有）：\n" + "\n".join(f'  "{t["name"]}": {shape(t)}' for t in tags)
+    rules = [t for t in tags if t["desc"]]
+    if rules:
+        out += ("\n【試跑欄位的判斷規則】依學生「最新」的一句話來填（第一輪是 context.answer，之後是 context.history 最後一則 student）。"
+                "這是硬性規則，不是參考：句子符合規則，bool 就必須填 true，列舉和文字就填規則指定的值；不符合才填 false 或其他值。\n"
+                + "\n".join(f'- {t["name"]}：{t["desc"]}' for t in rules))
+    return out
 
 
 def tag_report(parsed: dict, tags: list[dict], expect: dict | None = None) -> dict:

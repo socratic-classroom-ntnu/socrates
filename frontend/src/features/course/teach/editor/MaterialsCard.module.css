@@ -17,8 +17,8 @@
 .statusReader { color: var(--ui-color-warn-ink); }
 .fromAi { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-color-muted); font-size: 12px; }
 .remove { flex: none; }
-.undo { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 10px; background: var(--ui-color-ink); color: var(--ui-color-panel); font-size: 14px; }
+.undo { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 14px; border: 1px solid var(--ui-color-line); border-radius: 10px; background: var(--ui-color-primary-soft); color: var(--ui-color-ink); font-size: 14px; }
 .undoText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.undoButton { flex: none; color: var(--ui-color-panel); text-decoration: underline; }
+.undoButton { flex: none; color: var(--ui-color-primary); font-weight: 700; }
 .removed { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--ui-color-primary-soft); color: var(--ui-color-ink); font-size: 14px; }
 .removed svg { flex: none; margin-top: 2px; }

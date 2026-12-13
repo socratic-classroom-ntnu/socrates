@@ -12,10 +12,10 @@ export function tabPanel(idBase: string, key: string) {
 }
 
 /**
- * 題庫的分頁（題庫 2/3〈前端〉：挑選視窗和新增活動頁右側欄共用）。
+ * 題庫的分頁（題庫 2/3〈前端〉：挑選視窗和新增活動頁右側欄共用；題庫頁的「我的題目／題庫商店」用 segmented）。
  * ui 沒有分頁元件；照 WAI-ARIA tabs：只有選中的分頁在 Tab 順序裡，左右鍵、Home、End 切換。
  */
-export function Tabs<K extends string>({ label, items, selected, onSelect, idBase, className, tone = 'ink' }: {
+export function Tabs<K extends string>({ label, items, selected, onSelect, idBase, className, tone = 'ink', variant = 'underline' }: {
   label: string
   items: TabItem<K>[]
   selected: K
@@ -25,6 +25,8 @@ export function Tabs<K extends string>({ label, items, selected, onSelect, idBas
   className?: string
   /** 選中分頁的字色：挑選視窗是黑字（Figma 4-3、4-4），右側欄是主色（Figma 4-2） */
   tone?: 'ink' | 'primary'
+  /** 底線（挑選視窗、右側欄），或題庫頁標題下的分段切換（灰底、選中的白底） */
+  variant?: 'underline' | 'segmented'
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([])
 
@@ -38,7 +40,7 @@ export function Tabs<K extends string>({ label, items, selected, onSelect, idBas
     refs.current[index]?.focus()
   }
 
-  return <div role="tablist" aria-label={label} className={`${styles.tabs}${tone === 'primary' ? ` ${styles.primary}` : ''}${className ? ` ${className}` : ''}`} onKeyDown={onKeyDown}>
+  return <div role="tablist" aria-label={label} className={`${styles.tabs}${tone === 'primary' ? ` ${styles.primary}` : ''}${variant === 'segmented' ? ` ${styles.segmented}` : ''}${className ? ` ${className}` : ''}`} onKeyDown={onKeyDown}>
     {items.map((item, index) => <button
       key={item.key}
       ref={node => { refs.current[index] = node }}

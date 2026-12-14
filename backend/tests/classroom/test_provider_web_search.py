@@ -537,3 +537,47 @@ def test_gemini_support_on_a_json_piece_keeps_the_page_without_the_piece(sent):
     assert result["sources"] == [
         {"url": "https://vertexaisearch.cloud.google.com/r/2", "title": "pts.org.tw", "quote": ""}
     ]
+
+
+def search_error(code: str) -> dict:
+    return {
+        "type": "web_search_tool_result",
+        "content": {"type": "web_search_tool_result_error", "error_code": code},
+    }
+
+
+def test_an_anthropic_answer_written_after_every_search_failed_is_a_failure(sent):
+    _, bodies = sent
+    bodies.append(
+        {
+            "stop_reason": "end_turn",
+            "usage": {},
+            "content": [
+                search_error("invalid_tool_input"),
+                search_error("max_uses_exceeded"),
+                {"type": "text", "text": "我目前無法進行網路搜尋。"},
+            ],
+        }
+    )
+    with pytest.raises(ProviderWait, match="PROVIDER_AVAILABILITY"):
+        search("anthropic")
+
+
+def test_one_failed_search_beside_results_is_still_an_answer(sent):
+    _, bodies = sent
+    bodies.append(
+        {
+            "stop_reason": "end_turn",
+            "usage": {},
+            "content": [
+                search_error("max_uses_exceeded"),
+                {
+                    "type": "web_search_tool_result",
+                    "content": [{"type": "web_search_result", "url": CNA, "title": "中央社"}],
+                },
+                {"type": "text", "text": f'{{"summary": "…", "sources": [{{"url": "{CNA}"}}]}}'},
+            ],
+        }
+    )
+    result, _ = search("anthropic")
+    assert [s["url"] for s in result["sources"]] == [CNA]

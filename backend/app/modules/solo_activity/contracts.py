@@ -787,6 +787,14 @@ class SoloSearchExpertView(View):
     title: str
 
 
+class SoloSearchTermView(View):
+    """One line of 名詞解釋: a term of the scenario and a short, plain meaning, on the page url."""
+
+    term: str
+    meaning: str
+    url: str
+
+
 class SoloSearchView(View):
     id: str
     kind: SearchKind
@@ -801,6 +809,8 @@ class SoloSearchView(View):
     material: SoloSearchMaterialView | None
     suggestions: list[str]
     experts: list[SoloSearchExpertView]
+    # 名詞解釋 (kind terms): empty for searches kept before, which show the 重點卡.
+    glossary: list[SoloSearchTermView]
     created_at: float
 
 

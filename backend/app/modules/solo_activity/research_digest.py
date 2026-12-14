@@ -23,6 +23,8 @@ THINK = 200
 SUMMARY = 2000
 TITLE = 300
 EXCERPT = 600
+TERM = 80
+MEANING = 200
 NAME = 120
 IDENTITY = 40
 VIEW = 500
@@ -59,6 +61,14 @@ class Expert(_Loose):
     name: str = Field(min_length=1, max_length=NAME)
     identity: str = Field(min_length=1, max_length=IDENTITY)
     view: str = Field(min_length=1, max_length=VIEW)
+    url: str = Field(min_length=1, max_length=2000)
+
+
+class Term(_Loose):
+    """A term of 名詞解釋 as the model named it: its page is checked by the caller."""
+
+    term: str = Field(min_length=1, max_length=TERM)
+    meaning: str = Field(min_length=1, max_length=MEANING)
     url: str = Field(min_length=1, max_length=2000)
 
 
@@ -128,6 +138,21 @@ def same_language(page: str, locale: str) -> bool:
     if page == "zh":
         return student.startswith("zh")
     return page == student
+
+
+_HAN = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
+
+
+def reads_as(text: str, locale: str) -> bool:
+    """Whether ``text`` is written in the student's language at all: Chinese for a Chinese
+    locale, not Chinese otherwise. A Chinese character weighs about a word, so a Chinese title
+    keeping an English name in brackets still reads as Chinese. Empty text reads as anything."""
+    han = len(_HAN.findall(text))
+    latin = sum(1 for c in text if c.isalpha() and c.isascii())
+    if han + latin == 0:
+        return True
+    weight = han * 3 / (han * 3 + latin)
+    return weight >= 0.4 if language(locale).startswith("zh") else weight < 0.2
 
 
 # The page puts its own 想一想 label before the question.
@@ -247,4 +272,27 @@ def experts(text: str) -> list[Expert]:
             continue
         if expert.url.startswith(("https://", "http://")):
             out.append(expert)
+    return out
+
+
+def terms(text: str) -> list[Term]:
+    """名詞解釋's terms from the answer's JSON object; whatever does not read is left out."""
+    found = _object(text)
+    raw = found.get("terms") if found is not None else None
+    out: list[Term] = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            term = Term.model_validate(
+                {
+                    "term": plain(str(item.get("term") or ""))[:TERM],
+                    "meaning": plain(str(item.get("meaning") or ""))[:MEANING],
+                    "url": str(item.get("url") or "").strip(),
+                }
+            )
+        except ValidationError:
+            continue
+        if term.url.startswith(("https://", "http://")):
+            out.append(term)
     return out

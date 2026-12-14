@@ -49,7 +49,7 @@ from app.modules.ai_providers.service import (
 from app.modules.course_management import service as course_service
 from app.modules.course_management.repositories import Activity, ActivityRevision, Course
 from app.modules.identity_access.repositories import Account
-from app.modules.llm_runtime.contracts import ResearchScreen, WebResearch
+from app.modules.llm_runtime.contracts import ResearchScreen, SourceTranslation, WebResearch
 from app.modules.llm_runtime.service import compile_program, guarded_generate
 from app.modules.platform.errors import DomainError
 from app.modules.platform.rate_limit import enforce_rate_limit
@@ -64,11 +64,14 @@ T = TypeVar("T")
 SCREEN = "student_research_screen"
 RESEARCH = "student_research"
 EXPERTS = "student_experts"
+TERMS = "student_terms"
+TRANSLATION = "source_translation"
 # The whole search ends within REQUEST_SECONDS, under the proxy's 130 seconds
 # (deploy/stage/nginx.conf.template); each call has its own cap inside it.
 REQUEST_SECONDS = 120
 SCREEN_SECONDS = 30
 RESEARCH_SECONDS = 80
+TRANSLATION_SECONDS = 20
 OUTPUT_TOKENS = 4096
 SEARCH_USES = 4
 # Anthropic's web_search only, as in AI 出題: sources that do not refuse its crawler.
@@ -82,10 +85,12 @@ ANTHROPIC_DOMAINS = (
     "wikipedia.org",
     "plato.stanford.edu",
     "iep.utm.edu",
-    "britannica.com",
+    # britannica.com is left out: since 2026-12 the tool refuses it (invalid_tool_input), and one
+    # refused domain fails every search of the call.
 )
 SOURCES_SHOWN = 5
 EXPERTS_SHOWN = 4
+TERMS_SHOWN = 4
 EXCERPT = 360
 PREVIOUS_SUMMARY = 600
 # Every search, whatever its outcome, per student per hour: declines and empty searches are free
@@ -223,9 +228,12 @@ async def _call(
     async def no_delta(_: str) -> None:
         return None
 
-    endpoint = {SCREEN: "solo.search_screen", EXPERTS: "solo.search_experts"}.get(
-        kind, "solo.search"
-    )
+    endpoint = {
+        SCREEN: "solo.search_screen",
+        EXPERTS: "solo.search_experts",
+        TERMS: "solo.search_terms",
+        TRANSLATION: "solo.search_translation",
+    }.get(kind, "solo.search")
     started = time.monotonic()
     try:
         result, audit = await asyncio.wait_for(
@@ -332,8 +340,11 @@ async def _sources(
             # the excerpt the model took from it.
             excerpt = _excerpt(page.excerpt)
         if page is not None and not research_digest.same_language(page.language, locale):
-            if page.title or page.excerpt:
-                title = page.title or title
+            # Only text that reads in the student's language counts as translated: a model that
+            # copied the page's own title marks nothing (source_translation may still put it in).
+            parts = [text for text in (page.title, page.excerpt) if text]
+            if page.title and all(research_digest.reads_as(text, locale) for text in parts):
+                title = page.title
                 excerpt = _excerpt(page.excerpt) if page.excerpt else excerpt
                 translated_from = page.language
         out.append(
@@ -353,10 +364,11 @@ async def _search_with(
     program: str,
     terms: str,
     take: Callable[[WebResearch], Awaitable[T | None]],
+    **extra: Any,
 ) -> T | None:
     """The first search ``take`` finds something in; None when every search ran and found
     nothing. SOLO_SEARCH_FAILED when none of them ran."""
-    context = {**prepared["context"], "search_query": terms}
+    context = {**prepared["context"], "search_query": terms, **extra}
     context.pop("student_query", None)
     ran = False
     for binding in prepared["searchers"]:
@@ -389,10 +401,96 @@ async def _research(
         found: WebResearch,
     ) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]] | None:
         summary, digest, pages = research_digest.read(found.text)
-        sources = await _sources(found, pages, prepared["locale"])
+        sources = await _translated(prepared, await _sources(found, pages, prepared["locale"]))
         return (summary, digest, sources) if sources else None
 
     return await _search_with(prepared, RESEARCH, terms, take) or ("", None, [])
+
+
+async def _returned_pages(found: WebResearch) -> dict[str, tuple[str, str]]:
+    """The pages the search service returned, by page key (as cited and as resolved): each the
+    resolved link and its title."""
+    resolved = await course_service.original_urls([source.url for source in found.sources])
+    pages: dict[str, tuple[str, str]] = {}
+    for source, url in zip(found.sources, resolved, strict=True):
+        if not url.startswith(("https://", "http://")):
+            continue
+        for key in (_page_key(url), _page_key(source.url)):
+            pages.setdefault(key, (url, research_digest.plain(source.title)))
+    return pages
+
+
+async def _glossary(
+    prepared: dict[str, Any], found: WebResearch
+) -> tuple[list[dict[str, str]], list[dict[str, Any]]] | None:
+    """名詞解釋: the terms whose meaning rests on a page the search returned, and those pages;
+    None when no term is left (nothing made up to fill the list)."""
+    named = research_digest.terms(found.text)
+    pages = await _returned_pages(found)
+    glossary: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for term in named:
+        page = pages.get(_page_key(term.url))
+        if page is None or term.term.casefold() in seen:
+            continue
+        seen.add(term.term.casefold())
+        glossary.append({"term": term.term, "meaning": term.meaning, "url": page[0]})
+    if not glossary:
+        return None
+    _, _, texts = research_digest.read(found.text)
+    sources = await _translated(prepared, await _sources(found, texts, prepared["locale"]))
+    return glossary[:TERMS_SHOWN], sources
+
+
+async def _translated(
+    prepared: dict[str, Any], sources: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Sources still in another language, put in the student's by source_translation on the
+    first connection that answers. One that does not come back in the student's language is
+    shown as cited, without 譯自: never marked translated when it is not."""
+    locale = prepared["locale"]
+    foreign = [
+        index
+        for index, source in enumerate(sources)
+        if source.get("translated_from") is None
+        and not research_digest.reads_as(f"{source['title']} {source['excerpt']}", locale)
+    ]
+    if not foreign:
+        return sources
+    context = {
+        "pages": [
+            {"index": index, "title": sources[index]["title"], "excerpt": sources[index]["excerpt"]}
+            for index in foreign
+        ],
+        "output_locale": locale,
+    }
+    for binding in prepared["bindings"]:
+        try:
+            raw = await _call(prepared, binding, TRANSLATION, context, TRANSLATION_SECONDS)
+            translated = SourceTranslation.model_validate(raw)
+        except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
+            continue
+        out = [dict(source) for source in sources]
+        for page in translated.pages:
+            if page.index not in foreign:
+                continue
+            title = research_digest.plain(page.title)
+            excerpt = research_digest.plain(page.excerpt)
+            language = research_digest.language(page.language)
+            had_excerpt = bool(out[page.index]["excerpt"])
+            if (
+                title
+                and research_digest.reads_as(title, locale)
+                and (not had_excerpt or (excerpt and research_digest.reads_as(excerpt, locale)))
+                and language
+                and not research_digest.same_language(language, locale)
+            ):
+                out[page.index]["title"] = title
+                if had_excerpt:
+                    out[page.index]["excerpt"] = _excerpt(excerpt)
+                out[page.index]["translated_from"] = language
+        return out
+    return sources
 
 
 async def _expert_cards(found: WebResearch) -> list[dict[str, Any]] | None:
@@ -402,13 +500,7 @@ async def _expert_cards(found: WebResearch) -> list[dict[str, Any]] | None:
     named = research_digest.experts(found.text)
     if not named:
         return None
-    resolved = await course_service.original_urls([source.url for source in found.sources])
-    pages: dict[str, tuple[str, str]] = {}
-    for source, url in zip(found.sources, resolved, strict=True):
-        if not url.startswith(("https://", "http://")):
-            continue
-        for key in (_page_key(url), _page_key(source.url)):
-            pages.setdefault(key, (url, research_digest.plain(source.title)))
+    pages = await _returned_pages(found)
     cards: list[dict[str, Any]] = []
     seen: set[str] = set()
     for expert in named:
@@ -524,6 +616,7 @@ def _result(**found: Any) -> dict[str, Any]:
         "material": None,
         "suggestions": [],
         "experts": [],
+        "glossary": [],
         **found,
     }
 
@@ -536,6 +629,24 @@ async def _look_up(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     # An empty screen and an empty box (a 相關新聞 chip pressed alone): the activity's title.
     terms = screened.query.strip() or prepared["query"].strip() or prepared.get("title", "")
     material = match_material(prepared["materials"], terms, prepared["query"])
+    if prepared["kind"] == "terms":
+
+        async def take(
+            found: WebResearch,
+        ) -> tuple[list[dict[str, str]], list[dict[str, Any]]] | None:
+            return await _glossary(prepared, found)
+
+        got = await _search_with(
+            prepared, TERMS, terms, take, student_words=prepared["query"].strip()
+        )
+        glossary, sources = got or ([], [])
+        return ("results" if glossary else "empty"), _result(
+            search_terms=terms,
+            glossary=glossary,
+            sources=sources,
+            material=material,
+            suggestions=suggestions,
+        )
     if prepared["kind"] == "experts":
         cards = await _search_with(prepared, EXPERTS, terms, _expert_cards) or []
         return ("results" if cards else "empty"), _result(
@@ -608,6 +719,14 @@ def view(row: SoloSearch) -> dict[str, Any]:
                 },
             }
             for expert in result.get("experts", [])
+        ],
+        "glossary": [
+            {
+                "term": research_digest.plain(str(item.get("term", ""))),
+                "meaning": research_digest.plain(str(item.get("meaning", ""))),
+                "url": str(item.get("url", "")),
+            }
+            for item in result.get("glossary", [])
         ],
         "created_at": row.created_at,
     }

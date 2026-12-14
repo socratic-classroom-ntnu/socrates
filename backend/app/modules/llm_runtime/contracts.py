@@ -443,6 +443,23 @@ class WebSource(Strict):
     quote: str = Field(max_length=1500)
 
 
+class TranslatedPage(Strict):
+    """One page of source_translation: index is the page's place in the input; language is the
+    page's own (BCP 47); title and excerpt are in output_locale."""
+
+    index: int = Field(ge=0, le=9)
+    language: str = Field(min_length=2, max_length=20)
+    title: str = Field(max_length=300)
+    excerpt: str = Field(max_length=600)
+
+
+class SourceTranslation(Strict):
+    """source_translation output: 查一查's cited pages that were left in another language,
+    each page's title and excerpt put in the student's language."""
+
+    pages: list[TranslatedPage] = Field(max_length=10)
+
+
 class WebResearch(Strict):
     """activity_research output: a briefing written from a web search, and the pages the
     provider says it rests on. Built by the provider adapter from the answer and its citations."""

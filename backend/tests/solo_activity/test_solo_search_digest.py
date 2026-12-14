@@ -141,6 +141,85 @@ def test_an_english_student_reads_english_and_chinese_pages_say_so(client, provi
     assert (hant["title"], hant["translated_from"]) == ("The real-world trolley problem", "zh-Hant")
 
 
+def copied(title, excerpt):
+    """An answer whose page for EN_PAGE says en but keeps the English: the model did not
+    translate it."""
+    return {
+        **ANSWER,
+        "sources": [
+            {"url": EN_PAGE, "language": "en", "title": title, "excerpt": excerpt},
+            *ANSWER["sources"][1:],
+        ],
+    }
+
+
+def test_a_page_the_model_left_in_english_is_translated_afterwards(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    answer = copied("Trolley problem", "This distinction reflects the act–omission doctrine.")
+    translation = {
+        "pages": [
+            {
+                "index": 0,
+                "language": "en",
+                "title": "電車難題",
+                "excerpt": "這個區分反映了作為與不作為原則（act–omission doctrine）。",
+            }
+        ]
+    }
+    replies += [SCREEN, found(json.dumps(answer, ensure_ascii=False)), translation]
+
+    body = search(client, s["activity_id"], query="主動和不作為有差嗎").json()
+
+    en = body["sources"][0]
+    assert (en["title"], en["translated_from"]) == ("電車難題", "en")
+    assert en["excerpt"].startswith("這個區分反映了")
+    sent = context(calls[2])
+    assert sent["output_locale"] == "zh-Hant"
+    assert [page["index"] for page in sent["pages"]] == [0]
+    assert "web_search" not in calls[2]["options"]
+
+
+@pytest.mark.parametrize(
+    "translation",
+    [
+        {
+            "pages": [
+                {"index": 0, "language": "en", "title": "Trolley problem", "excerpt": "Still."}
+            ]
+        },
+        {"pages": []},
+        RuntimeError("PROVIDER_TIMEOUT"),
+    ],
+)
+def test_a_page_left_untranslated_is_never_marked_translated(client, provider, translation):
+    _, replies = provider
+    s = setup(client)
+    answer = copied("Trolley problem", "")
+    replies += [SCREEN, found(json.dumps(answer, ensure_ascii=False)), translation]
+
+    body = search(client, s["activity_id"], query="主動和不作為有差嗎").json()
+
+    en = body["sources"][0]
+    assert body["outcome"] == "results"
+    assert (en["title"], en["translated_from"]) == ("Trolley problem", None)
+
+
+@pytest.mark.parametrize(
+    ("text", "locale", "reads"),
+    [
+        ("電車難題", "zh-Hant", True),
+        ("人類基因增強（Human genetic enhancement）", "zh-Hant", True),
+        ("Human Enhancement (Stanford Encyclopedia of Philosophy)", "zh-Hant", False),
+        ("Trolley problem", "en", True),
+        ("有轨电车难题", "en", False),
+        ("", "zh-Hant", True),
+    ],
+)
+def test_text_reads_in_the_students_language(text, locale, reads):
+    assert research_digest.reads_as(text, locale) is reads
+
+
 def test_markdown_never_reaches_a_page(client, provider):
     _, replies = provider
     s = setup(client)

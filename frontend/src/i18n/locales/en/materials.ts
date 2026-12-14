@@ -78,6 +78,8 @@ const materials: Shape<typeof zhHant> = {
     passageIn: 'Teacher’s materials: a related passage in “{{title}}”',
     openPassage: 'Open',
     web: 'Found on the web',
+    glossaryTitle: 'Key terms',
+    glossaryHint: 'Terms from the scenario, each in a sentence',
     found: '{{count}} results',
     found_one: '{{count}} result',
     found_other: '{{count}} results',

@@ -164,7 +164,7 @@ def test_a_suggested_direction_is_never_turned_back(client, provider, kind):
     nothing of them: a direction picked without words is searched anyway."""
     calls, replies = provider
     s = setup(client)
-    replies += [DECLINE, FOUND]
+    replies += [DECLINE, TERMS_FOUND if kind == "terms" else FOUND]
     body = search(client, s["activity_id"], kind=kind).json()
     assert body["outcome"] == "results" and body["counted"] is True
     # The screen gave no terms: the activity's title is searched.
@@ -400,6 +400,85 @@ def test_a_search_past_its_time_fails_and_is_not_kept(client, provider, monkeypa
     assert response.status_code == 502
     assert response.json() == {"detail": "SOLO_SEARCH_FAILED"}
     assert kept() == 0
+
+
+# ---- 名詞解釋 ------------------------------------------------------------------------------
+
+NATURE = "https://www.nature.com/articles/s41586-018-0637-6"
+TERMS_ANSWER = {
+    "terms": [
+        {
+            "term": "效益主義",
+            "meaning": "看一件事讓多少人過得更好，來決定它對不對。",
+            "url": NATURE,
+        },
+        {
+            "term": "義務論",
+            "meaning": "有些事本身就不能做，不管結果多好。",
+            "url": "https://www.cna.com.tw/news/1",
+        },
+        # On no page the search returned: not shown.
+        {"term": "編的詞", "meaning": "編的。", "url": "https://fake.example/x"},
+        {"term": "效益主義", "meaning": "重複的。", "url": NATURE},
+    ],
+    "sources": [],
+}
+TERMS_FOUND = {"text": json.dumps(TERMS_ANSWER, ensure_ascii=False), "sources": FOUND["sources"]}
+
+
+def test_terms_are_a_glossary_of_short_meanings_on_returned_pages(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    replies += [SCREEN, TERMS_FOUND]
+
+    body = search(client, s["activity_id"], kind="terms").json()
+
+    assert body["outcome"] == "results" and body["counted"] is True
+    assert body["glossary"] == [
+        {
+            "term": "效益主義",
+            "meaning": "看一件事讓多少人過得更好，來決定它對不對。",
+            "url": NATURE,
+        },
+        {
+            "term": "義務論",
+            "meaning": "有些事本身就不能做，不管結果多好。",
+            "url": "https://www.cna.com.tw/news/1",
+        },
+    ]
+    # No overview card: the glossary is the answer, the pages are listed under it.
+    assert body["digest"] is None and body["summary"] == ""
+    assert [x["outlet"] for x in body["sources"]] == ["nature.com", "中央社"]
+    research_call = calls[1]
+    assert context(research_call)["search_kind"] == "terms"
+    assert context(research_call)["student_words"] == ""
+    assert research_call["options"]["web_search"]["max_uses"] == research.SEARCH_USES
+    listed = searches(client, s["activity_id"])["items"]
+    assert listed[0]["glossary"] == body["glossary"]
+
+
+def test_a_term_the_student_typed_is_passed_on(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    replies += [SCREEN, TERMS_FOUND]
+    search(client, s["activity_id"], kind="terms", query="效益主義")
+    assert context(calls[1])["student_words"] == "效益主義"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        json.dumps({"terms": [TERMS_ANSWER["terms"][2]]}, ensure_ascii=False),
+        json.dumps({"terms": []}),
+        "效益主義是……（不是 JSON）",
+    ],
+)
+def test_terms_on_no_returned_page_are_nothing_found_and_free(client, provider, text):
+    _, replies = provider
+    s = setup(client)
+    replies += [SCREEN, {"text": text, "sources": FOUND["sources"]}]
+    body = search(client, s["activity_id"], kind="terms").json()
+    assert body["outcome"] == "empty" and body["counted"] is False and body["glossary"] == []
 
 
 # ---- 專家怎麼說 ------------------------------------------------------------------------------

@@ -716,11 +716,15 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
     text: list[str] = []
     sources: dict[str, dict] = {}
     results: dict[str, str] = {}
+    searched = failed = 0
     for reply in replies:
         for block in reply.get("content") or []:
             if not isinstance(block, dict):
                 continue
             found = block.get("content")
+            if block.get("type") == "web_search_tool_result":
+                searched += 1
+                failed += not isinstance(found, list)
             if block.get("type") == "web_search_tool_result" and isinstance(found, list):
                 for item in found:
                     if isinstance(item, dict) and isinstance(item.get("url"), str):
@@ -731,6 +735,10 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
             for cite in block.get("citations") or []:
                 if isinstance(cite, dict) and cite.get("type") == "web_search_result_location":
                     _source(sources, cite.get("url"), cite.get("title"), cite.get("cited_text"))
+    if searched and failed == searched:
+        # Every search came back as web_search_tool_result_error (a refused domain, the service
+        # down): the answer is written without the web, so it is a failure, not "nothing found".
+        raise ProviderWait("PROVIDER_AVAILABILITY", 30)
     answer = "".join(text)
     if not sources:
         for url in _named_results(answer, results):

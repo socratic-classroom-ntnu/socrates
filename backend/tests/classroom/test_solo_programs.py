@@ -36,6 +36,8 @@ INPUTS = {
     ),
     "student_research": ("scenario", "search_query", "search_kind", "previous", "output_locale"),
     "student_experts": ("scenario", "search_query", "previous", "output_locale"),
+    "student_terms": ("scenario", "search_query", "student_words", "previous", "output_locale"),
+    "source_translation": ("pages", "output_locale"),
 }
 CITING = ("final_summary", "radar_scoring")
 
@@ -101,3 +103,10 @@ def test_the_experts_come_from_pages_by_field_and_are_never_made_up():
     assert "每一位都必須出自搜尋結果裡的網頁" in experts
     assert "不要硬湊" in experts and "不要編造或改寫任何人的原話" in experts
     assert "不說哪一方比較對" in experts
+
+
+def test_terms_are_a_plain_glossary_resting_on_pages():
+    terms = template("student_terms")
+    assert "專有名詞挑出來，各接一句簡短淺白的解釋" in terms
+    assert "國高中生一看就懂" in terms and "不用其他術語來解釋術語" in terms
+    assert "每個詞的解釋都要出自搜尋結果裡的網頁" in terms and "不要硬湊" in terms

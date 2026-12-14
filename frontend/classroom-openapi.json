@@ -10100,6 +10100,31 @@
         "title": "SoloSearchSourceView",
         "type": "object"
       },
+      "SoloSearchTermView": {
+        "additionalProperties": false,
+        "description": "One line of 名詞解釋: a term of the scenario and a short, plain meaning, on the page url.",
+        "properties": {
+          "meaning": {
+            "title": "Meaning",
+            "type": "string"
+          },
+          "term": {
+            "title": "Term",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "term",
+          "meaning",
+          "url"
+        ],
+        "title": "SoloSearchTermView",
+        "type": "object"
+      },
       "SoloSearchView": {
         "additionalProperties": false,
         "properties": {
@@ -10126,6 +10151,13 @@
               "$ref": "#/components/schemas/SoloSearchExpertView"
             },
             "title": "Experts",
+            "type": "array"
+          },
+          "glossary": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchTermView"
+            },
+            "title": "Glossary",
             "type": "array"
           },
           "id": {
@@ -10202,6 +10234,7 @@
           "material",
           "suggestions",
           "experts",
+          "glossary",
           "created_at"
         ],
         "title": "SoloSearchView",

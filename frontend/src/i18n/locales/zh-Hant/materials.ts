@@ -84,6 +84,8 @@ export default {
     passageIn: '老師的資料〈{{title}}〉有相關段落',
     openPassage: '打開',
     web: '網路上找到的',
+    glossaryTitle: '名詞解釋',
+    glossaryHint: '情境裡的專有名詞，一句話說明',
     found: '{{count}} 筆',
     original: '看原文',
     followUp: '追問一句',

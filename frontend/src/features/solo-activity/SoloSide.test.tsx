@@ -180,6 +180,7 @@ function found(extra: Record<string, unknown> = {}) {
     material: null,
     suggestions: [],
     experts: [],
+    glossary: [],
     created_at: 1,
     ...extra,
   }
@@ -393,6 +394,29 @@ test('an ended activity closes 查一查', async () => {
   fireEvent.keyDown(window, { key: 'k', code: 'KeyK', altKey: true })
   expect(search).toHaveAttribute('aria-selected', 'false')
   expect(typedApi).not.toHaveBeenCalled()
+})
+
+test('名詞解釋 lists each term with a short meaning, no overview card, sources below', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found({
+    kind: 'terms',
+    summary: '',
+    digest: null,
+    glossary: [
+      { term: '效益主義', meaning: '看一件事讓多少人過得更好，來決定它對不對。', url: 'https://www.nature.com/articles/x' },
+      { term: '義務論', meaning: '有些事本身就不能做，不管結果多好。', url: 'https://www.nature.com/articles/x' },
+    ],
+  }) as never)
+  show()
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /名詞解釋/ }))
+  const glossary = await screen.findByRole('region', { name: '名詞解釋' })
+  expect(within(glossary).getByText('效益主義')).toBeInTheDocument()
+  expect(within(glossary).getByText('看一件事讓多少人過得更好，來決定它對不對。')).toBeInTheDocument()
+  expect(within(glossary).getByText('義務論')).toBeInTheDocument()
+  expect(screen.queryByText('想一想')).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'AI 整理' })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /The Moral Machine experiment/ })).toBeInTheDocument()
 })
 
 const FOOT = {

@@ -148,6 +148,13 @@
 .followUp { display: flex; flex: none; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid #a99e8a; border-radius: 12px; background: var(--ui-classroom-paper); }
 .tabLock { display: inline-flex; }
 
+/* 名詞解釋：像詞彙表，詞後面接一句解釋 */
+.glossary { display: flex; flex: none; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--ui-classroom-line); border-radius: 14px; background: var(--ui-classroom-paper); }
+.glossaryList { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.glossaryItem { display: flex; flex-direction: column; gap: 2px; }
+.glossaryItem dt { color: #1e1c18; font-size: 15px; font-weight: 700; }
+.glossaryItem dd { margin: 0; color: #3a362f; font-size: 14px; line-height: 1.7; }
+
 /* 專家怎麼說：每位一張卡，沿用來源卡 */
 .experts { display: flex; flex-direction: column; gap: 8px; }
 .identityTag { flex: none; padding: 1px 8px; border-radius: 6px; background: #f3ead6; color: #6e5034; font-size: 12px; font-weight: 700; }

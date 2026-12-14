@@ -244,7 +244,8 @@ function Result({ found, onOpenMaterial, onTalk, onDirection, onAsk, followUp, s
   }
   return <>
     <MaterialLine found={found} onOpenMaterial={onOpenMaterial} />
-    {(found.digest || found.summary) && <Digest found={found} />}
+    {found.glossary.length > 0 && <Glossary found={found} />}
+    {found.glossary.length === 0 && (found.digest || found.summary) && <Digest found={found} />}
     <h4 className={styles.subhead}>{t('search.web')}<span>{t('search.found', { count: found.sources.length })}</span></h4>
     {found.sources.map(source => <a key={source.url} className={styles.source} href={source.url} target="_blank" rel="noopener noreferrer">
       <span className={styles.sourceMeta}>
@@ -269,6 +270,23 @@ function Result({ found, onOpenMaterial, onTalk, onDirection, onAsk, followUp, s
       <button type="submit" className={styles.outline} disabled={!followUp.trim()}>{t('search.submit')}</button>
     </form>}
   </>
+}
+
+/** 名詞解釋: the scenario's terms, each followed by a short, plain meaning, like a word list. */
+function Glossary({ found }: { found: SoloSearch }) {
+  const { t } = useT('materials')
+  return <section className={styles.glossary} aria-label={t('search.glossaryTitle')}>
+    <div className={styles.digestHead}>
+      <span className={styles.digestTag}>{t('search.glossaryTitle')}</span>
+      {t('search.glossaryHint')}
+    </div>
+    <dl className={styles.glossaryList}>
+      {found.glossary.map(item => <div key={item.term} className={styles.glossaryItem}>
+        <dt>{item.term}</dt>
+        <dd>{item.meaning}</dd>
+      </div>)}
+    </dl>
+  </section>
 }
 
 /** 重點卡 (design A): a lead, labelled points and 想一想, the whole summary behind 看完整摘要.

@@ -14,6 +14,7 @@ from app.modules.llm_runtime.contracts import (
     RadarDimensions,
     RadarScores,
     ResearchScreen,
+    SourceTranslation,
     ScenarioExtension,
     ScriptAssistResult,
     SoloTutorTurn,
@@ -48,6 +49,7 @@ SCHEMAS = {
     "ActivityDraftOutput": ActivityDraftOutput,
     "WebResearch": WebResearch,
     "ResearchScreen": ResearchScreen,
+    "SourceTranslation": SourceTranslation,
 }
 
 
@@ -70,7 +72,9 @@ JOB_KINDS = (
 # activity_research looks up reports with the provider's web search when those are too thin.
 # student_research_screen and student_research are a solo student's 查一查: the first turns away a
 # request for the answer and picks the search terms, the second searches the web; student_experts
-# searches the web for 專家怎麼說: who has spoken on this issue, each with the page that says so.
+# searches the web for 專家怎麼說: who has spoken on this issue, each with the page that says so;
+# student_terms searches for 名詞解釋: the scenario's terms, each with a short plain meaning and its
+# page; source_translation puts a cited page left in another language into the student's.
 REQUEST_PROGRAMS = (
     "ai_script_authoring",
     "solo_tutor",
@@ -87,6 +91,8 @@ REQUEST_PROGRAMS = (
     "student_research_screen",
     "student_research",
     "student_experts",
+    "student_terms",
+    "source_translation",
 )
 # L0 路由；compile_program 依角色載入 L1＋L2（app/modules/llm_runtime/iron_rules.py）。
 IRON_RULES_SKILL = "iron-rules/ROUTER.json"

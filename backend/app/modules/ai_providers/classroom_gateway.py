@@ -10,7 +10,7 @@ import os
 import re
 import socket
 import time
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, unquote, urljoin, urlparse
 
 import httpx
 from pydantic import ValidationError
@@ -632,7 +632,12 @@ async def _gemini_search(binding, messages, schema, web_search, media, max_outpu
 
 async def _anthropic_search(binding, messages, schema, web_search, media, max_output_tokens):
     """The basic web_search tool (20250305): its text blocks carry web_search_result_location
-    citations. A long search pauses the turn (pause_turn); it is continued a few times."""
+    citations. A long search pauses the turn (pause_turn); it is continued a few times, and each
+    response carries only what came after the pause.
+
+    An answer written as a JSON object (查一查) gets no citations: Claude cites prose only. The
+    sources are then the pages of the tool's own results whose address the answer names, so they
+    are still pages the service returned, never a link the model made up."""
     system, ordinary = _anthropic_messages(messages, media)
     tool: dict = {
         "type": "web_search_20250305",
@@ -644,6 +649,7 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
     conversation = list(ordinary)
     usage: dict = {}
     body: dict = {}
+    replies: list[dict] = []
     for _ in range(4):
         response = await _bounded_request(
             binding,
@@ -659,6 +665,8 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
             timeout=180,
         )
         body = _provider_json(response)
+        if isinstance(body, dict):
+            replies.append(body)
         for key, value in (body.get("usage") or {}).items():
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 usage[key] = usage.get(key, 0) + value
@@ -667,19 +675,49 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
         conversation = [*conversation, {"role": "assistant", "content": body.get("content", [])}]
     if body.get("stop_reason") == "max_tokens":
         raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
-    content = body.get("content")
-    if not isinstance(content, list):
+    if not isinstance(body.get("content"), list):
         raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30)
     text: list[str] = []
     sources: dict[str, dict] = {}
-    for block in content:
-        if not isinstance(block, dict) or block.get("type") != "text":
-            continue
-        text.append(str(block.get("text") or ""))
-        for cite in block.get("citations") or []:
-            if isinstance(cite, dict) and cite.get("type") == "web_search_result_location":
-                _source(sources, cite.get("url"), cite.get("title"), cite.get("cited_text"))
-    return _search_result("".join(text), sources, schema), usage, body.get("model")
+    results: dict[str, str] = {}
+    for reply in replies:
+        for block in reply.get("content") or []:
+            if not isinstance(block, dict):
+                continue
+            found = block.get("content")
+            if block.get("type") == "web_search_tool_result" and isinstance(found, list):
+                for item in found:
+                    if isinstance(item, dict) and isinstance(item.get("url"), str):
+                        results.setdefault(item["url"], str(item.get("title") or ""))
+            if block.get("type") != "text":
+                continue
+            text.append(str(block.get("text") or ""))
+            for cite in block.get("citations") or []:
+                if isinstance(cite, dict) and cite.get("type") == "web_search_result_location":
+                    _source(sources, cite.get("url"), cite.get("title"), cite.get("cited_text"))
+    answer = "".join(text)
+    if not sources:
+        for url in _named_results(answer, results):
+            _source(sources, url, results[url], "")
+    return _search_result(answer, sources, schema), usage, body.get("model")
+
+
+_NAMED_URL = re.compile(r"https?://[^\s\"'<>)\]}，。、」]+")
+
+
+def _url_key(url: str) -> str:
+    return unquote(url).strip().rstrip("/").casefold()
+
+
+def _named_results(answer: str, results: dict[str, str]) -> list[str]:
+    """The search results whose address the answer names, in the answer's order."""
+    by_key = {_url_key(url): url for url in results}
+    named: list[str] = []
+    for match in _NAMED_URL.findall(answer):
+        url = by_key.get(_url_key(match.rstrip(".,;")))
+        if url is not None and url not in named:
+            named.append(url)
+    return named
 
 
 def _annotated_sources(text: str, annotations) -> dict[str, dict]:

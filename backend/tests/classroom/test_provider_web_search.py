@@ -170,6 +170,96 @@ def test_anthropic_search_uses_the_basic_tool_and_its_citations(sent):
     assert audit["token_usage"]["input_tokens"] == 12
 
 
+def test_an_uncited_json_answer_takes_the_results_it_names(sent):
+    """Claude cites prose only: a JSON answer (查一查) comes back without citations. Its sources
+    are then the tool's own results whose address it names; a link no search returned is not."""
+    requests, bodies = sent
+    answer = (
+        '```json\n{"summary": "賀建奎事件……", "sources": ['
+        '{"url": "https://zh.wikipedia.org/wiki/%E8%B3%80%E5%BB%BA%E5%A5%8E", "language": "zh-Hant"},'
+        '{"url": "https://www.cna.com.tw/news/1/", "language": "zh-Hant"},'
+        '{"url": "https://made-up.example.com/x", "language": "en"}]}\n```'
+    )
+    bodies += [
+        {
+            "stop_reason": "pause_turn",
+            "content": [
+                {"type": "server_tool_use", "name": "web_search"},
+                {
+                    "type": "web_search_tool_result",
+                    "content": [
+                        {
+                            "type": "web_search_result",
+                            "url": "https://www.cna.com.tw/news/1",
+                            "title": "中央社報導",
+                        },
+                        {
+                            "type": "web_search_result",
+                            "url": "https://www.pts.org.tw/unused",
+                            "title": "沒用到",
+                        },
+                    ],
+                },
+            ],
+            "usage": {},
+        },
+        {
+            "stop_reason": "end_turn",
+            "content": [
+                {
+                    "type": "web_search_tool_result",
+                    "content": [
+                        {
+                            "type": "web_search_result",
+                            "url": "https://zh.wikipedia.org/wiki/賀建奎",
+                            "title": "賀建奎 - 維基百科",
+                        },
+                    ],
+                },
+                {"type": "text", "text": answer},
+            ],
+            "usage": {},
+        },
+    ]
+    result, _ = search("anthropic")
+    assert result["sources"] == [
+        {"url": "https://zh.wikipedia.org/wiki/賀建奎", "title": "賀建奎 - 維基百科", "quote": ""},
+        {"url": "https://www.cna.com.tw/news/1", "title": "中央社報導", "quote": ""},
+    ]
+
+
+def test_cited_prose_keeps_only_its_citations(sent):
+    requests, bodies = sent
+    bodies.append(
+        {
+            "stop_reason": "end_turn",
+            "content": [
+                {
+                    "type": "web_search_tool_result",
+                    "content": [
+                        {"type": "web_search_result", "url": "https://b.example.org/", "title": "B"}
+                    ],
+                },
+                {
+                    "type": "text",
+                    "text": "見 https://b.example.org/ 的說法",
+                    "citations": [
+                        {
+                            "type": "web_search_result_location",
+                            "url": "https://a.example.org/",
+                            "title": "A",
+                            "cited_text": "一段",
+                        }
+                    ],
+                },
+            ],
+            "usage": {},
+        }
+    )
+    result, _ = search("anthropic")
+    assert [s["url"] for s in result["sources"]] == ["https://a.example.org/"]
+
+
 def test_openai_search_reads_url_citation_annotations(sent):
     requests, bodies = sent
     bodies.append(

@@ -197,6 +197,7 @@ def prepare(
         "activity_id": activity.id,
         "kind": body.kind,
         "query": body.query,
+        "title": activity.title,
         # The course's connections, in order: any of them screens; only searchers search.
         "bindings": bindings,
         "searchers": searchers,
@@ -326,6 +327,10 @@ async def _sources(
         excerpt = _excerpt(research_digest.plain(source.quote))
         translated_from: str | None = None
         page = _page_text(pages, url, source.url)
+        if not excerpt and page is not None and page.excerpt:
+            # A page the service returned without a cited passage (a JSON answer is not cited):
+            # the excerpt the model took from it.
+            excerpt = _excerpt(page.excerpt)
         if page is not None and not research_digest.same_language(page.language, locale):
             if page.title or page.excerpt:
                 title = page.title or title
@@ -468,7 +473,8 @@ async def _look_up(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     suggestions = [s.strip() for s in screened.suggestions if s.strip()][:3]
     if screened.own_thinking:
         return "declined", _result()
-    terms = screened.query.strip() or prepared["query"]
+    # An empty screen and an empty box (a 相關新聞 chip pressed alone): the activity's title.
+    terms = screened.query.strip() or prepared["query"].strip() or prepared.get("title", "")
     material = match_material(prepared["materials"], terms, prepared["query"])
     summary, digest, sources = await _research(prepared, terms)
     return ("results" if sources else "empty"), _result(

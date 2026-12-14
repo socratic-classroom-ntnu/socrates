@@ -122,6 +122,42 @@ def test_a_suggested_direction_needs_no_words(client, provider):
     assert search(client, s["activity_id"], kind="free").status_code == 422
 
 
+def test_an_uncited_page_shows_the_excerpt_the_model_took_from_it(client, provider):
+    _, replies = provider
+    s = setup(client)
+    answer = {
+        "summary": "賀建奎事件引發爭議。",
+        "sources": [
+            {
+                "url": "https://www.cna.com.tw/news/1",
+                "language": "zh-Hant",
+                "title": "中央社報導",
+                "excerpt": "基因編輯嬰兒引發各界批評。",
+            }
+        ],
+    }
+    replies += [
+        SCREEN,
+        {
+            "text": json.dumps(answer, ensure_ascii=False),
+            "sources": [
+                {"url": "https://www.cna.com.tw/news/1", "title": "中央社報導", "quote": ""}
+            ],
+        },
+    ]
+    body = search(client, s["activity_id"], kind="news").json()
+    assert body["outcome"] == "results"
+    assert body["sources"][0]["excerpt"] == "基因編輯嬰兒引發各界批評。"
+
+
+def test_an_empty_screen_and_box_search_the_activitys_title(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    replies += [{"own_thinking": 0, "query": "", "suggestions": []}, FOUND]
+    body = search(client, s["activity_id"], kind="news").json()
+    assert body["search_terms"] and context(calls[1])["search_query"] == body["search_terms"]
+
+
 def test_asking_for_the_answer_is_turned_back_without_a_search(client, provider):
     calls, replies = provider
     s = setup(client)

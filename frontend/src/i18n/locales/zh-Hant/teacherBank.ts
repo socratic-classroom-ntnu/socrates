@@ -60,7 +60,6 @@ export default {
   },
   pick: {
     title: '從題庫挑選題目',
-    lead: '選好會帶入活動名稱和情境描述，可以再修改',
     tabsLabel: '題目來源',
     store: '題庫商店',
     mine: '我的題目',

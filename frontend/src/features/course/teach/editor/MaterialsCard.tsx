@@ -146,20 +146,18 @@ export function MaterialsCard({
         <form className={styles.add} onSubmit={event => { void addLink(event) }}>
           <label htmlFor="material-url" className={styles.srOnly}>{t('teacher.urlLabel')}</label>
           <input id="material-url" className={styles.url} type="url" inputMode="url" value={url} placeholder={t('teacher.urlPlaceholder')}
-            maxLength={2000} disabled={Boolean(busy) || full} aria-describedby="material-hint" onChange={event => setUrl(event.target.value)} />
+            maxLength={2000} disabled={Boolean(busy) || full} aria-describedby={full ? 'material-hint' : undefined} onChange={event => setUrl(event.target.value)} />
           <Button type="submit" variant="outline" className={styles.addButton} disabled={Boolean(busy) || full || !url.trim()}><LinkIcon />{t('teacher.addLink')}</Button>
           <Button type="button" variant="outline" className={styles.addButton} disabled={Boolean(busy) || full} onClick={() => file.current?.click()}><UploadIcon />{t('teacher.upload')}</Button>
           <input ref={file} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="material-file" onChange={event => { void upload(event.target.files) }} />
         </form>
-        <p id="material-hint" className={styles.hint}>{full ? t('teacher.tooMany', { count: MATERIAL_LIMITS.perActivity }) : t('teacher.hint')}</p>
+        {full && <p id="material-hint" className={styles.hint}>{t('teacher.tooMany', { count: MATERIAL_LIMITS.perActivity })}</p>}
         {busy && <p role="status" className={styles.hint}>{busy}</p>}
         {importing && <p role="status" className={styles.hint}>{t('teacher.importing')}</p>}
         {!importing && importFailed > 0 && <p role="status" className={styles.hint}>{t('teacher.importFailed', { count: importFailed })}</p>}
         {error !== null && <FormError role="alert">{errorMessage(t, error, 'materials')}</FormError>}
       </>}
-      {items.length === 0
-        ? <p className={styles.empty}>{t('teacher.empty')}</p>
-        : <ul className={styles.list}>
+      {items.length > 0 && <ul className={styles.list}>
           {items.map(item => <li key={item.id} className={styles.item}>
             <span className={styles.icon}>{materialIcon(item.display)}</span>
             <span className={styles.text}>

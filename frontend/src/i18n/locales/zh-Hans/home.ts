@@ -7,7 +7,7 @@ const home: Shape<typeof zhHant> = {
     afternoon: '下午好，{{name}}',
     evening: '晚上好，{{name}}',
   },
-  learn: { title: '我学的课', count: '{{count}} 门' },
+  learn: { title: '我学的课' },
   join: {
     label: '课程代码',
     placeholder: '输入 8 位课程代码',
@@ -76,7 +76,7 @@ const home: Shape<typeof zhHant> = {
       activity: { title: '新增活动', body: '写下情境，学生和苏格拉底对话后，你会看到全班的想法。' },
     },
   },
-  teach: { title: '我的课程', count: '{{count}} 门' },
+  teach: { title: '我的课程' },
   teacherPhone: {
     title: '老师的功能请用电脑打开',
     body: '创建课程、出题和查看学生的想法，目前只能在电脑上使用。请用电脑登录同一个账号。',

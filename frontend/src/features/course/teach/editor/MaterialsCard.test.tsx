@@ -138,3 +138,11 @@ test('read-only shows the list without the add or remove controls', () => {
   expect(screen.queryByLabelText('貼上網址')).toBeNull()
   expect(screen.queryByRole('button', { name: /移除/ })).toBeNull()
 })
+
+test('an empty list shows only the add controls, with no empty-state text or note about embedding', () => {
+  render(<Harness />)
+  expect(screen.queryByText(/還沒有資料/)).toBeNull()
+  expect(screen.queryByRole('list')).toBeNull()
+  expect(screen.queryByText(/嵌入/)).toBeNull()
+  expect(screen.getByLabelText('貼上網址')).not.toHaveAttribute('aria-describedby')
+})

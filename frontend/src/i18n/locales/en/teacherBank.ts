@@ -63,7 +63,6 @@ export default {
   // Question bank 2/3: pick a question while creating an activity
   pick: {
     title: 'Pick a question from the bank',
-    lead: 'It fills in the activity name and scenario; you can still edit them',
     tabsLabel: 'Question source',
     store: 'Question store',
     mine: 'My questions',

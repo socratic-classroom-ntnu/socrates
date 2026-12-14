@@ -63,7 +63,6 @@ export default {
   // Banco de preguntas 2/3: elegir una pregunta al crear una actividad
   pick: {
     title: 'Elegir una pregunta del banco',
-    lead: 'Rellena el nombre de la actividad y el escenario; luego puedes editarlos',
     tabsLabel: 'Origen de la pregunta',
     store: 'Tienda de preguntas',
     mine: 'Mis preguntas',

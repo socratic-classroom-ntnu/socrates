@@ -61,7 +61,6 @@ export default {
   // 题库 2/3：出题时挑题
   pick: {
     title: '从题库挑选题目',
-    lead: '选好会带入活动名称和情境描述，可以再修改',
     tabsLabel: '题目来源',
     store: '题库商店',
     mine: '我的题目',

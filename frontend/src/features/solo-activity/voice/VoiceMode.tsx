@@ -46,17 +46,19 @@ const COMPOSER_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
  * 「全螢幕」開始。語音開著時，輸入框換成狀態列與「切換回文字模式」（Fizzy 12/05：打字會跟語音模型
  * 脫節，所以收起打字框、麥克風與送出）。`composer` 是不用語音時的輸入框。
  */
-export function VoiceMode({ view, onView, onSaid, slot = null, composer = null }: {
+export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer = null }: {
   view: SoloAttemptView
   onView: (view: SoloAttemptView) => void
   /** What was said since the last view, for the chat (useSoloVoice). */
   onSaid?: (said: VoiceSaid) => void
+  /** Voice was left (切換回文字模式, a lost connection): the page reads the attempt again. */
+  onLeft?: () => void
   slot?: HTMLElement | null
   composer?: ReactNode
 }) {
   const { t } = useT('solo')
   const { features } = useFeatures()
-  const voice = useSoloVoice(view, onView, onSaid)
+  const voice = useSoloVoice(view, onView, onSaid, onLeft)
   const [full, setFull] = useState(false)
   const [theme, setTheme] = useState<Theme>(savedTheme)
   function switchTheme() {

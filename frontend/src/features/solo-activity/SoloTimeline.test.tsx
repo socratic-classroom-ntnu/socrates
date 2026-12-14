@@ -45,3 +45,14 @@ test('spoken as the first answer of a scenario, it is labelled as the first answ
   const students = within(screen.getByRole('region', { name: '對話紀錄' })).getAllByRole('article').filter(article => article.classList.contains('solo-message--student'))
   expect(students.map(article => article.querySelector('.solo-message__label')?.textContent)).toEqual(['我・第一個回答', '我'])
 })
+
+test('while a reply begun in voice is being finished, its words so far stand in place of the thinking line', () => {
+  const owed = { ...view, state: 'awaiting_tutor', available_actions: [] } as unknown as SoloAttemptView
+  const { rerender } = render(<SoloTimeline view={owed} waiting pendingVoice={[{ role: 'tutor', text: '那選擇不行動的人' }]} />)
+  const log = screen.getByRole('region', { name: '對話紀錄' })
+  expect(within(log).getByText('那選擇不行動的人')).toBeInTheDocument()
+  expect(within(log).queryByText('正在想你說的話…')).toBeNull()
+  // Nothing of the reply was heard yet: the thinking line, as after a typed message.
+  rerender(<SoloTimeline view={owed} waiting pendingVoice={[]} />)
+  expect(within(log).getByText('正在想你說的話…')).toBeInTheDocument()
+})

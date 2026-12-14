@@ -29,6 +29,9 @@ const SPEECH = { on: 34, off: 20, hangMs: 650, giveUpMs: 8000 }
 // speakers, already reduced by echo cancellation, does not count. Meanwhile the microphone is not
 // sent to the backend at all, so the voice model cannot hear him either; once the student talks
 // over him, the last 0.3 s (the demo's preRollMs) goes first, so their first words are not lost.
+// After voice is left the attempt is read again at once, then at these delays: the backend learns
+// the page has gone a moment after the page does, and only then stores a sentence just said.
+const LOOK_AGAIN_MS = [1000, 2500, 5000]
 const BARGE_IN = { on: 62, holdMs: 200, preRollMs: 300 }
 
 // Actions a spoken answer can press: a message, or 對／不太對 on a scenario's or the final summary.
@@ -44,11 +47,16 @@ export function micAllowed(view: SoloAttemptView): boolean {
  * Socrates' reply sentence by sentence as it passes the checks (the full-screen caption). The backend
  * stores the same words, but only once the tutor has analysed the turn (3–14 s); the next view
  * replaces them, in the same update, with the stored messages.
+ *
+ * Leaving voice (切換回文字模式, or a lost connection) does not end an exchange under way: the
+ * backend finishes it and stores Socrates' whole reply. So the lines said stay on the page, and
+ * ``onLeft`` asks the page to read the attempt again; they go when it shows the stored messages.
  */
 export function useSoloVoice(
   view: SoloAttemptView,
   onView: (view: SoloAttemptView) => void,
   onSaid?: (said: VoiceSaid) => void,
+  onLeft?: () => void,
 ) {
   const [status, setStatus] = useState<VoiceStatus>('off')
   const [caption, setCaption] = useState('')
@@ -68,7 +76,15 @@ export function useSoloVoice(
   viewRef.current = onView
   const saidRef = useRef(onSaid)
   saidRef.current = onSaid
+  const leftRef = useRef(onLeft)
+  leftRef.current = onLeft
   const said = useRef<VoiceSaid>([])
+  // Voice was left with lines not stored yet: how many stored messages the page showed then.
+  const leftWith = useRef<number | null>(null)
+  const stored = useRef(view.messages.length)
+  stored.current = view.messages.length
+  const replyOwed = useRef(false)
+  replyOwed.current = view.state === 'awaiting_tutor'
   // Whether Socrates' current reply is still being said: its captions grow one item, a new reply starts another.
   const replying = useRef(false)
   const statusNow = useRef<VoiceStatus>('off')
@@ -93,7 +109,9 @@ export function useSoloVoice(
   }, [])
   micOpen.current = micAllowed(view)
 
-  const stop = useCallback(() => {
+  /** ``gone``: the page itself is going away (unmount), so nothing is kept or read again. */
+  const shut = useCallback((gone: boolean) => {
+    const wasOn = socket.current !== null
     run.current += 1
     timers.current.forEach(timer => window.clearTimeout(timer))
     timers.current = []
@@ -108,18 +126,36 @@ export function useSoloVoice(
     player.current = null
     void context.current?.close().catch(() => undefined)
     context.current = null
+    statusNow.current = 'off'
     setStatus('off')
     micLevel.current = 0
     speech.current = { talking: false, quietSince: 0, guessedAt: 0 }
     replying.current = false
     reply.current = { completed: 0, fresh: true, playing: -1 }
     barge.current = { loudMs: 0, preRoll: [] }
-    publish([])
     // A view held for the end of the playback goes to the page now.
     const view = held.current
     held.current = null
+    if (gone || view) {
+      leftWith.current = null
+      publish([])
+    } else if (said.current.length > 0) {
+      // An exchange is under way: its lines stay until the attempt read again shows them stored.
+      leftWith.current = stored.current
+    }
     if (view) viewRef.current(view)
+    else if (!gone && wasOn) {
+      leftRef.current?.()
+      // Until the attempt shows the exchange (a reply awaited, or more messages): the page's own
+      // waiting takes over from there.
+      const mine = run.current
+      const had = stored.current
+      LOOK_AGAIN_MS.forEach(ms => timers.current.push(window.setTimeout(() => {
+        if (run.current === mine && !replyOwed.current && stored.current <= had) leftRef.current?.()
+      }, ms)))
+    }
   }, [publish])
+  const stop = useCallback(() => shut(false), [shut])
 
   /** Voice is ending: the microphone goes off now, while what Socrates is saying plays out. */
   const closeMic = useCallback(() => {
@@ -136,7 +172,23 @@ export function useSoloVoice(
     timers.current.push(window.setTimeout(then, left * 1000))
   }, [])
 
-  useEffect(() => stop, [stop])
+  useEffect(() => () => shut(true), [shut])
+
+  // The attempt read again after voice was left: the stored messages take the kept lines' place.
+  // The student's line is stored first, Socrates' reply once it has ended: until then what he had
+  // said so far stays, and only the student's line gives way to the stored one.
+  const storedNow = view.messages.length
+  const owed = view.state === 'awaiting_tutor'
+  useEffect(() => {
+    if (leftWith.current === null || storedNow <= leftWith.current) return
+    if (!owed) {
+      leftWith.current = null
+      publish([])
+      return
+    }
+    const reply = said.current.filter(line => line.role !== 'student')
+    if (reply.length !== said.current.length) publish(reply)
+  }, [publish, storedNow, owed])
 
   /**
    * Socrates stops at once, and the backend is told how many milliseconds of the reply played: a
@@ -252,6 +304,8 @@ export function useSoloVoice(
   /** Called from the button press: the press unlocks audio on phones. */
   const start = useCallback(async () => {
     if (socket.current || stream.current || context.current) stop()
+    leftWith.current = null
+    publish([])
     const mine = (run.current += 1)
     setError(null)
     setEnded(null)
@@ -320,7 +374,7 @@ export function useSoloVoice(
     }
     source.connect(node)
     node.connect(audio.destination)
-  }, [cutOff, hearSpeech, onMessage, stop, view.id])
+  }, [cutOff, hearSpeech, onMessage, publish, stop, view.id])
 
   return { status, caption, heard, error, ended, level: levelNow, active: status !== 'off', start, stop }
 }

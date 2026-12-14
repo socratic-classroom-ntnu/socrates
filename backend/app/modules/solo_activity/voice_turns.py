@@ -159,6 +159,16 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
     return step
 
 
+def give_up_turn(db: Any, account: Account, attempt_id: str, key: str) -> None:
+    """The voice model never answered an exchange the browser has left: the turn is left as a
+    failed tutor call leaves it, so 再試一次 is offered at once and the typed tutor answers it.
+    Nothing changes when the turn is no longer the one waiting."""
+    row = service._locked_attempt(db, account, attempt_id)
+    new = machine.tutor_failed(service._state(row), key, "tutor_unavailable")
+    if new is not None:
+        service._store(row, new)
+
+
 # Placements run beside the conversation, as a typed turn's run after its reply is shown: the
 # relay does not wait for them. The set keeps each task referenced until it finishes.
 placements: set[asyncio.Task[None]] = set()

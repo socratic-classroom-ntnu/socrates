@@ -488,6 +488,10 @@ export function saveSystemAI(body: SystemAIInput) {
   return typedApi('/admin/system-ai', 'PUT', { body })
 }
 
+export function deleteSystemAI(expectedUpdatedAt: number) {
+  return typedApi('/admin/system-ai', 'DELETE', { query: { expected_updated_at: expectedUpdatedAt } })
+}
+
 export type ModelOption = components['schemas']['ModelOption']
 export type SystemAIModelsInput = components['schemas']['SystemAIModelsInput']
 
@@ -511,6 +515,10 @@ export function testVoiceAI(body: VoiceAIInput) {
 
 export function saveVoiceAI(body: VoiceAIInput) {
   return typedApi('/admin/voice-ai', 'PUT', { body })
+}
+
+export function deleteVoiceAI(expectedUpdatedAt: number) {
+  return typedApi('/admin/voice-ai', 'DELETE', { query: { expected_updated_at: expectedUpdatedAt } })
 }
 
 /** 這個語音服務有哪些即時語音模型；金鑰留空＝同服務時用已存的。 */
@@ -539,6 +547,10 @@ export function applyAIConnection(body: AIConnectionInput) {
   return typedApi('/ai-settings/connection', 'PUT', { body })
 }
 
+export function deleteAIConnection(expectedUpdatedAt: number) {
+  return typedApi('/ai-settings/connection', 'DELETE', { query: { expected_updated_at: expectedUpdatedAt } })
+}
+
 /** 系統提供＝停用自己的連線、金鑰保留；own＝切回保留的金鑰，不重新測試。 */
 export function setAIConnectionMode(mode: 'system' | 'own') {
   return typedApi('/ai-settings/connection/mode', 'PUT', { body: { mode } })
@@ -563,6 +575,10 @@ export function testTeacherVoiceConnection(body: TeacherVoiceConnectionInput) {
 
 export function saveTeacherVoiceConnection(body: TeacherVoiceConnectionInput) {
   return typedApi('/ai-settings/connection/voice', 'PUT', { body })
+}
+
+export function deleteTeacherVoiceConnection(expectedUpdatedAt: number) {
+  return typedApi('/ai-settings/connection/voice', 'DELETE', { query: { expected_updated_at: expectedUpdatedAt } })
 }
 
 export function setTeacherVoiceMode(mode: 'system' | 'own') {

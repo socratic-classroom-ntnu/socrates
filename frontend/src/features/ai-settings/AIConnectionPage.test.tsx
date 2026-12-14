@@ -54,6 +54,12 @@ const radio = (name: string) => screen.getByRole('radio', { name: new RegExp(`^$
 const form = () => screen.getByRole('form')
 const keyField = () => screen.getByLabelText(/API 金鑰/)
 
+async function chooseOwn() {
+  fireEvent.click(radio('自己的金鑰'))
+  const dialog = screen.queryByRole('dialog', { name: '改用自己的金鑰？' })
+  if (dialog) await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '確認' })) })
+}
+
 function chooseService(label: string) {
   fireEvent.click(screen.getByLabelText('選擇服務'))
   fireEvent.click(screen.getByRole('option', { name: label }))
@@ -111,7 +117,7 @@ test('the switch turned off after choosing the system AI warns and keeps the key
   expect(radio('系統提供')).toBeChecked()
   expect(radio('系統提供')).toBeDisabled()
   setMode.mockResolvedValue(ownInUse)
-  await act(async () => { fireEvent.click(radio('自己的金鑰')) })
+  await chooseOwn()
   expect(setMode).toHaveBeenCalledWith('own')
 })
 
@@ -142,7 +148,7 @@ test('cancelling keeps the own key in use', async () => {
 test('switching back to a kept key needs no form', async () => {
   await openPage(systemKept)
   setMode.mockResolvedValue(ownInUse)
-  await act(async () => { fireEvent.click(radio('自己的金鑰')) })
+  await chooseOwn()
   expect(setMode).toHaveBeenCalledWith('own')
   expect(screen.getByText(/已連線，套用到全部 AI/)).toBeInTheDocument()
   expect(screen.queryByRole('form')).not.toBeInTheDocument()
@@ -150,7 +156,7 @@ test('switching back to a kept key needs no form', async () => {
 
 test('without a kept key, 自己的金鑰 only shows the form; still the system AI until applied', async () => {
   await openPage(systemFresh)
-  fireEvent.click(radio('自己的金鑰'))
+  await chooseOwn()
   expect(setMode).not.toHaveBeenCalled()
   expect(form()).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '取消' }))
@@ -160,7 +166,7 @@ test('without a kept key, 自己的金鑰 only shows the form; still the system 
 test('a refused switch says why', async () => {
   await openPage(systemKept)
   setMode.mockRejectedValue(new ApiError(409, 'AI_CONNECTION_NO_KEPT_KEY'))
-  await act(async () => { fireEvent.click(radio('自己的金鑰')) })
+  await chooseOwn()
   expect(screen.getByRole('alert')).toHaveTextContent('沒有可以使用的已保留金鑰，請重新設定連線。')
 })
 
@@ -253,7 +259,7 @@ test.each([
   ['AI_CONNECTION_TIMEOUT', 'OpenRouter 太久沒有回應。請稍後重試，或檢查網路連線。現階段未儲存，也未切換連線。', '可以先繼續教學'],
 ])('a failed apply (%s) leaves the system AI in use and says so (A10, A12)', async (code, message, card) => {
   await openPage(systemFresh)
-  fireEvent.click(radio('自己的金鑰'))
+  await chooseOwn()
   await fillForm()
   apply.mockRejectedValue(new ApiError(424, code))
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '套用' })) })
@@ -268,7 +274,7 @@ test.each([
 
 test('the first setup applies without asking', async () => {
   await openPage(systemFresh)
-  fireEvent.click(radio('自己的金鑰'))
+  await chooseOwn()
   await fillForm()
   apply.mockResolvedValue(ownInUse)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '套用' })) })
@@ -279,7 +285,7 @@ test('the first setup applies without asking', async () => {
 
 test('while 套用 is on its way the fields take no edits', async () => {
   await openPage(systemFresh)
-  fireEvent.click(radio('自己的金鑰'))
+  await chooseOwn()
   await fillForm()
   let finish!: () => void
   apply.mockReturnValue(new Promise(resolve => { finish = () => resolve(ownInUse) }))

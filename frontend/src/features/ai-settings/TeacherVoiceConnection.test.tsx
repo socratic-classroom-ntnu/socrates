@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { applyLocale } from '../../i18n'
 import {
   getTeacherVoiceConnection,
@@ -23,6 +23,12 @@ const initial = {
   voices: { gemini: ['Puck'], openai: ['marin'] }, default_voices: { gemini: 'Puck', openai: 'marin' },
 }
 
+async function confirmOwnSelection() {
+  fireEvent.click(await screen.findByLabelText(/自己的金鑰/))
+  const dialog = screen.queryByRole('dialog', { name: '確認切換語音來源？' })
+  if (dialog) fireEvent.click(within(dialog).getByRole('button', { name: '確認' }))
+}
+
 beforeEach(async () => {
   jest.clearAllMocks()
   await applyLocale('zh-Hant')
@@ -43,6 +49,7 @@ it('系統語音不可用時停用系統選項並可填自己的連線', async (
   const systemChoice = screen.getByLabelText(/系統提供/)
   expect(systemChoice).toBeDisabled()
   fireEvent.click(ownChoice)
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '確認切換語音來源？' })).getByRole('button', { name: '確認' }))
   expect(await screen.findByLabelText('貼上新的 API 金鑰')).toBeInTheDocument()
 })
 
@@ -51,7 +58,7 @@ it('測試成功後才儲存，並把金鑰送到語音設定 API', async () => 
   jest.mocked(testTeacherVoiceConnection).mockResolvedValue({ ok: true })
   jest.mocked(saveTeacherVoiceConnection).mockResolvedValue({ ...initial, mode: 'own', configured: true, key_usable: true, adapter: 'gemini', model: 'gemini-3.8-live', voice_name: 'Puck', key_last4: '7K2M' })
   render(<TeacherVoiceConnection />)
-  fireEvent.click(await screen.findByLabelText(/自己的金鑰/))
+  await confirmOwnSelection()
   fireEvent.change(await screen.findByLabelText('貼上新的 API 金鑰'), { target: { value: 'AIza-teacher-secret-7K2M' } })
   fireEvent.change(screen.getByLabelText('選擇模型'), { target: { value: 'gemini-3.8-live' } })
   fireEvent.click(screen.getByRole('button', { name: '測試' }))

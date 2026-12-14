@@ -166,6 +166,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
@@ -10618,6 +10629,17 @@
             "title": "System Available",
             "type": "boolean"
           },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
           "voice_name": {
             "anyOf": [
               {
@@ -11978,6 +12000,46 @@
       }
     },
     "/api/v2/admin/system-ai": {
+      "delete": {
+        "operationId": "delete_system_ai_api_v2_admin_system_ai_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expected_updated_at",
+            "required": true,
+            "schema": {
+              "title": "Expected Updated At",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemAIView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete System Ai",
+        "tags": [
+          "admin"
+        ]
+      },
       "get": {
         "operationId": "get_system_ai_api_v2_admin_system_ai_get",
         "responses": {
@@ -12198,6 +12260,46 @@
       }
     },
     "/api/v2/admin/voice-ai": {
+      "delete": {
+        "operationId": "delete_voice_ai_api_v2_admin_voice_ai_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expected_updated_at",
+            "required": true,
+            "schema": {
+              "title": "Expected Updated At",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceAIView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Voice Ai",
+        "tags": [
+          "admin"
+        ]
+      },
       "get": {
         "operationId": "get_voice_ai_api_v2_admin_voice_ai_get",
         "responses": {
@@ -12395,6 +12497,46 @@
       }
     },
     "/api/v2/ai-settings/connection": {
+      "delete": {
+        "operationId": "delete_connection_api_v2_ai_settings_connection_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expected_updated_at",
+            "required": true,
+            "schema": {
+              "title": "Expected Updated At",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIConnectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Connection",
+        "tags": [
+          "ai-connection"
+        ]
+      },
       "get": {
         "operationId": "get_connection_api_v2_ai_settings_connection_get",
         "responses": {
@@ -12604,6 +12746,46 @@
       }
     },
     "/api/v2/ai-settings/connection/voice": {
+      "delete": {
+        "operationId": "delete_voice_connection_api_v2_ai_settings_connection_voice_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expected_updated_at",
+            "required": true,
+            "schema": {
+              "title": "Expected Updated At",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceConnectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Voice Connection",
+        "tags": [
+          "ai-connection"
+        ]
+      },
       "get": {
         "operationId": "get_voice_connection_api_v2_ai_settings_connection_voice_get",
         "responses": {

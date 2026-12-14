@@ -4,7 +4,7 @@ export interface components { schemas: {
   "AIConnectionModeInput": { "mode": "system" | "own" };
   "AIConnectionModelsInput": { "adapter": string; "api_key"?: (string | null); "base_url"?: (string | null) };
   "AIConnectionModelsView": { "models": Array<components["schemas"]["ModelOption"]> };
-  "AIConnectionOwnView": { "adapter": string; "model": string; "base_url": (string | null); "name": string; "key_last4": (string | null); "enabled": boolean; "key_usable": boolean };
+  "AIConnectionOwnView": { "adapter": string; "model": string; "base_url": (string | null); "name": string; "key_last4": (string | null); "enabled": boolean; "key_usable": boolean; "updated_at"?: (number | null) };
   "AIConnectionSystemView": { "available": boolean; "model": (string | null) };
   "AIConnectionTestView": { "ok": true };
   "AIConnectionUsageView": { "status": "ok" | "unsupported" | "failed" | "none"; "adapter": (string | null); "used": (number | null); "limit": (number | null); "remaining": (number | null); "limit_reset": ("daily" | "weekly" | "monthly" | null) };
@@ -232,7 +232,7 @@ export interface components { schemas: {
   "VoiceConnectionModeInput": { "mode": "system" | "own" };
   "VoiceConnectionModelsInput": { "adapter": string; "api_key"?: (string | null) };
   "VoiceConnectionModelsView": { "models": Array<components["schemas"]["ModelOption"]> };
-  "VoiceConnectionView": { "mode": "system" | "own"; "configured": boolean; "adapter": (string | null); "model": (string | null); "voice_name": (string | null); "key_last4": (string | null); "key_usable": boolean; "platform_enabled": boolean; "system_available": boolean; "voices": Record<string, Array<string>>; "default_voices": Record<string, string> };
+  "VoiceConnectionView": { "mode": "system" | "own"; "configured": boolean; "adapter": (string | null); "model": (string | null); "voice_name": (string | null); "key_last4": (string | null); "key_usable": boolean; "platform_enabled": boolean; "system_available": boolean; "voices": Record<string, Array<string>>; "default_voices": Record<string, string>; "updated_at"?: (number | null) };
   "VoiceReportView": { "days": number; "costed": boolean; "sessions": Array<components["schemas"]["VoiceSessionView"]>; "totals": components["schemas"]["VoiceTotalsView"] };
   "VoiceSessionView": { "at": number; "username": (string | null); "endpoint": string; "model": (string | null); "input_tokens": number; "output_tokens": number; "audio_input_tokens": number; "audio_output_tokens": number; "cost": (number | null) };
   "VoiceTotalsView": { "sessions": number; "input_tokens": number; "output_tokens": number; "cost": (number | null) };
@@ -243,7 +243,7 @@ export interface requestComponents { schemas: {
   "AIConnectionModeInput": { "mode": "system" | "own" };
   "AIConnectionModelsInput": { "adapter": string; "api_key"?: (string | null); "base_url"?: (string | null) };
   "AIConnectionModelsView": { "models": Array<requestComponents["schemas"]["ModelOption"]> };
-  "AIConnectionOwnView": { "adapter": string; "model": string; "base_url": (string | null); "name": string; "key_last4": (string | null); "enabled": boolean; "key_usable": boolean };
+  "AIConnectionOwnView": { "adapter": string; "model": string; "base_url": (string | null); "name": string; "key_last4": (string | null); "enabled": boolean; "key_usable": boolean; "updated_at"?: (number | null) };
   "AIConnectionSystemView": { "available": boolean; "model": (string | null) };
   "AIConnectionTestView": { "ok"?: true };
   "AIConnectionUsageView": { "status": "ok" | "unsupported" | "failed" | "none"; "adapter": (string | null); "used": (number | null); "limit": (number | null); "remaining": (number | null); "limit_reset": ("daily" | "weekly" | "monthly" | null) };
@@ -471,7 +471,7 @@ export interface requestComponents { schemas: {
   "VoiceConnectionModeInput": { "mode": "system" | "own" };
   "VoiceConnectionModelsInput": { "adapter": string; "api_key"?: (string | null) };
   "VoiceConnectionModelsView": { "models": Array<requestComponents["schemas"]["ModelOption"]> };
-  "VoiceConnectionView": { "mode": "system" | "own"; "configured": boolean; "adapter": (string | null); "model": (string | null); "voice_name": (string | null); "key_last4": (string | null); "key_usable": boolean; "platform_enabled": boolean; "system_available": boolean; "voices": Record<string, Array<string>>; "default_voices": Record<string, string> };
+  "VoiceConnectionView": { "mode": "system" | "own"; "configured": boolean; "adapter": (string | null); "model": (string | null); "voice_name": (string | null); "key_last4": (string | null); "key_usable": boolean; "platform_enabled": boolean; "system_available": boolean; "voices": Record<string, Array<string>>; "default_voices": Record<string, string>; "updated_at"?: (number | null) };
   "VoiceReportView": { "days": number; "costed": boolean; "sessions": Array<requestComponents["schemas"]["VoiceSessionView"]>; "totals": requestComponents["schemas"]["VoiceTotalsView"] };
   "VoiceSessionView": { "at": number; "username": (string | null); "endpoint": string; "model": (string | null); "input_tokens": number; "output_tokens": number; "audio_input_tokens": number; "audio_output_tokens": number; "cost": (number | null) };
   "VoiceTotalsView": { "sessions": number; "input_tokens": number; "output_tokens": number; "cost": (number | null) };
@@ -555,6 +555,7 @@ export interface paths {
   "/admin/system-ai": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SystemAIView"]; responseMedia: "application/json"; path: never; query: never };
     "put": { body: requestComponents["schemas"]["SystemAIInput"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["SystemAIView"]; responseMedia: "application/json"; path: never; query: never };
+    "delete": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SystemAIView"]; responseMedia: "application/json"; path: never; query: { "expected_updated_at": number } };
   };
   "/admin/system-ai/models": {
     "post": { body: requestComponents["schemas"]["SystemAIModelsInput"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["SystemAIModelsView"]; responseMedia: "application/json"; path: never; query: never };
@@ -571,6 +572,7 @@ export interface paths {
   "/admin/voice-ai": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["VoiceAIView"]; responseMedia: "application/json"; path: never; query: never };
     "put": { body: requestComponents["schemas"]["VoiceAIInput"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["VoiceAIView"]; responseMedia: "application/json"; path: never; query: never };
+    "delete": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["VoiceAIView"]; responseMedia: "application/json"; path: never; query: { "expected_updated_at": number } };
   };
   "/admin/voice-ai/models": {
     "post": { body: requestComponents["schemas"]["VoiceAIModelsInput"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["SystemAIModelsView"]; responseMedia: "application/json"; path: never; query: never };
@@ -585,6 +587,7 @@ export interface paths {
   "/ai-settings/connection": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["AIConnectionView"]; responseMedia: "application/json"; path: never; query: never };
     "put": { body: requestComponents["schemas"]["AIConnectionInput"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["AIConnectionView"]; responseMedia: "application/json"; path: never; query: never };
+    "delete": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["AIConnectionView"]; responseMedia: "application/json"; path: never; query: { "expected_updated_at": number } };
   };
   "/ai-settings/connection/mode": {
     "put": { body: requestComponents["schemas"]["AIConnectionModeInput"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["AIConnectionView"]; responseMedia: "application/json"; path: never; query: never };
@@ -601,6 +604,7 @@ export interface paths {
   "/ai-settings/connection/voice": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["VoiceConnectionView"]; responseMedia: "application/json"; path: never; query: never };
     "put": { body: requestComponents["schemas"]["VoiceConnectionInput"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["VoiceConnectionView"]; responseMedia: "application/json"; path: never; query: never };
+    "delete": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["VoiceConnectionView"]; responseMedia: "application/json"; path: never; query: { "expected_updated_at": number } };
   };
   "/ai-settings/connection/voice/mode": {
     "put": { body: requestComponents["schemas"]["VoiceConnectionModeInput"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["VoiceConnectionView"]; responseMedia: "application/json"; path: never; query: never };

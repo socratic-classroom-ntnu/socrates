@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ApiError, listVoiceAIModels, saveVoiceAI, testVoiceAI, type VoiceAIInput, type VoiceAIModelsInput, type VoiceAIView } from '../../contract/classroomClient'
+import { Dialog } from '../../components/Dialog'
+import { Menu } from '../../components/Menu'
+import { ApiError, deleteVoiceAI, listVoiceAIModels, saveVoiceAI, testVoiceAI, type VoiceAIInput, type VoiceAIModelsInput, type VoiceAIView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { Button, describedBy, Field, FieldError, FieldHint, FormError, VoiceChoiceField, VoiceKeyField, VoiceServiceField } from '../../ui'
+import { Button, describedBy, Field, FieldError, FieldHint, FormError, iconButtonClass, VoiceChoiceField, VoiceKeyField, VoiceServiceField } from '../../ui'
 import styles from './Admin.module.css'
 import { adminTime } from './adminTime'
 import { keyFieldType, NOT_A_LOGIN } from './keyField'
@@ -55,7 +57,7 @@ export function VoiceConnection({ view, onSaved, onError }: { view: VoiceAIView;
   const { t, locale } = useT('admin')
   const [editing, setEditing] = useState(false)
   if (editing) {
-    return <VoiceForm view={view} onCancel={() => setEditing(false)} onSaved={next => { onSaved(next); setEditing(false) }} onError={onError} />
+    return <VoiceForm view={view} onCancel={() => setEditing(false)} onSaved={next => { onSaved(next); setEditing(false) }} onDeleted={next => { onSaved(next); setEditing(false) }} onError={onError} />
   }
   const time = view.updated_at === null ? '' : adminTime(locale, view.updated_at)
   const by = view.updated_by
@@ -86,8 +88,9 @@ export function VoiceConnection({ view, onSaved, onError }: { view: VoiceAIView;
   </section>
 }
 
-function VoiceForm({ view, onCancel, onSaved, onError }: {
-  view: VoiceAIView; onCancel: () => void; onSaved: (view: VoiceAIView) => void; onError: OnError
+function VoiceForm({ view, onCancel, onSaved, onDeleted, onError }: {
+  view: VoiceAIView; onCancel: () => void; onSaved: (view: VoiceAIView) => void;
+  onDeleted: (view: VoiceAIView) => void; onError: OnError
 }) {
   const { t } = useT('admin')
   const setup = !view.configured
@@ -97,6 +100,8 @@ function VoiceForm({ view, onCancel, onSaved, onError }: {
   })
   const [result, setResult] = useState<Result>({ state: 'idle' })
   const [saving, setSaving] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   // Bumped by every edit and every new test: a reply that is not for the latest one is dropped.
   const latest = useRef(0)
   const service = SERVICES[form.adapter]
@@ -171,6 +176,19 @@ function VoiceForm({ view, onCancel, onSaved, onError }: {
     }
   }
 
+  async function removeKey() {
+    if (view.updated_at === null || deleting) return
+    setDeleting(true)
+    try {
+      onDeleted(await deleteVoiceAI(view.updated_at))
+      setDeleteOpen(false)
+    } catch (failure) {
+      onError(failure)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const failedCode = result.state === 'failed' ? result.code : listCode && FIELD_OF[listCode] ? listCode : null
   const fieldWithError = failedCode ? FIELD_OF[failedCode] : undefined
   const message = failedCode ? t(`voiceAI.errors.${failedCode}`, { service }) : ''
@@ -183,9 +201,19 @@ function VoiceForm({ view, onCancel, onSaved, onError }: {
   })
 
   return <form aria-label={title} autoComplete="off" className={`${styles.card} ${styles.panel}`} onSubmit={event => { void submit(event) }}>
-    <div>
-      <h2 className={styles.panelTitle}>{title}</h2>
-      <p className={styles.panelLead}>{t(setup ? 'systemAI.setupLead' : 'systemAI.editLead')}</p>
+    <div className={styles.panelHead}>
+      <div>
+        <h2 className={styles.panelTitle}>{title}</h2>
+        <p className={styles.panelLead}>{t(setup ? 'systemAI.setupLead' : 'systemAI.editLead')}</p>
+      </div>
+      {!setup && <Menu
+        label={t('voiceAI.actions')}
+        trigger={<span aria-hidden="true">⋮</span>}
+        align="end"
+        triggerClassName={iconButtonClass('quiet')}
+        disabled={saving || deleting || result.state === 'testing'}
+        items={[{ key: 'delete-key', label: t('systemAI.deleteKey'), danger: true, onSelect: () => setDeleteOpen(true) }]}
+      />}
     </div>
     <div className={styles.fieldGrid}>
       <VoiceServiceField id="voice-ai-adapter" label={t('systemAI.service')} value={form.adapter} options={ADAPTERS.map(adapter => ({ value: adapter, label: SERVICES[adapter] }))} error={errorOn('adapter') ? message : undefined} onChange={chooseService} />
@@ -219,5 +247,17 @@ function VoiceForm({ view, onCancel, onSaved, onError }: {
       <Button type="submit" variant="primary" disabled={result.state !== 'ok' || saving}>{t('systemAI.save')}</Button>
     </div>
     <p className={styles.hint}>{t('voiceAI.footer')}</p>
+    {deleteOpen && <Dialog
+      title={t('voiceAI.deleteDialog.title')}
+      tone="danger"
+      onClose={() => { if (!deleting) setDeleteOpen(false) }}
+      closeOnBackdrop={!deleting}
+      footer={<>
+        <Button variant="quiet" disabled={deleting} data-autofocus onClick={() => setDeleteOpen(false)}>{t('systemAI.cancel')}</Button>
+        <Button variant="danger" disabled={deleting} onClick={() => { void removeKey() }}>{t(deleting ? 'systemAI.deleting' : 'systemAI.deleteKey')}</Button>
+      </>}
+    >
+      <p>{t('voiceAI.deleteDialog.body')}</p>
+    </Dialog>}
   </form>
 }

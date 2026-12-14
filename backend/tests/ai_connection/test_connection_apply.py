@@ -174,7 +174,7 @@ def test_the_first_apply_saves_one_encrypted_connection_for_every_role(client, t
     assert KEY not in response.text
     body = response.json()
     assert body["mode"] == "own"
-    assert body["own"] == {
+    assert {key: value for key, value in body["own"].items() if key != "updated_at"} == {
         "adapter": "openrouter",
         "model": MODEL,
         "base_url": None,
@@ -183,6 +183,7 @@ def test_the_first_apply_saves_one_encrypted_connection_for_every_role(client, t
         "enabled": True,
         "key_usable": True,
     }
+    assert isinstance(body["own"]["updated_at"], (int, float))
     (row,) = profiles(teacher)
     assert row["mode"] == "PERSISTENT" and KEY not in row["encrypted"]
     assert stored_key(row["id"]) == KEY

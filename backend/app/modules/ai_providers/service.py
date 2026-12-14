@@ -11,6 +11,7 @@ from typing import Any, Callable, Literal, cast
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import Request
 from sqlalchemy import (
+    delete,
     select,
 )
 import logging
@@ -879,7 +880,9 @@ def save_platform_profile(db, owner_id: str, config: PlatformConfig, updated_by:
     row = _find_platform_profile(db, owner_id)
     assert row is not None
     # A new dict: the JSON column does not notice changes made in place.
-    row.metadata_json = {**(row.metadata_json or {}), "updated_by_account_id": updated_by}
+    metadata = {**(row.metadata_json or {}), "updated_by_account_id": updated_by}
+    metadata.pop("admin_deleted", None)
+    row.metadata_json = metadata
 
 
 # ---- 語音連線（後台 spec P43）：系統帳號底下第二筆連線，永遠不是任何人的預設連線 ----
@@ -1004,6 +1007,21 @@ def save_teacher_voice(db, owner_id: str, config: VoiceConfig, *, seen: float | 
     db.flush()
 
 
+def delete_teacher_voice_key(db, owner_id: str, expected_updated_at: float) -> bool:
+    """Forget the teacher's voice key and switch to system mode if this row is unchanged."""
+    lock_owner(db, owner_id)
+    row = db.get(TeacherVoiceConnection, owner_id)
+    if row is None or row.updated_at != expected_updated_at:
+        return False
+    row.mode = "system"
+    row.encrypted_secret = None
+    row.secret_last4 = None
+    row.key_version = "v1"
+    row.updated_at = time.time()
+    db.flush()
+    return True
+
+
 def set_teacher_voice_mode(db, owner_id: str, mode: Literal["system", "own"]) -> None:
     lock_owner(db, owner_id)
     row = db.get(TeacherVoiceConnection, owner_id)
@@ -1105,11 +1123,13 @@ def save_voice_profile(db, owner_id: str, config: VoiceConfig, updated_by: str) 
     row.key_version = version
     row.updated_at = time.time()
     # A new dict: the JSON column does not notice changes made in place.
-    row.metadata_json = {
+    metadata = {
         **(row.metadata_json or {}),
         "voice_name": config.voice_name,
         "updated_by_account_id": updated_by,
     }
+    metadata.pop("admin_deleted", None)
+    row.metadata_json = metadata
 
 
 # ---- 後台「系統 AI」的測試連線（後台 spec P32、P33、P37）：admin 只從這裡取用 ----
@@ -1350,6 +1370,36 @@ def switch_owner_connection(db, owner_id: str, *, enabled: bool) -> None:
     settings.fallback_profile_id = None
     settings.revision = int(settings.revision or 0) + 1
     settings.updated_at = time.time()
+
+
+def delete_owner_connection(db, owner_id: str, expected_updated_at: float) -> bool:
+    """Disable and clear the selected teacher connection, removing it from account settings."""
+    lock_owner(db, owner_id)
+    own = owner_connection(db, owner_id)
+    if own is None or own.updated_at != expected_updated_at:
+        return False
+    row = owned_profile(db, owner_id, own.profile_id, lock=True)
+    if row.updated_at != expected_updated_at:
+        return False
+    row.enabled = False
+    row.encrypted_secret = None
+    row.secret_last4 = None
+    row.updated_at = time.time()
+    db.execute(delete(SessionProviderSecret).where(SessionProviderSecret.profile_id == row.id))
+    settings = db.get(AccountAISettings, owner_id)
+    if settings is not None:
+        changed = False
+        if settings.default_profile_id == row.id:
+            settings.default_profile_id = None
+            changed = True
+        if settings.fallback_profile_id == row.id:
+            settings.fallback_profile_id = None
+            changed = True
+        if changed:
+            settings.revision = int(settings.revision or 0) + 1
+            settings.updated_at = time.time()
+    db.flush()
+    return True
 
 
 # Voice mode: the Gemini Live session the solo dialogue's relay opens (key read from platform

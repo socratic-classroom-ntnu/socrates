@@ -25,9 +25,10 @@ export function AIConnectionPage() {
   const [view, setView] = useState<AIConnectionView | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
-  // Clicked 「自己的金鑰」 with no key to switch back to: the form shows, still 系統提供 until applied.
+  // After confirming own mode, show setup if there is no usable saved key; system remains active until Apply.
   const [choosingOwn, setChoosingOwn] = useState(false)
   const [confirmSystem, setConfirmSystem] = useState(false)
+  const [confirmOwn, setConfirmOwn] = useState(false)
   const [switching, setSwitching] = useState(false)
   const [switchFailed, setSwitchFailed] = useState<string | null>(null)
   // B06：剛從自己的金鑰改回系統提供，頁首說明換一句。
@@ -90,8 +91,16 @@ export function AIConnectionPage() {
       else { setChoosingOwn(false); setEditing(null); setForm(IDLE) }
       return
     }
+    if (view?.mode === 'system') {
+      setConfirmOwn(true)
+      return
+    }
+  }
+
+  function continueToOwn() {
+    setConfirmOwn(false)
     setBackToSystem(false)
-    if (view?.mode === 'system' && keptUsable) void switchTo('own')
+    if (view.mode === 'system' && keptUsable) void switchTo('own')
     else setChoosingOwn(true)
   }
 
@@ -138,6 +147,7 @@ export function AIConnectionPage() {
         <AIConnectionForm
           view={view}
           onApplied={show}
+          onDeleted={show}
           onCancel={editing !== null || choosingOwn ? () => { setEditing(null); setChoosingOwn(false); setForm(IDLE) } : undefined}
           onState={setForm}
         />
@@ -167,6 +177,19 @@ export function AIConnectionPage() {
       <div className={styles.dialogBody}>
         <p className={styles.dialogStrong}>{t('aiSettings.confirmSystemStrong')}</p>
         <p>{t('aiSettings.confirmSystemBody')}</p>
+      </div>
+    </Dialog>}
+    {confirmOwn && <Dialog
+      title={t('aiSettings.confirmOwnTitle')}
+      onClose={() => setConfirmOwn(false)}
+      footer={<>
+        <Button variant="outline" onClick={() => setConfirmOwn(false)}>{t('aiSettings.cancel')}</Button>
+        <Button variant="primary" data-autofocus onClick={continueToOwn}>{t('aiSettings.confirm')}</Button>
+      </>}
+    >
+      <div className={styles.dialogBody}>
+        <p className={styles.dialogStrong}>{t('aiSettings.confirmOwnStrong')}</p>
+        <p>{t('aiSettings.confirmOwnBody')}</p>
       </div>
     </Dialog>}
     </>}

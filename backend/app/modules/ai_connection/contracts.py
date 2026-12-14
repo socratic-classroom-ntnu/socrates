@@ -31,6 +31,8 @@ class AIConnectionOwnView(BaseModel):
     enabled: bool
     # False = 金鑰已失效: a student's dialogue cannot use it (gone, or no longer decrypts).
     key_usable: bool
+    # Compared before the teacher deletes this saved connection.
+    updated_at: float | None = None
 
 
 class AIConnectionView(BaseModel):
@@ -116,6 +118,7 @@ class VoiceConnectionView(BaseModel):
     system_available: bool
     voices: dict[str, list[str]]
     default_voices: dict[str, str]
+    updated_at: float | None = None
 
 
 class VoiceConnectionModelsInput(BaseModel):

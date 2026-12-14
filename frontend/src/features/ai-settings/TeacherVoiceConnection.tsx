@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { Dialog } from '../../components/Dialog'
+import { Menu } from '../../components/Menu'
 import {
   ApiError,
+  deleteTeacherVoiceConnection,
   getTeacherVoiceConnection,
   listTeacherVoiceModels,
   saveTeacherVoiceConnection,
@@ -10,7 +13,7 @@ import {
   type TeacherVoiceConnectionView,
 } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { Button, Field, FormError, RadioCards, VoiceChoiceField, VoiceKeyField, VoiceServiceField } from '../../ui'
+import { Button, Field, FormError, RadioCards, VoiceChoiceField, VoiceKeyField, VoiceServiceField, iconButtonClass } from '../../ui'
 import styles from './AIConnection.module.css'
 
 type Adapter = 'gemini' | 'openai'
@@ -21,13 +24,17 @@ export function TeacherVoiceConnection() {
   const { t } = useT('teach')
   const [view, setView] = useState<TeacherVoiceConnectionView | null>(null)
   const [error, setError] = useState('')
+  const [confirmMode, setConfirmMode] = useState<'system' | 'own' | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [choosingOwn, setChoosingOwn] = useState(false)
   const [tested, setTested] = useState(false)
   const [testing, setTesting] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [deleteConfirm, setDeleteConfirm] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [models, setModels] = useState<Array<{ id: string; name: string }>>([])
   const [modelsState, setModelsState] = useState<'idle' | 'loading' | 'loaded' | 'empty' | 'error'>('idle')
+  const [modelsError, setModelsError] = useState('')
   const modelRequest = useRef(0)
   const keepsKey = Boolean(draft && view?.key_usable && view.adapter === draft.adapter)
   const canList = Boolean(draft && (draft.apiKey.trim() || keepsKey))
@@ -39,11 +46,15 @@ export function TeacherVoiceConnection() {
   useEffect(() => {
     const mine = ++modelRequest.current
     setError('')
-    if (!canList || !modelSource) {
+    // Opening the edit form must not probe the saved key. The list button can still use it
+    // explicitly; automatic lookup starts only after a new key is pasted.
+    if (!draft?.apiKey.trim() || !canList || !modelSource) {
       setModelsState('idle')
+      setModelsError('')
       return
     }
     setModelsState('loading')
+    setModelsError('')
     const timeout = window.setTimeout(() => {
       if (mine !== modelRequest.current) return
       listTeacherVoiceModels(JSON.parse(sourceKey) as { adapter: Adapter; api_key?: string })
@@ -58,7 +69,7 @@ export function TeacherVoiceConnection() {
         .catch(problem => {
           if (mine === modelRequest.current) {
             setModelsState('error')
-            setError(problem instanceof ApiError && typeof problem.detail === 'string' ? problem.detail : 'models')
+            setModelsError(problem instanceof ApiError && typeof problem.detail === 'string' ? problem.detail : 'models')
           }
         })
     }, draft?.apiKey.trim() ? 500 : 0)
@@ -71,7 +82,7 @@ export function TeacherVoiceConnection() {
     setDraft({ adapter, apiKey: '', model: view.model ?? '', voiceName: view.voice_name ?? view.default_voices[adapter] ?? '' })
     setChoosingOwn(selectOwn)
     setTested(false)
-    setModels([])
+    setModels([]); setModelsError('')
     setModelsState('idle')
   }
   function body(): TeacherVoiceConnectionInput | null {
@@ -94,18 +105,44 @@ export function TeacherVoiceConnection() {
     catch (problem) { setError(problem instanceof ApiError && typeof problem.detail === 'string' ? problem.detail : 'save') }
     finally { setBusy(false) }
   }
-  async function choose(mode: 'system' | 'own') {
-    if (!view) return
+  function choose(mode: 'system' | 'own') {
+    if (!view || mode === selectedMode) return
+    setConfirmMode(mode)
+  }
+  async function confirmModeChange() {
+    if (!view || !confirmMode || busy) return
+    const mode = confirmMode
+    setConfirmMode(null)
     if (mode === 'own' && !view.key_usable) { startEdit(true); return }
     setBusy(true); setError('')
     try { setView(await setTeacherVoiceMode(mode)); setDraft(null); setChoosingOwn(false) }
     catch (problem) { setError(problem instanceof ApiError && typeof problem.detail === 'string' ? problem.detail : 'mode') }
     finally { setBusy(false) }
   }
+  async function removeKey() {
+    if (view.updated_at == null || deleting) return
+    setDeleting(true)
+    setError('')
+    try {
+      setView(await deleteTeacherVoiceConnection(view.updated_at))
+      setDraft(null)
+      setChoosingOwn(false)
+      setTested(false)
+      setModels([])
+      setModelsState('idle')
+      setModelsError('')
+      setDeleteConfirm(false)
+    } catch (problem) {
+      const detail = problem instanceof ApiError && typeof problem.detail === 'string' ? problem.detail : ''
+      setError(detail === 'CHANGED' ? 'AI_CONNECTION_VOICE_CHANGED' : 'delete')
+    } finally {
+      setDeleting(false)
+    }
+  }
   async function loadModels() {
     if (!canList || !modelSource) return
     const mine = ++modelRequest.current
-    setModelsState('loading'); setError('')
+    setModelsState('loading'); setModelsError(''); setError('')
     try {
       const result = await listTeacherVoiceModels(modelSource)
       if (mine !== modelRequest.current) return
@@ -114,7 +151,7 @@ export function TeacherVoiceConnection() {
     } catch (problem) {
       if (mine === modelRequest.current) {
         setModelsState('error')
-        setError(problem instanceof ApiError && typeof problem.detail === 'string' ? problem.detail : 'models')
+        setModelsError(problem instanceof ApiError && typeof problem.detail === 'string' ? problem.detail : 'models')
       }
     }
   }
@@ -122,12 +159,21 @@ export function TeacherVoiceConnection() {
   if (error === 'load') return <FormError role="alert">{t('aiSettings.voice.loadFailed')}</FormError>
   if (!view) return <div aria-busy="true" />
   if (!view.platform_enabled) return <section className={styles.card + ' ' + styles.voiceNotice} role="status">{t('aiSettings.voice.platformOff')}</section>
+  const voiceKeyActions = view.key_last4 && view.updated_at != null ? <Menu
+    label={t('aiSettings.voice.connectionActions')}
+    trigger={<span aria-hidden="true">⋮</span>}
+    align="end"
+    triggerClassName={iconButtonClass('quiet')}
+    disabled={busy || deleting}
+    items={[{ key: 'delete-key', label: t('aiSettings.deleteKey'), danger: true, onSelect: () => setDeleteConfirm(true) }]}
+  /> : null
   const ownFlow = Boolean(draft || (view.mode === 'own' && view.key_usable))
+  const selectedMode = choosingOwn ? 'own' : view.mode
   const modeCards = <RadioCards<'system' | 'own'>
     className={styles.modes}
     legend={t('aiSettings.modeLabel')}
     name="voice-mode"
-    value={choosingOwn ? 'own' : view.mode}
+    value={selectedMode}
     disabled={busy}
     onChange={mode => { void choose(mode) }}
     options={[
@@ -148,13 +194,13 @@ export function TeacherVoiceConnection() {
       </header>}
       {!ownFlow && modeCards}
       {draft ? <div className={styles.voiceFormBody}>
-      <h2 className={styles.cardTitle}>{t('aiSettings.voice.formTitle')}</h2>
+      <div className={styles.voiceHead}><h2 className={styles.cardTitle}>{t('aiSettings.voice.formTitle')}</h2>{voiceKeyActions}</div>
       <VoiceServiceField id="teacher-voice-service" label={t('aiSettings.voice.service')} value={draft.adapter} disabled={busy} options={Object.entries(SERVICE).map(([value, label]) => ({ value, label }))} onChange={value => {
           const adapter = value as Adapter
-          setDraft({ adapter, apiKey: '', model: '', voiceName: view.default_voices[adapter] ?? '' }); setModels([]); setModelsState('idle'); setTested(false)
+          setDraft({ adapter, apiKey: '', model: '', voiceName: view.default_voices[adapter] ?? '' }); setModels([]); setModelsState('idle'); setModelsError(''); setTested(false)
         }} />
       <div className={styles.voiceKeyRow}>
-        <VoiceKeyField id="teacher-voice-key" label={t('aiSettings.voice.apiKey')} value={draft.apiKey} disabled={busy} placeholder={t('aiSettings.voice.keyPlaceholder')} onChange={apiKey => { setDraft({ ...draft, apiKey, model: '' }); setModels([]); setModelsState('idle'); setTested(false) }} />
+        <VoiceKeyField id="teacher-voice-key" label={t('aiSettings.voice.apiKey')} value={draft.apiKey} disabled={busy} placeholder={t('aiSettings.voice.keyPlaceholder')} onChange={apiKey => { setDraft({ ...draft, apiKey, model: '' }); setModels([]); setModelsState('idle'); setModelsError(''); setTested(false) }} />
         <Button variant="outline" disabled={!canList || modelsState === 'loading'} onClick={() => { void loadModels() }}>{modelsState === 'loading' ? t('aiSettings.voice.loadingModels') : t('aiSettings.voice.loadModels')}</Button>
       </div>
       <div className={styles.voiceFields}>
@@ -164,11 +210,14 @@ export function TeacherVoiceConnection() {
           </select> : <input id="teacher-voice-model" value={draft.model} disabled={busy} onChange={event => { setDraft({ ...draft, model: event.target.value }); setTested(false) }} />}
           {modelsState === 'loading' && <p className={styles.meta} role="status">{t('aiSettings.voice.loadingModels')}</p>}
           {modelsState === 'empty' && <p className={styles.voiceModelNotice} role="status">{t('aiSettings.voice.modelsEmpty')}</p>}
+          {modelsState === 'error' && <p className={styles.voiceModelError} role="alert">
+            {t(modelsError === 'AI_CONNECTION_VOICE_KEY_INVALID' ? 'aiSettings.voice.modelsKeyRejected' : 'aiSettings.voice.modelsError')}
+          </p>}
         </Field>
         <VoiceChoiceField id="teacher-voice-name" label={t('aiSettings.voice.voice')} value={draft.voiceName} disabled={busy} options={(view.voices[draft.adapter] ?? []).map(name => ({ value: name, label: name }))} onChange={voiceName => { setDraft({ ...draft, voiceName }); setTested(false) }} />
       </div>
       <p className={styles.meta}>{t('aiSettings.voice.formNote')}</p>
-      {tested && <p className={styles.voiceSuccess} role="status">{t('aiSettings.voice.tested')}</p>}
+      {tested && <p className={styles.voiceSuccess} role="status">{t('aiSettings.voice.testSucceeded')}</p>}
       <div className={styles.voiceActions}>
         <Button variant="outline" disabled={busy} onClick={() => { setDraft(null); setChoosingOwn(false); setError('') }}>{t('aiSettings.cancel')}</Button>
         <Button variant="outline" disabled={busy || !draft.model.trim()} onClick={() => { void test() }}>{testing ? t('aiSettings.voice.testing') : t('aiSettings.voice.test')}</Button>
@@ -176,7 +225,7 @@ export function TeacherVoiceConnection() {
       </div>
     </div> : view.mode === 'own' && view.key_usable ? <div className={styles.voiceFormBody}>
       <div className={styles.voiceHead}><h2 className={styles.cardTitle}>{t('aiSettings.voice.title')}</h2><Button variant="outline" onClick={() => startEdit()}>{t('aiSettings.replace')}</Button></div>
-      <p className={styles.voiceSuccess} role="status">{t('aiSettings.voice.tested')}</p>
+      <p className={styles.voiceSuccess} role="status">{t('aiSettings.voice.configured')}</p>
       <dl className={styles.voiceFacts}>
         <div><dt>{t('aiSettings.voice.service')}</dt><dd>{SERVICE[view.adapter as Adapter]}</dd></div>
         <div><dt>{t('aiSettings.voice.model')}</dt><dd>{view.model}</dd></div>
@@ -195,5 +244,32 @@ export function TeacherVoiceConnection() {
     </div>}
     </section>
     <p className={styles.meta}>{t('aiSettings.voice.keyFootnote')}</p>
+    {deleteConfirm && <Dialog
+      title={t('aiSettings.voice.deleteDialog.title')}
+      tone="danger"
+      onClose={() => { if (!deleting) setDeleteConfirm(false) }}
+      closeOnBackdrop={!deleting}
+      footer={<>
+        <Button variant="quiet" disabled={deleting} data-autofocus onClick={() => setDeleteConfirm(false)}>{t('aiSettings.cancel')}</Button>
+        <Button variant="danger" disabled={deleting} onClick={() => { void removeKey() }}>{t(deleting ? 'aiSettings.deleting' : 'aiSettings.deleteKey')}</Button>
+      </>}
+    >
+      <p>{t('aiSettings.voice.deleteDialog.body')}</p>
+    </Dialog>}
+    {confirmMode && <Dialog
+      title={t('aiSettings.voice.confirmModeTitle')}
+      onClose={() => { if (!busy) setConfirmMode(null) }}
+      closeOnBackdrop={!busy}
+      footer={<>
+        <Button variant="outline" disabled={busy} onClick={() => setConfirmMode(null)}>{t('aiSettings.cancel')}</Button>
+        <Button variant="primary" disabled={busy} data-autofocus onClick={() => { void confirmModeChange() }}>{t('aiSettings.confirm')}</Button>
+      </>}
+    >
+      <div className={styles.dialogBody}>
+        <p className={styles.dialogStrong}>{t(confirmMode === 'system' ? 'aiSettings.voice.confirmToSystem' : 'aiSettings.voice.confirmToOwn')}</p>
+        <p>{t(confirmMode === 'system' ? 'aiSettings.voice.confirmSystemDetails' : 'aiSettings.voice.confirmOwnDetails')}</p>
+        <p>{t('aiSettings.voice.activeVoiceWarning')}</p>
+      </div>
+    </Dialog>}
   </section>
 }

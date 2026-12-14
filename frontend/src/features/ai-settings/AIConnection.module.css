@@ -150,6 +150,7 @@
 .voiceActions { justify-content: flex-end; padding-top: 4px; }
 .voiceSuccess { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--ui-color-primary-soft); color: var(--ui-color-primary); font-size: 14px; }
 .voiceModelNotice { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ui-color-warning-ink); }
+.voiceModelError { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ui-color-error-ink); }
 .voiceFacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .voiceFacts dt { color: var(--ui-color-muted); font-size: 13px; }
 .voiceFacts dd { margin: 6px 0 0; overflow-wrap: anywhere; }

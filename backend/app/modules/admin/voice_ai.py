@@ -5,6 +5,8 @@ ai-providers; this page answers with its own `VOICE_AI_*` codes, like the 系統
 `SYSTEM_AI_*`. Provider calls happen between transactions, never inside one.
 """
 
+import time
+
 from sqlalchemy.orm import Session
 from typing import Any
 
@@ -76,6 +78,23 @@ def save(db: Session, config: ai_service.VoiceConfig, actor_id: str, seen: float
     if (row.updated_at if row is not None else None) != seen:
         raise _error("CHANGED", 409)
     ai_service.save_voice_profile(db, owner.id, config, actor_id)
+
+
+def delete(db: Session, actor_id: str, seen: float) -> None:
+    """Forget the saved voice key; the timestamp prevents deleting a newer admin's change."""
+    owner = course_service.lock_practice_owner(db)
+    row = ai_service.voice_profile(db, owner.id)
+    if row is None or row.updated_at != seen:
+        raise _error("CHANGED", 409)
+    row.enabled = False
+    row.encrypted_secret = None
+    row.secret_last4 = None
+    row.updated_at = time.time()
+    row.metadata_json = {
+        **(row.metadata_json or {}),
+        "admin_deleted": True,
+        "updated_by_account_id": actor_id,
+    }
 
 
 def view(db: Session) -> VoiceAIView:

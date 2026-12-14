@@ -3,7 +3,7 @@
 The URL check (DNS) and every provider call run between two transactions, never inside one.
 """
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 
 from app.modules.ai_connection import connection, usage, voice
 from app.modules.ai_connection import service as checks
@@ -74,6 +74,16 @@ async def put_connection(body: AIConnectionInput, request: Request) -> AIConnect
         _teacher(db, request, mutation=True)
         connection.save(db, owner_id, form, config, before.seen)
     with transaction() as db:
+        return connection.view(db, owner_id)
+
+
+@router.delete("", response_model=AIConnectionView)
+def delete_connection(
+    request: Request, expected_updated_at: float = Query(...)
+) -> AIConnectionView:
+    with transaction() as db:
+        owner_id = _teacher(db, request, mutation=True)
+        connection.delete(db, owner_id, expected_updated_at)
         return connection.view(db, owner_id)
 
 
@@ -148,6 +158,16 @@ async def put_voice_connection(body: VoiceConnectionInput, request: Request) -> 
         owner_id = _teacher(db, request, mutation=True)
         ai_service.save_teacher_voice(db, owner_id, config, seen=before.updated_at)
     with transaction() as db:
+        return _voice_view(db, owner_id)
+
+
+@router.delete("/voice", response_model=VoiceConnectionView)
+def delete_voice_connection(
+    request: Request, expected_updated_at: float = Query(...)
+) -> VoiceConnectionView:
+    with transaction() as db:
+        owner_id = _teacher(db, request, mutation=True)
+        voice.delete(db, owner_id, expected_updated_at)
         return _voice_view(db, owner_id)
 
 

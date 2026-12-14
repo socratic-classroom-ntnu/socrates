@@ -134,7 +134,13 @@ def view(
         "system_available": system_available,
         "voices": {adapter: list(names) for adapter, names in ai_service.VOICES.items()},
         "default_voices": dict(ai_service.DEFAULT_VOICE),
+        "updated_at": saved.updated_at,
     }
+
+
+def delete(db: Session, owner_id: str, expected_updated_at: float) -> None:
+    if not ai_service.delete_teacher_voice_key(db, owner_id, expected_updated_at):
+        raise error("CHANGED", 409)
 
 
 def system_available(db: Session) -> bool:

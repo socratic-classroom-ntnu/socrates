@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
+import { Menu } from '../../components/Menu'
 import {
-  applyAIConnection, listAIConnectionModels, testAIConnection,
+  applyAIConnection, deleteAIConnection, listAIConnectionModels, testAIConnection,
   type AIConnectionInput, type AIConnectionModelsInput, type AIConnectionView,
 } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { Button, describedBy, Field, FieldError, FieldHint, PasswordInput, Select } from '../../ui'
+import { Button, describedBy, Field, FieldError, FieldHint, iconButtonClass, PasswordInput, Select } from '../../ui'
 import styles from './AIConnection.module.css'
 import { ADAPTERS, COMPATIBLE, FIELD_OF, useFailureText, useServiceName, type FieldName } from './aiConnectionServices'
 import { ConnectionAlert } from './ConnectionAlert'
@@ -50,9 +51,10 @@ function formOf(own: AIConnectionView['own']): Form {
  * 「測試」只測；「套用」由後端先測、成功才存，失敗時原本的連線不變。取代正在用的自己的金鑰前
  * 先確認（B01）；第一次設定或從系統提供換過來不確認。
  */
-export function AIConnectionForm({ view, onApplied, onCancel, onState }: {
+export function AIConnectionForm({ view, onApplied, onDeleted, onCancel, onState }: {
   view: AIConnectionView
   onApplied: (view: AIConnectionView) => void
+  onDeleted: (view: AIConnectionView) => void
   onCancel?: () => void
   onState: (state: FormState) => void
 }) {
@@ -66,6 +68,8 @@ export function AIConnectionForm({ view, onApplied, onCancel, onState }: {
   const [applying, setApplying] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const [deleteConfirm, setDeleteConfirm] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   // Bumped by every edit and every new test: a reply that is not for the latest one is dropped.
   const latest = useRef(0)
   const [list, setList] = useState<ModelList>({ state: 'idle' })
@@ -143,6 +147,19 @@ export function AIConnectionForm({ view, onApplied, onCancel, onState }: {
     }
   }
 
+  async function removeKey() {
+    const updatedAt = own?.updated_at
+    if (updatedAt == null || deleting) return
+    setDeleting(true)
+    try {
+      onDeleted(await deleteAIConnection(updatedAt))
+      setDeleteConfirm(false)
+    } catch (problem) {
+      setFailure(failureText(problem))
+      setDeleting(false)
+    }
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!ready || busy) return
@@ -165,7 +182,17 @@ export function AIConnectionForm({ view, onApplied, onCancel, onState }: {
 
   return <>
     <form aria-label={title} autoComplete="off" className={`${styles.card} ${styles.form}`} onSubmit={submit}>
-      <h2 className={styles.cardTitle}>{title}</h2>
+      <div className={styles.cardHead}>
+        <h2 className={styles.cardTitle}>{title}</h2>
+        {own && <Menu
+          label={t('aiSettings.connectionActions')}
+          trigger={<span aria-hidden="true">⋮</span>}
+          align="end"
+          triggerClassName={iconButtonClass('quiet')}
+          disabled={busy || deleting}
+          items={[{ key: 'delete-key', label: t('aiSettings.deleteKey'), danger: true, onSelect: () => setDeleteConfirm(true) }]}
+        />}
+      </div>
       <div className={styles.fields} data-compatible={form.adapter === COMPATIBLE}>
         <Field id="ai-adapter" label={t('aiSettings.serviceLabel')} invalid={Boolean(errorOn('adapter'))}>
           <Select
@@ -257,6 +284,20 @@ export function AIConnectionForm({ view, onApplied, onCancel, onState }: {
       <div className={styles.dialogBody}>
         <p className={styles.dialogStrong}>{t('aiSettings.confirmStrong')}</p>
         <p>{t('aiSettings.confirmBody')}</p>
+      </div>
+    </Dialog>}
+    {deleteConfirm && <Dialog
+      title={t('aiSettings.deleteDialog.title')}
+      tone="danger"
+      onClose={() => { if (!deleting) setDeleteConfirm(false) }}
+      closeOnBackdrop={!deleting}
+      footer={<>
+        <Button variant="quiet" disabled={deleting} data-autofocus onClick={() => setDeleteConfirm(false)}>{t('aiSettings.cancel')}</Button>
+        <Button variant="danger" disabled={deleting} onClick={() => { void removeKey() }}>{t(deleting ? 'aiSettings.deleting' : 'aiSettings.deleteKey')}</Button>
+      </>}
+    >
+      <div className={styles.dialogBody}>
+        <p>{t('aiSettings.deleteDialog.body')}</p>
       </div>
     </Dialog>}
   </>

@@ -102,7 +102,9 @@ def test_a_save_waits_for_the_startup_import_and_then_refuses(postgres_client, m
     a.join(timeout=5)
     b.join(timeout=5)
     assert not errors, errors
-    assert order == ["A_imported", "B_SYSTEM_AI_CHANGED"]
+    # Both outcomes happen after A releases its transaction lock. B may append its outcome
+    # before A's thread resumes from commit, so list order is not a reliable commit-order signal.
+    assert len(order) == 2 and set(order) == {"A_imported", "B_SYSTEM_AI_CHANGED"}
     with storage.transaction() as db:
         (row,) = db.scalars(select(ProviderProfile)).all()
         assert row.default_model == "deploy-model"

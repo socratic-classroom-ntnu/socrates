@@ -125,9 +125,14 @@ export function banner({ title, errs = [], actions = [], kind = 'error' }) {
 
 // ── 小元件 ──
 export const chip = (cls, text) => h('span', { class: 'chip ' + cls }, text);
+const showTag = (v) => (typeof v === 'boolean' ? (v ? '是' : '否') : v || '（空）');
 export function tagsOf(res) {
   const p = res?.parsed;
-  return p ? [chip('move', 'move：' + p.move)] : [];
+  if (!p) return [];
+  const tags = Object.entries(res.tags || {}).map(([k, t]) => (t.ok
+    ? (t.match === false ? chip('bad', `${k}：${showTag(t.value)}（題庫期望 ${showTag(t.expected)}）`) : chip('label', `${k}：${showTag(t.value)}${t.match === true ? ' ✓' : ''}`))
+    : chip('bad', `${k}：${t.problem}`)));
+  return [chip('move', 'move：' + p.move), ...tags];
 }
 const yn = (v) => (v === true ? '✓ 是' : v === false ? '✗ 否' : String(v));
 
@@ -138,7 +143,9 @@ export function judgeView(res, { onlyDiffAgainst } = {}) {
   const cs = res.checks || [];
   const bad = cs.filter((c) => c.status === 'fail').length;
   const good = cs.filter((c) => c.status === 'pass').length;
-  const obsRows = Object.entries(o).map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, typeof v === 'boolean' ? yn(v) : v)));
+  const obsRows = Object.entries(o).map(([k, v]) => h('tr', {}, h('td', {}, k, res.tags?.[k] ? h('span', { class: 'chip label', style: 'margin-left:6px' }, '試跑') : null),
+    h('td', {}, typeof v === 'boolean' ? yn(v) : v, res.tags?.[k] && !res.tags[k].ok ? h('span', { class: 'bad-t', style: 'margin-left:8px' }, res.tags[k].problem) : null,
+    res.tags?.[k]?.match !== undefined && res.tags[k].expected !== undefined ? h('span', { class: res.tags[k].match ? 'ok-t' : 'bad-t', style: 'margin-left:8px' }, `題庫期望 ${showTag(res.tags[k].expected)}${res.tags[k].match ? ' ✓' : res.tags[k].match === false ? ' ✗ 不一樣' : ''}`) : null)));
   const checkRows = cs.map((c) => h('div', { class: 'check' },
     svg(c.status === 'pass' ? ICON.check : c.status === 'fail' ? ICON.x : '<path d="M5 12h14"/>', 16),
     h('span', { class: 'k' }, c.id), h('span', { class: 'd' }, c.label),
@@ -191,7 +198,7 @@ export function diffJudge(a, b) {
   for (const k of Object.keys(pa.observations)) cmp(k, pa.observations[k], pb.observations[k]);
   const ca = Object.fromEntries((a.checks || []).map((c) => [c.id, c.status])), cb = Object.fromEntries((b.checks || []).map((c) => [c.id, c.status]));
   for (const k of new Set([...Object.keys(ca), ...Object.keys(cb)])) cmp('檢查 ' + k, ca[k], cb[k]);
-  const show = (v) => (typeof v === 'boolean' ? (v ? '是' : '否') : v === 'pass' ? '通過' : v === 'fail' ? '沒過' : v === 'na' ? '不適用' : String(v));
+  const show = (v) => (v === undefined ? '—（這邊沒有）' : typeof v === 'boolean' ? (v ? '是' : '否') : v === 'pass' ? '通過' : v === 'fail' ? '沒過' : v === 'na' ? '不適用' : String(v));
   return h('div', { style: 'display:flex;flex-direction:column;gap:6px' },
     rows.map(([k, x, y]) => h('div', { class: 'check' }, h('span', { class: 'hlline' }, '≠ ' + k), h('span', { class: 'v' }, `A ${show(x)} → B ${show(y)}`))),
     h('div', { class: 'note' }, `${same} 項 A、B 都一樣`));

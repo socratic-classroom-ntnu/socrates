@@ -179,7 +179,7 @@ function found(extra: Record<string, unknown> = {}) {
     sources: [{ url: 'https://www.nature.com/articles/x', title: 'The Moral Machine experiment', outlet: 'nature.com', excerpt: '多數人傾向救較多的人。' }],
     material: null,
     suggestions: [],
-    quotes: [],
+    experts: [],
     created_at: 1,
     ...extra,
   }
@@ -395,51 +395,44 @@ test('an ended activity closes 查一查', async () => {
   expect(typedApi).not.toHaveBeenCalled()
 })
 
-const KANT = {
-  id: 'kant-humanity',
-  name: '康德',
-  name_original: 'Immanuel Kant',
-  years: '1724–1804',
-  school: '義務論',
-  quote: '要這樣行動：無論是你自己或任何其他人身上的人性，你都永遠同時把它當作目的，絕不只當作手段。',
-  original: 'So act that you use humanity, whether in your own person or in the person of any other, always at the same time as an end, never merely as a means.',
-  original_note: '英譯：Mary Gregor（劍橋版，1997）',
-  work: '《道德形上學基礎》Groundwork of the Metaphysics of Morals',
-  year: '1785',
-  locator: '第二章（學院版 4:429）',
-  plain: '每個人本身就有價值。',
-  objection: '這樣的堅持是否反而忽略了那些人的價值？',
-  application: '有人認為扳動轉轍器沒有利用工人；也有人認為選擇讓他死就是把他當成工具。',
-  source_url: null,
-  reading_title: "Stanford Encyclopedia of Philosophy: Kant's Moral Philosophy",
-  reading_url: 'https://plato.stanford.edu/entries/kant-moral/',
+const FOOT = {
+  name: '菲莉帕・芙特（Philippa Foot）',
+  identity: '哲學家',
+  view: '她提出電車難題，區分做與讓它發生。',
+  url: 'https://plato.stanford.edu/entries/doing-allowing/',
+  outlet: 'plato.stanford.edu',
+  title: 'Doing vs. Allowing Harm',
 }
-const BENTHAM = { ...KANT, id: 'bentham-greatest-happiness', name: '邊沁', name_original: 'Jeremy Bentham', school: '效益主義', quote: '最大多數人的最大幸福，是衡量對錯的標準。', application: '' }
+const PROFESSOR = { name: '某位教授', identity: '倫理學者', view: '認為救多數人比較好。', url: 'https://www.cna.com.tw/news/2', outlet: '中央社', title: '中央社' }
 
-test('哲學家怎麼看 shows sourced quotes side by side, each with its details', async () => {
+test('專家怎麼說 shows one card per person, each opening its page', async () => {
   routes({ '/activities/a-1/materials': { items } })
-  jest.mocked(typedApi).mockResolvedValue(found({ kind: 'philosophers', sources: [], summary: '', quotes: [BENTHAM, KANT] }) as never)
+  jest.mocked(typedApi).mockResolvedValue(found({ kind: 'experts', sources: [], summary: '', experts: [FOOT, PROFESSOR] }) as never)
   show()
   searchTab()
-  fireEvent.click(await screen.findByRole('button', { name: /哲學家怎麼看/ }))
+  expect(screen.queryByRole('button', { name: /哲學家怎麼看/ })).not.toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: /專家怎麼說/ }))
   expect(typedApi).toHaveBeenCalledWith('/solo/activities/{activity_id}/searches', 'POST', expect.objectContaining({
-    body: { kind: 'philosophers', query: '', after: null },
+    body: { kind: 'experts', query: '', after: null },
   }))
-  expect(await screen.findByText('哲學家怎麼說')).toBeInTheDocument()
-  expect(screen.getByText('不同立場並列，不判斷誰對 · 點卡片看詳細')).toBeInTheDocument()
-  const cards = screen.getAllByRole('button', { name: /詳細/ })
+  expect(await screen.findByText('不同立場並列，不判斷誰對')).toBeInTheDocument()
+  const cards = screen.getAllByRole('link', { name: /看原文/ })
   expect(cards).toHaveLength(2)
-  fireEvent.click(cards[1])
-  expect(screen.getByRole('heading', { name: /康德/ })).toBeInTheDocument()
-  expect(screen.getByText(/So act that you use humanity/)).toBeInTheDocument()
-  expect(screen.getByText('中文是本站的翻譯，以原句為準。')).toBeInTheDocument()
-  expect(screen.getByText('出處：《道德形上學基礎》Groundwork of the Metaphysics of Morals · 1785，第二章（學院版 4:429）')).toBeInTheDocument()
-  expect(screen.getByText('套到這個情境')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /延伸閱讀/ })).toHaveAttribute('href', 'https://plato.stanford.edu/entries/kant-moral/')
-  fireEvent.click(screen.getByRole('button', { name: '名言列表' }))
-  fireEvent.click(screen.getAllByRole('button', { name: /詳細/ })[0])
-  // No note was written for this one: the section is left out, never made up.
-  expect(screen.queryByText('套到這個情境')).not.toBeInTheDocument()
+  expect(cards[0]).toHaveAttribute('href', FOOT.url)
+  expect(within(cards[0]).getByText('哲學家')).toBeInTheDocument()
+  expect(within(cards[0]).getByText(FOOT.name)).toBeInTheDocument()
+  expect(within(cards[0]).getByText(FOOT.view)).toBeInTheDocument()
+  expect(within(cards[1]).getByText('倫理學者')).toBeInTheDocument()
+})
+
+test('專家怎麼說 that found no one says so, with no card made up', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found({ kind: 'experts', outcome: 'empty', counted: false, sources: [], summary: '', experts: [] }) as never)
+  show()
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /專家怎麼說/ }))
+  expect(await screen.findByText('網路上也沒有找到相符的資料')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /看原文/ })).not.toBeInTheDocument()
 })
 
 // ---- on a phone ------------------------------------------------------------------------------

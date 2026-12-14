@@ -719,7 +719,7 @@ class DecisionFactorsView(View):
 # do not count.
 SEARCH_LIMIT = 20
 SEARCH_QUERY_LIMIT = 200
-SearchKind = Literal["free", "news", "philosophers", "opposing", "terms"]
+SearchKind = Literal["free", "news", "experts", "opposing", "terms"]
 SearchOutcome = Literal["results", "empty", "declined"]
 
 
@@ -774,27 +774,17 @@ class SoloSearchMaterialView(View):
     excerpt: str
 
 
-class PhilosopherQuoteView(View):
-    """One of 哲學家怎麼看's quotes, from the curated list (never written by the AI). application
-    is the AI's note on how the idea could bear on this scenario; empty when it wrote none."""
+class SoloSearchExpertView(View):
+    """One card of 專家怎麼說: a person (or an institution) who spoke on this issue, as a page the
+    web search returned says. identity is who they are (電腦科學家, 環境部); view is their view in
+    the student's language; url is that page, outlet its site and title its title."""
 
-    id: str
     name: str
-    name_original: str
-    years: str
-    school: str
-    quote: str
-    original: str
-    original_note: str
-    work: str
-    year: str
-    locator: str
-    plain: str
-    objection: str
-    application: str
-    source_url: str | None
-    reading_title: str
-    reading_url: str
+    identity: str
+    view: str
+    url: str
+    outlet: str
+    title: str
 
 
 class SoloSearchView(View):
@@ -810,7 +800,7 @@ class SoloSearchView(View):
     sources: list[SoloSearchSourceView]
     material: SoloSearchMaterialView | None
     suggestions: list[str]
-    quotes: list[PhilosopherQuoteView]
+    experts: list[SoloSearchExpertView]
     created_at: float
 
 

@@ -139,7 +139,7 @@ class SoloSearch(Base):
     """One 查一查 of a student in an activity, kept so 剛才查過的 can show it again.
 
     Only the student reads it: the tutor and the teacher never see what was searched. kind is the
-    direction picked (news, opposing, terms, philosophers, or free for typed words); query is what
+    direction picked (news, opposing, terms, experts, or free for typed words); query is what
     the student typed. outcome is results, empty (nothing found) or declined (the student asked for
     the answer); only results count toward the activity's search limit. result holds what the page
     shows (the summary, the sources, the teacher's material that matched, other ways to search).

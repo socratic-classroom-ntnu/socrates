@@ -435,23 +435,6 @@ class ResearchScreen(Strict):
     suggestions: list[str] = Field(max_length=3)
 
 
-class PhilosopherPickItem(Strict):
-    id: str = Field(min_length=1, max_length=60)
-    application: str = Field(max_length=400)
-
-
-class PhilosopherPick(Strict):
-    """philosopher_pick output: for a student's 哲學家怎麼看, which of the curated quotes speak to
-    this scenario. ids come from the candidates given (the backend drops any other); the model
-    never writes a quote. application: two or three sentences on how the idea could bear on the
-    scenario, reading it more than one way, without quoting or taking a side. own_thinking=1, as in
-    ResearchScreen: the student asks for the answer, and nothing is picked.
-    """
-
-    own_thinking: int = Field(ge=0, le=1)
-    picks: list[PhilosopherPickItem] = Field(max_length=4)
-
-
 class WebSource(Strict):
     """A page the provider's web search attached to its answer (not a link the model wrote)."""
 

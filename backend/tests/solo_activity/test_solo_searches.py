@@ -14,7 +14,7 @@ from sqlalchemy import delete, func, select
 from app.modules.ai_providers import classroom_gateway
 from app.modules.course_management.repositories import Enrollment
 from app.modules.platform import storage
-from app.modules.solo_activity import philosophers, research
+from app.modules.solo_activity import research
 from app.modules.solo_activity.contracts import SEARCH_LIMIT
 from app.modules.solo_activity.enrollment_records import HOOK
 from app.modules.solo_activity.repositories import SoloSearch
@@ -192,13 +192,12 @@ def test_typed_words_asking_for_the_answer_are_still_turned_back(client, provide
     assert len(calls) == 1
 
 
-def test_the_philosophers_picked_alone_are_never_turned_back(client, provider):
+def test_experts_picked_alone_are_never_turned_back(client, provider):
     _, replies = provider
     s = setup(client)
-    replies.append({"own_thinking": 1, "picks": []})
-    body = search(client, s["activity_id"], kind="philosophers").json()
-    assert body["outcome"] == "results"
-    assert len({q["school"] for q in body["quotes"]}) >= 2
+    replies += [DECLINE, EXPERTS_FOUND]
+    body = search(client, s["activity_id"], kind="experts").json()
+    assert body["outcome"] == "results" and len(body["experts"]) == 2
 
 
 def test_asking_for_the_answer_is_turned_back_without_a_search(client, provider):
@@ -403,98 +402,117 @@ def test_a_search_past_its_time_fails_and_is_not_kept(client, provider, monkeypa
     assert kept() == 0
 
 
-# ---- 哲學家怎麼看 ----------------------------------------------------------------------------
+# ---- 專家怎麼說 ------------------------------------------------------------------------------
 
-PICK = {
-    "own_thinking": 0,
-    "picks": [
+EXPERTS_SCREEN = {"own_thinking": 0, "query": "電車難題 哲學家 看法", "suggestions": []}
+SEP = "https://plato.stanford.edu/entries/doing-allowing/"
+CNA = "https://www.cna.com.tw/news/2"
+EXPERTS_ANSWER = {
+    "field": "哲學",
+    "experts": [
         {
-            "id": "bentham-greatest-happiness",
-            "application": "有人認為救五個人比較好；也有人認為人數不是唯一要看的。",
+            "name": "菲莉帕・芙特（Philippa Foot）",
+            "identity": "哲學家",
+            "view": "她提出電車難題，區分**做**與**讓它發生**。",
+            "url": SEP,
         },
+        {"name": "某位教授", "identity": "倫理學者", "view": "認為救多數人比較好。", "url": CNA},
+        # On no page the search returned: made up, not shown.
+        {"name": "虛構人物", "identity": "專家", "view": "編的。", "url": "https://fake.example/x"},
+        # The same person again: shown once.
         {
-            "id": "kant-humanity",
-            "application": "有人認為扳動轉轍器沒有利用工人；也有人認為選擇讓他死就是把他當成工具。",
+            "name": "菲莉帕・芙特（Philippa Foot）",
+            "identity": "哲學家",
+            "view": "重複。",
+            "url": SEP,
         },
-        {"id": "made-up-quote", "application": "不存在的名言。"},
+        {"name": "", "identity": "哲學家", "view": "沒有名字。", "url": SEP},
+    ],
+}
+EXPERTS_FOUND = {
+    "text": json.dumps(EXPERTS_ANSWER, ensure_ascii=False),
+    "sources": [
+        {"url": SEP, "title": "Doing vs. Allowing Harm", "quote": ""},
+        {"url": CNA, "title": "", "quote": ""},
     ],
 }
 
 
-def test_philosophers_come_only_from_the_curated_list(client, provider, monkeypatch):
+def test_experts_are_searched_and_shown_only_on_pages_the_search_returned(client, provider):
     calls, replies = provider
     s = setup(client)
-    # No web search is needed: any connection picks from the list.
-    monkeypatch.setattr(research, "supports_web_search", lambda binding: False)
-    replies.append(PICK)
+    replies += [EXPERTS_SCREEN, EXPERTS_FOUND]
 
-    response = search(client, s["activity_id"], kind="philosophers")
+    response = search(client, s["activity_id"], kind="experts")
 
     assert response.status_code == 201, response.text
     body = response.json()
     assert body["outcome"] == "results" and body["counted"] is True
-    assert [q["id"] for q in body["quotes"]] == ["bentham-greatest-happiness", "kant-humanity"]
-    kant = body["quotes"][1]
-    data = philosophers.quotes()["kant-humanity"]
-    assert kant["quote"] == data["quote"]["zh-Hant"]
-    assert kant["original"] == data["original"]
-    assert kant["school"] == "義務論" and kant["year"] == "1785"
-    assert kant["application"].startswith("有人認為扳動")
-    [call] = calls
-    sent = context(call)
-    assert {c["id"] for c in sent["candidates"]} == set(philosophers.quotes())
-    assert all("quote" not in c for c in sent["candidates"])
-    assert "web_search" not in call["options"]
-
-
-def test_one_school_only_gets_another_beside_it(client, provider):
-    _, replies = provider
-    s = setup(client)
-    replies.append(
+    assert body["experts"] == [
         {
-            "own_thinking": 0,
-            "picks": [
-                {"id": "kant-humanity", "application": ""},
-                {"id": "kant-universal-law", "application": "他說「照規則做」。"},
-            ],
-        }
-    )
-    body = search(client, s["activity_id"], kind="philosophers").json()
-    schools = {q["school"] for q in body["quotes"]}
-    assert len(schools) >= 2
-    # A note that quotes is not shown: the quotes come from the list only.
-    assert all(q["application"] == "" for q in body["quotes"])
+            "name": "菲莉帕・芙特（Philippa Foot）",
+            "identity": "哲學家",
+            "view": "她提出電車難題，區分做與讓它發生。",
+            "url": SEP,
+            "outlet": "plato.stanford.edu",
+            "title": "Doing vs. Allowing Harm",
+        },
+        {
+            "name": "某位教授",
+            "identity": "倫理學者",
+            "view": "認為救多數人比較好。",
+            "url": CNA,
+            "outlet": "中央社",
+            "title": "中央社",
+        },
+    ]
+    screen, experts = calls
+    assert context(screen)["search_kind"] == "experts"
+    assert experts["options"]["web_search"]["max_uses"] == research.SEARCH_USES
+    assert context(experts)["search_query"] == "電車難題 哲學家 看法"
+    assert "student_query" not in context(experts)
+    listed = searches(client, s["activity_id"])["items"]
+    assert listed[0]["experts"] == body["experts"]
 
 
-def test_asking_the_philosophers_for_the_answer_is_turned_back(client, provider):
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"field": "哲學", "experts": []},
+        # Everyone named is on a page the search did not return.
+        {"field": "哲學", "experts": [EXPERTS_ANSWER["experts"][2]]},
+        "不是 JSON 的一段話",
+    ],
+)
+def test_no_expert_on_a_returned_page_is_nothing_found_and_free(client, provider, answer):
     _, replies = provider
     s = setup(client)
-    replies.append({"own_thinking": 1, "picks": []})
-    body = search(client, s["activity_id"], kind="philosophers", query="哪個哲學家是對的？").json()
-    assert body["outcome"] == "declined" and body["quotes"] == []
+    text = answer if isinstance(answer, str) else json.dumps(answer, ensure_ascii=False)
+    replies += [EXPERTS_SCREEN, {"text": text, "sources": EXPERTS_FOUND["sources"]}]
+    body = search(client, s["activity_id"], kind="experts").json()
+    assert body["outcome"] == "empty" and body["counted"] is False and body["experts"] == []
+    assert searches(client, s["activity_id"])["used"] == 0
 
 
-def test_quotes_are_shown_in_the_students_language(client, provider):
-    _, replies = provider
+def test_experts_need_a_connection_that_can_search(client, provider, monkeypatch):
+    calls, _ = provider
     s = setup(client)
-    replies.append(PICK)
-    search(client, s["activity_id"], kind="philosophers")
-    with storage.transaction() as db:
-        row = db.scalars(select(SoloSearch)).one()
-        shown = research.view(row, "en")
-    assert shown["quotes"][0]["name"] == "Jeremy Bentham"
-    assert shown["quotes"][0]["school"] == "Utilitarianism"
+    monkeypatch.setattr(research, "supports_web_search", lambda binding: False)
+    response = search(client, s["activity_id"], kind="experts")
+    assert response.status_code == 424 and calls == []
 
 
-@pytest.mark.parametrize("quote", list(philosophers.quotes().values()), ids=lambda q: q["id"])
-def test_every_quote_names_its_source(quote):
-    for field in ("name", "quote", "original_note", "work", "locator", "plain", "objection"):
-        assert quote[field]["zh-Hant"].strip() and quote[field]["en"].strip(), field
-    assert quote["original"].strip() and quote["year"].strip() and quote["years"].strip()
-    assert quote["school"] in philosophers._data()["schools"]
-    assert quote["reading"]["url"].startswith("https://plato.stanford.edu/entries/")
-    assert quote.get("source_url", "https://").startswith("https://")
-    assert quote["keywords"]
+def test_asking_the_experts_for_the_answer_is_turned_back(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    replies.append(DECLINE)
+    body = search(client, s["activity_id"], kind="experts", query="專家說哪邊是對的？").json()
+    assert body["outcome"] == "declined" and body["experts"] == [] and len(calls) == 1
+
+
+def test_philosophers_is_no_longer_a_direction(client, provider):
+    s = setup(client)
+    assert search(client, s["activity_id"], kind="philosophers").status_code == 422
 
 
 # ---- durable quota reservations -----------------------------------------------------------
@@ -640,3 +658,56 @@ def test_concurrent_preparations_cannot_reserve_beyond_twenty(client, monkeypatc
         results = list(executor.map(lambda _: attempt(), range(2)))
     assert results.count("SOLO_SEARCH_LIMIT") == 1
     assert kept() == 20
+
+
+# ---- 哲學家怎麼看 kept before 專家怎麼說 (migration 0042) --------------------------------------
+
+
+def _run_migration_0042() -> None:
+    import importlib.util
+    from pathlib import Path
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    path = (
+        Path(research.__file__).resolve().parents[3]
+        / "migrations/versions/0043_solo_search_experts.py"
+    )
+    spec = importlib.util.spec_from_file_location("migration_0042", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with storage.engine().begin() as connection:
+        with Operations.context(MigrationContext.configure(connection)):
+            module.upgrade()
+
+
+def test_a_philosophers_search_kept_before_shows_as_expert_cards(client, provider):
+    s = setup(client)
+    replies = provider[1]
+    replies += [SCREEN, FOUND]
+    kept_search = search(client, s["activity_id"], query="例子").json()
+    with storage.transaction() as db:
+        row = db.get(SoloSearch, kept_search["id"])
+        row.kind = "philosophers"
+        row.result = {
+            "search_terms": "",
+            "summary": "",
+            "digest": None,
+            "sources": [],
+            "material": None,
+            "suggestions": [],
+            "quotes": [
+                {"id": "kant-humanity", "application": "有人認為扳動是把人當工具。"},
+                {"id": "no-longer-known", "application": ""},
+            ],
+        }
+
+    _run_migration_0042()
+
+    (item,) = searches(client, s["activity_id"])["items"]
+    assert item["kind"] == "experts" and item["outcome"] == "results"
+    [kant] = item["experts"]
+    assert kant["name"] == "康德" and kant["identity"] == "哲學家・義務論"
+    assert kant["view"].endswith("有人認為扳動是把人當工具。")
+    assert kant["url"].startswith("https://") and kant["outlet"]

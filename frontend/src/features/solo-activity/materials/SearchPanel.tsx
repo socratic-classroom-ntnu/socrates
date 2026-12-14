@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { useT } from '../../../i18n/useT'
-import { PhilosopherQuotes } from './PhilosopherQuotes'
+import { ExpertCards } from './ExpertCards'
 import { BookIcon, ChevronDown, ChevronLeft, ExternalIcon, InfoIcon, LockIcon, PencilIcon, SearchIcon } from './icons'
 import type { SearchKind, SoloSearch, SoloSearchState } from './useSoloSearch'
 import styles from './Materials.module.css'
@@ -15,7 +15,7 @@ type Props = {
   onTalk(): void
 }
 
-const DIRECTIONS: SearchKind[] = ['news', 'philosophers', 'opposing', 'terms']
+const DIRECTIONS: SearchKind[] = ['news', 'experts', 'opposing', 'terms']
 
 /** 查一查 (V1-05 to V1-11): search beside the dialogue; what is searched stays with the student. */
 export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials, onTalk }: Props) {
@@ -100,8 +100,8 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
       {pending
         ? <div className={styles.searchLoading} role="status">
           <span className={styles.spinner} aria-hidden="true" />
-          <strong>{t(pending.kind === 'philosophers' ? 'quotes.loading' : 'search.loading')}</strong>
-          {pending.kind !== 'philosophers' && <span>{t('search.loadingHint')}</span>}
+          <strong>{t(pending.kind === 'experts' ? 'experts.loading' : 'search.loading')}</strong>
+          {pending.kind !== 'experts' && <span>{t('search.loadingHint')}</span>}
           <button type="button" className={styles.outline} onClick={search.cancel}>{t('search.cancel')}</button>
         </div>
         : problem === 'limit' || (usedUp && !current)
@@ -167,7 +167,7 @@ function History({ search }: { search: SoloSearchState }) {
     <h4 className={styles.subhead}>{t('search.history')}</h4>
     {shown.map(item => <button key={item.id} type="button" className={styles.historyItem} onClick={() => search.show(item)}>
       <span>{item.query || t(`search.kinds.${item.kind}`)}</span>
-      <span className={styles.small}>{t('search.found', { count: item.kind === 'philosophers' ? item.quotes.length : item.sources.length })}</span>
+      <span className={styles.small}>{t('search.found', { count: item.kind === 'experts' ? item.experts.length : item.sources.length })}</span>
     </button>)}
   </div>
 }
@@ -236,10 +236,10 @@ function Result({ found, onOpenMaterial, onTalk, onDirection, onAsk, followUp, s
       </div>
     </>
   }
-  if (found.kind === 'philosophers') {
+  if (found.kind === 'experts') {
     return <>
       <MaterialLine found={found} onOpenMaterial={onOpenMaterial} />
-      <PhilosopherQuotes key={found.id} found={found} />
+      <ExpertCards found={found} />
     </>
   }
   return <>

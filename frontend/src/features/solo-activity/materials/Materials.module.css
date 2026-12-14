@@ -148,23 +148,9 @@
 .followUp { display: flex; flex: none; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid #a99e8a; border-radius: 12px; background: var(--ui-classroom-paper); }
 .tabLock { display: inline-flex; }
 
-/* 哲學家怎麼看（V1-08、V1-08b） */
-.quotes { display: flex; flex-direction: column; gap: 8px; }
-.quoteCard { display: flex; width: 100%; box-sizing: border-box; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 14px; border: 1px solid var(--ui-classroom-line); border-radius: 12px; background: var(--ui-classroom-paper); color: #1e1c18; font: inherit; text-align: left; cursor: pointer; }
-.quoteCard:hover { border-color: #a99e8a; }
-.quoteCard:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
-.schoolTag { flex: none; padding: 1px 8px; border-radius: 6px; background: #f3ead6; color: #6e5034; font-size: 12px; font-weight: 700; }
-.nameOriginal { color: #57514a; font-size: 12px; font-weight: 400; }
-.quoteText { font-family: 'LXGW WenKai TC', 'Noto Serif TC', serif; font-size: 16px; line-height: 1.65; }
-.quoteDetail { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
-.quoteHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
-.quoteHead h4 { margin: 0; font-size: 18px; }
-.quoteBlock { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 12px 14px; border-left: 4px solid var(--ui-classroom-gold); border-radius: 0 10px 10px 0; background: var(--ui-classroom-paper); }
-.quoteBlock > p:first-child { margin: 0; font-family: 'LXGW WenKai TC', 'Noto Serif TC', serif; font-size: 17px; line-height: 1.7; }
-.quoteOriginal { margin: 0; color: #3a362f; font-size: 13px; line-height: 1.6; }
-.quoteSection { display: flex; flex-direction: column; gap: 4px; }
-.quoteSection h5 { margin: 0; color: #3a362f; font-size: 13px; }
-.quoteSection p { margin: 0; font-size: 14px; line-height: 1.7; }
+/* 專家怎麼說：每位一張卡，沿用來源卡 */
+.experts { display: flex; flex-direction: column; gap: 8px; }
+.identityTag { flex: none; padding: 1px 8px; border-radius: 6px; background: #f3ead6; color: #6e5034; font-size: 12px; font-weight: 700; }
 
 /* 手機：底部按鈕與抽屜（V1-14a～V1-14e） */
 .dock { display: flex; gap: 8px; padding: 0 0 8px; }

@@ -222,7 +222,7 @@ def test_a_search_kept_before_the_card_still_reads(client, provider):
                     ],
                     "material": None,
                     "suggestions": [],
-                    "quotes": [],
+                    "experts": [],
                 },
             )
         )

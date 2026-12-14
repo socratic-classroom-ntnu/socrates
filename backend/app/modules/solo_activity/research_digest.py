@@ -23,6 +23,9 @@ THINK = 200
 SUMMARY = 2000
 TITLE = 300
 EXCERPT = 600
+NAME = 120
+IDENTITY = 40
+VIEW = 500
 
 
 class _Loose(BaseModel):
@@ -47,6 +50,16 @@ class PageText(_Loose):
     language: str = Field(min_length=2, max_length=20)
     title: str = Field(default="", max_length=TITLE)
     excerpt: str = Field(default="", max_length=EXCERPT)
+
+
+class Expert(_Loose):
+    """A person or institution in 專家怎麼說, as the model named them: the page is checked
+    against the search's own results by the caller."""
+
+    name: str = Field(min_length=1, max_length=NAME)
+    identity: str = Field(min_length=1, max_length=IDENTITY)
+    view: str = Field(min_length=1, max_length=VIEW)
+    url: str = Field(min_length=1, max_length=2000)
 
 
 # ---- cleaning ------------------------------------------------------------------------------
@@ -210,3 +223,28 @@ def read(text: str) -> tuple[str, dict[str, Any] | None, list[PageText]]:
         if page.url.startswith(("https://", "http://")):
             pages.append(page)
     return summary, digest, pages
+
+
+def experts(text: str) -> list[Expert]:
+    """專家怎麼說's people from the answer's JSON object; whatever does not read is left out (no
+    markdown, http(s) pages only). An answer that is no object names no one."""
+    found = _object(text)
+    raw = found.get("experts") if found is not None else None
+    out: list[Expert] = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            expert = Expert.model_validate(
+                {
+                    "name": plain(str(item.get("name") or ""))[:NAME],
+                    "identity": plain(str(item.get("identity") or ""))[:IDENTITY],
+                    "view": plain(str(item.get("view") or ""))[:VIEW],
+                    "url": str(item.get("url") or "").strip(),
+                }
+            )
+        except ValidationError:
+            continue
+        if expert.url.startswith(("https://", "http://")):
+            out.append(expert)
+    return out

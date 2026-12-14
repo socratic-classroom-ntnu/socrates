@@ -35,7 +35,7 @@ INPUTS = {
         "output_locale",
     ),
     "student_research": ("scenario", "search_query", "search_kind", "previous", "output_locale"),
-    "philosopher_pick": ("scenario", "student_query", "candidates", "output_locale"),
+    "student_experts": ("scenario", "search_query", "previous", "output_locale"),
 }
 CITING = ("final_summary", "radar_scoring")
 
@@ -93,5 +93,11 @@ def test_the_research_screen_turns_back_only_a_request_for_the_answer():
         assert looked_up in screen
     assert "student_query 是空的（學生按了建議的方向）就一定是在找資料，own_thinking 給 0" in screen
     assert "情境結尾的提問是老師問學生的" in screen
-    pick = template("philosopher_pick")
-    assert "student_query 是空的" in pick and "情境結尾的提問是老師問學生的" in pick
+
+
+def test_the_experts_come_from_pages_by_field_and_are_never_made_up():
+    experts = template("student_experts")
+    assert "哲學家" in experts and "知名人物" in experts and "專家或專業機構" in experts
+    assert "每一位都必須出自搜尋結果裡的網頁" in experts
+    assert "不要硬湊" in experts and "不要編造或改寫任何人的原話" in experts
+    assert "不說哪一方比較對" in experts

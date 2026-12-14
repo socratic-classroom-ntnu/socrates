@@ -17,6 +17,11 @@ deadline plus a minute for cleanup, so a crashed worker cannot consume quota per
    three labelled points, a 想一想 question) and each cited page's title and excerpt in the
    student's language (research_digest); a page it did not translate is shown as cited.
 
+4. 專家怎麼說 (kind experts) searches the web with student_experts: who has spoken on this
+   issue (philosophers for a philosophical question, otherwise people known for a view on it,
+   then the field's experts or institutions), each on a page the provider returned. A person the
+   answer names on no such page is dropped; no one left is "nothing found".
+
 Only searches that found something count toward the limit; declines and searches that found
 nothing are kept but not counted, failures are not kept. The tutor never sees any of it, and
 neither does the teacher.
@@ -29,8 +34,8 @@ import functools
 import re
 import time
 import unicodedata
-from collections.abc import Callable
-from typing import Any
+from collections.abc import Awaitable, Callable
+from typing import Any, TypeVar
 from urllib.parse import unquote
 
 from sqlalchemy import delete, func, select
@@ -44,19 +49,21 @@ from app.modules.ai_providers.service import (
 from app.modules.course_management import service as course_service
 from app.modules.course_management.repositories import Activity, ActivityRevision, Course
 from app.modules.identity_access.repositories import Account
-from app.modules.llm_runtime.contracts import PhilosopherPick, ResearchScreen, WebResearch
+from app.modules.llm_runtime.contracts import ResearchScreen, WebResearch
 from app.modules.llm_runtime.service import compile_program, guarded_generate
 from app.modules.platform.errors import DomainError
 from app.modules.platform.rate_limit import enforce_rate_limit
 from app.modules.platform.storage import transaction
-from app.modules.solo_activity import philosophers, research_digest, service
+from app.modules.solo_activity import research_digest, service
 from app.modules.solo_activity.contracts import SEARCH_LIMIT, SoloSearchBody
 from app.modules.solo_activity.repositories import SoloSearch
 from app.modules.solo_activity.tutor_chain import course_bindings
 
+T = TypeVar("T")
+
 SCREEN = "student_research_screen"
 RESEARCH = "student_research"
-PICK = "philosopher_pick"
+EXPERTS = "student_experts"
 # The whole search ends within REQUEST_SECONDS, under the proxy's 130 seconds
 # (deploy/stage/nginx.conf.template); each call has its own cap inside it.
 REQUEST_SECONDS = 120
@@ -78,6 +85,7 @@ ANTHROPIC_DOMAINS = (
     "britannica.com",
 )
 SOURCES_SHOWN = 5
+EXPERTS_SHOWN = 4
 EXCERPT = 360
 PREVIOUS_SUMMARY = 600
 # Every search, whatever its outcome, per student per hour: declines and empty searches are free
@@ -145,8 +153,7 @@ def prepare(
     enforce_rate_limit(db, f"solo-search:{account.id}", HOURLY, 3600, error_code="RATE_LIMITED")
     bindings = course_bindings(db, course, service.ROLE)
     searchers = [b for b in bindings if supports_web_search(b)]
-    # 哲學家怎麼看 reads the curated quotes, not the web: any connection will do.
-    if not (bindings if body.kind == "philosophers" else searchers):
+    if not searchers:
         raise DomainError("SOLO_SEARCH_UNAVAILABLE", 424)
     previous: dict[str, str] | None = None
     if body.after is not None:
@@ -171,13 +178,6 @@ def prepare(
     }
     if previous is not None:
         context["previous"] = previous
-    if body.kind == "philosophers":
-        context = {
-            "scenario": context["scenario"],
-            "student_query": body.query,
-            "candidates": philosophers.candidates(),
-            "output_locale": context["output_locale"],
-        }
     reservation = SoloSearch(
         activity_id=activity.id,
         account_id=account.id,
@@ -223,7 +223,7 @@ async def _call(
     async def no_delta(_: str) -> None:
         return None
 
-    endpoint = {SCREEN: "solo.search_screen", PICK: "solo.search_philosophers"}.get(
+    endpoint = {SCREEN: "solo.search_screen", EXPERTS: "solo.search_experts"}.get(
         kind, "solo.search"
     )
     started = time.monotonic()
@@ -348,11 +348,14 @@ async def _sources(
     return out[:SOURCES_SHOWN]
 
 
-async def _research(
-    prepared: dict[str, Any], terms: str
-) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]]:
-    """The first search with sources: (summary, digest, sources); ("", None, []) when every
-    search ran and found none. SOLO_SEARCH_FAILED when none of them ran."""
+async def _search_with(
+    prepared: dict[str, Any],
+    program: str,
+    terms: str,
+    take: Callable[[WebResearch], Awaitable[T | None]],
+) -> T | None:
+    """The first search ``take`` finds something in; None when every search ran and found
+    nothing. SOLO_SEARCH_FAILED when none of them ran."""
     context = {**prepared["context"], "search_query": terms}
     context.pop("student_query", None)
     ran = False
@@ -362,19 +365,70 @@ async def _research(
             search["allowed_domains"] = list(ANTHROPIC_DOMAINS)
         try:
             raw = await _call(
-                prepared, binding, RESEARCH, context, RESEARCH_SECONDS, web_search=search
+                prepared, binding, program, context, RESEARCH_SECONDS, web_search=search
             )
             found = WebResearch.model_validate(raw)
         except Exception:  # noqa: BLE001 — a failed search moves on to the next connection
             continue
         ran = True
-        summary, digest, pages = research_digest.read(found.text)
-        sources = await _sources(found, pages, prepared["locale"])
-        if sources:
-            return summary, digest, sources
+        taken = await take(found)
+        if taken is not None:
+            return taken
     if not ran:
         raise DomainError("SOLO_SEARCH_FAILED", 502)
-    return "", None, []
+    return None
+
+
+async def _research(
+    prepared: dict[str, Any], terms: str
+) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]]:
+    """The first search with sources: (summary, digest, sources); ("", None, []) when every
+    search ran and found none."""
+
+    async def take(
+        found: WebResearch,
+    ) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]] | None:
+        summary, digest, pages = research_digest.read(found.text)
+        sources = await _sources(found, pages, prepared["locale"])
+        return (summary, digest, sources) if sources else None
+
+    return await _search_with(prepared, RESEARCH, terms, take) or ("", None, [])
+
+
+async def _expert_cards(found: WebResearch) -> list[dict[str, Any]] | None:
+    """專家怎麼說's cards: each person the answer names, on a page the search service returned
+    (matched by the page, never by position). A person on no such page is not shown; None when
+    no one is left, so the next connection is tried and nothing is made up to fill the space."""
+    named = research_digest.experts(found.text)
+    if not named:
+        return None
+    resolved = await course_service.original_urls([source.url for source in found.sources])
+    pages: dict[str, tuple[str, str]] = {}
+    for source, url in zip(found.sources, resolved, strict=True):
+        if not url.startswith(("https://", "http://")):
+            continue
+        for key in (_page_key(url), _page_key(source.url)):
+            pages.setdefault(key, (url, research_digest.plain(source.title)))
+    cards: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for expert in named:
+        page = pages.get(_page_key(expert.url))
+        if page is None or expert.name.casefold() in seen:
+            continue
+        seen.add(expert.name.casefold())
+        url, title = page
+        outlet = course_service.outlet(url)
+        cards.append(
+            {
+                "name": expert.name,
+                "identity": expert.identity,
+                "view": expert.view,
+                "url": url,
+                "outlet": outlet,
+                "title": title if title and title != outlet else outlet,
+            }
+        )
+    return cards[:EXPERTS_SHOWN] or None
 
 
 # ---- the teacher's materials (no AI) -------------------------------------------------------
@@ -437,7 +491,7 @@ def match_material(materials: list[dict[str, str]], *texts: str) -> dict[str, st
 
 def _asks_in_words(prepared: dict[str, Any]) -> bool:
     """Only words the student typed can ask for the answer. A suggested direction picked alone
-    (相關新聞, 反方怎麼說, 名詞解釋, 哲學家怎麼看) is looking things up, whatever the screen
+    (相關新聞, 反方怎麼說, 名詞解釋, 專家怎麼說) is looking things up, whatever the screen
     said: a model that reads the scenario's own question as the student's is wrong, not careful."""
     return bool(prepared["query"].strip())
 
@@ -445,10 +499,9 @@ def _asks_in_words(prepared: dict[str, Any]) -> bool:
 async def run(prepared: dict[str, Any], at_end: Callable[[], float]) -> dict[str, Any]:
     """The search, then Tx2 keeps it. ``at_end`` is the clock read when keeping it.
     SOLO_SEARCH_FAILED past REQUEST_SECONDS: the proxy in front gives up at 130 seconds."""
-    look_up = _philosophers if prepared["kind"] == "philosophers" else _look_up
     try:
         try:
-            outcome, result = await asyncio.wait_for(look_up(prepared), REQUEST_SECONDS)
+            outcome, result = await asyncio.wait_for(_look_up(prepared), REQUEST_SECONDS)
         except TimeoutError:
             raise DomainError("SOLO_SEARCH_FAILED", 502) from None
         return _keep(prepared, outcome, result, at=at_end())
@@ -470,7 +523,7 @@ def _result(**found: Any) -> dict[str, Any]:
         "sources": [],
         "material": None,
         "suggestions": [],
-        "quotes": [],
+        "experts": [],
         **found,
     }
 
@@ -483,6 +536,11 @@ async def _look_up(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     # An empty screen and an empty box (a 相關新聞 chip pressed alone): the activity's title.
     terms = screened.query.strip() or prepared["query"].strip() or prepared.get("title", "")
     material = match_material(prepared["materials"], terms, prepared["query"])
+    if prepared["kind"] == "experts":
+        cards = await _search_with(prepared, EXPERTS, terms, _expert_cards) or []
+        return ("results" if cards else "empty"), _result(
+            search_terms=terms, experts=cards, material=material, suggestions=suggestions
+        )
     summary, digest, sources = await _research(prepared, terms)
     return ("results" if sources else "empty"), _result(
         search_terms=terms,
@@ -491,38 +549,6 @@ async def _look_up(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         sources=sources,
         material=material,
         suggestions=suggestions,
-    )
-
-
-# Quotation marks: an application that quotes is dropped (the quotes come from the list only).
-_QUOTING = re.compile('[「」『』“”"]')
-
-
-async def _philosophers(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-    """哲學家怎麼看: quotes from the curated list, picked by the first connection that answers."""
-    picked: PhilosopherPick | None = None
-    for binding in prepared["bindings"]:
-        try:
-            raw = await _call(prepared, binding, PICK, prepared["context"], RESEARCH_SECONDS)
-            picked = PhilosopherPick.model_validate(raw)
-            break
-        except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
-            continue
-    if picked is None:
-        raise DomainError("SOLO_SEARCH_FAILED", 502)
-    if picked.own_thinking and _asks_in_words(prepared):
-        return "declined", _result()
-    scenario = prepared["context"]["scenario"]
-    applications = {
-        p.id: p.application.strip()
-        for p in picked.picks
-        if p.application.strip() and not _QUOTING.search(p.application)
-    }
-    ids = philosophers.balanced([p.id for p in picked.picks], f"{scenario} {prepared['query']}")
-    material = match_material(prepared["materials"], prepared["query"] or scenario)
-    return "results", _result(
-        material=material,
-        quotes=[{"id": i, "application": applications.get(i, "")} for i in ids],
     )
 
 
@@ -543,19 +569,15 @@ def _keep(
         row.result = result
         row.created_at = at
         db.flush()
-        return view(row, prepared["locale"])
+        return view(row)
 
 
 # ---- reading -----------------------------------------------------------------------------
 
 
-def view(row: SoloSearch, locale: str) -> dict[str, Any]:
-    """``locale``: the student's, for 哲學家怎麼看's quotes (kept by id, shown in their language)."""
+def view(row: SoloSearch) -> dict[str, Any]:
+    """A kept search as the page shows it; its texts were written in the student's language."""
     result = row.result or {}
-    quotes = [
-        philosophers.view(item.get("id", ""), item.get("application", ""), locale)
-        for item in result.get("quotes", [])
-    ]
     return {
         "id": row.id,
         "kind": row.kind,
@@ -577,7 +599,16 @@ def view(row: SoloSearch, locale: str) -> dict[str, Any]:
         ],
         "material": result.get("material"),
         "suggestions": result.get("suggestions", []),
-        "quotes": [q for q in quotes if q is not None],
+        "experts": [
+            {
+                **{key: str(expert.get(key, "")) for key in ("url", "outlet")},
+                **{
+                    key: research_digest.plain(str(expert.get(key, "")))
+                    for key in ("name", "identity", "view", "title")
+                },
+            }
+            for expert in result.get("experts", [])
+        ],
         "created_at": row.created_at,
     }
 
@@ -594,7 +625,7 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
         )
         .order_by(SoloSearch.created_at.desc(), SoloSearch.id)
     )
-    items = [view(row, service._student_locale(account)) for row in rows]
+    items = [view(row) for row in rows]
     if service._ended(activity, at):
         # 老師的資料 is deleted when the activity ends: no passage of it is pointed at any more.
         for item in items:

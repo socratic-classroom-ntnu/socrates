@@ -435,6 +435,13 @@ def match_material(materials: list[dict[str, str]], *texts: str) -> dict[str, st
 # ---- the whole search ---------------------------------------------------------------------
 
 
+def _asks_in_words(prepared: dict[str, Any]) -> bool:
+    """Only words the student typed can ask for the answer. A suggested direction picked alone
+    (相關新聞, 反方怎麼說, 名詞解釋, 哲學家怎麼看) is looking things up, whatever the screen
+    said: a model that reads the scenario's own question as the student's is wrong, not careful."""
+    return bool(prepared["query"].strip())
+
+
 async def run(prepared: dict[str, Any], at_end: Callable[[], float]) -> dict[str, Any]:
     """The search, then Tx2 keeps it. ``at_end`` is the clock read when keeping it.
     SOLO_SEARCH_FAILED past REQUEST_SECONDS: the proxy in front gives up at 130 seconds."""
@@ -471,7 +478,7 @@ def _result(**found: Any) -> dict[str, Any]:
 async def _look_up(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     screened = await _screen(prepared)
     suggestions = [s.strip() for s in screened.suggestions if s.strip()][:3]
-    if screened.own_thinking:
+    if screened.own_thinking and _asks_in_words(prepared):
         return "declined", _result()
     # An empty screen and an empty box (a 相關新聞 chip pressed alone): the activity's title.
     terms = screened.query.strip() or prepared["query"].strip() or prepared.get("title", "")
@@ -503,7 +510,7 @@ async def _philosophers(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
             continue
     if picked is None:
         raise DomainError("SOLO_SEARCH_FAILED", 502)
-    if picked.own_thinking:
+    if picked.own_thinking and _asks_in_words(prepared):
         return "declined", _result()
     scenario = prepared["context"]["scenario"]
     applications = {

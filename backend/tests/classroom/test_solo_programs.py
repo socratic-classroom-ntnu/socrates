@@ -75,3 +75,23 @@ def test_radar_dimensions_must_split_this_class_and_not_repeat_one_contrast():
 
 def test_every_role_writes_in_the_output_locale():
     assert "output_locale" in iron_rules.rules_for("focused_tutor")
+
+
+def test_the_research_screen_turns_back_only_a_request_for_the_answer():
+    """查一查 turns back only 替他判斷對錯／告訴他選哪邊／替他寫回答; a term, a fact, the news or
+    either side's reasons are looked up, and a suggested direction picked alone always is."""
+    screen = template("student_research_screen")
+    for asked in ("哪一邊", "該選哪一邊", "替他寫好回答"):
+        assert asked in screen
+    for looked_up in (
+        "名詞或概念是什麼意思",
+        "新聞",
+        "真實案例",
+        "正方或反方的理由",
+        "某個學派怎麼看",
+    ):
+        assert looked_up in screen
+    assert "student_query 是空的（學生按了建議的方向）就一定是在找資料，own_thinking 給 0" in screen
+    assert "情境結尾的提問是老師問學生的" in screen
+    pick = template("philosopher_pick")
+    assert "student_query 是空的" in pick and "情境結尾的提問是老師問學生的" in pick

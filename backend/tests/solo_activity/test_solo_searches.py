@@ -158,6 +158,49 @@ def test_an_empty_screen_and_box_search_the_activitys_title(client, provider):
     assert body["search_terms"] and context(calls[1])["search_query"] == body["search_terms"]
 
 
+@pytest.mark.parametrize("kind", ["news", "opposing", "terms"])
+def test_a_suggested_direction_is_never_turned_back(client, provider, kind):
+    """A model that reads the scenario's own question (你會扳動拉桿嗎？) as the student's asks
+    nothing of them: a direction picked without words is searched anyway."""
+    calls, replies = provider
+    s = setup(client)
+    replies += [DECLINE, FOUND]
+    body = search(client, s["activity_id"], kind=kind).json()
+    assert body["outcome"] == "results" and body["counted"] is True
+    # The screen gave no terms: the activity's title is searched.
+    assert body["search_terms"] and context(calls[1])["search_query"] == body["search_terms"]
+
+
+@pytest.mark.parametrize(
+    "words", ["什麼是基因編輯", "功利主義是什麼意思", "有真的發生過嗎", "反對的人有什麼理由"]
+)
+def test_looking_up_a_term_or_a_fact_is_searched(client, provider, words):
+    _, replies = provider
+    s = setup(client)
+    replies += [SCREEN, FOUND]
+    body = search(client, s["activity_id"], query=words).json()
+    assert body["outcome"] == "results"
+
+
+@pytest.mark.parametrize("kind", ["free", "terms", "news", "opposing"])
+def test_typed_words_asking_for_the_answer_are_still_turned_back(client, provider, kind):
+    calls, replies = provider
+    s = setup(client)
+    replies.append(DECLINE)
+    body = search(client, s["activity_id"], kind=kind, query="我該選哪一邊？幫我寫答案").json()
+    assert body["outcome"] == "declined" and body["counted"] is False
+    assert len(calls) == 1
+
+
+def test_the_philosophers_picked_alone_are_never_turned_back(client, provider):
+    _, replies = provider
+    s = setup(client)
+    replies.append({"own_thinking": 1, "picks": []})
+    body = search(client, s["activity_id"], kind="philosophers").json()
+    assert body["outcome"] == "results"
+    assert len({q["school"] for q in body["quotes"]}) >= 2
+
+
 def test_asking_for_the_answer_is_turned_back_without_a_search(client, provider):
     calls, replies = provider
     s = setup(client)

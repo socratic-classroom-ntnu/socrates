@@ -12,6 +12,7 @@ from app.modules.ai_providers import service as ai_service
 from app.modules.platform import storage, toggles
 from app.modules.solo_activity import voice_relay as vr
 from tests.solo_activity.test_solo_attempts_api import ok, setup, start
+from tests.solo_activity.test_solo_guests import join_as_guest
 from tests.solo_activity.voice_connection import connect_voice
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -42,8 +43,8 @@ class QuietLive:
         self.gone.set()
 
 
-@pytest.fixture
-def socket_parts(client, tutor, monkeypatch):
+def quiet_voice(monkeypatch):
+    """Voice switched on, with a voice session that says nothing; the browser's reports are kept."""
     connect_voice()
     with storage.transaction() as db:
         toggles.set_toggle(db, "voice_mode", True, "admin", 0.0)
@@ -58,6 +59,12 @@ def socket_parts(client, tutor, monkeypatch):
 
     monkeypatch.setattr(ai_service, "open_voice_session", open_live)
     monkeypatch.setattr(vr.VoiceRelay, "heard_from_browser", heard)
+    return live, reports
+
+
+@pytest.fixture
+def socket_parts(client, tutor, monkeypatch):
+    live, reports = quiet_voice(monkeypatch)
     s = setup(client)
     attempt = ok(start(client, s["activity_id"]))
     return attempt["id"], live, reports
@@ -84,6 +91,18 @@ def test_the_browsers_report_reaches_the_relay_and_audio_still_flows(client, soc
         until(lambda: len(live.audio_in) >= 2)
     assert reports == [(2, 850)]
     assert live.audio_in[:2] == [b"\x00\x01", b"\x02\x03"]
+
+
+def test_a_guest_talks_in_voice_mode_like_any_student(client, tutor, monkeypatch):
+    """Guests answer solo activities, voice included: the socket must not turn them away."""
+    live, _ = quiet_voice(monkeypatch)
+    s = setup(client)
+    join_as_guest(client, s)
+    attempt = ok(start(client, s["activity_id"]))
+    with connect(client, attempt["id"]) as ws:
+        ws.send_bytes(b"\x00\x01")
+        until(lambda: len(live.audio_in) >= 1)
+    assert live.audio_in[:1] == [b"\x00\x01"]
 
 
 @pytest.mark.parametrize(

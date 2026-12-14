@@ -242,7 +242,8 @@ async def voice(ws: WebSocket, attempt_id: str):
 
         def identify() -> tuple[str, ai_service.VoiceConfig]:
             with transaction() as db:
-                who, _ = auth.identity(db, ws.cookies.get(auth.COOKIE))
+                # Guests answer solo activities, by voice too, like the HTTP routes above.
+                who, _ = auth.identity(db, ws.cookies.get(auth.COOKIE), allow_guest=True)
                 voice_relay.available(db, who, attempt_id, time.time(), practice_clock=time.time)
                 # Read once here: this conversation keeps it even if the 後台 changes it (P44).
                 owner_id = course_service.practice_owner(db).id

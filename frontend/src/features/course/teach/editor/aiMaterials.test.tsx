@@ -94,7 +94,6 @@ test('a generated question brings its PDFs and links in, marked; Word, pictures 
   expect(upload.mock.calls[0][1].name).toBe('電車難題講義.pdf')
   expect(link).toHaveBeenCalledWith('c-1', 'https://en.wikipedia.org/wiki/Trolley_problem')
   expect(titles()).toEqual(['電車難題講義.pdf', 'Trolley problem'])
-  for (const row of within(card()).getAllByRole('listitem')) expect(row).toHaveTextContent('來自 AI 出題')
 })
 
 test('a failed generation brings nothing in', async () => {

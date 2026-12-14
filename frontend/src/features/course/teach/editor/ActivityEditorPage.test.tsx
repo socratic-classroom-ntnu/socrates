@@ -121,19 +121,18 @@ test('invalid form shows the summary and calls no api', async () => {
 })
 
 test('field errors and hints are read as each control’s description', async () => {
-  const scenarioHint = '蘇格拉底會以這段描述為起點，替每位學生寫出第一個情境。'
   const windowHint = '時間到會自動結束；你也可以在活動頁提早開始或結束。結束後，學生只能回看自己的紀錄。'
   openNew()
   const title = await screen.findByLabelText(/^活動名稱/)
   const scenario = screen.getByLabelText(/^情境描述/)
   expect(title).toHaveAccessibleDescription('')
-  expect(scenario).toHaveAccessibleDescription(scenarioHint)
+  expect(scenario).toHaveAccessibleDescription('')
   expect(screen.getByRole('button', { name: /^結束時間/ })).toHaveAccessibleDescription(windowHint)
   fireEvent.click(screen.getByRole('radio', { name: '指定時間' }))
   await click('建立活動')
 
   expect(title).toHaveAccessibleDescription('請填活動名稱')
-  expect(scenario).toHaveAccessibleDescription(`請填情境描述 ${scenarioHint}`)
+  expect(scenario).toHaveAccessibleDescription('請填情境描述')
   expect(screen.getByRole('button', { name: /^開始時間/ })).toHaveAccessibleDescription(`請填開始時間 ${windowHint}`)
   expect(screen.getByRole('button', { name: /^結束時間/ })).toHaveAccessibleDescription(`請填結束時間 ${windowHint}`)
 
@@ -141,7 +140,7 @@ test('field errors and hints are read as each control’s description', async ()
   fireEvent.change(title, { target: { value: '第三週倫理討論' } })
   fireEvent.change(scenario, { target: { value: '一輛失控的電車' } })
   expect(title).toHaveAccessibleDescription('')
-  expect(scenario).toHaveAccessibleDescription(scenarioHint)
+  expect(scenario).toHaveAccessibleDescription('')
 })
 
 test('the editor has a name and a scenario input and no question, option or panel controls', async () => {

@@ -13,9 +13,7 @@
 .text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
 .text strong { font-size: 15px; overflow-wrap: anywhere; }
 .meta { color: var(--ui-color-muted); font-size: 12px; overflow-wrap: anywhere; }
-.status, .statusReader { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-color-success); font-size: 12px; font-weight: 700; }
-.statusReader { color: var(--ui-color-warn-ink); }
-.fromAi { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-color-muted); font-size: 12px; }
+.statusReader { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-color-warn-ink); font-size: 12px; font-weight: 700; }
 .remove { flex: none; }
 .undo { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 14px; border: 1px solid var(--ui-color-line); border-radius: 10px; background: var(--ui-color-primary-soft); color: var(--ui-color-ink); font-size: 14px; }
 .undoText { flex: 1; min-width: 0; overflow-wrap: anywhere; }

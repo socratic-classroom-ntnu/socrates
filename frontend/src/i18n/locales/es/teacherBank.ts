@@ -52,7 +52,6 @@ export default {
     save: 'Guardar',
     required: '(obligatorio)',
     count: '{{count}}/{{max}}',
-    scenarioHint: 'Sócrates parte de este escenario para escribir la primera situación de cada estudiante.',
     aiLead: 'Añade apuntes, artículos o enlaces y la IA rellenará los dos campos de la izquierda; revísalos y edítalos antes de guardar.',
   },
   deleteDialog: {

@@ -489,9 +489,9 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
                 aria-invalid={fieldError('title') ? true : undefined} aria-describedby={describedBy(fieldError('title') && 'title-error')} onChange={event => change({ ...form, title: event.target.value })} />
             </EditorField>
             <div className="editor-scenario">
-              <EditorField id="scenario" label={t('fields.scenario')} hint={t('fields.scenarioHint')} required error={fieldError('scenario')} t={t}>
+              <EditorField id="scenario" label={t('fields.scenario')} required error={fieldError('scenario')} t={t}>
                 <textarea id="scenario" className={highlight ? 'editor-scenario__input editor-ai-filled' : 'editor-scenario__input'} rows={4} value={form.scenario} maxLength={LIMITS.scenario} readOnly={frozen || mode === 'locked'}
-                  aria-invalid={fieldError('scenario') ? true : undefined} aria-describedby={describedBy(fieldError('scenario') && 'scenario-error', 'scenario-hint')} onChange={event => change({ ...form, scenario: event.target.value })} />
+                  aria-invalid={fieldError('scenario') ? true : undefined} aria-describedby={describedBy(fieldError('scenario') && 'scenario-error')} onChange={event => change({ ...form, scenario: event.target.value })} />
               </EditorField>
               {/* 先試一次（Figma 1721-10955）：用目前兩欄的內容，還沒存也可以；不記試答紀錄 */}
               {mode === 'new' && <TrialButton trial={trial} source={frozen || busy || aiGenerating ? null : trialSource} className="editor-scenario__trial" />}
@@ -502,7 +502,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
         {materialsFailed
           ? <p className="editor-banner editor-banner--warn">{t('materials:teacher.loadFailed')}</p>
           : <MaterialsCard courseId={course.id} items={materials} onChange={changeMaterials} readOnly={readonlyAll}
-            fromAi={new Set(Object.keys(ai.fromAi))} onRemoved={removedMaterial} onRestored={restoredMaterial}
+            onRemoved={removedMaterial} onRestored={restoredMaterial}
             removed={view?.status === 'ended'} copiedFromEnded={navState?.copiedFromEnded === true && materials.length === 0}
             importing={importing} importFailed={importFailed} />}
       </div>

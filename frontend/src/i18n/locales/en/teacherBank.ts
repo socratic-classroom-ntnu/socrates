@@ -52,7 +52,6 @@ export default {
     save: 'Save',
     required: '(required)',
     count: '{{count}}/{{max}}',
-    scenarioHint: 'Socrates starts from this scenario to write each student their first situation.',
     aiLead: 'Add handouts, articles or links and AI fills in the two fields on the left; check and edit them before you save.',
   },
   deleteDialog: {

@@ -20,7 +20,6 @@ type HarnessProps = {
   initial?: ActivityMaterial[]
   readOnly?: boolean
   seen?: (items: ActivityMaterial[]) => void
-  fromAi?: Set<string>
   removed?: boolean
   copiedFromEnded?: boolean
   onRemoved?: (item: ActivityMaterial) => void
@@ -32,7 +31,7 @@ function Harness({ initial = [], readOnly = false, seen, ...rest }: HarnessProps
   return <MaterialsCard courseId="c-1" items={items} readOnly={readOnly} onChange={next => { setItems(next); seen?.(next) }} {...rest} />
 }
 
-test('each material says how students will see it', () => {
+test('only a link shown in reader mode carries a note; the rest just show title and source', () => {
   render(<Harness initial={[
     material(),
     material({ id: 'm-2', kind: 'youtube', display: 'youtube', title: 'Justice 第一講', source: 'YouTube · Harvard University' }),
@@ -41,10 +40,12 @@ test('each material says how students will see it', () => {
   ]} />)
   const rows = screen.getAllByRole('listitem')
   expect(rows[0]).toHaveTextContent('PDF · 8 頁 · 已上傳')
-  expect(rows[0]).toHaveTextContent('學生在站上預覽')
-  expect(rows[1]).toHaveTextContent('可直接嵌入（YouTube 播放器）')
+  expect(rows[0]).not.toHaveTextContent('學生在站上預覽')
+  expect(rows[1]).toHaveTextContent('Justice 第一講YouTube · Harvard University')
+  expect(rows[1]).not.toHaveTextContent('可直接嵌入')
   expect(rows[2]).toHaveTextContent('網站不允許嵌入，將以閱讀模式顯示')
-  expect(rows[3]).toHaveTextContent('可直接嵌入')
+  expect(rows[3]).toHaveTextContent('Doing vs. Allowing Harmplato.stanford.edu')
+  expect(rows[3]).not.toHaveTextContent('可直接嵌入')
   // Everything listed is for students: no 給學生看 tick any more, only × to take one out.
   expect(screen.queryByRole('checkbox')).toBeNull()
   expect(within(rows[0]).getByRole('button', { name: '移除「第 3 週講義.pdf」' })).toBeInTheDocument()
@@ -117,13 +118,6 @@ test('復原 puts a removed material back where it was, for eight seconds', () =
   } finally {
     jest.useRealTimers()
   }
-})
-
-test('what AI 出題 brought in says so', () => {
-  render(<Harness fromAi={new Set(['m-2'])} initial={[material(), material({ id: 'm-2', title: 'AI 講義.pdf' })]} />)
-  const rows = screen.getAllByRole('listitem')
-  expect(rows[0]).not.toHaveTextContent('來自 AI 出題')
-  expect(rows[1]).toHaveTextContent('來自 AI 出題')
 })
 
 test('an ended activity says its materials were removed', () => {

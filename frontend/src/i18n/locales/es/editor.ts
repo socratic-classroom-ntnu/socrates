@@ -49,7 +49,6 @@ const editor: Shape<typeof zhHant> = {
     required: '(obligatorio)',
     title: 'Nombre de la actividad',
     scenario: 'Escenario',
-    scenarioHint: 'Sócrates parte de esta descripción para redactar un primer escenario para cada estudiante.',
     start: 'Inicio',
     startNow: 'Abrir al crearla',
     startAt: 'A una hora fija',

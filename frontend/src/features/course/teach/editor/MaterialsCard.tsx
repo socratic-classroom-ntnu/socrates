@@ -4,7 +4,7 @@ import { errorMessage } from '../../../../i18n/errors'
 import { useT } from '../../../../i18n/useT'
 import { Button, FormError, IconButton } from '../../../../ui'
 import { InfoIcon, LinkIcon, LockIcon, materialIcon, UploadIcon } from '../../../solo-activity/materials/icons'
-import { CloseIcon, SparkleIcon } from '../../bank/icons'
+import { CloseIcon } from '../../bank/icons'
 import styles from './MaterialsCard.module.css'
 
 /** Same limits as the backend (course_management/materials.py PDF_LIMIT, contracts MATERIALS_PER_ACTIVITY). */
@@ -17,8 +17,6 @@ type Props = {
   items: ActivityMaterial[]
   onChange(items: ActivityMaterial[]): void
   readOnly?: boolean
-  /** Brought in by AI 出題 (marked 來自 AI 出題) */
-  fromAi?: ReadonlySet<string>
   /** × took it out / 復原 put it back: the editor remembers it so AI 出題 never brings it back */
   onRemoved?(item: ActivityMaterial): void
   onRestored?(item: ActivityMaterial): void
@@ -38,7 +36,7 @@ type Props = {
  * are deleted when the activity ends.
  */
 export function MaterialsCard({
-  courseId, items, onChange, readOnly = false, fromAi, onRemoved, onRestored, removed = false, copiedFromEnded = false,
+  courseId, items, onChange, readOnly = false, onRemoved, onRestored, removed = false, copiedFromEnded = false,
   importing = false, importFailed = 0,
 }: Props) {
   const { t } = useT('materials')
@@ -99,9 +97,7 @@ export function MaterialsCard({
   }
 
   function status(item: ActivityMaterial) {
-    if (item.display === 'pdf') return t('teacher.showPdf')
-    if (item.display === 'youtube') return t('teacher.showYoutube')
-    if (item.display === 'embed') return t('teacher.showEmbed')
+    if (item.display !== 'reader') return null
     return item.readable ? t('teacher.showReader') : t('teacher.showUnreadable')
   }
 
@@ -169,8 +165,7 @@ export function MaterialsCard({
             <span className={styles.text}>
               <strong>{item.title}</strong>
               {meta(item) && <span className={styles.meta}>{meta(item)}</span>}
-              <span className={item.display === 'reader' ? styles.statusReader : styles.status}>{item.display === 'reader' && <LockIcon />}{status(item)}</span>
-              {fromAi?.has(item.id) && <span className={styles.fromAi}><SparkleIcon size={12} />{t('teacher.fromAi')}</span>}
+              {status(item) && <span className={styles.statusReader}><LockIcon />{status(item)}</span>}
             </span>
             {!readOnly && <IconButton tone="quiet" className={styles.remove} label={t('teacher.remove', { title: item.title })}
               disabled={Boolean(busy)} onClick={() => remove(item)}><CloseIcon size={16} /></IconButton>}

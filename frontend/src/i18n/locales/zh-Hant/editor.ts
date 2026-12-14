@@ -46,7 +46,6 @@ export default {
     required: '（必填）',
     title: '活動名稱',
     scenario: '情境描述',
-    scenarioHint: '蘇格拉底會以這段描述為起點，替每位學生寫出第一個情境。',
     start: '開始時間',
     startNow: '建立後立刻開放',
     startAt: '指定時間',

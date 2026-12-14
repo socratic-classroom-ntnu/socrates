@@ -50,7 +50,6 @@ export default {
     save: '保存',
     required: '（必填）',
     count: '{{count}}／{{max}}',
-    scenarioHint: '苏格拉底会以这段描述为起点，为每位学生写出第一个情境。',
     aiLead: '放进讲义、文章或链接，AI 帮你写好左边两栏；看过、改好再存。',
   },
   deleteDialog: {

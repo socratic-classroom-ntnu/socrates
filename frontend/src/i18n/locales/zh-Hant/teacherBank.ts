@@ -50,7 +50,6 @@ export default {
     save: '儲存',
     required: '（必填）',
     count: '{{count}}／{{max}}',
-    scenarioHint: '蘇格拉底會以這段描述為起點，替每位學生寫出第一個情境。',
     aiLead: '放進講義、文章或連結，AI 幫你寫好左邊兩欄；看過、改好再存。',
   },
   deleteDialog: {

@@ -4,7 +4,7 @@ import type { components } from '../../../contract/classroomTypes'
 import { Dialog } from '../../../components/Dialog'
 import { errorCode, errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
-import { Button, Field, FieldHint, FormError, describedBy } from '../../../ui'
+import { Button, Field, FormError } from '../../../ui'
 import { LIMITS } from '../teach/editor/editorState'
 import { AiDraftPanel } from './AiDraftPanel'
 import { SparkleIcon } from './icons'
@@ -79,9 +79,8 @@ export function BankItemDialog({ item, onClose, onSaved }: Props) {
     <Field id={`${formId}-scenario`} label={t('scenario')} required requiredText={t('form.required')} className={styles.field}>
       <span id={`${formId}-scenario-count`} className={styles.count}>{t('form.count', { count: scenario.length, max: LIMITS.scenario })}</span>
       <textarea id={`${formId}-scenario`} className={item ? filledClass : `${styles.scenarioCreate}${filledClass ? ` ${filledClass}` : ''}`} rows={item ? 6 : 9} value={scenario} maxLength={LIMITS.scenario}
-        aria-describedby={describedBy(`${formId}-scenario-count`, `${formId}-scenario-hint`)}
+        aria-describedby={`${formId}-scenario-count`}
         onChange={event => { setScenario(event.target.value); setAiFilled(false) }} />
-      <FieldHint id={`${formId}-scenario-hint`}>{t('form.scenarioHint')}</FieldHint>
     </Field>
     {failure !== null && !duplicate && <FormError role="alert" className={styles.error}>{errorMessage(t, failure)}</FormError>}
   </form>

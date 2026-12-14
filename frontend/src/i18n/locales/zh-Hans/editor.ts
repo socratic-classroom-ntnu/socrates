@@ -49,7 +49,6 @@ const editor: Shape<typeof zhHant> = {
     required: '（必填）',
     title: '活动名称',
     scenario: '情境描述',
-    scenarioHint: '苏格拉底会以这段描述为起点，替每位学生写出第一个情境。',
     start: '开始时间',
     startNow: '创建后立刻开放',
     startAt: '指定时间',

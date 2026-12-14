@@ -49,7 +49,6 @@ const editor: Shape<typeof zhHant> = {
     required: '(required)',
     title: 'Activity name',
     scenario: 'Scenario',
-    scenarioHint: 'Socrates starts from this description to write a first scenario for each student.',
     start: 'Start',
     startNow: 'Open as soon as it is created',
     startAt: 'At a set time',

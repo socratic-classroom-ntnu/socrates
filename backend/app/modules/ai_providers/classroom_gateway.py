@@ -573,6 +573,15 @@ def _source(sources: dict[str, dict], url, title, quote) -> None:
         entry["quote"] = joined[:QUOTE_LIMIT]
 
 
+def _passage(said: str) -> str:
+    """A cited span as a page's passage: none when it is a link or a piece of JSON (an answer
+    written as a JSON object, as 查一查's is, gets its citations on its keys and addresses)."""
+    said = said.strip()
+    if "://" in said or '":' in said or said[:1] in {"{", "[", "(", '"'}:
+        return ""
+    return said
+
+
 def _search_result(text: str, sources: dict[str, dict], schema) -> dict:
     if not text.strip():
         raise ProviderWait("PROVIDER_EMPTY_CONTENT", 30)
@@ -626,8 +635,35 @@ async def _gemini_search(binding, messages, schema, web_search, media, max_outpu
     sources: dict[str, dict] = {}
     for index, chunk in enumerate(chunks):
         if index in backed:  # only pages the answer actually rests on
-            _source(sources, chunk.get("uri"), chunk.get("title"), " ".join(backed[index]))
+            said = " ".join(p for p in map(_passage, backed[index]) if p)
+            _source(sources, chunk.get("uri"), chunk.get("title"), said)
+    if not sources:
+        # No supports (a JSON answer): the chunks whose redirect link or site the answer names.
+        for chunk in _named_chunks(text, chunks):
+            _source(sources, chunk.get("uri"), chunk.get("title"), "")
     return _search_result(text, sources, schema), body.get("usageMetadata", {}), binding["model"]
+
+
+def _site(url_or_host: str) -> str:
+    host = urlparse(url_or_host).hostname if "://" in url_or_host else url_or_host
+    host = (host or "").strip().casefold()
+    return host[4:] if host.startswith("www.") else host
+
+
+def _named_chunks(answer: str, chunks: list[dict]) -> list[dict]:
+    """Grounding chunks the answer names: by their own link, or by their site (a chunk's title is
+    the site, cna.com.tw), in the answer's order. Every chunk is one the search returned."""
+    named: list[dict] = []
+    for match in _NAMED_URL.findall(answer):
+        address = match.rstrip(".,;")
+        for chunk in chunks:
+            uri, title = str(chunk.get("uri") or ""), str(chunk.get("title") or "")
+            if chunk in named or not uri:
+                continue
+            if _url_key(uri) == _url_key(address) or (title and _site(title) == _site(address)):
+                named.append(chunk)
+                break
+    return named
 
 
 async def _anthropic_search(binding, messages, schema, web_search, media, max_output_tokens):
@@ -729,12 +765,15 @@ def _annotated_sources(text: str, annotations) -> dict[str, dict]:
         cite: dict = nested if isinstance(nested, dict) else note
         start, end = cite.get("start_index"), cite.get("end_index")
         said = text[start:end] if isinstance(start, int) and isinstance(end, int) else ""
-        _source(sources, cite.get("url"), cite.get("title"), cite.get("content") or said)
+        _source(sources, cite.get("url"), cite.get("title"), cite.get("content") or _passage(said))
     return sources
 
 
 async def _openai_search(binding, messages, schema, web_search, media, max_output_tokens):
-    """OpenAI's Responses API with its web_search tool; citations are url_citation annotations."""
+    """OpenAI's Responses API with its web_search tool; citations are url_citation annotations.
+
+    The search's own result list (web_search_call.action.sources, asked for with include) stands
+    in when the answer is not annotated (a JSON answer): the listed pages the answer names."""
     chat = _openai_messages(messages, None)
     inputs: list[dict] = []
     for item in chat:
@@ -757,6 +796,7 @@ async def _openai_search(binding, messages, schema, web_search, media, max_outpu
             "model": binding["model"],
             "input": inputs,
             "tools": [{"type": "web_search"}],
+            "include": ["web_search_call.action.sources"],
             "max_output_tokens": _output_budget(max_output_tokens)
             + env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192),
         },
@@ -767,8 +807,18 @@ async def _openai_search(binding, messages, schema, web_search, media, max_outpu
         raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
     text = ""
     sources: dict[str, dict] = {}
+    results: dict[str, str] = {}
     for item in body.get("output") or []:
-        if not isinstance(item, dict) or item.get("type") != "message":
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") == "web_search_call":
+            action = item.get("action")
+            listed = action.get("sources") if isinstance(action, dict) else None
+            for found in listed if isinstance(listed, list) else []:
+                if isinstance(found, dict) and isinstance(found.get("url"), str):
+                    results.setdefault(found["url"], str(found.get("title") or ""))
+            continue
+        if item.get("type") != "message":
             continue
         for part in item.get("content") or []:
             if isinstance(part, dict) and part.get("type") == "output_text":
@@ -776,11 +826,17 @@ async def _openai_search(binding, messages, schema, web_search, media, max_outpu
                 for url, entry in _annotated_sources(said, part.get("annotations")).items():
                     sources.setdefault(url, entry)
                 text += said
+    if not sources:
+        for url in _named_results(text, results):
+            _source(sources, url, results[url], "")
     return _search_result(text, sources, schema), body.get("usage", {}), body.get("model")
 
 
 async def _openrouter_search(binding, messages, schema, web_search, media, max_output_tokens):
-    """OpenRouter's web plugin on Chat Completions; citations come back as message annotations."""
+    """OpenRouter's web plugin on Chat Completions; citations come back as message annotations.
+
+    The annotations are the only pages the service vouches for (there is no separate result
+    list): an answer without them has no source, whatever addresses it writes."""
     response = await _bounded_request(
         binding,
         method="POST",

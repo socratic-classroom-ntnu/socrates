@@ -411,3 +411,129 @@ def test_without_options_the_call_is_unchanged(sent, monkeypatch):
     assert requests[0]["payload"]["messages"] == [{"role": "user", "content": "materials"}]
     assert requests[0]["payload"]["max_tokens"] == 2048
     assert "tools" not in requests[0]["payload"]
+
+
+# ---- 查一查's answer is a JSON object: citations are missing, or sit on its keys and links ----
+
+CNA = "https://www.cna.com.tw/news/1"
+JSON_ANSWER = (
+    '{"summary": "賀建奎事件……", "sources": ['
+    f'{{"url": "{CNA}", "language": "zh-Hant"}}, '
+    '{"url": "https://made-up.example.com/x", "language": "en"}]}'
+)
+LINKED_ANSWER = JSON_ANSWER.replace("賀建奎事件……", f"賀建奎事件……([cna.com.tw]({CNA}))")
+
+
+def span(text: str, part: str) -> dict:
+    start = text.index(part)
+    return {"start_index": start, "end_index": start + len(part), "url": CNA, "title": "中央社"}
+
+
+def openai_body(text: str, annotations: list, listed: list | None = None) -> dict:
+    action: dict = {"type": "search", "query": "基因編輯"}
+    if listed is not None:
+        action["sources"] = [{"type": "url", "url": url} for url in listed]
+    return {
+        "status": "completed",
+        "model": "gpt-test",
+        "usage": {},
+        "output": [
+            {"type": "web_search_call", "id": "ws_1", "status": "completed", "action": action},
+            {
+                "type": "message",
+                "content": [{"type": "output_text", "text": text, "annotations": annotations}],
+            },
+        ],
+    }
+
+
+def test_openai_asks_for_the_result_list_and_takes_the_listed_pages_a_json_answer_names(sent):
+    requests, bodies = sent
+    bodies.append(openai_body(JSON_ANSWER, [], listed=[CNA, "https://www.pts.org.tw/unused"]))
+    result, _ = search("openai")
+    assert requests[0]["payload"]["include"] == ["web_search_call.action.sources"]
+    # The made-up address is not in the list, the unused page is not named.
+    assert result["sources"] == [{"url": CNA, "title": "", "quote": ""}]
+
+
+def test_openai_without_annotations_or_a_list_has_no_source(sent):
+    _, bodies = sent
+    bodies.append(openai_body(JSON_ANSWER, []))
+    result, _ = search("openai")
+    assert result["sources"] == []
+
+
+@pytest.mark.parametrize(
+    ("text", "part"),
+    [(LINKED_ANSWER, f"([cna.com.tw]({CNA}))"), (JSON_ANSWER, f'"url": "{CNA}"')],
+)
+def test_a_citation_on_a_link_or_a_json_piece_is_no_passage(sent, text, part):
+    _, bodies = sent
+    bodies.append(openai_body(text, [{"type": "url_citation", **span(text, part)}]))
+    result, _ = search("openai")
+    assert result["sources"] == [{"url": CNA, "title": "中央社", "quote": ""}]
+
+
+def openrouter_body(text: str, annotations: list) -> dict:
+    return {
+        "model": "router-test",
+        "usage": {},
+        "choices": [
+            {
+                "finish_reason": "stop",
+                "message": {"role": "assistant", "content": text, "annotations": annotations},
+            }
+        ],
+    }
+
+
+def test_openrouter_keeps_its_annotations_even_inside_a_json_answer(sent):
+    _, bodies = sent
+    note = {**span(LINKED_ANSWER, f"([cna.com.tw]({CNA}))"), "content": "中央社報導的原文。"}
+    bodies.append(openrouter_body(LINKED_ANSWER, [{"type": "url_citation", "url_citation": note}]))
+    result, _ = search("openrouter")
+    assert result["sources"] == [{"url": CNA, "title": "中央社", "quote": "中央社報導的原文。"}]
+
+
+def test_openrouter_without_annotations_trusts_no_address_the_answer_writes(sent):
+    _, bodies = sent
+    bodies.append(openrouter_body(JSON_ANSWER, []))
+    result, _ = search("openrouter")
+    assert result["sources"] == []
+
+
+def gemini_body(text: str, supports: list) -> dict:
+    chunks = [
+        {"web": {"uri": "https://vertexaisearch.cloud.google.com/r/1", "title": "cna.com.tw"}},
+        {"web": {"uri": "https://vertexaisearch.cloud.google.com/r/2", "title": "pts.org.tw"}},
+    ]
+    return {
+        "usageMetadata": {},
+        "candidates": [
+            {
+                "content": {"parts": [{"text": text}]},
+                "groundingMetadata": {"groundingChunks": chunks, "groundingSupports": supports},
+            }
+        ],
+    }
+
+
+def test_gemini_without_supports_takes_the_chunks_whose_site_the_answer_names(sent):
+    _, bodies = sent
+    bodies.append(gemini_body(JSON_ANSWER, []))
+    result, _ = search("gemini")
+    assert result["sources"] == [
+        {"url": "https://vertexaisearch.cloud.google.com/r/1", "title": "cna.com.tw", "quote": ""}
+    ]
+
+
+def test_gemini_support_on_a_json_piece_keeps_the_page_without_the_piece(sent):
+    _, bodies = sent
+    supports = [
+        {"segment": {"text": '"summary": "賀建奎事件……",'}, "groundingChunkIndices": [1]},
+    ]
+    bodies.append(gemini_body(JSON_ANSWER, supports))
+    result, _ = search("gemini")
+    assert result["sources"] == [
+        {"url": "https://vertexaisearch.cloud.google.com/r/2", "title": "pts.org.tw", "quote": ""}
+    ]

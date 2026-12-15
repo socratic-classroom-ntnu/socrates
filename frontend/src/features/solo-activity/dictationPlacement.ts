@@ -90,3 +90,16 @@ export function afterEdit(state: Dictation, before: string, after: string): Dict
   // Inside the words shown: they are the student's now, the rest of the sentence starts afresh.
   return { ...state, consumed: state.consumed + (end - start), range: null }
 }
+
+/**
+ * A message was sent while the microphone stays open (an iPhone, which cannot restart it soon
+ * after): everything heard so far belongs to that message. The next words go to the next one, so
+ * the box starts after the last sentence heard; a sentence still being spoken at the moment of the
+ * send is cut there, and only what comes after it is kept if it goes on.
+ */
+export function afterSend(segments: SpeechSegment[]): Dictation {
+  const last = segments.length - 1
+  if (last < 0) return newDictation()
+  if (segments[last].isFinal) return { next: segments.length, consumed: 0, range: null }
+  return { next: last, consumed: segments[last].transcript.trim().length, range: null }
+}

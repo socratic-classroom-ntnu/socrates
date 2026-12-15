@@ -1,4 +1,4 @@
-import { afterEdit, applyResults, newDictation, type Dictation } from './dictationPlacement'
+import { afterEdit, afterSend, applyResults, newDictation, type Dictation } from './dictationPlacement'
 
 const guess = (transcript: string) => ({ transcript, isFinal: false })
 const done = (transcript: string) => ({ transcript, isFinal: true })
@@ -97,5 +97,28 @@ describe('afterEdit: typing while the words are being placed', () => {
   test('without a guess on screen there is nothing to keep track of', () => {
     const idle = newDictation()
     expect(afterEdit(idle, 'abc', 'abcd')).toEqual(idle)
+  })
+})
+
+describe('afterSend: the microphone stays open after a message was sent', () => {
+  test('nothing heard yet: nothing to skip', () => {
+    expect(afterSend([])).toEqual(newDictation())
+  })
+  test('finished sentences are all part of the message: the next words start after them', () => {
+    const state = afterSend([done('第一句。'), done('第二句。')])
+    expect(state.next).toBe(2)
+    const placed = applyResults(state, '', 0, [done('第一句。'), done('第二句。'), guess('第三句')])
+    expect(placed.text).toBe('第三句')
+  })
+  test('a sentence still being spoken is cut at the send, and only its continuation is kept', () => {
+    const state = afterSend([done('第一句。'), guess('我覺得')])
+    const placed = applyResults(state, '', 0, [done('第一句。'), guess('我覺得要看情況')])
+    expect(placed.text).toBe('要看情況')
+  })
+  test('the cut sentence, once finished without more words, adds nothing', () => {
+    const state = afterSend([guess('我覺得')])
+    const placed = applyResults(state, '', 0, [done('我覺得')])
+    expect(placed.text).toBe('')
+    expect(placed.state.next).toBe(1)
   })
 })

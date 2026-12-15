@@ -61,7 +61,7 @@ const materials: Shape<typeof zhHant> = {
     loading: 'Abriendo…',
     failed: 'Este material no se puede abrir ahora.',
   },
-  pdf: { toolbar: 'Barra del PDF', prev: 'Anterior', next: 'Siguiente', zoomOut: 'Alejar', zoomIn: 'Acercar', page: 'Página {{number}}', position: '{{current}} / {{total}}' },
+  pdf: { toolbar: 'Barra del PDF', prev: 'Anterior', next: 'Siguiente', zoomOut: 'Alejar', zoomIn: 'Acercar', fitWidth: 'Ajustar al ancho', pages: '{{title}}, desplazable', page: 'Página {{number}}', position: '{{current}} / {{total}}' },
   search: {
     title: 'Buscar',
     placeholder: 'Busca noticias, términos, razones de cada lado…',

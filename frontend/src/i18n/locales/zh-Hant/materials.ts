@@ -65,6 +65,8 @@ export default {
     next: '下一頁',
     zoomOut: '縮小',
     zoomIn: '放大',
+    fitWidth: '符合寬度',
+    pages: '{{title}}，可上下捲動',
     page: '第 {{number}} 頁',
     position: '{{current}} / {{total}}',
   },

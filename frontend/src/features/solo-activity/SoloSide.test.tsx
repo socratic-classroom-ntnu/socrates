@@ -128,7 +128,7 @@ test('a page that refuses frames is shown as the server read it, with the origin
   expect(screen.getByText('排版和原網頁不一樣時，以原網頁為準。')).toBeInTheDocument()
 })
 
-test('a PDF opens in the site’s viewer, a page at a time', async () => {
+test('a PDF opens in the site’s viewer: every page in one scroll, zoomed by buttons, Ctrl+wheel or two fingers', async () => {
   routes({ '/activities/a-1/materials': { items } })
   const render = jest.fn(() => ({ promise: Promise.resolve(), cancel: jest.fn() }))
   const page = { getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }), render }
@@ -137,23 +137,55 @@ test('a PDF opens in the site’s viewer, a page at a time', async () => {
   jest.mocked(loadPdf).mockResolvedValue({ numPages: 3, getPage, destroy: jest.fn(async () => undefined) })
   HTMLCanvasElement.prototype.getContext = jest.fn(() => ({})) as unknown as typeof HTMLCanvasElement.prototype.getContext
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 400 })
-  show()
-  fireEvent.click(screen.getAllByRole('tab')[1])
-  fireEvent.click(await screen.findByRole('button', { name: /講義\.pdf/ }))
-  const toolbar = await screen.findByRole('toolbar', { name: 'PDF 工具列' })
-  // One header row: back, the title, nothing else — no 「PDF · N 頁 · 老師上傳」 line.
-  expect(screen.getByRole('button', { name: '老師的資料' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: /講義\.pdf/ })).toBeInTheDocument()
-  expect(screen.queryByText(/老師上傳/)).not.toBeInTheDocument()
-  await waitFor(() => expect(within(toolbar).getByText('1 / 3')).toBeInTheDocument())
-  expect(activityMaterialFile).toHaveBeenCalledWith('a-1', 'm-1', expect.any(AbortSignal))
-  await waitFor(() => expect(getPage).toHaveBeenCalledWith(1))
-  expect(within(toolbar).getByRole('button', { name: /上一頁/ })).toBeDisabled()
-  await act(async () => { fireEvent.click(within(toolbar).getByRole('button', { name: /下一頁/ })) })
-  expect(within(toolbar).getByText('2 / 3')).toBeInTheDocument()
-  await waitFor(() => expect(getPage).toHaveBeenCalledWith(2))
-  fireEvent.click(within(toolbar).getByRole('button', { name: '放大' }))
-  expect(within(toolbar).getByText('125%')).toBeInTheDocument()
+  // jsdom lays nothing out: give every box a size so a pinch has a page under the fingers.
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 376 })
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 500 })
+  try {
+    show()
+    fireEvent.click(screen.getAllByRole('tab')[1])
+    fireEvent.click(await screen.findByRole('button', { name: /講義\.pdf/ }))
+    const toolbar = await screen.findByRole('toolbar', { name: 'PDF 工具列' })
+    // One header row: back, the title, nothing else — no 「PDF · N 頁 · 老師上傳」 line.
+    expect(screen.getByRole('button', { name: '老師的資料' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /講義\.pdf/ })).toBeInTheDocument()
+    expect(screen.queryByText(/老師上傳/)).not.toBeInTheDocument()
+    await waitFor(() => expect(within(toolbar).getByText('1 / 3')).toBeInTheDocument())
+    expect(activityMaterialFile).toHaveBeenCalledWith('a-1', 'm-1', expect.any(AbortSignal))
+    // The pages run on one below the other in a single scrolling box.
+    const pages = await screen.findByRole('region', { name: /講義\.pdf/ })
+    expect(within(pages).getAllByRole('img').map(element => element.getAttribute('aria-label'))).toEqual(
+      ['講義.pdf · 第 1 頁', '講義.pdf · 第 2 頁', '講義.pdf · 第 3 頁'],
+    )
+    await waitFor(() => expect(getPage).toHaveBeenCalledWith(2))
+    expect(within(toolbar).getByRole('button', { name: /上一頁/ })).toBeDisabled()
+    await act(async () => { fireEvent.click(within(toolbar).getByRole('button', { name: /下一頁/ })) })
+    expect(within(toolbar).getByText('2 / 3')).toBeInTheDocument()
+
+    expect(within(toolbar).getByRole('button', { name: '符合寬度' })).toBeDisabled()
+    fireEvent.click(within(toolbar).getByRole('button', { name: '放大' }))
+    expect(within(toolbar).getByText('125%')).toBeInTheDocument()
+    fireEvent.click(within(toolbar).getByRole('button', { name: '符合寬度' }))
+    expect(within(toolbar).getByText('100%')).toBeInTheDocument()
+
+    // Ctrl+wheel (and a trackpad pinch) zooms the PDF and is kept from zooming the whole site.
+    const wheel = new WheelEvent('wheel', { deltaY: -25, ctrlKey: true, bubbles: true, cancelable: true })
+    act(() => { pages.dispatchEvent(wheel) })
+    expect(wheel.defaultPrevented).toBe(true)
+    expect(within(toolbar).getByText('128%')).toBeInTheDocument()
+    const scroll = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true })
+    act(() => { pages.dispatchEvent(scroll) })
+    expect(scroll.defaultPrevented).toBe(false)
+
+    // Two fingers spreading twice as far apart double the zoom.
+    fireEvent.touchStart(pages, { touches: [{ clientX: 100, clientY: 100 }, { clientX: 150, clientY: 100 }] })
+    const spread = fireEvent.touchMove(pages, { touches: [{ clientX: 75, clientY: 100 }, { clientX: 175, clientY: 100 }] })
+    expect(spread).toBe(false) // default prevented: the site itself does not zoom
+    fireEvent.touchEnd(pages, { touches: [] })
+    expect(within(toolbar).getByText('257%')).toBeInTheDocument()
+  } finally {
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetWidth
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight
+  }
 })
 
 test('an ended activity says its materials were removed, even ones still loaded', async () => {

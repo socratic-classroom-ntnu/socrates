@@ -55,8 +55,15 @@
 .toolSquare:disabled { color: #a99e8a; cursor: not-allowed; }
 .pdfPosition { min-width: 44px; font-size: 13px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 .pdfZoom { min-width: 40px; color: #3a362f; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
-.pdfFrame { flex: 1; min-height: 300px; overflow: auto; padding: 12px; border-radius: 10px; background: #d9d2c4; text-align: center; }
-.pdfCanvas { display: inline-block; background: #ffffff; box-shadow: 0 4px 14px rgb(30 28 24 / 22%); }
+/* 頁面上下接著捲；捏合只縮放這一塊（touch-action 不交給瀏覽器縮放整頁），頁的位置以這塊為準 */
+.pdfFrame { position: relative; flex: 1; min-height: 300px; overflow: auto; padding: 12px; border-radius: 10px; background: #d9d2c4; overscroll-behavior: contain; touch-action: pan-x pan-y; }
+.pdfFrame:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
+/* 放大後比框寬時從左邊開始，可以左右捲到兩邊；比框窄時置中 */
+.pdfStack { width: max-content; min-width: 100%; }
+.pdfPage { position: relative; margin: 0 auto 12px; background: #ffffff; box-shadow: 0 4px 14px rgb(30 28 24 / 22%); }
+.pdfPage:last-child { margin-bottom: 0; }
+.pdfCanvasHolder { position: absolute; inset: 0; }
+.pdfCanvas { display: block; width: 100%; height: 100%; }
 
 .video { position: relative; flex: none; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: #141414; }
 .video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }

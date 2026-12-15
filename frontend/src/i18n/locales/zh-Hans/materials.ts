@@ -53,7 +53,7 @@ const materials: Shape<typeof zhHant> = {
     loading: '正在打开…',
     failed: '这份资料暂时打不开。',
   },
-  pdf: { toolbar: 'PDF 工具栏', prev: '上一页', next: '下一页', zoomOut: '缩小', zoomIn: '放大', page: '第 {{number}} 页', position: '{{current}} / {{total}}' },
+  pdf: { toolbar: 'PDF 工具栏', prev: '上一页', next: '下一页', zoomOut: '缩小', zoomIn: '放大', fitWidth: '适合宽度', pages: '{{title}}，可上下滚动', page: '第 {{number}} 页', position: '{{current}} / {{total}}' },
   search: {
     title: '查一查',
     placeholder: '搜索新闻、名词、正反的理由…',

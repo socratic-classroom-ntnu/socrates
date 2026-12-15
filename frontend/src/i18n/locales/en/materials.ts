@@ -61,7 +61,7 @@ const materials: Shape<typeof zhHant> = {
     loading: 'Opening…',
     failed: 'This material cannot be opened right now.',
   },
-  pdf: { toolbar: 'PDF toolbar', prev: 'Previous', next: 'Next', zoomOut: 'Zoom out', zoomIn: 'Zoom in', page: 'Page {{number}}', position: '{{current}} / {{total}}' },
+  pdf: { toolbar: 'PDF toolbar', prev: 'Previous', next: 'Next', zoomOut: 'Zoom out', zoomIn: 'Zoom in', fitWidth: 'Fit width', pages: '{{title}}, scrollable', page: 'Page {{number}}', position: '{{current}} / {{total}}' },
   search: {
     title: 'Look it up',
     placeholder: 'Search news, terms, reasons on each side…',

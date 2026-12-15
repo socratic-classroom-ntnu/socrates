@@ -638,30 +638,72 @@ async def _gemini_search(binding, messages, schema, web_search, media, max_outpu
             said = " ".join(p for p in map(_passage, backed[index]) if p)
             _source(sources, chunk.get("uri"), chunk.get("title"), said)
     if not sources:
-        # No supports (a JSON answer): the chunks whose redirect link or site the answer names.
-        for chunk in _named_chunks(text, chunks):
-            _source(sources, chunk.get("uri"), chunk.get("title"), "")
+        # No supports (a JSON answer): the chunks whose article the answer names.
+        for url, chunk in await _named_chunks(text, chunks):
+            _source(sources, url, chunk.get("title"), "")
     return _search_result(text, sources, schema), body.get("usageMetadata", {}), binding["model"]
 
 
-def _site(url_or_host: str) -> str:
-    host = urlparse(url_or_host).hostname if "://" in url_or_host else url_or_host
-    host = (host or "").strip().casefold()
-    return host[4:] if host.startswith("www.") else host
+# Gemini's chunks link to the article through Google's redirect; their title is only the site.
+GROUNDING_REDIRECT_HOST = "vertexaisearch.cloud.google.com"
+GROUNDING_REDIRECT_SECONDS = 8
 
 
-def _named_chunks(answer: str, chunks: list[dict]) -> list[dict]:
-    """Grounding chunks the answer names: by their own link, or by their site (a chunk's title is
-    the site, cna.com.tw), in the answer's order. Every chunk is one the search returned."""
-    named: list[dict] = []
-    for match in _NAMED_URL.findall(answer):
-        address = match.rstrip(".,;")
-        for chunk in chunks:
-            uri, title = str(chunk.get("uri") or ""), str(chunk.get("title") or "")
-            if chunk in named or not uri:
+async def _grounding_target(uri: str) -> str | None:
+    """Where one of Google's grounding redirect links points (its Location, not followed); None
+    when it cannot be read. Only Google's own redirect host is asked: a chunk link elsewhere is
+    the article itself."""
+    if (urlparse(uri).hostname or "").casefold() != GROUNDING_REDIRECT_HOST:
+        return uri
+    try:
+        async with httpx.AsyncClient(timeout=5, follow_redirects=False) as client:
+            response = await client.get(uri)
+    except httpx.HTTPError:
+        return None
+    location = response.headers.get("location") or ""
+    if response.is_redirect and location.startswith(("https://", "http://")):
+        return location
+    return None
+
+
+async def _grounding_targets(uris: list[str]) -> list[str | None]:
+    """_grounding_target of every link at once, within GROUNDING_REDIRECT_SECONDS: a link not read
+    by then is None."""
+    tasks = [asyncio.ensure_future(_grounding_target(uri)) for uri in uris]
+    if not tasks:
+        return []
+    try:
+        await asyncio.wait(tasks, timeout=GROUNDING_REDIRECT_SECONDS)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    return [
+        task.result() if not task.cancelled() and task.exception() is None else None
+        for task in tasks
+    ]
+
+
+async def _named_chunks(answer: str, chunks: list[dict]) -> list[tuple[str, dict]]:
+    """Grounding chunks whose article the answer names, in the answer's order, each with that
+    article's own address. A chunk is matched by the whole address (its redirect resolved first),
+    never by its site alone: two articles of one site are two pages, and a chunk whose redirect
+    cannot be read matches only its own link. Every chunk is one the search returned."""
+    addresses = [match.rstrip(".,;") for match in _NAMED_URL.findall(answer)]
+    if not addresses:
+        return []
+    uris = [str(chunk.get("uri") or "") for chunk in chunks]
+    targets = await _grounding_targets(uris)
+    named: list[tuple[str, dict]] = []
+    taken: set[int] = set()
+    for address in addresses:
+        key = _url_key(address)
+        for index, (chunk, uri, target) in enumerate(zip(chunks, uris, targets, strict=True)):
+            if index in taken or not uri:
                 continue
-            if _url_key(uri) == _url_key(address) or (title and _site(title) == _site(address)):
-                named.append(chunk)
+            if (target and _url_key(target) == key) or _url_key(uri) == key:
+                taken.add(index)
+                named.append((target or uri, chunk))
                 break
     return named
 
@@ -753,8 +795,22 @@ _NAMED_URL = re.compile(r"https?://[^\s\"'<>)\]}，。、」]+")
 _WIKI_VARIANT = re.compile(r"(wikipedia\.org)/(?:wiki|zh(?:-[a-z]+)?)/")
 
 
+_TRACKING_PARAM = re.compile(r"^(utm_[a-z]+|fbclid|gclid)=", re.IGNORECASE)
+
+
 def _url_key(url: str) -> str:
-    key = unquote(url).strip().rstrip("/").casefold()
+    """One article's address however it was written: scheme, www./m., a fragment, tracking
+    parameters and a trailing slash aside. The host and the whole path still count: another
+    article of the same site is another key."""
+    parts = urlparse(unquote(url).strip())
+    host = (parts.hostname or "").casefold()
+    for prefix in ("www.", "m."):
+        if host.startswith(prefix):
+            host = host[len(prefix) :]
+    query = "&".join(
+        item for item in parts.query.split("&") if item and not _TRACKING_PARAM.match(item)
+    )
+    key = f"{host}{parts.path}".rstrip("/").casefold() + (f"?{query}" if query else "")
     return _WIKI_VARIANT.sub(r"\1/wiki/", key)
 
 

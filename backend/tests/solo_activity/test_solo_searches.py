@@ -1248,3 +1248,25 @@ def test_a_refill_gives_its_excerpt_to_a_page_the_first_search_returned_bare(cli
 )
 def test_title_key(one, other, same):
     assert (research._title_key(one) == research._title_key(other)) is same
+
+
+# ---- 搜尋中活動被刪除 -------------------------------------------------------------------------
+
+
+def test_an_activity_deleted_mid_search_keeps_nothing(client, provider):
+    from app.modules.course_management.repositories import Activity
+
+    _, replies = provider
+    s = setup(client)
+
+    def deleted_meanwhile():
+        with storage.transaction() as db:
+            db.get(Activity, s["activity_id"]).deleted = True
+        return FOUND
+
+    replies += [SCREEN, deleted_meanwhile]
+    response = search(client, s["activity_id"], query="例子")
+    # A deleted activity is a missing one, also for a search that was already on its way.
+    assert response.status_code == 404
+    assert response.json() == {"detail": "ACTIVITY_NOT_FOUND"}
+    assert kept() == 0

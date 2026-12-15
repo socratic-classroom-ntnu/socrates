@@ -518,13 +518,86 @@ def gemini_body(text: str, supports: list) -> dict:
     }
 
 
-def test_gemini_without_supports_takes_the_chunks_whose_site_the_answer_names(sent):
+def test_gemini_without_supports_takes_the_chunks_whose_article_the_answer_names(sent, monkeypatch):
+    targets = {
+        "https://vertexaisearch.cloud.google.com/r/1": CNA,
+        "https://vertexaisearch.cloud.google.com/r/2": "https://news.pts.org.tw/article/1",
+    }
+
+    async def target(uri):
+        return targets.get(uri)
+
+    monkeypatch.setattr(gateway, "_grounding_target", target, raising=False)
     _, bodies = sent
     bodies.append(gemini_body(JSON_ANSWER, []))
     result, _ = search("gemini")
-    assert result["sources"] == [
-        {"url": "https://vertexaisearch.cloud.google.com/r/1", "title": "cna.com.tw", "quote": ""}
-    ]
+    # The article's own address, not Google's redirect: the answer named that address.
+    assert result["sources"] == [{"url": CNA, "title": "cna.com.tw", "quote": ""}]
+
+
+CNA_OTHER = "https://www.cna.com.tw/news/2"
+REDIRECTS = {
+    "https://vertexaisearch.cloud.google.com/r/1": CNA_OTHER,
+    "https://vertexaisearch.cloud.google.com/r/2": CNA,
+}
+
+
+def two_cna_articles(text: str) -> dict:
+    """Two articles of one site among the chunks; the answer names the second."""
+    body = gemini_body(text, [])
+    chunks = body["candidates"][0]["groundingMetadata"]["groundingChunks"]
+    chunks[1]["web"]["title"] = "cna.com.tw"
+    return body
+
+
+@pytest.fixture
+def redirects(monkeypatch):
+    """Google's redirect links, each pointing at its article; what was looked up is kept."""
+    looked_up: list[str] = []
+
+    async def target(uri):
+        looked_up.append(uri)
+        return REDIRECTS.get(uri)
+
+    monkeypatch.setattr(gateway, "_grounding_target", target, raising=False)
+    return looked_up
+
+
+def test_gemini_without_supports_takes_the_article_the_answer_names_not_its_site(sent, redirects):
+    _, bodies = sent
+    bodies.append(two_cna_articles(JSON_ANSWER))
+    result, _ = search("gemini")
+    # The second chunk is the article the answer names; the first is another of the same site.
+    assert result["sources"] == [{"url": CNA, "title": "cna.com.tw", "quote": ""}]
+
+
+def test_gemini_without_supports_names_nothing_when_no_article_is_the_one_named(
+    sent, redirects, monkeypatch
+):
+    _, bodies = sent
+    bodies.append(two_cna_articles(JSON_ANSWER.replace("/news/1", "/news/3")))
+    result, _ = search("gemini")
+    # Same site, another article: not a page the search returned.
+    assert result["sources"] == []
+
+
+def test_gemini_redirects_that_cannot_be_read_name_nothing(sent, monkeypatch):
+    async def unreadable(uri):
+        return None
+
+    monkeypatch.setattr(gateway, "_grounding_target", unreadable, raising=False)
+    _, bodies = sent
+    bodies.append(two_cna_articles(JSON_ANSWER))
+    result, _ = search("gemini")
+    assert result["sources"] == []
+
+
+def test_gemini_redirects_are_looked_up_only_without_supports(sent, redirects):
+    _, bodies = sent
+    supports = [{"segment": {"text": "賀建奎事件"}, "groundingChunkIndices": [1]}]
+    bodies.append(gemini_body(JSON_ANSWER, supports))
+    search("gemini")
+    assert redirects == []
 
 
 def test_gemini_support_on_a_json_piece_keeps_the_page_without_the_piece(sent):
@@ -606,3 +679,17 @@ def test_a_wikipedia_article_named_under_another_script_variant_is_the_same_resu
     )
     result, _ = search("anthropic")
     assert [s["url"] for s in result["sources"]] == [returned]
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("https://www.cna.com.tw/news/1", "http://cna.com.tw/news/1/", True),
+        ("https://www.cna.com.tw/news/1?utm_source=x#top", "https://cna.com.tw/news/1", True),
+        ("https://www.cna.com.tw/news/1", "https://www.cna.com.tw/news/2", False),
+        ("https://www.cna.com.tw/news?id=1", "https://www.cna.com.tw/news?id=2", False),
+        ("https://cna.com.tw/news/1", "https://pts.org.tw/news/1", False),
+    ],
+)
+def test_url_key_tells_articles_apart_not_spellings(one, other, same):
+    assert (gateway._url_key(one) == gateway._url_key(other)) is same

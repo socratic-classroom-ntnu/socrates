@@ -881,7 +881,8 @@ def _keep(
 ) -> dict[str, Any]:
     with transaction() as db:
         account = db.get(Account, prepared["account_id"])
-        activity = db.get(Activity, prepared["activity_id"])
+        # Deleted meanwhile: a missing activity, as on every other read; nothing is kept.
+        activity, _ = service._published_activity(db, prepared["activity_id"])
         course = db.get(Course, activity.course_id)
         # Removed from the course meanwhile: nothing is kept.
         service._enrollment(db, account, course, "ACTIVITY_NOT_FOUND", lock=True)

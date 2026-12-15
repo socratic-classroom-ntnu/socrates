@@ -8,9 +8,10 @@ import styles from './Materials.module.css'
 type Props = {
   search: SoloSearchState
   inputRef: RefObject<HTMLInputElement>
-  /** 打開 on a matched passage: the material, under 老師的資料 */
-  onOpenMaterial(id: string): void
-  onShowMaterials(): void
+  /** 打開 on a matched passage: the material, under 老師的資料. Both are left out where there is
+   * no 老師的資料 (試答): no passage line and no button pointing there. */
+  onOpenMaterial?(id: string): void
+  onShowMaterials?(): void
   /** 回到對話，告訴蘇格拉底: the answer box */
   onTalk(): void
 }
@@ -116,7 +117,7 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
                   <p>{t('search.failedBody')}</p>
                   <div className={styles.actions}>
                     <button type="button" className={styles.primary} onClick={() => { if (last) search.run(last) }}>{t('search.retry')}</button>
-                    <button type="button" className={styles.outline} onClick={onShowMaterials}>{t('search.toMaterials')}</button>
+                    {onShowMaterials && <button type="button" className={styles.outline} onClick={onShowMaterials}>{t('search.toMaterials')}</button>}
                   </div>
                 </div>
                 : current
@@ -172,7 +173,7 @@ function History({ search }: { search: SoloSearchState }) {
   </div>
 }
 
-function Limit({ search, onShowMaterials }: { search: SoloSearchState; onShowMaterials(): void }) {
+function Limit({ search, onShowMaterials }: { search: SoloSearchState; onShowMaterials?(): void }) {
   const { t } = useT('materials')
   return <>
     <div className={styles.searchCard}>
@@ -180,12 +181,13 @@ function Limit({ search, onShowMaterials }: { search: SoloSearchState; onShowMat
       <p>{t('search.limitBody')}</p>
     </div>
     <History search={search} />
-    <button type="button" className={styles.outline} onClick={onShowMaterials}>{t('search.seeMaterials')}</button>
+    {onShowMaterials && <button type="button" className={styles.outline} onClick={onShowMaterials}>{t('search.seeMaterials')}</button>}
   </>
 }
 
-function MaterialLine({ found, onOpenMaterial }: { found: SoloSearch; onOpenMaterial(id: string): void }) {
+function MaterialLine({ found, onOpenMaterial }: { found: SoloSearch; onOpenMaterial?(id: string): void }) {
   const { t } = useT('materials')
+  if (!onOpenMaterial) return null
   if (!found.material) return <p className={styles.materialLine}><BookIcon />{t('search.noPassage')}</p>
   const material = found.material
   return <div className={styles.materialMatch}>
@@ -200,7 +202,7 @@ function MaterialLine({ found, onOpenMaterial }: { found: SoloSearch; onOpenMate
 
 type ResultProps = {
   found: SoloSearch
-  onOpenMaterial(id: string): void
+  onOpenMaterial?(id: string): void
   onTalk(): void
   onDirection(kind: SearchKind): void
   onAsk(words: string): void

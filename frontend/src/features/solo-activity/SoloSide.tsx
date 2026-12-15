@@ -21,6 +21,8 @@ type Props = {
   onTalk(): void
   /** On a phone: where the 老師的資料／查一查 buttons go, right above the answer box */
   dockSlot?: HTMLElement | null
+  /** 老師的資料 (default on). 試答 has none: its column is 情境 and 查一查 only. */
+  materials?: boolean
   /** The left column itself: ScenarioBoard with these tabs on top and, off the 情境 tab, this panel
    * alone in place of the board (the board stays mounted: voice mode's card lives in it). */
   children(tabs: ReactNode, panel: ReactNode | null): ReactNode
@@ -29,8 +31,9 @@ type Props = {
 /** The dialogue page's left column for a course activity: 情境 / 老師的資料 / 查一查 (design
  * version 1). 查一查 closes when the activity ends; Alt+K opens it from anywhere on the page.
  * On a phone the board keeps only the scenario, and two buttons above the answer box open the
- * same tabs in a sheet from the bottom (V1-14). */
-export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, children }: Props) {
+ * same tabs in a sheet from the bottom (V1-14). Without 老師的資料 (試答) its tab, its button and
+ * 查一查's pointers to it are left out, and the materials are never read. */
+export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materials = true, children }: Props) {
   const { t } = useT('materials')
   const [tab, setTab] = useState<SideTab>('scenario')
   const [opened, setOpened] = useState<string | null>(null)
@@ -49,7 +52,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, childr
     return (api(`/activities/${encodeURIComponent(activityId)}/materials`) as Promise<{ items: ActivityMaterial[] }>)
       .then(list => setItems(list.items), () => setFailed(true))
   }, [activityId])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { if (materials) void load() }, [load, materials])
 
   const openSearch = useCallback(() => {
     if (ended) return
@@ -76,7 +79,8 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, childr
   }, [openSearch])
   useEffect(() => { if (ended) setTab(current => current === 'search' ? 'scenario' : current) }, [ended])
 
-  const order: SideTab[] = ended ? ['scenario', 'materials'] : ['scenario', 'materials', 'search']
+  const order = (['scenario', 'materials', 'search'] as SideTab[])
+    .filter(id => (id !== 'materials' || materials) && (id !== 'search' || !ended))
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
     if (!step) return
@@ -102,7 +106,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, childr
   const count = items?.length ?? 0
   const tabs = <div role="tablist" aria-label={t('tabs.label')} className={styles.tabs} onKeyDown={onKeyDown}>
     {tabButton('scenario', t('tabs.scenario'))}
-    {tabButton('materials', <>{t('tabs.materials')}{count > 0 && <span className={styles.badge} aria-label={t('tabs.count', { count })}>{count}</span>}</>)}
+    {materials && tabButton('materials', <>{t('tabs.materials')}{count > 0 && <span className={styles.badge} aria-label={t('tabs.count', { count })}>{count}</span>}</>)}
     {ended
       ? tabButton('search', <>{t('tabs.search')}<span className={styles.tabLock} aria-label={t('tabs.searchClosed')}><LockIcon /></span></>, true)
       : tabButton('search', <>{t('tabs.search')}{!phone && <kbd className={styles.kbd} aria-label={t('tabs.shortcut')}>Alt K</kbd>}</>)}
@@ -118,8 +122,8 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, childr
       ? <SearchPanel
         search={search}
         inputRef={searchInput}
-        onOpenMaterial={showMaterials}
-        onShowMaterials={() => showMaterials(null)}
+        onOpenMaterial={materials ? showMaterials : undefined}
+        onShowMaterials={materials ? () => showMaterials(null) : undefined}
         onTalk={() => {
           setDrawer(null)
           onTalk()
@@ -147,9 +151,9 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, childr
       }
     }
     const dock = <div className={styles.dock} role="group" aria-label={t('drawer.label')}>
-      <button type="button" className={styles.dockButton} aria-haspopup="dialog" onClick={event => open('materials', event.currentTarget)}>
+      {materials && <button type="button" className={styles.dockButton} aria-haspopup="dialog" onClick={event => open('materials', event.currentTarget)}>
         <BookIcon />{t('tabs.materials')}{count > 0 && <span className={styles.badge} aria-label={t('tabs.count', { count })}>{count}</span>}
-      </button>
+      </button>}
       {ended
         ? <button type="button" className={styles.dockButton} aria-disabled="true"><SearchIcon />{t('tabs.search')}<span className={styles.tabLock} aria-label={t('tabs.searchClosed')}><LockIcon /></span></button>
         : <button type="button" className={styles.dockButton} aria-haspopup="dialog" onClick={event => open('search', event.currentTarget)}><SearchIcon />{t('tabs.search')}</button>}

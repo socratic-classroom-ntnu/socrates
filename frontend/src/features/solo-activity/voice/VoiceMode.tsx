@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../../../i18n/useT'
 import { IconButton } from '../../../ui'
+import { useFloatingVoiceCard } from './useFloatingVoiceCard'
 import { HobermanSphere } from './HobermanSphere'
 import { MaximizeIcon, MinimizeIcon, MoonIcon, SunIcon } from './VoiceIcons'
 import type { SoloAttemptView } from '../soloView'
@@ -27,7 +28,7 @@ const silent = () => 0
 const THEME_KEY = 'solo:voice-theme'
 type Theme = 'light' | 'dark'
 function savedTheme(): Theme {
-  try { return window.localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light' } catch { return 'light' }
+  try { return window.localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark' } catch { return 'dark' }
 }
 function saveTheme(theme: Theme) {
   try { window.localStorage.setItem(THEME_KEY, theme) } catch { /* not remembered, still switched */ }
@@ -39,6 +40,8 @@ const COMPOSER_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
   thinking: 'voice.composerThinking',
   speaking: 'voice.composerSpeaking',
 }
+
+export type VoiceEntry = { startable: boolean; startFull: () => void }
 
 /**
  * 語音模式（Figma 749:324）：能說話時，「蘇格拉底」卡一直放在頁面給的左欄位置（V01、V06），點球體或
@@ -53,11 +56,14 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
   /** Voice was left (切換回文字模式, a lost connection): the page reads the attempt again. */
   onLeft?: () => void | Promise<void>
   slot?: HTMLElement | null
-  composer?: ReactNode | ((finishing: boolean) => ReactNode)
+  /** The typing composer: given the voice entry for its sphere button, and whether voice is still finishing. */
+  composer?: ReactNode | ((entry: VoiceEntry | undefined, finishing: boolean) => ReactNode)
 }) {
   const { t } = useT('solo')
   const voice = useSoloVoice(view, onView, onSaid, onLeft)
-  const [full, setFull] = useState(false)
+  const [wantsFull, setWantsFull] = useState(false)
+  const full = wantsFull && voice.active
+  const cardRef = useFloatingVoiceCard(voice.active, full)
   const [theme, setTheme] = useState<Theme>(savedTheme)
   function switchTheme() {
     const next = theme === 'dark' ? 'light' : 'dark'
@@ -65,25 +71,43 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
     saveTheme(next)
   }
   const dark = full && theme === 'dark'
-  // #281: a private practice that has become unavailable offers no voice until the page reloads.
-  const unavailable = voice.ended?.reason === 'unavailable'
+  // A lasting refusal holds for this page. A specific end reason takes precedence over a socket
+  // error; a bare 4409 (not at this moment of the attempt) leaves the entry for the next step.
+  const reason = voice.ended?.reason
+  const refused = reason === undefined
+    ? voice.error === 'forbidden'
+    : reason === 'disabled' || reason === 'quota' || reason === 'unavailable'
   // The card stays in the left column while voice is offered at all; it starts only when the
   // backend offers a spoken step (not while Socrates is still replying to a typed message).
-  const offered = view.voice_available && !unavailable
+  const offered = view.voice_available && !refused
   const startable = !voice.finishing && micAllowed(view)
-  const ended = unavailable ? t('practiceUnavailable')
-    : voice.ended?.reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
+  const ended = reason === 'unavailable' ? t('practiceUnavailable')
+    : reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
     : voice.ended?.text
-  const note = !voice.active ? (voice.error ? t(`voice.${voice.error}`) : ended) : null
+  const error = voice.error === 'micLost' ? t('composer.voiceNoMic')
+    : voice.error === 'forbidden' ? t('voice.unavailable')
+    : voice.error && t(`voice.${voice.error}`)
+  const note = voice.active ? null : error ?? ended
+
+  // On phones a long conversation scrolls behind the sticky composer. A new note alone
+  // doesn't resize the timeline, so its usual follow-latest observer won't reveal the note.
+  const noteRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const column = noteRef.current?.closest<HTMLElement>('.solo-conversation')
+    if (column && window.matchMedia?.('(max-width: 767px)').matches) {
+      column.scrollTop = column.scrollHeight
+    }
+  }, [note])
 
   function begin(fullscreen: boolean) {
-    setFull(fullscreen)
+    setWantsFull(fullscreen)
     void voice.start()
   }
 
   const statusText = voice.status === 'off' ? '' : t(STATUS_KEY[voice.status])
   const card = voice.active
     ? <section
+      ref={cardRef}
       className={full ? `solo-voice solo-voice--full${dark ? ' solo-voice--dark' : ''}` : 'solo-voice'}
       aria-label={t('voice.panel')}
       role={full ? 'dialog' : 'region'}
@@ -110,12 +134,12 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
             className="solo-voice__minimize"
             label={t('voice.exitFullscreen')}
             title={t('voice.exitFullscreen')}
-            onClick={() => setFull(false)}
+            onClick={() => setWantsFull(false)}
           ><MinimizeIcon /></IconButton>
         </div>
         : <div className="solo-voice__head">
           <strong>{t('voice.who')}</strong>
-          <IconButton tone="quiet" className="solo-voice__toggle" label={t('voice.fullscreen')} title={t('voice.fullscreen')} onClick={() => setFull(true)}>
+          <IconButton tone="quiet" className="solo-voice__toggle" label={t('voice.fullscreen')} title={t('voice.fullscreen')} onClick={() => setWantsFull(true)}>
             <MaximizeIcon size={20} />
           </IconButton>
         </div>}
@@ -141,7 +165,7 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
 
   return <>
     {card && (slot && !full ? createPortal(card, slot) : card)}
-    {note && <div className="solo-voice-entry"><p className="solo-voice-entry__note" role="status">{note}</p></div>}
+    {note && <div ref={noteRef} className="solo-voice-entry" data-feedback-avoid=""><p className="solo-voice-entry__note" role="status">{note}</p></div>}
     {voice.active
       ? <section className="solo-composer solo-composer--voice" data-feedback-avoid="">
         <span className="solo-composer__voice-label">{t('composer.label')}</span>
@@ -149,11 +173,13 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
           <p className="solo-composer__voice-status" aria-live="polite">
             {voice.status !== 'off' && t(COMPOSER_KEY[voice.status])}
           </p>
-          <button type="button" className="solo-composer__to-text" onClick={() => { setFull(false); voice.stop() }}>
+          <button type="button" className="solo-composer__to-text" onClick={() => { setWantsFull(false); voice.stop() }}>
             {t('voice.toText')}
           </button>
         </div>
       </section>
-      : typeof composer === 'function' ? composer(voice.finishing) : composer}
+      : typeof composer === 'function'
+        ? composer(offered ? { startable, startFull: () => begin(true) } : undefined, voice.finishing)
+        : composer}
   </>
 }

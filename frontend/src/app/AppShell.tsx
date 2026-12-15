@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useT } from '../i18n/useT'
 import '../styles/app-shell.css'
@@ -12,6 +12,7 @@ import { InsideAppShell, ShellActiveContext, ShellBackContext, ShellNavHiddenCon
 import { useFeatures } from '../shared/publicConfig'
 import { useIsPhone } from '../shared/useIsPhone'
 import { avatarSrc } from '../contract/accountClient'
+import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
@@ -100,7 +101,12 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
     <ShellActiveContext.Provider value={setDeclared}>
     <ShellBackContext.Provider value={setBack}>
     <ShellNavHiddenContext.Provider value={setNavHidden}>
-      <InsideAppShell.Provider value={true}>{children ?? <Outlet />}</InsideAppShell.Provider>
+      <InsideAppShell.Provider value={true}>
+        {/* 按需載入的頁面第一次載入時只有內容區換成載入中，側欄、上方列留著（AppRoutes 外層的 Suspense 會把整個外框藏起來） */}
+        <ChunkErrorBoundary resetKey={pathname}>
+          <Suspense fallback={<ContentLoading />}>{children ?? <Outlet />}</Suspense>
+        </ChunkErrorBoundary>
+      </InsideAppShell.Provider>
     </ShellNavHiddenContext.Provider>
     </ShellBackContext.Provider>
     </ShellActiveContext.Provider>
@@ -173,6 +179,11 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
     </nav>
     {content}
   </div>
+}
+
+function ContentLoading() {
+  const { t } = useT('common')
+  return <div className="app-shell__loading" aria-busy="true"><div className="app-shell__loading-pulse" /><span className="sr-only">{t('loading')}</span></div>
 }
 
 /**

@@ -11,6 +11,11 @@ const common: Shape<typeof zhHant> = {
     message: 'Someone signed in, signed out or switched accounts in another tab of this browser, so this tab\'s session has expired. Please reload the page. Copy anything you haven\'t sent yet first.',
     reload: 'Reload',
   },
+  pageUpdated: {
+    title: 'This page has been updated. Please reload.',
+    body: 'The site was just updated, or the connection dropped, so this page didn\'t finish loading. Reload to continue.',
+    reload: 'Reload',
+  },
   select: {
     searching: 'Searching…',
   },

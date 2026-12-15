@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useT } from '../../i18n/useT'
-import { afterEdit, applyResults, newDictation, type Dictation, type SpeechSegment } from './dictationPlacement'
+import { IconButton } from '../../ui'
+import { afterEdit, afterSend, applyResults, newDictation, type Dictation, type SpeechSegment } from './dictationPlacement'
 import { clearSoloDraft, readSoloDraft, soloDraftKey, writeSoloDraft } from './soloDraft'
 import { can, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { useSoloSpeechInput, type SpeechNote } from './useSoloSpeechInput'
+import { HobermanSphere } from './voice/HobermanSphere'
+import type { VoiceEntry } from './voice/VoiceMode'
 
 const VOICE_NOTE: Record<SpeechNote, string> = {
   network: 'composer.voiceNetwork',
@@ -13,6 +16,7 @@ const VOICE_NOTE: Record<SpeechNote, string> = {
   noSpeech: 'composer.voiceNoSpeech',
   language: 'composer.voiceLanguage',
   other: 'composer.voiceOther',
+  hidden: 'composer.voiceHidden',
 }
 
 type Props = {
@@ -20,10 +24,11 @@ type Props = {
   pending: boolean
   finishing?: boolean
   sending?: boolean
+  voiceEntry?: VoiceEntry
   onSend(body: SoloSendMessageBody): Promise<boolean>
 }
 
-export function SoloComposer({ view, pending, finishing = false, sending = false, onSend }: Props) {
+export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend }: Props) {
   const { t, locale } = useT('solo')
   const draftKey = soloDraftKey(view.id, view.scenario_index)
   const [text, setText] = useState(() => readSoloDraft(draftKey))
@@ -42,6 +47,11 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
   // the composition off, so what is heard waits and is placed once the composition is done.
   const composing = useRef(false)
   const waiting = useRef<SpeechSegment[] | null>(null)
+  // Everything heard in this listening session so far, for placing a send in it (afterSend).
+  const heardRef = useRef<SpeechSegment[]>([])
+  // A message is on its way and the microphone is still open (an iPhone): words heard meanwhile
+  // wait until the box has been emptied, then go into it.
+  const holding = useRef(false)
   function place(segments: SpeechSegment[]) {
     const state = dictation.current
     const input = inputRef.current
@@ -63,7 +73,8 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
       sessionRef.current = session
       if (dictation.current) dictation.current = newDictation()
     }
-    if (composing.current) waiting.current = segments
+    heardRef.current = segments
+    if (composing.current || holding.current) waiting.current = segments
     else place(segments)
   })
   function compositionDone() {
@@ -86,6 +97,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     const input = inputRef.current
     if (starting) {
       dictation.current = newDictation()
+      heardRef.current = []
       sessionRef.current = 0
       caretRef.current = input?.selectionStart ?? text.length
     }
@@ -96,12 +108,12 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     // without it (set here, before focusing, so the keyboard never flashes up); tapping the box
     // or the end of dictation brings it back, so typing works again.
     if (!input) return
-    if (starting && !window.matchMedia?.('(pointer: fine)').matches) input.setAttribute('inputmode', 'none')
+    if ((starting || speech.paused) && !window.matchMedia?.('(pointer: fine)').matches) input.setAttribute('inputmode', 'none')
     input.focus()
     input.setSelectionRange(caretRef.current, caretRef.current)
   }
   useEffect(() => {
-    if (!speech.recording) inputRef.current?.removeAttribute('inputmode')
+    if (!speech.recording || speech.paused) inputRef.current?.removeAttribute('inputmode')
   })
   // Tapping the box while it listens means the student wants to type: let the keyboard up. Focus
   // again so the phone notices the input mode changed; listening goes on.
@@ -153,18 +165,34 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     if (!message || disabled) return
     const body: SoloSendMessageBody = { text: message }
     if (view.revising && reviseHint) body.revise_hint = reviseHint
-    // Dictation no longer stops by itself: end it, or later words would land after the send.
-    speech.stop()
-    dictation.current = null
+    // Dictation no longer stops by itself: end it, or later words would land after the send. On an
+    // iPhone it cannot be started again soon after it ended (it comes back silent), so it stays
+    // open instead: what was heard so far is the message, the next words go to the next one.
+    const stayOpen = speech.keepsListening && speech.recording
+    if (stayOpen) {
+      dictation.current = afterSend(heardRef.current)
+      holding.current = true
+    } else {
+      speech.stop()
+      dictation.current = null
+    }
     waiting.current = null
     sentRef.current = true
     const sent = await onSend(body)
     if (!sent) sentRef.current = false
     if (sent) {
       clearSoloDraft(draftKey)
-      setText('')
+      // Drawn now, so that words held back meanwhile are placed into an empty box.
+      flushSync(() => setText(''))
+      caretRef.current = 0
       // The composer outlives the confirmation that follows; a later 不太對 starts fresh.
       setReviseHint(null)
+    }
+    holding.current = false
+    const late = waiting.current
+    if (stayOpen && late && dictation.current && !composing.current) {
+      waiting.current = null
+      place(late)
     }
   }
 
@@ -196,7 +224,9 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
   const sendDisabled = disabled || !text.trim()
 
   // data-feedback-avoid：意見回饋按鈕浮在輸入區上方
-  return <section className="solo-composer" data-feedback-avoid="">
+  // --voice-entry: on phones the sphere takes the idle dictation microphone's place; a site
+  // without voice mode has no sphere, so the microphone stays (solo.css).
+  return <section className={voiceEntry ? 'solo-composer solo-composer--voice-entry' : 'solo-composer'} data-feedback-avoid="">
     {view.revising && canSend && <div className="solo-composer__quick" role="group" aria-label={t('revise.quickLabel')}>
       <strong>{t('revise.quickPrompt')}</strong>
       {quick.map(option => <button
@@ -239,19 +269,29 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
       {speech.supported && <button
         className="solo-composer__voice"
         type="button"
-        aria-label={speech.recording ? t('composer.stopVoice') : t('composer.voice')}
-        aria-pressed={speech.recording}
-        disabled={disabled}
+        aria-label={!speech.recording ? t('composer.voice') : speech.keepsListening ? t(speech.paused ? 'composer.resumeVoice' : 'composer.pauseVoice') : t('composer.stopVoice')}
+        aria-pressed={speech.recording && !speech.paused}
+        disabled={disabled || (speech.cooling > 0 && !speech.recording)}
         onClick={toggleDictation}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
       </button>}
+      {voiceEntry && <IconButton
+        className="solo-composer__voice-mode"
+        label={t('voice.start')}
+        disabled={disabled || !voiceEntry.startable}
+        onClick={voiceEntry.startFull}
+      >
+        <HobermanSphere status="off" level={() => 0} tone="dark" />
+      </IconButton>}
       {canSend && <button className="solo-composer__send" type="button" aria-label={t('composer.send')} disabled={sendDisabled} onClick={() => { void submit() }}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
       </button>}
     </div>
-    {speech.recording && <p className="solo-composer__hint solo-composer__listening" role="status">{t('composer.voiceListening')}</p>}
+    {speech.recording && !speech.paused && <p className="solo-composer__hint solo-composer__listening" role="status">{t(speech.keepsListening ? 'composer.voiceListeningOpen' : 'composer.voiceListening')}</p>}
+    {speech.paused && <p className="solo-composer__hint solo-composer__voice-paused" role="status">{t('composer.voicePaused')}</p>}
     {speech.note && !speech.recording && <p className="solo-composer__hint solo-composer__voice-note" role="status">{t(VOICE_NOTE[speech.note])}</p>}
+    {speech.cooling > 0 && !speech.recording && <p className="solo-composer__hint solo-composer__voice-cooling" role="status">{t('composer.voiceCooling', { seconds: speech.cooling })}</p>}
     <p className="solo-composer__hint">{sending
       ? t('composer.sendingHint')
       : drafting ? t('composer.finishing')

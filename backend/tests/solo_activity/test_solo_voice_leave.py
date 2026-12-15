@@ -512,6 +512,8 @@ def test_leaving_after_barge_in_waits_for_the_new_exchange(
     original = vr.voice_turns.begin_turn
     writing, resume = threading.Event(), threading.Event()
     second = "等一下，我想補充。"
+    second_started = asyncio.Event()
+    finish_later = h.relay._finish_later
 
     def paused(*args, **kwargs):
         if during_write and args[3] == second:
@@ -519,7 +521,13 @@ def test_leaving_after_barge_in_waits_for_the_new_exchange(
             assert resume.wait(5)
         return original(*args, **kwargs)
 
+    async def signal_second_started(prepared):
+        await finish_later(prepared)
+        if h.relay.history[-1] == ["學生", second]:
+            second_started.set()
+
     monkeypatch.setattr(vr.voice_turns, "begin_turn", paused)
+    monkeypatch.setattr(h.relay, "_finish_later", signal_second_started)
 
     async def script():
         await play(h, *student_says(SAID), *long_reply(REPLY, complete=False))
@@ -531,11 +539,8 @@ def test_leaving_after_barge_in_waits_for_the_new_exchange(
             h.live.queue.put_nowait(vr.LiveEvent("audio", b"\x01\x02"))
             assert await asyncio.to_thread(writing.wait, 3)
         else:
-            async with asyncio.timeout(3):
-                while (
-                    second not in h.relay.said and h.relay.pending is not None and not left.done()
-                ):
-                    await asyncio.sleep(0.01)
+            # The relay may consume the transcript before the test can observe it in the buffer.
+            await asyncio.wait_for(second_started.wait(), 3)
         await asyncio.sleep(0.04)
         try:
             assert not left.done()

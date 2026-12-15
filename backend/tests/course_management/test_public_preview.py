@@ -45,7 +45,15 @@ def test_public_activity_preview(client):
         assert response.json() == {"detail": "ACTIVITY_NOT_FOUND"}
 
 
-def test_public_preview_rate_limited(client):
+def test_public_preview_rate_limited(client, monkeypatch):
+    import time
+    from types import SimpleNamespace
+
+    from app.modules.platform import rate_limit
+
+    # All 101 requests must land in one fixed minute, even on a slow runner.
+    start = int(time.time()) // 60 * 60 + 30
+    monkeypatch.setattr(rate_limit, "time", SimpleNamespace(time=lambda: start))
     anonymous(client)
 
     statuses = [
@@ -57,3 +65,20 @@ def test_public_preview_rate_limited(client):
     assert set(statuses) == {404}
     assert blocked.status_code == 429
     assert blocked.json() == {"detail": "RATE_LIMITED"}
+
+
+def test_public_preview_limit_resets_at_next_minute(client, monkeypatch):
+    import time
+    from types import SimpleNamespace
+
+    from app.modules.platform import rate_limit
+
+    anonymous(client)
+    now = int(time.time()) // 60 * 60 + 59
+    monkeypatch.setattr(rate_limit, "time", SimpleNamespace(time=lambda: now))
+    path = "/api/v2/course-join/public-preview?code=ZZZZZZZZ"
+    for _ in range(100):
+        assert client.get(path).status_code == 404
+    assert client.get(path).status_code == 429
+    now += 1
+    assert client.get(path).status_code == 404

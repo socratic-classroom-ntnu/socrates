@@ -37,7 +37,7 @@ const ClassroomLibrary = lazy(() =>
   import('../features/authoring/ClassroomLibrary').then(m => ({ default: m.ClassroomLibrary })),
 )
 
-// 單一路由器（app/routes.tsx）掛的分組課頁：登入守門由 RequireAuth 負責，Suspense 由 AppRoutes 統一提供。
+// 單一路由器（app/routes.tsx）掛的分組課頁：登入守門由 RequireAuth 負責；Suspense 在外框裡的由 AppShell、全螢幕的由 AppRoutes 提供。
 export function LegacyClassroomRoute() {
   const { account } = useAuth()
   const { roomId } = useParams()

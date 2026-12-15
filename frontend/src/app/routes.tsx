@@ -32,6 +32,7 @@ import { GuestLoginPage, GuestUpgradePage } from '../features/auth/GuestAccountP
 import { LoginPage } from '../features/auth/LoginPage'
 import { VerifyPage } from '../features/auth/VerifyPage'
 import { AppShell } from './AppShell'
+import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 import { LoadingScreen, RequireAuth } from '../features/auth/RequireAuth'
 import { DemoSurface } from './DemoSurface'
 import { RoleGate } from './RoleGate'
@@ -143,7 +144,10 @@ export function AppRoutes() {
   const { pathname, search } = useLocation()
   const redirect = legacyRedirect(pathname, search)
   if (redirect) return <Navigate to={redirect} replace />
-  return <NotificationsProvider><Suspense fallback={<LoadingScreen />}><Routes>
+  // 外框（AppShell）裡的按需載入頁面由外框自己的 Suspense 接住，載入中只蓋內容區、側欄不消失；
+  // 這一層只會接到不在外框裡的全螢幕頁面（/scan、投影、試答、分組教室、示範頁）。
+  // 不靠 v7_startTransition 保留舊畫面：原因見 routerFuture.ts。
+  return <NotificationsProvider><ChunkErrorBoundary resetKey={pathname}><Suspense fallback={<LoadingScreen />}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/verify" element={<VerifyPage />} />
     <Route path="/join/guest" element={<GuestJoinPage />} />
@@ -237,5 +241,5 @@ export function AppRoutes() {
       </Route>
     </Route>
     <Route path="*" element={<NotFoundPage />} />
-  </Routes></Suspense></NotificationsProvider>
+  </Routes></Suspense></ChunkErrorBoundary></NotificationsProvider>
 }

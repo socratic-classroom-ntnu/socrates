@@ -11,6 +11,11 @@ const common: Shape<typeof zhHant> = {
     message: '这个浏览器在其他标签页登录、退出或切换了账号，这个标签页的登录状态已过期，请刷新页面。还没发送的内容请先复制下来。',
     reload: '刷新',
   },
+  pageUpdated: {
+    title: '页面已更新，请刷新',
+    body: '网站刚更新过，或者网络不稳定，这一页没有加载完成。刷新后就能继续。',
+    reload: '刷新',
+  },
   select: {
     searching: '搜索中…',
   },

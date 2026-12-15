@@ -145,6 +145,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-composer textarea:disabled { color: #77716a; }
 .solo-composer__send { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 12px; background: var(--ui-color-dark); color: #efebe0; cursor: pointer; }
 .solo-composer__send:disabled { opacity: .4; cursor: default; }
+.solo-composer .solo-composer__voice-mode { display: none; }
 .solo-composer__voice { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; border: 1px solid #ddd5c6; border-radius: 12px; background: #f4f0e8; color: var(--ui-color-dark); cursor: pointer; }
 .solo-composer__voice[aria-pressed='true'] { border-color: #c4501f; background: #f6e3d8; color: #a83c15; box-shadow: 0 0 0 3px rgb(196 80 31 / 15%); }
 .solo-composer__voice:disabled { opacity: .4; cursor: default; }
@@ -321,11 +322,39 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   /* 標籤留給螢幕報讀，畫面上不顯示（A0m 沒有） */
   .solo-composer > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .solo-composer__entry { gap: 8px; padding: 6px 6px 6px 14px; }
-  /* V01m：手機的蘇格拉底卡浮在對話區右上方，小卡只放標題、↗ 與球體 */
-  .solo-voice-slot .solo-voice:not(.solo-voice--full) { position: fixed; top: calc(138px + env(safe-area-inset-top)); right: 12px; z-index: 30; width: 120px; min-height: 0; gap: 4px; padding: 10px 10px 12px; box-shadow: 0 8px 24px rgba(40, 30, 10, .22); }
-  .solo-voice-slot .solo-voice:not(.solo-voice--full) .solo-voice__sphere { width: 64px; height: 64px; }
-  /* 黑板展開時（第一題作答前）浮著會蓋住題目：改排在黑板下方、靠右 */
-  .solo-question:has(.solo-question__scenario:not(.solo-question__scenario--folded)) .solo-voice-slot .solo-voice:not(.solo-voice--full) { position: static; margin: 8px 0 0 auto; box-shadow: none; }
+  .solo-composer .solo-composer__voice-mode { display: grid; width: 44px; height: 44px; flex: none; place-items: center; padding: 0; border-radius: 12px; background: var(--ui-color-dark); }
+  .solo-composer__voice-mode .solo-voice__sphere { width: 38px; height: 38px; }
+  .solo-composer__voice-mode:disabled { opacity: .4; cursor: default; }
+  /* 從桌面縮到手機時，保留停止錄音的按鈕。 */
+  .solo-composer__voice[aria-pressed='false'],
+  .solo-composer__voice[aria-pressed='true'] + .solo-composer__voice-mode { display: none; }
+
+  .solo-voice-slot .solo-voice--idle { display: none; }
+  .solo-voice-slot .solo-voice:not(.solo-voice--full) {
+    --voice-safe-top: env(safe-area-inset-top, 0px);
+    --voice-safe-right: env(safe-area-inset-right, 0px);
+    --voice-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --voice-safe-left: env(safe-area-inset-left, 0px);
+    position: fixed;
+    top: calc(138px + env(safe-area-inset-top));
+    right: 12px;
+    z-index: 30;
+    width: 112px;
+    height: 120px;
+    min-height: 0;
+    box-sizing: border-box;
+    gap: 2px;
+    grid-template-rows: 20px minmax(0, 1fr);
+    padding: 12px 14px 6px;
+    border: 1px solid var(--ui-classroom-line);
+    border-radius: 16px;
+    box-shadow: 0 12px 28px rgb(41 31 10 / 30%);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .solo-voice-slot .solo-voice__head { font-size: 10px; }
+  .solo-voice-slot .solo-voice__sphere { width: 79px; height: 100%; }
   .solo-voice-slot .solo-voice:not(.solo-voice--full) .solo-voice__status,
   .solo-voice-slot .solo-voice:not(.solo-voice--full) .solo-voice__heard { display: none; }
   .solo-composer__voice-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -2,11 +2,16 @@ import threading
 import time
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.engine import make_url
 
 from app.modules.course_management.contracts import ActivityDraft
-from app.modules.course_management.repositories import Activity, ActivityRevision, Enrollment
+from app.modules.course_management.repositories import (
+    Activity,
+    ActivityRevision,
+    Course,
+    Enrollment,
+)
 from app.modules.course_management import activities as activity_service
 from app.modules.platform.env import env_str
 from app.modules.platform.errors import DomainError
@@ -475,3 +480,54 @@ def test_published_revision_has_no_option_or_question_fields(client):
         }
         assert revision.content["title"] == draft()["title"]
         assert revision.content["scenario"] == draft()["scenario"]
+
+
+def test_activity_cards_batch_load_revisions_in_constant_queries(client):
+    teacher, course = teacher_with_course(client)
+    published_ids = []
+    for i in range(8):
+        created = create_activity(client, course["id"], title=f"活動 {i}")
+        assert act(client, created["id"], "publish").status_code == 200
+        published_ids.append(created["id"])
+    # One unpublished edit and one locked activity to verify batch path matches single-item logic.
+    assert (
+        client.put(
+            f"/api/v2/activities/{published_ids[0]}", json=draft(title="活動 0（未發佈修改）")
+        ).status_code
+        == 200
+    )
+    with storage.transaction() as db:
+        activity_service.lock_current_revision(db, published_ids[1])
+    # Add an extra draft activity as well.
+    draft_only = create_activity(client, course["id"], title="草稿活動")
+
+    queries: list[str] = []
+
+    def before_exec(conn, cursor, stmt, params, context, executemany):
+        queries.append(stmt)
+
+    engine = storage.engine()
+    with storage.transaction() as db:
+        course_row = db.get(Course, course["id"])
+        assert course_row is not None
+        now = time.time()
+        event.listen(engine, "before_cursor_execute", before_exec)
+        try:
+            teacher_list = activity_service.teacher_cards(db, course_row, now)
+            teacher_queries = len(queries)
+            queries.clear()
+            student_list = activity_service.student_cards(db, course_row, now)
+            student_queries = len(queries)
+        finally:
+            event.remove(engine, "before_cursor_execute", before_exec)
+
+    assert teacher_queries == 2
+    assert student_queries == 2
+    assert len(teacher_list) == 9
+    assert len(student_list) == 8
+    by_id = {card["id"]: card for card in teacher_list}
+    assert by_id[published_ids[0]]["has_unpublished_changes"] is True
+    assert by_id[published_ids[1]]["locked"] is True
+    assert "update" not in by_id[published_ids[1]]["available_actions"]
+    assert by_id[published_ids[2]]["has_unpublished_changes"] is False
+    assert by_id[draft_only["id"]]["status"] == "draft"

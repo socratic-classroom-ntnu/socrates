@@ -11,6 +11,11 @@ const common: Shape<typeof zhHant> = {
     message: 'En otra pestaña de este navegador se inició sesión, se cerró sesión o se cambió de cuenta, así que la sesión de esta pestaña ha caducado. Vuelve a cargar la página. Antes, copia lo que aún no hayas enviado.',
     reload: 'Volver a cargar',
   },
+  pageUpdated: {
+    title: 'La página se actualizó. Vuelve a cargarla.',
+    body: 'El sitio se acaba de actualizar o falló la conexión, así que esta página no terminó de cargarse. Vuelve a cargarla para continuar.',
+    reload: 'Volver a cargar',
+  },
   select: {
     searching: 'Buscando…',
   },

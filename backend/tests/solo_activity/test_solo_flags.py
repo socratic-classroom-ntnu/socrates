@@ -6,7 +6,9 @@ import json
 
 from tests.course_management.conftest import switch
 from tests.solo_activity.test_solo_attempts_api import NOT_MET, answer, ok, setup, start
-from app.modules.solo_activity import metrics
+from app.modules.platform import storage
+from app.modules.solo_activity import metrics, service
+from app.modules.solo_activity.repositories import SoloAttempt
 
 ZERO = dict.fromkeys(
     (
@@ -216,3 +218,68 @@ def test_a_student_who_has_not_started_has_no_metrics(client, tutor):
     row = progress_row(client, s)
     assert row["overall"] == "not_started"
     assert (row["metrics"], row["marks"]) == (None, [])
+
+
+def test_summary_actions_do_not_lower_coverage_or_displace_dialogue_answers(client, tutor):
+    _, replies = tutor
+    s = setup(client)
+    attempt_id = ok(start(client, s["activity_id"]))["id"]
+    replies.extend([turn(off_topic=1), *[turn(built_on_tutor=1) for _ in range(4)]])
+    for i in range(5):
+        view = answer(client, attempt_id, f"我的看法是第 {i} 點")
+    ids = [m["id"] for m in view["messages"] if m["role"] == "student"]
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, attempt_id)
+        for decision in ("read_again", "ask_again", "confirm"):
+            service._add_message(
+                db,
+                row,
+                "student",
+                "對",
+                meta={"voice_confirmation": {"decision": decision, "point": "scenario"}},
+            )
+        service._add_message(db, row, "student", "這裡不太對", meta={"final_feedback": True})
+        service._add_message(
+            db,
+            row,
+            "student",
+            "不是這個意思",
+            meta={
+                "final_feedback": True,
+                "voice_confirmation": {"decision": "not_confirmed", "point": "final"},
+            },
+        )
+
+    result = progress_row(client, s)["metrics"]
+    assert result["coverage"]["denominator"] == 5
+    assert result["coverage"]["value"] == 100
+    assert result["recent_distraction"]["value"] == 20
+    assert result["recent_distraction"]["message_ids"] == ids[:1]
+    assert [e["message_id"] for e in result["evidence"]] == ids
+
+
+def test_spoken_revisions_return_to_dialogue_even_when_unjudged(client, tutor):
+    _, replies = tutor
+    s = setup(client)
+    attempt_id = ok(start(client, s["activity_id"]))["id"]
+    replies.append(turn(gave_reason=1))
+    answer(client, attempt_id, "因為不能主動害人")
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, attempt_id)
+        # Both decisions on a scenario go back through send_message. Missing flags
+        # on such a turn really are a gap, unlike a spoken confirmation.
+        service._messages(db, row.id)[0].meta = {
+            "voice_confirmation": {"decision": "not_confirmed", "point": "scenario"}
+        }
+        service._add_message(
+            db,
+            row,
+            "student",
+            "我想更正",
+            meta={"voice_confirmation": {"decision": "withdraw", "point": "scenario"}},
+        )
+
+    result = progress_row(client, s)["metrics"]
+    assert result["coverage"]["denominator"] == 2
+    assert result["coverage"]["value"] == 50
+    assert [e["judged"] for e in result["evidence"]] == [True, False]

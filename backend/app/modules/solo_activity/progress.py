@@ -56,6 +56,20 @@ def _cells(row: SoloAttempt | None) -> list[dict]:
     return cells
 
 
+def _dialogue_answer(meta: dict[str, Any] | None) -> bool:
+    """Count turns sent to the tutor, including those whose judgement is missing."""
+    if not meta:
+        return True
+    if meta.get("final_feedback"):
+        return False
+    voice = meta.get("voice_confirmation")
+    # A spoken revision of a scenario (not_confirmed or withdraw) goes through
+    # send_message again. Only the following card actions skip the dialogue tutor.
+    return not (
+        isinstance(voice, dict) and voice.get("decision") in ("confirm", "ask_again", "read_again")
+    )
+
+
 def _flag_metrics(db, activity_id: str) -> dict[str, dict]:
     """Load the ordered dialogue once, without selecting any message text."""
     rows = db.execute(
@@ -80,7 +94,7 @@ def _flag_metrics(db, activity_id: str) -> dict[str, dict]:
         for i, m in enumerate(messages):
             if m.role == "tutor":
                 shifts += bool((m.observations or {}).get("position_shifted"))
-            if m.role != "student":
+            if m.role != "student" or not _dialogue_answer(m.meta):
                 continue
             # The previous tutor asks the question. The next tutor assesses this reply.
             prev = messages[i - 1] if i else None

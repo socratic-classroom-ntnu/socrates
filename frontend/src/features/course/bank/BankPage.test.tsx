@@ -91,13 +91,13 @@ describe('opening /teach/bank', () => {
   })
 })
 
-test('one page titled 題庫 with both tabs and their counts', async () => {
+test('one page titled 題庫 with both tabs, no counts', async () => {
   open('/teach/bank/mine')
   expect(await screen.findByRole('heading', { level: 1, name: '題庫' })).toBeInTheDocument()
   // 標題下不放說明（使用者要求刪掉），分頁直接接在標題下面
   expect(screen.queryByText(/整理好的題目都在這裡/)).toBeNull()
   const tabs = screen.getByRole('tablist', { name: '題目來源' })
-  await waitFor(() => expect(within(tabs).getAllByRole('tab').map(item => item.textContent)).toEqual(['我的題目 2', '題庫商店 3']))
+  await waitFor(() => expect(within(tabs).getAllByRole('tab').map(item => item.textContent)).toEqual(['我的題目', '題庫商店']))
   expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', tab(/我的題目/).id)
 })
 
@@ -132,14 +132,13 @@ describe('store tab', () => {
     expect(preview).toHaveTextContent('題庫商店')
   })
 
-  test('收進我的題目 adds it to 我的題目 right away: count, badge and the other tab', async () => {
+  test('收進我的題目 adds it to 我的題目 right away: badge and the other tab', async () => {
     const saved = { id: 'b-trolley', title: '電車難題', scenario: '一輛失控的電車正駛向五名工人。' }
     open('/teach/bank/store?item=trolley', { 'POST /teacher-bank/items': { item: saved, created: true } })
     const save = await screen.findByRole('button', { name: '收進我的題目' })
     await waitFor(() => expect(save).toBeEnabled())
     await act(async () => { fireEvent.click(save) })
     expect(screen.getByRole('button', { name: '✓ 已收進' })).toBeDisabled()
-    expect(tab(/我的題目/)).toHaveTextContent('我的題目 3')
     expect(within(screen.getByRole('list', { name: '題庫商店的題目' })).getByRole('button', { name: /電車難題/ })).toHaveTextContent('已收進')
     await act(async () => { fireEvent.click(tab(/我的題目/)) })
     const rows = within(screen.getByRole('list', { name: '我的題目' })).getAllByRole('button')
@@ -186,7 +185,7 @@ describe('header actions', () => {
     fireEvent.change(within(dialog).getByLabelText(/情境描述/), { target: { value: created.scenario } })
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '收進我的題目' })) })
     await waitFor(() => expect(where()).toBe('/teach/bank/mine?item=new'))
-    expect(screen.getByRole('tab', { name: /我的題目/, selected: true })).toHaveTextContent('我的題目 3')
+    expect(screen.getByRole('tab', { name: /我的題目/, selected: true })).toHaveTextContent(/^我的題目$/)
     expect(screen.getByRole('region', { name: '匿名留言的責任' })).toBeInTheDocument()
   })
 

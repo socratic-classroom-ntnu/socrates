@@ -72,10 +72,10 @@ export function BankPage() {
 }
 
 /**
- * 題庫（題庫 1/3，A 方案「上方切換」）：一頁，標題下切換「我的題目 N · 題庫商店 N」，兩個分頁共用搜尋框、
+ * 題庫（題庫 1/3，A 方案「上方切換」）：一頁，標題下切換「我的題目 · 題庫商店」，兩個分頁共用搜尋框、
  * 頁首的「＋ 建立題目」（建立視窗的右半邊就是 AI 出題，所以頁首不另放 AI 出題）。
  * 這頁不直接出成活動：老師一律從課程頁的「新增活動」走。
- * 兩份列表都在這裡讀，分頁上的題數才對；「我的題目」的列表也在這裡改，題庫商店收進來的題目馬上算進去。
+ * 兩份列表都在這裡讀；「我的題目」的列表也在這裡改，題庫商店收進來的題目馬上算進去。
  * 換分頁換網址（push），選中的題目（?item=）屬於分頁，不帶過去。
  */
 function Bank({ tab }: { tab: BankTab }) {
@@ -99,8 +99,6 @@ function Bank({ tab }: { tab: BankTab }) {
     navigate(`/teach/bank/mine?item=${encodeURIComponent(item.id)}`, { replace: tab === 'mine' })
   }
 
-  const count = (value: number | undefined) => value === undefined ? null : <span className={styles.tabCount}>{value}</span>
-
   return <main className={styles.page}>
     <header className={styles.headerRow}>
       <h1 className={styles.title}>{t('page.title')}</h1>
@@ -114,15 +112,15 @@ function Bank({ tab }: { tab: BankTab }) {
         selected={tab}
         onSelect={key => { if (key !== tab) navigate(`/teach/bank/${key}`) }}
         items={[
-          { key: 'mine', label: <>{t('tabs.mine')} {count(bank.items?.length)}</> },
-          { key: 'store', label: <>{t('tabs.store')} {count(store.data?.length)}</> },
+          { key: 'mine', label: t('tabs.mine') },
+          { key: 'store', label: t('tabs.store') },
         ]}
       />
       {!quietMine && <SearchBox value={query} onChange={setQuery} />}
     </div>
     <div {...tabPanel(idBase, tab)} className={styles.panel}>
       {tab === 'mine'
-        ? <MinePanel bank={bank} query={query} storeCount={store.data?.length ?? null} onCreate={() => setCreating(true)} />
+        ? <MinePanel bank={bank} query={query} onCreate={() => setCreating(true)} />
         : <StorePanel store={store} bank={bank} query={query} />}
     </div>
     {creating && <BankItemDialog onClose={() => setCreating(false)} onSaved={created} />}

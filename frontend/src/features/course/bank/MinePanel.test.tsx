@@ -90,7 +90,7 @@ test('an empty bank shows the empty state with create and a way to the store', a
   // 建立的按鈕只在空白卡片裡，頁首不重複
   expect(screen.getAllByRole('button', { name: '＋ 建立題目' })).toHaveLength(1)
   expect(screen.queryByRole('button', { name: /AI 出題/ })).not.toBeInTheDocument()
-  expect(await screen.findByRole('link', { name: '逛逛題庫商店（2 題）→' })).toHaveAttribute('href', '/teach/bank/store')
+  expect(await screen.findByRole('link', { name: '逛逛題庫商店 →' })).toHaveAttribute('href', '/teach/bank/store')
   fireEvent.click(screen.getByRole('button', { name: '＋ 建立題目' }))
   expect(within(dialog()).getByRole('heading', { name: '建立題目' })).toBeInTheDocument()
 })

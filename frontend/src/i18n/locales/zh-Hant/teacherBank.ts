@@ -21,8 +21,7 @@ export default {
   },
   store: {
     categories: '分類',
-    all: '全部 {{count}}',
-    category: '{{name}} {{count}}',
+    all: '全部',
     listLabel: '題庫商店的題目',
     footnote: '收進「我的題目」會存一份副本，之後可以自己改。要出成活動，到課程頁按「新增活動」，在右邊的題庫推薦或「查看所有題目」裡挑。',
     save: '收進我的題目',
@@ -39,7 +38,6 @@ export default {
     emptyTitle: '還沒有自己的題目',
     emptyBody: '自己寫一題、交給 AI 出題，或從題庫商店收進來。在課程裡建立活動時，題目也會自動收在這裡。',
     toStore: '逛逛題庫商店 →',
-    toStoreCount: '逛逛題庫商店（{{count}} 題）→',
   },
   form: {
     createTitle: '建立題目',

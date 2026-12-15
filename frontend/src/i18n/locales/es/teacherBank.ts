@@ -21,8 +21,7 @@ export default {
   },
   store: {
     categories: 'Categorías',
-    all: 'Todas {{count}}',
-    category: '{{name}} {{count}}',
+    all: 'Todas',
     listLabel: 'Preguntas de la tienda',
     footnote: 'Al añadirla a Mis preguntas se guarda una copia que puedes editar. Para usarla en una actividad, abre un curso, pulsa «Nueva actividad» y elígela en Recomendadas o «Ver todas las preguntas» a la derecha.',
     save: 'Añadir a mis preguntas',
@@ -39,9 +38,6 @@ export default {
     emptyTitle: 'Todavía no tienes preguntas propias',
     emptyBody: 'Escribe una, deja que la IA la redacte o añade alguna de la tienda. Las preguntas que uses en actividades de tus cursos también se guardan aquí.',
     toStore: 'Ver la tienda de preguntas →',
-    toStoreCount: 'Ver la tienda de preguntas ({{count}} preguntas) →',
-    toStoreCount_one: 'Ver la tienda de preguntas ({{count}} pregunta) →',
-    toStoreCount_other: 'Ver la tienda de preguntas ({{count}} preguntas) →',
   },
   form: {
     createTitle: 'Nueva pregunta',

@@ -12,7 +12,6 @@
 
 .pageHeading { display: flex; align-items: baseline; gap: 8px; min-height: 44px; }
 .pageHeading h1 { font-size: 28px; line-height: 1.45; margin: 0; }
-.mobileCount { display: none; }
 .panel {
   flex: 1;
   border: 1px solid var(--ui-color-line);
@@ -29,7 +28,6 @@
   border-bottom: 1px solid var(--ui-color-line);
 }
 .panelHeading h2 { margin: 0; font-size: 16px; }
-.panelHeading span, .mobileCount { color: var(--ui-color-muted); font-size: 13px; }
 .list { display: grid; gap: 12px; list-style: none; padding: 0; margin: 0; }
 .card {
   display: flex;
@@ -148,7 +146,6 @@
   .page { gap: 12px; min-height: 0; padding: 18px 16px 20px; }
   .pageHeading h1 { font-size: 24px; line-height: 1.2; }
   .pageHeading { min-height: 0; padding-bottom: 4px; }
-  .mobileCount { display: inline; }
   .panel { border: 0; background: transparent; padding: 0; }
   .panelHeading { display: none; }
   .card { gap: 10px; padding: 14px; }

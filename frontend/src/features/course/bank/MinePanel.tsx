@@ -18,13 +18,11 @@ type Open = { kind: 'edit'; item: BankItem } | { kind: 'delete'; item: BankItem 
  * 題庫頁的「我的題目」分頁（題庫 1/3〈個人題庫〉；Figma 1706-605）：老師自己建立的題目、從題庫商店收進來的，
  * 和建立活動時自動存的一份，最近放進來的在上面。搜尋＋預覽；⋮ 編輯／刪除只動這一份。
  * 這裡不直接出成活動：老師一律從課程頁的「新增活動」走（再「從題庫挑選」），底部說明指過去。
- * 列表由 BankPage 持有（題庫商店分頁「收進我的題目」也要改它、兩個分頁的題數也從它算）。
+ * 列表由 BankPage 持有（題庫商店分頁「收進我的題目」也要改它）。
  */
-export function MinePanel({ bank, query, storeCount, onCreate }: {
+export function MinePanel({ bank, query, onCreate }: {
   bank: MyBank
   query: string
-  /** 題庫商店的題數，空白時的「逛逛題庫商店」用；還沒讀到是 null */
-  storeCount: number | null
   onCreate(): void
 }) {
   const { t } = useT('teacherBank')
@@ -61,7 +59,7 @@ export function MinePanel({ bank, query, storeCount, onCreate }: {
       <div className={styles.emptyActions}>
         <Button variant="dark" onClick={onCreate}>{t('mine.create')}</Button>
         <ButtonLink variant="quiet" to="/teach/bank/store">
-          {storeCount === null ? t('mine.toStore') : t('mine.toStoreCount', { count: storeCount })}
+          {t('mine.toStore')}
         </ButtonLink>
       </div>
     </section>

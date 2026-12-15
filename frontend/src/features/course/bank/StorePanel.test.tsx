@@ -49,19 +49,19 @@ test('lists every topic in file order and previews the first one', async () => {
   await waitFor(() => expect(where()).toBe('/teach/bank/store?item=llm-school'))
 })
 
-test('category chips count every topic and combine with the search box', async () => {
+test('category chips show names only and combine with the search box', async () => {
   open()
   const chips = await screen.findByRole('group', { name: '分類' })
-  await waitFor(() => expect(within(chips).getByRole('button', { name: '全部 5', pressed: true })).toBeInTheDocument())
-  expect(within(chips).getAllByRole('button').map(chip => chip.textContent)).toEqual(['全部 5', '生命與責任 1', '誠實 1', '自我與身分 1', '科技 2'])
+  await waitFor(() => expect(within(chips).getByRole('button', { name: '全部', pressed: true })).toBeInTheDocument())
+  expect(within(chips).getAllByRole('button').map(chip => chip.textContent)).toEqual(['全部', '生命與責任', '誠實', '自我與身分', '科技'])
 
-  fireEvent.click(within(chips).getByRole('button', { name: '科技 2' }))
+  fireEvent.click(within(chips).getByRole('button', { name: '科技' }))
   expect(rows()).toEqual(['語言模型與學校學習', 'AI 演員'])
 
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋題目' }), { target: { value: '電影' } })
   expect(rows()).toEqual(['AI 演員'])
-  // 題數是全部題目的數量，不隨搜尋變動
-  expect(within(chips).getByRole('button', { name: '科技 2', pressed: true })).toBeInTheDocument()
+  // 搜尋不會換掉選中的分類
+  expect(within(chips).getByRole('button', { name: '科技', pressed: true })).toBeInTheDocument()
   // 原本選中的不在結果裡 → 選結果的第一題
   await waitFor(() => expect(where()).toBe('/teach/bank/store?item=ai-actor'))
   expect(screen.getByRole('region', { name: 'AI 演員' })).toBeInTheDocument()
@@ -87,7 +87,7 @@ test('loading shows a line and the chips cannot be pressed; a failure offers a r
   open({ 'GET /solo/practice/bank': () => fail ? new Promise((_, no) => { reject = no }) : BANK })
   const loadingList = await screen.findByRole('list', { name: '題庫商店的題目' })
   expect(within(loadingList).getByText('載入中')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '全部 0' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '全部' })).toBeDisabled()
   await act(async () => { reject(new ApiError(500, 'BOOM')) })
   expect(await screen.findByRole('alert')).toHaveTextContent('題目載入失敗')
   fail = false

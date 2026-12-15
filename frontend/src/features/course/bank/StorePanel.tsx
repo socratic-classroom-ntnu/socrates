@@ -48,7 +48,7 @@ export function StorePanel({ store, bank, query }: {
     setSaveError(null)
     try {
       const result = await typedApi('/teacher-bank/items', 'POST', { body: { title: item.title, scenario: item.scenario } })
-      // 存完當下就放進「我的題目」的列表：按鈕馬上變、分頁題數跟著加，不用重新讀
+      // 存完當下就放進「我的題目」的列表：按鈕馬上變，不用重新讀
       bank.putOnTop(result.item)
     } catch (error) {
       setSaveError({ id: item.id, error })
@@ -62,9 +62,9 @@ export function StorePanel({ store, bank, query }: {
 
   return <>
     <ChipGroup label={t('store.categories')} className={styles.chips}>
-      <Chip pressed={category === null} disabled={loading} onClick={() => setCategory(null)}>{t('store.all', { count: all.length })}</Chip>
+      <Chip pressed={category === null} disabled={loading} onClick={() => setCategory(null)}>{t('store.all')}</Chip>
       {CATEGORIES.map(key => <Chip key={key} pressed={category === key} disabled={loading} onClick={() => setCategory(key)}>
-        {t('store.category', { name: t(`practice:category.${key}`), count: all.filter(item => item.category === key).length })}
+        {t(`practice:category.${key}`)}
       </Chip>)}
     </ChipGroup>
     {store.error && <div className={styles.loadError}>

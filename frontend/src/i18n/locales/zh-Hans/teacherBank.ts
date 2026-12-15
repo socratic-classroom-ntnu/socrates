@@ -21,8 +21,7 @@ export default {
   },
   store: {
     categories: '分类',
-    all: '全部 {{count}}',
-    category: '{{name}} {{count}}',
+    all: '全部',
     listLabel: '题库商店的题目',
     footnote: '收进“我的题目”会存一份副本，之后可以自己改。要出成活动，到课程页按“新建活动”，在右边的题库推荐或“查看所有题目”里挑。',
     save: '收进我的题目',
@@ -39,7 +38,6 @@ export default {
     emptyTitle: '还没有自己的题目',
     emptyBody: '自己写一题、交给 AI 出题，或从题库商店收进来。在课程里创建活动时，题目也会自动收在这里。',
     toStore: '逛逛题库商店 →',
-    toStoreCount: '逛逛题库商店（{{count}} 题）→',
   },
   form: {
     createTitle: '创建题目',

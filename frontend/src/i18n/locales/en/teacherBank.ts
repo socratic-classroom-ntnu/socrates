@@ -21,8 +21,7 @@ export default {
   },
   store: {
     categories: 'Categories',
-    all: 'All {{count}}',
-    category: '{{name}} {{count}}',
+    all: 'All',
     listLabel: 'Questions in the store',
     footnote: 'Adding it to My questions saves a copy you can edit. To use it in an activity, open a course, click “New activity” and pick it from Recommended or “See all questions” on the right.',
     save: 'Add to my questions',
@@ -39,9 +38,6 @@ export default {
     emptyTitle: 'No questions of your own yet',
     emptyBody: 'Write one, let AI draft one, or add some from the question store. Questions you use in course activities are collected here too.',
     toStore: 'Browse the question store →',
-    toStoreCount: 'Browse the question store ({{count}} questions) →',
-    toStoreCount_one: 'Browse the question store ({{count}} question) →',
-    toStoreCount_other: 'Browse the question store ({{count}} questions) →',
   },
   form: {
     createTitle: 'New question',

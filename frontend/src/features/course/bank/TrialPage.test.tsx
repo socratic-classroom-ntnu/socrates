@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from '../../auth/AuthContext'
 import { PublicConfigProvider } from '../../../shared/publicConfig'
@@ -155,7 +155,9 @@ describe('voice, when the admin has it on', () => {
 
   test('the trial offers the same voice card as the student page, in the left column', async () => {
     openWithVoice('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fstore')
-    const start = await screen.findByRole('button', { name: '開始語音模式' })
+    const input = await screen.findByRole('textbox', { name: '你的回答' })
+    const start = within(document.querySelector<HTMLElement>('.solo-question')!).getByRole('button', { name: '開始語音模式' })
+    expect(within(input.closest<HTMLElement>('.solo-composer')!).getByRole('button', { name: '開始語音模式' })).toBeEnabled()
     expect(start.closest('.solo-question')).not.toBeNull()
   })
 

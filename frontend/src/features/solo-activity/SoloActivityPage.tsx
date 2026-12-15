@@ -8,7 +8,7 @@ import { formatDateTime } from '../../i18n/format'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import '../../styles/solo.css'
-import { isDeletedPracticeActivity, type SoloActivityView } from './soloView'
+import { isDeletedPracticeActivity, type SoloActivityView, type SoloAttemptView } from './soloView'
 
 const SCENARIO_NOTE = { confirmed: 'confirmed', capped: 'capped', in_dialogue: 'inDialogue' } as const
 
@@ -59,14 +59,19 @@ export function SoloActivityPage() {
 
   async function start() {
     if (data.attempt) {
-      navigate(`/learn/activities/${activityId}/dialogue`)
+      navigate(`/learn/activities/${activityId}/dialogue`, {
+        state: { attemptId: data.attempt.id },
+      })
       return
     }
     setStarting(true)
     setStartError(null)
     try {
-      await api(`/solo/activities/${activityId}/attempt`, 'POST')
-      navigate(`/learn/activities/${activityId}/dialogue`)
+      const created = await api(`/solo/activities/${activityId}/attempt`, 'POST') as SoloAttemptView | null
+      navigate(`/learn/activities/${activityId}/dialogue`, {
+        // 只帶 id：history state 在重新整理、上一頁後原封不動回來，POST 當下的 attempt 那時已經舊了。
+        state: created?.id ? { attemptId: created.id } : undefined,
+      })
     } catch (error) {
       setStartError(error)
     } finally {

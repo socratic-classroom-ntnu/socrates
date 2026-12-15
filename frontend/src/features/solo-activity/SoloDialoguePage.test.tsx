@@ -2927,7 +2927,8 @@ test('with voice mode on, the Socrates sphere card sits in the left column next 
       <AuthProvider><AppRoutes /><Where /></AuthProvider>
     </PublicConfigProvider>
   </MemoryRouter>)
-  const start = await screen.findByRole('button', { name: '開始語音模式' })
+  await screen.findByRole('textbox', { name: '你的回答' })
+  const start = within(document.querySelector<HTMLElement>('.solo-question')!).getByRole('button', { name: '開始語音模式' })
   expect(start.closest('.solo-question')).not.toBeNull()
   expect(screen.queryByRole('button', { name: '語音模式' })).toBeNull()
   expect(screen.getByRole('textbox', { name: '你的回答' })).toBeInTheDocument()
@@ -2969,7 +2970,7 @@ describe('the scenario viewpoint card on desktop', () => {
     expect(scrolledTo).toHaveLength(0)
   })
 
-  test('in voice mode the status bar comes after the card, not between the dialogue and the card', async () => {
+  function requestMicrophone() {
     ;(window as unknown as { AudioContext: unknown }).AudioContext = class {
       resume() { return Promise.resolve() }
       close() { return Promise.resolve() }
@@ -2979,6 +2980,40 @@ describe('the scenario viewpoint card on desktop', () => {
       configurable: true,
       value: { getUserMedia: () => new Promise(() => undefined) },
     })
+  }
+
+  test('輸入框語音在送出中停用，收到回覆後可直接開始全螢幕', async () => {
+    requestMicrophone()
+    let finish!: (view: typeof dialogueAttempt) => void
+    const pending = new Promise<typeof dialogueAttempt>(resolve => { finish = resolve })
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': attempt,
+      'POST /solo/attempts/attempt-1/send_message': () => pending,
+    })
+    render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+      <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+        <AuthProvider><AppRoutes /></AuthProvider>
+      </PublicConfigProvider>
+    </MemoryRouter>)
+    const input = await screen.findByRole('textbox', { name: '你的回答' })
+    const composer = within(input.closest<HTMLElement>('.solo-composer')!)
+    const start = () => composer.getByRole('button', { name: '開始語音模式' })
+    expect(start()).toBeEnabled()
+    fireEvent.change(input, { target: { value: '不拉' } })
+    fireEvent.click(composer.getByRole('button', { name: '送出回答' }))
+    expect(start()).toBeDisabled()
+    await act(async () => { finish(dialogueAttempt); await pending })
+    expect(start()).toBeEnabled()
+    fireEvent.click(start())
+    expect(screen.getByRole('dialog', { name: '語音模式' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByRole('button', { name: '切換回文字模式' })).toBeInTheDocument()
+  })
+
+  test('in voice mode the status bar comes after the card, not between the dialogue and the card', async () => {
+    requestMicrophone()
     mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': confirmingAttempt })
     render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
       <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
@@ -2987,11 +3022,90 @@ describe('the scenario viewpoint card on desktop', () => {
     </MemoryRouter>)
 
     const start = await screen.findByRole('button', { name: '開始語音模式' })
+    expect(start.closest('.solo-question')).not.toBeNull()
+    expect(document.querySelector('.solo-composer__voice-mode')).toBeNull()
     await act(async () => { fireEvent.click(start) })
     const bar = screen.getByRole('button', { name: '切換回文字模式' }).closest('.solo-composer')!
     const card = screen.getByRole('region', { name: '我試著整理你的想法，這樣說對嗎？' })
     const ask = screen.getByText('我試著整理你的想法，這樣說對嗎？').closest('article')!
     expect(ask.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(card.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe('the attempt id carried over from the activity page', () => {
+  const created = attempt
+  const studentMessage = (text: string) => ({ id: 'm-1', scenario_index: 0, role: 'student', text, created_at: 1 })
+  // 舊版把 POST 的回應整份放進 history state；重新整理、上一頁會原封不動帶回來
+  const staleEntry = { pathname: '/learn/activities/a-1/dialogue', state: { attemptId: 'attempt-1', initialAttempt: created } }
+
+  test('reload/back with the creation response still in history state shows what the server has now', async () => {
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': { ...created, messages: [studentMessage('我會拉下拉桿。')] },
+    })
+    render(<MemoryRouter initialEntries={[staleEntry]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+    expect(await screen.findByText('我會拉下拉桿。')).toBeInTheDocument()
+  })
+
+  test('a reply still pending on the server is polled even with the creation response in history state', async () => {
+    jest.useFakeTimers()
+    let reads = 0
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': () => {
+        reads += 1
+        return reads === 1 ? savedTurn : { ...savedTurn, state: 'answering', available_actions: ['send_message'] }
+      },
+    })
+    render(<MemoryRouter initialEntries={[staleEntry]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
+    expect(reads).toBe(1)
+    expect(screen.getByText('我覺得沒有行動也算一種選擇。')).toBeInTheDocument()
+    await act(async () => { jest.advanceTimersByTime(3000); await Promise.resolve(); await Promise.resolve() })
+    expect(reads).toBe(2)
+  })
+
+  test('the attempt is read together with the activity, not after it', async () => {
+    let releaseActivity: () => void = () => {}
+    const calls = mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': () => new Promise(resolve => { releaseActivity = () => resolve(activity) }),
+      'GET /solo/attempts/attempt-1': attempt,
+    })
+    render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { attemptId: 'attempt-1' } }]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+
+    await waitFor(() => expect(calls.map(call => call.key)).toContain('GET /solo/attempts/attempt-1'))
+    await act(async () => { releaseActivity() })
+    expect(await screen.findByText(/小華，先讀一讀黑板上的情境/)).toBeInTheDocument()
+    expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(1)
+  })
+
+  test('an attempt id in history that is gone does not send the student home before the activity answers', async () => {
+    let releaseActivity: () => void = () => {}
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': () => new Promise(resolve => { releaseActivity = () => resolve(activity) }),
+      'GET /solo/attempts/attempt-old': () => { throw new ApiError(404, 'SOLO_ATTEMPT_NOT_FOUND') },
+      'GET /solo/attempts/attempt-1': attempt,
+    })
+    render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { attemptId: 'attempt-old' } }]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(screen.getByTestId('where')).toHaveTextContent('/learn/activities/a-1/dialogue')
+    await act(async () => { releaseActivity() })
+    expect(await screen.findByText(/小華，先讀一讀黑板上的情境/)).toBeInTheDocument()
+    expect(screen.getByTestId('where')).toHaveTextContent('/learn/activities/a-1/dialogue')
   })
 })

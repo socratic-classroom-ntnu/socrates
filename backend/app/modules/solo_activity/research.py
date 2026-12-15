@@ -34,6 +34,7 @@ import functools
 import re
 import time
 import unicodedata
+from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Any, TypeVar
 from urllib.parse import unquote
@@ -326,13 +327,24 @@ def _title_key(title: str) -> str:
     return re.sub(r"\s+", "", research_digest.in_script(core, "zh-Hant")).casefold()
 
 
-def _titled(pages: list[research_digest.PageText], title: str) -> research_digest.PageText | None:
-    """The model's text for a returned page it gave under a mistyped link: the one whose title is
-    the page's own title. A short or missing title matches nothing."""
+def _site_of(url: str) -> str:
+    """The site a link is on, www./m. aside: 「研究報告」 on Alpha and on Beta are two pages."""
+    return _page_key(url).split("/", 1)[0]
+
+
+def _titled(
+    pages: list[research_digest.PageText], title: str, url: str, rivals: int
+) -> research_digest.PageText | None:
+    """The model's text for a returned page it gave under a mistyped link: the one page on the
+    same site whose title is that page's own title. Only a sure match: a short title, a site the
+    model wrote wrong too, two such pages, or ``rivals`` (returned pages of that site and title)
+    above one, matches nothing; the card then shows no excerpt rather than another page's."""
     key = _title_key(title)
-    if len(key) < 2:
+    if len(key) < 2 or rivals != 1:
         return None
-    return next((page for page in pages if _title_key(page.title) == key), None)
+    site = _site_of(url)
+    found = [page for page in pages if _title_key(page.title) == key and _site_of(page.url) == site]
+    return found[0] if len(found) == 1 else None
 
 
 # Wikipedia serves one article under its script variants (/zh-tw/, /zh-hant/, /wiki/ …).
@@ -359,6 +371,12 @@ async def _sources(
     # The model's text for a page under a link that is none of the returned pages (it mistyped
     # it): only reachable by that page's title, and only once.
     stray = [page for page in pages if _page_key(page.url) not in returned]
+    # Returned pages by site and title: two of them cannot be told apart by their title.
+    titled_here = Counter(
+        (_site_of(url), _title_key(source.title))
+        for source, url in zip(found.sources, urls, strict=True)
+        if url.startswith(("https://", "http://"))
+    )
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for source, url in zip(found.sources, urls, strict=True):
@@ -376,7 +394,8 @@ async def _sources(
         translated_from: str | None = None
         page = _page_text(pages, url, source.url)
         if page is None:
-            page = _titled(stray, source.title)
+            rivals = titled_here[(_site_of(url), _title_key(source.title))]
+            page = _titled(stray, source.title, url, rivals)
             if page is not None:
                 stray.remove(page)
         if not excerpt and page is not None and page.excerpt:

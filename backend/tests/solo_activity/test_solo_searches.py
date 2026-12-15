@@ -1302,3 +1302,75 @@ def test_a_search_back_after_the_activity_ended_is_kept_without_the_deleted_mate
     # 老師的資料 went with the end: this answer points at it no more than the list does.
     assert body["material"] is None
     assert searches(client, s["activity_id"])["items"][0]["material"] is None
+
+
+# ---- 標題配對摘錄：同名的兩篇不能互換 ---------------------------------------------------------
+
+ALPHA = "https://alpha.example.org/reports/2026/1"
+BETA = "https://beta.example.org/reports/2026/7"
+
+
+def same_titled(model_urls, returned=None):
+    """Two returned pages of two sites, both 「研究報告」 once the site name is off; Beta first.
+    The model wrote both links wrong, Alpha's first."""
+    answer = {
+        "summary": "摘要。",
+        "sources": [
+            {
+                "url": model_urls[0],
+                "language": "zh-Hant",
+                "title": "研究報告 - Alpha",
+                "excerpt": "Alpha 支持這個做法。",
+            },
+            {
+                "url": model_urls[1],
+                "language": "zh-Hant",
+                "title": "研究報告 - Beta",
+                "excerpt": "Beta 反對這個做法。",
+            },
+        ],
+    }
+    pages = returned or [
+        {"url": BETA, "title": "研究報告 - Beta", "quote": ""},
+        {"url": ALPHA, "title": "研究報告 - Alpha", "quote": ""},
+    ]
+    return json_found(answer, pages)
+
+
+def test_same_titled_pages_of_two_sites_keep_their_own_excerpts(client, provider):
+    _, replies = provider
+    s = setup(client)
+    typos = [ALPHA.replace("/1", "/l"), BETA.replace("/7", "/71")]
+    replies += [SCREEN, same_titled(typos)]
+    body = search(client, s["activity_id"], query="例子").json()
+    excerpts = {x["url"]: x["excerpt"] for x in body["sources"]}
+    # The site tells them apart: never Beta's opposition on Alpha's card, or the other way.
+    assert excerpts == {ALPHA: "Alpha 支持這個做法。", BETA: "Beta 反對這個做法。"}
+
+
+def test_same_titled_pages_that_nothing_tells_apart_show_no_excerpt(client, provider):
+    _, replies = provider
+    s = setup(client)
+    # The site is mistyped too: which page is which cannot be known.
+    typos = ["https://alpah.example.org/reports/2026/1", "https://betta.example.org/reports/2026/7"]
+    replies += [SCREEN, same_titled(typos)]
+    body = search(client, s["activity_id"], query="例子").json()
+    assert [x["excerpt"] for x in body["sources"]] == ["", ""]
+
+
+def test_two_same_titled_pages_of_one_site_show_no_excerpt(client, provider):
+    _, replies = provider
+    s = setup(client)
+    one_site = [
+        {
+            "url": "https://alpha.example.org/reports/2026/7",
+            "title": "研究報告 - Alpha",
+            "quote": "",
+        },
+        {"url": ALPHA, "title": "研究報告 - Alpha", "quote": ""},
+    ]
+    typos = [ALPHA.replace("/1", "/l"), "https://alpha.example.org/reports/2026/77"]
+    replies += [SCREEN, same_titled(typos, one_site)]
+    body = search(client, s["activity_id"], query="例子").json()
+    # Two candidates for each card: neither is guessed by order.
+    assert [x["excerpt"] for x in body["sources"]] == ["", ""]

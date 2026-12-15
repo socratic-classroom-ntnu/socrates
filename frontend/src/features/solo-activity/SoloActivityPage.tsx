@@ -69,7 +69,8 @@ export function SoloActivityPage() {
     try {
       const created = await api(`/solo/activities/${activityId}/attempt`, 'POST') as SoloAttemptView | null
       navigate(`/learn/activities/${activityId}/dialogue`, {
-        state: created?.id ? { attemptId: created.id, initialAttempt: created } : undefined,
+        // 只帶 id：history state 在重新整理、上一頁後原封不動回來，POST 當下的 attempt 那時已經舊了。
+        state: created?.id ? { attemptId: created.id } : undefined,
       })
     } catch (error) {
       setStartError(error)

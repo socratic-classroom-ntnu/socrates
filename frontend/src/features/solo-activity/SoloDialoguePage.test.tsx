@@ -2709,3 +2709,80 @@ describe('the scenario viewpoint card on desktop', () => {
     expect(card.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
+
+describe('the attempt id carried over from the activity page', () => {
+  const created = attempt
+  const studentMessage = (text: string) => ({ id: 'm-1', scenario_index: 0, role: 'student', text, created_at: 1 })
+  // 舊版把 POST 的回應整份放進 history state；重新整理、上一頁會原封不動帶回來
+  const staleEntry = { pathname: '/learn/activities/a-1/dialogue', state: { attemptId: 'attempt-1', initialAttempt: created } }
+
+  test('reload/back with the creation response still in history state shows what the server has now', async () => {
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': { ...created, messages: [studentMessage('我會拉下拉桿。')] },
+    })
+    render(<MemoryRouter initialEntries={[staleEntry]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+    expect(await screen.findByText('我會拉下拉桿。')).toBeInTheDocument()
+  })
+
+  test('a reply still pending on the server is polled even with the creation response in history state', async () => {
+    jest.useFakeTimers()
+    let reads = 0
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': () => {
+        reads += 1
+        return reads === 1 ? savedTurn : { ...savedTurn, state: 'answering', available_actions: ['send_message'] }
+      },
+    })
+    render(<MemoryRouter initialEntries={[staleEntry]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
+    expect(reads).toBe(1)
+    expect(screen.getByText('我覺得沒有行動也算一種選擇。')).toBeInTheDocument()
+    await act(async () => { jest.advanceTimersByTime(3000); await Promise.resolve(); await Promise.resolve() })
+    expect(reads).toBe(2)
+  })
+
+  test('the attempt is read together with the activity, not after it', async () => {
+    let releaseActivity: () => void = () => {}
+    const calls = mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': () => new Promise(resolve => { releaseActivity = () => resolve(activity) }),
+      'GET /solo/attempts/attempt-1': attempt,
+    })
+    render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { attemptId: 'attempt-1' } }]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+
+    await waitFor(() => expect(calls.map(call => call.key)).toContain('GET /solo/attempts/attempt-1'))
+    await act(async () => { releaseActivity() })
+    expect(await screen.findByText(/小華，先讀一讀黑板上的情境/)).toBeInTheDocument()
+    expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(1)
+  })
+
+  test('an attempt id in history that is gone does not send the student home before the activity answers', async () => {
+    let releaseActivity: () => void = () => {}
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': () => new Promise(resolve => { releaseActivity = () => resolve(activity) }),
+      'GET /solo/attempts/attempt-old': () => { throw new ApiError(404, 'SOLO_ATTEMPT_NOT_FOUND') },
+      'GET /solo/attempts/attempt-1': attempt,
+    })
+    render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { attemptId: 'attempt-old' } }]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(screen.getByTestId('where')).toHaveTextContent('/learn/activities/a-1/dialogue')
+    await act(async () => { releaseActivity() })
+    expect(await screen.findByText(/小華，先讀一讀黑板上的情境/)).toBeInTheDocument()
+    expect(screen.getByTestId('where')).toHaveTextContent('/learn/activities/a-1/dialogue')
+  })
+})

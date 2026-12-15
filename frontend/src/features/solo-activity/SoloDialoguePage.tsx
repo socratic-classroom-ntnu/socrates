@@ -58,28 +58,17 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   // 學生送出訊息後就拿掉：連同瀏覽紀錄裡的 state 一起清掉，重新整理也不會再出現。
   const location = useLocation()
   const navigate = useNavigate()
-  const routeState = location.state as {
-    resumed?: boolean
-    attemptId?: string
-    initialAttempt?: SoloAttemptView
-  } | null
+  const routeState = location.state as { resumed?: boolean; attemptId?: string } | null
   const resumed = routeState?.resumed === true
   const { activityId = '' } = useParams()
-  // 從活動頁帶進來的 attempt 當初始資料，少等一次 GET；試答（frame）有自己的來源，不用它。
-  const initialAttempt = !frame
-    && routeState?.initialAttempt
-    && routeState.initialAttempt.activity_id === activityId
-    && Array.isArray(routeState.initialAttempt.scenarios)
-    ? routeState.initialAttempt
-    : null
   const activity = useResource<SoloActivityView>(frame ? null : `/solo/activities/${activityId}`)
-  const attemptId = frame ? null : activity.data?.attempt?.id ?? initialAttempt?.id ?? routeState?.attemptId ?? null
-  const attempt = useResource<SoloAttemptView | Framed>(
-    frame ? frame.path : attemptId ? `/solo/attempts/${attemptId}` : null,
-    attemptId && initialAttempt?.id === attemptId ? initialAttempt : null,
-  )
+  // 活動頁帶進來的 attemptId 讓 attempt 的 GET 跟活動的 GET 同時發出，不必等活動回來才知道 id。
+  // 只帶 id、不帶資料：history state 在重新整理、上一頁後原封不動回來，內容一律以伺服器現在的為準。
+  const stateAttemptId = typeof routeState?.attemptId === 'string' ? routeState.attemptId : null
+  const attemptId = frame ? null : activity.data ? activity.data.attempt?.id ?? null : stateAttemptId
+  const attempt = useResource<SoloAttemptView | Framed>(frame ? frame.path : attemptId ? `/solo/attempts/${attemptId}` : null)
   const loaded = attempt.data ? (frame ? (attempt.data as Framed).attempt : attempt.data as SoloAttemptView) : null
-  const [view, setView] = useState<SoloAttemptView | null>(initialAttempt)
+  const [view, setView] = useState<SoloAttemptView | null>(null)
   const [actionError, setActionError] = useState<unknown>(null)
   const [pendingStudent, setPendingStudent] = useState<{ text: string; first: boolean } | null>(null)
   const [pendingAction, setPendingAction] = useState<SoloAction | null>(null)
@@ -112,7 +101,9 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     return () => window.clearInterval(timer)
   }, [attempt, frame?.still, pendingAction, view])
 
-  const missingAttempt = attemptGone(attempt.error) || attemptGone(actionError)
+  // history state 裡的 attemptId 可能已經不在（被移出課程、換了帳號）：等活動回來確認它就是這個活動的 attempt，才算不見了。
+  const attemptConfirmed = frame || (activity.data != null && activity.data.attempt?.id === attemptId)
+  const missingAttempt = (attemptConfirmed && attemptGone(attempt.error)) || attemptGone(actionError)
   if (frame) {
     if (missingAttempt) return <main className="solo-dialogue solo-dialogue--message">{frame.missing}</main>
     if (!view) {

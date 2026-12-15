@@ -374,3 +374,31 @@ test('a page address that starts with several slashes is sent as one site path',
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
   expect(send.mock.calls[0][0].page).toBe('/learn//x')
 })
+
+// iPhone Safari：鍵盤打開時版面不縮，只有 visualViewport 變矮、還可能往下捲。視窗要跟著看得見的區域，
+// 標題才不會被推出畫面上方。
+test('on a phone the sheet follows the part of the screen the keyboard leaves visible', async () => {
+  const listeners = new Set<() => void>()
+  const viewport = {
+    height: 640, offsetTop: 0,
+    addEventListener: (_: string, listener: () => void) => { listeners.add(listener) },
+    removeEventListener: (_: string, listener: () => void) => { listeners.delete(listener) },
+  }
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport })
+  try {
+    phone(true)
+    renderAt()
+    const dialog = await open()
+    const overlay = dialog.parentElement as HTMLElement
+    expect(overlay.style.top).toBe('0px')
+    expect(overlay.style.height).toBe('640px')
+
+    viewport.height = 330
+    viewport.offsetTop = 180
+    act(() => { listeners.forEach(listener => listener()) })
+    expect(overlay.style.top).toBe('180px')
+    expect(overlay.style.height).toBe('330px')
+  } finally {
+    Reflect.deleteProperty(window, 'visualViewport')
+  }
+})

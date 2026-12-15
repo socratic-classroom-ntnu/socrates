@@ -1,0 +1,167 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { AuthProvider } from '../../auth/AuthContext'
+import { PublicConfigProvider } from '../../../shared/publicConfig'
+import { ApiError } from '../../../contract/classroomClient'
+import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
+import { DEFAULT_RETURN, safeReturnTo, TrialPage } from './TrialPage'
+
+jest.mock('../../../contract/classroomClient', () => {
+  const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
+  return { ApiError: actual.ApiError, api: jest.fn(), command: jest.fn(), setCSRF: jest.fn() }
+})
+
+const attempt = {
+  id: 't-1', activity_id: 'a-1', activity_title: '說謊救朋友',
+  course_id: 'c-1', course_name: '試答', display_name: '陳老師', state: 'answering',
+  scenario_index: 0,
+  scenarios: [{ index: 0, id: 's1', text: '你的朋友躲進了你家。那個人敲門，問你朋友在不在裡面。', answer: null, status: 'in_progress', confirmed_summary: null }],
+  messages: [], candidate_summary: null, summary_digest: null, principle_hint: null,
+  revising: false, rejected_summary: null, notice: null, available_actions: ['send_message'],
+}
+
+function open(url: string, routes: Record<string, unknown> = {}) {
+  const calls = mockApi({
+    'GET /auth/me': signedInTeacher,
+    'GET /solo/trials/t-1': { title: '說謊救朋友', attempt },
+    'GET /solo/trials/t-1?record=1': { title: '說謊救朋友', attempt: { ...attempt, available_actions: [] } },
+    ...routes,
+  })
+  renderAt(url, '/teach/trials/:trialId', <TrialPage />)
+  return calls
+}
+
+const where = () => screen.getByTestId('where')
+
+describe('returnTo', () => {
+  it.each([
+    ['/teach/bank/store?item=lie', '/teach/bank/store?item=lie'],
+    ['/teach/courses/c-1/activities/new', '/teach/courses/c-1/activities/new'],
+    [null, DEFAULT_RETURN],
+    ['', DEFAULT_RETURN],
+    ['https://evil.example/', DEFAULT_RETURN],
+    ['//evil.example/', DEFAULT_RETURN],
+    ['/\\evil.example', DEFAULT_RETURN],
+    ['teach/bank/mine', DEFAULT_RETURN],
+    ['/teach/trials/t-2', DEFAULT_RETURN],
+    ['/teach/trials', DEFAULT_RETURN],
+  ])('%s → %s', (value, expected) => {
+    expect(safeReturnTo(value)).toBe(expected)
+  })
+})
+
+test('shows the dialogue under the trial header, with the note and no avatar', async () => {
+  open('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fstore%3Fitem%3Dlie')
+  expect(await screen.findByText('試答 · 說謊救朋友')).toBeInTheDocument()
+  expect(screen.getByText('試答中')).toBeInTheDocument()
+  expect(screen.getByText('和蘇格拉底談談你的想法')).toBeInTheDocument()
+  // 第一個情境是原文
+  expect(screen.getByText('你的朋友躲進了你家。那個人敲門，問你朋友在不在裡面。')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '這段對話在做什麼' })).toBeInTheDocument()
+  expect(screen.getByText('這是試答，對話只有你看得到，不會出現在任何課程或統計裡。')).toBeInTheDocument()
+  // Figma 5-1：黑板正下方那行（第一個情境是原文，後面依回答延伸）
+  expect(screen.getByText('初始情境固定，後續根據學生回答獨立延伸討論')).toBeInTheDocument()
+  expect(screen.getByLabelText('你的回答')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: '回到課程' })).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('陳老師')).not.toBeInTheDocument()
+})
+
+test('ending the trial goes back to the page it came from, saying so in the navigation state', async () => {
+  const calls = open('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fstore%3Fitem%3Dlie')
+  fireEvent.click(await screen.findByRole('button', { name: '結束試答' }))
+  await waitFor(() => expect(where()).toHaveTextContent('/teach/bank/store?item=lie'))
+  expect(JSON.parse(where().dataset.state ?? '{}')).toEqual({ fromTrial: true })
+  // 結束不改變對話：沒有任何 POST
+  expect(calls.filter(call => !call.key.startsWith('GET '))).toEqual([])
+})
+
+test('a returnTo that is not a page of this site goes back to the store', async () => {
+  open('/teach/trials/t-1?returnTo=%2F%2Fevil.example')
+  fireEvent.click(await screen.findByRole('button', { name: '結束試答' }))
+  await waitFor(() => expect(where()).toHaveTextContent(DEFAULT_RETURN))
+})
+
+test('no returnTo goes back to the store too', async () => {
+  open('/teach/trials/t-1')
+  fireEvent.click(await screen.findByRole('button', { name: '結束試答' }))
+  await waitFor(() => expect(where()).toHaveTextContent(DEFAULT_RETURN))
+})
+
+test('record=1 reads the trial read-only once, with 返回 and the record tag', async () => {
+  const calls = open('/teach/trials/t-1?record=1&returnTo=%2Fteach%2Fbank%2Fmine')
+  expect(await screen.findByText('試答紀錄')).toBeInTheDocument()
+  expect(screen.queryByText('試答中')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('你的回答')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '結束試答' })).not.toBeInTheDocument()
+  expect(calls.map(call => call.key)).toContain('GET /solo/trials/t-1?record=1')
+  fireEvent.click(screen.getByRole('button', { name: '返回' }))
+  await waitFor(() => expect(where()).toHaveTextContent('/teach/bank/mine'))
+})
+
+// Fizzy #290：聊完的試答，總結卡片沒有學生頁的「回到活動」（那是學生的頁面），沒統整的標題也換成試答的
+const finished = {
+  ...attempt, state: 'completed', available_actions: [],
+  scenarios: [{ ...attempt.scenarios[0], answer: '開門前先問他要做什麼。', status: 'completed' }],
+}
+const finalSummary = {
+  points: [{ text: '你認為誠實有例外。', sources: [] }],
+  trajectory: [{ position: '先問清楚再決定', shift_reason: '', sources: [] }],
+  final_position: '你最後選擇保護朋友。',
+  reasoning_style: '你常從後果來判斷。',
+  open_question: null,
+}
+
+test.each([
+  ['the trial', '/teach/trials/t-1', 'GET /solo/trials/t-1'],
+  ['the record', '/teach/trials/t-1?record=1', 'GET /solo/trials/t-1?record=1'],
+])('a finished trial’s summary card has no 回到活動 (%s)', async (_, url, key) => {
+  open(url, { [key]: { title: '說謊救朋友', attempt: { ...finished, final_summary: finalSummary, final_status: 'confirmed' } } })
+  expect(await screen.findByRole('heading', { name: '你的思路統整' })).toBeInTheDocument()
+  expect(screen.getByText('你最後選擇保護朋友。')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: '回到活動' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /learn/ })).not.toBeInTheDocument()
+})
+
+test('a trial finished without a summary says the trial has ended, not the activity', async () => {
+  open('/teach/trials/t-1?record=1', { 'GET /solo/trials/t-1?record=1': { title: '說謊救朋友', attempt: { ...finished, final_summary: null } } })
+  expect(await screen.findByRole('heading', { name: '這次試答已經結束' })).toBeInTheDocument()
+  expect(screen.queryByText('這個活動已經完成')).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: '回到活動' })).not.toBeInTheDocument()
+})
+
+test('another teacher’s or a missing trial says so and offers a way back', async () => {
+  open('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fmine', {
+    'GET /solo/trials/t-1': () => { throw new ApiError(404, 'SOLO_ATTEMPT_NOT_FOUND') },
+  })
+  expect(await screen.findByRole('heading', { name: '找不到這場試答。' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '返回' }))
+  await waitFor(() => expect(where()).toHaveTextContent('/teach/bank/mine'))
+})
+
+// 完成標準 2「語音能用」：語音照學生頁現有的，後台開著語音時試答頁有語音入口；看紀錄時沒有（唯讀）
+describe('voice, when the admin has it on', () => {
+  function openWithVoice(url: string) {
+    mockApi({
+      'GET /auth/me': signedInTeacher,
+      'GET /solo/trials/t-1': { title: '說謊救朋友', attempt },
+      'GET /solo/trials/t-1?record=1': { title: '說謊救朋友', attempt: { ...attempt, available_actions: [] } },
+    })
+    render(<MemoryRouter initialEntries={[url]}>
+      <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+        <AuthProvider><Routes><Route path="/teach/trials/:trialId" element={<TrialPage />} /></Routes></AuthProvider>
+      </PublicConfigProvider>
+    </MemoryRouter>)
+  }
+
+  test('the trial offers the same voice card as the student page, in the left column', async () => {
+    openWithVoice('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fstore')
+    const start = await screen.findByRole('button', { name: '開始語音模式' })
+    expect(start.closest('.solo-question')).not.toBeNull()
+  })
+
+  test('the record offers no voice', async () => {
+    openWithVoice('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fstore&record=1')
+    await screen.findByText('試答紀錄', { exact: true })
+    expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
+  })
+})

@@ -32,10 +32,11 @@ beforeEach(async () => {
   config.mockReset()
 })
 
-test('the providers view of /groups and the bank, store and settings views of /teacher/home stay open', () => {
+// 個人題庫、題庫商店的舊分頁已由 routes.tsx 轉到 /teach/bank/*，不再是放行的例外
+test('the providers view of /groups and the settings view of /teacher/home stay open', () => {
   expect(groupModeAllowed('/groups', '?view=providers')).toBe(true)
-  expect(groupModeAllowed('/teacher/home', '?view=bank')).toBe(true)
-  expect(groupModeAllowed('/teacher/home', '?view=store')).toBe(true)
+  expect(groupModeAllowed('/teacher/home', '?view=bank')).toBe(false)
+  expect(groupModeAllowed('/teacher/home', '?view=store')).toBe(false)
   expect(groupModeAllowed('/teacher/home', '?view=settings')).toBe(true)
   expect(groupModeAllowed('/groups', '')).toBe(false)
   expect(groupModeAllowed('/teacher/home', '')).toBe(false)
@@ -67,7 +68,7 @@ test('a config that cannot be read counts as off', async () => {
 
 test('allowed views render even while group mode is off', async () => {
   config.mockResolvedValue({ features: { group_mode: false } })
-  renderAt('/teacher/home?view=bank')
+  renderAt('/teacher/home?view=settings')
   expect(await screen.findByText('多人頁內容')).toBeInTheDocument()
 })
 

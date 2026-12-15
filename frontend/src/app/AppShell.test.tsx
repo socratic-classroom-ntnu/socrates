@@ -87,7 +87,7 @@ afterEach(() => {
 })
 
 test('marks current nav item', async () => {
-  open('/teacher/home?view=store')
+  open('/teach/bank/store')
   const store = await screen.findByRole('link', { name: '題庫商店' })
   expect(store).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('link', { name: '首頁' })).not.toHaveAttribute('aria-current')
@@ -99,8 +99,8 @@ test('a teacher sidebar lists notifications after AI settings', async () => {
   const nav = await screen.findByRole('navigation', { name: '主選單' })
   expect(within(within(nav).getByRole('list')).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
     ['首頁', '/'],
-    ['個人題庫', '/teacher/home?view=bank'],
-    ['題庫商店', '/teacher/home?view=store'],
+    ['個人題庫', '/teach/bank/mine'],
+    ['題庫商店', '/teach/bank/store'],
     ['AI 連線設定', '/teach/ai-settings'],
     ['通知中心', '/notifications'],
   ])
@@ -151,9 +151,13 @@ test.each([
 // 新路由器掛的頁面在路由器內切換：整頁重載會先露出深色底與載入畫面，看起來像黑屏閃一下
 test.each([
   ['/teach/courses/c-1', '首頁', '/'],
+  ['/teach/courses/c-1', '題庫商店', '/teach/bank/store'],
+  ['/teach/bank/store', '個人題庫', '/teach/bank/mine'],
 ])('sidebar %s → %s switches without a page load', async (url, label, target) => {
   open(url)
-  await act(async () => { fireEvent.click(await screen.findByRole('link', { name: label })) })
+  // 先在 act 外等到連結出現：act 裡面等不到 /auth/me 回來後的老師側欄
+  const link = await screen.findByRole('link', { name: label })
+  await act(async () => { fireEvent.click(link) })
   expect(screen.getByTestId('where').textContent).toBe(target)
 })
 
@@ -168,7 +172,9 @@ test.each([
   ['/', '首頁'],
   ['/learn/courses/c-1', '首頁'],
   ['/teach/activities/a-1/edit', '首頁'],
-  ['/teacher/home?view=bank', '個人題庫'],
+  ['/teach/bank/mine', '個人題庫'],
+  ['/teach/bank/store/', '題庫商店'],
+  ['/teach/bank/mine?item=b-1', '個人題庫'],
   ['/teacher/home?view=settings', 'AI 連線設定'],
   ['/teach/ai-settings', 'AI 連線設定'],
 ])('%s highlights %s', async (url, label) => {
@@ -294,8 +300,8 @@ test('with group mode on a teacher sidebar has group classes under home', async 
   expect(within(within(nav).getByRole('list')).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
     ['首頁', '/'],
     ['分組課', '/groups'],
-    ['個人題庫', '/teacher/home?view=bank'],
-    ['題庫商店', '/teacher/home?view=store'],
+    ['個人題庫', '/teach/bank/mine'],
+    ['題庫商店', '/teach/bank/store'],
     ['AI 連線設定', '/teach/ai-settings'],
     ['通知中心', '/notifications'],
   ])
@@ -524,7 +530,7 @@ describe('guest account', () => {
 })
 
 test('legacy teacher page renders without its own sidebar', async () => {
-  open('/teacher/home?view=bank', <TeacherShell active="bank"><p>bank-body</p></TeacherShell>)
+  open('/teacher/home', <TeacherShell active="bank"><p>bank-body</p></TeacherShell>)
   expect(await screen.findByText('bank-body')).toBeInTheDocument()
   expect(document.querySelector('nav[aria-label="教師端"]')).toBeNull()
   expect(screen.getAllByRole('navigation')).toHaveLength(1)

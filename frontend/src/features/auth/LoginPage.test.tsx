@@ -44,8 +44,8 @@ const submit = async (name: string) => {
 
 beforeEach(() => jest.mocked(api).mockReset())
 
-// 未登入時打開 /teacher/home?view=bank 書籤，登入後要回到題庫分頁，不能只剩 /teacher/home
-test('login returns to the full teacher bookmark, query included', async () => {
+// 未登入時打開舊的 /teacher/home?view=bank 書籤，登入後要落在新的個人題庫頁，不能只剩 /teacher/home
+test('login after an old bank bookmark lands on the new bank page', async () => {
   anonymous(url => (url === '/auth/login' ? { ...account, account_role: 'teacher' } : []))
   openApp('/teacher/home?view=bank#teacher-content')
 
@@ -54,7 +54,7 @@ test('login returns to the full teacher bookmark, query included', async () => {
   await submit('登入')
 
   await waitFor(() => expect(api).toHaveBeenCalledWith('/auth/login', 'POST', { login: 'Fizzy', password: 'secret' }))
-  await waitFor(() => expect(window.location.pathname + window.location.search + window.location.hash).toBe('/teacher/home?view=bank#teacher-content'))
+  await waitFor(() => expect(window.location.pathname + window.location.search + window.location.hash).toBe('/teach/bank/mine'))
   expect(await screen.findByRole('link', { name: /個人題庫/ })).toHaveAttribute('aria-current', 'page')
 })
 

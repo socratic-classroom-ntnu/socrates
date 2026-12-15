@@ -1,0 +1,14 @@
+/* 選課視窗（Figma 1691-5073）：課程一張一列；標題已經問了「要放進哪門課？」，legend 只給螢幕閱讀器 */
+.courses > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.courses > div { grid-template-columns: 1fr; gap: 8px; }
+
+.iconButton { display: inline-flex; align-items: center; gap: 8px; }
+.loadError { display: flex; align-items: center; gap: 12px; }

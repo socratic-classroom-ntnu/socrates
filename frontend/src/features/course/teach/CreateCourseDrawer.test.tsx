@@ -143,3 +143,13 @@ test('accountName prefers custom display name over username', () => {
 
   expect(accountName(account)).toBe('王老師')
 })
+test.each([
+  [{ kind: 'topic' as const, id: 't-1' }, '/teach/courses/c-1/activities/new?topic=t-1'],
+  [{ kind: 'bankItem' as const, id: 'b 1' }, '/teach/courses/c-1/activities/new?bankItem=b+1'],
+])('with a question from the bank it opens the new course\'s new-activity page (%o)', async (question, target) => {
+  mockApi({ 'POST /courses': { id: 'c-1' } })
+  renderAt('/?tab=teach&create=1', '/', <CreateCourseDrawer onClose={onClose} question={question} />)
+  fireEvent.change(await screen.findByLabelText(/課程名稱/), { target: { value: '科技倫理' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '建立課程' })) })
+  await waitFor(() => expect(where()).toBe(target))
+})

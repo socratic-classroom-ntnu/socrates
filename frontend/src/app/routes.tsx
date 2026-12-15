@@ -35,6 +35,9 @@ import { ActivityEditorPage } from '../features/course/teach/editor/ActivityEdit
 import { ActivityProjectorPage, CourseProjectorPage } from '../features/course/teach/ProjectorPages'
 import { CreateCourseRedirect, TeacherDesktopOnly } from '../features/course/teach/TeacherDesktopOnly'
 import { AIConnectionPage } from '../features/ai-settings/AIConnectionPage'
+import { MinePage } from '../features/course/bank/MinePage'
+import { StorePage } from '../features/course/bank/StorePage'
+import { TrialPage } from '../features/course/bank/TrialPage'
 import { GuestJoinPage } from '../features/auth/GuestJoinPage'
 import { GuestLoginPage, GuestUpgradePage } from '../features/auth/GuestAccountPages'
 import { LoginPage } from '../features/auth/LoginPage'
@@ -54,6 +57,7 @@ import { NotificationsProvider } from '../features/notifications/NotificationsPr
 
 // 舊網址上的一次性 token 先轉到專用頁，不放進一般的登入返回網址。
 // 舊的 AI 連線設定入口（多連線頁）一律轉到新頁面：舊頁能改同一份設定，留著會讓新頁顯示的跟學生實際用的不一樣。
+// 舊教師頁的個人題庫、題庫商店分頁轉到新頁（題庫 1/3）；舊頁程式留著，只是沒有入口。
 function legacyRedirect(pathname: string, search: string): string | null {
   const params = new URLSearchParams(search)
   const verify = params.get('verify_token')
@@ -62,7 +66,11 @@ function legacyRedirect(pathname: string, search: string): string | null {
   if (reset) return '/login?mode=reset&token=' + encodeURIComponent(reset)
   const view = params.get('view')
   if (view === 'providers' && (pathname === '/' || pathname === '/groups')) return '/teach/ai-settings'
-  if (view === 'settings' && /^\/teacher\/home\/?$/.test(pathname)) return '/teach/ai-settings'
+  if (/^\/teacher\/home\/?$/.test(pathname)) {
+    if (view === 'settings') return '/teach/ai-settings'
+    if (view === 'bank') return '/teach/bank/mine'
+    if (view === 'store') return '/teach/bank/store'
+  }
   return null
 }
 
@@ -143,6 +151,8 @@ export function AppRoutes() {
       <Route element={<TeacherDesktopOnly />}>
         <Route path="/teach/courses/:courseId/projector" element={<CourseProjectorPage />} />
         <Route path="/teach/activities/:activityId/projector" element={<ActivityProjectorPage />} />
+        {/* 老師的「先試一次」：全螢幕、沒有側欄，跟學生的對話頁一樣（題庫 3/3） */}
+        <Route path="/teach/trials/:trialId" element={<TrialPage />} />
       </Route>
       <Route element={<AppShell />}>
         <Route path="/" element={<HomePage />} />
@@ -164,9 +174,11 @@ export function AppRoutes() {
           <Route path="/teach/activities/:activityId/analysis" element={<TeacherAnalysisPage />} />
           <Route path="/teach/activities/:activityId/analysis/ai" element={<TeachPlaceholder kind="aiAnalysis" />} />
           <Route path="/teach/ai-settings" element={<AIConnectionPage />} />
+          <Route path="/teach/bank/mine" element={<MinePage />} />
+          <Route path="/teach/bank/store" element={<StorePage />} />
         </Route>
         <Route element={<TeacherDesktopOnly />}>
-          {/* 舊教師頁：個人題庫、題庫商店、AI 連線設定（?view=）放行，多人課程首頁與課程頁要多人模式（P8） */}
+          {/* 舊教師頁：多人課程首頁與課程頁要多人模式（P8）；個人題庫、題庫商店、AI 連線設定的 ?view= 已由 legacyRedirect 轉走 */}
           <Route element={<GroupModeGate loading={<LoadingScreen />} />}>
             <Route path="/teacher/home" element={<LegacyTeacherRoute />} />
             <Route path="/teacher/courses/:courseId" element={<LegacyTeacherCourseRoute />} />

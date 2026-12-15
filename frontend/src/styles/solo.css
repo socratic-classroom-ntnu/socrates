@@ -93,6 +93,10 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-divider:hover::after, .solo-divider:focus-visible::after, .solo-dialogue__columns--resizing .solo-divider::after { background: var(--ui-color-primary); }
 .solo-divider:focus-visible { outline: none; }
 .solo-dialogue__columns--resizing { cursor: col-resize; user-select: none; }
+/* 兩欄都是自己的捲動範圍，也要是裡面絕對定位元素（查一查的隱藏 label 等）的定位基準：
+   否則它們以 .solo-dialogue__columns 為基準、跳出欄的裁切，停在捲動內容的原位，把整頁撐高，
+   一捲動頁首就被捲走、下方露出空白 */
+.solo-question, .solo-conversation { position: relative; }
 /* 左欄和對話一樣限制在一個畫面高，內容多（我的進度）時自己捲動，整頁不被撐高 */
 .solo-question { display: flex; min-width: 0; max-height: calc(100vh - 60px); box-sizing: border-box; flex-direction: column; gap: 18px; overflow-y: auto; padding: 28px 26px; border-right: 1px solid #ddd5c6; background: #ece6da; }
 .solo-question--tabs { gap: 14px; padding: 20px 26px 24px; }

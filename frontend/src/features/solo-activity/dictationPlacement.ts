@@ -47,7 +47,9 @@ export function applyResults(state: Dictation, text: string, caret: number, segm
         consumed += range.end - range.start
         range = null
       }
-      words = words.slice(consumed)
+      const rest = continuation(words, consumed)
+      consumed += rest.skipped
+      words = rest.words
     }
     if (range) {
       text = text.slice(0, range.start) + words + text.slice(range.end)
@@ -68,6 +70,21 @@ export function applyResults(state: Dictation, text: string, caret: number, segm
     }
   }
   return { text, caret, state: { next, consumed, range } }
+}
+
+const LEADING_PUNCTUATION = /^[\s\p{P}]+/u
+
+/**
+ * What is left of a sentence once its first `consumed` characters are already in the box (or were
+ * sent). The browser often adds punctuation when it settles a sentence that was cut there, so the
+ * rest does not start with punctuation or spaces: `skipped` counts those, so that they are not
+ * looked at again.
+ */
+export function continuation(transcript: string, consumed: number): { words: string; skipped: number } {
+  const rest = transcript.trim().slice(consumed)
+  if (consumed === 0) return { words: rest, skipped: 0 }
+  const skipped = LEADING_PUNCTUATION.exec(rest)?.[0].length ?? 0
+  return { words: rest.slice(skipped), skipped }
 }
 
 /** The student typed: keep the words that are still being filled in where they now are. */

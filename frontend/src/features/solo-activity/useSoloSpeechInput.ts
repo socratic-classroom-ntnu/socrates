@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SpeechSegment } from './dictationPlacement'
+import { continuation, type SpeechSegment } from './dictationPlacement'
 
 type SpeechRecognitionConstructor = new () => SpeechRecognition
 
@@ -214,7 +214,7 @@ export function useSoloSpeechInput(locale: string, onHeard: (segments: SpeechSeg
       // Only what was said since the last resume.
       const { index, consumed } = baseRef.current
       const fresh = index === 0 && consumed === 0 ? segments : segments.slice(index).map((segment, at) => (
-        at === 0 && consumed > 0 ? { ...segment, transcript: segment.transcript.trim().slice(consumed) } : segment
+        at === 0 && consumed > 0 ? { ...segment, transcript: continuation(segment.transcript, consumed).words } : segment
       ))
       if (fresh.some(segment => segment.transcript.trim())) {
         heard = true

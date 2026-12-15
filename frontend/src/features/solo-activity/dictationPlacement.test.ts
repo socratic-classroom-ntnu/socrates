@@ -115,6 +115,20 @@ describe('afterSend: the microphone stays open after a message was sent', () => 
     const placed = applyResults(state, '', 0, [done('第一句。'), guess('我覺得要看情況')])
     expect(placed.text).toBe('要看情況')
   })
+  test('the cut sentence, once finished with only punctuation added, adds nothing', () => {
+    const state = afterSend([guess('我覺得可以')])
+    const placed = applyResults(state, '', 0, [done('我覺得可以。')])
+    expect(placed.text).toBe('')
+    expect(placed.state.next).toBe(1)
+  })
+  test('the continuation of a cut sentence does not start with its punctuation', () => {
+    const state = afterSend([guess('我覺得')])
+    const first = applyResults(state, '', 0, [guess('我覺得，要看')])
+    expect(first.text).toBe('要看')
+    // typing inside it later still counts the right characters: nothing comes back twice
+    const typed = afterEdit(first.state, '要看', '要X看')
+    expect(applyResults(typed, '要X看', 3, [guess('我覺得，要看情況')]).text).toBe('要X看情況')
+  })
   test('the cut sentence, once finished without more words, adds nothing', () => {
     const state = afterSend([guess('我覺得')])
     const placed = applyResults(state, '', 0, [done('我覺得')])

@@ -2630,6 +2630,15 @@ describe('on an iPhone the microphone stays open (#283)', () => {
   }
 
   describe('a send', () => {
+    test('a send while the last sentence is still being spoken: its later punctuation does not land in the emptied box', async () => {
+      const { recognition } = await listen()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得可以', false]) }))
+      fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+      await waitFor(() => expect(box()).toHaveValue(''))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得可以。', true]) }))
+      expect(box()).toHaveValue('')
+    })
+
     test('leaves the recognizer open: the sent words leave the box and the next ones go into the empty box', async () => {
       const { recognition, calls } = await listen()
       act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['這是我的理由。', true]) }))
@@ -2708,6 +2717,17 @@ describe('on an iPhone the microphone stays open (#283)', () => {
       fireEvent.click(screen.getByRole('button', { name: '繼續聽寫' }))
       act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['暫停時說到一半又接著說', false]) }))
       expect(box()).toHaveValue('又接著說')
+    })
+
+    test('the punctuation a sentence still being spoken at the resume gets later does not land in the box', async () => {
+      const { recognition } = await listen()
+      fireEvent.click(screen.getByRole('button', { name: '暫停聽寫' }))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['暫停時說到一半', false]) }))
+      fireEvent.click(screen.getByRole('button', { name: '繼續聽寫' }))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['暫停時說到一半。', true]) }))
+      expect(box()).toHaveValue('')
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['暫停時說到一半。', true], ['新的一句', false]) }))
+      expect(box()).toHaveValue('新的一句')
     })
 
     test('the microphone is only closed by leaving the conversation', async () => {

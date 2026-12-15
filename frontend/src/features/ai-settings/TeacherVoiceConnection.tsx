@@ -15,6 +15,7 @@ import {
 import { useT } from '../../i18n/useT'
 import { Button, Field, FormError, RadioCards, VoiceChoiceField, VoiceKeyField, VoiceServiceField, iconButtonClass } from '../../ui'
 import styles from './AIConnection.module.css'
+import { ConnectionModelPicker, type ModelList } from './ConnectionModelPicker'
 
 type Adapter = 'gemini' | 'openai'
 type Draft = { adapter: Adapter; apiKey: string; model: string; voiceName: string }
@@ -169,6 +170,11 @@ export function TeacherVoiceConnection() {
   /> : null
   const ownFlow = Boolean(draft || (view.mode === 'own' && view.key_usable))
   const selectedMode = choosingOwn ? 'own' : view.mode
+  const modelList: ModelList = modelsState === 'loading'
+    ? { state: 'loading' }
+    : modelsState === 'loaded' || modelsState === 'empty'
+        ? { state: 'ready', models: models.map(model => ({ ...model, provider: SERVICE[draft?.adapter ?? 'gemini'], free: false })) }
+        : { state: 'idle' }
   const modeCards = <RadioCards<'system' | 'own'>
     className={styles.modes}
     legend={t('aiSettings.modeLabel')}
@@ -205,9 +211,15 @@ export function TeacherVoiceConnection() {
       </div>
       <div className={styles.voiceFields}>
         <Field id="teacher-voice-model" label={t('aiSettings.voice.model')}>
-          {models.length ? <select id="teacher-voice-model" value={draft.model} disabled={busy} onChange={event => { setDraft({ ...draft, model: event.target.value }); setTested(false) }}>
-            <option value="">{t('aiSettings.voice.chooseModel')}</option>{models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
-          </select> : <input id="teacher-voice-model" value={draft.model} disabled={busy} onChange={event => { setDraft({ ...draft, model: event.target.value }); setTested(false) }} />}
+          <ConnectionModelPicker
+            id="teacher-voice-model"
+            value={draft.model}
+            list={modelList}
+            service={SERVICE[draft.adapter]}
+            disabled={!canList || busy}
+            invalid={modelsState === 'error'}
+            onChange={model => { setDraft({ ...draft, model }); setTested(false) }}
+          />
           {modelsState === 'loading' && <p className={styles.meta} role="status">{t('aiSettings.voice.loadingModels')}</p>}
           {modelsState === 'empty' && <p className={styles.voiceModelNotice} role="status">{t('aiSettings.voice.modelsEmpty')}</p>}
           {modelsState === 'error' && <p className={styles.voiceModelError} role="alert">

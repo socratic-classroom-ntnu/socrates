@@ -34,7 +34,7 @@ import functools
 import re
 import time
 import unicodedata
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import Any, TypeVar
 from urllib.parse import unquote
 
@@ -460,43 +460,71 @@ async def _within_limit(
     prepared: dict[str, Any], glossary: list[dict[str, str]]
 ) -> list[dict[str, str]]:
     """Every meaning said plainly and within the hard limit (research_digest.MEANING_CHARS):
-    term_rewrite says each one again in spoken words once (the search's answer tends to copy the
-    encyclopedia); a rewrite over the limit keeps its last whole sentence that fits, or is not
-    taken. Still over, the meaning keeps its last whole sentence that fits, and a term with no such
-    sentence is left out."""
-    over = list(range(len(glossary)))
-    out = [dict(item) for item in glossary]
-    if over:
-        context = {
-            "terms": [
-                {"index": i, "term": glossary[i]["term"], "meaning": glossary[i]["meaning"]}
-                for i in over
-            ],
-            "output_locale": prepared["locale"],
-        }
-        for binding in prepared["bindings"]:
-            try:
-                raw = await _call(prepared, binding, REWRITE, context, TRANSLATION_SECONDS)
-                rewritten = TermRewrite.model_validate(raw)
-            except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
-                continue
-            for said in rewritten.terms:
-                meaning = research_digest.plain(said.meaning)
-                if said.index not in over or not meaning:
-                    continue
-                if not research_digest.meaning_fits(meaning):
-                    meaning = research_digest.clipped_meaning(meaning) or ""
-                if meaning:
-                    out[said.index]["meaning"] = meaning
-            break
+    term_rewrite says each one again in spoken words (the search's answer tends to copy the
+    encyclopedia). A rewrite still over the limit is asked once more, shorter and plainer, with
+    the too-long try passed as previous. Still over after that, the meaning keeps its last whole
+    sentence that fits (second try, first try, then the search's own words), and a term with no
+    such sentence is left out."""
+    tries: list[list[str]] = [[item["meaning"]] for item in glossary]
+    first = await _rewrite(prepared, glossary, range(len(glossary)), {})
+    if first is not None:
+        for index, meaning in first.items():
+            tries[index].append(meaning)
+        again = [i for i, said in enumerate(tries) if not research_digest.meaning_fits(said[-1])]
+        if again:
+            previous = {i: tries[i][-1] for i in again}
+            for index, meaning in (
+                await _rewrite(prepared, glossary, again, previous) or {}
+            ).items():
+                tries[index].append(meaning)
     kept: list[dict[str, str]] = []
-    for item in out:
-        meaning = item["meaning"]
-        if not research_digest.meaning_fits(meaning):
-            meaning = research_digest.clipped_meaning(meaning) or ""
-        if meaning:
-            kept.append({**item, "meaning": meaning})
+    for item, said in zip(glossary, tries, strict=True):
+        shown = next((m for m in reversed(said) if research_digest.meaning_fits(m)), None)
+        if shown is None:
+            shown = next(
+                (c for m in reversed(said) if (c := research_digest.clipped_meaning(m))), None
+            )
+        if shown:
+            kept.append({**item, "meaning": shown})
     return kept
+
+
+async def _rewrite(
+    prepared: dict[str, Any],
+    glossary: list[dict[str, str]],
+    indices: Iterable[int],
+    previous: dict[int, str],
+) -> dict[int, str] | None:
+    """One term_rewrite call on the first connection that answers: index -> the meaning said
+    again (plain text, not yet held to the limit). previous carries a try that ran over the limit,
+    so the model is told to go shorter. None when no connection answered."""
+    wanted = list(indices)
+    if not wanted:
+        return {}
+    terms: list[dict[str, Any]] = []
+    for i in wanted:
+        entry: dict[str, Any] = {
+            "index": i,
+            "term": glossary[i]["term"],
+            "meaning": glossary[i]["meaning"],
+        }
+        if i in previous:
+            entry["previous"] = previous[i]
+        terms.append(entry)
+    context = {"terms": terms, "output_locale": prepared["locale"]}
+    for binding in prepared["bindings"]:
+        try:
+            raw = await _call(prepared, binding, REWRITE, context, TRANSLATION_SECONDS)
+            rewritten = TermRewrite.model_validate(raw)
+        except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
+            continue
+        said: dict[int, str] = {}
+        for item in rewritten.terms:
+            meaning = research_digest.plain(item.meaning)
+            if item.index in wanted and meaning:
+                said[item.index] = meaning
+        return said
+    return None
 
 
 async def _translated(

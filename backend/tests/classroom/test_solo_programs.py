@@ -113,4 +113,5 @@ def test_terms_are_a_plain_glossary_resting_on_pages():
     assert "每條解釋最多三十個字（中文字數，標點也算" in terms
     rewrite = template("term_rewrite")
     assert "絕對不能超過三十個字" in rewrite and "不加原本沒有的事實" in rewrite
+    assert "previous" in rewrite and "比 previous 更短、更白話" in rewrite
     assert "每個詞的解釋都要出自搜尋結果裡的網頁" in terms and "不要硬湊" in terms

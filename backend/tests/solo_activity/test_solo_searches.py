@@ -502,7 +502,8 @@ def test_every_meaning_shown_is_thirty_characters_at_most(client, provider):
             {"index": 2, "meaning": LONG},  # still too long, no sentence fits: left out
         ]
     }
-    replies += [SCREEN, glossary_of(LONG, TWO, LONG + LONG, "有些事本身就不能做。"), rewrite]
+    again = {"terms": [{"index": 1, "meaning": TWO}, {"index": 2, "meaning": LONG}]}
+    replies += [SCREEN, glossary_of(LONG, TWO, LONG + LONG, "有些事本身就不能做。"), rewrite, again]
 
     body = search(client, s["activity_id"], kind="terms").json()
 
@@ -517,22 +518,71 @@ def test_every_meaning_shown_is_thirty_characters_at_most(client, provider):
     # Every term is said again plainly, not only the long ones; 詞3 kept its own short meaning.
     assert [t["index"] for t in sent["terms"]] == [0, 1, 2, 3]
     assert "web_search" not in calls[2]["options"]
+    # The two still over the limit were asked once more, each with its too-long try.
+    retried = context(calls[3])["terms"]
+    assert [(t["index"], t["previous"]) for t in retried] == [(1, TWO), (2, LONG)]
+    assert all("previous" not in t for t in sent["terms"])
+    assert len(calls) == 4
 
 
-def test_when_the_rewrite_fails_long_meanings_are_cut_or_left_out(client, provider):
+def test_a_rewrite_still_too_long_is_asked_again_and_kept(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    first = {
+        "terms": [{"index": 0, "meaning": LONG}, {"index": 1, "meaning": "有些事就是不能做。"}]
+    }
+    second = {"terms": [{"index": 0, "meaning": "只看結果，讓最多人好過就是對的。"}]}
+    replies += [SCREEN, glossary_of(LONG + LONG, "有些事本身就不能做。"), first, second]
+
+    body = search(client, s["activity_id"], kind="terms").json()
+
+    assert [item["meaning"] for item in body["glossary"]] == [
+        "只看結果，讓最多人好過就是對的。",
+        "有些事就是不能做。",
+    ]
+    retried = context(calls[3])
+    assert retried["terms"] == [
+        {"index": 0, "term": "詞0", "meaning": LONG + LONG, "previous": LONG}
+    ]
+    assert len(calls) == 4
+
+
+def test_no_second_rewrite_when_every_meaning_fits(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    replies += [SCREEN, glossary_of(LONG), {"terms": [{"index": 0, "meaning": "只看結果好不好。"}]}]
+    body = search(client, s["activity_id"], kind="terms").json()
+    assert [item["meaning"] for item in body["glossary"]] == ["只看結果好不好。"]
+    assert len(calls) == 3
+
+
+def test_a_failed_second_rewrite_falls_back_to_cutting(client, provider):
     _, replies = provider
     s = setup(client)
-    replies += [SCREEN, glossary_of(LONG, TWO), RuntimeError("PROVIDER_TIMEOUT")]
+    first = {"terms": [{"index": 0, "meaning": TWO}]}
+    replies += [SCREEN, glossary_of(LONG), first, RuntimeError("PROVIDER_TIMEOUT")]
     body = search(client, s["activity_id"], kind="terms").json()
     assert [item["meaning"] for item in body["glossary"]] == ["做決定時看哪個選擇讓最多人過得好。"]
 
 
-def test_no_meaning_within_the_limit_is_nothing_found(client, provider):
-    _, replies = provider
+def test_when_the_rewrite_fails_long_meanings_are_cut_or_left_out(client, provider):
+    calls, replies = provider
     s = setup(client)
-    replies += [SCREEN, glossary_of(LONG), {"terms": [{"index": 0, "meaning": LONG}]}]
+    replies += [SCREEN, glossary_of(LONG, TWO), RuntimeError("PROVIDER_TIMEOUT")]
+    body = search(client, s["activity_id"], kind="terms").json()
+    assert [item["meaning"] for item in body["glossary"]] == ["做決定時看哪個選擇讓最多人過得好。"]
+    # No connection answered: no second try on the same outage.
+    assert len(calls) == 3
+
+
+def test_no_meaning_within_the_limit_is_nothing_found(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    too_long = {"terms": [{"index": 0, "meaning": LONG}]}
+    replies += [SCREEN, glossary_of(LONG), too_long, too_long]
     body = search(client, s["activity_id"], kind="terms").json()
     assert body["outcome"] == "empty" and body["counted"] is False and body["glossary"] == []
+    assert len(calls) == 4
 
 
 def test_a_glossary_kept_before_the_limit_is_held_to_it(client, provider):

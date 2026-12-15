@@ -134,3 +134,29 @@ test('先試一次 while a PDF is still uploading waits for it and gives the tri
   expect(calls.find(call => call.key === 'POST /solo/trials')?.body)
     .toEqual({ title: draft.title, scenario: draft.scenario, material_ids: ['pdf-one'] })
 })
+
+test('取消 while 先試一次 waits for a PDF: no trial is opened and the page stays where the teacher went', async () => {
+  let finish!: (value: unknown) => void
+  jest.mocked(uploadActivityMaterial).mockImplementation(() => new Promise(resolve => { finish = resolve as typeof finish }))
+  const calls = mockApi({
+    'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] },
+    'POST /solo/trials': { trial_id: 't-1' },
+  })
+  renderAt('/teach/courses/c-1/activities/new', '/__none', null, <>
+    {editorRoutes}
+    <Route path="/teach/courses/:courseId" element={<p>課程頁</p>} />
+  </>)
+  fireEvent.change(await screen.findByLabelText(/^活動名稱/), { target: { value: draft.title } })
+  fireEvent.change(screen.getByLabelText(/^情境描述/), { target: { value: draft.scenario } })
+  pick('講義.pdf')
+  await waitFor(() => expect(uploadActivityMaterial).toHaveBeenCalled())
+
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '先試一次' })) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '取消' })) })
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
+
+  await act(async () => { finish(pdf('pdf-one', '講義.pdf')) })
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)) })
+  expect(calls.some(call => call.key === 'POST /solo/trials')).toBe(false)
+  expect(where()).toBe('/teach/courses/c-1')
+})

@@ -411,6 +411,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   }
 
   async function cancel() {
+    // 先試一次還在等附件：先讓它作廢，存暫存的這段時間它也不能把頁面帶去試答
+    trial.cancel()
     await recovery.flush()
     navigate(coursePath)
   }

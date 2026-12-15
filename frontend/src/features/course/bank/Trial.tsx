@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type MouseEvent } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError, typedApi } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -60,21 +60,36 @@ export function useTrialStart(beforeLeaveHere?: () => Promise<void>, prepare?: (
   const beforeLeave = beforeLeaveHere ?? fromContext
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  // 每次開始、取消、離開這一頁都加一：等 prepare 的時候老師按了取消或已經走了，
+  // 回來的那一次就不能再開試答、也不能把頁面帶走
+  const attempt = useRef(0)
+  useEffect(() => () => { attempt.current += 1 }, [])
   async function start(source: TrialSource) {
     if (busy) return
+    const mine = ++attempt.current
+    const current = () => attempt.current === mine
     setBusy(true)
     setError(null)
     try {
       const ready = prepare ? await prepare(source) : source
+      if (!current()) return
       const started = await typedApi('/solo/trials', 'POST', { body: body(ready) })
+      if (!current()) return
       await beforeLeave()
+      if (!current()) return
       navigate(trialPath(started.trial_id, location.pathname + location.search))
     } catch (failure) {
+      if (!current()) return
       setError(failure)
       setBusy(false)
     }
   }
-  return { start, busy, error }
+  /** 還在等（例如等上傳中的附件）就放棄這一次：不開試答、不換頁，按鈕恢復可按。 */
+  function cancel() {
+    attempt.current += 1
+    setBusy(false)
+  }
+  return { start, cancel, busy, error }
 }
 
 export type TrialStart = ReturnType<typeof useTrialStart>

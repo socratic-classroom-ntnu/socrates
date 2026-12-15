@@ -481,6 +481,141 @@ def test_terms_on_no_returned_page_are_nothing_found_and_free(client, provider, 
     assert body["outcome"] == "empty" and body["counted"] is False and body["glossary"] == []
 
 
+# ---- 名詞解釋：來源對不上的詞單獨補搜一次 ---------------------------------------------
+
+DEON = "https://zh.wikipedia.org/wiki/%E4%B9%89%E5%8A%A1%E8%AE%BA"
+MISSED = {
+    "terms": [
+        {"term": "效益主義", "meaning": "看哪個選擇讓最多人過得好。", "url": NATURE},
+        # Not a page this search returned: looked up once more on its own.
+        {
+            "term": "義務論",
+            "meaning": "有些事本身就不能做。",
+            "url": "https://zh.wikipedia.org/wiki/x",
+        },
+    ]
+}
+MISSED_FOUND = {"text": json.dumps(MISSED, ensure_ascii=False), "sources": FOUND["sources"]}
+
+
+def refill_answer(term="義務論", url=DEON, sources=None):
+    answer = {"terms": [{"term": term, "meaning": "不管結果，有些事就是不能做。", "url": url}]}
+    return {
+        "text": json.dumps(answer, ensure_ascii=False),
+        "sources": sources
+        if sources is not None
+        else [{"url": DEON, "title": "義務論 - 維基百科", "quote": "義務論主張行為本身有對錯。"}],
+    }
+
+
+def test_a_term_whose_page_was_not_returned_is_searched_again_on_its_own(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    replies += [SCREEN, MISSED_FOUND, refill_answer(), RuntimeError("no rewrite")]
+
+    body = search(client, s["activity_id"], kind="terms").json()
+
+    assert body["glossary"] == [
+        {"term": "效益主義", "meaning": "看哪個選擇讓最多人過得好。", "url": NATURE},
+        {"term": "義務論", "meaning": "不管結果，有些事就是不能做。", "url": DEON},
+    ]
+    assert DEON in [source["url"] for source in body["sources"]]
+    refill = calls[2]
+    sent = context(refill)
+    assert sent["only_term"] == "義務論" and sent["student_words"] == ""
+    assert sent["search_query"].startswith("義務論 ") and len(sent["search_query"]) > 4
+    assert refill["options"]["web_search"]["max_uses"] == research.SEARCH_USES
+    # Part of the student's one search: one kept, counted once.
+    assert body["counted"] is True and kept() == 1
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        RuntimeError("PROVIDER_TIMEOUT"),
+        NOTHING,
+        # A page this search did not return either.
+        refill_answer(url="https://zh.wikipedia.org/wiki/y"),
+        # Another term than the one asked for.
+        refill_answer(term="德性倫理學"),
+    ],
+)
+def test_a_refill_that_finds_nothing_leaves_the_term_out_only(client, provider, reply):
+    calls, replies = provider
+    s = setup(client)
+    replies += [SCREEN, MISSED_FOUND, reply, RuntimeError("no rewrite")]
+
+    body = search(client, s["activity_id"], kind="terms").json()
+
+    assert [item["term"] for item in body["glossary"]] == ["效益主義"]
+    assert DEON not in [source["url"] for source in body["sources"]]
+    # One more search for the term, never a second.
+    assert sum(1 for call in calls if "web_search" in call["options"]) == 2
+
+
+def test_a_refill_is_held_to_the_limit_like_any_meaning(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    long_refill = refill_answer()
+    long_refill["text"] = long_refill["text"].replace("不管結果，有些事就是不能做。", LONG)
+    rewrite = {
+        "terms": [
+            {"index": 0, "meaning": "看哪個選擇讓最多人過得好。"},
+            {"index": 1, "meaning": LONG},
+        ]
+    }
+    replies += [SCREEN, MISSED_FOUND, long_refill, rewrite, rewrite]
+
+    body = search(client, s["activity_id"], kind="terms").json()
+
+    assert [item["term"] for item in body["glossary"]] == ["效益主義"]
+    assert context(calls[3])["terms"][1]["meaning"] == LONG
+
+
+def test_no_refill_for_a_term_already_shown_under_another_name(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    answer = {
+        "terms": [
+            {
+                "term": "功利主義（效益主義）",
+                "meaning": "看哪個選擇讓最多人過得好。",
+                "url": NATURE,
+            },
+            {"term": "效益主義", "meaning": "同一個詞。", "url": "https://zh.wikipedia.org/wiki/x"},
+        ]
+    }
+    found = {"text": json.dumps(answer, ensure_ascii=False), "sources": FOUND["sources"]}
+    replies += [SCREEN, found, RuntimeError("no rewrite")]
+    body = search(client, s["activity_id"], kind="terms").json()
+    assert [item["term"] for item in body["glossary"]] == ["功利主義（效益主義）"]
+    assert sum(1 for call in calls if "web_search" in call["options"]) == 1
+
+
+def test_no_refill_without_time_left(client, provider, monkeypatch):
+    calls, replies = provider
+    s = setup(client)
+    monkeypatch.setattr(research, "REFILL_RESERVE_SECONDS", research.REQUEST_SECONDS)
+    replies += [SCREEN, MISSED_FOUND, RuntimeError("no rewrite")]
+    body = search(client, s["activity_id"], kind="terms").json()
+    assert [item["term"] for item in body["glossary"]] == ["效益主義"]
+    assert sum(1 for call in calls if "web_search" in call["options"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("said", "wanted", "same"),
+    [
+        ("義務論", "義務論", True),
+        ("義務倫理學（義務論）", "義務論", True),
+        ("Deontology", "義務論（deontology）", True),
+        ("德性倫理學", "義務論", False),
+        ("道德義務論", "義務論", False),
+    ],
+)
+def test_same_term_reads_names_in_brackets(said, wanted, same):
+    assert research._same_term(said, wanted) is same
+
+
 LONG = "倫理學的一種理論，認為最正確的行為是讓效益達到最大，不考慮動機與手段，只看結果。"  # 40
 TWO = "做決定時看哪個選擇讓最多人過得好。不管動機或手段是什麼，只看最後結果怎樣。"  # 37; the first sentence 17
 

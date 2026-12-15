@@ -36,7 +36,14 @@ INPUTS = {
     ),
     "student_research": ("scenario", "search_query", "search_kind", "previous", "output_locale"),
     "student_experts": ("scenario", "search_query", "previous", "output_locale"),
-    "student_terms": ("scenario", "search_query", "student_words", "previous", "output_locale"),
+    "student_terms": (
+        "scenario",
+        "search_query",
+        "student_words",
+        "previous",
+        "only_term",
+        "output_locale",
+    ),
     "source_translation": ("pages", "output_locale"),
     "term_rewrite": ("terms", "output_locale"),
 }
@@ -114,4 +121,5 @@ def test_terms_are_a_plain_glossary_resting_on_pages():
     rewrite = template("term_rewrite")
     assert "絕對不能超過三十個字" in rewrite and "不加原本沒有的事實" in rewrite
     assert "previous" in rewrite and "比 previous 更短、更白話" in rewrite
+    assert "只查、只解釋 only_term 這一個詞" in terms
     assert "每個詞的解釋都要出自搜尋結果裡的網頁" in terms and "不要硬湊" in terms

@@ -328,7 +328,10 @@ def _page_key(url: str) -> str:
 
 
 async def _sources(
-    found: WebResearch, pages: list[research_digest.PageText], locale: str
+    found: WebResearch,
+    pages: list[research_digest.PageText],
+    locale: str,
+    limit: int | None = SOURCES_SHOWN,
 ) -> list[dict[str, Any]]:
     """The cited pages, shown in the student's language when the model translated them in the same
     call; as cited (without markdown) otherwise. translated_from names the page's own language."""
@@ -369,7 +372,7 @@ async def _sources(
                 "translated_from": translated_from,
             }
         )
-    return out[:SOURCES_SHOWN]
+    return out[:limit]
 
 
 async def _search_with(
@@ -437,23 +440,115 @@ async def _glossary(
     prepared: dict[str, Any], found: WebResearch
 ) -> tuple[list[dict[str, str]], list[dict[str, Any]]] | None:
     """名詞解釋: the terms whose meaning rests on a page the search returned, and those pages;
-    None when no term is left (nothing made up to fill the list)."""
+    None when no term is left (nothing made up to fill the list). A term whose page the search
+    did not return is looked up once more on its own (_refill); only what that search returned
+    can stand for it."""
     named = research_digest.terms(found.text)
     pages = await _returned_pages(found)
-    glossary: list[dict[str, str]] = []
-    seen: set[str] = set()
+    slots: list[dict[str, str] | research_digest.Term] = []
+    seen: list[str] = []
     for term in named:
-        page = pages.get(_page_key(term.url))
-        if page is None or term.term.casefold() in seen:
+        # 「功利主義」 and 「功利主義（效益主義）」 are one term.
+        if any(_same_term(term.term, earlier) for earlier in seen):
             continue
-        seen.add(term.term.casefold())
-        glossary.append({"term": term.term, "meaning": term.meaning, "url": page[0]})
-    glossary = await _within_limit(prepared, glossary[:TERMS_SHOWN])
+        seen.append(term.term)
+        page = pages.get(_page_key(term.url))
+        slots.append(
+            term if page is None else {"term": term.term, "meaning": term.meaning, "url": page[0]}
+        )
+    slots = slots[:TERMS_SHOWN]
+    missed = [slot for slot in slots if isinstance(slot, research_digest.Term)]
+    refilled = await asyncio.gather(*(_refill(prepared, term) for term in missed))
+    by_term = {term.term: got for term, got in zip(missed, refilled, strict=True) if got}
+    glossary: list[dict[str, str]] = []
+    for slot in slots:
+        if isinstance(slot, dict):
+            glossary.append(slot)
+        elif slot.term in by_term:
+            glossary.append(by_term[slot.term][0])
+    glossary = await _within_limit(prepared, glossary)
     if not glossary:
         return None
     _, _, texts = research_digest.read(found.text)
-    sources = await _translated(prepared, await _sources(found, texts, prepared["locale"]))
-    return glossary[:TERMS_SHOWN], sources
+    sources = await _sources(found, texts, prepared["locale"])
+    shown = {course_service.same_page_key(source["url"]) for source in sources}
+    for _, source in by_term.values():
+        key = course_service.same_page_key(source["url"])
+        if key not in shown:
+            shown.add(key)
+            sources.append(source)
+    return glossary[:TERMS_SHOWN], await _translated(prepared, sources)
+
+
+# A term's own search starts only with this much of REQUEST_SECONDS left after it: room for
+# the two term_rewrite tries and source_translation that follow.
+REFILL_MIN_SECONDS = 15
+REFILL_RESERVE_SECONDS = 3 * TRANSLATION_SECONDS
+
+
+async def _refill(
+    prepared: dict[str, Any], term: research_digest.Term
+) -> tuple[dict[str, str], dict[str, Any]] | None:
+    """One more search for a term whose page the first search did not return: the term and the
+    activity's topic, on the first connection whose search runs (a failed call moves on; a search
+    that ran is the one try). (glossary item, its source) when the answer explains that term on a
+    page this search returned; None otherwise. Not counted: it is part of the student's one
+    search."""
+    left = prepared.get("deadline", time.monotonic() + REQUEST_SECONDS) - time.monotonic()
+    seconds = min(RESEARCH_SECONDS, left - REFILL_RESERVE_SECONDS)
+    if seconds < REFILL_MIN_SECONDS:
+        return None
+    topic = prepared.get("title", "")
+    context = {
+        **prepared["context"],
+        "search_query": f"{term.term} {topic}".strip(),
+        "student_words": "",
+        "only_term": term.term,
+    }
+    context.pop("student_query", None)
+    for binding in prepared["searchers"]:
+        search: dict[str, Any] = {"max_uses": SEARCH_USES}
+        if binding.get("adapter") == "anthropic":
+            search["allowed_domains"] = list(ANTHROPIC_DOMAINS)
+        try:
+            raw = await _call(prepared, binding, TERMS, context, seconds, web_search=search)
+            found = WebResearch.model_validate(raw)
+        except Exception:  # noqa: BLE001 — a failed search moves on to the next connection
+            continue
+        pages = await _returned_pages(found)
+        for said in research_digest.terms(found.text):
+            page = pages.get(_page_key(said.url))
+            if page is None or not _same_term(said.term, term.term):
+                continue
+            _, _, texts = research_digest.read(found.text)
+            key = course_service.same_page_key(page[0])
+            source = next(
+                (
+                    s
+                    for s in await _sources(found, texts, prepared["locale"], limit=None)
+                    if course_service.same_page_key(s["url"]) == key
+                ),
+                None,
+            )
+            if source is None:
+                return None
+            return {"term": term.term, "meaning": said.meaning, "url": page[0]}, source
+        return None
+    return None
+
+
+_ALIAS = re.compile(r"[（(]([^）)]*)[）)]")
+
+
+def _same_term(said: str, wanted: str) -> bool:
+    """Whether a refill's term is the one asked for: 「義務論」 and 「義務倫理學（義務論）」 are."""
+
+    def names(term: str) -> set[str]:
+        inner = _ALIAS.findall(term)
+        outer = _ALIAS.sub("", term)
+        return {re.sub(r"\s+", "", name).casefold() for name in (outer, *inner) if name.strip()}
+
+    return bool(names(said) & names(wanted))
 
 
 async def _within_limit(
@@ -678,6 +773,7 @@ async def run(prepared: dict[str, Any], at_end: Callable[[], float]) -> dict[str
     SOLO_SEARCH_FAILED past REQUEST_SECONDS: the proxy in front gives up at 130 seconds."""
     try:
         try:
+            prepared["deadline"] = time.monotonic() + REQUEST_SECONDS
             outcome, result = await asyncio.wait_for(_look_up(prepared), REQUEST_SECONDS)
         except TimeoutError:
             raise DomainError("SOLO_SEARCH_FAILED", 502) from None

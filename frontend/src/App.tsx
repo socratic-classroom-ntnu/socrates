@@ -7,6 +7,9 @@ import { DevConsole } from './features/dev-console/DevConsole'
 import { AuthProvider } from './features/auth/AuthContext'
 import { FeedbackLayer } from './features/feedback/FeedbackLayer'
 import { PublicConfigProvider } from './shared/publicConfig'
+import { StudentDesktopTour } from './app/StudentDesktopTour'
+import { TeacherDesktopTour } from './app/TeacherDesktopTour'
+import { StudentPhoneTour } from './app/StudentPhoneTour'
 
 // 整個前端只有這一個路由器：課程頁、分組課與示範頁都掛在 src/app/routes.tsx。
 // DevConsole 只在後端 debug_mode 為 true 時出現；它讀 PublicConfigProvider 的那一份，所以要放在 Provider 裡面。
@@ -18,6 +21,9 @@ export default function App() {
     <AuthProvider>
       <PublicConfigProvider>
         <AppRoutes />
+        <StudentDesktopTour />
+        <StudentPhoneTour />
+        <TeacherDesktopTour />
         <FeedbackLayer />
         <SessionSwitchedBanner />
         <DevConsole />

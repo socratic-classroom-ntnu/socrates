@@ -1,4 +1,4 @@
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Avatar } from '../../../components/Avatar'
 import { DesktopOnlyIllustration } from '../../../components/DesktopOnlyIllustration'
 import type { components } from '../../../contract/classroomTypes'
@@ -19,6 +19,19 @@ import '../../../styles/home.css'
 import { avatarSrc } from '../../../contract/accountClient'
 
 type Lists = components['schemas']['CourseLists']
+
+function teacherTourPending(accountId?: string): boolean {
+  if (!accountId) return false
+  try { return localStorage.getItem(`socrates.teacher-desktop-tour.pending:${accountId}`) === '1' }
+  catch { return false }
+}
+
+function teacherTourCourse(accountId: string | undefined, routeStateId?: string): string | undefined {
+  if (routeStateId) return routeStateId
+  if (!accountId) return undefined
+  try { return localStorage.getItem(`socrates.teacher-desktop-tour.course:${accountId}`) ?? undefined }
+  catch { return undefined }
+}
 
 /**
  * 帳號只有一個角色（P20、P21）：學生是 M2／M2m（「我學的課」標題列＋加入課程），老師是 H1t／H2t（教的課＋建立課程），
@@ -51,7 +64,7 @@ function StudentHome({ phone }: { phone: boolean }) {
       {phone && <JoinCodeForm variant="phone" />}
     </div>
     <GuestHomeNotices account={account} />
-    <section className="home__panel" aria-labelledby="home-learning-title">
+    <section data-tour="home-courses" className="home__panel" aria-labelledby="home-learning-title">
       <div className="home__bar">
         <h2 id="home-learning-title" className="home__title">
           {t('learn.title')}{count > 0 && <span className="home__count"> {t('learn.count', { count })}</span>}
@@ -78,8 +91,13 @@ function StudentHome({ phone }: { phone: boolean }) {
 
 function TeacherHome() {
   const { t } = useT('home')
+  const { account } = useAuth()
   const lists = useResource<Lists>('/courses')
+  const location = useLocation()
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const teacherTourCourseId = teacherTourCourse(account?.id,
+    (location.state as { teacherTourCreatedCourseId?: string } | null)?.teacherTourCreatedCourseId)
   const creating = params.get('create') === '1'
   const data = lists.data
 
@@ -98,12 +116,12 @@ function TeacherHome() {
   const empty = data !== null && data.teaching.length === 0
   return <main className="home">
     <Greeting />
-    <section className="home__panel" aria-labelledby="home-teaching-title">
+    <section data-tour="teacher-courses" className="home__panel" aria-labelledby="home-teaching-title">
       <div className="home__bar">
         <h2 id="home-teaching-title" className="home__title">
           {t('teach.title')}{data && data.teaching.length > 0 && <span className="home__count"> {t('teach.count', { count: data.teaching.length })}</span>}
         </h2>
-        {!empty && <Button variant="primary" onClick={openCreate}><span aria-hidden="true">+</span>{t('create')}</Button>}
+        {!empty && <Button data-tour="teacher-create" variant="primary" onClick={openCreate}><span aria-hidden="true">+</span>{t('create')}</Button>}
       </div>
       {lists.loading && !data && <div aria-busy="true" className="home__loading" />}
       {!data && !lists.loading && <FormError role="alert">{t('loadFailed')}</FormError>}
@@ -112,7 +130,7 @@ function TeacherHome() {
           <EmptyClassroomIllustration />
           <h3>{t('empty.teachTitle')}</h3>
           <p>{t('empty.teachBody')}</p>
-          <Button variant="primary" className="home__create-first" onClick={openCreate}><span aria-hidden="true">+</span>{t('empty.teachCreate')}</Button>
+          <Button data-tour="teacher-create" variant="primary" className="home__create-first" onClick={openCreate}><span aria-hidden="true">+</span>{t('empty.teachCreate')}</Button>
           <ol className="home__steps" aria-label={t('empty.stepsLabel')}>
             {(['create', 'invite', 'activity'] as const).map((step, index) => <li key={step}>
               <span className="home__step-number" aria-hidden="true">{index + 1}</span>
@@ -121,10 +139,18 @@ function TeacherHome() {
           </ol>
         </div>
         : <div className="home__cards">
-          {data.teaching.map(course => <TeachingCard key={course.id} course={course} phone={false} />)}
+          {data.teaching.map(course => <TeachingCard key={course.id} course={course} phone={false} tourTarget={course.id === teacherTourCourseId} />)}
         </div>)}
     </section>
-    {creating && <CreateCourseDrawer onClose={closeCreate} question={questionSource(params)} />}
+    {creating && <CreateCourseDrawer
+      onClose={closeCreate}
+      question={questionSource(params)}
+      onCreated={teacherTourPending(account?.id) ? async course => {
+        try { localStorage.setItem(`socrates.teacher-desktop-tour.course:${account?.id}`, course.id) } catch { /* route state remains the primary handoff */ }
+        await lists.reload()
+        navigate('/?tab=teach', { replace: true, state: { teacherTourCreatedCourseId: course.id } })
+      } : undefined}
+    />}
   </main>
 }
 

@@ -345,6 +345,7 @@ export function TopicCard({ topic, state, busy = false, onStart }: { topic: Topi
   // 名稱用了 aria-label，卡片內文就不算進名稱，分類一定要接進描述才念得到
   return <button
     type="button"
+    data-tour={topic.title.includes('電車難題') ? 'trolley-topic' : topic.id === 'llm-school' ? 'language-school-topic' : undefined}
     className={`${styles.card} ${styles.topic} ${open ? styles[`cat-${topic.category}`] : styles.disabledCard}`}
     disabled={!open || busy}
     aria-label={open ? t('startTopic', { title: topic.title }) : t('waitingTopic', { title: topic.title, reason: waiting })}

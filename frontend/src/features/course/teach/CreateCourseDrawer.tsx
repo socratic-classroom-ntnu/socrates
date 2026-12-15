@@ -21,7 +21,11 @@ const MAX: Record<Field, number> = { name: 120, teacher_name: 64, intro: 4000, g
  * T1: the drawer that creates a course and opens its page.
  * 從題庫「使用這題」→「建立課程」來的（`question`）：建好後直接到新課程的新增活動頁，帶入那一題。
  */
-export function CreateCourseDrawer({ onClose, question }: { onClose(): void; question?: QuestionSource | null }) {
+export function CreateCourseDrawer({ onClose, question, onCreated }: {
+  onClose(): void
+  question?: QuestionSource | null
+  onCreated?(course: components['schemas']['CourseTeacherView']): void | Promise<void>
+}) {
   const { t } = useT('teach')
   const { account } = useAuth()
   const navigate = useNavigate()
@@ -47,6 +51,10 @@ export function CreateCourseDrawer({ onClose, question }: { onClose(): void; que
     try {
       const body: components['schemas']['CourseCreate'] = values
       const created: components['schemas']['CourseTeacherView'] = await api('/courses', 'POST', body)
+      if (onCreated) {
+        await onCreated(created)
+        return
+      }
       // 先把 create=1 換掉，上一頁回首頁時抽屜不會再打開
       navigate('/?tab=teach', { replace: true })
       const course = '/teach/courses/' + created.id
@@ -89,6 +97,7 @@ export function CreateCourseDrawer({ onClose, question }: { onClose(): void; que
     title={t('create.title')}
     placement="right"
     closeOnBackdrop={false}
+    className="teacher-tour-create-drawer"
     onClose={close}
     footer={<>
       <span className="drawer-footnote">{t('create.footnote')}</span>

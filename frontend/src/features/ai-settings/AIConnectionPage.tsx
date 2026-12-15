@@ -105,7 +105,7 @@ export function AIConnectionPage() {
       : backToSystem ? 'aiSettings.leadBackToSystem' : 'aiSettings.leadSystem'
   const remaining = ownUsage?.remaining ?? 0
 
-  return <main className={styles.page}>
+  return <main data-tour="teacher-ai-settings-main" className={styles.page}>
     <header className={styles.header}>
       <nav className={styles.breadcrumb} aria-label={t('aiSettings.breadcrumbLabel')}>
         <span>{t('aiSettings.breadcrumbTeacher')}</span><span aria-hidden="true">/</span><span>{t('aiSettings.breadcrumbSettings')}</span>

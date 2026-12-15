@@ -57,6 +57,10 @@ export function GuestUpgradePage() {
     setFailure(null)
     try {
       const view = await api('/auth/guest/upgrade', 'POST', body)
+      if (view.account_role === 'student' && view.kind === 'registered') {
+        try { localStorage.setItem(`socrates.student-desktop-tour.pending:${view.id}`, '1') } catch { /* onboarding is a convenience */ }
+        try { localStorage.setItem(`socrates.student-phone-tour.pending:${view.id}`, '1') } catch { /* onboarding is a convenience */ }
+      }
       signIn(view)
       leaveHomeNotice('upgraded', view.id)
       setDone(true)

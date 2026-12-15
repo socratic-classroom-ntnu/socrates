@@ -153,7 +153,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
             {unread && <span className="app-shell__unread" aria-hidden="true" />}
           </>
           return <li key={item.key} className={item.separated ? 'app-shell__separated' : undefined}>
-            <Link to={item.href} {...props}>{body}</Link>
+            <Link to={item.href} {...props} data-tour={item.key === 'dialogues' ? 'practice-nav' : item.key === 'notifications' ? 'notifications-nav' : item.key === 'bank' ? 'teacher-bank-nav' : item.key === 'store' ? 'teacher-store-nav' : item.key === 'settings' ? 'teacher-settings-nav' : undefined}>{body}</Link>
           </li>
         })}
       </ul>
@@ -213,9 +213,9 @@ function StudentPhoneShell({
     {children}
     {!typing && !navHidden && <BottomNav label={t('nav.label')} className="app-shell__bottom-nav" items={[
       { key: 'home', label: t('nav.home'), icon: ITEMS[0].icon, to: '/', current: active === 'home' },
-      { key: 'dialogues', label: t('nav.dialogues'), icon: ITEMS[1].icon, to: '/my-dialogues', current: active === 'dialogues' },
-      { key: 'notifications', label: t('nav.notificationsShort'), icon: <NotificationBell mobile />, to: '/notifications', current: active === 'notifications', dotLabel: hasUnread ? t('nav.unread') : undefined },
-      { key: 'me', label: t('nav.me'), icon: <Avatar name={name} src={avatarUrl} />, onSelect: () => setSheet(open => !open), expanded: sheet, buttonRef: me },
+      { key: 'dialogues', label: t('nav.dialogues'), icon: ITEMS[1].icon, to: '/my-dialogues', current: active === 'dialogues', dataTour: 'practice-nav' },
+      { key: 'notifications', label: t('nav.notificationsShort'), icon: <NotificationBell mobile />, to: '/notifications', current: active === 'notifications', dotLabel: hasUnread ? t('nav.unread') : undefined, dataTour: 'notifications-nav' },
+      { key: 'me', label: t('nav.me'), icon: <Avatar name={name} src={avatarUrl} />, onSelect: () => setSheet(open => !open), expanded: sheet, buttonRef: me, dataTour: 'profile-menu' },
     ]} />}
     {sheet && <AccountSheet onClose={() => setSheet(false)} onLogout={logout.request} />}
     {logout.confirm}

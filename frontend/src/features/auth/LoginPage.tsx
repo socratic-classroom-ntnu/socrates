@@ -102,9 +102,20 @@ export function LoginPage() {
         const problems = [...registerProblems({ username: name, email: email.trim(), password }), ...(missingRole ? [missingRole] : [])]
         if (problems.length) return showIssues(problems)
         setIssues({})
-        signIn(await api('/auth/register', 'POST', {
+        const registered = await api('/auth/register', 'POST', {
           username: name, email: email.trim(), password, account_role: studentOnly ? 'student' : role,
-        }))
+        })
+        if (registered.kind === 'registered') {
+          const newRole = studentOnly ? 'student' : role
+          try {
+            if (newRole === 'student') {
+              localStorage.setItem(`socrates.student-desktop-tour.pending:${registered.id}`, '1')
+              localStorage.setItem(`socrates.student-phone-tour.pending:${registered.id}`, '1')
+            }
+            if (newRole === 'teacher') localStorage.setItem(`socrates.teacher-desktop-tour.pending:${registered.id}`, '1')
+          } catch { /* onboarding is a convenience */ }
+        }
+        signIn(registered)
       } else if (mode === 'forgot') {
         await api('/auth/forgot-password', 'POST', { email })
         // 不論 Email 是否存在都說同一句；後端回的 message 不顯示

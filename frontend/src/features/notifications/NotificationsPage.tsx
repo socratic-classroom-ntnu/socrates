@@ -48,7 +48,7 @@ export function NotificationsPage() {
       <h1>{t('title')}</h1>
       {count && <span className={styles.mobileCount}>{count}</span>}
     </header>
-    <section className={styles.panel} aria-label={t('all')}>
+    <section data-tour="notification-list" className={styles.panel} aria-label={t('all')}>
       <div className={styles.panelHeading}>
         <h2>{t('all')}</h2>{count && <span>{count}</span>}
       </div>

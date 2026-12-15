@@ -11,7 +11,7 @@ const BOOK = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke=
 const CHEVRON = <span className="course-card__chevron" aria-hidden="true">›</span>
 
 /** H1 我教的課: whole card opens the course; on phones it leads to S4m. Phones show no code (H1m-t). */
-export function TeachingCard({ course, phone }: { course: Teaching; phone: boolean }) {
+export function TeachingCard({ course, phone, tourTarget = false }: { course: Teaching; phone: boolean; tourTarget?: boolean }) {
   const { t } = useT('home')
   const live = course.open_activity_count > 0 && <StatusPill tone="open">{t('teaching.live')}</StatusPill>
   if (phone) return <article className="course-card course-card--phone">
@@ -23,7 +23,7 @@ export function TeachingCard({ course, phone }: { course: Teaching; phone: boole
       {CHEVRON}
     </Link>
   </article>
-  return <article className="course-card">
+  return <article data-tour={tourTarget ? 'teacher-course-card' : undefined} className="course-card">
     <div className="course-card__head">
       {BOOK}
       <h3><Link className="course-card__stretch" to={`/teach/courses/${course.id}`}>{course.name}</Link></h3>

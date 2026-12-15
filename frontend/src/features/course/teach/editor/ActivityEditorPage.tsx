@@ -217,7 +217,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     key: draftKey, form, setForm: restored => { edits.current += 1; setForm(restored); setDirty(true) }, dirty, baseline,
     adopt: fromTrial,
   })
-  const trial = useTrialStart(beforeTrial)
+  const trial = useTrialStart(beforeTrial, readyForTrial)
   // 跟後端一樣去掉頭尾空白再看（pyStrip，不用 trim）：兩欄都有字、在活動上限內才能試
   const trialTitle = pyStrip(form.title)
   const trialScenario = pyStrip(form.scenario)
@@ -225,6 +225,11 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const trialSource: TrialSource | null = trialTitle && trialScenario && trialTitle.length <= LIMITS.title && trialScenario.length <= LIMITS.scenario
     && !importing
     ? { kind: 'typed', title: trialTitle, scenario: trialScenario, materialIds: materials.map(item => item.id) } : null
+  /** 先試一次：等上傳、加連結、AI 帶入都回來，試答的「老師的資料」用那時的清單。 */
+  async function readyForTrial(source: TrialSource): Promise<TrialSource> {
+    await materialsSettled()
+    return source.kind === 'typed' ? { ...source, materialIds: materialsNow.current.map(item => item.id) } : source
+  }
   async function beforeTrial() {
     if (account && mode === 'new') saveMaterialSnapshot(account.id, course.id, { materials: materialsNow.current, ai: aiNow.current })
     await recovery.saveNow()
@@ -529,7 +534,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
             onRemoved={removedMaterial} onRestored={restoredMaterial}
             removed={view?.status === 'ended'} copiedFromEnded={navState?.copiedFromEnded === true && materials.length === 0}
             importing={importing} importFailed={importFailed}
-            loading={materialsLoading} blocked={busy} onWork={trackMaterialWork} />}
+            loading={materialsLoading} blocked={busy || trial.busy} onWork={trackMaterialWork} />}
       </div>
       {mode === 'new' && <QuestionSidebar
         courseId={course.id}

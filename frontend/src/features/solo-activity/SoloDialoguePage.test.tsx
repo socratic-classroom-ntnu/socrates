@@ -92,6 +92,7 @@ function renderPageWithCalls(routes: Record<string, unknown>) {
 beforeEach(async () => {
   jest.useRealTimers()
   localStorage.clear()
+  sessionStorage.clear()
   recognitionInstances = []
   clearSpeechCooldown()
   Reflect.deleteProperty(window, 'SpeechRecognition')
@@ -829,6 +830,39 @@ const savedTurn = {
   ],
   available_actions: [],
 }
+
+test('a draft survives refresh during voice exit and waits for the tutor before sending', async () => {
+  jest.useFakeTimers()
+  sessionStorage.setItem('solo:voice-exit:attempt-1', String(Date.now() + 6000))
+  let waiting = false
+  const send = jest.fn(() => dialogueAttempt)
+  const routes = {
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': () => waiting ? savedTurn : dialogueAttempt,
+    'POST /solo/attempts/attempt-1/send_message': send,
+  }
+  const page = renderPage(routes)
+  await act(async () => { await Promise.resolve() })
+  const edit = screen.getByLabelText('回答蘇格拉底')
+  fireEvent.change(edit, { target: { value: '想補充的話' } })
+  fireEvent.keyDown(edit, { key: 'Enter' })
+  expect(send).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: '送出回答' })).toBeDisabled()
+  page.unmount()
+
+  waiting = true
+  renderPage(routes)
+  await act(async () => { await Promise.resolve() })
+  expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('想補充的話')
+  await act(async () => { jest.advanceTimersByTime(6500) })
+  expect(screen.queryByRole('button', { name: '送出回答' })).toBeNull()
+  fireEvent.keyDown(screen.getByLabelText('回答蘇格拉底'), { key: 'Enter' })
+  expect(send).not.toHaveBeenCalled()
+  waiting = false
+  await act(async () => { jest.advanceTimersByTime(3000) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
+  expect(send).toHaveBeenCalledTimes(1)
+})
 
 test('only the message waiting for a reply is marked saved', async () => {
   renderPage({

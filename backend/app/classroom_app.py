@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from app.modules.llm_runtime import prompts
 from app.modules.platform import interaction_log
+from app.modules.course_management import draft_materials
 from app.modules.course_management import service as course_service
 from app.modules.ai_providers import service as ai_service
 from app.modules.admin import service as admin_service
@@ -17,6 +18,7 @@ from app.modules.app_shell import models as _models  # noqa: F401  註冊所有�
 from app.modules.app_shell import wiring as _wiring  # noqa: F401  接上跨模組的 hook
 from app.modules.app_shell.contracts import ReadinessView
 from app.modules.app_shell.routes import include_classroom_routers
+from app.modules.platform import deception
 from app.modules.platform.errors import DomainError
 from app.modules.classroom_core.realtime import BUS
 from app.modules.platform.storage import engine, transaction
@@ -35,6 +37,15 @@ SYSTEM_AI_PATH = "/api/v2/admin/system-ai"
 AI_CONNECTION_PATH = "/api/v2/ai-settings/connection"
 VOICE_AI_PATH = "/api/v2/admin/voice-ai"
 KEY_FORM_PATHS = (SYSTEM_AI_PATH, AI_CONNECTION_PATH, VOICE_AI_PATH)
+# Largest request body (Content-Length) the app takes, checked before any route or login.
+# AI 出題's two upload paths take files up to draft_materials.REQUEST_LIMIT, as the proxy does.
+REQUEST_LIMIT = 1_100_000
+
+
+def request_limit(path: str) -> int:
+    if draft_materials.GENERATE_PATH.match(path):
+        return draft_materials.REQUEST_LIMIT
+    return REQUEST_LIMIT
 
 
 @asynccontextmanager
@@ -111,6 +122,7 @@ def create_app(legacy=False, background=True):
 
     # 後台「分析紀錄」: every change made through the API, de-identified (platform/interaction_log).
     app.add_middleware(interaction_log.Middleware)
+    deception.install_if_enabled(app)  # 先裝，讓 security_headers 包在外層
 
     @app.middleware("http")
     async def security_headers(request, call_next):
@@ -118,7 +130,7 @@ def create_app(legacy=False, background=True):
             size = int(request.headers.get("content-length", "0") or 0)
         except ValueError:
             return JSONResponse({"detail": "CONTENT_LENGTH"}, status_code=400)
-        if size > 1_100_000:
+        if size > request_limit(request.url.path):
             return JSONResponse({"detail": "REQUEST_SIZE"}, status_code=413)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"

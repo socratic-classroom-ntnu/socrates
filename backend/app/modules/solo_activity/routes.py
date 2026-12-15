@@ -7,6 +7,7 @@ the student's message (AGENTS.md: 學生訊息先落地才呼叫 provider).
 """
 
 import asyncio
+from contextlib import suppress
 import functools
 import time
 from typing import Annotated
@@ -28,7 +29,15 @@ from app.modules.identity_access import service as auth
 from app.modules.identity_access.service import account, same_origin
 from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
-from app.modules.solo_activity import analysis, practice, progress, radar, roster, teacher_attempt
+from app.modules.solo_activity import (
+    analysis,
+    practice,
+    progress,
+    radar,
+    roster,
+    teacher_attempt,
+    trials,
+)
 from app.modules.solo_activity import service as service
 from app.modules.solo_activity import voice_relay
 from app.modules.solo_activity.contracts import (
@@ -47,6 +56,10 @@ from app.modules.solo_activity.contracts import (
     PracticeTopic,
     SoloCourseRosterView,
     TeacherTranscriptView,
+    TrialRecord,
+    TrialStart,
+    TrialStarted,
+    TrialView,
 )
 
 router = APIRouter(prefix="/solo", tags=["solo"])
@@ -80,6 +93,29 @@ def delete_practice(attempt_id: str, request: Request) -> Response:
         current, _ = account(db, request, mutation=True)
         practice.delete_practice(db, current, attempt_id)
     return Response(status_code=204)
+
+
+@router.post("/trials", response_model=TrialStarted, status_code=201)
+def start_trial(body: TrialStart, request: Request):
+    """老師的「先試一次」：開一場新的試答；對話之後照樣走 POST /solo/attempts/{id}/{action}。"""
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        return trials.start_trial(db, current, body)
+
+
+@router.get("/trials/records", response_model=list[TrialRecord])
+def get_trial_records(request: Request):
+    with transaction() as db:
+        current, _ = account(db, request)
+        return trials.records(db, current)
+
+
+@router.get("/trials/{trial_id}", response_model=TrialView)
+def get_trial(trial_id: str, request: Request, record: bool = False):
+    """record=1 is 看試答紀錄: the same dialogue, read only (no available_actions)."""
+    with transaction() as db:
+        current, _ = account(db, request)
+        return trials.trial_view(db, current, trial_id, record)
 
 
 @router.get("/activities/{activity_id}", response_model=SoloActivityView)
@@ -207,7 +243,8 @@ async def voice(ws: WebSocket, attempt_id: str):
 
         def identify() -> tuple[str, ai_service.VoiceConfig]:
             with transaction() as db:
-                who, _ = auth.identity(db, ws.cookies.get(auth.COOKIE))
+                # Guests answer solo activities, by voice too, like the HTTP routes above.
+                who, _ = auth.identity(db, ws.cookies.get(auth.COOKIE), allow_guest=True)
                 voice_relay.available(db, who, attempt_id, time.time(), practice_clock=time.time)
                 # Read once here: this conversation keeps it even if the 後台 changes it (P44).
                 owner_id = course_service.practice_owner(db).id
@@ -236,7 +273,13 @@ async def voice(ws: WebSocket, attempt_id: str):
                 **message,
                 "view": SoloAttemptView.model_validate(message["view"]).model_dump(mode="json"),
             }
-        await ws.send_json(message)
+        # A browser that has just left must not stop the relay: it still finishes the exchange.
+        with suppress(WebSocketDisconnect, RuntimeError):
+            await ws.send_json(message)
+
+    async def send_audio(chunk: bytes) -> None:
+        with suppress(WebSocketDisconnect, RuntimeError):
+            await ws.send_bytes(chunk)
 
     relay = voice_relay.VoiceRelay(
         account_id=account_id,
@@ -244,7 +287,7 @@ async def voice(ws: WebSocket, attempt_id: str):
         open_live=functools.partial(ai_service.open_voice_session, voice),
         voice=voice,
         send_json=send_json,
-        send_audio=ws.send_bytes,
+        send_audio=send_audio,
     )
     try:
         await relay.start()
@@ -263,6 +306,8 @@ async def voice(ws: WebSocket, attempt_id: str):
         await ws.close()
         return
     runner = asyncio.create_task(relay.run())
+    switched = False
+    left = False  # the browser went away by itself (not: voice ended, or the limits were reached)
     # The time limits hold even when nothing arrives from the browser or the voice model.
     watcher = asyncio.create_task(relay.watch())
     try:
@@ -276,20 +321,37 @@ async def voice(ws: WebSocket, attempt_id: str):
                 break
             frame = incoming.result()
             if frame["type"] == "websocket.disconnect":
+                left = True
                 break
             if frame.get("bytes"):
                 await relay.from_browser(frame["bytes"])
                 if relay.ended is not None:
                     break
+            elif frame.get("text"):
+                # A control frame, never a student transcript.
+                if frame["text"] == "leave_voice":
+                    switched = left = True
+                    break
+                report = voice_relay.heard_report(frame["text"])
+                if report is not None:
+                    await relay.heard_from_browser(*report)
     except WebSocketDisconnect:
-        pass
+        left = True
     finally:
-        await relay.close()
-        if not runner.done():
-            runner.cancel()
-        if not watcher.done():
-            watcher.cancel()
         try:
-            await ws.close()
-        except RuntimeError:
-            pass
+            if left and not runner.done():
+                # An exchange under way is finished without sound and stored before the session
+                # closes.
+                await relay.leave()
+            if switched:
+                await send_json({"type": "voice_left"})
+        finally:
+            await relay.close()
+            if not runner.done():
+                runner.cancel()
+            if not watcher.done():
+                watcher.cancel()
+            try:
+                await ws.close()
+            except RuntimeError:
+                pass

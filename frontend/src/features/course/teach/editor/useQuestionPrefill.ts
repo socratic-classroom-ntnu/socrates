@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
-import { LIMITS } from './editorState'
+import { clipQuestion } from '../../bank/sameQuestion'
 
 type Topic = components['schemas']['PracticeTopic']
 type BankItem = components['schemas']['TeacherBankItemView']
@@ -58,7 +58,7 @@ export function useQuestionPrefill(source: QuestionSource | null, onFilled: (que
     fetchQuestion(source).then(
       question => {
         if (!live) return
-        callbacks.current.onFilled({ title: question.title.slice(0, LIMITS.title), scenario: question.scenario.slice(0, LIMITS.scenario) })
+        callbacks.current.onFilled(clipQuestion(question))
         setStatus('filled')
         callbacks.current.done()
       },
@@ -77,5 +77,7 @@ export function useQuestionPrefill(source: QuestionSource | null, onFilled: (que
   }, [source, attempt])
 
   const retry = useCallback(() => setAttempt(current => current + 1), [])
-  return { status, error, retry }
+  /** Another question was filled in by hand (題庫 2/3): the "not found" notice no longer applies. */
+  const dismiss = useCallback(() => setStatus(current => current === 'notFound' ? 'none' : current), [])
+  return { status, error, retry, dismiss }
 }

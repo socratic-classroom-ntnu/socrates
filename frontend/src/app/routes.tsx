@@ -37,6 +37,7 @@ import { CreateCourseRedirect, TeacherDesktopOnly } from '../features/course/tea
 import { AIConnectionPage } from '../features/ai-settings/AIConnectionPage'
 import { MinePage } from '../features/course/bank/MinePage'
 import { StorePage } from '../features/course/bank/StorePage'
+import { TrialPage } from '../features/course/bank/TrialPage'
 import { GuestJoinPage } from '../features/auth/GuestJoinPage'
 import { GuestLoginPage, GuestUpgradePage } from '../features/auth/GuestAccountPages'
 import { LoginPage } from '../features/auth/LoginPage'
@@ -150,6 +151,8 @@ export function AppRoutes() {
       <Route element={<TeacherDesktopOnly />}>
         <Route path="/teach/courses/:courseId/projector" element={<CourseProjectorPage />} />
         <Route path="/teach/activities/:activityId/projector" element={<ActivityProjectorPage />} />
+        {/* 老師的「先試一次」：全螢幕、沒有側欄，跟學生的對話頁一樣（題庫 3/3） */}
+        <Route path="/teach/trials/:trialId" element={<TrialPage />} />
       </Route>
       <Route element={<AppShell />}>
         <Route path="/" element={<HomePage />} />

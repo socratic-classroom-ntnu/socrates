@@ -1,4 +1,4 @@
-"""學生「我的對話」：主流程題庫，以及每位學生一門、由系統帳號擁有的私人課程。
+"""學生「我的對話」：主流程題庫，以及每位學生一門、由系統帳號擁有的私人課程（老師的試答課程歸老師本人）。
 
 題庫是一份檔案，服務啟動時載入並驗證，壞掉就讓服務起不來（跟 ladder、programs 同一個原則）。
 """
@@ -122,23 +122,33 @@ def lock_practice_owner(db: Session) -> Account:
 # ---- 私人課程 ----------------------------------------------------------------------------------
 
 PRACTICE_COURSE_NAME = "我的對話"
+TRIAL_COURSE_NAME = "試答"
+DIALOGUE = "dialogue"
+TRIAL = "trial"
+COURSE_NAMES = {DIALOGUE: PRACTICE_COURSE_NAME, TRIAL: TRIAL_COURSE_NAME}
 PRACTICE_TEACHER_NAME = "蘇格拉底"
 # 練習沒有期限：2100-01-01。學生端的私人活動畫面不顯示時間（M10、M16）。
 PRACTICE_ENDS_AT = 4102444800.0
 FALLBACK_TITLE_LENGTH = 20
 
 
-def practice_course(db: Session, account_id: str) -> Course | None:
-    return db.scalar(select(Course).where(Course.practice_account_id == account_id))
+def practice_course(db: Session, account_id: str, kind: str = DIALOGUE) -> Course | None:
+    return db.scalar(
+        select(Course).where(Course.practice_account_id == account_id, Course.practice_kind == kind)
+    )
 
 
-def ensure_practice_course(db: Session, student: Account, owner: Account) -> Course:
-    """The student's private course, created on first use and enrolled at once.
+def ensure_practice_course(
+    db: Session, student: Account, owner: Account, kind: str = DIALOGUE
+) -> Course:
+    """The account's private course of this kind (a student's 我的對話, a teacher's 試答), created
+    on first use with the account enrolled as its student. owner is the system account for
+    我的對話 and the teacher for 試答: who owns a course decides its AI and voice connections.
 
-    Each try inserts in a savepoint. Any unique conflict first looks for this student's course
+    Each try inserts in a savepoint. Any unique conflict first looks for this account's course
     (another request won the race); only if there is none is it a code collision, retried with a
     new code like ordinary courses."""
-    found = practice_course(db, student.id)
+    found = practice_course(db, student.id, kind)
     if found is not None:
         return found
     for _ in range(5):
@@ -147,7 +157,8 @@ def ensure_practice_course(db: Session, student: Account, owner: Account) -> Cou
                 course = Course(
                     owner_id=owner.id,
                     practice_account_id=student.id,
-                    name=PRACTICE_COURSE_NAME,
+                    practice_kind=kind,
+                    name=COURSE_NAMES[kind],
                     teacher_name=PRACTICE_TEACHER_NAME,
                     code=new_code(),
                     code_enabled=False,
@@ -164,7 +175,7 @@ def ensure_practice_course(db: Session, student: Account, owner: Account) -> Cou
                 db.flush()
             return course
         except IntegrityError:
-            winner = practice_course(db, student.id)
+            winner = practice_course(db, student.id, kind)
             if winner is not None:
                 return winner
     raise DomainError("COURSE_CODE_EXHAUSTED", 503)
@@ -212,11 +223,22 @@ def lock_practice_course(db: Session, course: Course) -> None:
 
 def create_practice_activity(db: Session, course: Course, item: BankItem, at: float) -> Activity:
     """Create and publish one activity within the caller's private course lock."""
-    draft = ActivityDraft(
-        title=item.title, scenario=item.body, starts_at=at, ends_at=PRACTICE_ENDS_AT
-    )
+    return create_private_activity(db, course, item.title, item.body, at, bank_item_id=item.id)
+
+
+def create_private_activity(
+    db: Session,
+    course: Course,
+    title: str,
+    scenario: str,
+    at: float,
+    *,
+    bank_item_id: str | None = None,
+) -> Activity:
+    """A published activity with no end in a private course, written from this text."""
+    draft = ActivityDraft(title=title, scenario=scenario, starts_at=at, ends_at=PRACTICE_ENDS_AT)
     activity = activities.create_draft(db, course, draft)
-    activity.bank_item_id = item.id
+    activity.bank_item_id = bank_item_id
     activity.created_at = at
     activities.publish(db, activity, at)
     return activity

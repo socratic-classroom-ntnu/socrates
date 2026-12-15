@@ -83,19 +83,22 @@
 
 .head {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 0 16px;
   align-items: flex-start;
   margin-bottom: 16px;
 }
 
+/* 右上放不下（窄畫面＋試答的錯誤提示）就換到下一行靠右，不要把題目名稱擠成一字一行 */
 .headText {
-  flex: 1;
+  flex: 1 1 8em;
   min-width: 0;
 }
 
 .headActions {
   display: flex;
   flex-shrink: 0;
+  margin-left: auto;
   gap: 8px;
   margin-top: 20px;
 }
@@ -160,4 +163,36 @@
   justify-content: flex-end;
   gap: 10px;
   margin-top: 12px;
+}
+
+/* 挑選視窗（Figma 4-3 從題庫挑選 1721-11156）：標籤跟題目名稱同一行，預覽內距 22／26、題目名稱 20px；選中那列的說明字深一點 */
+.compact .preview {
+  padding: 22px 26px;
+}
+
+.compact .headText {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.compact .headText > .fieldLabel {
+  flex-basis: 100%;
+}
+
+.compact .head {
+  margin-bottom: 14px;
+}
+
+.compact .title {
+  font-size: 20px;
+}
+
+.compact .tag {
+  margin-top: 0;
+}
+
+.compact .row[aria-current='true'] .rowDetail {
+  color: var(--ui-color-ink-soft);
 }

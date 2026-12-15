@@ -23,6 +23,8 @@
 | final_summary | 多次確認統整 → 思想脈絡 | **新增** | FinalSummary | solo-activity |
 | radar_axis_naming | 向量軸 → 軸名與兩端描述 | **新增** | RadarAxisNames | solo-activity |
 | radar_dimensions／radar_scoring | 備援路線：LLM 定維度與打分 | **新增** | RadarDimensions／RadarScores | solo-activity |
+| activity_draft | 老師上傳的資料 → 活動名稱與情境（真的有爭議、正反都有力、結尾問選哪邊） | **新增** | ActivityDraftOutput | course-management |
+| activity_research | 資料不夠時用 AI 服務的網路搜尋找可信報導（台灣媒體優先） | **新增** | WebResearch | course-management |
 
 ## 2. 共用輸入
 - `output_locale`：學生的語言（帳號 locale；訪客在加入時選）。鐵則 L1 加一條「回覆語言＝output_locale」。回覆後檢查語言，不符就重新產生一次（接 `guarded_generate` 的重試）。
@@ -67,7 +69,7 @@ flags 只評**學生最新的那一則**，每個值都是 0 或 1。prompt 裡�
 | asked_question | 反問 | 學生自己提出問題 |
 | self_corrected | 自我修正 | 修正或補充自己先前的說法 |
 
-**回覆行為**：off_topic、malicious_off_topic、danger_tendency 任一個是 1 時，一律用蘇格拉底式的提問把話題拉回本活動，不另外做關懷回覆。flag 只給教師端呈現，後續怎麼處理不在系統範圍內。回覆裡不提到 flag。
+**回覆行為**：off_topic、malicious_off_topic 是 1 時，一律用蘇格拉底式的提問把話題拉回本活動。danger_tendency 是 1 時照鐵則 L1（遇到危險訊息，停止討論並請學生找老師），L2 不能放寬 L1。flag 只給教師端呈現，後續怎麼處理不在系統範圍內。回覆裡不提到 flag。
 
 `summary` 每一輪都要產生：後端依這一輪的 observations 判定可以確認時，才把它給學生確認（沿用分組課 PersonalTutorTurn 的作法）。`sources` 的格式見第 5 節。
 

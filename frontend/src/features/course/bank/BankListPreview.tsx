@@ -11,7 +11,7 @@ export type BankListItem = { id: string; title: string; scenario: string }
  * 列表空的時候只顯示 emptyText，不顯示預覽。
  */
 export function BankListPreview<T extends BankListItem>({
-  label, items, selectedId, onSelect, fieldLabel, emptyText, rowDetail, tag, headerActions, note, footnote, footerActions, className,
+  label, items, selectedId, onSelect, fieldLabel, emptyText, rowDetail, tag, headerActions, note, footnote, footerActions, className, compact = false,
 }: {
   /** 列表的名稱（給螢幕報讀） */
   label: string
@@ -27,16 +27,20 @@ export function BankListPreview<T extends BankListItem>({
   tag?(item: T): ReactNode
   /** 預覽右上的按鈕（⋮、第 3 份的「先試一次」） */
   headerActions?(item: T): ReactNode
-  /** 情境描述和底部之間的一行（第 3 份的試答紀錄） */
+  /** 情境描述和底部之間的一行（第 3 份的試答紀錄）；回 null 就不排這一行 */
   note?(item: T): ReactNode
   footnote?: ReactNode
   /** 預覽右下的按鈕 */
   footerActions?(item: T): ReactNode
   className?: string
+  /** 挑選視窗（題庫 2/3；Figma 1721-11156）：標籤跟題目名稱同一行，題目名稱 20px、內距比較小 */
+  compact?: boolean
 }) {
   const { t } = useT('teacherBank')
   const current = items.find(item => item.id === selectedId) ?? null
-  return <div className={`${styles.card}${className ? ` ${className}` : ''}`}>
+  // 沒有內容（例如沒試過這題）就整行不排，不留空白
+  const noteContent = current && note ? note(current) : null
+  return <div className={`${styles.card}${compact ? ` ${styles.compact}` : ''}${className ? ` ${className}` : ''}`}>
     <ul className={styles.list} aria-label={label}>
       {items.length === 0 && <li className={styles.empty}>{emptyText}</li>}
       {items.map(item => <li key={item.id}>
@@ -58,7 +62,7 @@ export function BankListPreview<T extends BankListItem>({
       <p className={styles.fieldLabel}>{t('scenario')}</p>
       <p className={styles.scenario}>{current.scenario}</p>
       <div className={styles.bottom}>
-        {note && <div className={styles.note}>{note(current)}</div>}
+        {noteContent && <div className={styles.note}>{noteContent}</div>}
         {(footnote || footerActions) && <div className={styles.footer}>
           {footnote && <p className={styles.footnote}>{footnote}</p>}
           {footerActions && <div className={styles.footerActions}>{footerActions(current)}</div>}

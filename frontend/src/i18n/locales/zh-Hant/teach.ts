@@ -339,7 +339,7 @@ export default {
       keyFootnote: '金鑰只顯示末四碼，不會再次顯示完整內容。',
       test: '測試', testing: '測試中…', testSucceeded: '語音連線測試成功；尚未儲存，請按「套用」完成設定。', configured: '目前使用這組語音連線。', encrypted: '金鑰已加密保存，只顯示末四碼。',
       platformOff: '平台目前沒有開放語音模式。', systemUnavailable: '平台目前沒有提供語音，請填自己的金鑰。',
-      systemCardTitle: '目前使用系統提供的語音。', keyKept: '已保留自己的金鑰，末四碼 {{last4}}。', switchBack: '切回自己的金鑰',
+      systemCardTitle: '目前使用系統提供的語音。', studentsCannotUseVoice: '目前學生無法使用語音。', keyKept: '已保留自己的金鑰，末四碼 {{last4}}。', switchBack: '切回自己的金鑰',
       keyBroken: '金鑰已失效，末四碼 {{last4}}。請重新設定。', loadFailed: '讀不到語音設定，請重新整理再試一次。',
       errors: {
         test: '語音連線測試失敗，請稍後再試。', save: '語音設定未儲存，請重新測試。', mode: '切換語音來源失敗。', models: '讀取模型清單失敗。', delete: '刪除語音金鑰失敗，請稍後再試。',
@@ -347,6 +347,7 @@ export default {
         AI_CONNECTION_VOICE_MODEL_INVALID: '模型代碼最多 200 個字元。', AI_CONNECTION_VOICE_VOICE_INVALID: '請選擇有效的聲音。',
         AI_CONNECTION_VOICE_KEY_REQUIRED: '請貼上 API 金鑰。', AI_CONNECTION_VOICE_KEY_MALFORMED: '金鑰格式不正確。',
         AI_CONNECTION_VOICE_KEY_INVALID: '金鑰無效，請重新貼上。', AI_CONNECTION_VOICE_QUOTA: '這個服務帳號目前沒有可用額度。',
+        AI_CONNECTION_VOICE_MODEL_NOT_FOUND: '找不到這個模型，或它不支援即時語音，請換一個模型。', AI_CONNECTION_VOICE_VOICE_NOT_FOUND: '找不到這個聲音，請選擇服務支援的聲音。',
         AI_CONNECTION_VOICE_TIMEOUT: '服務太久沒有回應，請稍後再試。', AI_CONNECTION_VOICE_UNREACHABLE: '暫時連不上服務，請稍後再試。',
         AI_CONNECTION_VOICE_SYSTEM_UNAVAILABLE: '平台目前沒有提供系統語音。', AI_CONNECTION_VOICE_NO_KEPT_KEY: '沒有可用的已儲存金鑰，請重新設定。',
         AI_CONNECTION_VOICE_CHANGED: '設定剛被更新，請重新整理後再試。',

@@ -372,7 +372,7 @@ const teach: Shape<typeof zhHant> = {
       keyFootnote: 'Only the last four characters of a key are shown. The full key cannot be viewed again.',
       test: 'Test', testing: 'Testing…', testSucceeded: 'Voice connection test succeeded. It is not saved yet; select Apply to finish setup.', configured: 'This voice connection is currently in use.', encrypted: 'Key stored encrypted; only the last four characters are shown.',
       platformOff: 'Voice mode is currently unavailable on this platform.', systemUnavailable: 'The platform has no system voice service. Enter your own key.',
-      systemCardTitle: 'You are using the system voice service.', keyKept: 'Your own key is saved (ends in {{last4}}).', switchBack: 'Switch back to your key',
+      systemCardTitle: 'You are using the system voice service.', studentsCannotUseVoice: 'Students currently cannot use voice.', keyKept: 'Your own key is saved (ends in {{last4}}).', switchBack: 'Switch back to your key',
       keyBroken: 'Key unavailable (ends in {{last4}}). Please set it up again.', loadFailed: 'Couldn’t load voice settings. Refresh and try again.',
       errors: {
         test: 'Voice connection test failed. Try again later.', save: 'Voice settings were not saved. Test the connection again.', mode: 'Could not switch the voice source.', models: 'Could not load models.', delete: 'Could not delete the voice key. Try again later.',
@@ -380,6 +380,7 @@ const teach: Shape<typeof zhHant> = {
         AI_CONNECTION_VOICE_MODEL_INVALID: 'Model IDs can be up to 200 characters.', AI_CONNECTION_VOICE_VOICE_INVALID: 'Choose a valid voice.',
         AI_CONNECTION_VOICE_KEY_REQUIRED: 'Paste an API key.', AI_CONNECTION_VOICE_KEY_MALFORMED: 'The API key format is invalid.',
         AI_CONNECTION_VOICE_KEY_INVALID: 'The key is invalid. Paste it again.', AI_CONNECTION_VOICE_QUOTA: 'This service account has no available credit.',
+        AI_CONNECTION_VOICE_MODEL_NOT_FOUND: 'This model could not be found or does not support realtime voice. Choose another model.', AI_CONNECTION_VOICE_VOICE_NOT_FOUND: 'This voice could not be found. Choose a voice supported by the service.',
         AI_CONNECTION_VOICE_TIMEOUT: 'The service took too long to respond. Try again later.', AI_CONNECTION_VOICE_UNREACHABLE: 'Can’t reach the service right now. Try again later.',
         AI_CONNECTION_VOICE_SYSTEM_UNAVAILABLE: 'The platform system voice is not available.', AI_CONNECTION_VOICE_NO_KEPT_KEY: 'No usable saved key. Set up your key again.',
         AI_CONNECTION_VOICE_CHANGED: 'Settings changed. Refresh and try again.',

@@ -6,9 +6,11 @@ error code only; nothing here puts a key into an error, a log or an exception ch
 through the iron rules like any other model call (AGENTS.md).
 """
 
+from __future__ import annotations
+
 import asyncio
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel
 
@@ -17,6 +19,9 @@ from app.modules.ai_providers import service as ai_service
 from app.modules.ai_providers.contracts import ADAPTERS, clean_credential
 from app.modules.llm_runtime.service import guarded_generate
 from app.modules.platform.errors import DomainError
+
+if TYPE_CHECKING:
+    from app.modules.ai_connection.voice import Draft as VoiceDraft
 
 COMPATIBLE = "openai-compatible"
 MODEL_LIMIT = 200  # provider_profiles.default_model
@@ -261,31 +266,40 @@ def _sorted(adapter: str, failure: BaseException) -> str:
 # implementation stays private to ai-connection and preserves the caller's error-code namespace.
 def check_voice_fields(
     adapter: str, model: str, voice_name: str, api_key: str | None, *, prefix: str
-):
+) -> VoiceDraft:
     from app.modules.ai_connection import voice
 
     return voice.check_fields(adapter, model, voice_name, api_key, prefix=prefix)
 
 
-def check_voice_source(adapter: str, api_key: str | None, *, prefix: str):
+def check_voice_source(adapter: str, api_key: str | None, *, prefix: str) -> VoiceDraft:
     from app.modules.ai_connection import voice
 
     return voice.check_source(adapter, api_key, prefix=prefix)
 
 
-def voice_with_key(draft, stored, *, prefix: str):
+def voice_with_key(
+    draft: VoiceDraft,
+    stored: ai_service.VoiceConfig | None,
+    *,
+    prefix: str,
+) -> ai_service.VoiceConfig:
     from app.modules.ai_connection import voice
 
     return voice.with_key(draft, stored, prefix=prefix)
 
 
-async def probe_voice_connection(config, *, prefix: str):
+async def probe_voice_connection(
+    config: ai_service.VoiceConfig, *, prefix: str
+) -> ai_service.VoiceConfig:
     from app.modules.ai_connection import voice
 
     return await voice.probe(config, prefix=prefix)
 
 
-async def list_voice_models(adapter: str, api_key: str, *, prefix: str) -> list[ModelOption]:
+async def list_voice_models(
+    adapter: ai_service.VoiceAdapter, api_key: str, *, prefix: str
+) -> list[ModelOption]:
     from app.modules.ai_connection import voice
 
     return await voice.models(adapter, api_key, prefix=prefix)

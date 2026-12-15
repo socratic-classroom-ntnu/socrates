@@ -328,7 +328,7 @@ const teach: Shape<typeof zhHant> = {
       keyFootnote: '密钥只显示末四码，不会再次显示完整内容。',
       test: '测试', testing: '测试中…', testSucceeded: '语音连接测试成功；尚未保存，请按“套用”完成设置。', configured: '目前使用这组语音连接。', encrypted: '密钥已加密保存，只显示末四码。',
       platformOff: '平台目前没有开放语音模式。', systemUnavailable: '平台目前没有提供语音，请填写自己的密钥。',
-      systemCardTitle: '目前使用系统提供的语音。', keyKept: '已保留自己的密钥，末四码 {{last4}}。', switchBack: '切回自己的密钥',
+      systemCardTitle: '目前使用系统提供的语音。', studentsCannotUseVoice: '目前学生无法使用语音。', keyKept: '已保留自己的密钥，末四码 {{last4}}。', switchBack: '切回自己的密钥',
       keyBroken: '密钥已失效，末四码 {{last4}}。请重新设置。', loadFailed: '读取语音设置失败，请刷新再试。',
       errors: {
         test: '语音连接测试失败，请稍后再试。', save: '语音设置未保存，请重新测试。', mode: '切换语音来源失败。', models: '读取模型列表失败。', delete: '删除语音密钥失败，请稍后再试。',
@@ -336,6 +336,7 @@ const teach: Shape<typeof zhHant> = {
         AI_CONNECTION_VOICE_MODEL_INVALID: '模型代码最多 200 个字符。', AI_CONNECTION_VOICE_VOICE_INVALID: '请选择有效的声音。',
         AI_CONNECTION_VOICE_KEY_REQUIRED: '请贴上 API 密钥。', AI_CONNECTION_VOICE_KEY_MALFORMED: '密钥格式不正确。',
         AI_CONNECTION_VOICE_KEY_INVALID: '密钥无效，请重新贴上。', AI_CONNECTION_VOICE_QUOTA: '这个服务账号目前没有可用额度。',
+        AI_CONNECTION_VOICE_MODEL_NOT_FOUND: '找不到这个模型，或它不支持实时语音，请换一个模型。', AI_CONNECTION_VOICE_VOICE_NOT_FOUND: '找不到这个声音，请选择服务支持的声音。',
         AI_CONNECTION_VOICE_TIMEOUT: '服务响应太久，请稍后再试。', AI_CONNECTION_VOICE_UNREACHABLE: '暂时无法连接服务，请稍后再试。',
         AI_CONNECTION_VOICE_SYSTEM_UNAVAILABLE: '平台目前没有提供系统语音。', AI_CONNECTION_VOICE_NO_KEPT_KEY: '没有可用的已保存密钥，请重新设置。',
         AI_CONNECTION_VOICE_CHANGED: '设置刚被更新，请刷新后再试。',

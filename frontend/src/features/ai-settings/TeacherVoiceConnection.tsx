@@ -20,6 +20,7 @@ import { ConnectionModelPicker, type ModelList } from './ConnectionModelPicker'
 type Adapter = 'gemini' | 'openai'
 type Draft = { adapter: Adapter; apiKey: string; model: string; voiceName: string }
 const SERVICE: Record<Adapter, string> = { gemini: 'Google Gemini Live', openai: 'OpenAI Realtime' }
+const NOT_A_LOGIN = { 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true } as const
 
 export function TeacherVoiceConnection() {
   const { t } = useT('teach')
@@ -188,7 +189,7 @@ export function TeacherVoiceConnection() {
     ]}
   />
   return <section className={styles.voiceSection} aria-label={t('aiSettings.voice.title')}>
-    {error && error !== 'load' && <FormError role="alert">{t(`aiSettings.voice.errors.${error}`)}</FormError>}
+    {error && error !== 'load' && <FormError role="alert">{t(`aiSettings.voice.errors.${error}`, { defaultValue: t('aiSettings.voice.errors.test') })}</FormError>}
     {ownFlow && modeCards}
     <section className={`${styles.card} ${ownFlow ? styles.voiceForm : styles.voicePanel}`}>
       {!ownFlow && <header className={styles.voiceIntro}>
@@ -206,7 +207,7 @@ export function TeacherVoiceConnection() {
           setDraft({ adapter, apiKey: '', model: '', voiceName: view.default_voices[adapter] ?? '' }); setModels([]); setModelsState('idle'); setModelsError(''); setTested(false)
         }} />
       <div className={styles.voiceKeyRow}>
-        <VoiceKeyField id="teacher-voice-key" label={t('aiSettings.voice.apiKey')} value={draft.apiKey} disabled={busy} placeholder={t('aiSettings.voice.keyPlaceholder')} onChange={apiKey => { setDraft({ ...draft, apiKey, model: '' }); setModels([]); setModelsState('idle'); setModelsError(''); setTested(false) }} />
+        <VoiceKeyField id="teacher-voice-key" label={t('aiSettings.voice.apiKey')} value={draft.apiKey} disabled={busy} placeholder={t('aiSettings.voice.keyPlaceholder')} inputProps={{ spellCheck: false, autoCapitalize: 'off', autoCorrect: 'off', ...NOT_A_LOGIN }} onChange={apiKey => { setDraft({ ...draft, apiKey, model: '' }); setModels([]); setModelsState('idle'); setModelsError(''); setTested(false) }} />
         <Button variant="outline" disabled={!canList || modelsState === 'loading'} onClick={() => { void loadModels() }}>{modelsState === 'loading' ? t('aiSettings.voice.loadingModels') : t('aiSettings.voice.loadModels')}</Button>
       </div>
       <div className={styles.voiceFields}>
@@ -235,6 +236,10 @@ export function TeacherVoiceConnection() {
         <Button variant="outline" disabled={busy || !draft.model.trim()} onClick={() => { void test() }}>{testing ? t('aiSettings.voice.testing') : t('aiSettings.voice.test')}</Button>
         <Button variant="primary" disabled={busy || !tested} onClick={() => { void save() }}>{t('aiSettings.apply')}</Button>
       </div>
+    </div> : view.mode === 'own' && !view.key_usable ? <div className={styles.voiceFormBody}>
+      <p className={styles.voiceModelError} role="status">{t('aiSettings.voice.studentsCannotUseVoice')}</p>
+      {view.key_last4 && <p role="status">{t('aiSettings.voice.keyBroken', { last4: view.key_last4 })}</p>}
+      <Button variant="outline" onClick={() => startEdit(true)}>{t('aiSettings.replace')}</Button>
     </div> : view.mode === 'own' && view.key_usable ? <div className={styles.voiceFormBody}>
       <div className={styles.voiceHead}><h2 className={styles.cardTitle}>{t('aiSettings.voice.title')}</h2><Button variant="outline" onClick={() => startEdit()}>{t('aiSettings.replace')}</Button></div>
       <p className={styles.voiceSuccess} role="status">{t('aiSettings.voice.configured')}</p>
@@ -246,7 +251,9 @@ export function TeacherVoiceConnection() {
       </dl>
       <p className={styles.meta}>{t('aiSettings.voice.encrypted')}</p>
     </div> : <div className={styles.voiceFormBody}>
-      <p className={styles.voiceSystemStatus} role="status">{t('aiSettings.voice.systemCardTitle')}</p>
+      {view.system_available
+        ? <p className={styles.voiceSystemStatus} role="status">{t('aiSettings.voice.systemCardTitle')}</p>
+        : <p className={styles.voiceModelError} role="status">{t('aiSettings.voice.studentsCannotUseVoice')} <Button variant="outline" onClick={() => { void choose('own') }}>{t('aiSettings.own')}</Button></p>}
       {view.key_last4 && <p role="status">
         {view.key_usable
           ? <>{t('aiSettings.voice.keyKept', { last4: view.key_last4 })} <Button variant="outline" onClick={() => { void choose('own') }}>{t('aiSettings.voice.switchBack')}</Button></>

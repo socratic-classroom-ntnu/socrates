@@ -359,7 +359,7 @@ const teach: Shape<typeof zhHant> = {
       keyFootnote: 'Solo se muestran los últimos cuatro caracteres de la clave. No podrás volver a ver la clave completa.',
       test: 'Probar', testing: 'Probando…', testSucceeded: 'La prueba de voz se completó correctamente; aún no está guardada. Pulsa «Aplicar» para terminar.', configured: 'Esta conexión de voz está en uso.', encrypted: 'Clave cifrada; solo se muestran los últimos cuatro caracteres.',
       platformOff: 'La plataforma no tiene el modo de voz disponible ahora.', systemUnavailable: 'La plataforma no ofrece voz del sistema. Introduce tu propia clave.',
-      systemCardTitle: 'Estás usando el servicio de voz del sistema.', keyKept: 'Tu propia clave está guardada (termina en {{last4}}).', switchBack: 'Volver a tu clave',
+      systemCardTitle: 'Estás usando el servicio de voz del sistema.', studentsCannotUseVoice: 'Los estudiantes no pueden usar la voz en este momento.', keyKept: 'Tu propia clave está guardada (termina en {{last4}}).', switchBack: 'Volver a tu clave',
       keyBroken: 'Clave no disponible (termina en {{last4}}). Configúrala de nuevo.', loadFailed: 'No se pudieron cargar los ajustes de voz. Actualiza e inténtalo de nuevo.',
       errors: {
         test: 'Falló la prueba de conexión de voz. Inténtalo más tarde.', save: 'No se guardaron los ajustes de voz. Vuelve a probar.', mode: 'No se pudo cambiar el origen de voz.', models: 'No se pudieron cargar los modelos.', delete: 'No se pudo eliminar la clave de voz. Inténtalo más tarde.',
@@ -367,6 +367,7 @@ const teach: Shape<typeof zhHant> = {
         AI_CONNECTION_VOICE_MODEL_INVALID: 'El ID del modelo admite hasta 200 caracteres.', AI_CONNECTION_VOICE_VOICE_INVALID: 'Elige una voz válida.',
         AI_CONNECTION_VOICE_KEY_REQUIRED: 'Pega una clave API.', AI_CONNECTION_VOICE_KEY_MALFORMED: 'El formato de la clave API no es válido.',
         AI_CONNECTION_VOICE_KEY_INVALID: 'La clave no es válida. Pégala otra vez.', AI_CONNECTION_VOICE_QUOTA: 'Esta cuenta del servicio no tiene saldo disponible.',
+        AI_CONNECTION_VOICE_MODEL_NOT_FOUND: 'No se encontró este modelo o no admite voz en tiempo real. Elige otro modelo.', AI_CONNECTION_VOICE_VOICE_NOT_FOUND: 'No se encontró esta voz. Elige una voz compatible con el servicio.',
         AI_CONNECTION_VOICE_TIMEOUT: 'El servicio tardó demasiado. Inténtalo más tarde.', AI_CONNECTION_VOICE_UNREACHABLE: 'No se puede contactar con el servicio ahora. Inténtalo más tarde.',
         AI_CONNECTION_VOICE_SYSTEM_UNAVAILABLE: 'La voz del sistema de la plataforma no está disponible.', AI_CONNECTION_VOICE_NO_KEPT_KEY: 'No hay una clave guardada utilizable. Configúrala de nuevo.',
         AI_CONNECTION_VOICE_CHANGED: 'Los ajustes cambiaron. Actualiza e inténtalo de nuevo.',

@@ -720,7 +720,7 @@ class DecisionFactorsView(View):
 SEARCH_LIMIT = 20
 SEARCH_QUERY_LIMIT = 200
 SearchKind = Literal["free", "news", "experts", "opposing", "terms"]
-SearchOutcome = Literal["results", "empty", "declined"]
+SearchOutcome = Literal["results", "empty", "declined", "off_topic"]
 
 
 class SoloSearchBody(TrimmedModel):
@@ -815,6 +815,12 @@ class SoloSearchView(View):
 
 
 class SoloSearchList(View):
+    """used: counted searches of this activity; in 我的練習, of every start of this topic.
+    available: whether the AI this activity runs on can search the web now (a course's own
+    connection, or the 系統 AI for 我的練習); False shows why 查一查 cannot be used before the
+    student types."""
+
     limit: int
     used: int
+    available: bool
     items: list[SoloSearchView]

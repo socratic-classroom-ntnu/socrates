@@ -1972,6 +1972,21 @@ test('a private practice dialogue goes back to my dialogues', async () => {
   expect(screen.queryByText('我的對話 ·')).not.toBeInTheDocument()
 })
 
+// 我的練習 has 查一查 too (on the 系統 AI), but no 老師的資料: a private practice has no teacher.
+test('a private practice dialogue has 情境 and 查一查 on the left, without 老師的資料', async () => {
+  const calls = renderPageWithCalls({
+    'GET /solo/activities/a-1': { ...activity, title: '電車難題', practice: true },
+    'GET /solo/attempts/attempt-1': { ...attempt, activity_title: '電車難題', course_name: '我的對話' },
+    'GET /solo/activities/a-1/searches': { limit: 20, used: 0, available: false, items: [] },
+  })
+  const tabs = await screen.findAllByRole('tab')
+  expect(tabs.map(tab => tab.textContent)).toEqual(['情境', '查一查Alt K'])
+  fireEvent.click(tabs[1])
+  expect(await screen.findByRole('alert')).toHaveTextContent('查一查暫時不能用')
+  expect(screen.queryByText(/老師的資料/)).not.toBeInTheDocument()
+  expect(calls.some(call => call.key.includes('/materials'))).toBe(false)
+})
+
 test('the top bar has a 回到課程 link to the course page (fb001)', async () => {
   renderPage({
     'GET /solo/activities/a-1': activity,

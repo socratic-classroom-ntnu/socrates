@@ -140,8 +140,9 @@ class SoloSearch(Base):
 
     Only the student reads it: the tutor and the teacher never see what was searched. kind is the
     direction picked (news, opposing, terms, experts, or free for typed words); query is what
-    the student typed. outcome is results, empty (nothing found) or declined (the student asked for
-    the answer); only results count toward the activity's search limit. result holds what the page
+    the student typed. outcome is results, empty (nothing found), declined (the student asked for
+    the answer) or off_topic (nothing to do with the scenario); only results count toward the
+    search limit (per activity; in 我的練習 per topic, over every start of it). result holds what the page
     shows (the summary, the sources, the teacher's material that matched, other ways to search).
     Pending searches reserve a counted slot until completion or timeout recovery.
     A search that failed is not kept.

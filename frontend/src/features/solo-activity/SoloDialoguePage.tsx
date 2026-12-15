@@ -218,8 +218,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     || pendingAction === 'send_message'
     || pendingAction === 'retry'
   // On a phone SoloSide puts its 老師的資料／查一查 buttons here: in the answer box, or on their
-  // own once the activity has ended. Only a course activity has them.
-  const sided = frame ? frame.side === true : !practice
+  // own once the activity has ended. A course activity has both; 我的練習 and 試答 查一查 only.
+  const sided = !frame || frame.side === true
   const dock = sided ? <div ref={setDockSlot} className="solo-dock-slot" /> : null
 
   return <main className="solo-dialogue">
@@ -262,9 +262,9 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         tabs={tabs}
         panel={panel}
       />
-      // 老師的資料 belongs to a course activity; 試答 has 情境／查一查 only; 我的練習 and 看試答紀錄 keep the board alone.
+      // 老師的資料 belongs to a course activity; 我的練習 and 試答 have 情境／查一查 only; 看試答紀錄 keeps the board alone.
       if (!sided) return board()
-      return <SoloSide activityId={frame ? view.activity_id : activityId} ended={ended} scenario={scenario} onTalk={focusAnswer} dockSlot={dockSlot} materials={!frame}>{board}</SoloSide>
+      return <SoloSide activityId={frame ? view.activity_id : activityId} ended={ended} scenario={scenario} onTalk={focusAnswer} dockSlot={dockSlot} materials={!frame && !practice}>{board}</SoloSide>
     })()}>
       <section className="solo-conversation">
         {REVIEW_STATES.includes(view.state)

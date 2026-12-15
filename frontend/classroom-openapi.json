@@ -9988,7 +9988,12 @@
       },
       "SoloSearchList": {
         "additionalProperties": false,
+        "description": "used: counted searches of this activity; in 我的練習, of every start of this topic.\navailable: whether the AI this activity runs on can search the web now (a course's own\nconnection, or the 系統 AI for 我的練習); False shows why 查一查 cannot be used before the\nstudent types.",
         "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/SoloSearchView"
@@ -10008,6 +10013,7 @@
         "required": [
           "limit",
           "used",
+          "available",
           "items"
         ],
         "title": "SoloSearchList",
@@ -10189,7 +10195,8 @@
             "enum": [
               "results",
               "empty",
-              "declined"
+              "declined",
+              "off_topic"
             ],
             "title": "Outcome",
             "type": "string"

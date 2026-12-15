@@ -425,12 +425,16 @@ class ResearchScreen(Strict):
     for the answer to the activity's question, and the search terms to use.
 
     own_thinking=1: the student asks what to think or which side is right — nothing is searched,
-    the page sends them back to the tutor. query: short search terms (empty when own_thinking=1).
+    the page sends them back to the tutor. off_topic=1: the question has nothing to do with the
+    scenario or its issue (a game, a celebrity, another subject's homework) — nothing is searched
+    either; an extension of the issue that the scenario does not mention is on topic.
+    query: short search terms (empty when own_thinking or off_topic is 1).
     suggestions: other, shorter ways to search for the same thing, shown when nothing is found.
     """
 
     # 0/1 rather than bool, as in the solo activity's contracts (Gemini's responseSchema).
     own_thinking: int = Field(ge=0, le=1)
+    off_topic: int = Field(ge=0, le=1)
     query: str = Field(max_length=120)
     suggestions: list[str] = Field(max_length=3)
 

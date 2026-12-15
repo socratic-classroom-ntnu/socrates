@@ -8,7 +8,8 @@ export type SoloSearchList = components['schemas']['SoloSearchList']
 export type SearchKind = SoloSearch['kind']
 export type SearchRequest = { kind: SearchKind; query: string; after?: string }
 /** Why the last search gave nothing to show: failed (not counted, try again), the limit is used
- * up, the course's AI cannot search, or the activity ended meanwhile. */
+ * up, the course's AI cannot search (also known from the list before any search), or the
+ * activity ended meanwhile. */
 export type SearchProblem = 'failed' | 'limit' | 'unavailable' | 'ended'
 
 export type SoloSearchState = {
@@ -91,5 +92,8 @@ export function useSoloSearch(activityId: string): SoloSearchState {
     setProblem(null)
   }, [])
 
-  return { list, current, pending, problem, last, run, cancel, show }
+  // The AI cannot search now (none set for 我的練習, or a connection without web search): said
+  // before the student types, not only after a search is refused.
+  const shownProblem = problem ?? (list?.available === false ? 'unavailable' : null)
+  return { list, current, pending, problem: shownProblem, last, run, cancel, show }
 }

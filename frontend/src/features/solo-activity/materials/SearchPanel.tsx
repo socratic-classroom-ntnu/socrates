@@ -110,7 +110,7 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
           : problem === 'ended'
             ? <p className={styles.endedNote}><InfoIcon />{t('search.ended')}</p>
             : problem === 'unavailable'
-              ? <p className={styles.endedNote} role="alert"><InfoIcon />{t('search.unavailable')}</p>
+              ? <p className={styles.endedNote} role="alert"><InfoIcon />{t(onShowMaterials ? 'search.unavailable' : 'search.unavailableAlone')}</p>
               : problem === 'failed'
                 ? <div className={styles.searchCard} role="alert">
                   <strong>{t('search.failedTitle')}</strong>
@@ -178,7 +178,7 @@ function Limit({ search, onShowMaterials }: { search: SoloSearchState; onShowMat
   return <>
     <div className={styles.searchCard}>
       <strong>{t('search.limitTitle')}</strong>
-      <p>{t('search.limitBody')}</p>
+      <p>{t(onShowMaterials ? 'search.limitBody' : 'search.limitBodyAlone')}</p>
     </div>
     <History search={search} />
     {onShowMaterials && <button type="button" className={styles.outline} onClick={onShowMaterials}>{t('search.seeMaterials')}</button>}
@@ -214,6 +214,16 @@ type ResultProps = {
 
 function Result({ found, onOpenMaterial, onTalk, onDirection, onAsk, followUp, setFollowUp, onFollowUp, canFollow }: ResultProps) {
   const { t, locale } = useT('materials')
+  if (found.outcome === 'off_topic') {
+    // Nothing to do with the scenario: not searched, not counted; the directions stay on it.
+    return <>
+      <div className={styles.searchCard} role="status">
+        <strong>{t('search.offTopicTitle')}</strong>
+        <p>{t('search.offTopicBody')}</p>
+      </div>
+      <Directions onDirection={onDirection} labelKey="search.declineLabel" />
+    </>
+  }
   if (found.outcome === 'declined') {
     return <>
       <div className={styles.searchCard}>

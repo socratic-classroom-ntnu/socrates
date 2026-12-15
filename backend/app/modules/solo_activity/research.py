@@ -7,8 +7,11 @@ Tx1 reserves a durable slot under a student row lock; pending slots expire after
 deadline plus a minute for cleanup, so a crashed worker cannot consume quota permanently.
 
 1. student_research_screen reads what the student typed. A request for the answer itself (what to
-   think, which side is right) is not searched: the page sends the student back to the tutor. It
-   otherwise picks the search terms, and shorter ones for when nothing is found.
+   think, which side is right) is not searched: the page sends the student back to the tutor.
+   Nor is a question that has nothing to do with the scenario or its issue (off_topic: a game,
+   a celebrity, another subject's homework); one in the scenario's own words never is (_on_scenario),
+   and an extension of the issue the scenario does not mention is on topic. It otherwise picks
+   the search terms, and shorter ones for when nothing is found.
 2. The teacher's visible materials are matched against those words on the server (no AI), so the
    page can point at a passage of 老師的資料.
 3. student_research searches the web with the provider's own search, on the first of the course's
@@ -22,9 +25,11 @@ deadline plus a minute for cleanup, so a crashed worker cannot consume quota per
    then the field's experts or institutions), each on a page the provider returned. A person the
    answer names on no such page is dropped; no one left is "nothing found".
 
-Only searches that found something count toward the limit; declines and searches that found
-nothing are kept but not counted, failures are not kept. The tutor never sees any of it, and
-neither does the teacher.
+Only searches that found something count toward the limit; declines (own_thinking and off_topic)
+and searches that found nothing are kept but not counted, failures are not kept. The limit is per
+activity; in 我的練習 it is per topic (_counted_activities): starting a topic again, or deleting
+its dialogue, does not give its searches back. 我的練習 searches on the 系統 AI, the owner of its
+private course. The tutor never sees any of it, and neither does the teacher.
 """
 
 from __future__ import annotations
@@ -117,19 +122,52 @@ def _open_activity(
     return activity, revision, course
 
 
-def _used(db: Session, activity_id: str, account_id: str) -> int:
-    return int(
-        db.scalar(
-            select(func.count())
-            .select_from(SoloSearch)
-            .where(
-                SoloSearch.activity_id == activity_id,
-                SoloSearch.account_id == account_id,
-                SoloSearch.counted.is_(True),
-            )
-        )
-        or 0
+def _counted_activities(activity: Activity, course: Course) -> Any:
+    """The activities whose searches count toward this one's limit: itself; in 我的練習, every
+    start of the same topic, deleted ones included (deleting a dialogue gives nothing back)."""
+    if (
+        course.practice_kind != course_service.PRACTICE_DIALOGUE
+        or course.practice_account_id is None
+        or not activity.bank_item_id
+    ):
+        return [activity.id]
+    return select(Activity.id).where(
+        Activity.course_id == course.id, Activity.bank_item_id == activity.bank_item_id
     )
+
+
+def _used(
+    db: Session, activity: Activity, course: Course, account_id: str, *, pending: bool = True
+) -> int:
+    """Counted searches; pending ones hold their slot (pending=False: only those kept, as the
+    page lists them)."""
+    query = (
+        select(func.count())
+        .select_from(SoloSearch)
+        .where(
+            SoloSearch.activity_id.in_(_counted_activities(activity, course)),
+            SoloSearch.account_id == account_id,
+            SoloSearch.counted.is_(True),
+        )
+    )
+    if not pending:
+        query = query.where(SoloSearch.outcome != "pending")
+    return int(db.scalar(query) or 0)
+
+
+def _searchers(db: Session, course: Course) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(the course's connections, those that can search). 我的練習 whose 系統 AI was removed or
+    whose key no longer decrypts has none."""
+    bindings = course_bindings(db, course, service.ROLE)
+    return bindings, [b for b in bindings if supports_web_search(b)]
+
+
+def _can_search(db: Session, course: Course) -> bool:
+    try:
+        return bool(_searchers(db, course)[1])
+    except DomainError:
+        # A teacher's broken key: the search itself reports it.
+        return False
 
 
 def _scenario(db: Session, activity_id: str, account_id: str, revision: ActivityRevision) -> str:
@@ -160,11 +198,10 @@ def prepare(
             SoloSearch.created_at < at - REQUEST_SECONDS - 60,
         )
     )
-    if _used(db, activity.id, account.id) >= SEARCH_LIMIT:
+    if _used(db, activity, course, account.id) >= SEARCH_LIMIT:
         raise DomainError("SOLO_SEARCH_LIMIT", 429)
     enforce_rate_limit(db, f"solo-search:{account.id}", HOURLY, 3600, error_code="RATE_LIMITED")
-    bindings = course_bindings(db, course, service.ROLE)
-    searchers = [b for b in bindings if supports_web_search(b)]
+    bindings, searchers = _searchers(db, course)
     if not searchers:
         raise DomainError("SOLO_SEARCH_UNAVAILABLE", 424)
     previous: dict[str, str] | None = None
@@ -812,6 +849,14 @@ def match_material(materials: list[dict[str, str]], *texts: str) -> dict[str, st
 # ---- the whole search ---------------------------------------------------------------------
 
 
+def _on_scenario(prepared: dict[str, Any]) -> bool:
+    """Whether the student's words share at least two of the scenario's (or the activity title's)
+    words, as match_material counts them: such a question is about this scenario, whatever the
+    screen said. A question on the issue in other words is left to the screen."""
+    scenario = _words(f"{prepared.get('title', '')} {prepared['context'].get('scenario', '')}")
+    return len(_words(prepared["query"]) & scenario) >= 2
+
+
 def _asks_in_words(prepared: dict[str, Any]) -> bool:
     """Only words the student typed can ask for the answer. A suggested direction picked alone
     (相關新聞, 反方怎麼說, 名詞解釋, 專家怎麼說) is looking things up, whatever the screen
@@ -856,6 +901,8 @@ def _result(**found: Any) -> dict[str, Any]:
 async def _look_up(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     screened = await _screen(prepared)
     suggestions = [s.strip() for s in screened.suggestions if s.strip()][:3]
+    if screened.off_topic and _asks_in_words(prepared) and not _on_scenario(prepared):
+        return "off_topic", _result()
     if screened.own_thinking and _asks_in_words(prepared):
         return "declined", _result()
     # An empty screen and an empty box (a 相關新聞 chip pressed alone): the activity's title.
@@ -991,7 +1038,7 @@ def _glossary_view(items: list[dict[str, Any]]) -> list[dict[str, str]]:
 
 def searches(db: Session, account: Account, activity_id: str, at: float) -> dict[str, Any]:
     """The student's own searches in this activity, newest first; also after it ended."""
-    activity, _, _ = _open_activity(db, account, activity_id, at)
+    activity, _, course = _open_activity(db, account, activity_id, at)
     rows = db.scalars(
         select(SoloSearch)
         .where(
@@ -1009,6 +1056,7 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
             item["material"] = None
     return {
         "limit": SEARCH_LIMIT,
-        "used": sum(1 for item in items if item["counted"]),
+        "used": _used(db, activity, course, account.id, pending=False),
+        "available": _can_search(db, course),
         "items": items,
     }

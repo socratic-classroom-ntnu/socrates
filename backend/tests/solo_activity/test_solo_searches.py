@@ -22,8 +22,13 @@ from tests.course_management.conftest import switch, user
 from tests.course_management.test_activities_api import act
 from tests.solo_activity.test_solo_attempts_api import join, ok, setup
 
-SCREEN = {"own_thinking": 0, "query": "電車難題 真實案例", "suggestions": ["電車難題 判決"]}
-DECLINE = {"own_thinking": 1, "query": "", "suggestions": []}
+SCREEN = {
+    "own_thinking": 0,
+    "off_topic": 0,
+    "query": "電車難題 真實案例",
+    "suggestions": ["電車難題 判決"],
+}
+DECLINE = {"own_thinking": 1, "off_topic": 0, "query": "", "suggestions": []}
 FOUND = {
     "text": "研究團隊用線上遊戲收集了許多國家的選擇，多數人傾向救較多的人，但各地差異明顯。",
     "sources": [
@@ -153,7 +158,7 @@ def test_an_uncited_page_shows_the_excerpt_the_model_took_from_it(client, provid
 def test_an_empty_screen_and_box_search_the_activitys_title(client, provider):
     calls, replies = provider
     s = setup(client)
-    replies += [{"own_thinking": 0, "query": "", "suggestions": []}, FOUND]
+    replies += [{"own_thinking": 0, "off_topic": 0, "query": "", "suggestions": []}, FOUND]
     body = search(client, s["activity_id"], kind="news").json()
     assert body["search_terms"] and context(calls[1])["search_query"] == body["search_terms"]
 
@@ -775,7 +780,12 @@ def test_a_long_meaning_is_cut_only_after_a_whole_sentence():
 
 # ---- 專家怎麼說 ------------------------------------------------------------------------------
 
-EXPERTS_SCREEN = {"own_thinking": 0, "query": "電車難題 哲學家 看法", "suggestions": []}
+EXPERTS_SCREEN = {
+    "own_thinking": 0,
+    "off_topic": 0,
+    "query": "電車難題 哲學家 看法",
+    "suggestions": [],
+}
 SEP = "https://plato.stanford.edu/entries/doing-allowing/"
 CNA = "https://www.cna.com.tw/news/2"
 EXPERTS_ANSWER = {

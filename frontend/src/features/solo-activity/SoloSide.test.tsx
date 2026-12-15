@@ -582,3 +582,45 @@ test('on a phone an ended activity opens 老師的資料 (removed), not 查一�
     restore()
   }
 })
+
+// 我的練習: 情境 and 查一查 only, on the 系統 AI.
+function showAlone() {
+  return render(<SoloSide activityId="a-1" ended={false} scenario={scenario} onTalk={jest.fn()} materials={false}>
+    {(tabs, panel) => <aside>{tabs}{panel}<div hidden={Boolean(panel)}><p>黑板上的情境</p></div></aside>}
+  </SoloSide>)
+}
+
+test('without 老師的資料 the column is 情境 and 查一查 with its four directions', async () => {
+  routes({})
+  jest.mocked(api).mockClear()
+  showAlone()
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['情境', '查一查Alt K'])
+  fireEvent.click(screen.getByRole('tab', { name: /查一查/ }))
+  for (const name of [/相關新聞/, /專家怎麼說/, /反方怎麼說/, /名詞解釋/]) {
+    expect(await screen.findByRole('button', { name })).toBeEnabled()
+  }
+  expect(screen.queryByText(/老師的資料/)).not.toBeInTheDocument()
+  expect(api).not.toHaveBeenCalledWith('/activities/a-1/materials')
+})
+
+test('an AI that cannot search is said before the student types', async () => {
+  routes({ '/solo/activities/a-1/searches': { limit: 20, used: 0, available: false, items: [] } })
+  showAlone()
+  fireEvent.click(screen.getByRole('tab', { name: /查一查/ }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('還沒有設定好，或不支援網路搜尋')
+  expect(screen.getByRole('searchbox')).toBeDisabled()
+  expect(screen.queryByText(/老師的資料/)).not.toBeInTheDocument()
+})
+
+test('a question off the scenario is turned back with a short reason and the directions', async () => {
+  routes({})
+  jest.mocked(typedApi).mockResolvedValue(found({ kind: 'free', query: '原神深淵怎麼打', outcome: 'off_topic', counted: false, sources: [], summary: '', digest: null }) as never)
+  showAlone()
+  fireEvent.click(screen.getByRole('tab', { name: /查一查/ }))
+  fireEvent.change(await screen.findByRole('searchbox'), { target: { value: '原神深淵怎麼打' } })
+  fireEvent.click(screen.getByRole('button', { name: '查' }))
+  expect(await screen.findByText('這個問題跟這一題無關')).toBeInTheDocument()
+  expect(screen.getByText(/只找跟這一題情境有關的資料/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /反方怎麼說/ })).toBeInTheDocument()
+  expect(screen.queryByText(/老師的資料/)).not.toBeInTheDocument()
+})

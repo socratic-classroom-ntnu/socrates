@@ -30,6 +30,7 @@ from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
 from app.modules.solo_activity import (
     analysis,
+    decision_factors,
     practice,
     progress,
     radar,
@@ -41,6 +42,7 @@ from app.modules.solo_activity import service as service
 from app.modules.solo_activity import voice_relay
 from app.modules.solo_activity.contracts import (
     ACTION_BODIES,
+    DecisionFactorsView,
     RadarDimensionUpdate,
     RadarView,
     SoloActionBody,
@@ -171,6 +173,14 @@ def get_activity_progress(activity_id: str, request: Request):
     with transaction() as db:
         current, _ = account(db, request)
         return progress.progress_view(db, current, activity_id, progress.now())
+
+
+@router.get("/activities/{activity_id}/decision-factors", response_model=DecisionFactorsView)
+def get_decision_factors(activity_id: str, request: Request):
+    """Teacher only. Reasons grounded in the student's confirmed, cited viewpoints."""
+    with transaction() as db:
+        current, _ = account(db, request)
+        return decision_factors.report(db, current, activity_id)
 
 
 @router.get("/activities/{activity_id}/analysis", response_model=SoloActivityAnalysisView)

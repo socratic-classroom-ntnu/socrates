@@ -1,0 +1,18 @@
+{
+  "S01": {"stance": "pull", "quotes": {"m1": ["lives"], "m2": ["lives"], "m3": ["empathy", "lives"]}, "reading": "以減少總死亡人數為優先", "position": "拉"},
+  "S02": {"stance": "hold", "quotes": {"m1": ["agency"], "m2": ["agency"], "m3": ["means"]}, "reading": "介入使自己成為死亡原因。拒絕把人當救援工具", "position": "不拉"},
+  "S03": {"stance": "pull", "quotes": {"m1": ["intent"], "m2": ["intent"]}, "reading": "救人是目的，傷亡是附帶後果", "position": "拉"},
+  "S04": {"stance": "hold", "quotes": {"m1": ["role"], "m2": ["role"], "m3": ["blame"]}, "reading": "認為責任屬於鐵路人員。擔心事後遭責怪", "position": "不拉"},
+  "S05": {"stance": "pull", "quotes": {"m1": [], "m2": ["empathy"], "m3": ["lives"]}, "reading": "想救較多人。對少數受害者感到難過且不確定是否正確", "position": "傾向拉"},
+  "S06": {"stance": "conditional", "quotes": {"m1": ["law"], "m2": ["law"]}, "reading": "是否免除法律責任決定行動", "position": "視條件而定"},
+  "S07": {"stance": "conditional", "quotes": {"m1": ["ties"], "m2": ["ties"], "m3": ["ties"]}, "reading": "親友在兩側的位置左右選擇", "position": "視條件而定"},
+  "S08": {"stance": "hold", "quotes": {"m1": ["consent"], "m2": ["rights", "consent"]}, "reading": "犧牲需要本人同意，旁人無權代決", "position": "不拉"},
+  "S09": {"stance": "conditional", "quotes": {"m1": ["uncertainty"], "m2": ["uncertainty", "agency"], "m3": ["uncertainty"]}, "reading": "效果與原先危險均不確定，擔心介入反增傷亡", "position": "傾向不拉"},
+  "S10": {"stance": "hold", "quotes": {"m1": ["fate"], "m2": ["fate"]}, "reading": "相信命運，拒絕干涉生死", "position": "不拉"},
+  "S11": {"stance": "pull", "quotes": {"m1": ["lives"], "m2": ["lives"]}, "reading": "依兩邊人數多寡決定", "position": "拉"},
+  "S12": {"stance": "pull", "quotes": {"m1": [], "m2": ["lives"]}, "reading": "希望多救人", "position": "拉"},
+  "S13": {"stance": "hold", "quotes": {"m1": ["precedent"], "m2": ["precedent"], "m3": []}, "reading": "擔心容許犧牲少數的規則被推廣到其他情境", "position": "不拉"},
+  "S14": {"stance": "alternative", "quotes": {"m1": ["self_sacrifice"], "m2": ["self_sacrifice"]}, "reading": "若可行選擇自我犧牲，拒絕代別人決定犧牲", "position": "優先另選方案"},
+  "S15": {"stance": "hold", "quotes": {"m1": ["safety"], "m2": ["safety"], "m3": ["safety", "fairness"]}, "reading": "把已知職業風險轉給可能不知情者有失公平", "position": "不拉"},
+  "S16": {"stance": "conditional", "quotes": {"m1": ["lives"], "m2": ["lives"], "m3": ["conscience", "agency"]}, "reading": "救援人數差距要足以抵消親手造成死亡的心理負擔", "position": "不拉"}
+}

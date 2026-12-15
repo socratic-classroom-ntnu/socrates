@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>電車難題 · 決策因素</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5ef;color:#182f34;font:16px/1.65 system-ui,"Microsoft JhengHei",sans-serif}
+main{max-width:1140px;margin:auto;padding:38px 32px 70px}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cdd6d1;padding-bottom:13px}
+small,footer{font-size:14px;color:#516467}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(27px,4vw,39px);letter-spacing:.03em;margin-top:22px}
+h2{font-size:21px}h3{font-size:16px}
+#question{max-width:780px;margin:4px 0 24px}
+button{font:inherit;color:inherit;background:none;cursor:pointer;border:1px solid #cad5d1;border-radius:9px;padding:7px 14px}
+button:hover{border-color:#167467}button[aria-pressed=true]{background:#115f54;color:white;border-color:#115f54}
+nav,#roster{display:flex;flex-wrap:wrap;gap:7px}
+nav button{flex:1;white-space:nowrap;font-weight:600}
+.grid{display:grid;grid-template-columns:4fr 5fr;gap:18px;margin:18px 0}
+article,aside{padding:24px;background:#fff;border:1px solid #dbe1dc;border-radius:15px;min-width:0}
+#bars{margin:18px 0}
+#bars button{display:grid;width:100%;grid-template-columns:1fr auto;gap:6px 14px;text-align:left;margin:3px 0;border-color:transparent;padding:9px 10px}
+#bars button[aria-pressed=true]{background:#e7f2ee;color:#115f54}
+#bars button:hover{border-color:#8fb9af}
+meter{width:100%;grid-column:span 2;height:10px;appearance:none;background:#edf0ef;border:0;border-radius:8px}
+meter::-webkit-meter-bar{background:#edf0ef;border:none}meter::-webkit-meter-optimum-value{background:#247d71;border-radius:6px}
+#roster{margin-top:12px}#roster button{font-variant-numeric:tabular-nums;padding:5px 11px}
+blockquote{margin:7px 0 12px;border-left:3px solid #45988b;background:#f2f7f5;padding:9px 14px}
+a{color:#115f54;text-decoration:underline;text-underline-offset:3px}
+#detail h3{margin-top:18px}
+.note{background:#fff4db;color:#64470d;padding:10px 13px;border-radius:9px;margin-top:16px}
+details{margin:18px 0 0;border-top:1px solid #dbe1dc;padding-top:13px}
+summary{cursor:pointer;font-weight:600}li{padding:6px;scroll-margin:30px}li:target{background:#ffefbd}
+footer{max-width:880px}
+@media(max-width:760px){main{padding:18px 14px}.grid{grid-template-columns:1fr}article,aside{padding:17px}nav button{flex-basis:44%}header{gap:10px;flex-wrap:wrap}}
+</style>
+<main>
+<header><strong>蘇格拉底教室　／　單人活動</strong><small>電車難題　·　16 位模擬學生　·　試算</small></header>
+<h1>學生為什麼這樣選？</h1>
+<p id="question"></p>
+<nav aria-label="選擇立場"></nav>
+<div class="grid">
+<aside><h2>這個立場下的決策因素</h2>
+<small>選一個因素看原句，再點一次可看同立場所有人。</small>
+<div id="bars"></div>
+<h3 id="count"></h3><div id="roster"></div>
+</aside>
+<article aria-live="polite" id="detail"></article>
+</div>
+<footer>每個因素按學生人數統計，同一人重複提及只算一次。一人可以考慮多個因素。全班只比較第一題。引文來自模擬對話，歸類供老師查閱，學生確認的是觀點摘要。此頁使用固定樣本，沒有連線到班級資料庫。</footer>
+</main>
+<script>
+const {question,groups,people}=__DATA__;
+const $=s=>document.querySelector(s)
+function add(parent,tag,txt,cls){
+  const el=document.createElement(tag)
+  el.textContent=txt
+  if(cls)el.className=cls
+  parent.append(el)
+  return el
+}
+function choice(root,label,selected,action){
+  const btn=add(root,"button",label)
+  btn.setAttribute("aria-pressed",String(selected))
+  btn.onclick=action
+  return btn
+}
+$("#question").textContent=question
+let active="pull", filter=null, selected=null
+function render(){
+  for(const s of ["nav","#bars","#roster","#detail"])$(s).replaceChildren()
+  for(const k of ["pull","hold","conditional","alternative"]){
+    const g=groups.find(item=>item.stance_id===k)
+    if(g)choice($("nav"),g.stance_label+"　"+g.student_count+" 人",k===active,()=>{
+      active=k;filter=null;selected=null;render()
+    })
+  }
+  const group=groups.find(g=>g.stance_id===active)
+  for(const f of group.factors){
+    const btn=choice($("#bars"),f.label,filter===f.factor_id,()=>{
+      filter=filter===f.factor_id?null:f.factor_id;selected=null;render()
+    })
+    add(btn,"strong",f.student_count+" / "+group.student_count+" 人")
+    const bar=add(btn,"meter","")
+    bar.max=group.student_count;bar.value=f.student_count;bar.setAttribute("aria-label",f.label)
+  }
+  const visible=people.filter(p=>p.stance_id===active&&(!filter||p.factors.some(f=>f.factor_id===filter)))
+  const p=visible.find(s=>s.id===selected)||visible[0]
+  $("#count").textContent="符合條件的學生　"+visible.length+" 人"
+  for(const row of visible)choice($("#roster"),row.id,row===p,()=>{selected=row.id;render()})
+  const d=$("#detail")
+  add(d,"h2",p.id+"　"+p.current_position)
+  add(d,"small","學生觀點摘要　·　"+p.factors.length+" 項因素")
+  for(const f of p.factors){
+    add(d,"h3",f.label+(filter===f.factor_id?"　✓":""))
+    for(const s of f.sources){
+      const q=add(d,"blockquote",s.quote+"　")
+      const a=add(q,"a","第 "+s.message_id.split("-m")[1]+" 句")
+      a.href="#"+s.message_id
+      a.onclick=()=>{d.querySelector("details").open=true}
+    }
+  }
+  const note=add(d,"section","","note")
+  add(note,"strong","獨立判讀　·　"+p.position)
+  add(note,"p",p.reading)
+  if(["S09","S16"].includes(p.id))add(note,"p","歸類有分歧。請區分原題下的選擇和改變條件後的選擇。")
+  const details=add(d,"details","")
+  add(details,"summary","核對這位學生的全部發言")
+  const ol=add(details,"ol","")
+  p.messages.forEach((m,i)=>{add(ol,"li",m).id=p.id+"-m"+(i+1)})
+}
+render()
+</script></html>

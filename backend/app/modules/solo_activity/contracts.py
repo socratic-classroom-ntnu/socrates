@@ -611,3 +611,52 @@ class TrialRecord(View):
     count: int
     last_at: float  # the latest trial's first reply
     latest_trial_id: str
+
+
+class DecisionSourceView(CitationSourceView):
+    method: Literal["tutor", "rule"]
+
+
+class DecisionFactorView(View):
+    factor_id: str
+    label: str
+    sources: list[DecisionSourceView]
+
+
+class FactorScenarioView(View):
+    scenario_index: int
+    current_position: str
+    stance_id: str | None
+    stance_label: str
+    evidence_status: Literal["classified", "no_verified_quote", "unclassified"]
+    factors: list[DecisionFactorView]
+
+
+class FactorStudentView(View):
+    enrollment_id: str
+    display_name: str
+    scenarios: list[FactorScenarioView]
+
+
+class DecisionFactorCountView(View):
+    factor_id: str
+    label: str
+    student_count: int
+
+
+class FactorStanceView(View):
+    stance_id: str | None
+    stance_label: str
+    student_count: int
+    classified_count: int
+    factors: list[DecisionFactorCountView]
+
+
+class DecisionFactorsView(View):
+    """Class counts cover the shared opening scenario only. Later questions are individual."""
+
+    activity_id: str
+    revision_id: str | None
+    taxonomy_version: str
+    stances: list[FactorStanceView]
+    students: list[FactorStudentView]

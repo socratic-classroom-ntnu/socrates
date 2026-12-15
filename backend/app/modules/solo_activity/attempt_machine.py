@@ -75,6 +75,8 @@ class ScenarioProgress:
     # The turn whose observations last reported a position shift; policy.py holds confirmation.
     last_shift_turn: int | None = None
     confirmed_summary: dict[str, Any] | None = None
+    # Teacher-only annotations, parallel to verified sources. Never part of the public summary.
+    source_factors: list[list[str] | None] = field(default_factory=list)
     # 不太對 until the next student message; rejected_summary is the summary turned down.
     revising: bool = False
     rejected_summary: dict[str, Any] | None = None
@@ -262,6 +264,7 @@ def apply_tutor_turn(
     key: str,
     turn: PersonalTutorTurn | SoloTutorTurn,
     sources: list[dict[str, Any]] | None = None,
+    source_factors: list[list[str] | None] | None = None,
 ) -> AttemptState | None:
     """The tutor's reply for ``key``; None when it is stale (another key or no longer waiting).
 
@@ -299,6 +302,7 @@ def apply_tutor_turn(
         settled,
         **({"status": "capped"} if capped else {}),
         candidate_summary=summary,
+        source_factors=[] if capped else source_factors or [],
         summary_digest=summary_digest(
             a.attempt_id, a.scenario_index, a.current.turn_index, summary
         ),
@@ -415,6 +419,7 @@ def revise_viewpoint(a: AttemptState, now: float | None = None) -> AttemptState:
         candidate_summary=None,
         summary_digest=None,
         revising=True,
+        source_factors=[],
         rejected_summary=a.current.candidate_summary,
         rejected_at=a.current.rejected_at if now is None else [*a.current.rejected_at, now],
     )
@@ -433,7 +438,7 @@ def withdraw_viewpoint(a: AttemptState, digest: str) -> AttemptState:
         raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)
     if digest != a.current.summary_digest:
         raise DomainError("SOLO_SUMMARY_STALE", 409)
-    progress = _with_current(a, candidate_summary=None, summary_digest=None)
+    progress = _with_current(a, candidate_summary=None, summary_digest=None, source_factors=[])
     return replace(a, state="in_dialogue", progress=progress)
 
 

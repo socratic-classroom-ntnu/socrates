@@ -750,6 +750,20 @@ def _located(citations, texts: dict) -> list[dict]:
     return located
 
 
+def _apply_cited_turn(
+    a: AttemptState, key: str, turn: SoloTutorTurn, texts: dict[str, tuple[str, str]]
+) -> AttemptState | None:
+    """Keep a verified quotation and its teacher-only tags together across voice and text."""
+    sources = []
+    factors = []
+    for citation in turn.summary.sources:
+        located = _located([citation], texts)
+        if located:
+            sources.extend(located)
+            factors.append(citation.factor_ids)
+    return machine.apply_tutor_turn(a, key, turn, sources, factors)
+
+
 def _same_text(text: str) -> str:
     """Scenario text compared loosely: width forms folded and whitespace ignored."""
     return "".join(unicodedata.normalize("NFKC", text).split())
@@ -898,8 +912,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
                 _add_message(db, row, "tutor", called[0].reply_text)
         else:
             turn = called[0]
-            sources = _located(turn.summary.sources, prepared["message_texts"])
-            new = machine.apply_tutor_turn(a, key, turn, sources)
+            new = _apply_cited_turn(a, key, turn, prepared["message_texts"])
             if new is not None:
                 _add_message(
                     db,

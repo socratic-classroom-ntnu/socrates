@@ -184,6 +184,7 @@ export default {
     joinActivity: '加入活動',
     scan: '掃描 QR 碼',
     dialogue: '對話',
+    trial: '試答',
     activity: '活動',
     course: '課程',
     projector: '投影畫面',

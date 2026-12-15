@@ -9,6 +9,8 @@ type Props = {
   view: SoloAttemptView
   pending: boolean
   perform(action: SoloAction, body?: Record<string, unknown>): Promise<boolean>
+  /** From SoloDialogueFrame.finished: another page's finished card */
+  finished?: { noSummaryTitle: string }
 }
 
 /** Whether the review shows the final summary card (rather than the bar that writes it). */
@@ -33,10 +35,10 @@ export function useShowTitle(key: string) {
 /** The review after the last scenario (O6): the final summary is written, then the student says
  * 對 or 不太對 with one sentence; a second 不太對 ends it as 未確認. Every button comes from
  * available_actions; the state only picks which part of the review is on screen. */
-export function FinalReview({ view, pending, perform }: Props) {
+export function FinalReview({ view, pending, perform, finished }: Props) {
   const summary = view.final_summary
   if (view.state === 'reflecting' && summary) return <FinalCheck view={view} summary={summary} pending={pending} perform={perform} />
-  if (view.state === 'completed') return <FinalDone view={view} />
+  if (view.state === 'completed') return <FinalDone view={view} finished={finished} />
   return <FinalBar view={view} pending={pending} perform={perform} />
 }
 
@@ -119,7 +121,7 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
   </section>
 }
 
-function FinalDone({ view }: { view: SoloAttemptView }) {
+function FinalDone({ view, finished }: Pick<Props, 'view' | 'finished'>) {
   const { t } = useT('solo')
   const summary = view.final_summary
   const cardRef = useShowTitle('done')
@@ -127,7 +129,7 @@ function FinalDone({ view }: { view: SoloAttemptView }) {
     <header>
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div>
-        <h2 id="solo-final-title">{summary ? t('final.doneTitle') : t('final.doneNoSummary')}</h2>
+        <h2 id="solo-final-title">{summary ? t('final.doneTitle') : finished?.noSummaryTitle ?? t('final.doneNoSummary')}</h2>
         {view.final_status && <p className={`solo-final__status solo-final__status--${view.final_status}`}>
           {t(view.final_status === 'confirmed' ? 'final.confirmed' : 'final.unconfirmed')}
         </p>}
@@ -135,9 +137,9 @@ function FinalDone({ view }: { view: SoloAttemptView }) {
     </header>
     <Feedback view={view} />
     {summary && <SummaryBody summary={summary} />}
-    <div className="solo-viewpoint__actions">
+    {!finished && <div className="solo-viewpoint__actions">
       <ButtonLink variant="outline" to={`/learn/activities/${view.activity_id}`}>{t('final.back')}</ButtonLink>
-    </div>
+    </div>}
   </section>
 }
 

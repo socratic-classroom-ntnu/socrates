@@ -1,0 +1,495 @@
+/*
+ * 「AI 出題」分頁：拖放區、教材清單、生成中與完成狀態的樣式。
+ * 中段（拖放框、兩張卡、輸入區、清單）在欄內捲動，底部按鈕固定；樣式沿用題庫推薦分頁的卡片、按鈕尺寸。
+ */
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+  transition: opacity 0.2s;
+}
+
+/* 生成中：整塊變淡、不能操作（每列換成小轉圈） */
+.busy {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* 拖放框：虛線圓角，拖曳中變淺綠底、深綠實線 */
+.drop {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 200px;
+  box-sizing: border-box;
+  padding: 18px 12px 16px;
+  border: 1px dashed var(--ui-color-border);
+  border-radius: 10px;
+  background: var(--ui-color-panel-hover);
+  text-align: center;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.dragging {
+  border-style: solid;
+  border-color: var(--ui-color-primary);
+  background: var(--ui-color-primary-soft);
+}
+
+.fan {
+  position: relative;
+  width: 136px;
+  height: 56px;
+  margin-bottom: 10px;
+}
+
+.fanCard {
+  position: absolute;
+  top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--ui-color-line);
+  border-radius: 10px;
+  background: var(--ui-color-panel);
+  color: var(--ui-color-muted);
+  box-shadow: 0 1px 4px rgba(31, 36, 33, 0.06);
+  transition: transform 0.25s;
+}
+
+.fanLeft {
+  left: 4px;
+  transform: rotate(-12deg);
+}
+
+.fanRight {
+  right: 4px;
+  transform: rotate(12deg);
+}
+
+.fanMiddle {
+  top: 3px;
+  left: 50%;
+  z-index: 1;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  border-color: var(--ui-color-primary-soft);
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+  box-shadow: 0 3px 8px rgba(31, 36, 33, 0.1);
+}
+
+.dragging .fanLeft {
+  transform: translate(-5px, -3px) rotate(-17deg);
+}
+
+.dragging .fanRight {
+  transform: translate(5px, -3px) rotate(17deg);
+}
+
+.dragging .fanMiddle {
+  transform: translateY(-5px);
+}
+
+.dropTitle {
+  margin: 0;
+  color: var(--ui-color-ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.dropSub {
+  margin: 4px 0 0;
+  color: var(--ui-color-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+
+/* 「上傳」：小的主色外框按鈕（同題庫推薦的「使用這題」30 高） */
+.upload {
+  gap: 4px;
+  min-height: 30px;
+  margin-top: 12px;
+  padding: 0 11px;
+  border-color: var(--ui-color-primary);
+  background: var(--ui-color-panel);
+  color: var(--ui-color-primary);
+  font-size: 13px;
+}
+
+.fileInput {
+  display: none;
+}
+
+/* 「貼上文字」「加入連結」兩張卡 */
+.adders {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.adder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 13px 8px 12px;
+  border: 1px solid var(--ui-color-line);
+  border-radius: 10px;
+  background: var(--ui-color-panel);
+  color: var(--ui-color-ink-soft);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.adder:hover:not(:disabled) {
+  background: var(--ui-color-panel-hover);
+}
+
+.adder:focus-visible {
+  outline: 3px solid var(--ui-color-primary);
+  outline-offset: 2px;
+}
+
+.adder svg {
+  margin-bottom: 2px;
+}
+
+.adderOn,
+.adderOn:hover:not(:disabled) {
+  border-color: var(--ui-color-primary);
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+}
+
+.adderTitle {
+  color: var(--ui-color-ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.adderSub {
+  color: var(--ui-color-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+/* 點了卡片之後展開的輸入區 */
+.composer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--ui-color-primary);
+  border-radius: 10px;
+  background: var(--ui-color-panel);
+}
+
+.composerText,
+.composerUrl {
+  box-sizing: border-box;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ui-color-ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+.composerText {
+  min-height: 86px;
+}
+
+.composerUrl {
+  min-height: 32px;
+}
+
+.composerText:focus,
+.composerUrl:focus {
+  outline: none;
+}
+
+.composerActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.small {
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 13px;
+}
+
+/* 已加入的檔案、文字、連結：同一種列 */
+.items {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 4px 5px 6px;
+  border: 1px solid var(--ui-color-line);
+  border-radius: 10px;
+  background: var(--ui-color-panel);
+}
+
+.icon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--ui-color-panel);
+}
+
+.pdf {
+  background: var(--ui-color-ended-ink);
+}
+
+.slides {
+  background: var(--ui-color-voice-gold-ink);
+}
+
+.word {
+  background: var(--ui-color-info);
+}
+
+.picture {
+  background: var(--ui-color-success);
+}
+
+.soft {
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ui-color-ink);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.url {
+  color: var(--ui-color-info);
+}
+
+.size {
+  color: var(--ui-color-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.unread {
+  color: var(--ui-color-danger);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 只讀了一部分：不是錯誤，灰字提示 */
+.partial {
+  color: var(--ui-color-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.remove {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.rowSpin {
+  display: flex;
+  justify-content: center;
+  width: 28px;
+}
+
+.spinner,
+.spinnerSmall {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: var(--ui-color-panel);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.spinnerSmall {
+  width: 14px;
+  height: 14px;
+  border-color: var(--ui-color-primary-soft);
+  border-top-color: var(--ui-color-primary);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .spinnerSmall {
+    animation-duration: 2.4s;
+  }
+}
+
+/* 出處：「出處」展開的報導列表 */
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ui-color-bg);
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sources a {
+  color: var(--ui-color-info);
+  text-decoration: none;
+}
+
+.sources a:hover {
+  text-decoration: underline;
+}
+
+.outlet {
+  margin-right: 6px;
+  color: var(--ui-color-ink-soft);
+  font-weight: 700;
+}
+
+.suggestion {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ui-color-info-soft);
+  color: var(--ui-color-info);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.inlineError {
+  margin: 0;
+  font-size: 13px;
+}
+
+.errorLink {
+  color: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.foot {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--ui-color-line);
+}
+
+.grow {
+  flex: 1;
+  gap: 8px;
+}
+
+/* 生成中的按鈕：維持主色，不用一般 disabled 的灰 */
+.working:disabled {
+  background: var(--ui-color-primary);
+  border-color: var(--ui-color-primary);
+  color: var(--ui-color-panel);
+  opacity: 0.85;
+}
+
+.done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ui-color-primary);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sourcesToggle {
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-color-info);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* 覆蓋確認的新內容預覽 */
+.preview {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--ui-color-bg);
+}
+
+.previewTitle {
+  margin: 0 0 6px;
+  color: var(--ui-color-ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* 新內容的情境：固定高度（原本 3 行約 64px 的兩倍），放不下就在框裡捲動，不截斷 */
+.previewBody {
+  height: 128px;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--ui-color-ink-soft);
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

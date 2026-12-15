@@ -30,6 +30,16 @@ LANGUAGE_CODES = {"zh-Hant": "cmn-Hans-CN", "zh-Hans": "cmn-Hans-CN", "en": "en-
 EventKind = Literal["audio", "input_text", "output_text", "turn_complete", "interrupted"]
 
 
+def cut_note(heard: str) -> dict[str, Any]:
+    """What Gemini is told when the student talked over its last reply."""
+    if heard.strip():
+        said = f"學生只聽到「{heard}」，後面的內容學生沒有聽到"
+    else:
+        said = "學生一個字都沒有聽到"
+    text = f"（說明，不用回應：你上一段話被學生打斷了，{said}。之後不要提到學生沒有聽到的部分。）"
+    return {"turns": [{"role": "user", "parts": [{"text": text}]}], "turnComplete": False}
+
+
 @dataclass(frozen=True)
 class LiveEvent:
     """One thing the voice model sent: audio, a piece of either transcript, or a turn marker."""
@@ -53,6 +63,15 @@ class GeminiLiveSession:
     async def send_text(self, text: str) -> None:
         turn = {"turns": [{"role": "user", "parts": [{"text": text}]}], "turnComplete": True}
         await self.ws.send(json.dumps({"clientContent": turn}))
+
+    async def cut(self, heard_ms: int, heard: str) -> None:
+        """The student talked over the last reply and heard only ``heard`` of it.
+
+        Gemini has no way to truncate what it said, so it is told in a turn left incomplete
+        (``turnComplete: false``): it takes the note in without answering it. If a model does not
+        take such a turn, the session ends, and the relay opens a new one carrying the cut history.
+        """
+        await self.ws.send(json.dumps({"clientContent": cut_note(heard)}))
 
     async def events(self) -> AsyncIterator[LiveEvent]:
         async for raw in self.ws:

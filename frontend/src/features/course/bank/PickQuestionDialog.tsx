@@ -5,8 +5,9 @@ import { Dialog } from '../../../components/Dialog'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
 import { BankListPreview } from './BankListPreview'
+import { TrialAction, trialNote, useTrialRecords } from './Trial'
 import { CheckIcon } from './icons'
-import { type QuestionText, sameQuestion } from './sameQuestion'
+import { isApplied, type QuestionText } from './sameQuestion'
 import { tabPanel, Tabs } from './Tabs'
 import styles from './PickQuestionDialog.module.css'
 
@@ -41,6 +42,7 @@ export function PickQuestionDialog({ onClose, onUse, current, disabled = false }
   const idBase = useId()
   const store = useResource<Topic[]>('/solo/practice/bank')
   const mine = useResource<BankList>('/teacher-bank/items')
+  const records = useTrialRecords()
   const [tab, setTab] = useState<Tab>('store')
   // 每個分頁自己選中的題目；null 表示第一題
   const [picked, setPicked] = useState<Record<Tab, string | null>>({ store: null, mine: null })
@@ -57,7 +59,7 @@ export function PickQuestionDialog({ onClose, onUse, current, disabled = false }
   const selectedId = rows.some(row => row.id === picked[tab]) ? picked[tab] : rows[0]?.id ?? null
   const selected = rows.find(row => row.id === selectedId) ?? null
   const loading = resource.data === null && resource.error == null
-  const applied = selected !== null && current !== undefined && sameQuestion(current, selected)
+  const applied = selected !== null && current !== undefined && isApplied(current, selected)
 
   function switchTo(next: Tab) {
     setTab(next)
@@ -104,6 +106,8 @@ export function PickQuestionDialog({ onClose, onUse, current, disabled = false }
               emptyText={loading ? t('loading') : t('noMatch')}
               rowDetail={row => t(`practice:category.${row.category}`)}
               tag={row => t(`practice:category.${row.category}`)}
+              headerActions={row => <TrialAction source={{ kind: 'topic', id: row.id }} />}
+              note={row => trialNote(records.data, row)}
             />
             : <BankListPreview
               className={styles.card}
@@ -115,6 +119,8 @@ export function PickQuestionDialog({ onClose, onUse, current, disabled = false }
               fieldLabel={t('pick.fieldLabel')}
               emptyText={loading ? t('loading') : t('pick.mineEmpty')}
               rowDetail={row => firstLine(row.scenario)}
+              headerActions={row => <TrialAction source={{ kind: 'bankItem', id: row.id }} />}
+              note={row => trialNote(records.data, row)}
             />}
       </div>
     </div>

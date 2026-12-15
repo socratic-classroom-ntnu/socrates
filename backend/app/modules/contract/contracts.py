@@ -89,6 +89,14 @@ REASON_CODES: dict[str, tuple[str, ...]] = {
     "EXPANSION_LOCKED": ("course_management",),
     "EXPANSION_STALE": ("course_management",),
     "EXPANSION_UNAVAILABLE": ("course_management",),
+    "AI_DRAFT_FAILED": ("course_management",),
+    "AI_DRAFT_FILE_TOO_LARGE": ("course_management",),
+    "AI_DRAFT_FILE_TYPE": ("course_management",),
+    "AI_DRAFT_MATERIALS_REQUIRED": ("course_management",),
+    "AI_DRAFT_TIMEOUT": ("course_management",),
+    "AI_DRAFT_TOO_MANY": ("course_management",),
+    "AI_DRAFT_UNAVAILABLE": ("course_management",),
+    "AI_DRAFT_UNREADABLE": ("course_management",),
     "FEEDBACK_MESSAGE_REQUIRED": ("feedback",),
     "FEEDBACK_NOT_FOUND": ("feedback",),
     "FEEDBACK_SCREENSHOT_INVALID": ("feedback",),
@@ -170,6 +178,7 @@ REASON_CODES: dict[str, tuple[str, ...]] = {
     "TEACHER_BANK_ITEM_NOT_FOUND": ("course_management",),
     "TEACHER_MEMBERSHIP_REQUIRED": ("classroom_core", "group_dialogue"),
     "TEACHER_TEMPORARY_ALIAS_CONFIRMATION_REQUIRED": ("group_dialogue",),
+    "TRIAL_UNAVAILABLE": ("solo_activity",),
     "TYPED_STATEMENT_AND_PARENT_IDS_REQUIRED": ("group_dialogue",),
 }
 

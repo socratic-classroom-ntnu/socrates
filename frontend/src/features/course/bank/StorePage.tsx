@@ -10,6 +10,7 @@ import { CoursePickerDialog } from './CoursePickerDialog'
 import { BookmarkIcon } from './icons'
 import { matchesSearch, sameQuestion } from './sameQuestion'
 import { useSelectedItem } from './selection'
+import { TrialAction, trialNote, useTrialRecords } from './Trial'
 import { SearchBox } from './SearchBox'
 import styles from './BankPage.module.css'
 
@@ -29,6 +30,7 @@ export function StorePage() {
   const { t } = useT('teacherBank')
   const store = useResource<Topic[]>('/solo/practice/bank')
   const mine = useResource<BankList>('/teacher-bank/items')
+  const records = useTrialRecords()
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<string | null>(null)
   // 這次存過的題目：存完當下按鈕就變，不用等個人題庫重新讀
@@ -92,6 +94,8 @@ export function StorePage() {
       emptyText={emptyText}
       rowDetail={item => t(`practice:category.${item.category}`)}
       tag={item => t(`practice:category.${item.category}`)}
+      headerActions={item => <TrialAction source={{ kind: 'topic', id: item.id }} />}
+      note={item => trialNote(records.data, item)}
       footnote={t('store.footnote')}
       footerActions={item => {
         const done = isSaved(item)

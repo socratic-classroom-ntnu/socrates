@@ -3,6 +3,7 @@ status allows, and the request/response models."""
 
 from typing import Annotated, Literal, Protocol
 
+from fastapi import UploadFile
 from pydantic import Field, StringConstraints, field_validator, model_validator
 from sqlalchemy.orm import Session
 
@@ -194,6 +195,60 @@ class ActivityDraft(Strict):
     scenario: str = Field(min_length=1, max_length=300)
     starts_at: float | None = None
     ends_at: float
+
+
+class ActivityDraftMaterials(Strict):
+    """AI 出題's request (multipart/form-data): what the teacher added in the panel. Each field
+    repeats once per item; at least one item is needed (AI_DRAFT_MATERIALS_REQUIRED), and at most
+    10 texts, 5 links and 10 files (AI_DRAFT_TOO_MANY)."""
+
+    texts: list[str] = Field(default_factory=list)
+    urls: list[str] = Field(default_factory=list)
+    files: list[UploadFile] = Field(default_factory=list)
+
+
+# Why a material was cut or could not be read (course_management.draft_materials.Note).
+DraftSourceNote = Literal[
+    "truncated",
+    "empty",
+    "unreadable",
+    "scanned",
+    "encrypted",
+    "too_many_images",
+    "blocked",
+    "timeout",
+    "too_large",
+    "unsupported",
+    "fetch_failed",
+    "not_used",
+]
+
+
+class ActivityDraftSource(Strict):
+    """One source of a generated draft: a material the teacher added (file, text, url — index is
+    its place among the request's items of that kind) with whether it could be read, or a report
+    the AI's web search found and used (search; url is the report's, outlet its media name)."""
+
+    kind: Literal["file", "text", "url", "search"]
+    index: int
+    name: str
+    url: str | None = None
+    outlet: str | None = None
+    ok: bool
+    note: DraftSourceNote | None = None
+    # How many characters of a text material were read (note=truncated: only these); None for
+    # a picture, a search report, or a material that could not be read.
+    chars: int | None = None
+
+
+class ActivityDraftGenerated(Strict):
+    """AI 出題's answer: the form's two fields (not saved), where they came from, and — when the
+    materials were thin and the connection could not search — what is worth adding."""
+
+    title: str = Field(min_length=1, max_length=40)
+    scenario: str = Field(min_length=1, max_length=300)
+    sources: list[ActivityDraftSource]
+    suggestion: str | None = None
 
 
 class ActivityDetailsUpdate(Strict):

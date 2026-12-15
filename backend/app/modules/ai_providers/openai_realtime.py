@@ -9,8 +9,10 @@ talks to. Three things differ from Gemini and are handled here:
   answer (even after `response.done`). The relay learns the student finished from `input_text`
   arriving before any output, so every output event waits until the student's transcript is out.
 - Interruptions: OpenAI keeps the whole answer in its context unless told how much was heard.
-  The heard length is estimated from the time since the answer's first audio was released, never
-  past the audio actually released (Fizzy 12/04: no playback report from the browser).
+  Only the browser knows how much of an answer played (OpenAI sends audio far faster than it
+  plays, so the answer is usually complete long before the student talks over it). The browser
+  reports the milliseconds it played and the relay passes them to ``cut``, which truncates the
+  answer there, never past the audio actually released.
 """
 
 from __future__ import annotations
@@ -81,16 +83,23 @@ def _add(total: dict[str, Any], more: dict[str, Any]) -> None:
 class OpenAIRealtimeSession:
     def __init__(self, ws: Any, clock: Callable[[], float]) -> None:
         self.ws = ws
-        self.clock = clock
+        self.clock = clock  # kept for callers; timings now come from the browser
         # Every response's usage added up, cancelled ones included, for the cost readback.
         self.usage: dict[str, Any] = {}
         self.awaiting: set[str] = set()  # student audio items whose transcript is not out yet
         self.held: list[LiveEvent] = []
-        self.item: str | None = None  # the answer being played
-        self.first_audio_at: float | None = None
+        self.item: str | None = None  # the answer being generated
         self.released_bytes = 0
         # An answer cut off before any of it was released: the rest of it is dropped unheard.
         self.dropping = False
+        # The last answer any audio of was released, kept after it is generated: it may still be
+        # playing in the browser when the student talks over it.
+        self.last_item: str | None = None
+        self.last_released = 0
+        # The student talked over an answer still being generated: the rest of it is not released,
+        # and the truncation waits until OpenAI has finished the item.
+        self.cut_off = False
+        self.cut_at: int | None = None
 
     async def send_audio(self, pcm: bytes) -> None:
         data = base64.b64encode(upsample_16k_to_24k(pcm)).decode()
@@ -142,15 +151,18 @@ class OpenAIRealtimeSession:
             return await self._interrupted()
         if kind == "response.done":
             _add(self.usage, (message.get("response") or {}).get("usage") or {})
-            out = [] if self.dropping else self._out(LiveEvent("turn_complete"))
-            self.item, self.first_audio_at, self.released_bytes = None, None, 0
-            self.dropping = False
+            out = [] if self.dropping else self._out(LiveEvent("turn_complete"), always=True)
+            self.item, self.released_bytes = None, 0
+            self.dropping, self.cut_off = False, False
+            if self.cut_at is not None:
+                heard_ms, self.cut_at = self.cut_at, None
+                await self._truncate(self.last_item, heard_ms)
             return out
         return []
 
-    def _out(self, event: LiveEvent) -> list[LiveEvent]:
+    def _out(self, event: LiveEvent, always: bool = False) -> list[LiveEvent]:
         """An output event, held while a student transcript is still to come."""
-        if self.dropping:
+        if self.dropping or (self.cut_off and not always):
             return []
         if self.awaiting:
             self.held.append(event)
@@ -168,34 +180,57 @@ class OpenAIRealtimeSession:
 
     def _released(self, event: LiveEvent) -> None:
         if event.kind == "audio" and isinstance(event.data, bytes):
-            if self.first_audio_at is None:
-                self.first_audio_at = self.clock()
+            if self.last_item != self.item:
+                self.last_item, self.last_released = self.item, 0
             self.released_bytes += len(event.data)
+            self.last_released += len(event.data)
 
     async def _interrupted(self) -> list[LiveEvent]:
-        """The student spoke while an answer was being played: cut it where it was heard."""
+        """The student spoke while an answer was still being generated.
+
+        Once an answer is fully generated OpenAI no longer reports this, even while the browser
+        is still playing it: the browser notices the student itself and reports through ``cut``.
+        """
         if self.item is None:
             return []  # no answer under way: the student simply started talking
-        if self.first_audio_at is None:
+        if self.released_bytes == 0:
             if not any(e.kind in ("audio", "output_text") for e in self.held):
                 return []
             # Still held behind the student's transcript: nothing of it was heard.
-            await self._truncate(0)
+            await self._truncate(self.item, 0)
             self.held = [e for e in self.held if e.kind not in ("audio", "output_text")]
             self.dropping = True
             return []
-        played_ms = int((self.clock() - self.first_audio_at) * 1000)
-        heard_ms = min(played_ms, self.released_bytes // BYTES_PER_MS)
-        await self._truncate(heard_ms)
-        self.held.clear()
-        self.item, self.first_audio_at, self.released_bytes = None, None, 0
+        # Part of it was played: the rest is not released, and the browser reports how much of it
+        # the student heard (the truncation uses that, not an estimate made here).
+        self.held = [e for e in self.held if e.kind not in ("audio", "output_text")]
+        self.cut_off = True
         return [LiveEvent("interrupted")]
 
-    async def _truncate(self, heard_ms: int) -> None:
+    async def cut(self, heard_ms: int, heard: str) -> None:
+        """The browser stopped the last answer after ``heard_ms`` of it: OpenAI keeps only that.
+
+        ``heard`` (the transcript of that part) is what Gemini needs; OpenAI cuts by time.
+        """
+        if self.last_item is None:
+            return
+        heard_ms = max(0, min(heard_ms, self.last_released // BYTES_PER_MS))
+        if self.item == self.last_item:
+            # Still being generated: nothing more of it goes out, and OpenAI truncates an item
+            # only once it is complete, so the truncation goes with response.done.
+            self.cut_off = True
+            self.held = [e for e in self.held if e.kind not in ("audio", "output_text")]
+            self.cut_at = heard_ms
+            return
+        await self._truncate(self.last_item, heard_ms)
+
+    async def _truncate(self, item: str | None, heard_ms: int) -> None:
+        if item is None:
+            return
         await self._send(
             {
                 "type": "conversation.item.truncate",
-                "item_id": self.item,
+                "item_id": item,
                 "content_index": 0,
                 "audio_end_ms": heard_ms,
             }

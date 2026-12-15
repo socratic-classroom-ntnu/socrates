@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 from app.modules.llm_runtime.contracts import (
+    ActivityDraftOutput,
     ActivityExpansion,
     DynamicResult,
     GroupTutorTurn,
@@ -14,10 +15,12 @@ from app.modules.llm_runtime.contracts import (
     RadarScores,
     ScenarioExtension,
     ScriptAssistResult,
+    SoloTutorTurn,
     StanceClassification,
     SummaryResult,
     TutorTurn,
     VoiceConfirmation,
+    WebResearch,
 )
 from app.modules.llm_runtime.repositories import Program
 from app.modules.platform.storage import digest
@@ -39,7 +42,10 @@ SCHEMAS = {
     "RadarDimensions": RadarDimensions,
     "RadarScores": RadarScores,
     "StanceClassification": StanceClassification,
+    "SoloTutorTurn": SoloTutorTurn,
     "VoiceConfirmation": VoiceConfirmation,
+    "ActivityDraftOutput": ActivityDraftOutput,
+    "WebResearch": WebResearch,
 }
 
 
@@ -53,11 +59,13 @@ JOB_KINDS = (
     "llm_student_turn",
 )
 # Request-time programs (no classroom job); same file, same validation.
-# solo_tutor shares personal_tutor's output schema but never recaps in its reply: in a solo
-# activity the backend alone decides when the student confirms.
+# solo_tutor never recaps in its reply: in a solo activity the backend alone decides when the
+# student confirms.
 # scenario_extension writes a solo student's next scenario; the first one is the teacher's text.
 # The rest are the solo activity's programs, called by course-management and solo-activity;
 # voice_confirmation judges a spoken answer to a summary read out in voice mode.
+# activity_draft writes a new activity's title and scenario from the teacher's materials (AI 出題);
+# activity_research looks up reports with the provider's web search when those are too thin.
 REQUEST_PROGRAMS = (
     "ai_script_authoring",
     "solo_tutor",
@@ -69,6 +77,8 @@ REQUEST_PROGRAMS = (
     "radar_dimensions",
     "radar_scoring",
     "voice_confirmation",
+    "activity_draft",
+    "activity_research",
 )
 # L0 路由；compile_program 依角色載入 L1＋L2（app/modules/llm_runtime/iron_rules.py）。
 IRON_RULES_SKILL = "iron-rules/ROUTER.json"

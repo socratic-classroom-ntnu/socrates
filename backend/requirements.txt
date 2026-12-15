@@ -10,6 +10,11 @@ pyyaml==6.0.2
 argon2-cffi==23.1.0
 
 httpx==0.28.1
+# AI 出題：老師上傳的檔案（multipart 表單）與 PDF 抽文字（course_management.draft_materials）
+python-multipart==0.0.20
+pypdf==6.21.4
+# 圖片縮到模型收得下的大小再送（Anthropic 單張 5 MB）
+pillow==12.3.0
 
 websockets==14.2
 # One Chinese script when comparing Gemini Live transcripts (solo_activity.voice_readout)

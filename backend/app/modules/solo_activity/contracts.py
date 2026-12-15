@@ -266,6 +266,7 @@ class SoloAttemptView(View):
     # One 不太對 was already given: the next one ends the attempt as 未確認.
     final_revised: bool
     available_actions: list[SoloAction]
+    voice_available: bool
 
 
 class SendMessageBody(TrimmedModel):

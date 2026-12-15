@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../../../i18n/useT'
-import { useFeatures } from '../../../shared/publicConfig'
 import { IconButton } from '../../../ui'
 import { useFloatingVoiceCard } from './useFloatingVoiceCard'
 import { HobermanSphere } from './HobermanSphere'
@@ -61,7 +60,6 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
   composer?: ReactNode | ((entry: VoiceEntry | undefined, finishing: boolean) => ReactNode)
 }) {
   const { t } = useT('solo')
-  const { features } = useFeatures()
   const voice = useSoloVoice(view, onView, onSaid, onLeft)
   const [wantsFull, setWantsFull] = useState(false)
   const full = wantsFull && voice.active
@@ -81,7 +79,7 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
     : reason === 'disabled' || reason === 'quota' || reason === 'unavailable'
   // The card stays in the left column while voice is offered at all; it starts only when the
   // backend offers a spoken step (not while Socrates is still replying to a typed message).
-  const offered = features.voice_mode === true && !refused
+  const offered = view.voice_available && !refused
   const startable = !voice.finishing && micAllowed(view)
   const ended = reason === 'unavailable' ? t('practiceUnavailable')
     : reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')

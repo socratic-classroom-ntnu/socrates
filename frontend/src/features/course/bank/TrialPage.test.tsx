@@ -141,10 +141,11 @@ test('another teacher’s or a missing trial says so and offers a way back', asy
 // 完成標準 2「語音能用」：語音照學生頁現有的，後台開著語音時試答頁有語音入口；看紀錄時沒有（唯讀）
 describe('voice, when the admin has it on', () => {
   function openWithVoice(url: string) {
+    const voiceAvailableAttempt = { ...attempt, voice_available: true }
     mockApi({
       'GET /auth/me': signedInTeacher,
-      'GET /solo/trials/t-1': { title: '說謊救朋友', attempt },
-      'GET /solo/trials/t-1?record=1': { title: '說謊救朋友', attempt: { ...attempt, available_actions: [] } },
+      'GET /solo/trials/t-1': { title: '說謊救朋友', attempt: voiceAvailableAttempt },
+      'GET /solo/trials/t-1?record=1': { title: '說謊救朋友', attempt: { ...voiceAvailableAttempt, available_actions: [] } },
     })
     render(<MemoryRouter initialEntries={[url]}>
       <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>

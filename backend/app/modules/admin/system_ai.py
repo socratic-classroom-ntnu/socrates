@@ -3,6 +3,8 @@
 Reading and saving the system account's connection stays here.
 """
 
+import time
+
 from sqlalchemy.orm import Session
 
 from app.modules.admin.contracts import (
@@ -74,6 +76,23 @@ def save(db: Session, config: ai_service.PlatformConfig, actor_id: str, seen: fl
     if (row.updated_at if row is not None else None) != seen:
         raise DomainError("SYSTEM_AI_CHANGED", 409)
     ai_service.save_platform_profile(db, owner.id, config, actor_id)
+
+
+def delete(db: Session, actor_id: str, seen: float) -> None:
+    """Forget the saved system key; the timestamp prevents deleting a newer admin's change."""
+    owner = course_service.lock_practice_owner(db)
+    row = ai_service.platform_profile(db, owner.id)
+    if row is None or row.updated_at != seen:
+        raise DomainError("SYSTEM_AI_CHANGED", 409)
+    row.enabled = False
+    row.encrypted_secret = None
+    row.secret_last4 = None
+    row.updated_at = time.time()
+    row.metadata_json = {
+        **(row.metadata_json or {}),
+        "admin_deleted": True,
+        "updated_by_account_id": actor_id,
+    }
 
 
 def configured(db: Session) -> bool:

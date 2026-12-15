@@ -110,31 +110,53 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   // 從「先試一次」回來：去之前的清單（含 AI 帶入的標記）還在這個分頁的 sessionStorage 裡
   const [snapshot] = useState(() => fromTrial && account ? readMaterialSnapshot(account.id, course.id) : null)
   const [materials, setMaterials] = useState<ActivityMaterial[]>(snapshot?.materials ?? [])
-  const [materialsChanged, setMaterialsChanged] = useState(Boolean(snapshot?.materials.length))
   const [materialsFailed, setMaterialsFailed] = useState(false)
   // AI 出題帶入的是哪幾筆、老師按 × 移除過哪些（不再帶回）；只在這一頁，存檔前不打後端
   const [ai, setAi] = useState<AiMaterialState>(snapshot?.ai ?? emptyAiState())
   const [importing, setImporting] = useState(false)
   const [importFailed, setImportFailed] = useState(0)
+  // 上傳與存檔會在兩次 render 之間交錯：存檔時要拿的是最新的清單，不是按下按鈕那一刻的
   const materialsNow = useRef(materials)
-  materialsNow.current = materials
+  // 清單有沒有動過（沒動就不送 PUT）；只有存檔流程讀它，不需要重畫
+  const changedNow = useRef(Boolean(snapshot?.materials.length))
   const aiNow = useRef(ai)
   aiNow.current = ai
   const importQueue = useRef<Promise<void>>(Promise.resolve())
+  // 卡片上還在路上的上傳與加連結：存檔前要等它們回來，否則活動會在沒有附件的情況下發布
+  const pendingWork = useRef(new Set<Promise<void>>())
   const viewId = view?.id ?? null
+  // 編輯既有活動：清單讀回來之前不能增刪，否則晚到的舊清單會蓋掉剛上傳的檔
+  const [materialsLoading, setMaterialsLoading] = useState(viewId !== null)
   useEffect(() => {
     if (!viewId) return
     let live = true
     ;(api(`/activities/${viewId}/materials`) as Promise<{ items: ActivityMaterial[] }>).then(
-      list => { if (live) setMaterials(list.items) },
-      () => { if (live) setMaterialsFailed(true) },
+      list => { if (live) { setMaterialsNow(list.items); setMaterialsLoading(false) } },
+      () => { if (live) { setMaterialsFailed(true); setMaterialsLoading(false) } },
     )
     return () => { live = false }
   }, [viewId])
 
-  function changeMaterials(items: ActivityMaterial[]) {
+  function setMaterialsNow(items: ActivityMaterial[]) {
+    materialsNow.current = items
     setMaterials(items)
-    setMaterialsChanged(true)
+  }
+
+  function changeMaterials(items: ActivityMaterial[]) {
+    setMaterialsNow(items)
+    changedNow.current = true
+  }
+
+  function trackMaterialWork(work: Promise<void>) {
+    pendingWork.current.add(work)
+    const done = () => { pendingWork.current.delete(work) }
+    work.then(done, done)
+  }
+
+  /** Every upload, link and AI import still on its way has come back (each settles on its own). */
+  async function materialsSettled() {
+    while (pendingWork.current.size) await Promise.allSettled([...pendingWork.current])
+    await importQueue.current
   }
 
   function removedMaterial(item: ActivityMaterial) {
@@ -166,11 +188,9 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
           const added = source.kind === 'pdf'
             ? await uploadActivityMaterial(course.id, source.file)
             : await addActivityMaterialLink(course.id, source.url)
-          materialsNow.current = [...materialsNow.current, added]
           aiNow.current = { ...aiNow.current, fromAi: { ...aiNow.current.fromAi, [added.id]: source.key } }
-          setMaterials(materialsNow.current)
+          changeMaterials([...materialsNow.current, added])
           setAi(aiNow.current)
-          setMaterialsChanged(true)
         } catch {
           failed += 1
         }
@@ -181,13 +201,14 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   }
 
   /** The whole list onto the activity; nothing to send when it was not touched. Everything in the
-   * list is for students (× takes one out). */
+   * list is for students (× takes one out). Callers wait for materialsSettled() first, and the card
+   * is blocked while saving, so the list sent is the one the teacher sees. */
   async function saveMaterials(activityId: string) {
-    if (!materialsChanged) return
-    const items: ActivityMaterialChoice[] = materials.map(item => ({ id: item.id, visible: true }))
+    if (!changedNow.current) return
+    const items: ActivityMaterialChoice[] = materialsNow.current.map(item => ({ id: item.id, visible: true }))
     const saved = await api(`/activities/${activityId}/materials`, 'PUT', { items }) as { items: ActivityMaterial[] }
-    setMaterials(saved.items)
-    setMaterialsChanged(false)
+    setMaterialsNow(saved.items)
+    changedNow.current = false
   }
 
   const draftKey = mode === 'readonly' || !account ? null
@@ -312,6 +333,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   async function saveNew(publish: boolean) {
     if (!check()) return
     await run(async () => {
+      await materialsSettled()
       const sent = edits.current
       const created: View = await api(`/courses/${course.id}/activities`, 'POST', draftBody())
       await saved(sent)
@@ -334,6 +356,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   async function saveExisting(publish: boolean) {
     if (!view || !check()) return
     await run(async () => {
+      await materialsSettled()
       const sent = edits.current
       await api(`/activities/${view.id}`, 'PUT', draftBody())
       const current = await saved(sent)
@@ -362,9 +385,10 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     const original = view.ends_at === null ? null : fromEpochSeconds(view.ends_at)
     const end = toEpochSeconds(form.end.date, form.end.time)
     if (end !== null && (original?.date !== form.end.date || original?.time !== form.end.time)) body.ends_at = end
-    // 沒有改任何東西：和成功一樣回課程頁，不送 PATCH
-    if (Object.keys(body).length === 0 && !materialsChanged) return navigate(coursePath)
     await run(async () => {
+      await materialsSettled()
+      // 沒有改任何東西：和成功一樣回課程頁，不送 PATCH
+      if (Object.keys(body).length === 0 && !changedNow.current) return navigate(coursePath)
       const sent = edits.current
       if (Object.keys(body).length > 0) await api(`/activities/${view.id}`, 'PATCH', body)
       await saveMaterials(view.id)
@@ -504,7 +528,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
           : <MaterialsCard courseId={course.id} items={materials} onChange={changeMaterials} readOnly={readonlyAll}
             onRemoved={removedMaterial} onRestored={restoredMaterial}
             removed={view?.status === 'ended'} copiedFromEnded={navState?.copiedFromEnded === true && materials.length === 0}
-            importing={importing} importFailed={importFailed} />}
+            importing={importing} importFailed={importFailed}
+            loading={materialsLoading} blocked={busy} onWork={trackMaterialWork} />}
       </div>
       {mode === 'new' && <QuestionSidebar
         courseId={course.id}

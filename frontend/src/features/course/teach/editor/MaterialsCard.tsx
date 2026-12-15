@@ -27,6 +27,12 @@ type Props = {
   /** AI 出題 is bringing its PDFs and links in, or could not bring some */
   importing?: boolean
   importFailed?: number
+  /** The editor is still reading the activity's list: nothing can be added or taken out yet */
+  loading?: boolean
+  /** The editor is saving: the list it sends must not change under it */
+  blocked?: boolean
+  /** Each upload or link on its way, so the editor can wait for it before saving */
+  onWork?(work: Promise<void>): void
 }
 
 /**
@@ -37,7 +43,7 @@ type Props = {
  */
 export function MaterialsCard({
   courseId, items, onChange, readOnly = false, onRemoved, onRestored, removed = false, copiedFromEnded = false,
-  importing = false, importFailed = 0,
+  importing = false, importFailed = 0, loading = false, blocked = false, onWork,
 }: Props) {
   const { t } = useT('materials')
   const [undo, setUndo] = useState<{ item: ActivityMaterial; index: number } | null>(null)
@@ -54,11 +60,14 @@ export function MaterialsCard({
   const latest = useRef(items)
   latest.current = items
   const full = items.length >= MATERIAL_LIMITS.perActivity
+  const locked = loading || blocked
+  const held = useRef(locked)
+  held.current = locked
 
   async function addLink(event: FormEvent) {
     event.preventDefault()
     const value = url.trim()
-    if (!value || busy || full) return
+    if (!value || busy || full || held.current) return
     setError(null)
     setBusy(t('teacher.reading'))
     try {
@@ -73,7 +82,10 @@ export function MaterialsCard({
   }
 
   async function upload(files: FileList | null) {
-    if (!files?.length || busy) return
+    if (!files?.length || busy || held.current) {
+      if (file.current) file.current.value = ''
+      return
+    }
     setError(null)
     for (const picked of Array.from(files)) {
       if (latest.current.length >= MATERIAL_LIMITS.perActivity) {
@@ -143,15 +155,16 @@ export function MaterialsCard({
     <div className="editor-card__body">
       {copiedFromEnded && <p className={styles.removed} role="note"><InfoIcon />{t('teacher.copiedFromEnded')}</p>}
       {!readOnly && <>
-        <form className={styles.add} onSubmit={event => { void addLink(event) }}>
+        <form className={styles.add} onSubmit={event => { const work = addLink(event); onWork?.(work); void work }}>
           <label htmlFor="material-url" className={styles.srOnly}>{t('teacher.urlLabel')}</label>
           <input id="material-url" className={styles.url} type="url" inputMode="url" value={url} placeholder={t('teacher.urlPlaceholder')}
-            maxLength={2000} disabled={Boolean(busy) || full} aria-describedby={full ? 'material-hint' : undefined} onChange={event => setUrl(event.target.value)} />
-          <Button type="submit" variant="outline" className={styles.addButton} disabled={Boolean(busy) || full || !url.trim()}><LinkIcon />{t('teacher.addLink')}</Button>
-          <Button type="button" variant="outline" className={styles.addButton} disabled={Boolean(busy) || full} onClick={() => file.current?.click()}><UploadIcon />{t('teacher.upload')}</Button>
-          <input ref={file} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="material-file" onChange={event => { void upload(event.target.files) }} />
+            maxLength={2000} disabled={Boolean(busy) || full || locked} aria-describedby={full ? 'material-hint' : undefined} onChange={event => setUrl(event.target.value)} />
+          <Button type="submit" variant="outline" className={styles.addButton} disabled={Boolean(busy) || full || locked || !url.trim()}><LinkIcon />{t('teacher.addLink')}</Button>
+          <Button type="button" variant="outline" className={styles.addButton} disabled={Boolean(busy) || full || locked} onClick={() => file.current?.click()}><UploadIcon />{t('teacher.upload')}</Button>
+          <input ref={file} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="material-file" onChange={event => { const work = upload(event.target.files); onWork?.(work); void work }} />
         </form>
         {full && <p id="material-hint" className={styles.hint}>{t('teacher.tooMany', { count: MATERIAL_LIMITS.perActivity })}</p>}
+        {loading && <p role="status" className={styles.hint}>{t('teacher.loading')}</p>}
         {busy && <p role="status" className={styles.hint}>{busy}</p>}
         {importing && <p role="status" className={styles.hint}>{t('teacher.importing')}</p>}
         {!importing && importFailed > 0 && <p role="status" className={styles.hint}>{t('teacher.importFailed', { count: importFailed })}</p>}
@@ -166,12 +179,12 @@ export function MaterialsCard({
               {status(item) && <span className={styles.statusReader}><LockIcon />{status(item)}</span>}
             </span>
             {!readOnly && <IconButton tone="quiet" className={styles.remove} label={t('teacher.remove', { title: item.title })}
-              disabled={Boolean(busy)} onClick={() => remove(item)}><CloseIcon size={16} /></IconButton>}
+              disabled={Boolean(busy) || locked} onClick={() => remove(item)}><CloseIcon size={16} /></IconButton>}
           </li>)}
         </ul>}
       {undo && <div className={styles.undo} role="status">
         <span className={styles.undoText}>{t('teacher.removedOne', { title: undo.item.title })}</span>
-        <Button variant="quiet" className={styles.undoButton} onClick={restore}>{t('teacher.undo')}</Button>
+        <Button variant="quiet" className={styles.undoButton} disabled={locked} onClick={restore}>{t('teacher.undo')}</Button>
       </div>}
     </div>
   </section>

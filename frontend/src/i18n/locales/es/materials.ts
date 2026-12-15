@@ -11,6 +11,7 @@ const materials: Shape<typeof zhHant> = {
     upload: 'Subir PDF',
     reading: 'Leyendo el enlace…',
     uploading: 'Subiendo {{name}}…',
+    loading: 'Cargando los materiales de esta actividad…',
     pdfMeta: 'PDF · {{count}} páginas · subido',
     pdfMeta_one: 'PDF · {{count}} página · subido',
     pdfMeta_other: 'PDF · {{count}} páginas · subido',

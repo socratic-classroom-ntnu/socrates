@@ -11,6 +11,7 @@ const materials: Shape<typeof zhHant> = {
     upload: '上传 PDF',
     reading: '正在读取网址…',
     uploading: '正在上传 {{name}}…',
+    loading: '正在读取这个活动的资料清单…',
     pdfMeta: 'PDF · {{count}} 页 · 已上传',
     pdfLinkMeta: 'PDF · {{count}} 页 · {{source}}',
     showReader: '网站不允许嵌入，将以阅读模式显示',

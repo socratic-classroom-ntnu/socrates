@@ -9,6 +9,7 @@ export default {
     upload: '上傳 PDF',
     reading: '正在讀取網址…',
     uploading: '正在上傳 {{name}}…',
+    loading: '正在讀取這個活動的資料清單…',
     pdfMeta: 'PDF · {{count}} 頁 · 已上傳',
     pdfLinkMeta: 'PDF · {{count}} 頁 · {{source}}',
     showReader: '網站不允許嵌入，將以閱讀模式顯示',

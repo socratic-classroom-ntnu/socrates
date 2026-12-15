@@ -422,8 +422,9 @@ def until(done):
     raise AssertionError("it did not happen in time")
 
 
+@pytest.mark.parametrize("switched", [False, True])
 def test_switching_to_typing_mid_reply_keeps_the_exchange_and_typing_goes_on(
-    client, tutor, monkeypatch
+    switched, client, tutor, monkeypatch
 ):
     _, replies = tutor
     connect_voice()
@@ -481,12 +482,119 @@ def test_switching_to_typing_mid_reply_keeps_the_exchange_and_typing_goes_on(
         # comes from the voice model after that. The block stays open meanwhile: the test client
         # cancels the socket's handler when it ends, which a browser going away does not do.
         counted = len(counts)
-        ws.close()
+        if switched:
+            ws.send_text("leave_voice")
+        else:
+            ws.close()
         until(lambda: len(counts) > counted)
         for event in the_rest():
             live.events_in.put(event)
+        if switched:
+            assert ws.receive_json() == {"type": "voice_left"}
         assert closed.wait(10)
     assert live.closed
     assert messages(attempt_id) == [("student", SAID), ("tutor", FIRST + REST)]
     assert state_of(attempt_id) == "in_dialogue"
     type_on(client, attempt_id)
+
+
+@pytest.mark.parametrize("during_write", [False, True])
+def test_leaving_after_barge_in_waits_for_the_new_exchange(
+    client,
+    tutor,
+    voice_on,  # noqa: F811
+    monkeypatch,
+    during_write,
+):
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    replies.extend([OPENING, OPENING])
+    original = vr.voice_turns.begin_turn
+    writing, resume = threading.Event(), threading.Event()
+    second = "等一下，我想補充。"
+
+    def paused(*args, **kwargs):
+        if during_write and args[3] == second:
+            writing.set()
+            assert resume.wait(5)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(vr.voice_turns, "begin_turn", paused)
+
+    async def script():
+        await play(h, *student_says(SAID), *long_reply(REPLY, complete=False))
+        await h.relay.heard_from_browser(0, 800)
+        left = await leaving(h, limit=3)
+        for event in [vr.LiveEvent("turn_complete"), *student_says(second)]:
+            h.live.queue.put_nowait(event)
+        if during_write:
+            h.live.queue.put_nowait(vr.LiveEvent("audio", b"\x01\x02"))
+            assert await asyncio.to_thread(writing.wait, 3)
+        else:
+            async with asyncio.timeout(3):
+                while (
+                    second not in h.relay.said and h.relay.pending is not None and not left.done()
+                ):
+                    await asyncio.sleep(0.01)
+        await asyncio.sleep(0.04)
+        try:
+            assert not left.done()
+        finally:
+            resume.set()
+        for event in the_rest():
+            h.live.queue.put_nowait(event)
+        await asyncio.wait_for(left, 4)
+
+    asyncio.run(with_relay(h, script))
+    assert messages(attempt_id)[-2:] == [("student", second), ("tutor", REST)]
+    assert state_of(attempt_id) in ("in_dialogue", "confirming")
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_last_audio_can_be_transcribed_after_leaving(
+    client,
+    tutor,
+    voice_on,  # noqa: F811
+    monkeypatch,
+    committed,
+):
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    replies.append(OPENING)
+    monkeypatch.setattr(vr, "INPUT_GRACE_SECONDS", 0.05 if committed else 0.4)
+
+    async def script():
+        await h.relay.from_browser(b"\x01\x02")
+        h.live.input_pending = committed
+        left = await leaving(h, limit=2)
+        await asyncio.sleep(0.12)
+        assert not left.done()
+        assert h.live.audio_in[-1] == bytes(32000)
+        h.live.input_pending = False
+        for event in [*half_said(), *the_rest()]:
+            h.live.queue.put_nowait(event)
+        await asyncio.wait_for(left, 3)
+
+    asyncio.run(with_relay(h, script))
+    assert messages(attempt_id) == [("student", SAID), ("tutor", FIRST + REST)]
+
+
+def test_interrupted_turn_timeout_preserves_the_next_transcript(
+    client,
+    tutor,
+    voice_on,  # noqa: F811
+):
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    replies.append(OPENING)
+    second = "我還沒講完。"
+
+    async def script():
+        await play(h, *student_says(SAID), *long_reply(REPLY, complete=False))
+        await h.relay.heard_from_browser(0, 800)
+        await h.relay._on_event(vr.LiveEvent("input_text", second))
+        await h.relay.leave(limit=0.05)
+
+    asyncio.run(with_relay(h, script))
+    assert messages(attempt_id) == [("student", SAID), ("tutor", KEPT), ("student", second)]
+    assert state_of(attempt_id) == "tutor_unavailable"

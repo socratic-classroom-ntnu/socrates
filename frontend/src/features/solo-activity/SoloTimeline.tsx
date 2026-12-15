@@ -225,7 +225,7 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
       </div>
       <button className="solo-primary" type="button" onClick={() => onRetry?.()}>{t('unavailable.retry')}</button>
     </div>}
-    {/* Not under a reply already begun in voice: its words so far are on the page, the rest follows. */}
+    {waiting && !offerRetry && replyBegun && <p className="solo-composer__hint" role="status">{t('timeline.finishing')}</p>}
     {waiting && !offerRetry && !replyBegun && <article className="solo-message solo-message--tutor" role="status">
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.thinking')}</p></div>

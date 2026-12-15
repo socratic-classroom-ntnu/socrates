@@ -52,9 +52,9 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
   /** What was said since the last view, for the chat (useSoloVoice). */
   onSaid?: (said: VoiceSaid) => void
   /** Voice was left (切換回文字模式, a lost connection): the page reads the attempt again. */
-  onLeft?: () => void
+  onLeft?: () => void | Promise<void>
   slot?: HTMLElement | null
-  composer?: ReactNode
+  composer?: ReactNode | ((finishing: boolean) => ReactNode)
 }) {
   const { t } = useT('solo')
   const { features } = useFeatures()
@@ -72,7 +72,7 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
   // The card stays in the left column while voice is offered at all; it starts only when the
   // backend offers a spoken step (not while Socrates is still replying to a typed message).
   const offered = features.voice_mode === true && !unavailable
-  const startable = micAllowed(view)
+  const startable = !voice.finishing && micAllowed(view)
   const ended = unavailable ? t('practiceUnavailable')
     : voice.ended?.reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
     : voice.ended?.text
@@ -156,6 +156,6 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
           </button>
         </div>
       </section>
-      : composer}
+      : typeof composer === 'function' ? composer(voice.finishing) : composer}
   </>
 }

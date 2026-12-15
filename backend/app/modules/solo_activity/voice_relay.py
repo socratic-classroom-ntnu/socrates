@@ -90,6 +90,9 @@ CUT_REFUSED_SECONDS = 10.0
 # or lost the connection): the voice model gets this long to finish its reply, unheard, before what
 # it has said so far is kept instead.
 LEAVE_SECONDS = 20.0
+# Both providers use end-of-speech detection. Allow a short interval for the final audio
+# to be recognised even before the provider first reports speech.
+INPUT_GRACE_SECONDS = 2.0
 
 _SENTENCE_END = re.compile(r"[。！？!?.；;…]")
 _TO_TRADITIONAL = opencc.OpenCC("s2t")
@@ -258,7 +261,9 @@ class VoiceRelay:
         self.left = False
         # What the voice model sends is taken in one event at a time; leave() takes its turn too.
         self.order = asyncio.Lock()
-        self.settled = asyncio.Event()
+        self.changed = asyncio.Event()
+        self.drained = False
+        self.sent_audio = False
         self.key: str | None = None  # the pending turn's key, to give it up when no reply comes
         # Token usage each voice model session reported, for the cost readback (one per scenario).
         self.usage: list[dict[str, Any]] = []
@@ -345,6 +350,7 @@ class VoiceRelay:
     async def from_browser(self, pcm: bytes) -> None:
         await self._tick()
         if self.live is not None and self.ended is None and not self.stopped:
+            self.sent_audio = True
             await self.live.send_audio(pcm)
 
     async def watch(
@@ -392,7 +398,7 @@ class VoiceRelay:
             else:
                 if self.stopped:
                     break
-                if live is self.live and self._cut_refused():
+                if not self.left and live is self.live and self._cut_refused():
                     await self._reopen_after_cut(live)
                     continue
                 if live is self.live:
@@ -433,29 +439,48 @@ class VoiceRelay:
         if self.left or self.stopped or self.ended is not None:
             return
         self.left = True
-        self.settled.clear()
         self.send_json, self.send_audio_out = _to_nobody, _to_nobody
-        await self._settle_time()  # the time after this is the backend's own, not the student's
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + limit
+        await self._settle_time()
         if self.phase != "dialogue" and self.point is not None:
-            return  # at a summary: an answer is stored as it is judged, nothing waits on a reply
-        async with self.order:  # after the event being taken in, which may be storing a sentence
-            if self.said.strip() and self.pending is None:
-                # The student has said all they will by voice: the sentence is stored now, without
-                # waiting for the voice model to begin its reply, so the page reading the attempt
-                # again finds it there and waits for the reply as after a typed message.
-                try:
-                    await self._student_finished()
-                except DomainError as refused:
-                    # The activity ended, or the attempt is gone: nothing more is written.
-                    if refused.code not in REFUSED:
-                        raise
+            return  # the confirmation card takes over
+        if self.live is not None and self.sent_audio:
+            # End the microphone stream with one second of 16 kHz PCM16 silence. This lets
+            # server VAD commit a last word without forcing a commit on an empty buffer.
+            try:
+                await asyncio.wait_for(self.live.send_audio(bytes(32000)), timeout=min(limit, 1))
+            except Exception:  # noqa: BLE001 — a closed provider must not discard the transcript
+                deadline = loop.time()
+        grace = min(deadline, loop.time() + INPUT_GRACE_SECONDS) if self.sent_audio else 0
+        while True:
+            async with self.order:
+                self.changed.clear()
+                # A completion can belong to the interrupted reply. Recheck under the same
+                # lock as _student_finished, including the full begin_turn transaction.
+                now = loop.time()
+                if self.ended is not None or now >= deadline:
+                    self.drained = True
+                    if self.pending is not None or self.said.strip():
+                        await self._keep_what_came()
                     return
-            if self.pending is None:
-                return
-        with suppress(TimeoutError):
-            await asyncio.wait_for(self.settled.wait(), limit)
-        if self.pending is not None or self.said.strip():
-            await self._keep_what_came()
+                transcribing = bool(getattr(self.live, "input_pending", False))
+                if self.pending is None and not transcribing and now >= grace:
+                    if not self.said.strip():
+                        self.drained = True
+                        return
+                    try:
+                        await self._student_finished()
+                    except DomainError as refused:
+                        if refused.code not in REFUSED:
+                            raise
+                        self.drained = True
+                        return
+                wake = min(deadline, grace) if now < grace else deadline
+            # No lock while waiting for audio. Some provider events (e.g. failed ASR)
+            # clear input_pending without emitting a transcript.
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self.changed.wait(), min(wake - loop.time(), 0.25))
 
     async def _keep_what_came(self) -> None:
         """The voice model did not finish in time, or its session ended first. What the student
@@ -463,6 +488,19 @@ class VoiceRelay:
         as cut. With no reply at all the turn becomes 「暫時無法回應」, so 再試一次 is offered at
         once and typing answers it, instead of after the stale wait."""
         try:
+            if self.pending is not None and self.heard is not None:
+                got = self.turn.heard_text(self.locale)
+                if self.heard.done() or got or self.turn.cut is not None:
+                    # The interrupted reply's turn_complete may never arrive. Finish
+                    # that reply before saving any new transcript already received.
+                    if not self.heard.done():
+                        self.heard.set_result(voice_cut.kept(got, True))
+                    step = await self.pending
+                    self.pending, self.heard = None, None
+                    if not self.said.strip() or "send_message" not in (step.view or {}).get(
+                        "available_actions", []
+                    ):
+                        return
             if self.pending is None:
                 said, self.said = to_script(self.said.strip(), self.locale), ""
                 prepared = await self._db(
@@ -473,16 +511,6 @@ class VoiceRelay:
                 key = prepared.get("key")
             else:
                 key = self.key
-                got = self.turn.heard_text(self.locale)
-                if self.heard is not None and self.heard.done():
-                    # The reply is whole already and only the tutor is still analysing the turn:
-                    # its own time limit holds, and the turn is stored when it returns.
-                    await asyncio.wait({self.pending})
-                    return
-                if (got or self.turn.cut is not None) and self.heard is not None:
-                    self.heard.set_result(voice_cut.kept(got, True))
-                    await asyncio.wait({self.pending})
-                    return
                 self.pending.cancel()
                 with suppress(asyncio.CancelledError):
                     await self.pending
@@ -531,14 +559,18 @@ class VoiceRelay:
     async def _end(self, why: ToTyping) -> None:
         if self.ended is None and not self.stopped:
             self.ended = why
-            self.settled.set()
+            self.changed.set()
             await self.send_json({"type": "to_typing", "reason": why, "text": TO_TYPING_TEXT[why]})
 
     # ---- events -------------------------------------------------------------------------------
 
     async def _on_event(self, event: LiveEvent) -> None:
         async with self.order:
+            if self.drained:
+                return
             await self._take_in(event)
+            if self.left and event.kind in ("input_text", "turn_complete"):
+                self.changed.set()
 
     async def _take_in(self, event: LiveEvent) -> None:
         if event.kind in ("input_text", "output_text", "audio"):
@@ -773,7 +805,6 @@ class VoiceRelay:
                 await self._view(again)
             if self.left:
                 # The browser is gone: the exchange is stored, and nothing more is said.
-                self.settled.set()
                 return
             if step.say is not None:
                 await self._read_point()

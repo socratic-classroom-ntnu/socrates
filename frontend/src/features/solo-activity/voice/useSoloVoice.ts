@@ -29,9 +29,20 @@ const SPEECH = { on: 34, off: 20, hangMs: 650, giveUpMs: 8000 }
 // speakers, already reduced by echo cancellation, does not count. Meanwhile the microphone is not
 // sent to the backend at all, so the voice model cannot hear him either; once the student talks
 // over him, the last 0.3 s (the demo's preRollMs) goes first, so their first words are not lost.
-// After voice is left the attempt is read again at once, then at these delays: the backend learns
-// the page has gone a moment after the page does, and only then stores a sentence just said.
-const LOOK_AGAIN_MS = [1000, 2500, 5000]
+// Cover the relay's 20 s voice deadline even if the connection disappears before its ack.
+const RECOVERY_MS = 22000
+const LOOK_AGAIN_MS = [1000, 2500, 5000, 8000, 11000, 14000, 17000, 20000]
+
+function rememberExit(key: string, until: number) {
+  try {
+    if (until) sessionStorage.setItem(key, String(until))
+    else sessionStorage.removeItem(key)
+  } catch { /* Private browsing can disable storage. */ }
+}
+
+function exitDeadline(key: string) {
+  try { return Number(sessionStorage.getItem(key)) || 0 } catch { return 0 }
+}
 const BARGE_IN = { on: 62, holdMs: 200, preRollMs: 300 }
 
 // Actions a spoken answer can press: a message, or 對／不太對 on a scenario's or the final summary.
@@ -56,7 +67,7 @@ export function useSoloVoice(
   view: SoloAttemptView,
   onView: (view: SoloAttemptView) => void,
   onSaid?: (said: VoiceSaid) => void,
-  onLeft?: () => void,
+  onLeft?: () => void | Promise<void>,
 ) {
   const [status, setStatus] = useState<VoiceStatus>('off')
   const [caption, setCaption] = useState('')
@@ -78,6 +89,11 @@ export function useSoloVoice(
   saidRef.current = onSaid
   const leftRef = useRef(onLeft)
   leftRef.current = onLeft
+  const exitKey = 'solo:voice-exit:' + view.id
+  const [finishing, setFinishing] = useState(() => exitDeadline(exitKey) > Date.now())
+  const draining = useRef<WebSocket | null>(null)
+  const dialogue = useRef(false)
+  dialogue.current = can(view, 'send_message') || view.state === 'awaiting_tutor'
   const said = useRef<VoiceSaid>([])
   // Voice was left with lines not stored yet: how many stored messages the page showed then.
   const leftWith = useRef<number | null>(null)
@@ -109,16 +125,66 @@ export function useSoloVoice(
   }, [])
   micOpen.current = micAllowed(view)
 
+  // Serialise GETs so a slow initial read cannot overwrite the final one. The server
+  // acknowledges the switch only after the last transcript and its answer have settled.
+  const recover = useCallback((until: number, ws: WebSocket | null) => {
+    const mine = run.current
+    let reading: Promise<void> | void
+    let done = false
+    setFinishing(true)
+    rememberExit(exitKey, until)
+    const read = () => {
+      if (!done && mine === run.current && !replyOwed.current && !reading) {
+        const request = leftRef.current?.()
+        if (request) reading = request.finally(() => { reading = undefined })
+      }
+    }
+    const finish = async () => {
+      if (done || mine !== run.current) return
+      done = true
+      draining.current = null
+      ws?.close()
+      if (reading) await reading
+      if (mine !== run.current) return
+      await leftRef.current?.()
+      if (mine !== run.current) return
+      rememberExit(exitKey, 0)
+      leftWith.current = null
+      publish([])
+      setFinishing(false)
+    }
+    read()
+    for (const ms of LOOK_AGAIN_MS) timers.current.push(window.setTimeout(read, ms))
+    timers.current.push(window.setTimeout(() => { void finish() }, Math.max(0, until - Date.now())))
+    if (ws) {
+      draining.current = ws
+      ws.onmessage = event => {
+        if (typeof event.data !== 'string') return
+        try { if (JSON.parse(event.data)?.type === 'voice_left') void finish() } catch { /* ignore */ }
+      }
+      if (ws.readyState === WebSocket.OPEN) {
+        try { ws.send('leave_voice') } catch { ws.close() }
+      }
+    }
+  }, [exitKey, publish])
+
   /** ``gone``: the page itself is going away (unmount), so nothing is kept or read again. */
   const shut = useCallback((gone: boolean) => {
-    const wasOn = socket.current !== null
+    const ws = socket.current
+    const wasOn = ws !== null
+    const keep = !gone && !closing.current && dialogue.current && wasOn && !!leftRef.current
+      && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CLOSED)
+    if (gone) {
+      draining.current?.close()
+      draining.current = null
+    }
     run.current += 1
     timers.current.forEach(timer => window.clearTimeout(timer))
     timers.current = []
     closing.current = false
     if (processor.current) processor.current.onaudioprocess = null
     processor.current = null
-    socket.current?.close()
+    if (!keep || ws?.readyState !== WebSocket.OPEN) ws?.close()
     socket.current = null
     stream.current?.getTracks().forEach(track => track.stop())
     stream.current = null
@@ -136,7 +202,7 @@ export function useSoloVoice(
     // A view held for the end of the playback goes to the page now.
     const view = held.current
     held.current = null
-    if (gone || view) {
+    if (gone || view || !dialogue.current) {
       leftWith.current = null
       publish([])
     } else if (said.current.length > 0) {
@@ -144,17 +210,9 @@ export function useSoloVoice(
       leftWith.current = stored.current
     }
     if (view) viewRef.current(view)
-    else if (!gone && wasOn) {
-      leftRef.current?.()
-      // Until the attempt shows the exchange (a reply awaited, or more messages): the page's own
-      // waiting takes over from there.
-      const mine = run.current
-      const had = stored.current
-      LOOK_AGAIN_MS.forEach(ms => timers.current.push(window.setTimeout(() => {
-        if (run.current === mine && !replyOwed.current && stored.current <= had) leftRef.current?.()
-      }, ms)))
-    }
-  }, [publish])
+    else if (keep) recover(Date.now() + RECOVERY_MS, ws?.readyState === WebSocket.OPEN ? ws : null)
+    else if (!gone && wasOn) void leftRef.current?.()
+  }, [publish, recover])
   const stop = useCallback(() => shut(false), [shut])
 
   /** Voice is ending: the microphone goes off now, while what Socrates is saying plays out. */
@@ -172,7 +230,18 @@ export function useSoloVoice(
     timers.current.push(window.setTimeout(then, left * 1000))
   }, [])
 
-  useEffect(() => () => shut(true), [shut])
+  useEffect(() => {
+    const until = exitDeadline(exitKey)
+    if (until > Date.now()) recover(Math.min(until, Date.now() + RECOVERY_MS), null)
+    const remember = () => {
+      if (socket.current && dialogue.current) rememberExit(exitKey, Date.now() + RECOVERY_MS)
+    }
+    window.addEventListener('pagehide', remember)
+    return () => {
+      window.removeEventListener('pagehide', remember)
+      shut(true)
+    }
+  }, [exitKey, recover, shut])
 
   // The attempt read again after voice was left: the stored messages take the kept lines' place.
   // The student's line is stored first, Socrates' reply once it has ended: until then what he had
@@ -303,7 +372,7 @@ export function useSoloVoice(
 
   /** Called from the button press: the press unlocks audio on phones. */
   const start = useCallback(async () => {
-    if (socket.current || stream.current || context.current) stop()
+    if (finishing || draining.current || socket.current || stream.current || context.current) return
     leftWith.current = null
     publish([])
     const mine = (run.current += 1)
@@ -338,12 +407,19 @@ export function useSoloVoice(
     const ws = openSoloVoiceSocket(view.id)
     socket.current = ws
     ws.onmessage = event => { if (socket.current === ws) onMessage(event) }
-    ws.onopen = () => { if (socket.current === ws) setStatus('listening') }
+    let opened = false
+    ws.onopen = () => {
+      opened = true
+      if (socket.current === ws) setStatus('listening')
+    }
     ws.onclose = closed => {
       if (socket.current !== ws) return
       // The backend closes normally right after saying voice ends: the playback still finishes.
       if (closed.code === 1000 && closing.current) return
-      if (closed.code === 4403 || closed.code === 4409) setError('unavailable')
+      // A connection refused before a voice turn cannot have any speech to collect.
+      const refused = closed.code === 4403 || closed.code === 4409
+      if (!opened || refused) closing.current = true
+      if (refused) setError('unavailable')
       else if (closed.code !== 1000) setError('service')
       stop()
     }
@@ -374,7 +450,7 @@ export function useSoloVoice(
     }
     source.connect(node)
     node.connect(audio.destination)
-  }, [cutOff, hearSpeech, onMessage, publish, stop, view.id])
+  }, [cutOff, finishing, hearSpeech, onMessage, publish, stop, view.id])
 
-  return { status, caption, heard, error, ended, level: levelNow, active: status !== 'off', start, stop }
+  return { finishing, status, caption, heard, error, ended, level: levelNow, active: status !== 'off', start, stop }
 }

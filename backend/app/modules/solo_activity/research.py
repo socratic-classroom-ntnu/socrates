@@ -49,7 +49,12 @@ from app.modules.ai_providers.service import (
 from app.modules.course_management import service as course_service
 from app.modules.course_management.repositories import Activity, ActivityRevision, Course
 from app.modules.identity_access.repositories import Account
-from app.modules.llm_runtime.contracts import ResearchScreen, SourceTranslation, WebResearch
+from app.modules.llm_runtime.contracts import (
+    ResearchScreen,
+    SourceTranslation,
+    TermRewrite,
+    WebResearch,
+)
 from app.modules.llm_runtime.service import compile_program, guarded_generate
 from app.modules.platform.errors import DomainError
 from app.modules.platform.rate_limit import enforce_rate_limit
@@ -66,6 +71,7 @@ RESEARCH = "student_research"
 EXPERTS = "student_experts"
 TERMS = "student_terms"
 TRANSLATION = "source_translation"
+REWRITE = "term_rewrite"
 # The whole search ends within REQUEST_SECONDS, under the proxy's 130 seconds
 # (deploy/stage/nginx.conf.template); each call has its own cap inside it.
 REQUEST_SECONDS = 120
@@ -233,6 +239,7 @@ async def _call(
         EXPERTS: "solo.search_experts",
         TERMS: "solo.search_terms",
         TRANSLATION: "solo.search_translation",
+        REWRITE: "solo.search_term_rewrite",
     }.get(kind, "solo.search")
     started = time.monotonic()
     try:
@@ -309,9 +316,15 @@ def _page_text(
     return None
 
 
+# Wikipedia serves one article under its script variants (/zh-tw/, /zh-hant/, /wiki/ …).
+_WIKI_VARIANT = re.compile(r"(wikipedia\.org)/(?:wiki|zh(?:-[a-z]+)?)/")
+
+
 def _page_key(url: str) -> str:
-    # The model may write a link percent-decoded (中文 paths) or in another case.
-    return unquote(course_service.same_page_key(url)).casefold()
+    # The model may write a link percent-decoded (中文 paths), in another case, or under another
+    # of the article's script variants.
+    key = unquote(course_service.same_page_key(url)).casefold()
+    return _WIKI_VARIANT.sub(r"\1/wiki/", key)
 
 
 async def _sources(
@@ -435,11 +448,55 @@ async def _glossary(
             continue
         seen.add(term.term.casefold())
         glossary.append({"term": term.term, "meaning": term.meaning, "url": page[0]})
+    glossary = await _within_limit(prepared, glossary[:TERMS_SHOWN])
     if not glossary:
         return None
     _, _, texts = research_digest.read(found.text)
     sources = await _translated(prepared, await _sources(found, texts, prepared["locale"]))
     return glossary[:TERMS_SHOWN], sources
+
+
+async def _within_limit(
+    prepared: dict[str, Any], glossary: list[dict[str, str]]
+) -> list[dict[str, str]]:
+    """Every meaning said plainly and within the hard limit (research_digest.MEANING_CHARS):
+    term_rewrite says each one again in spoken words once (the search's answer tends to copy the
+    encyclopedia); a rewrite over the limit keeps its last whole sentence that fits, or is not
+    taken. Still over, the meaning keeps its last whole sentence that fits, and a term with no such
+    sentence is left out."""
+    over = list(range(len(glossary)))
+    out = [dict(item) for item in glossary]
+    if over:
+        context = {
+            "terms": [
+                {"index": i, "term": glossary[i]["term"], "meaning": glossary[i]["meaning"]}
+                for i in over
+            ],
+            "output_locale": prepared["locale"],
+        }
+        for binding in prepared["bindings"]:
+            try:
+                raw = await _call(prepared, binding, REWRITE, context, TRANSLATION_SECONDS)
+                rewritten = TermRewrite.model_validate(raw)
+            except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
+                continue
+            for said in rewritten.terms:
+                meaning = research_digest.plain(said.meaning)
+                if said.index not in over or not meaning:
+                    continue
+                if not research_digest.meaning_fits(meaning):
+                    meaning = research_digest.clipped_meaning(meaning) or ""
+                if meaning:
+                    out[said.index]["meaning"] = meaning
+            break
+    kept: list[dict[str, str]] = []
+    for item in out:
+        meaning = item["meaning"]
+        if not research_digest.meaning_fits(meaning):
+            meaning = research_digest.clipped_meaning(meaning) or ""
+        if meaning:
+            kept.append({**item, "meaning": meaning})
+    return kept
 
 
 async def _translated(
@@ -720,16 +777,28 @@ def view(row: SoloSearch) -> dict[str, Any]:
             }
             for expert in result.get("experts", [])
         ],
-        "glossary": [
-            {
-                "term": research_digest.plain(str(item.get("term", ""))),
-                "meaning": research_digest.plain(str(item.get("meaning", ""))),
-                "url": str(item.get("url", "")),
-            }
-            for item in result.get("glossary", [])
-        ],
+        "glossary": _glossary_view(result.get("glossary", [])),
         "created_at": row.created_at,
     }
+
+
+def _glossary_view(items: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """名詞解釋 as kept, held to the limit again (searches kept before it was 30 characters): a
+    meaning over it shows its last whole sentence that fits, or the term is not shown."""
+    out: list[dict[str, str]] = []
+    for item in items:
+        meaning = research_digest.plain(str(item.get("meaning", "")))
+        if not research_digest.meaning_fits(meaning):
+            meaning = research_digest.clipped_meaning(meaning) or ""
+        if meaning:
+            out.append(
+                {
+                    "term": research_digest.plain(str(item.get("term", ""))),
+                    "meaning": meaning,
+                    "url": str(item.get("url", "")),
+                }
+            )
+    return out
 
 
 def searches(db: Session, account: Account, activity_id: str, at: float) -> dict[str, Any]:

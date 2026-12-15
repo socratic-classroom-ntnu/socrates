@@ -749,8 +749,13 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
 _NAMED_URL = re.compile(r"https?://[^\s\"'<>)\]}，。、」]+")
 
 
+# Wikipedia serves one article under its script variants (/zh-tw/, /zh-hant/, /wiki/ …).
+_WIKI_VARIANT = re.compile(r"(wikipedia\.org)/(?:wiki|zh(?:-[a-z]+)?)/")
+
+
 def _url_key(url: str) -> str:
-    return unquote(url).strip().rstrip("/").casefold()
+    key = unquote(url).strip().rstrip("/").casefold()
+    return _WIKI_VARIANT.sub(r"\1/wiki/", key)
 
 
 def _named_results(answer: str, results: dict[str, str]) -> list[str]:

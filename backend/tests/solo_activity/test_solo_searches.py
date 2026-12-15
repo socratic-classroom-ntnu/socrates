@@ -14,7 +14,7 @@ from sqlalchemy import delete, func, select
 from app.modules.ai_providers import classroom_gateway
 from app.modules.course_management.repositories import Enrollment
 from app.modules.platform import storage
-from app.modules.solo_activity import research
+from app.modules.solo_activity import research, research_digest
 from app.modules.solo_activity.contracts import SEARCH_LIMIT
 from app.modules.solo_activity.enrollment_records import HOOK
 from app.modules.solo_activity.repositories import SoloSearch
@@ -479,6 +479,113 @@ def test_terms_on_no_returned_page_are_nothing_found_and_free(client, provider, 
     replies += [SCREEN, {"text": text, "sources": FOUND["sources"]}]
     body = search(client, s["activity_id"], kind="terms").json()
     assert body["outcome"] == "empty" and body["counted"] is False and body["glossary"] == []
+
+
+LONG = "倫理學的一種理論，認為最正確的行為是讓效益達到最大，不考慮動機與手段，只看結果。"  # 40
+TWO = "做決定時看哪個選擇讓最多人過得好。不管動機或手段是什麼，只看最後結果怎樣。"  # 37; the first sentence 17
+
+
+def glossary_of(*meanings):
+    terms = [
+        {"term": f"詞{i}", "meaning": meaning, "url": NATURE} for i, meaning in enumerate(meanings)
+    ]
+    return {"text": json.dumps({"terms": terms}, ensure_ascii=False), "sources": FOUND["sources"]}
+
+
+def test_every_meaning_shown_is_thirty_characters_at_most(client, provider):
+    calls, replies = provider
+    s = setup(client)
+    rewrite = {
+        "terms": [
+            {"index": 0, "meaning": "做決定時看哪個選擇讓最多人過得好。"},
+            {"index": 1, "meaning": TWO},  # still too long: cut after its first sentence
+            {"index": 2, "meaning": LONG},  # still too long, no sentence fits: left out
+        ]
+    }
+    replies += [SCREEN, glossary_of(LONG, TWO, LONG + LONG, "有些事本身就不能做。"), rewrite]
+
+    body = search(client, s["activity_id"], kind="terms").json()
+
+    shown = {item["term"]: item["meaning"] for item in body["glossary"]}
+    assert shown == {
+        "詞0": "做決定時看哪個選擇讓最多人過得好。",
+        "詞1": "做決定時看哪個選擇讓最多人過得好。",
+        "詞3": "有些事本身就不能做。",
+    }
+    assert all(len(meaning) <= 30 for meaning in shown.values())
+    sent = context(calls[2])
+    # Every term is said again plainly, not only the long ones; 詞3 kept its own short meaning.
+    assert [t["index"] for t in sent["terms"]] == [0, 1, 2, 3]
+    assert "web_search" not in calls[2]["options"]
+
+
+def test_when_the_rewrite_fails_long_meanings_are_cut_or_left_out(client, provider):
+    _, replies = provider
+    s = setup(client)
+    replies += [SCREEN, glossary_of(LONG, TWO), RuntimeError("PROVIDER_TIMEOUT")]
+    body = search(client, s["activity_id"], kind="terms").json()
+    assert [item["meaning"] for item in body["glossary"]] == ["做決定時看哪個選擇讓最多人過得好。"]
+
+
+def test_no_meaning_within_the_limit_is_nothing_found(client, provider):
+    _, replies = provider
+    s = setup(client)
+    replies += [SCREEN, glossary_of(LONG), {"terms": [{"index": 0, "meaning": LONG}]}]
+    body = search(client, s["activity_id"], kind="terms").json()
+    assert body["outcome"] == "empty" and body["counted"] is False and body["glossary"] == []
+
+
+def test_a_glossary_kept_before_the_limit_is_held_to_it(client, provider):
+    _, replies = provider
+    s = setup(client)
+    replies += [SCREEN, TERMS_FOUND]
+    kept_search = search(client, s["activity_id"], kind="terms").json()
+    with storage.transaction() as db:
+        row = db.get(SoloSearch, kept_search["id"])
+        row.result = {
+            **row.result,
+            "glossary": [
+                {"term": "長", "meaning": LONG, "url": NATURE},
+                {"term": "兩句", "meaning": TWO, "url": NATURE},
+            ],
+        }
+    (item,) = searches(client, s["activity_id"])["items"]
+    assert item["glossary"] == [
+        {"term": "兩句", "meaning": "做決定時看哪個選擇讓最多人過得好。", "url": NATURE}
+    ]
+
+
+def test_a_wikipedia_article_is_one_page_under_every_script_variant():
+    keys = {
+        research._page_key(url)
+        for url in (
+            "https://zh.wikipedia.org/zh-tw/%E6%95%88%E7%9B%8A%E4%B8%BB%E7%BE%A9",
+            "https://zh.wikipedia.org/zh-hant/效益主義",
+            "https://zh.wikipedia.org/wiki/%E6%95%88%E7%9B%8A%E4%B8%BB%E7%BE%A9",
+        )
+    }
+    assert len(keys) == 1
+    assert research._page_key("https://zh.wikipedia.org/wiki/A") != research._page_key(
+        "https://zh.wikipedia.org/wiki/B"
+    )
+
+
+@pytest.mark.parametrize(
+    ("meaning", "fits"),
+    [
+        ("一" * 29 + "。", True),  # 30 with the full stop
+        ("一" * 30 + "。", False),  # 31: punctuation counts
+        ("Doing what makes the most people better off.", True),
+        (" ".join(["word"] * 21), False),
+    ],
+)
+def test_the_limit_counts_characters_with_punctuation(meaning, fits):
+    assert research_digest.meaning_fits(meaning) is fits
+
+
+def test_a_long_meaning_is_cut_only_after_a_whole_sentence():
+    assert research_digest.clipped_meaning(TWO) == "做決定時看哪個選擇讓最多人過得好。"
+    assert research_digest.clipped_meaning(LONG) is None
 
 
 # ---- 專家怎麼說 ------------------------------------------------------------------------------

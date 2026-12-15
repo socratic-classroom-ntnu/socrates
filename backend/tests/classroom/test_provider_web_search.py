@@ -581,3 +581,28 @@ def test_one_failed_search_beside_results_is_still_an_answer(sent):
     )
     result, _ = search("anthropic")
     assert [s["url"] for s in result["sources"]] == [CNA]
+
+
+def test_a_wikipedia_article_named_under_another_script_variant_is_the_same_result(sent):
+    _, bodies = sent
+    returned = "https://zh.wikipedia.org/zh-hant/%E6%95%88%E7%9B%8A%E4%B8%BB%E7%BE%A9"
+    bodies.append(
+        {
+            "stop_reason": "end_turn",
+            "usage": {},
+            "content": [
+                {
+                    "type": "web_search_tool_result",
+                    "content": [
+                        {"type": "web_search_result", "url": returned, "title": "效益主義"}
+                    ],
+                },
+                {
+                    "type": "text",
+                    "text": '{"sources": [{"url": "https://zh.wikipedia.org/zh-tw/效益主義"}]}',
+                },
+            ],
+        }
+    )
+    result, _ = search("anthropic")
+    assert [s["url"] for s in result["sources"]] == [returned]

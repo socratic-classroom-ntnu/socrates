@@ -28,8 +28,9 @@
 | student_research_screen | 學生的「查一查」→ 要答案就不查；否則挑搜尋關鍵字與換個說法 | **新增** | ResearchScreen | solo-activity |
 | student_research | 「查一查」用 AI 服務的網路搜尋找可信來源，整理給學生看（不選邊、不代答） | **新增** | WebResearch | solo-activity |
 | student_experts | 「專家怎麼說」：依情境的領域上網找對這個議題發表過看法的人物（哲學問題找哲學家，其他找該領域的知名人物，再找專家或機構），每位附搜尋結果裡的網頁；不寫原話、不硬湊 | **新增** | WebResearch | solo-activity |
-| student_terms | 「名詞解釋」：挑情境裡二到四個專有名詞，各接一句國高中生看得懂的解釋，每個附搜尋結果裡的網頁；查不到就不放 | **新增** | WebResearch | solo-activity |
+| student_terms | 「名詞解釋」：挑情境裡二到四個專有名詞，各接一句國高中生聽得懂的口語解釋（最多 30 字），每個附搜尋結果裡的網頁；查不到就不放 | **新增** | WebResearch | solo-activity |
 | source_translation | 查一查的來源卡還是別的語言時，把標題與摘錄忠實翻成學生的語言；專有名詞保留原文 | **新增** | SourceTranslation | solo-activity |
+| term_rewrite | 「名詞解釋」每條解釋用口語白話重說一次、最多 30 字；不加原本沒有的意思 | **新增** | TermRewrite | solo-activity |
 
 ## 2. 共用輸入
 - `output_locale`：學生的語言（帳號 locale；訪客在加入時選）。鐵則 L1 加一條「回覆語言＝output_locale」。回覆後檢查語言，不符就重新產生一次（接 `guarded_generate` 的重試）。

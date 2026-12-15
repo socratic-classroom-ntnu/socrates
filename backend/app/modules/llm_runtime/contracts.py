@@ -443,6 +443,18 @@ class WebSource(Strict):
     quote: str = Field(max_length=1500)
 
 
+class PlainMeaning(Strict):
+    index: int = Field(ge=0, le=9)
+    meaning: str = Field(max_length=200)
+
+
+class TermRewrite(Strict):
+    """term_rewrite output: 名詞解釋 meanings that ran over the limit, each said again in plain,
+    spoken words within it; index is the term's place in the input."""
+
+    terms: list[PlainMeaning] = Field(max_length=10)
+
+
 class TranslatedPage(Strict):
     """One page of source_translation: index is the page's place in the input; language is the
     page's own (BCP 47); title and excerpt are in output_locale."""

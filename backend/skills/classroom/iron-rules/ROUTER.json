@@ -41,6 +41,7 @@
     "student_research": {"L2": "L2/student_research.md", "checks": ["no_leak", "screen_input"], "fallback": null},
     "student_experts": {"L2": "L2/student_experts.md", "checks": ["no_leak", "screen_input"], "fallback": null},
     "student_terms": {"L2": "L2/student_terms.md", "checks": ["no_leak", "screen_input"], "fallback": null},
-    "source_translation": {"L2": "L2/source_translation.md", "checks": ["no_leak"], "fallback": null}
+    "source_translation": {"L2": "L2/source_translation.md", "checks": ["no_leak"], "fallback": null},
+    "term_rewrite": {"L2": "L2/term_rewrite.md", "checks": ["no_leak"], "fallback": null}
   }
 }

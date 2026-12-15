@@ -25,6 +25,10 @@ TITLE = 300
 EXCERPT = 600
 TERM = 80
 MEANING = 200
+# 名詞解釋's hard limit on one meaning: 30 characters in Chinese (punctuation counted), 20 words
+# in a language written with spaces.
+MEANING_CHARS = 30
+MEANING_WORDS = 20
 NAME = 120
 IDENTITY = 40
 VIEW = 500
@@ -296,3 +300,31 @@ def terms(text: str) -> list[Term]:
         if term.url.startswith(("https://", "http://")):
             out.append(term)
     return out
+
+
+def _han(text: str) -> bool:
+    return bool(_HAN.search(text))
+
+
+def meaning_fits(text: str) -> bool:
+    """Whether a 名詞解釋 meaning is within the hard limit (MEANING_CHARS / MEANING_WORDS)."""
+    text = text.strip()
+    if _han(text):
+        return len(text) <= MEANING_CHARS
+    return len(text.split()) <= MEANING_WORDS
+
+
+_SENTENCE_END = re.compile(r"[。！？；!?;]|\.(?=\s|$)")
+
+
+def clipped_meaning(text: str) -> str | None:
+    """A meaning over the limit, cut after its last whole sentence that fits; None when even the
+    first sentence does not fit (a half sentence is never shown)."""
+    text = text.strip()
+    best: str | None = None
+    for match in _SENTENCE_END.finditer(text):
+        head = text[: match.end()].strip()
+        if not meaning_fits(head):
+            break
+        best = head
+    return best

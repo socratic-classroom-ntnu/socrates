@@ -255,7 +255,9 @@ function Result({ found, onOpenMaterial, onTalk, onDirection, onAsk, followUp, s
         <span className={styles.sourceOpen}>{t('search.original')}<ExternalIcon /></span>
       </span>
       <strong className={styles.sourceTitle}>{source.title}</strong>
-      {source.excerpt && <span className={styles.sourceExcerpt}>{source.excerpt}</span>}
+      {source.excerpt
+        ? <span className={styles.sourceExcerpt}>{source.excerpt}</span>
+        : <span className={styles.sourceNoExcerpt}>{t('search.noExcerpt')}</span>}
     </a>)}
     {canFollow && <form className={styles.followUp} onSubmit={event => { event.preventDefault(); onFollowUp() }}>
       <label htmlFor="solo-search-follow" className={styles.visuallyHidden}>{t('search.followUp')}</label>

@@ -316,6 +316,25 @@ def _page_text(
     return None
 
 
+_SITE_SUFFIX = re.compile(r"\s+[-–—|｜]\s+.*$")
+
+
+def _title_key(title: str) -> str:
+    """A page title without its site name, in one script and case: 「义务伦理学 - 维基百科」 and
+    「義務倫理學」 are one title."""
+    core = _SITE_SUFFIX.sub("", research_digest.plain(title)).strip()
+    return re.sub(r"\s+", "", research_digest.in_script(core, "zh-Hant")).casefold()
+
+
+def _titled(pages: list[research_digest.PageText], title: str) -> research_digest.PageText | None:
+    """The model's text for a returned page it gave under a mistyped link: the one whose title is
+    the page's own title. A short or missing title matches nothing."""
+    key = _title_key(title)
+    if len(key) < 2:
+        return None
+    return next((page for page in pages if _title_key(page.title) == key), None)
+
+
 # Wikipedia serves one article under its script variants (/zh-tw/, /zh-hant/, /wiki/ …).
 _WIKI_VARIANT = re.compile(r"(wikipedia\.org)/(?:wiki|zh(?:-[a-z]+)?)/")
 
@@ -336,12 +355,17 @@ async def _sources(
     """The cited pages, shown in the student's language when the model translated them in the same
     call; as cited (without markdown) otherwise. translated_from names the page's own language."""
     urls = await course_service.original_urls([source.url for source in found.sources])
+    returned = {_page_key(u) for u in (*urls, *(source.url for source in found.sources)) if u}
+    # The model's text for a page under a link that is none of the returned pages (it mistyped
+    # it): only reachable by that page's title, and only once.
+    stray = [page for page in pages if _page_key(page.url) not in returned]
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for source, url in zip(found.sources, urls, strict=True):
         if not url.startswith(("https://", "http://")):
             continue
-        key = course_service.same_page_key(url)
+        # One article under its script variants (/wiki/, /zh-hans/ …) is one source.
+        key = _page_key(url)
         if key in seen:
             continue
         seen.add(key)
@@ -351,6 +375,10 @@ async def _sources(
         excerpt = _excerpt(research_digest.plain(source.quote))
         translated_from: str | None = None
         page = _page_text(pages, url, source.url)
+        if page is None:
+            page = _titled(stray, source.title)
+            if page is not None:
+                stray.remove(page)
         if not excerpt and page is not None and page.excerpt:
             # A page the service returned without a cited passage (a JSON answer is not cited):
             # the excerpt the model took from it.
@@ -471,12 +499,16 @@ async def _glossary(
         return None
     _, _, texts = research_digest.read(found.text)
     sources = await _sources(found, texts, prepared["locale"])
-    shown = {course_service.same_page_key(source["url"]) for source in sources}
+    shown = {_page_key(source["url"]): index for index, source in enumerate(sources)}
     for _, source in by_term.values():
-        key = course_service.same_page_key(source["url"])
+        key = _page_key(source["url"])
         if key not in shown:
-            shown.add(key)
+            shown[key] = len(sources)
             sources.append(source)
+        elif not sources[shown[key]]["excerpt"] and source["excerpt"]:
+            # The first search returned the page without the model's text for it; the term's own
+            # search came back with it.
+            sources[shown[key]] = source
     return glossary[:TERMS_SHOWN], await _translated(prepared, sources)
 
 
@@ -521,12 +553,12 @@ async def _refill(
             if page is None or not _same_term(said.term, term.term):
                 continue
             _, _, texts = research_digest.read(found.text)
-            key = course_service.same_page_key(page[0])
+            key = _page_key(page[0])
             source = next(
                 (
                     s
                     for s in await _sources(found, texts, prepared["locale"], limit=None)
-                    if course_service.same_page_key(s["url"]) == key
+                    if _page_key(s["url"]) == key
                 ),
                 None,
             )

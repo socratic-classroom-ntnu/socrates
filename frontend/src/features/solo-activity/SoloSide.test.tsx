@@ -340,6 +340,21 @@ test('a result is a 重點卡 with the whole summary folded, and pages say what 
   expect(within(screen.getByRole('link', { name: /中央社報導/ })).queryByText(/譯自/)).not.toBeInTheDocument()
 })
 
+test('a page with no passage to show says so instead of making one up', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found({
+    query: '主動造成傷害和袖手不作為有差別嗎',
+    digest: DIGEST,
+    sources: [TRANSLATED, { url: 'https://zh.wikipedia.org/wiki/x', title: '義務倫理學 - 維基百科', outlet: 'zh.wikipedia.org', excerpt: '', translated_from: null }],
+  }) as never)
+  show()
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /相關新聞/ }))
+  const bare = await screen.findByRole('link', { name: /義務倫理學/ })
+  expect(within(bare).getByText('這個網頁沒有可顯示的摘錄，請點「看原文」閱讀。')).toBeInTheDocument()
+  expect(within(screen.getByRole('link', { name: /電車難題/ })).queryByText(/沒有可顯示的摘錄/)).not.toBeInTheDocument()
+})
+
 test('the top row goes back, and tapping what was searched changes it', async () => {
   routes({ '/activities/a-1/materials': { items } })
   jest.mocked(typedApi).mockResolvedValue(found({ kind: 'free', query: '主動造成傷害和袖手不作為有差別嗎', digest: DIGEST }) as never)

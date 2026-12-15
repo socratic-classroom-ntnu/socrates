@@ -1148,3 +1148,103 @@ def test_a_zh_hans_student_keeps_simplified_titles(client, provider):
 )
 def test_in_script(text, locale, shown):
     assert research_digest.in_script(text, locale) == shown
+
+
+# ---- 來源卡摘錄 ------------------------------------------------------------------------------
+
+DEON_HANS = "https://zh.wikipedia.org/zh-hans/%E4%B9%89%E5%8A%A1%E4%BC%A6%E7%90%86%E5%AD%A6"
+DEON_WIKI = "https://zh.wikipedia.org/wiki/%E4%B9%89%E5%8A%A1%E4%BC%A6%E7%90%86%E5%AD%A6"
+
+
+def json_found(answer, sources):
+    return {"text": json.dumps(answer, ensure_ascii=False), "sources": sources}
+
+
+def test_one_article_under_two_script_variants_is_one_source(client, provider):
+    _, replies = provider
+    s = setup(client)
+    answer = {
+        "summary": "摘要。",
+        "sources": [
+            {
+                "url": DEON_WIKI,
+                "language": "zh-Hant",
+                "title": "義務倫理學",
+                "excerpt": "看行為本身。",
+            }
+        ],
+    }
+    returned = [
+        {"url": DEON_HANS, "title": "义务伦理学 - 维基百科", "quote": ""},
+        {"url": DEON_WIKI, "title": "义务伦理学 - 维基百科", "quote": ""},
+    ]
+    replies += [SCREEN, json_found(answer, returned)]
+    body = search(client, s["activity_id"], query="例子").json()
+    assert [(x["url"], x["excerpt"]) for x in body["sources"]] == [(DEON_HANS, "看行為本身。")]
+
+
+def test_a_page_the_model_gave_under_a_mistyped_link_keeps_its_excerpt_by_title(client, provider):
+    _, replies = provider
+    s = setup(client)
+    answer = {
+        "summary": "摘要。",
+        "sources": [
+            # 学 typed as 學: not the returned link, but the returned page's own title.
+            {
+                "url": "https://zh.wikipedia.org/wiki/义务伦理學",
+                "language": "zh-Hant",
+                "title": "義務倫理學 - 維基百科，自由的百科全書",
+                "excerpt": "看行為本身符不符合規範。",
+            },
+            # A title no returned page has: its text goes nowhere.
+            {
+                "url": "https://x.example/y",
+                "language": "zh-Hant",
+                "title": "別的頁",
+                "excerpt": "編的。",
+            },
+        ],
+    }
+    returned = [
+        {"url": DEON_HANS, "title": "义务伦理学 - 维基百科，自由的百科全书", "quote": ""},
+        {"url": "https://www.cna.com.tw/news/1", "title": "中央社", "quote": ""},
+    ]
+    replies += [SCREEN, json_found(answer, returned)]
+    body = search(client, s["activity_id"], query="例子").json()
+    assert [x["excerpt"] for x in body["sources"]] == ["看行為本身符不符合規範。", ""]
+    assert [x["url"] for x in body["sources"]] == [DEON_HANS, "https://www.cna.com.tw/news/1"]
+
+
+def test_a_refill_gives_its_excerpt_to_a_page_the_first_search_returned_bare(client, provider):
+    _, replies = provider
+    s = setup(client)
+    first = {
+        "terms": [
+            {"term": "效益主義", "meaning": "看哪個選擇讓最多人過得好。", "url": NATURE},
+            {
+                "term": "義務論",
+                "meaning": "有些事不能做。",
+                "url": "https://zh.wikipedia.org/wiki/x",
+            },
+        ]
+    }
+    returned = [*FOUND["sources"], {"url": DEON, "title": "义务论 - 维基百科", "quote": ""}]
+    refill = refill_answer()
+    replies += [SCREEN, json_found(first, returned), refill, RuntimeError("no rewrite")]
+
+    body = search(client, s["activity_id"], kind="terms").json()
+
+    deon = [x for x in body["sources"] if x["url"] == DEON]
+    assert len(deon) == 1 and deon[0]["excerpt"] == "義務論主張行為本身有對錯。"
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("义务伦理学 - 维基百科，自由的百科全书", "義務倫理學", True),
+        ("Deontology - Wikipedia", "deontology", True),
+        ("義務倫理學", "德性倫理學", False),
+    ],
+)
+def test_title_key(one, other, same):
+    assert (research._title_key(one) == research._title_key(other)) is same

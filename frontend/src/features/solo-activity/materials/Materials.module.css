@@ -143,6 +143,7 @@
 .sourceOutlet { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sourceOpen { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--ui-classroom-board-green); font-weight: 700; }
 .sourceExcerpt { color: #57514a; font-size: 13px; line-height: 1.65; }
+.sourceNoExcerpt { color: #6b645b; font-size: 12px; font-style: italic; line-height: 1.6; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
 .suggestion { min-height: 36px; padding: 0 12px; border: 1px solid #a99e8a; border-radius: 999px; background: var(--ui-classroom-paper); color: var(--ui-classroom-board-green); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .followUp { display: flex; flex: none; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid #a99e8a; border-radius: 12px; background: var(--ui-classroom-paper); }

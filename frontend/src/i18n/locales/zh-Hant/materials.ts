@@ -88,6 +88,7 @@ export default {
     glossaryHint: '情境裡的專有名詞，一句話說明',
     found: '{{count}} 筆',
     original: '看原文',
+    noExcerpt: '這個網頁沒有可顯示的摘錄，請點「看原文」閱讀。',
     followUp: '追問一句',
     declineTitle: '這一題要你自己想',
     declineBody: '我是幫你找資料的，不會替你回答，也不會說哪個答案比較對。你現在的想法，就算還沒想清楚，直接告訴蘇格拉底就好，他會陪你一起想。',

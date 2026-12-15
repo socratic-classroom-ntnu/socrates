@@ -84,6 +84,7 @@ const materials: Shape<typeof zhHant> = {
     found_one: '{{count}} result',
     found_other: '{{count}} results',
     original: 'Read the original',
+    noExcerpt: 'This page gave no passage to show. Open the original to read it.',
     followUp: 'Ask a follow-up',
     declineTitle: 'This one is for you to think through',
     declineBody: 'I find information for you; I will not answer for you or say which answer is better. Tell Socrates what you think now, even if it is not clear yet. He will think it through with you.',

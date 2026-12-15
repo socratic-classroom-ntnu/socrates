@@ -10,7 +10,8 @@ it ends (its time is up or the teacher ends it) its materials are deleted, rows 
 ``purge_ended`` does that for one activity, wherever an ended activity is ended or read
 (結束活動, every materials read, 複製活動), and ``purge`` for all of them from a background loop,
 so a time-up end is never missed. An ended activity therefore never has materials, and the pages
-say they were removed. A 試答 (先試一次) gets copies of the editor's list (``copy_for_trial``),
+say they were removed. Deleting an activity (a draft never published too) removes them the same
+way at once (``purge_activity``), and the loop also takes any a deleted activity still holds. A 試答 (先試一次) gets copies of the editor's list (``copy_for_trial``),
 removed after TRIAL_SECONDS.
 
 What the student sees is decided here, when the teacher adds it, never by the page:
@@ -290,17 +291,30 @@ def purge_ended(db: Session, activity: Activity, at: float) -> bool:
     """An ended activity's materials, deleted now; whether it has ended."""
     if not _ended(activity, at):
         return False
-    ids = list(
-        db.scalars(select(ActivityMaterial.id).where(ActivityMaterial.activity_id == activity.id))
-    )
-    _remove(db, ids)
+    purge_activity(db, activity.id)
     return True
 
 
+def purge_activity(db: Session, activity_id: str) -> None:
+    """Every material of one activity, file bytes included: it ended or was deleted."""
+    ids = list(
+        db.scalars(select(ActivityMaterial.id).where(ActivityMaterial.activity_id == activity_id))
+    )
+    _remove(db, ids)
+
+
 def purge(db: Session, at: float) -> int:
-    """Every ended activity's materials, 試答 copies past TRIAL_SECONDS, and rows never attached
-    past UNATTACHED_SECONDS: the background loop's sweep. Safe to run again, on every pod."""
-    ended = select(Activity.id).where(Activity.ends_at.is_not(None), Activity.ends_at <= at)
+    """Every ended or deleted activity's materials, 試答 copies past TRIAL_SECONDS, and rows never
+    attached past UNATTACHED_SECONDS: the background loop's sweep. Safe to run again, on every pod.
+
+    Deleting an activity removes its materials at once (activities.delete); the deleted ones here
+    are what was left before that, or by a delete whose cleanup did not finish."""
+    gone = select(Activity.id).where(
+        or_(
+            Activity.deleted.is_(True),
+            Activity.ends_at.is_not(None) & (Activity.ends_at <= at),
+        )
+    )
     trials = (
         select(Activity.id)
         .join(Course, Course.id == Activity.course_id)
@@ -310,7 +324,7 @@ def purge(db: Session, at: float) -> int:
         db.scalars(
             select(ActivityMaterial.id).where(
                 or_(
-                    ActivityMaterial.activity_id.in_(ended),
+                    ActivityMaterial.activity_id.in_(gone),
                     (ActivityMaterial.activity_id.in_(trials))
                     & (ActivityMaterial.created_at < at - TRIAL_SECONDS),
                     ActivityMaterial.activity_id.is_(None)

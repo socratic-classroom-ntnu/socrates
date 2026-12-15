@@ -210,6 +210,57 @@ def test_the_sweep_runs_in_the_background():
     assert "material_purge_loop" in classroom_app.lifespan.__wrapped__.__code__.co_names
 
 
+def test_deleting_a_running_activity_deletes_its_materials_at_once(client, pages):
+    teacher, course, activity, pdf = ended_activity_with_materials(client, pages)
+    running = create_activity(client, course["id"])
+    kept = upload(client, course["id"], name="kept.pdf").json()
+    choose(client, running["id"], [{"id": kept["id"], "visible": True}])
+    assert count(ActivityMaterial) == 3 and count(ActivityMaterialFile) == 2
+
+    assert client.delete(f"/api/v2/activities/{activity['id']}").status_code == 204
+    # Same rule as ending it: the teacher's files go now; the other activity's stay.
+    assert count(ActivityMaterial) == 1 and count(ActivityMaterialFile) == 1
+    with storage.transaction() as db:
+        assert db.get(ActivityMaterial, kept["id"]) is not None
+        # The activity itself is only soft deleted: its record stays.
+        assert db.get(materials.Activity, activity["id"]).deleted is True
+    enrolled_student(client, course)
+    path = f"/api/v2/activities/{activity['id']}/materials/{pdf['id']}/file"
+    assert client.get(path).status_code == 404
+
+
+def test_deleting_a_draft_that_was_never_published_deletes_its_materials(client):
+    _, course = teacher_with_course(client)
+    material = upload(client, course["id"]).json()
+    draft = create_activity(client, course["id"])
+    choose(client, draft["id"], [{"id": material["id"], "visible": True}])
+    assert count(ActivityMaterial) == 1 and count(ActivityMaterialFile) == 1
+
+    assert client.delete(f"/api/v2/activities/{draft['id']}").status_code == 204
+    assert count(ActivityMaterial) == 0 and count(ActivityMaterialFile) == 0
+    with storage.transaction() as db:
+        assert db.get(materials.Activity, draft["id"]).deleted is True
+
+
+def test_the_sweep_deletes_materials_left_on_activities_deleted_before(client, pages):
+    """Activities deleted before deleting cleaned up at once still hold their files; the sweep
+    takes them, and leaves the soft-deleted activity itself in place."""
+    _, course, activity, _ = ended_activity_with_materials(client, pages)
+    draft = create_activity(client, course["id"])
+    kept = upload(client, course["id"], name="kept.pdf").json()
+    choose(client, draft["id"], [{"id": kept["id"], "visible": True}])
+    with storage.transaction() as db:
+        db.get(materials.Activity, activity["id"]).deleted = True
+    now = time.time()
+    with storage.transaction() as db:
+        assert materials.purge(db, now) == 2
+    assert count(ActivityMaterial) == 1 and count(ActivityMaterialFile) == 1
+    with storage.transaction() as db:
+        assert db.get(ActivityMaterial, kept["id"]) is not None
+        assert db.get(materials.Activity, activity["id"]) is not None
+        assert materials.purge(db, now) == 0
+
+
 def test_copying_an_ended_activity_copies_no_materials(client, pages):
     _, _, activity, _ = ended_activity_with_materials(client, pages)
     act(client, activity["id"], "end_now")

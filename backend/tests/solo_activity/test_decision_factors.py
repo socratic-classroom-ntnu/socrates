@@ -228,3 +228,12 @@ def test_spoken_turn_keeps_the_same_tags(client, tutor):
     (factor,) = student["scenarios"][0]["factors"]
     assert factor["factor_id"] == "agency"
     assert factor["sources"][0]["method"] == "tutor"
+
+
+def test_every_factor_code_can_travel_with_a_quote_without_blocking_the_reply():
+    from app.modules.llm_runtime.iron_rules import check
+
+    context = {"student_messages": [{"ref": "m1", "text": "我自己來"}], "output_locale": "zh-Hant"}
+    for key in CATALOG:
+        turn = tagged({"message_ref": "m1", "quote": "我自己來", "factor_ids": [key]})
+        assert check("solo_tutor", turn, context=context) == "", key

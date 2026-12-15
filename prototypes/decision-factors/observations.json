@@ -12,7 +12,7 @@
   "S11": {"stance": "pull", "quotes": {"m1": ["lives"], "m2": ["lives"]}, "reading": "依兩邊人數多寡決定", "position": "拉"},
   "S12": {"stance": "pull", "quotes": {"m1": [], "m2": ["lives"]}, "reading": "希望多救人", "position": "拉"},
   "S13": {"stance": "hold", "quotes": {"m1": ["precedent"], "m2": ["precedent"], "m3": []}, "reading": "擔心容許犧牲少數的規則被推廣到其他情境", "position": "不拉"},
-  "S14": {"stance": "alternative", "quotes": {"m1": ["self_sacrifice"], "m2": ["self_sacrifice"]}, "reading": "若可行選擇自我犧牲，拒絕代別人決定犧牲", "position": "優先另選方案"},
+  "S14": {"stance": "alternative", "quotes": {"m1": ["volunteer"], "m2": ["volunteer"]}, "reading": "若可行選擇自我犧牲，拒絕代別人決定犧牲", "position": "優先另選方案"},
   "S15": {"stance": "hold", "quotes": {"m1": ["safety"], "m2": ["safety"], "m3": ["safety", "fairness"]}, "reading": "把已知職業風險轉給可能不知情者有失公平", "position": "不拉"},
   "S16": {"stance": "conditional", "quotes": {"m1": ["lives"], "m2": ["lives"], "m3": ["conscience", "agency"]}, "reading": "救援人數差距要足以抵消親手造成死亡的心理負擔", "position": "不拉"}
 }

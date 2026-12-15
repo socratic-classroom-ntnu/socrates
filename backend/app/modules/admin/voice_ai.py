@@ -8,7 +8,7 @@ ai-providers; this page answers with its own `VOICE_AI_*` codes, like the 系統
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 from sqlalchemy.orm import Session
 
@@ -21,9 +21,6 @@ from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
 from app.modules.platform.toggles import toggle_enabled
 
-if TYPE_CHECKING:
-    from app.modules.ai_connection.voice import Draft as VoiceDraft
-
 PREFIX = "VOICE_AI"
 
 
@@ -31,20 +28,25 @@ def _error(kind: str, status: int) -> DomainError:
     return DomainError(f"{PREFIX}_{kind}", status)
 
 
-def check_fields(adapter: str, model: str, voice_name: str, api_key: str | None) -> VoiceDraft:
+def check_fields(
+    adapter: str, model: str, voice_name: str, api_key: str | None
+) -> connection_service.VoiceDraft:
     return cast(
-        "VoiceDraft",
+        "connection_service.VoiceDraft",
         connection_service.check_voice_fields(adapter, model, voice_name, api_key, prefix=PREFIX),
     )
 
 
-def check_source(adapter: str, api_key: str | None) -> VoiceDraft:
+def check_source(adapter: str, api_key: str | None) -> connection_service.VoiceDraft:
     return cast(
-        "VoiceDraft", connection_service.check_voice_source(adapter, api_key, prefix=PREFIX)
+        "connection_service.VoiceDraft",
+        connection_service.check_voice_source(adapter, api_key, prefix=PREFIX),
     )
 
 
-def with_key(draft: VoiceDraft, stored: ai_service.VoiceConfig | None) -> ai_service.VoiceConfig:
+def with_key(
+    draft: connection_service.VoiceDraft, stored: ai_service.VoiceConfig | None
+) -> ai_service.VoiceConfig:
     return connection_service.voice_with_key(draft, stored, prefix=PREFIX)
 
 

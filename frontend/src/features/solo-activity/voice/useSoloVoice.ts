@@ -5,7 +5,8 @@ import { demoLevel } from './sphere/hoberman'
 import { audioContextClass, level, Player, toPcm16 } from './voiceAudio'
 
 export type VoiceStatus = 'off' | 'connecting' | 'listening' | 'thinking' | 'speaking'
-export type VoiceError = 'micDenied' | 'micLost' | 'unsupported' | 'unavailable' | 'service'
+/** ``forbidden``: refused for good (4403); ``unavailable``: not at this moment of the attempt (4409). */
+export type VoiceError = 'micDenied' | 'micLost' | 'unsupported' | 'forbidden' | 'unavailable' | 'service'
 export type VoiceEnd = { reason: string; text: string }
 /** What was said since the last view, in order: shown in the chat before the backend stores it. */
 export type VoiceSaid = { role: 'student' | 'tutor'; text: string }[]
@@ -486,7 +487,7 @@ export function useSoloVoice(
       // Once the backend has handed off (to_typing), afterPlayback owns the remaining audio.
       const handedOff = closing.current
       const refused = closed.code === 4403 || closed.code === 4409
-      if (refused) setError('unavailable')
+      if (refused) setError(closed.code === 4403 ? 'forbidden' : 'unavailable')
       else if (closed.code !== 1000) setError('service')
       if (handedOff) return
       // A connection refused before a voice turn cannot have any speech to collect.

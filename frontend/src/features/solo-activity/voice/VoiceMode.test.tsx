@@ -488,14 +488,13 @@ describe('聊天室先顯示說過的話（不等 tutor 分析）', () => {
     }
   })
 
-  it('連線遭拒沒有待收的發言，不等收尾', async () => {
+  it('連線遭拒沒有待收的發言，可以立即重新開啟', async () => {
     leavingVoice()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const entry = () => screen.getByRole('button', { name: '開始語音模式' })
+    await act(async () => { fireEvent.click(entry()) })
     const ws = FakeSocket.last!
     act(() => { ws.onclose?.({ code: 4409 } as CloseEvent) })
-    // #293: a refusal takes voice away for this page; #305: typing is not held for a finish.
-    expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
-    expect(screen.getByRole('textbox', { name: '打字回答' })).toBeInTheDocument()
+    expect(entry()).toBeEnabled()
     expect(sessionStorage.length).toBe(0)
   })
 
@@ -744,11 +743,22 @@ describe('同頁能否再開啟語音', () => {
     expect(screen.getByRole('textbox')).toBeEnabled()
   })
 
-  it.each([4403, 4409])('只收到拒絕碼 %i 也收起入口', async code => {
+  it('只收到拒絕碼 4403 也收起入口', async () => {
     const socket = await firstStart()
-    act(() => { socket.onclose?.({ code } as CloseEvent) })
+    act(() => { socket.onclose?.({ code: 4403 } as CloseEvent) })
     expect(screen.getByRole('status')).toHaveTextContent('語音模式目前無法使用')
     expect(document.querySelector('.solo-voice')).toBeNull()
+  })
+
+  // A bare 4409 is SOLO_ACTION_UNAVAILABLE: only this moment of the attempt cannot take voice
+  // (Fizzy 12/16, Q1 = B), so the entry stays for the next spoken step.
+  it('只收到 4409（這一刻不能開語音）時說明原因，入口留著可以再按', async () => {
+    const socket = await firstStart()
+    act(() => { socket.onclose?.({ code: 4409 } as CloseEvent) })
+    expect(screen.getByRole('status')).toHaveTextContent('語音模式目前無法使用')
+    expect(document.querySelector('.solo-voice--idle')).not.toBeNull()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    expect(FakeSocket.last).not.toBe(socket)
   })
 
   it.each(['idle', 'error'])('%s 仍可重新開始', async reason => {

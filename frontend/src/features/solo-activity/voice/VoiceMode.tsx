@@ -73,10 +73,11 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
     saveTheme(next)
   }
   const dark = full && theme === 'dark'
-  // A refusal lasts for this page. A specific end reason takes precedence over a socket error.
+  // A lasting refusal holds for this page. A specific end reason takes precedence over a socket
+  // error; a bare 4409 (not at this moment of the attempt) leaves the entry for the next step.
   const reason = voice.ended?.reason
   const refused = reason === undefined
-    ? voice.error === 'unavailable'
+    ? voice.error === 'forbidden'
     : reason === 'disabled' || reason === 'quota' || reason === 'unavailable'
   // The card stays in the left column while voice is offered at all; it starts only when the
   // backend offers a spoken step (not while Socrates is still replying to a typed message).
@@ -85,7 +86,9 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
   const ended = reason === 'unavailable' ? t('practiceUnavailable')
     : reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
     : voice.ended?.text
-  const error = voice.error === 'micLost' ? t('composer.voiceNoMic') : voice.error && t(`voice.${voice.error}`)
+  const error = voice.error === 'micLost' ? t('composer.voiceNoMic')
+    : voice.error === 'forbidden' ? t('voice.unavailable')
+    : voice.error && t(`voice.${voice.error}`)
   const note = voice.active ? null : error ?? ended
 
   // On phones a long conversation scrolls behind the sticky composer. A new note alone

@@ -1270,3 +1270,35 @@ def test_an_activity_deleted_mid_search_keeps_nothing(client, provider):
     assert response.status_code == 404
     assert response.json() == {"detail": "ACTIVITY_NOT_FOUND"}
     assert kept() == 0
+
+
+# ---- 搜尋中活動結束 ---------------------------------------------------------------------------
+
+
+def test_a_search_back_after_the_activity_ended_is_kept_without_the_deleted_material(
+    client, provider, monkeypatch
+):
+    import time
+
+    from app.modules.course_management.repositories import Activity
+
+    _, replies = provider
+    s = setup(client)
+    passage = {"material_id": "m1", "title": "電車難題講義.pdf", "excerpt": "五條命多於一條命"}
+    monkeypatch.setattr(research, "match_material", lambda *_: passage)
+
+    def ended_meanwhile():
+        with storage.transaction() as db:
+            db.get(Activity, s["activity_id"]).ends_at = time.time() - 1
+        return FOUND
+
+    replies += [SCREEN, ended_meanwhile]
+    response = search(client, s["activity_id"], query="例子")
+
+    # Sent while open: kept and counted, as the rule is.
+    assert response.status_code == 201
+    body = response.json()
+    assert body["outcome"] == "results" and body["counted"] is True and kept() == 1
+    # 老師的資料 went with the end: this answer points at it no more than the list does.
+    assert body["material"] is None
+    assert searches(client, s["activity_id"])["items"][0]["material"] is None

@@ -894,7 +894,12 @@ def _keep(
         row.result = result
         row.created_at = at
         db.flush()
-        return view(row, prepared["locale"])
+        shown = view(row, prepared["locale"])
+        if service._ended(activity, at):
+            # Sent while open, back after the end: kept and counted, but 老師的資料 went with the
+            # end, so this answer points at it no more than the list (searches) does.
+            shown["material"] = None
+        return shown
 
 
 # ---- reading -----------------------------------------------------------------------------

@@ -325,8 +325,9 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-composer .solo-composer__voice-mode { display: grid; width: 44px; height: 44px; flex: none; place-items: center; padding: 0; border-radius: 12px; background: var(--ui-color-dark); }
   .solo-composer__voice-mode .solo-voice__sphere { width: 38px; height: 38px; }
   .solo-composer__voice-mode:disabled { opacity: .4; cursor: default; }
-  /* 從桌面縮到手機時，保留停止錄音的按鈕。 */
-  .solo-composer__voice[aria-pressed='false'],
+  /* 有語音球的輸入框：沒在錄音的聽寫麥克風讓給語音球；從桌面縮到手機時，保留停止錄音的按鈕。
+     站台沒開語音模式就沒有語音球，手機照樣有聽寫麥克風（12/16）。 */
+  .solo-composer--voice-entry .solo-composer__voice[aria-pressed='false'],
   .solo-composer__voice[aria-pressed='true'] + .solo-composer__voice-mode { display: none; }
 
   .solo-voice-slot .solo-voice--idle { display: none; }

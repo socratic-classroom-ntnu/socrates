@@ -52,3 +52,10 @@ test('沒有入口或沒有輸入框就沒有球', () => {
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
 })
+
+test('只有拿到語音入口的輸入框才標記，手機據此藏起沒在錄音的聽寫麥克風', () => {
+  const { container, rerender } = render(<SoloComposer {...props} />)
+  expect(container.querySelector('.solo-composer')).toHaveClass('solo-composer--voice-entry')
+  rerender(<SoloComposer {...props} voiceEntry={undefined} />)
+  expect(container.querySelector('.solo-composer')).not.toHaveClass('solo-composer--voice-entry')
+})

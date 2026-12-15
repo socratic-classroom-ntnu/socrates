@@ -224,7 +224,9 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
   const sendDisabled = disabled || !text.trim()
 
   // data-feedback-avoid：意見回饋按鈕浮在輸入區上方
-  return <section className="solo-composer" data-feedback-avoid="">
+  // --voice-entry: on phones the sphere takes the idle dictation microphone's place; a site
+  // without voice mode has no sphere, so the microphone stays (solo.css).
+  return <section className={voiceEntry ? 'solo-composer solo-composer--voice-entry' : 'solo-composer'} data-feedback-avoid="">
     {view.revising && canSend && <div className="solo-composer__quick" role="group" aria-label={t('revise.quickLabel')}>
       <strong>{t('revise.quickPrompt')}</strong>
       {quick.map(option => <button

@@ -15,6 +15,13 @@ test('only ongoing dictation keeps its microphone and replaces the phone sphere'
   expect(mobile).toContain(".solo-composer__voice[aria-pressed='true'] + .solo-composer__voice-mode { display: none; }")
 })
 
+// 12/16: a site without voice mode gives the composer no sphere, and a phone must not lose
+// dictation then: only a composer that has the voice entry hides the idle microphone.
+test('phones hide the idle dictation microphone only where the sphere replaces it', () => {
+  expect(mobile).toContain(".solo-composer--voice-entry .solo-composer__voice[aria-pressed='false']")
+  expect(mobile).not.toMatch(/^\s*\.solo-composer__voice\[aria-pressed='false'\]/m)
+})
+
 test('only an active voice card floats on phones, even over an open board', () => {
   expect(mobile).toContain('.solo-voice-slot .solo-voice--idle { display: none; }')
   expect(mobile).toMatch(/\.solo-voice-slot \.solo-voice:not\(\.solo-voice--full\) \{[^}]*position: fixed;[^}]*touch-action: none;/)

@@ -169,9 +169,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 /* 題目之間：下一題的情境以老師原文逐字呈現；左欄的我的進度；下一題按鈕 */
 .solo-scenario { align-self: stretch; padding: 18px 22px; border: 10px solid #6e5034; border-radius: 6px; background: #2f4a3f; color: #efebe0; }
 .solo-scenario strong { display: block; color: #e8c46a; font-size: 14px; }
-.solo-scenario span { display: block; margin-top: 4px; color: #c9c2b1; font-size: 12px; }
 .solo-scenario p { margin: 10px 0 0; white-space: pre-wrap; font-family: 'Noto Serif TC', serif; font-size: 17px; line-height: 1.7; }
-.solo-scenario p.solo-scenario__change { padding: 8px 12px; border-left: 3px solid var(--ui-classroom-gold); background: rgb(232 196 106 / 12%); color: var(--ui-classroom-gold); font-family: inherit; font-size: 15px; font-weight: 700; line-height: 1.6; }
 .solo-progress-list h2 { margin: 0 0 10px; font-size: 15px; }
 .solo-progress-list ol { margin: 0; padding: 0; list-style: none; }
 .solo-progress-list li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid #ddd5c6; }
@@ -190,7 +188,9 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-viewpoint dl { margin: 20px 0 0; }
 .solo-viewpoint dl > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid #ece6dc; }
 /* 設計稿 A2：蘇格拉底的那句話是聊天室裡的一則訊息，卡片只放整理內容 */
-.solo-viewpoint__ask { margin: 0 14px 14px; }
+.solo-viewpoint__ask { margin: 0 14px 14px; scroll-margin-top: 28px; }
+/* 按下「對」之後卡片下方的「正在準備接下來的討論…」，與卡片上方的提問同樣的邊距 */
+.solo-viewpoint__preparing { margin: 14px 14px 0; }
 .solo-viewpoint:not(.solo-final) dl { margin: 0; }
 .solo-viewpoint:not(.solo-final) dl > div:first-child { padding-top: 0; border-top: 0; }
 .solo-viewpoint__blank { color: var(--ui-color-muted); }
@@ -238,10 +238,15 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 /* fb013：電腦版對話欄限一個畫面高；統整很長時卡片曾凸出對話欄、撐出整頁，左欄下面露出深色。
    #282 修改：統整卡片出現後，電腦版也像手機版一樣整欄一起捲，卡片接在對話最後，只有一條捲軸
    （矮螢幕上卡片自己捲會把對話紀錄壓到一則都看不到）。手機版本來就整欄捲，這兩條只給電腦版。
-   條件寫成手機條件的反面：寫 min-width: 768px 的話，767～768px 之間兩邊都不成立 */
+   條件寫成手機條件的反面：寫 min-width: 768px 的話，767～768px 之間兩邊都不成立
+   12/08 Fizzy：情境確認卡也比照（統整卡片同樣是 .solo-viewpoint）；語音模式的「回答蘇格拉底」
+   狀態列接在卡片後面、貼住對話欄底部，像輸入框一樣一直看得到 */
 @media not all and (max-width: 767px) {
-  .solo-conversation:has(> .solo-final) { overflow-y: auto; }
-  .solo-conversation:has(> .solo-final) > .solo-timeline { flex: none; overflow: visible; }
+  .solo-conversation:has(> .solo-viewpoint) { overflow-y: auto; }
+  .solo-conversation:has(> .solo-viewpoint) > .solo-timeline { flex: none; overflow: visible; }
+  .solo-conversation:has(> .solo-viewpoint) > :is(.solo-viewpoint, .solo-viewpoint__ask, .solo-viewpoint__preparing) { flex: none; }
+  .solo-conversation:has(> .solo-viewpoint) > .solo-composer--voice { position: sticky; bottom: 0; z-index: 1; margin-top: 14px; padding-bottom: 42px; background: var(--ui-classroom-paper-bg); }
+  .solo-conversation:has(> .solo-viewpoint):has(> .solo-composer--voice) { padding-bottom: 0; }
 }
 .solo-conversation > .solo-final { flex: none; }
 .solo-final__trajectory { margin: 0; padding-left: 20px; }
@@ -336,6 +341,9 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   /* A2m：卡片跟著對話捲動，按鈕貼在畫面底部 */
   .solo-viewpoint__ask { margin: 0 12px 14px; }
   .solo-viewpoint { margin: 0 12px; padding: 18px 16px 0; }
+  /* 按鈕收起來後（按下「對」），卡片底部改由自己留白 */
+  .solo-viewpoint:not(:has(> .solo-viewpoint__actions)) { padding-bottom: 18px; }
+  .solo-viewpoint__preparing { margin: 14px 12px 0; }
   .solo-viewpoint dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .solo-viewpoint__actions { position: sticky; bottom: 0; flex-direction: column; margin: 16px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--solo-line); border-radius: 0 0 16px 16px; background: var(--solo-paper); }
   .solo-viewpoint__actions > * { width: 100%; }
@@ -400,7 +408,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 }
 @media (prefers-reduced-motion: reduce) { .solo-voice__theme-thumb, .solo-voice__theme-sun, .solo-voice__theme-moon { transition: none; } }
 /* The Hoberman sphere is a canvas (HobermanSphere.tsx); its size is set here, its drawing scales to it. */
-.solo-voice__sphere { display: block; width: 112px; height: 112px; }
+.solo-voice__sphere { display: block; width: 160px; height: 160px; }
 .solo-voice--full .solo-voice__sphere { width: min(52vw, 240px); height: min(52vw, 240px); }
 .solo-voice__status { margin: 0; font-weight: 700; }
 .solo-voice__caption { max-width: 640px; max-height: 38dvh; overflow-y: auto; margin: 0; padding: 0 8px; font-size: 1.15rem; line-height: 1.7; text-align: center; white-space: pre-wrap; }
@@ -408,7 +416,8 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 /* 還沒開始時的蘇格拉底卡（Figma V01、V06）：球體本身就是開始的按鈕 */
 .solo-voice--idle { min-height: 164px; align-content: start; }
 .solo-voice__start { display: grid; place-items: center; padding: 4px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
-.solo-voice__start:hover .solo-voice__sphere { filter: brightness(1.18); }
+.solo-voice__start:not(:disabled):hover .solo-voice__sphere { filter: brightness(1.18); }
+.solo-voice__start:disabled { cursor: default; }
 .solo-voice__start:focus-visible { outline: 3px solid var(--ui-color-voice-gold); outline-offset: 2px; }
 /* 語音開著時的輸入框（V01–V05）：只顯示狀態，打字框、麥克風、送出收起來，改成「切換回文字模式」 */
 .solo-composer__voice-label { display: block; margin-bottom: 8px; font-weight: 700; }

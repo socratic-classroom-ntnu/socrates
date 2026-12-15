@@ -118,6 +118,14 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
   const time = (message: Message) => formatDateTime(message.created_at, locale, 'time')
   const system = (text: string, key: string) => <p key={key} className="tc-system"><strong>{t('transcript.system')}</strong>{text}</p>
 
+  const tutorRow = (key: string, text: string) => <div key={key} className="tc-row tc-row--tutor">
+    <span className="tc-avatar tc-avatar--tutor" aria-hidden="true">{t('transcript.socratesMark')}</span>
+    <div className="tc-tutor">
+      <span className="tc-tutor__name">{t('transcript.socrates')}</span>
+      <p className="tc-bubble tc-bubble--tutor">{text}</p>
+    </div>
+  </div>
+
   function render(item: ChatItem) {
     switch (item.kind) {
       case 'scenario': {
@@ -143,14 +151,9 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
             <span className="tc-avatar tc-avatar--student" aria-hidden="true">{firstChar(studentName)}</span>
           </div>
         }
-        return <div key={item.key} className="tc-row tc-row--tutor">
-          <span className="tc-avatar tc-avatar--tutor" aria-hidden="true">{t('transcript.socratesMark')}</span>
-          <div className="tc-tutor">
-            <span className="tc-tutor__name">{t('transcript.socrates')}</span>
-            <p className="tc-bubble tc-bubble--tutor">{message.text}</p>
-          </div>
-        </div>
+        return tutorRow(item.key, message.text)
       }
+      case 'lead': return tutorRow(item.key, item.text)
       case 'reject':
         return system(item.reason
           ? t('transcript.sys.rejectReason', { name: studentName, reason: t(`transcript.reason.${item.reason}`) })

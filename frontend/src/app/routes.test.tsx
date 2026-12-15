@@ -38,6 +38,8 @@ jest.mock('../features/course/join/JoinActivityPage', () => {
   const { useParams } = jest.requireActual('react-router-dom')
   return { JoinActivityPage: () => { const { activityId } = useParams(); return <p>join-activity-page:{activityId}</p> } }
 })
+jest.mock('../features/course/bank/MinePage', () => ({ MinePage: () => <p>bank-mine-page</p> }))
+jest.mock('../features/course/bank/StorePage', () => ({ StorePage: () => <p>bank-store-page</p> }))
 jest.mock('../features/course/scan/ScanPage', () => ({ ScanPage: () => <p>scan-page</p> }))
 jest.mock('../features/course/learn/StudentCoursePage', () => {
   const { useParams } = jest.requireActual('react-router-dom')
@@ -122,7 +124,6 @@ beforeEach(() => {
 test.each([
   ['/groups', 'groups-page'],
   ['/classrooms/r1?mode=teacher', 'room:r1'],
-  ['/teacher/home?view=store', 'teacher-home:?view=store'],
   ['/teacher/courses/c1', 'teacher-course:c1'],
 ])('renders each legacy route: %s', async (url, marker) => {
   mockSession(url.startsWith('/teacher') ? teacher : verified)
@@ -199,13 +200,34 @@ test('anonymous course invite link goes to login and keeps the code', async () =
   await waitFor(() => expect(where()).toBe('/login?next=%2Fjoin%3Fcode%3DAB12'))
 })
 
-test('returns to deep link after login', async () => {
+// 題庫 1/3：舊教師頁的個人題庫、題庫商店分頁轉到新頁
+test.each([
+  ['/teacher/home?view=bank', '/teach/bank/mine', 'bank-mine-page'],
+  ['/teacher/home/?view=store', '/teach/bank/store', 'bank-store-page'],
+])('legacy %s goes to %s', async (url, target, marker) => {
+  mockSession(teacher)
+  open(url)
+  expect(await screen.findByText(marker)).toBeInTheDocument()
+  expect(where()).toBe(target)
+})
+
+test.each([
+  ['/teach/bank/mine', 'bank-mine-page'],
+  ['/teach/bank/store', 'bank-store-page'],
+])('renders the bank page %s', async (url, marker) => {
+  mockSession(teacher)
+  open(url)
+  expect(await screen.findByText(marker)).toBeInTheDocument()
+  expect(where()).toBe(url)
+})
+
+test('an old bank bookmark returns to the new bank page after login', async () => {
   mockSession(null, teacher)
   open('/teacher/home?view=bank#teacher-content')
-  await waitFor(() => expect(where()).toBe('/login?next=' + encodeURIComponent('/teacher/home?view=bank#teacher-content')))
+  await waitFor(() => expect(where()).toBe('/login?next=' + encodeURIComponent('/teach/bank/mine')))
   await login()
-  expect(where()).toBe('/teacher/home?view=bank#teacher-content')
-  expect(await screen.findByText('teacher-home:?view=bank')).toBeInTheDocument()
+  expect(where()).toBe('/teach/bank/mine')
+  expect(await screen.findByText('bank-mine-page')).toBeInTheDocument()
 })
 
 test('signed-out deep link returns after login with query and hash', async () => {
@@ -267,11 +289,15 @@ test('signed-in visitors skip the login page', async () => {
 })
 
 // 未驗證帳號打開教師端書籤，要先看到驗證頁，而不是被後端 403 擋住的畫面
-test.each(['/teacher/home?view=bank', '/teacher/courses/c-1'])('unverified teacher goes to verify: %s', async (url) => {
+test.each([
+  ['/teach/bank/store', '/teach/bank/store'],
+  ['/teacher/home?view=bank', '/teach/bank/mine'],
+  ['/teacher/courses/c-1', '/teacher/courses/c-1'],
+])('unverified teacher goes to verify: %s', async (url, next) => {
   mockSession({ ...verified, verified: false })
   open(url)
   expect(await screen.findByRole('heading', { name: '確認你的 Email' })).toBeInTheDocument()
-  expect(where()).toBe('/verify?next=' + encodeURIComponent(url))
+  expect(where()).toBe('/verify?next=' + encodeURIComponent(next))
 })
 
 test('unverified account on teacher pages goes to verification', async () => {
@@ -341,7 +367,8 @@ describe('teacher pages on a phone', () => {
     '/teach/activities/a1/students/e9',
     '/teach/courses/c1/projector',
     '/teach/create-course',
-    '/teacher/home?view=bank',
+    '/teach/bank/mine',
+    '/teach/bank/store',
     '/teacher/courses/c1',
   ])('%s shows S4m', async (url) => {
     phone()
@@ -424,7 +451,8 @@ describe('pages of the other role', () => {
   test.each([
     ['/teach/courses/c1', false],
     ['/teach/activities/a1/projector', false],
-    ['/teacher/home?view=bank', false],
+    ['/teach/bank/mine', false],
+    ['/teach/bank/store', true],
     ['/teacher/courses/c1', false],
     ['/teach/courses/c1', true],
     ['/teacher/home', true],

@@ -164,6 +164,8 @@ REASON_CODES: dict[str, tuple[str, ...]] = {
     "STUDENT_MEMBERSHIP_REQUIRED": ("classroom_core",),
     "SUMMARY_PHASE_REQUIRED": ("classroom_core",),
     "SYSTEM_AI_CHANGED": ("admin",),
+    "TEACHER_BANK_DUPLICATE": ("course_management",),
+    "TEACHER_BANK_ITEM_NOT_FOUND": ("course_management",),
     "TEACHER_MEMBERSHIP_REQUIRED": ("classroom_core", "group_dialogue"),
     "TEACHER_TEMPORARY_ALIAS_CONFIRMATION_REQUIRED": ("group_dialogue",),
     "TYPED_STATEMENT_AND_PARENT_IDS_REQUIRED": ("group_dialogue",),

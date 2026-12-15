@@ -38,6 +38,8 @@ const common: Shape<typeof zhHant> = {
     PRACTICE_DAILY_LIMIT: 'You have used today\'s new practice sessions. Come back tomorrow; your earlier practice sessions can continue.',
     PRACTICE_TOPIC_NOT_FOUND: 'That topic was not found. Reload the page and pick again.',
     PRACTICE_UNAVAILABLE: 'Practice is unavailable right now. Please try again later.',
+    TEACHER_BANK_DUPLICATE: 'Your question bank already has this exact question.',
+    TEACHER_BANK_ITEM_NOT_FOUND: 'That question was not found. It may have been deleted.',
     LOGIN_REQUIRED: 'Please log in first.',
     SESSION_CSRF_REQUIRED: 'Your session has expired. Please reload the page.',
     RATE_LIMITED: 'Too many attempts. Please wait a moment and try again.',

@@ -13,9 +13,10 @@ const desktop = css.slice(desktopStart, desktopEnd)
 test('on desktop the conversation column scrolls as one once the final review card is in it', () => {
   expect(desktopStart).toBeGreaterThan(-1)
   expect(desktopStart).toBeLessThan(phoneStart)
-  expect(desktop).toContain('.solo-conversation:has(> .solo-final) { overflow-y: auto; }')
+  // 統整卡片也是 .solo-viewpoint：12/08 起情境確認卡共用同一條規則（viewpointCardFit.test.ts）
+  expect(desktop).toContain('.solo-conversation:has(> .solo-viewpoint) { overflow-y: auto; }')
   // 對話紀錄不再自己捲，跟卡片一起由對話欄捲
-  expect(desktop).toContain('.solo-conversation:has(> .solo-final) > .solo-timeline { flex: none; overflow: visible; }')
+  expect(desktop).toContain('.solo-conversation:has(> .solo-viewpoint) > .solo-timeline { flex: none; overflow: visible; }')
   // 對話欄仍限一個畫面高，整頁不會被撐長
   expect(css).toContain('.solo-conversation { display: flex; min-width: 0; max-height: calc(100vh - 72px);')
 })

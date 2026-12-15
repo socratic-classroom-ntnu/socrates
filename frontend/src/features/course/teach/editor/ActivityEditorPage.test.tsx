@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route } from 'react-router-dom'
 import { ApiError } from '../../../../contract/classroomClient'
 import { applyLocale } from '../../../../i18n'
@@ -427,4 +427,96 @@ test('a locked scheduled activity still keeps the end after its start', async ()
   expect(screen.getByRole('button', { name: `${month}14日` })).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: `${month}15日` }))
   expect(within(screen.getByRole('listbox', { name: '時' })).getAllByRole('option')[0]).toHaveTextContent('10')
+})
+
+describe('question from the URL (題庫 1/3)', () => {
+  const topic = { id: 't-1', title: '偷看答案', body: '考試時隔壁同學的答案就在眼前。', category: 'honesty' }
+  const item = { id: 'b-1', title: '借錢不還', scenario: '朋友向你借了錢，一直沒有還。', created_at: 1, updated_at: 1 }
+  const draftKey = 'u-1:new:c-1'
+
+  function openWith(search: string, routes: Record<string, unknown> = {}) {
+    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, ...routes })
+    renderAt('/teach/courses/c-1/activities/new' + search, '/__none', null, editorRoutes)
+    return calls
+  }
+
+  test('?topic= fills name and scenario from the store, then leaves the URL', async () => {
+    openWith('?topic=t-1', { 'GET /solo/practice/bank': [topic] })
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案'))
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue('考試時隔壁同學的答案就在眼前。')
+    expect(screen.getByLabelText(/^活動名稱/)).not.toHaveAttribute('readonly')
+    await waitFor(() => expect(where()).toBe('/teach/courses/c-1/activities/new'))
+  })
+
+  test('?bankItem= fills from the personal bank', async () => {
+    const calls = openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': item })
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('借錢不還'))
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue('朋友向你借了錢，一直沒有還。')
+    expect(calls.some(call => call.key === 'GET /solo/practice/bank')).toBe(false)
+  })
+
+  test('both parameters: topic wins', async () => {
+    const calls = openWith('?topic=t-1&bankItem=b-1', { 'GET /solo/practice/bank': [topic], 'GET /teacher-bank/items/b-1': item })
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案'))
+    expect(calls.some(call => call.key === 'GET /teacher-bank/items/b-1')).toBe(false)
+  })
+
+  test('while loading the form cannot be edited', async () => {
+    let answer: (value: unknown) => void = () => {}
+    openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => new Promise(resolve => { answer = resolve }) })
+    expect(await screen.findByText('正在帶入題目…')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveAttribute('readonly')
+    expect(screen.getByRole('button', { name: '建立活動' })).toBeDisabled()
+    await act(async () => { answer(item) })
+    expect(screen.queryByText('正在帶入題目…')).toBeNull()
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('借錢不還')
+  })
+
+  test('a missing question opens a blank form with a note, and the usual restore question', async () => {
+    await saveActivityDraft(draftKey, { ...emptyForm(), title: '本機寫到一半' }, new Date().toISOString())
+    openWith('?bankItem=b-9', { 'GET /teacher-bank/items/b-9': () => { throw new ApiError(404, 'TEACHER_BANK_ITEM_NOT_FOUND') } })
+    expect(await screen.findByText('找不到這個題目，可能已經被刪除')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('')
+    expect(await screen.findByRole('dialog', { name: /找到/ })).toBeInTheDocument()
+    await waitFor(() => expect(where()).toBe('/teach/courses/c-1/activities/new'))
+  })
+
+  test('a topic not in the store counts as missing', async () => {
+    openWith('?topic=t-9', { 'GET /solo/practice/bank': [topic] })
+    expect(await screen.findByText('找不到這個題目，可能已經被刪除')).toBeInTheDocument()
+  })
+
+  test('other failures show the error and retry', async () => {
+    let fail = true
+    openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => { if (fail) throw new ApiError(500, 'INTERNAL'); return item } })
+    const retry = await screen.findByRole('button', { name: '重試' })
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('')
+    expect(where()).toBe('/teach/courses/c-1/activities/new?bankItem=b-1')
+    fail = false
+    await act(async () => { fireEvent.click(retry) })
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('借錢不還'))
+    expect(screen.queryByRole('button', { name: '重試' })).toBeNull()
+  })
+
+  test('the question wins over a local draft and becomes the new local draft', async () => {
+    await saveActivityDraft(draftKey, { ...emptyForm(), title: '本機寫到一半' }, new Date().toISOString())
+    openWith('?topic=t-1', { 'GET /solo/practice/bank': [topic] })
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(async () => expect((await loadActivityDraft(draftKey))?.form.title).toBe('偷看答案'))
+  })
+
+  test('after the question is filled, reloading offers the latest content instead of the question', async () => {
+    const first = openWith('?topic=t-1', { 'GET /solo/practice/bank': [topic] })
+    void first
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案'))
+    fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: '偷看答案（改過）' } })
+    await waitFor(async () => expect((await loadActivityDraft(draftKey))?.form.title).toBe('偷看答案（改過）'))
+    const url = where()
+    cleanup()
+    openWith(url!.replace('/teach/courses/c-1/activities/new', ''))
+    await screen.findByRole('dialog', { name: /找到/ })
+    await click('恢復')
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案（改過）')
+  })
 })

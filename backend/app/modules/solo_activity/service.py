@@ -284,6 +284,7 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
                 "status": progress.status,
                 "confirmed_summary": progress.confirmed_summary,
                 "capped_summary": progress.capped_summary,
+                "lead": progress.lead,
             }
         )
     confirming = a.state == "confirming"
@@ -791,6 +792,7 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
                     extension.change.model_dump(),
                     sources,
                     made_by,
+                    lead=extension.lead,
                 )
                 _store(row, written)
                 return _attempt_view(db, row, now())

@@ -1,0 +1,69 @@
+import type { ReactNode } from 'react'
+import { useT } from '../../../i18n/useT'
+import styles from './BankListPreview.module.css'
+
+export type BankListItem = { id: string; title: string; scenario: string }
+
+/**
+ * 題庫的「列表＋預覽」（題庫 1/3〈共用的列表＋預覽〉；Figma 題庫商店 1721-10791、個人題庫 1706-605）：
+ * 左邊可捲動的題目列表，右邊選中那題的預覽。題庫商店、個人題庫和第 2 份的挑選視窗共用。
+ * 選中哪一題由使用的地方持有（頁面用 useSelectedItem 放進網址，視窗自己存）。
+ * 列表空的時候只顯示 emptyText，不顯示預覽。
+ */
+export function BankListPreview<T extends BankListItem>({
+  label, items, selectedId, onSelect, fieldLabel, emptyText, rowDetail, tag, headerActions, note, footnote, footerActions, className,
+}: {
+  /** 列表的名稱（給螢幕報讀） */
+  label: string
+  items: T[]
+  selectedId: string | null
+  onSelect(id: string): void
+  /** 預覽的欄位標題：題庫裡是「題目名稱」，挑選視窗裡是「活動名稱」 */
+  fieldLabel: string
+  emptyText: string
+  /** 每列題目名稱下面那一行（分類，或情境描述第一行） */
+  rowDetail(item: T): ReactNode
+  /** 預覽標題下的標籤（題庫商店的分類） */
+  tag?(item: T): ReactNode
+  /** 預覽右上的按鈕（⋮、第 3 份的「先試一次」） */
+  headerActions?(item: T): ReactNode
+  /** 情境描述和底部之間的一行（第 3 份的試答紀錄） */
+  note?(item: T): ReactNode
+  footnote?: ReactNode
+  /** 預覽右下的按鈕 */
+  footerActions?(item: T): ReactNode
+  className?: string
+}) {
+  const { t } = useT('teacherBank')
+  const current = items.find(item => item.id === selectedId) ?? null
+  return <div className={`${styles.card}${className ? ` ${className}` : ''}`}>
+    <ul className={styles.list} aria-label={label}>
+      {items.length === 0 && <li className={styles.empty}>{emptyText}</li>}
+      {items.map(item => <li key={item.id}>
+        <button type="button" className={styles.row} aria-current={item.id === selectedId ? 'true' : undefined} onClick={() => onSelect(item.id)}>
+          <span className={styles.rowTitle}>{item.title}</span>
+          <span className={styles.rowDetail}>{rowDetail(item)}</span>
+        </button>
+      </li>)}
+    </ul>
+    {current && <section className={styles.preview} aria-label={current.title}>
+      <div className={styles.head}>
+        <div className={styles.headText}>
+          <p className={styles.fieldLabel}>{fieldLabel}</p>
+          <h2 className={styles.title}>{current.title}</h2>
+          {tag && <span className={styles.tag}>{tag(current)}</span>}
+        </div>
+        {headerActions && <div className={styles.headActions}>{headerActions(current)}</div>}
+      </div>
+      <p className={styles.fieldLabel}>{t('scenario')}</p>
+      <p className={styles.scenario}>{current.scenario}</p>
+      <div className={styles.bottom}>
+        {note && <div className={styles.note}>{note(current)}</div>}
+        {(footnote || footerActions) && <div className={styles.footer}>
+          {footnote && <p className={styles.footnote}>{footnote}</p>}
+          {footerActions && <div className={styles.footerActions}>{footerActions(current)}</div>}
+        </div>}
+      </div>
+    </section>}
+  </div>
+}

@@ -143,6 +143,8 @@
 .pickerOption:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: -2px; }
 .optionCategory { font-size: 12px; color: var(--ui-color-muted); }
 .preview { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 24px 28px; overflow-y: auto; }
+/* 內文太長時要捲動，不是把子項壓扁：分類標籤有 overflow: hidden，不擋的話會被壓到 0 高 */
+.preview > * { flex-shrink: 0; }
 .preview h3 { margin: 0; font-size: 20px; }
 .previewBody { margin: 0; font-size: 16px; line-height: 1.8; color: var(--ui-color-ink); }
 .previewHint { margin: auto 0 0; align-self: stretch; padding: 12px 14px; border-radius: 8px; background: var(--ui-color-bg); font-size: 13px; color: var(--ui-color-muted); }

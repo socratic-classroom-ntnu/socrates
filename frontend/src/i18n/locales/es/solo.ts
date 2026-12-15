@@ -48,7 +48,7 @@ export default {
   },
   statusUpdated: 'El estado se actualizó',
   next: {
-    button: 'Siguiente escenario', scenarioLabel: 'Un escenario nuevo',
+    button: 'Siguiente escenario',
     change: 'Lo que cambió: {{condition}} ({{before}} → {{after}})',
     intuition: 'Un escenario nuevo. No busques razones todavía: ¿cuál es tu primera intuición?',
     progress: 'Mi progreso', confirmed: 'Confirmado', current: 'En curso', capped: 'Sin definir',
@@ -63,6 +63,8 @@ export default {
   },
   viewpoint: {
     title: 'Intenté resumir tu postura. ¿Está bien expresada?',
+    // Below the card while 對 (or 好，我知道了) is on its way: what follows takes a while to write.
+    preparing: 'Preparando la siguiente parte de la conversación…',
     blank: '(Aún sin explicar)',
     position: 'Postura', reason: 'Razón', conditions: 'Condiciones',
     principle: 'Idea relacionada: {{principle}}', principleNote: 'Es solo una referencia, no una etiqueta para ti.',

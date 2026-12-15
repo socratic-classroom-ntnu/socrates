@@ -18,8 +18,9 @@ export function showsFinalCard(view: SoloAttemptView) {
 
 /** #282: on desktop the conversation column scrolls as one; when a card appears, or is rewritten
  * after 不太對, the column stops at its title: the dialogue above, the buttons further down.
- * A phone keeps showing the latest, as before. */
-function useShowTitle(key: string) {
+ * A phone keeps showing the latest, as before. A scenario's card stops at Socrates' question
+ * above it (Fizzy 12/08). */
+export function useShowTitle(key: string) {
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     const card = ref.current

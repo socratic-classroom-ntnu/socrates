@@ -29,12 +29,13 @@ from tests.solo_activity.test_solo_attempts_api import (
     start,
 )
 from tests.solo_activity.test_solo_conclude import confirm_current
-from tests.solo_activity.test_solo_state_table import fresh
+from tests.solo_activity.test_solo_state_table import T0, fresh
 
 EXTENSION = {
     "scenario": "一輛失控的電車正駛向五名工人。你站在拉桿旁：拉下它，電車會轉向另一條軌道，那裡有你的朋友。",
     "change": {"condition": "另一條軌道上的人", "before": "一名陌生工人", "after": "你的朋友"},
     "sources": [{"message_ref": "m1", "quote": "不能主動害人"}],
+    "lead": "你剛剛說不能主動害人。這次另一條軌道上是你的朋友。先別想理由，你的直覺是什麼？",
 }
 
 
@@ -89,16 +90,27 @@ def test_an_extension_is_appended_after_the_last_scenario_and_kept_with_its_basi
     change = {"condition": "那名工人", "before": "陌生人", "after": "你的朋友"}
     sources = [{"message_id": "m-1", "quote": "不能主動害人", "start": 0, "end": 6}]
     made_by = {"provider": "openrouter", "model": "tutor-model"}
-    a = sm.extend(a, "s2", "新的情境", change, sources, made_by)
+    lead = "你剛剛說不能主動害人。這次那名工人是你的朋友。先別想理由，你的直覺是什麼？"
+    a = sm.extend(a, "s2", "新的情境", change, sources, made_by, lead=lead)
 
-    assert a.state == "between_scenarios"
-    assert a.scenario_count == 2 and a.scenario_index == 0
-    added = a.progress[1]
-    assert (added.scenario_id, added.text, added.change) == ("s2", "新的情境", change)
-    assert (added.sources, added.generated_by) == (sources, made_by)
-    # Moving on shows it as the next scenario, from nothing.
-    a = sm.next_scenario(a)
+    # No stop between scenarios: the student is in the new one, answering, right away.
     assert (a.state, a.scenario_index, a.current.text) == ("answering", 1, "新的情境")
+    assert a.scenario_count == 2
+    assert sm.actions_for(a, T0) == ["send_message"]
+    assert a.progress[0].status == "goal_met"
+    added = a.progress[1]
+    assert (added.scenario_id, added.text, added.change, added.lead) == (
+        "s2",
+        "新的情境",
+        change,
+        lead,
+    )
+    assert (added.sources, added.generated_by) == (sources, made_by)
+
+
+def test_an_extension_without_an_opening_has_none():
+    a = sm.extend(confirm_current(fresh(1)), "s2", "新的情境", {}, [], {})
+    assert (a.state, a.scenario_index, a.current.lead) == ("answering", 1, None)
 
 
 @pytest.mark.parametrize("build", [lambda: fresh(1), lambda: confirm_current(fresh(2))])
@@ -115,10 +127,10 @@ def test_confirming_writes_the_next_scenario_from_this_students_own_words(client
     calls, replies = tutor
     _, attempt_id, view = to_confirmed_view(client, replies, EXTENSION)
 
-    assert view["state"] == "between_scenarios"
-    assert view["available_actions"] == ["next_scenario"]
-    # Scenarios not yet reached never leave the server.
-    assert [x["index"] for x in view["scenarios"]] == [0]
+    # No stop and no button between scenarios: the student is in the new one already.
+    assert (view["state"], view["scenario_index"]) == ("answering", 1)
+    assert view["available_actions"] == ["send_message"]
+    assert [x["index"] for x in view["scenarios"]] == [0, 1]
 
     (context,) = extension_calls(calls)
     assert context["scenario"] == SCENARIO
@@ -131,12 +143,12 @@ def test_confirming_writes_the_next_scenario_from_this_students_own_words(client
     assert [m["ref"] for m in context["student_messages"]] == ["m1", "m2"]
     assert context["output_locale"]
 
-    moved = ok(do(client, attempt_id, "next_scenario"))
-    assert moved["state"] == "answering"
-    second = moved["scenarios"][1]
+    second = view["scenarios"][1]
     assert second["text"] == EXTENSION["scenario"]
     assert second["change"] == EXTENSION["change"]
-    assert moved["scenarios"][0]["change"] is None
+    assert second["lead"] == EXTENSION["lead"]
+    assert view["scenarios"][0]["change"] is None
+    assert view["scenarios"][0]["lead"] is None
 
 
 def test_the_scenario_is_stored_once_and_survives_refreshing_and_moving_on(client, tutor):
@@ -145,10 +157,34 @@ def test_the_scenario_is_stored_once_and_survives_refreshing_and_moving_on(clien
     replies.append({**EXTENSION, "scenario": "另一個情境，不應該出現。"})
 
     again = ok(client.get(f"/api/v2/solo/attempts/{attempt_id}"))
-    assert again["state"] == "between_scenarios"
-    moved = ok(do(client, attempt_id, "next_scenario"))
-    assert moved["scenarios"][1]["text"] == EXTENSION["scenario"]
+    assert (again["state"], again["scenario_index"]) == ("answering", 1)
+    assert again["scenarios"][1]["text"] == EXTENSION["scenario"]
+    assert again["scenarios"][1]["lead"] == EXTENSION["lead"]
     assert len(extension_calls(calls)) == 1
+
+
+def test_the_opening_is_kept_on_the_scenario_and_is_never_a_message(client, tutor):
+    """It is not a turn: it counts toward no limit and is not history the tutor is given back."""
+    calls, replies = tutor
+    _, attempt_id, view = to_confirmed_view(client, replies, EXTENSION)
+    assert EXTENSION["lead"] not in [m["text"] for m in view["messages"]]
+    with storage.transaction() as db:
+        texts = db.scalars(select(SoloMessage.text).where(SoloMessage.attempt_id == attempt_id))
+        assert EXTENSION["lead"] not in list(texts)
+    replies.append(NOT_MET)
+    answer(client, attempt_id, "朋友也一樣，我不會主動害人")
+    assert EXTENSION["lead"] not in json.dumps(calls[-1]["messages"], ensure_ascii=False)
+
+
+def test_a_scenario_stored_before_openings_existed_has_none(client, tutor):
+    _, replies = tutor
+    _, attempt_id, _ = to_confirmed_view(client, replies, EXTENSION)
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, attempt_id)
+        row.progress = [{k: v for k, v in entry.items() if k != "lead"} for entry in row.progress]
+    again = ok(client.get(f"/api/v2/solo/attempts/{attempt_id}"))
+    assert again["scenarios"][1]["text"] == EXTENSION["scenario"]
+    assert again["scenarios"][1]["lead"] is None
 
 
 def test_what_the_scenario_rests_on_is_stored(client, tutor):
@@ -216,7 +252,6 @@ def test_quotes_that_are_not_the_students_words_write_no_scenario(client, tutor)
 def test_a_settled_view_at_the_floor_writes_nothing_more(client, tutor):
     calls, replies = tutor
     _, attempt_id, _ = to_confirmed_view(client, replies, EXTENSION)
-    ok(do(client, attempt_id, "next_scenario"))
     replies.append(NOT_MET)
     answer(client, attempt_id, "朋友也一樣，我不會主動害人")
     replies.append(MET)
@@ -238,10 +273,9 @@ def test_a_scenario_written_back_unchanged_is_asked_for_once_more(client, tutor)
     same = {**EXTENSION, "scenario": "  " + SCENARIO.replace("，", ",") + "\n"}
     _, attempt_id, view = to_confirmed_view(client, replies, [same, EXTENSION])
     assert len(extension_calls(calls)) == 2
-    assert view["state"] == "between_scenarios"
-    moved = ok(do(client, attempt_id, "next_scenario"))
-    assert moved["scenarios"][1]["text"] == EXTENSION["scenario"]
-    assert moved["scenarios"][1]["text"] != moved["scenarios"][0]["text"]
+    assert (view["state"], view["scenario_index"]) == ("answering", 1)
+    assert view["scenarios"][1]["text"] == EXTENSION["scenario"]
+    assert view["scenarios"][1]["text"] != view["scenarios"][0]["text"]
 
 
 def test_a_scenario_unchanged_twice_writes_none_and_the_student_reviews(client, tutor):
@@ -256,7 +290,6 @@ def test_a_scenario_unchanged_twice_writes_none_and_the_student_reviews(client, 
 def test_an_earlier_scenario_is_not_given_again(client, tutor):
     calls, replies = tutor
     _, attempt_id, _ = to_confirmed_view(client, replies, EXTENSION)
-    ok(do(client, attempt_id, "next_scenario"))
     replies.append(NOT_MET)
     answer(client, attempt_id, "朋友也一樣，我不會主動害人")
     replies.append(SHIFTED)
@@ -274,8 +307,24 @@ def test_an_earlier_scenario_is_not_given_again(client, tutor):
     back = {**third, "scenario": SCENARIO}
     replies.extend([back, third])
     view = confirm(client, attempt_id, view)
-    assert view["state"] == "between_scenarios"
+    assert (view["state"], view["scenario_index"]) == ("answering", 2)
     texts = [c["scenario"] for c in extension_calls(calls)]
     assert len(texts) == 3
-    moved = ok(do(client, attempt_id, "next_scenario"))
-    assert moved["scenarios"][2]["text"] == third["scenario"]
+    assert view["scenarios"][2]["text"] == third["scenario"]
+
+
+def test_a_next_scenario_that_already_exists_still_waits_for_the_student(client, tutor):
+    """Only a scenario that existed before the confirmation keeps the stop (older attempts)."""
+    from tests.solo_activity.test_solo_attempts_api import SECOND, add_scenario
+
+    _, replies = tutor
+    s = setup(client)
+    attempt = ok(start(client, s["activity_id"]))
+    add_scenario(attempt["id"], SECOND)
+    replies.append(NOT_MET)
+    answer(client, attempt["id"], "不能主動害人")
+    replies.append(MET)
+    view = ok(do(client, attempt["id"], "send_message", {"text": "因為是我親手造成的"}))
+    view = confirm(client, attempt["id"], view)
+    assert view["state"] == "between_scenarios"
+    assert view["available_actions"] == ["next_scenario"]

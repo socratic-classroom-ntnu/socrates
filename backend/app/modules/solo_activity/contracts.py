@@ -195,6 +195,9 @@ class SoloScenarioView(View):
     # A capped scenario: the summary the student saw and acknowledged, so an earlier scenario still
     # shows what it ended with. None otherwise. Only the student's own view carries it.
     capped_summary: PersonalSummaryView | None = None
+    # A written scenario: what Socrates says to open it, shown after its text. None for the
+    # teacher's scenario and for one written before openings existed.
+    lead: str | None = None
 
 
 class FinalSummaryPointView(View):
@@ -405,6 +408,8 @@ class TeacherScenarioView(View):
     rejected_at: list[float]
     # Where the scenario starts in `messages`; None before it has a message. Not affected by `after`.
     first_message_id: str | None
+    # What Socrates said to open a written scenario, as the student read it; None otherwise.
+    lead: str | None = None
     # Where the student's stated position sits in the activity's stance space, oldest first: a
     # change of mind adds one and the earlier ones stay. Empty without a stance space.
     stances: list[TeacherStanceView]

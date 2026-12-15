@@ -12,6 +12,7 @@ import { greetingKey } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, FormError } from '../../../ui'
 import { CreateCourseDrawer } from '../teach/CreateCourseDrawer'
+import { questionSource } from '../teach/editor/useQuestionPrefill'
 import { LearningCard, TeachingCard } from './CourseCards'
 import { JoinCodeForm } from './JoinCodeForm'
 import '../../../styles/home.css'
@@ -89,7 +90,8 @@ function TeacherHome() {
   }
   function closeCreate() {
     const next = new URLSearchParams(params)
-    next.delete('create')
+    // 從題庫來的題目一起清掉，不然之後再按「＋ 建立課程」會帶到舊題目
+    for (const key of ['create', 'topic', 'bankItem']) next.delete(key)
     setParams(next, { replace: true })
   }
 
@@ -122,7 +124,7 @@ function TeacherHome() {
           {data.teaching.map(course => <TeachingCard key={course.id} course={course} phone={false} />)}
         </div>)}
     </section>
-    {creating && <CreateCourseDrawer onClose={closeCreate} />}
+    {creating && <CreateCourseDrawer onClose={closeCreate} question={questionSource(params)} />}
   </main>
 }
 

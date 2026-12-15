@@ -38,6 +38,8 @@ const common: Shape<typeof zhHant> = {
     PRACTICE_DAILY_LIMIT: 'Ya usaste las prácticas nuevas de hoy. Vuelve mañana; puedes continuar tus prácticas anteriores.',
     PRACTICE_TOPIC_NOT_FOUND: 'No encontramos ese tema. Recarga la página y elige de nuevo.',
     PRACTICE_UNAVAILABLE: 'La práctica no está disponible por ahora. Inténtalo más tarde.',
+    TEACHER_BANK_DUPLICATE: 'Tu banco de preguntas ya tiene esta misma pregunta.',
+    TEACHER_BANK_ITEM_NOT_FOUND: 'No encontramos esa pregunta. Puede que se haya eliminado.',
     LOGIN_REQUIRED: 'Primero inicia sesión.',
     SESSION_CSRF_REQUIRED: 'Tu sesión ha caducado. Vuelve a cargar la página.',
     RATE_LIMITED: 'Demasiados intentos. Espera un momento y vuelve a intentarlo.',

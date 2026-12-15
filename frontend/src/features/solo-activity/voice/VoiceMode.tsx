@@ -67,7 +67,10 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer = null }
   const dark = full && theme === 'dark'
   // #281: a private practice that has become unavailable offers no voice until the page reloads.
   const unavailable = voice.ended?.reason === 'unavailable'
-  const offered = features.voice_mode === true && micAllowed(view) && !unavailable
+  // The card stays in the left column while voice is offered at all; it starts only when the
+  // backend offers a spoken step (not while Socrates is still replying to a typed message).
+  const offered = features.voice_mode === true && !unavailable
+  const startable = micAllowed(view)
   const ended = unavailable ? t('practiceUnavailable')
     : voice.ended?.reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
     : voice.ended?.text
@@ -126,11 +129,11 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer = null }
       ? <div className="solo-voice solo-voice--idle">
         <div className="solo-voice__head">
           <strong>{t('voice.who')}</strong>
-          <IconButton tone="quiet" className="solo-voice__toggle" label={t('voice.fullscreen')} title={t('voice.fullscreen')} onClick={() => begin(true)}>
+          <IconButton tone="quiet" className="solo-voice__toggle" label={t('voice.fullscreen')} title={t('voice.fullscreen')} disabled={!startable} onClick={() => begin(true)}>
             <MaximizeIcon size={20} />
           </IconButton>
         </div>
-        <button type="button" className="solo-voice__start" aria-label={t('voice.start')} title={t('voice.enterHint')} onClick={() => begin(false)}>
+        <button type="button" className="solo-voice__start" aria-label={t('voice.start')} title={t('voice.enterHint')} disabled={!startable} onClick={() => begin(false)}>
           <HobermanSphere status="off" level={silent} tone="dark" />
         </button>
       </div>

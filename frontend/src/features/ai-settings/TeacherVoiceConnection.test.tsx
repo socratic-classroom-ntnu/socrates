@@ -10,7 +10,15 @@ import {
 import { TeacherVoiceConnection } from './TeacherVoiceConnection'
 
 jest.mock('../../contract/classroomClient', () => ({
-  ApiError: class ApiError extends Error { detail: unknown; constructor(detail: unknown) { super(String(detail)); this.detail = detail } },
+  ApiError: class ApiError extends Error {
+    status: number
+    detail: unknown
+    constructor(status: number, detail: unknown) {
+      super(String(detail))
+      this.status = status
+      this.detail = detail
+    }
+  },
   getTeacherVoiceConnection: jest.fn(),
   listTeacherVoiceModels: jest.fn(async () => ({ models: [{ id: 'gemini-3.8-live', name: 'Gemini Live' }] })),
   saveTeacherVoiceConnection: jest.fn(),

@@ -861,14 +861,16 @@ def _keep(
         row.result = result
         row.created_at = at
         db.flush()
-        return view(row)
+        return view(row, prepared["locale"])
 
 
 # ---- reading -----------------------------------------------------------------------------
 
 
-def view(row: SoloSearch) -> dict[str, Any]:
-    """A kept search as the page shows it; its texts were written in the student's language."""
+def view(row: SoloSearch, locale: str) -> dict[str, Any]:
+    """A kept search as the page shows it; its texts were written in the student's language, and
+    pages' own titles are shown in the student's script (research_digest.in_script), also on
+    searches kept before that."""
     result = row.result or {}
     return {
         "id": row.id,
@@ -883,7 +885,9 @@ def view(row: SoloSearch) -> dict[str, Any]:
         "sources": [
             {
                 **source,
-                "title": research_digest.plain(source.get("title", "")),
+                "title": research_digest.in_script(
+                    research_digest.plain(source.get("title", "")), locale
+                ),
                 "excerpt": research_digest.plain(source.get("excerpt", "")),
                 "translated_from": source.get("translated_from"),
             }
@@ -896,8 +900,11 @@ def view(row: SoloSearch) -> dict[str, Any]:
                 **{key: str(expert.get(key, "")) for key in ("url", "outlet")},
                 **{
                     key: research_digest.plain(str(expert.get(key, "")))
-                    for key in ("name", "identity", "view", "title")
+                    for key in ("name", "identity", "view")
                 },
+                "title": research_digest.in_script(
+                    research_digest.plain(str(expert.get("title", ""))), locale
+                ),
             }
             for expert in result.get("experts", [])
         ],
@@ -937,7 +944,8 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
         )
         .order_by(SoloSearch.created_at.desc(), SoloSearch.id)
     )
-    items = [view(row) for row in rows]
+    locale = service._student_locale(account)
+    items = [view(row, locale) for row in rows]
     if service._ended(activity, at):
         # 老師的資料 is deleted when the activity ends: no passage of it is pointed at any more.
         for item in items:

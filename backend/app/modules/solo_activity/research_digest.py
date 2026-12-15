@@ -13,6 +13,7 @@ import json
 import re
 from typing import Any
 
+import opencc  # type: ignore[import-untyped]  # ships no type hints
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 POINTS = 3
@@ -145,6 +146,19 @@ def same_language(page: str, locale: str) -> bool:
 
 
 _HAN = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
+_KANA = re.compile(r"[\u3040-\u30ff]")
+# Simplified to Traditional with Taiwan's own words (软件 → 軟體): titles read as a student in
+# Taiwan would write them.
+_TO_TAIWAN = opencc.OpenCC("s2twp")
+
+
+def in_script(text: str, locale: str) -> str:
+    """A page's own title in the student's script: Simplified Chinese put in Traditional for a
+    zh-Hant student. Text without Chinese characters, Japanese (kana) and other students' text are
+    left as they are. Display only: what was matched against the search's pages stays as kept."""
+    if language(locale) != "zh-Hant" or not _HAN.search(text) or _KANA.search(text):
+        return text
+    return str(_TO_TAIWAN.convert(text))
 
 
 def reads_as(text: str, locale: str) -> bool:

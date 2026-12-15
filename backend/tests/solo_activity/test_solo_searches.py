@@ -1082,3 +1082,69 @@ def test_a_philosophers_search_kept_before_shows_as_expert_cards(client, provide
     assert kant["name"] == "康德" and kant["identity"] == "哲學家・義務論"
     assert kant["view"].endswith("有人認為扳動是把人當工具。")
     assert kant["url"].startswith("https://") and kant["outlet"]
+
+
+# ---- 來源卡標題轉繁體 ------------------------------------------------------------------------
+
+SIMPLIFIED = {
+    "text": "义务论主张行为本身有对错。",
+    "sources": [
+        {
+            "url": "https://zh.wikipedia.org/zh-hans/%E4%B9%89%E5%8A%A1%E4%BC%A6%E7%90%86%E5%AD%A6",
+            "title": "义务伦理学 - 维基百科，自由的百科全书",
+            "quote": "义务论主张行为本身有对错。",
+        },
+        {"url": "https://www.nature.com/articles/x", "title": "The Moral Machine", "quote": "q"},
+    ],
+}
+
+
+def set_locale(s, locale):
+    from app.modules.identity_access.repositories import Account
+
+    with storage.transaction() as db:
+        db.get(Account, s["student"]["id"]).locale = locale
+
+
+def test_source_titles_are_shown_in_traditional_for_a_zh_hant_student(client, provider):
+    _, replies = provider
+    s = setup(client)
+    replies += [SCREEN, SIMPLIFIED, RuntimeError("no translation")]
+
+    body = search(client, s["activity_id"], query="例子").json()
+
+    titles = [source["title"] for source in body["sources"]]
+    assert titles == ["義務倫理學 - 維基百科，自由的百科全書", "The Moral Machine"]
+    # The link stays the page the search returned.
+    assert body["sources"][0]["url"] == SIMPLIFIED["sources"][0]["url"]
+    # Kept as the search gave it, shown in Traditional on every read, also of searches kept before.
+    with storage.transaction() as db:
+        kept_row = db.scalars(select(SoloSearch)).one()
+        assert kept_row.result["sources"][0]["title"] == "义务伦理学 - 维基百科，自由的百科全书"
+    listed = searches(client, s["activity_id"])["items"][0]["sources"]
+    assert [source["title"] for source in listed] == titles
+
+
+def test_a_zh_hans_student_keeps_simplified_titles(client, provider):
+    _, replies = provider
+    s = setup(client)
+    set_locale(s, "zh-Hans")
+    replies += [SCREEN, SIMPLIFIED, RuntimeError("no translation")]
+    body = search(client, s["activity_id"], query="例子").json()
+    assert body["sources"][0]["title"] == "义务伦理学 - 维基百科，自由的百科全书"
+
+
+@pytest.mark.parametrize(
+    ("text", "locale", "shown"),
+    [
+        ("软件与信息 - 维基百科", "zh-Hant", "軟體與資訊 - 維基百科"),
+        ("義務倫理學 - 維基百科", "zh-Hant", "義務倫理學 - 維基百科"),
+        ("Trolley problem - Wikipedia", "zh-Hant", "Trolley problem - Wikipedia"),
+        # Japanese is not Simplified Chinese.
+        ("トロッコ問題 - 学術", "zh-Hant", "トロッコ問題 - 学術"),
+        ("义务伦理学", "zh-Hans", "义务伦理学"),
+        ("义务伦理学", "en", "义务伦理学"),
+    ],
+)
+def test_in_script(text, locale, shown):
+    assert research_digest.in_script(text, locale) == shown

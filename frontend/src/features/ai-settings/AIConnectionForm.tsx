@@ -15,7 +15,7 @@ import { ConnectionModelPicker, type ModelList } from './ConnectionModelPicker'
 type Form = { adapter: string; model: string; apiKey: string; baseUrl: string }
 type Failure = { code: string; message: string }
 /** What the page shows around the form: the top error (A10、A12), the side card, 「測試中」. */
-export type FormState = { adapter: string; failure: Failure | null; busy: boolean }
+export type FormState = { adapter: string; failure: Failure | null; busy: boolean; dirty: boolean }
 
 /** Password managers' own "leave this field alone" marks: the key is not a login password. */
 const NOT_A_LOGIN = { 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true } as const
@@ -84,7 +84,8 @@ export function AIConnectionForm({ view, onApplied, onDeleted, onCancel, onState
   const ready = canList && Boolean(form.model.trim())
   const source = JSON.stringify(sourceOf(form))
 
-  useEffect(() => { onState({ adapter: form.adapter, failure, busy }) }, [form.adapter, failure, busy, onState])
+  const dirty = JSON.stringify(form) !== JSON.stringify(formOf(own))
+  useEffect(() => { onState({ adapter: form.adapter, failure, busy, dirty }) }, [form.adapter, failure, busy, dirty, onState])
 
   useEffect(() => {
     const mine = ++listRequest.current
@@ -243,7 +244,7 @@ export function AIConnectionForm({ view, onApplied, onDeleted, onCancel, onState
             placeholder={keepsKey ? `•••• •••• ${own?.key_last4 ?? ''}`
               : !form.adapter ? t('aiSettings.keyPlaceholderNoService') : form.adapter === COMPATIBLE ? t('aiSettings.keyPlaceholderAny') : t('aiSettings.keyPlaceholder', { service })}
             disabled={!form.adapter}
-            autoComplete="new-password"
+            kind="apiKey"
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -252,26 +253,20 @@ export function AIConnectionForm({ view, onApplied, onDeleted, onCancel, onState
             aria-invalid={errorOn('apiKey') ? true : undefined}
             aria-describedby={describedBy(errorOn('apiKey') && 'ai-apiKey-error', keyHint && 'ai-apiKey-hint')}
           />
-          <Button variant="primary" className={styles.smallButton} disabled={!ready || busy} onClick={() => { void runTest() }}>{t('aiSettings.test')}</Button>
+          <Button variant="primary" className={styles.smallButton} loading={testing} disabled={!ready || busy} onClick={() => { void runTest() }}>{t(testing ? 'aiSettings.testing' : 'aiSettings.test')}</Button>
         </div>
         {errorOn('apiKey') && <FieldError id="ai-apiKey-error">{errorOn('apiKey')}</FieldError>}
         {keyHint && <FieldHint id="ai-apiKey-hint">{keyHint}</FieldHint>}
         {tested && <div className={styles.tested}><ConnectionAlert tone="done" role="status">{t('aiSettings.tested')}</ConnectionAlert></div>}
       </Field>
       </div>
-      {busy
-        ? <div className={styles.actions}>
-          <span className={styles.spacer} />
-          <span className={styles.meta}>{t('aiSettings.waiting')}</span>
-          <Button variant="primary" className={styles.connecting} disabled>
-            <span className={styles.spinner} aria-hidden="true" />{t('aiSettings.connecting')}
-          </Button>
-        </div>
-        : <div className={styles.actions}>
-          <span className={styles.spacer} />
-          {onCancel && <Button variant="outline" className={styles.smallButton} onClick={onCancel}>{t('aiSettings.cancel')}</Button>}
-          <Button type="submit" variant="primary" className={styles.smallButton} disabled={!ready || Boolean(failure)}>{t('aiSettings.apply')}</Button>
-        </div>}
+      {/* The circle turns on the button that was pressed (Fizzy 12/16); the row itself stays put. */}
+      <div className={styles.actions}>
+        <span className={styles.spacer} />
+        {busy && <span className={styles.meta}>{t('aiSettings.waiting')}</span>}
+        {onCancel && <Button variant="outline" className={styles.smallButton} disabled={busy} onClick={onCancel}>{t('aiSettings.cancel')}</Button>}
+        <Button type="submit" variant="primary" className={styles.smallButton} loading={applying} disabled={!ready || Boolean(failure) || busy}>{t(applying ? 'aiSettings.applying' : 'aiSettings.apply')}</Button>
+      </div>
     </form>
     {confirm && <Dialog
       title={t('aiSettings.confirmReplaceTitle')}

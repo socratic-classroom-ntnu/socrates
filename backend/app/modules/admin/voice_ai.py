@@ -8,7 +8,6 @@ ai-providers; this page answers with its own `VOICE_AI_*` codes, like the 系統
 from __future__ import annotations
 
 import time
-from typing import cast
 
 from sqlalchemy.orm import Session
 
@@ -31,17 +30,11 @@ def _error(kind: str, status: int) -> DomainError:
 def check_fields(
     adapter: str, model: str, voice_name: str, api_key: str | None
 ) -> connection_service.VoiceDraft:
-    return cast(
-        "connection_service.VoiceDraft",
-        connection_service.check_voice_fields(adapter, model, voice_name, api_key, prefix=PREFIX),
-    )
+    return connection_service.check_voice_fields(adapter, model, voice_name, api_key, prefix=PREFIX)
 
 
 def check_source(adapter: str, api_key: str | None) -> connection_service.VoiceDraft:
-    return cast(
-        "connection_service.VoiceDraft",
-        connection_service.check_voice_source(adapter, api_key, prefix=PREFIX),
-    )
+    return connection_service.check_voice_source(adapter, api_key, prefix=PREFIX)
 
 
 def with_key(

@@ -2,7 +2,8 @@
  * 老師的 AI 連線設定，照 Figma「實際尺寸畫面」（1280 寬，內容 968 寬、左右 36）。
  * 只用 src/ui 的 tokens：設計稿裡直接寫的 #69756e／#77817b（灰字）對 --ui-color-muted，#315d50（綠字）對 --ui-color-primary。
  */
-.page { box-sizing: border-box; max-width: 1040px; padding: 36px; color: var(--ui-color-ink); }
+/* Full width like the other teacher pages (home, 個人題庫): up to 1440px, centred. */
+.page { box-sizing: border-box; width: 100%; max-width: 1440px; margin: 0 auto; padding: 40px clamp(24px, 4vw, 64px) 64px; color: var(--ui-color-ink); }
 .header { display: flex; flex-direction: column; }
 .breadcrumb { display: flex; gap: 8px; font-size: 12px; line-height: 1.5; color: var(--ui-color-muted); }
 .title { margin: 6px 0 0; font-size: 30px; line-height: 1.5; color: var(--ui-color-dark); }
@@ -109,8 +110,8 @@
 .keyRow > :first-child { flex-grow: 1; }
 .smallButton { min-width: 80px; height: 42px; font-size: 15px; }
 /* Figma 的停用按鈕是灰底灰字，不是淡掉的綠色 */
-.form .smallButton:disabled { opacity: 1; border-color: transparent; background: var(--ui-color-line); color: var(--ui-color-muted); }
-.form .connecting:disabled { opacity: 1; background: var(--ui-color-primary); color: var(--ui-color-panel); }
+/* A button that is busy keeps its own colour so its turning circle reads (Button loading). */
+.form .smallButton:disabled:not([aria-busy='true']) { opacity: 1; border-color: transparent; background: var(--ui-color-line); color: var(--ui-color-muted); }
 /* 金鑰欄：停用時灰底、沒有眼睛；遮住的點拉開間距 */
 .keyRow input:disabled { background: var(--ui-color-panel-hover); border-color: var(--ui-color-line); }
 .keyRow input:disabled + button { display: none; }
@@ -135,7 +136,6 @@
 .voiceSection { margin-top: 30px; display: flex; flex-direction: column; gap: 20px; }
 .voiceNotice { padding: 24px; color: var(--ui-color-muted); }
 .voiceForm { width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 18px; }
-.voicePanel { padding: 28px 28px 32px; display: flex; flex-direction: column; gap: 24px; }
 .voiceIntro { display: flex; flex-direction: column; gap: 8px; }
 .voicePanelTitle { margin: 0; display: flex; align-items: center; gap: 12px; font-size: 20px; line-height: 1.5; color: var(--ui-color-dark); }
 .voicePanelTitle svg { width: 24px; height: 24px; flex: 0 0 24px; }
@@ -158,10 +158,6 @@
 .tested { margin-top: 8px; }
 .actions { margin-top: 13px; display: flex; align-items: center; gap: 12px; }
 .spacer { flex-grow: 1; }
-.connecting { height: 42px; gap: 10px; }
-.spinner { width: 14px; height: 14px; border: 1.5px dashed currentColor; border-radius: 50%; animation: spin 1.2s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 .free { flex-shrink: 0; padding: 2px 8px; border-radius: 999px; background: var(--ui-color-warning-soft); color: var(--ui-color-warning-ink); font-size: 12px; font-weight: 700; }
 
 /* 確認視窗（B01、B02、B05）的內文 */

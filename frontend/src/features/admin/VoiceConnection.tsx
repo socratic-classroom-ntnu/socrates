@@ -241,7 +241,7 @@ function VoiceForm({ view, onCancel, onSaved, onDeleted, onError }: {
     {failedCode && !fieldWithError && <FormError role="alert">{message}</FormError>}
     {!failedCode && listCode && !FIELD_OF[listCode] && <FormError role="alert">{t(`voiceAI.errors.${listCode}`, { service })}</FormError>}
     <div className={styles.formActions}>
-      <Button variant="outline" disabled={result.state === 'testing'} onClick={() => { void runTest() }}>{t(result.state === 'testing' ? 'systemAI.testing' : 'systemAI.test')}</Button>
+      <Button variant="outline" loading={result.state === 'testing'} onClick={() => { void runTest() }}>{t(result.state === 'testing' ? 'systemAI.testing' : 'systemAI.test')}</Button>
       <span className={styles.spacer} />
       <Button variant="outline" onClick={onCancel}>{t('systemAI.cancel')}</Button>
       <Button type="submit" variant="primary" disabled={result.state !== 'ok' || saving}>{t('systemAI.save')}</Button>

@@ -3,6 +3,7 @@ import { Dialog } from '../../components/Dialog'
 import { getAIConnection, getAIConnectionUsage, setAIConnectionMode, type AIConnectionView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
 import { Button, FormError } from '../../ui'
+import { DiscardSetupDialog } from './DiscardSetupDialog'
 import styles from './AIConnection.module.css'
 import { AIConnectionForm, type FormState } from './AIConnectionForm'
 import { ConnectionAlert } from './ConnectionAlert'
@@ -12,7 +13,7 @@ import { dollars, UsagePanel, usedShare, type Usage } from './UsagePanel'
 import { TeacherVoiceConnection } from './TeacherVoiceConnection'
 
 type Editing = null | 'replace'
-const IDLE: FormState = { adapter: '', failure: null, busy: false }
+const IDLE: FormState = { adapter: '', failure: null, busy: false, dirty: false }
 
 /**
  * 老師的「AI 連線設定」（/teach/ai-settings），照 Figma「實際尺寸畫面」A01–A12、B01–B05、C01–C04。
@@ -29,6 +30,7 @@ export function AIConnectionPage() {
   const [choosingOwn, setChoosingOwn] = useState(false)
   const [confirmSystem, setConfirmSystem] = useState(false)
   const [confirmOwn, setConfirmOwn] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [switching, setSwitching] = useState(false)
   const [switchFailed, setSwitchFailed] = useState<string | null>(null)
   // B06：剛從自己的金鑰改回系統提供，頁首說明換一句。
@@ -86,15 +88,23 @@ export function AIConnectionPage() {
   }
 
   function choose(mode: Mode) {
+    if (switching || (formShown && form.busy)) return
     if (mode === 'system') {
+      // System is still in use until Apply: an empty setup just closes, a filled one asks before it is thrown away.
       if (view?.mode === 'own') setConfirmSystem(true)
-      else { setChoosingOwn(false); setEditing(null); setForm(IDLE) }
+      else if (form.dirty) setConfirmDiscard(true)
+      else discardSetup()
       return
     }
     if (view?.mode === 'system') {
       setConfirmOwn(true)
       return
     }
+  }
+
+  function discardSetup() {
+    setConfirmDiscard(false)
+    setChoosingOwn(false); setEditing(null); setForm(IDLE)
   }
 
   function continueToOwn() {
@@ -139,7 +149,8 @@ export function AIConnectionPage() {
       {own && (formShown || view.mode === 'system') && <ConnectionAlert tone="done">
         {t(view.mode === 'own' ? 'aiSettings.current' : 'aiSettings.kept', { service, model: own.model, last4: own.key_last4 ?? '' })}
       </ConnectionAlert>}
-      <ModeChoice value={selected} systemDisabled={systemOff} busy={switching} onChoose={choose} />
+      {/* A test or apply on its way locks the cards too, as on the voice tab: an apply cannot be thrown away halfway. */}
+      <ModeChoice value={selected} systemDisabled={systemOff} busy={switching || (formShown && form.busy)} onChoose={choose} />
     </div>
 
     {formShown
@@ -179,6 +190,7 @@ export function AIConnectionPage() {
         <p>{t('aiSettings.confirmSystemBody')}</p>
       </div>
     </Dialog>}
+    {confirmDiscard && <DiscardSetupDialog onKeep={() => setConfirmDiscard(false)} onDiscard={discardSetup} />}
     {confirmOwn && <Dialog
       title={t('aiSettings.confirmOwnTitle')}
       onClose={() => setConfirmOwn(false)}

@@ -443,3 +443,24 @@ def test_an_error_after_opening_ends_the_session_so_voice_falls_back_to_typing()
     )
     assert collect(session) == []
     assert socket.closed
+
+
+@pytest.mark.parametrize("outcome", ["completed", "failed"])
+def test_input_pending_includes_speech_before_commit_and_awaiting_transcript(outcome):
+    async def run():
+        session = rt.OpenAIRealtimeSession(FakeSocket([]), lambda: 0)
+        assert not session.input_pending
+        await session._on({"type": "input_audio_buffer.speech_started"})
+        assert session.input_pending
+        await session._on({"type": "input_audio_buffer.committed", "item_id": "last"})
+        assert session.input_pending
+        await session._on(
+            {
+                "type": f"conversation.item.input_audio_transcription.{outcome}",
+                "item_id": "last",
+                "transcript": "最後一句",
+            }
+        )
+        assert not session.input_pending
+
+    asyncio.run(run())

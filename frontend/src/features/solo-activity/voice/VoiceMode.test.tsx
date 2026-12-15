@@ -75,6 +75,7 @@ function grantMic() {
 beforeEach(async () => {
   await applyLocale('zh-Hant')
   ;(window as unknown as { AudioContext: unknown }).AudioContext = FakeAudioContext
+  sessionStorage.clear()
   FakeSocket.last = null
   grantMic()
 })
@@ -384,11 +385,163 @@ describe('聊天室先顯示說過的話（不等 tutor 分析）', () => {
     ])
   })
 
-  it('切換回文字模式就收掉還沒存好的話', async () => {
-    const { socket, last } = await startWithSaid()
+  // 後端會把進行中的這一輪跑完再存（整句），所以切換時畫面上的話不能先消失。
+  function leavingVoice() {
+    const onSaid = jest.fn<void, [Said]>()
+    const onLeft = jest.fn()
+    const page = (view: SoloAttemptView) => <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <VoiceMode view={view} onView={jest.fn()} onSaid={onSaid} onLeft={onLeft} composer={<textarea aria-label="打字回答" />} />
+    </PublicConfigProvider>
+    const { rerender } = render(page(base))
+    const last = () => onSaid.mock.calls.at(-1)?.[0]
+    return { onSaid, onLeft, last, show: (view: SoloAttemptView) => rerender(page(view)) }
+  }
+  const stored = (...texts: string[]) => texts.map((text, index) => ({ id: `m${index}`, role: index % 2 ? 'tutor' : 'student', text })) as unknown as SoloAttemptView['messages']
+
+  it('切換回文字模式時，還沒存好的話留在畫面上，並請頁面重讀一次', async () => {
+    const { onLeft, last } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    act(() => { socket.receive({ type: 'student', text: '我不拉' }) })
+    act(() => { socket.receive({ type: 'caption', text: '為什麼不拉？' }) })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(last()).toEqual([{ role: 'student', text: '我不拉' }, { role: 'tutor', text: '為什麼不拉？' }])
+    expect(onLeft).toHaveBeenCalledTimes(1)
+  })
+
+  it('重讀到存好的訊息後，留著的話才收掉，不會出現兩次', async () => {
+    const { last, show } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
     act(() => { socket.receive({ type: 'student', text: '我不拉' }) })
     fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    // 還是原來那份（沒有新訊息）：留著。
+    act(() => { show({ ...base }) })
+    expect(last()).toEqual([{ role: 'student', text: '我不拉' }])
+    act(() => { show({ ...base, state: 'awaiting_tutor', available_actions: [], messages: stored('我不拉') } as SoloAttemptView) })
     expect(last()).toEqual([])
+  })
+
+  it('學生那句先存好時，蘇格拉底已經說的半句留到整句存好才換掉', async () => {
+    const { last, show } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    act(() => { socket.receive({ type: 'student', text: '我不拉' }) })
+    act(() => { socket.receive({ type: 'caption', text: '為什麼不拉？' }) })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    // 後端還在把這一輪跑完：學生那句換成存好的，蘇格拉底的半句留著。
+    act(() => { show({ ...base, state: 'awaiting_tutor', available_actions: [], messages: stored('我不拉') } as SoloAttemptView) })
+    expect(last()).toEqual([{ role: 'tutor', text: '為什麼不拉？' }])
+    // 整句存好了：留著的半句收掉，不會出現兩次。
+    act(() => { show({ ...base, messages: stored('我不拉', '為什麼不拉？是因為後果嗎？') } as SoloAttemptView) })
+    expect(last()).toEqual([])
+  })
+
+  it('沒有話在進行時切換回文字模式，也請頁面重讀，畫面不變', async () => {
+    const { onSaid, onLeft } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    act(() => { FakeSocket.last!.onopen?.() })
+    onSaid.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(onSaid).not.toHaveBeenCalled()
+    expect(onLeft).toHaveBeenCalledTimes(1)
+  })
+
+  it('學生剛說完、蘇格拉底還沒開口就切換：後端這時才存那句，所以隔一下再讀，讀到為止', async () => {
+    jest.useFakeTimers()
+    try {
+      const { onLeft, show } = leavingVoice()
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+      act(() => { FakeSocket.last!.onopen?.() })
+      fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+      expect(onLeft).toHaveBeenCalledTimes(1)
+      // 第一次讀到的還是原來那份：再讀。
+      act(() => { jest.advanceTimersByTime(1000) })
+      expect(onLeft).toHaveBeenCalledTimes(2)
+      // 這次讀到學生那句已存、在等回覆：之後交給頁面自己的等待，不再多讀。
+      act(() => { show({ ...base, state: 'awaiting_tutor', available_actions: [], messages: stored('我不拉') } as SoloAttemptView) })
+      act(() => { jest.advanceTimersByTime(10000) })
+      expect(onLeft).toHaveBeenCalledTimes(2)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('連線遭拒沒有待收的發言，可以立即重新開啟', async () => {
+    leavingVoice()
+    const entry = () => screen.getByRole('button', { name: '開始語音模式' })
+    await act(async () => { fireEvent.click(entry()) })
+    const ws = FakeSocket.last!
+    act(() => { ws.onclose?.({ code: 4409 } as CloseEvent) })
+    expect(entry()).toBeEnabled()
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('收尾確認後立即放行，舊連線晚到的內容不再寫入', async () => {
+    const { onLeft, last } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const ws = FakeSocket.last!
+    act(() => { ws.onopen?.() })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(ws.sent).toEqual(['leave_voice'])
+    const entry = screen.getByRole('button', { name: '開始語音模式' })
+    expect(entry).toBeDisabled()
+    fireEvent.click(entry)
+    expect(FakeSocket.last).toBe(ws)
+    act(() => { ws.receive({ type: 'student', text: '晚到的舊字幕' }) })
+    expect(last()).toBeUndefined()
+    await act(async () => { ws.receive({ type: 'voice_left' }) })
+    expect(ws.readyState).toBe(3)
+    expect(onLeft).toHaveBeenCalledTimes(2)
+    expect(entry).toBeEnabled()
+  })
+
+  it('在整理卡切回文字，清掉暫時字幕與口頭回答，改由卡片確認', async () => {
+    const { show, last } = leavingVoice()
+    show({ ...base, state: 'confirming', available_actions: ['confirm_viewpoint'] } as SoloAttemptView)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const ws = FakeSocket.last!
+    act(() => {
+      ws.onopen?.()
+      ws.receive({ type: 'caption', text: '你的想法是' })
+      ws.receive({ type: 'student', text: '對' })
+    })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(last()).toEqual([])
+    expect(ws.readyState).toBe(3)
+  })
+
+  it('連線失去收尾通知，超過五秒仍會重讀，到期停止', async () => {
+    jest.useFakeTimers()
+    try {
+      const { onLeft } = leavingVoice()
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+      act(() => { FakeSocket.last!.onopen?.() })
+      fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+      act(() => { jest.advanceTimersByTime(8000) })
+      expect(onLeft).toHaveBeenCalledTimes(5)
+      await act(async () => { jest.advanceTimersByTime(16000) })
+      expect(screen.getByRole('button', { name: '開始語音模式' })).toBeEnabled()
+      const calls = onLeft.mock.calls.length
+      act(() => { jest.advanceTimersByTime(60000) })
+      expect(onLeft).toHaveBeenCalledTimes(calls)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('連線自己斷掉時一樣：話留著，請頁面重讀', async () => {
+    const { onLeft, last } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    act(() => { socket.receive({ type: 'student', text: '我不拉' }) })
+    act(() => { socket.onclose?.({ code: 1006 } as CloseEvent) })
+    expect(last()).toEqual([{ role: 'student', text: '我不拉' }])
+    expect(onLeft).toHaveBeenCalledTimes(1)
   })
 })
 

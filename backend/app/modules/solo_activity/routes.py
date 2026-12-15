@@ -7,6 +7,7 @@ the student's message (AGENTS.md: 學生訊息先落地才呼叫 provider).
 """
 
 import asyncio
+from contextlib import suppress
 import functools
 import time
 from typing import Annotated, Literal
@@ -272,7 +273,13 @@ async def voice(ws: WebSocket, attempt_id: str):
                 **message,
                 "view": SoloAttemptView.model_validate(message["view"]).model_dump(mode="json"),
             }
-        await ws.send_json(message)
+        # A browser that has just left must not stop the relay: it still finishes the exchange.
+        with suppress(WebSocketDisconnect, RuntimeError):
+            await ws.send_json(message)
+
+    async def send_audio(chunk: bytes) -> None:
+        with suppress(WebSocketDisconnect, RuntimeError):
+            await ws.send_bytes(chunk)
 
     relay = voice_relay.VoiceRelay(
         account_id=account_id,
@@ -281,7 +288,7 @@ async def voice(ws: WebSocket, attempt_id: str):
         voice=voice,
         source=voice_source,
         send_json=send_json,
-        send_audio=ws.send_bytes,
+        send_audio=send_audio,
     )
     try:
         await relay.start()
@@ -300,6 +307,8 @@ async def voice(ws: WebSocket, attempt_id: str):
         await ws.close()
         return
     runner = asyncio.create_task(relay.run())
+    switched = False
+    left = False  # the browser went away by itself (not: voice ended, or the limits were reached)
     # The time limits hold even when nothing arrives from the browser or the voice model.
     watcher = asyncio.create_task(relay.watch())
     try:
@@ -313,27 +322,37 @@ async def voice(ws: WebSocket, attempt_id: str):
                 break
             frame = incoming.result()
             if frame["type"] == "websocket.disconnect":
+                left = True
                 break
             if frame.get("bytes"):
                 await relay.from_browser(frame["bytes"])
                 if relay.ended is not None:
                     break
             elif frame.get("text"):
-                # Text from the browser is never stored or passed on: the one message taken is its
-                # report of how long it played a reply it stopped (numbers only). Anything else is
-                # ignored, and nothing here can close the connection.
+                # A control frame, never a student transcript.
+                if frame["text"] == "leave_voice":
+                    switched = left = True
+                    break
                 report = voice_relay.heard_report(frame["text"])
                 if report is not None:
                     await relay.heard_from_browser(*report)
     except WebSocketDisconnect:
-        pass
+        left = True
     finally:
-        await relay.close()
-        if not runner.done():
-            runner.cancel()
-        if not watcher.done():
-            watcher.cancel()
         try:
-            await ws.close()
-        except RuntimeError:
-            pass
+            if left and not runner.done():
+                # An exchange under way is finished without sound and stored before the session
+                # closes.
+                await relay.leave()
+            if switched:
+                await send_json({"type": "voice_left"})
+        finally:
+            await relay.close()
+            if not runner.done():
+                runner.cancel()
+            if not watcher.done():
+                watcher.cancel()
+            try:
+                await ws.close()
+            except RuntimeError:
+                pass

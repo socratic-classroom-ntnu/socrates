@@ -596,6 +596,13 @@ from app.modules.ai_providers.classroom_provider import (  # noqa: E402
 from app.modules.ai_providers.embeddings import embed as embed  # noqa: E402
 
 
+def supports_web_search(binding: dict) -> bool:
+    """Whether provider_generate(..., web_search=...) can search on this connection."""
+    from app.modules.ai_providers import classroom_gateway
+
+    return classroom_gateway.supports_web_search(binding)
+
+
 def provider_generate(*args: Any, **kwargs: Any) -> Any:
     """The provider call other modules may use; only llm_runtime.iron_rules calls it (test_iron_rules)."""
     from app.modules.ai_providers import classroom_gateway

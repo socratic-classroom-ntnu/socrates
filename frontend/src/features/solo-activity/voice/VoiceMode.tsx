@@ -49,17 +49,20 @@ export type VoiceEntry = { startable: boolean; startFull: () => void }
  * 「全螢幕」開始。語音開著時，輸入框換成狀態列與「切換回文字模式」（Fizzy 12/05：打字會跟語音模型
  * 脫節，所以收起打字框、麥克風與送出）。`composer` 是不用語音時的輸入框。
  */
-export function VoiceMode({ view, onView, onSaid, slot = null, composer }: {
+export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer = null }: {
   view: SoloAttemptView
   onView: (view: SoloAttemptView) => void
   /** What was said since the last view, for the chat (useSoloVoice). */
   onSaid?: (said: VoiceSaid) => void
+  /** Voice was left (切換回文字模式, a lost connection): the page reads the attempt again. */
+  onLeft?: () => void | Promise<void>
   slot?: HTMLElement | null
-  composer?: (entry: VoiceEntry | undefined) => ReactNode
+  /** The typing composer: given the voice entry for its sphere button, and whether voice is still finishing. */
+  composer?: ReactNode | ((entry: VoiceEntry | undefined, finishing: boolean) => ReactNode)
 }) {
   const { t } = useT('solo')
   const { features } = useFeatures()
-  const voice = useSoloVoice(view, onView, onSaid)
+  const voice = useSoloVoice(view, onView, onSaid, onLeft)
   const [wantsFull, setWantsFull] = useState(false)
   const full = wantsFull && voice.active
   const cardRef = useFloatingVoiceCard(voice.active, full)
@@ -78,7 +81,7 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer }: {
   // The card stays in the left column while voice is offered at all; it starts only when the
   // backend offers a spoken step (not while Socrates is still replying to a typed message).
   const offered = features.voice_mode === true && !refused
-  const startable = micAllowed(view)
+  const startable = !voice.finishing && micAllowed(view)
   const ended = reason === 'unavailable' ? t('practiceUnavailable')
     : reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
     : voice.ended?.text
@@ -174,6 +177,8 @@ export function VoiceMode({ view, onView, onSaid, slot = null, composer }: {
           </button>
         </div>
       </section>
-      : composer?.(offered ? { startable, startFull: () => begin(true) } : undefined)}
+      : typeof composer === 'function'
+        ? composer(offered ? { startable, startFull: () => begin(true) } : undefined, voice.finishing)
+        : composer}
   </>
 }

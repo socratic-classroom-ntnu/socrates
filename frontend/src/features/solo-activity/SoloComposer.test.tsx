@@ -38,7 +38,8 @@ test('送出中與等待回覆都保留停用的球，回覆後恢復', () => {
   expect(start()).toBeDisabled()
   rerender(<SoloComposer {...props} view={{ ...view, state: 'awaiting_tutor', available_actions: [] }} />)
   expect(start()).toBeDisabled()
-  expect(screen.getByRole('textbox')).toBeDisabled()
+  // #305: while Socrates replies the student may draft the next message; only voice waits.
+  expect(screen.getByRole('textbox')).toBeEnabled()
   rerender(<SoloComposer {...props} />)
   expect(start()).toBeEnabled()
 })

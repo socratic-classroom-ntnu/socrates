@@ -372,6 +372,48 @@ export async function typedApi(path: string, method: string, options: unknown = 
   return response.data
 }
 
+type DraftRoute = paths['/courses/{course_id}/activity-drafts/generate']['post']
+export type ActivityDraftGenerated = DraftRoute['response']
+export type ActivityDraftInput = { texts: string[]; urls: string[]; files: File[] }
+
+/**
+ * AI 出題最久等多久：後端整個請求 270 秒內結束（activity_draft.py REQUEST_SECONDS），代理對這條路徑等 300 秒
+ * （deploy/stage/nginx.conf.template），頁面再多等一點才放棄；三個數字由後端 test_activity_draft_limits.py 對照。
+ */
+export const ACTIVITY_DRAFT_TIMEOUT_MS = 310_000
+
+/**
+ * AI 出題：老師加入的文字、連結、檔案以 multipart 送出，回活動名稱與情境描述的草稿。
+ * courseId 有值是新增活動頁右側欄（那門課的老師）；null 是個人題庫的建立題目（不綁課程）。兩條回一樣的內容。
+ * Content-Type 交給瀏覽器帶 boundary（false 讓 axios 不把 FormData 轉成 JSON）。
+ */
+export async function generateActivityDraft(courseId: string | null, input: ActivityDraftInput, signal?: AbortSignal): Promise<ActivityDraftGenerated> {
+  const body = new FormData()
+  for (const text of input.texts) body.append('texts', text)
+  for (const url of input.urls) body.append('urls', url)
+  for (const file of input.files) body.append('files', file, file.name)
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => { timedOut = true; controller.abort() }, ACTIVITY_DRAFT_TIMEOUT_MS)
+  const stop = () => controller.abort()
+  signal?.addEventListener('abort', stop, { once: true })
+  try {
+    const path = courseId === null ? '/teacher-bank/drafts/generate' : `/courses/${encodeURIComponent(courseId)}/activity-drafts/generate`
+    const response = await http.post(path, body, {
+      headers: { 'Content-Type': false },
+      signal: controller.signal,
+    })
+    return response.data as ActivityDraftGenerated
+  } catch (failure) {
+    // 等太久是頁面自己放棄的：跟後端、代理的逾時用同一個代碼，畫面顯示同一句
+    if (timedOut && !signal?.aborted) throw new ApiError(504, 'AI_DRAFT_TIMEOUT')
+    throw failure
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
+}
+
 export function command(
   room,
   kind,

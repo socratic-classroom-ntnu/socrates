@@ -1,10 +1,10 @@
 import { useId, useState } from 'react'
 import type { components } from '../../../contract/classroomTypes'
 import { useResource } from '../../../contract/useResource'
-import { ComingSoonPage } from '../../../components/ComingSoonPage'
 import { Dialog } from '../../../components/Dialog'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
+import { AiDraftPanel } from './AiDraftPanel'
 import { BookIcon, CheckIcon, ChevronRightIcon } from './icons'
 import { PickQuestionDialog } from './PickQuestionDialog'
 import { isApplied, pyStrip, type QuestionText } from './sameQuestion'
@@ -15,23 +15,28 @@ type Topic = components['schemas']['PracticeTopic']
 type Tab = 'recommended' | 'ai'
 
 type Props = {
+  /** AI 出題送去哪門課（只有這門課的老師能用） */
+  courseId: string
   /** 活動名稱、情境描述兩欄目前的內容 */
   current: QuestionText
   /** 正在存檔、恢復提示開著（或還在讀本機暫存）時不能帶入 */
   blocked: boolean
-  /** 把兩欄換成這題（只有這兩欄，不動時間） */
-  onApply(question: QuestionText): void
+  /** 把兩欄換成這題（只有這兩欄，不動時間）；from 是題庫或 AI 出題 */
+  onApply(question: QuestionText, from: 'bank' | 'ai'): void
+  /** AI 出題開始／結束生成 */
+  onGeneratingChange?(generating: boolean): void
 }
 
 const isEmpty = (form: QuestionText) => pyStrip(form.title) === '' && pyStrip(form.scenario) === ''
 
 /**
  * 新增活動頁右側欄（題庫 2/3〈新增活動頁右側欄〉；Figma 1721-10955）：
- * 「題庫推薦」列推薦題，底部「查看所有題目」開挑選視窗；「AI 出題」先放功能開發中。
+ * 「題庫推薦」列推薦題，底部「查看所有題目」開挑選視窗；「AI 出題」見 AiDraftPanel
+ * （換分頁時不卸載，加入的資料和生成結果都留著）。
  * 兩欄已經有自己寫的內容時，「使用這題」先問要不要取代（〈取代確認〉；Figma 1721-11368），
  * 確認視窗疊在挑選視窗上面。「已帶入」和要不要問用同一個 isApplied。
  */
-export function QuestionSidebar({ current, blocked, onApply }: Props) {
+export function QuestionSidebar({ courseId, current, blocked, onApply, onGeneratingChange }: Props) {
   const { t } = useT('teacherBank')
   const idBase = useId()
   const store = useResource<Topic[]>('/solo/practice/bank')
@@ -44,7 +49,7 @@ export function QuestionSidebar({ current, blocked, onApply }: Props) {
   function apply(question: QuestionText, fromPicker: boolean) {
     setConfirm(null)
     if (fromPicker) setPicking(false)
-    onApply({ title: question.title, scenario: question.scenario })
+    onApply({ title: question.title, scenario: question.scenario }, 'bank')
   }
 
   function request(question: QuestionText, fromPicker: boolean) {
@@ -53,7 +58,7 @@ export function QuestionSidebar({ current, blocked, onApply }: Props) {
     else setConfirm({ question, fromPicker })
   }
 
-  return <aside className={styles.side} aria-label={t('side.tabsLabel')}>
+  return <aside className={tab === 'ai' ? `${styles.side} ${styles.tall}` : styles.side} aria-label={t('side.tabsLabel')}>
     <div className={styles.panel}>
       <Tabs<Tab>
         className={styles.tabs}
@@ -96,9 +101,9 @@ export function QuestionSidebar({ current, blocked, onApply }: Props) {
           </Button>
         </div>
       </div>}
-      {tab === 'ai' && <div {...tabPanel(idBase, 'ai')} className={`${styles.body} ${styles.ai}`}>
-        <ComingSoonPage variant="panel" backTo={null} />
-      </div>}
+      <div {...tabPanel(idBase, 'ai')} className={styles.body} hidden={tab !== 'ai'}>
+        <AiDraftPanel courseId={courseId} current={current} blocked={blocked} onApply={question => onApply(question, 'ai')} onGeneratingChange={onGeneratingChange} />
+      </div>
     </div>
     {picking && <PickQuestionDialog current={current} disabled={blocked} onClose={() => setPicking(false)} onUse={question => request(question, true)} />}
     {confirm && <Dialog

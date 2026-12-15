@@ -21,12 +21,13 @@ const VOICE_NOTE: Record<SpeechNote, string> = {
 type Props = {
   view: SoloAttemptView
   pending: boolean
+  finishing?: boolean
   sending?: boolean
   voiceEntry?: VoiceEntry
   onSend(body: SoloSendMessageBody): Promise<boolean>
 }
 
-export function SoloComposer({ view, pending, sending = false, voiceEntry, onSend }: Props) {
+export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend }: Props) {
   const { t, locale } = useT('solo')
   const draftKey = soloDraftKey(view.id, view.scenario_index)
   const [text, setText] = useState(() => readSoloDraft(draftKey))
@@ -121,7 +122,8 @@ export function SoloComposer({ view, pending, sending = false, voiceEntry, onSen
   // raise the keyboard by itself), and only after this student sent something.
   const wasDisabled = useRef(false)
   const sentRef = useRef(false)
-  const boxDisabled = pending || !canSend
+  const drafting = !pending && (finishing || view.state === 'awaiting_tutor')
+  const boxDisabled = pending || (!canSend && !drafting)
   useEffect(() => {
     if (boxDisabled) {
       wasDisabled.current = true
@@ -138,7 +140,7 @@ export function SoloComposer({ view, pending, sending = false, voiceEntry, onSen
     inputRef.current?.focus()
   }, [boxDisabled])
 
-  // A1w: while the tutor is thinking the composer stays, disabled, saying the message is stored.
+  // Waiting students can prepare the next message. Sending still requires a server action.
   const awaiting = view.state === 'awaiting_tutor'
   // The first message of a scenario is the student's own answer, in the same box.
   const answering = view.state === 'answering'
@@ -149,7 +151,7 @@ export function SoloComposer({ view, pending, sending = false, voiceEntry, onSen
 
   if (!canSend && !awaiting) return null
 
-  const disabled = pending || !canSend
+  const disabled = pending || finishing || !canSend
   async function submit() {
     const message = text.trim()
     if (!message || disabled) return
@@ -217,8 +219,8 @@ export function SoloComposer({ view, pending, sending = false, voiceEntry, onSen
         id="solo-answer"
         value={text}
         maxLength={4000}
-        disabled={disabled}
-        placeholder={disabled ? t('composer.waitingPlaceholder') : answering ? t('composer.answerPlaceholder') : t('composer.placeholder')}
+        disabled={boxDisabled}
+        placeholder={drafting ? t('composer.draft') : disabled ? t('composer.waitingPlaceholder') : answering ? t('composer.answerPlaceholder') : t('composer.placeholder')}
         onChange={event => {
           if (dictation.current) dictation.current = afterEdit(dictation.current, text, event.target.value)
           caretRef.current = event.target.selectionStart
@@ -264,6 +266,7 @@ export function SoloComposer({ view, pending, sending = false, voiceEntry, onSen
     {speech.note && !speech.recording && <p className="solo-composer__hint solo-composer__voice-note" role="status">{t(VOICE_NOTE[speech.note])}</p>}
     <p className="solo-composer__hint">{sending
       ? t('composer.sendingHint')
+      : drafting ? t('composer.finishing')
       : pending || awaiting
         ? t('composer.savedHint')
         : selectedHint

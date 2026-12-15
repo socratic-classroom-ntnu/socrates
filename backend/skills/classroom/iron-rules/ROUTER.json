@@ -34,6 +34,8 @@
     "radar_axis_naming": {"L2": "L2/radar_axis_naming.md", "checks": ["no_leak", "language"], "fallback": null},
     "radar_dimensions": {"L2": "L2/radar_dimensions.md", "checks": ["no_leak", "language"], "fallback": null},
     "radar_scoring": {"L2": "L2/radar_scoring.md", "checks": ["no_leak", "citations"], "fallback": null},
-    "voice_confirmation": {"L2": "L2/voice_confirmation.md", "checks": ["no_leak"], "fallback": null}
+    "voice_confirmation": {"L2": "L2/voice_confirmation.md", "checks": ["no_leak"], "fallback": null},
+    "activity_draft": {"L2": "L2/activity_draft.md", "checks": ["no_leak", "language"], "fallback": null},
+    "activity_research": {"L2": "L2/activity_research.md", "checks": ["no_leak"], "fallback": null}
   }
 }

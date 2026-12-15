@@ -87,6 +87,7 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
   // X2, or a reply that never came (stale wait): retry in the conversation instead of thinking.
   const offerRetry = can(view, 'retry') && !retrying
   // Voice mode: the student's first line in a scenario with no stored answer yet is its first answer.
+  const replyBegun = pendingVoice.some(item => item.role === 'tutor')
   const firstVoiceAnswer = messages.some(message => message.role === 'student') ? -1 : pendingVoice.findIndex(item => item.role === 'student')
   /** One scenario's messages, in order; the student's first one is labelled as the first answer. */
   function messageList(list: Message[]) {
@@ -224,7 +225,8 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
       </div>
       <button className="solo-primary" type="button" onClick={() => onRetry?.()}>{t('unavailable.retry')}</button>
     </div>}
-    {waiting && !offerRetry && <article className="solo-message solo-message--tutor" role="status">
+    {waiting && !offerRetry && replyBegun && <p className="solo-composer__hint" role="status">{t('timeline.finishing')}</p>}
+    {waiting && !offerRetry && !replyBegun && <article className="solo-message solo-message--tutor" role="status">
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.thinking')}</p></div>
     </article>}

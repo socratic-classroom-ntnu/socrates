@@ -185,6 +185,8 @@ test('start posts the attempt then opens the dialogue', async () => {
 
   expect(calls).toContainEqual({ key: 'POST /solo/activities/a-1/attempt', body: undefined })
   await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/learn/activities/a-1/dialogue'))
+  // 只把 id 帶進瀏覽紀錄：建立當下的 attempt 在重新整理、上一頁後就舊了
+  expect(screen.getByTestId('where')).toHaveAttribute('data-state', '{"attemptId":"attempt-1"}')
 })
 
 test('expired session on start asks for a reload instead of a generic error', async () => {

@@ -17,11 +17,17 @@ from app.modules.platform.storage import transaction
 
 def needs_env_import(db: Session) -> bool:
     owner = course_service.practice_owner(db)
+    row = ai_service.platform_profile(db, owner.id)
+    if row is not None and (row.metadata_json or {}).get("admin_deleted") is True:
+        return False
     return ai_service.usable_platform_profile(db, owner.id) is None
 
 
 def import_env(db: Session, config: ai_service.PlatformConfig) -> None:
     owner = course_service.lock_practice_owner(db)
+    row = ai_service.platform_profile(db, owner.id)
+    if row is not None and (row.metadata_json or {}).get("admin_deleted") is True:
+        return
     if ai_service.usable_platform_profile(db, owner.id) is None:
         ai_service.save_platform_profile(db, owner.id, config, ai_service.DEPLOY_AUTHOR)
 
@@ -44,11 +50,17 @@ def prepare_practice(read_env: Callable[[], ai_service.PlatformConfig | None]) -
 
 def needs_voice_import(db: Session) -> bool:
     owner = course_service.practice_owner(db)
+    row = ai_service.voice_profile(db, owner.id)
+    if row is not None and (row.metadata_json or {}).get("admin_deleted") is True:
+        return False
     return ai_service.usable_voice_profile(db, owner.id) is None
 
 
 def import_voice_env(db: Session, config: ai_service.VoiceConfig) -> None:
     owner = course_service.lock_practice_owner(db)
+    row = ai_service.voice_profile(db, owner.id)
+    if row is not None and (row.metadata_json or {}).get("admin_deleted") is True:
+        return
     if ai_service.usable_voice_profile(db, owner.id) is None:
         ai_service.save_voice_profile(db, owner.id, config, ai_service.DEPLOY_AUTHOR)
 

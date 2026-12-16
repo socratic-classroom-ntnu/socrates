@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from '../../auth/AuthContext'
 import { PublicConfigProvider } from '../../../shared/publicConfig'
@@ -141,10 +141,11 @@ test('another teacher’s or a missing trial says so and offers a way back', asy
 // 完成標準 2「語音能用」：語音照學生頁現有的，後台開著語音時試答頁有語音入口；看紀錄時沒有（唯讀）
 describe('voice, when the admin has it on', () => {
   function openWithVoice(url: string) {
+    const voiceAvailableAttempt = { ...attempt, voice_available: true }
     mockApi({
       'GET /auth/me': signedInTeacher,
-      'GET /solo/trials/t-1': { title: '說謊救朋友', attempt },
-      'GET /solo/trials/t-1?record=1': { title: '說謊救朋友', attempt: { ...attempt, available_actions: [] } },
+      'GET /solo/trials/t-1': { title: '說謊救朋友', attempt: voiceAvailableAttempt },
+      'GET /solo/trials/t-1?record=1': { title: '說謊救朋友', attempt: { ...voiceAvailableAttempt, available_actions: [] } },
     })
     render(<MemoryRouter initialEntries={[url]}>
       <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
@@ -155,7 +156,9 @@ describe('voice, when the admin has it on', () => {
 
   test('the trial offers the same voice card as the student page, in the left column', async () => {
     openWithVoice('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fstore')
-    const start = await screen.findByRole('button', { name: '開始語音模式' })
+    const input = await screen.findByRole('textbox', { name: '你的回答' })
+    const start = within(document.querySelector<HTMLElement>('.solo-question')!).getByRole('button', { name: '開始語音模式' })
+    expect(within(input.closest<HTMLElement>('.solo-composer')!).getByRole('button', { name: '開始語音模式' })).toBeEnabled()
     expect(start.closest('.solo-question')).not.toBeNull()
   })
 

@@ -1,6 +1,6 @@
 # Admin（後台）（後端）
 
-後台：平台管理員的增減與功能開關（資料庫存值）；啟動時套用第一批管理員。
+後台：平台管理員、功能開關與系統 AI／語音連線管理；語音欄位檢查、測試和模型清單共用 AI Connection 服務。
 
 <!-- module-map:begin -->
 ## Scope（由 docs/modules/modules.json 產生；邊界 ✅）

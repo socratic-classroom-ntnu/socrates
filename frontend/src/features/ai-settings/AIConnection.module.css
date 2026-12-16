@@ -2,11 +2,16 @@
  * 老師的 AI 連線設定，照 Figma「實際尺寸畫面」（1280 寬，內容 968 寬、左右 36）。
  * 只用 src/ui 的 tokens：設計稿裡直接寫的 #69756e／#77817b（灰字）對 --ui-color-muted，#315d50（綠字）對 --ui-color-primary。
  */
-.page { box-sizing: border-box; max-width: 1040px; padding: 36px; color: var(--ui-color-ink); }
+/* Full width like the other teacher pages (home, 個人題庫): up to 1440px, centred. */
+.page { box-sizing: border-box; width: 100%; max-width: 1440px; margin: 0 auto; padding: 40px clamp(24px, 4vw, 64px) 64px; color: var(--ui-color-ink); }
 .header { display: flex; flex-direction: column; }
 .breadcrumb { display: flex; gap: 8px; font-size: 12px; line-height: 1.5; color: var(--ui-color-muted); }
 .title { margin: 6px 0 0; font-size: 30px; line-height: 1.5; color: var(--ui-color-dark); }
 .lead { margin: 10px 0 0; font-size: 15px; line-height: 1.5; color: var(--ui-color-muted); }
+.settingsTabs { margin-top: 26px; display: flex; gap: 24px; border-bottom: 1px solid var(--ui-color-line); }
+.settingsTab { position: relative; min-height: 40px; padding: 0 2px; border: 0; border-radius: 0; background: transparent; color: var(--ui-color-muted); }
+.settingsTab[aria-selected='true'] { color: var(--ui-color-dark); font-weight: 700; }
+.settingsTab[aria-selected='true']::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 3px; border-radius: 3px; background: var(--ui-color-primary); content: ''; }
 
 /* 頁首下方：提示訊息與兩張單選卡 */
 .top { margin-top: 28px; display: flex; flex-direction: column; gap: 16px; }
@@ -105,8 +110,8 @@
 .keyRow > :first-child { flex-grow: 1; }
 .smallButton { min-width: 80px; height: 42px; font-size: 15px; }
 /* Figma 的停用按鈕是灰底灰字，不是淡掉的綠色 */
-.form .smallButton:disabled { opacity: 1; border-color: transparent; background: var(--ui-color-line); color: var(--ui-color-muted); }
-.form .connecting:disabled { opacity: 1; background: var(--ui-color-primary); color: var(--ui-color-panel); }
+/* A button that is busy keeps its own colour so its turning circle reads (Button loading). */
+.form .smallButton:disabled:not([aria-busy='true']) { opacity: 1; border-color: transparent; background: var(--ui-color-line); color: var(--ui-color-muted); }
 /* 金鑰欄：停用時灰底、沒有眼睛；遮住的點拉開間距 */
 .keyRow input:disabled { background: var(--ui-color-panel-hover); border-color: var(--ui-color-line); }
 .keyRow input:disabled + button { display: none; }
@@ -128,13 +133,31 @@
 .select li[data-active='true']:not([aria-selected='true']), .select li:hover:not([aria-selected='true']) { background: var(--ui-color-panel-hover); }
 .input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 13px; border: 1px solid var(--ui-color-border); border-radius: 8px; font: inherit; font-size: 15px; }
 .input[aria-invalid='true'] { border-color: var(--ui-color-danger); }
+.voiceSection { margin-top: 30px; display: flex; flex-direction: column; gap: 20px; }
+.voiceNotice { padding: 24px; color: var(--ui-color-muted); }
+.voiceForm { width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+.voiceIntro { display: flex; flex-direction: column; gap: 8px; }
+.voicePanelTitle { margin: 0; display: flex; align-items: center; gap: 12px; font-size: 20px; line-height: 1.5; color: var(--ui-color-dark); }
+.voicePanelTitle svg { width: 24px; height: 24px; flex: 0 0 24px; }
+.voiceIntro p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ui-color-muted); }
+.voiceFormBody { display: flex; flex-direction: column; gap: 18px; }
+.voiceSystemStatus { margin: 10px 0 0; font-size: 15px; font-weight: 700; line-height: 1.5; color: var(--ui-color-primary); }
+.voiceFormBody select, .voiceFormBody input { box-sizing: border-box; min-height: 42px; width: 100%; padding: 8px 12px; border: 1px solid var(--ui-color-border); border-radius: 8px; background: var(--ui-color-panel); color: var(--ui-color-ink); font: inherit; }
+.voiceKeyRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.voiceKeyRow > button { min-height: 42px; }
+.voiceFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.voiceHead, .voiceActions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.voiceActions { justify-content: flex-end; padding-top: 4px; }
+.voiceSuccess { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--ui-color-primary-soft); color: var(--ui-color-primary); font-size: 14px; }
+.voiceModelNotice { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ui-color-warning-ink); }
+.voiceModelError { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ui-color-error-ink); }
+.voiceFacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.voiceFacts dt { color: var(--ui-color-muted); font-size: 13px; }
+.voiceFacts dd { margin: 6px 0 0; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .voiceForm { width: 100%; } .voiceFields, .voiceFacts { grid-template-columns: 1fr; } .voiceKeyRow { grid-template-columns: 1fr; } }
 .tested { margin-top: 8px; }
 .actions { margin-top: 13px; display: flex; align-items: center; gap: 12px; }
 .spacer { flex-grow: 1; }
-.connecting { height: 42px; gap: 10px; }
-.spinner { width: 14px; height: 14px; border: 1.5px dashed currentColor; border-radius: 50%; animation: spin 1.2s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 .free { flex-shrink: 0; padding: 2px 8px; border-radius: 999px; background: var(--ui-color-warning-soft); color: var(--ui-color-warning-ink); font-size: 12px; font-weight: 700; }
 
 /* 確認視窗（B01、B02、B05）的內文 */

@@ -44,6 +44,22 @@ class ProviderProfile(Base):
     updated_at: Mapped[float] = mapped_column(Float, default=time.time)
 
 
+class TeacherVoiceConnection(Base):
+    """A teacher's realtime voice key, separate from general AI provider profiles."""
+
+    __tablename__ = "teacher_voice_connections"
+
+    owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("accounts.id"), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(16), default="system")
+    adapter: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    voice_name: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    encrypted_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
+    secret_last4: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    key_version: Mapped[str] = mapped_column(String(40), default="v1")
+    updated_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
 class SessionProviderSecret(Base):
     __tablename__ = "session_provider_secrets"
 

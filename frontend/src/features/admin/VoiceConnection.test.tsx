@@ -179,3 +179,12 @@ test('a key typed for one service is cleared when the service changes, so it nev
     jest.useRealTimers()
   }
 })
+
+test('while the test runs, the circle turns on the 測試連線 button itself', async () => {
+  probe.mockReturnValue(new Promise(() => {}))
+  const form = await openVoiceForm()
+  fireEvent.click(within(form).getByRole('button', { name: '測試連線' }))
+  const testing = within(form).getByRole('button', { name: '測試中…' })
+  expect(testing).toBeDisabled()
+  expect(testing).toHaveAttribute('aria-busy', 'true')
+})

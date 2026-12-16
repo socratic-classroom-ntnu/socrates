@@ -97,10 +97,6 @@ export default {
     listLabel: '已加入的資料',
     remove: '移除「{{name}}」',
     unread: '沒讀到',
-    toStudents: '會帶入',
-    toStudentsHint: '加入後馬上帶入下方「給學生看的資料」；在這裡移除，那邊也會一起拿掉',
-    aiOnly: '只給 AI',
-    aiOnlyHint: '學生端無法顯示這種資料，只給 AI 出題用',
     partial: '只讀了前 {{count}} 字',
     note: {
       truncated: '太長了，只讀了前面一部分',

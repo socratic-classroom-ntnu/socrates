@@ -323,26 +323,6 @@
   white-space: nowrap;
 }
 
-/* 新增活動頁：一加入就帶入「給學生看的資料」／只給 AI 讀 */
-.toStudents,
-.aiOnly {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.toStudents {
-  background: var(--ui-color-primary-soft);
-  color: var(--ui-color-primary);
-}
-
-.aiOnly {
-  background: var(--ui-color-line);
-  color: var(--ui-color-muted);
-}
-
 /* 只讀了一部分：不是錯誤，灰字提示 */
 .partial {
   color: var(--ui-color-muted);

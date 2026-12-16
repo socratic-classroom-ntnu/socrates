@@ -88,9 +88,8 @@ test('a PDF or link added to AI 出題 joins 給學生看的資料 at once, with
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('電車難題講義.pdf'), new File(['x'], '筆記.docx'), new File(['x'], '圖.png')] } })
   addUrl(panel, 'en.wikipedia.org/wiki/Trolley_problem')
   pasteText(panel, '老師的補充')
-  const rows = within(within(panel).getByRole('list', { name: '已加入的資料' })).getAllByRole('listitem')
-  expect(rows.map(row => row.textContent?.endsWith('會帶入') ? 'in' : row.textContent?.endsWith('只給 AI') ? 'ai' : '?'))
-    .toEqual(['in', 'ai', 'ai', 'in', 'ai'])
+  // 五份都列在 AI 出題，列上不另外標示；只有 PDF 和連結進給學生看的資料
+  expect(within(within(panel).getByRole('list', { name: '已加入的資料' })).getAllByRole('listitem')).toHaveLength(5)
   await settle()
   expect(generate).not.toHaveBeenCalled()
   expect(upload).toHaveBeenCalledTimes(1)

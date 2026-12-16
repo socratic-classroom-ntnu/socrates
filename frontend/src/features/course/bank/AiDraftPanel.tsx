@@ -98,10 +98,10 @@ type Props = {
   onApply(question: QuestionText): void
   /** 開始／結束生成時通知外面（新增活動頁生成中不能「先試一次」：離開頁面會丟掉這裡的資料和結果） */
   onGeneratingChange?(generating: boolean): void
-  /** 新增活動頁：PDF 和連結一加入就交給「給學生看的資料」，不等生成（每列標「會帶入」或「只給 AI」）。
+  /** 新增活動頁：PDF 和連結一加入就交給「給學生看的資料」，不等生成（其他種類只給 AI 讀）。
    * 個人題庫沒有：資料只給 AI 讀，不保存。 */
   onMaterials?(materials: AiMaterial[]): void
-  /** 新增活動頁：在這裡按 × 拿掉一份會帶入的，「給學生看的資料」裡它帶進去的那份也一起拿掉 */
+  /** 新增活動頁：在這裡按 × 拿掉一份帶進去的 PDF 或連結，「給學生看的資料」裡它帶進去的那份也一起拿掉 */
   onMaterialRemoved?(key: string): void
 }
 
@@ -388,8 +388,6 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
             {source?.ok && source.note === 'truncated' && source.chars != null
               && <span className={styles.partial} title={t('ai.note.truncated')}>{t('ai.partial', { count: source.chars })}</span>}
             {item.file && !(source && (!source.ok || source.note === 'truncated')) && <span className={styles.size}>{formatSize(item.file.size)}</span>}
-            {onMaterials && <span className={toMaterial(item) ? styles.toStudents : styles.aiOnly}
-              title={t(toMaterial(item) ? 'ai.toStudentsHint' : 'ai.aiOnlyHint')}>{t(toMaterial(item) ? 'ai.toStudents' : 'ai.aiOnly')}</span>}
             {generating
               ? <span className={styles.rowSpin} aria-hidden="true"><span className={styles.spinnerSmall} /></span>
               : <IconButton tone="quiet" className={styles.remove} label={t('ai.remove', { name: item.name })} onClick={() => remove(item.id)}><CloseIcon /></IconButton>}

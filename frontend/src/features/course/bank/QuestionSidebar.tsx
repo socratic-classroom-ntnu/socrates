@@ -47,7 +47,7 @@ type Props = {
   onGeneratingChange?(generating: boolean): void
   /** AI 出題生成成功：用到的 PDF 和連結，帶入「給學生看的資料」 */
   onMaterials?(materials: AiMaterial[]): void
-  /** AI 出題按 × 拿掉一份會帶入的（新增活動頁從「給學生看的資料」一起拿掉） */
+  /** AI 出題按 × 拿掉一份帶進去的 PDF 或連結（新增活動頁從「給學生看的資料」一起拿掉） */
   onMaterialRemoved?(key: string): void
 }
 

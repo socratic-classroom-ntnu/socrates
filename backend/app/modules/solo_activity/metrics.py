@@ -177,12 +177,18 @@ def _discussion(
         and bool(recent[-1].flags)
     )
     clear = ready and "danger_tendency" not in marks
+    comparison = _reason_pair(recent, answers) if clear and len(weak) < 3 else None
+    if comparison is not None:
+        # Take the last two answers before deduplicating. Never backfill with older turns.
+        comparison["context_message_ids"] = [
+            a.message_id for a in recent[-2:] if a.message_id not in comparison["message_ids"]
+        ]
     return {
         "scenario_index": current,
         "coverage": _rate([a.message_id for a in judged], len(recent)),
         "limited_responses": _rate(weak, len(judged)),
         "needs_support": len(weak) >= 3 if clear else None,
-        "comparison": _reason_pair(recent, answers) if clear and len(weak) < 3 else None,
+        "comparison": comparison,
     }
 
 

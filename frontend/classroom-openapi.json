@@ -9066,6 +9066,13 @@
       "SoloReasonComparisonView": {
         "additionalProperties": false,
         "properties": {
+          "context_message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Context Message Ids",
+            "type": "array"
+          },
           "kind": {
             "enum": [
               "position_shift",
@@ -9096,7 +9103,8 @@
         "required": [
           "kind",
           "message_ids",
-          "shift_message_id"
+          "shift_message_id",
+          "context_message_ids"
         ],
         "title": "SoloReasonComparisonView",
         "type": "object"

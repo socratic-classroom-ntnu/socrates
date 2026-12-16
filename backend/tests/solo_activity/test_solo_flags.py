@@ -138,6 +138,7 @@ def test_position_change_has_context_but_only_nearest_reasons():
         "kind": "position_shift",
         "shift_message_id": "switch",
         "message_ids": ["before", "switch", "after"],
+        "context_message_ids": ["also"],
     }
     assert out["needs_support"] is False
 
@@ -149,6 +150,7 @@ def test_compare_only_explicit_reasons_on_adjacent_scenarios_without_claiming_a_
         "kind": "adjacent_reasons",
         "shift_message_id": None,
         "message_ids": ["first", "2"],
+        "context_message_ids": ["1"],
     }
     assert discussion(now, 1)["comparison"] is None
     assert discussion([first, *now], 2)["needs_support"] is None
@@ -161,6 +163,19 @@ def test_compare_only_explicit_reasons_on_adjacent_scenarios_without_claiming_a_
     )
     later = [metrics.Answer(str(i), flags(gave_reason=1), 2) for i in range(3)]
     assert discussion([first, *later], 2)["comparison"] is None
+
+
+def test_last_two_replies_give_context_without_becoming_reasons():
+    first = reply("first", gave_reason=1)
+    now = [
+        metrics.Answer("new", flags(gave_reason=1), 1),
+        metrics.Answer("question", flags(asked_question=1), 1),
+        metrics.Answer("revision", flags(self_corrected=1), 1),
+    ]
+    comparison = discussion([first, *now], 1)["comparison"]
+    assert comparison["message_ids"] == ["first", "new"]
+    assert comparison["context_message_ids"] == ["question", "revision"]
+    assert discussion(now, 1)["comparison"] is None
 
 
 def test_short_missing_or_unsafe_evidence_cannot_trigger_discussion_suggestions():
@@ -257,16 +272,40 @@ def test_teacher_sees_the_evidence_after_the_shift_and_student_never_sees_it(cli
         view = answer(client, attempt["id"])
     ids = [m["id"] for m in view["messages"] if m["role"] == "student"]
     assert "comparison" not in json.dumps(view)
+    assert "context_message_ids" not in json.dumps(view)
     row = progress_row(client, s)
     assert not row["attention"] and not row["marks"]
     assert row["metrics"]["elaboration"]["message_ids"] == ids[::2]
     comparison = row["metrics"]["discussion"]["comparison"]
     assert comparison["message_ids"] == ids
     assert comparison["shift_message_id"] == ids[1]
+    assert comparison["context_message_ids"] == []
     assert act(client, s["activity_id"], "end_now").status_code == 200
     ended = progress_row(client, s)["metrics"]
     assert ended["discussion"] is None
     assert ended["elaboration"] == row["metrics"]["elaboration"]
+
+
+def test_teacher_comparison_skips_card_actions_and_feedback_in_the_last_two_replies(client, tutor):
+    _, replies = tutor
+    s = setup(client)
+    attempt_id = ok(start(client, s["activity_id"]))["id"]
+    shift = {**turn(), "observations": {**NOT_MET["observations"], "position_shifted": True}}
+    for response in (turn(gave_reason=1), shift, turn(), turn()):
+        replies.append(response)
+        view = answer(client, attempt_id)
+    ids = [m["id"] for m in view["messages"] if m["role"] == "student"]
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, attempt_id)
+        service._add_message(
+            db, row, "student", "對", meta={"voice_confirmation": {"decision": "confirm"}}
+        )
+        service._add_message(db, row, "student", "要修改", meta={"final_feedback": True})
+    result = progress_row(client, s)["metrics"]
+    assert result["discussion"]["comparison"]["message_ids"] == ids[:2]
+    assert result["discussion"]["comparison"]["context_message_ids"] == ids[-2:]
+    assert result["coverage"]["denominator"] == 4
+    assert result["elaboration"]["message_ids"] == ids[:1]
 
 
 def test_a_danger_flag_marks_the_student_for_the_teacher_only(client, tutor):

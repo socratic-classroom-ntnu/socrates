@@ -344,6 +344,7 @@ class SoloReasonComparisonView(View):
     kind: Literal["position_shift", "adjacent_reasons"]
     message_ids: list[str]
     shift_message_id: str | None
+    context_message_ids: list[str]
 
 
 class SoloDiscussionView(View):

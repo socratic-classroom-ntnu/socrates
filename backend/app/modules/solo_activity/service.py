@@ -50,6 +50,7 @@ from app.modules.solo_activity.attempt_machine import (
     Scenario,
     ScenarioProgress,
 )
+from app.modules.solo_activity.factor_catalog import clean_factors
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage, SoloSummarySource
 
 # Public surface for other modules: the group class's analysis computes the same metrics.
@@ -755,12 +756,12 @@ def _apply_cited_turn(
 ) -> AttemptState | None:
     """Keep a verified quotation and its teacher-only tags together across voice and text."""
     sources = []
-    factors = []
+    factors: list[list[str] | None] = []
     for citation in turn.summary.sources:
         located = _located([citation], texts)
         if located:
             sources.extend(located)
-            factors.append(citation.factor_ids)
+            factors.append(clean_factors(citation.factor_ids))
     return machine.apply_tutor_turn(a, key, turn, sources, factors)
 
 

@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
 from app.modules.course_management import service as activities
@@ -30,11 +30,16 @@ def scenario_view(
     entry: dict[str, Any],
     labels: dict[str, str],
     messages: dict[str, str],
+    *,
+    since_shift: set[str] | None = None,
 ) -> FactorScenarioView:
     """Messages must belong to this student and this scenario. Recheck the exact substring."""
     summary = entry["confirmed_summary"]
     placements = entry.get("stances") or []
     stance = placements[-1]["stance_id"] if placements else None
+    if entry.get("last_shift_turn") is not None and placements:
+        if not since_shift or placements[-1].get("message_id") not in since_shift:
+            stance = None
     if stance not in labels:
         stance = None
     by_factor: dict[str, list[DecisionSourceView]] = defaultdict(list)
@@ -64,16 +69,13 @@ def scenario_view(
         scenario_index=index,
         current_position=summary["current_position"],
         stance_id=stance,
-        stance_label=labels[stance] if stance is not None else "未歸類",
+        stance_label=labels[stance] if stance is not None else None,
         evidence_status="classified"
         if by_factor
         else "unclassified"
         if verified
         else "no_verified_quote",
-        factors=[
-            DecisionFactorView(factor_id=k, label=CATALOG[k][0], sources=by_factor[k])
-            for k in sorted(by_factor)
-        ],
+        factors=[DecisionFactorView(factor_id=k, sources=by_factor[k]) for k in sorted(by_factor)],
     )
 
 
@@ -88,23 +90,61 @@ def class_counts(students: list[FactorStudentView]) -> list[FactorStanceView]:
     for stance in sorted(groups, key=lambda key: (key is None, key or "")):
         rows = list(groups[stance].values())
         counts: Counter[str] = Counter()
+        classified = 0
         for row in rows:
-            counts.update({f.factor_id for f in row.factors})
+            ids = {
+                f.factor_id
+                for f in row.factors
+                if any(source.method == "tutor" for source in f.sources)
+            }
+            counts.update(ids)
+            if ids:
+                classified += 1
         result.append(
             FactorStanceView(
                 stance_id=stance,
                 stance_label=rows[0].stance_label,
                 student_count=len(rows),
-                classified_count=sum(bool(r.factors) for r in rows),
+                classified_count=classified,
                 factors=[
-                    DecisionFactorCountView(
-                        factor_id=k, label=CATALOG[k][0], student_count=counts[k]
-                    )
+                    DecisionFactorCountView(factor_id=k, student_count=counts[k])
                     for k in sorted(counts, key=lambda k: (-counts[k], k))
                 ],
             )
         )
     return result
+
+
+def _since_shift(db: Session, shifted: set[tuple[str, int]]) -> dict[tuple[str, int], set[str]]:
+    """Match placements by message order, regardless of when background jobs finished.
+
+    Voice confirmations are also student messages, so a turn index is not a message index.
+    Only a recorded shift can establish the new boundary for an affected scenario.
+    """
+    eligible: dict[tuple[str, int], set[str]] = {}
+    if not shifted:
+        return eligible
+    latest: dict[tuple[str, int], str] = {}
+    m = SoloMessage
+    for aid, index, mid, role, changed in db.execute(
+        select(
+            m.attempt_id,
+            m.scenario_index,
+            m.id,
+            m.role,
+            m.observations["position_shifted"].as_boolean(),
+        )
+        .where(tuple_(m.attempt_id, m.scenario_index).in_(shifted))
+        .order_by(m.attempt_id, m.seq)
+    ):
+        key = (aid, index)
+        if role == "student":
+            latest[key] = mid
+            if key in eligible:
+                eligible[key].add(mid)
+        elif role == "tutor" and changed:
+            eligible[key] = {latest[key]} if key in latest else set()
+    return eligible
 
 
 def report(db: Session, account: Account, activity_id: str) -> DecisionFactorsView:
@@ -154,13 +194,25 @@ def report(db: Session, account: Account, activity_id: str) -> DecisionFactorsVi
         ):
             if not (m.meta or {}).get("final_feedback") and not (m.flags or {}).get("off_topic"):
                 texts[m.attempt_id, m.scenario_index][m.id] = m.text
+    eligible = _since_shift(
+        db,
+        {
+            (a.id, i)
+            for _, a, i, entry in confirmed
+            if entry.get("last_shift_turn") is not None and entry.get("stances")
+        },
+    )
     students: dict[str, FactorStudentView] = {}
     for student, attempt, i, entry in confirmed:
         if student.id not in students:
             students[student.id] = FactorStudentView(
                 enrollment_id=student.id, display_name=student.display_name, scenarios=[]
             )
-        students[student.id].scenarios.append(scenario_view(i, entry, labels, texts[attempt.id, i]))
+        students[student.id].scenarios.append(
+            scenario_view(
+                i, entry, labels, texts[attempt.id, i], since_shift=eligible.get((attempt.id, i))
+            )
+        )
     view.students = list(students.values())
     view.stances = class_counts(view.students)
     return view

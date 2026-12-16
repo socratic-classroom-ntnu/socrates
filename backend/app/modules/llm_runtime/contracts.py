@@ -207,7 +207,17 @@ class CitedSummary(Strict):
 class ReasonCitation(Citation):
     """Omitted on older turns. An explicit empty list means no supported factor."""
 
-    factor_ids: list[str] | None = Field(default=None, max_length=3)
+    factor_ids: list[str] | None = None
+
+    @field_validator("factor_ids", mode="before")
+    @classmethod
+    def tolerate_invalid_tags(cls, value: object) -> list[str] | None:
+        # Optional analytics must not invalidate the student's quotation or tutor reply.
+        if value is None:
+            return None
+        if not isinstance(value, list):
+            return []
+        return [item for item in value if isinstance(item, str)]
 
 
 class SoloSummary(PersonalSummary):

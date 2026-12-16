@@ -2,7 +2,7 @@
 
 import re
 
-VERSION = "1"
+VERSION = "2"
 
 # Never derive a label from a class or the order students arrive in. Each ID has a
 # conservative fallback for historical, already cited Chinese statements only.
@@ -49,7 +49,14 @@ CATALOG = {
 # A refusal or someone else's argument can contain every word of a reason.
 _AMBIGUOUS = re.compile(
     r"有人說|你說|他說|別人說|我不同意|我不認同|我反對|不在乎|不在意|不考慮|不是因為|我不怕|不成立|我改主意|我收回|「|『"
+    r"|(?:不會|沒有|沒覺得|並不)(?:有|感到|覺得|什麼)?(?:良心不安|自責|內疚|不公平)"
 )
+
+
+def clean_factors(ids: list[str] | None) -> list[str]:
+    """Only verified quotes on new turns get tags. Reserve missing data for historical quotes."""
+    keys = (value.strip().lower() for value in ids or [])
+    return list(dict.fromkeys(key for key in keys if key in CATALOG))[:3]
 
 
 def legacy_factors(quote: str, message: str) -> list[str]:

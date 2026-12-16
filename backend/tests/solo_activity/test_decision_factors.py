@@ -1,7 +1,9 @@
 """From the tutor's citations to a teacher's class totals, without exposing private tags."""
 
+import asyncio
 import json
 
+import pytest
 from sqlalchemy import select
 
 from app.modules.course_management.repositories import Activity, ActivityRevision
@@ -70,11 +72,12 @@ def test_tags_follow_valid_sources_only_and_only_after_confirmation(client, tuto
     assert len(calls) == before
     (student,) = result["students"]
     (scenario,) = student["scenarios"]
-    assert scenario["stance_id"] is None
+    assert scenario["stance_id"] is None and scenario["stance_label"] is None
+    assert result["stances"][0]["stance_label"] is None
+    assert result["stances"][0]["factors"] == [{"factor_id": "consent", "student_count": 1}]
     (factor,) = scenario["factors"]
     assert factor == {
         "factor_id": "consent",
-        "label": "尊重當事人決定",
         "sources": [
             {
                 "message_id": view["messages"][-2]["id"],
@@ -88,6 +91,102 @@ def test_tags_follow_valid_sources_only_and_only_after_confirmation(client, tuto
     assert result["stances"][0]["classified_count"] == 1
     user(client, "another", account_role="teacher")
     assert read(client, s).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("ids", "expected"),
+    [
+        (["privacy", "agency", "law", "trust"], ["privacy", "agency", "law"]),
+        (
+            ["???", " LAW ", "law", {}, 1, None, "Agency", "trust", "ties"],
+            ["law", "agency", "trust"],
+        ),
+        ("law", []),
+        ({"law": True}, []),
+        (None, []),
+    ],
+)
+def test_bad_tags_do_not_block_confirmation(client, tutor, ids, expected):
+    calls, replies = tutor
+    s = setup(client)
+    aid = ok(start(client, s["activity_id"]))["id"]
+    replies.append(NOT_MET)
+    answer(client, aid)
+    before = len(calls)
+    replies.append(tagged({"message_ref": "m2", "quote": "不能由我決定", "factor_ids": ids}))
+    view = answer(client, aid, "不能由我決定")
+    assert view["state"] == "confirming"
+    assert len(calls) == before + 1
+    with storage.transaction() as db:
+        assert db.get(SoloAttempt, aid).progress[0]["source_factors"] == [expected]
+
+
+def test_latest_shift_invalidates_both_earlier_positions_while_pending_and_after_failure(
+    client, tutor, monkeypatch
+):
+    from app.modules.solo_activity import service
+    from tests.solo_activity import test_solo_stance as st
+
+    _, replies = tutor
+    s = st.setup(client)
+    aid = ok(start(client, s["activity_id"]))["id"]
+    replies.extend([st.HOLDS, st.PULL, st.SHIFTED, st.REFUSE])
+    answer(client, aid, "我會拉桿")
+    answer(client, aid, "我改變想法了，不拉")
+    held = []
+
+    async def hold(prepared):
+        held.append(prepared)
+
+    monkeypatch.setattr(service, "write_deferred", hold)
+    replies.append(st.SHIFTED)
+    answer(client, aid, "我想了想，還是救五個人")
+    set_attempt(aid, "completed", 0, confirmed(current_position="拉桿"))
+    switch(client, s["teacher"])
+    pending = ok(read(client, s))
+    (group,) = pending["stances"]
+    assert group["stance_id"] is None and group["student_count"] == 1
+    replies.append({**st.PULL, "stance_id": "unknown"})
+    asyncio.run(service.write_stance(held[0]))
+    assert ok(read(client, s)) == pending
+    with storage.transaction() as db:
+        history = db.get(SoloAttempt, aid).progress[0]["stances"]
+        assert [item["stance_id"] for item in history] == ["s1", "s2"]
+
+
+@pytest.mark.parametrize("classified", [False, True])
+def test_shift_supersedes_an_older_placement_even_if_it_finishes_last(
+    client, tutor, monkeypatch, classified
+):
+    from app.modules.solo_activity import service
+    from tests.solo_activity import test_solo_stance as st
+
+    _, replies = tutor
+    s = st.setup(client)
+    aid = ok(start(client, s["activity_id"]))["id"]
+    held = []
+
+    async def hold(prepared):
+        held.append(prepared)
+
+    monkeypatch.setattr(service, "write_deferred", hold)
+    replies.extend([st.HOLDS, st.SHIFTED])
+    answer(client, aid, "不能主動害人")
+    answer(client, aid, "我改變想法了，救五個人比較重要")
+    set_attempt(aid, "completed", 0, confirmed(current_position="拉桿"))
+    switch(client, s["teacher"])
+    replies.append(st.PULL if classified else RuntimeError("provider down"))
+    asyncio.run(service.write_stance(held[1]))
+    replies.append(st.REFUSE)
+    asyncio.run(service.write_stance(held[0]))
+    result = ok(read(client, s))
+    (group,) = result["stances"]
+    scenario = result["students"][0]["scenarios"][0]
+    assert scenario["current_position"] == "拉桿"
+    assert group["stance_id"] == scenario["stance_id"] == ("s1" if classified else None)
+    assert group["stance_label"] == ("拉桿" if classified else None)
+    with storage.transaction() as db:
+        assert db.get(SoloAttempt, aid).progress[0]["stances"][0]["stance_id"] == "s2"
 
 
 def test_rejected_factors_never_survive_a_revision(client, tutor):
@@ -191,14 +290,24 @@ def test_count_people_not_quotes_and_keep_followups_separate():
     assert result == class_counts(list(reversed(students)))
     assert result == class_counts(students + students)
     (stance,) = result
-    assert (stance.stance_id, stance.student_count, stance.classified_count) == ("pull", 3, 2)
-    (factor,) = stance.factors
-    assert (factor.factor_id, factor.student_count) == ("lives", 2)
+    assert (stance.stance_id, stance.student_count, stance.classified_count) == ("pull", 3, 0)
+    assert stance.factors == []
     assert students[0].scenarios[0].factors[0].sources[0].method == "rule"
     assert len(students[0].scenarios[0].factors[0].sources) == 1
     assert students[2].scenarios[0].evidence_status == "unclassified"
     assert not scenario("有人說「多救四個」，我不同意").factors
     assert not scenario("多救四個", []).factors
+    assert not scenario("我不會良心不安").factors
+    assert not scenario("這樣沒有不公平").factors
+    assert scenario("這樣不公平").factors[0].factor_id == "fairness"
+    assert scenario("我會良心不安").factors[0].factor_id == "conscience"
+
+    students[1].scenarios[0] = scenario("能少死四個人", ["lives"])
+    students[2].scenarios[0] = scenario("多救四個", ["lives", "lives"])
+    (mixed,) = class_counts(students + students)
+    assert (mixed.student_count, mixed.classified_count) == (3, 2)
+    (factor,) = mixed.factors
+    assert (factor.factor_id, factor.student_count) == ("lives", 2)
 
 
 def test_prompt_uses_the_catalog():

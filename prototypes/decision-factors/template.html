@@ -46,10 +46,10 @@ footer{max-width:880px}
 </aside>
 <article aria-live="polite" id="detail"></article>
 </div>
-<footer>每個因素按學生人數統計，同一人重複提及只算一次。一人可以考慮多個因素。全班只比較第一題。引文來自模擬對話，歸類供老師查閱，學生確認的是觀點摘要。此頁使用固定樣本，沒有連線到班級資料庫。</footer>
+<footer>每個因素按學生人數統計，同一人重複提及只算一次。一人可以考慮多個因素。全班只比較第一題中導師標記的因素。引文來自模擬對話，歸類供老師查閱，學生確認的是觀點摘要。此頁使用固定樣本，沒有連線到班級資料庫。</footer>
 </main>
 <script>
-const {question,groups,people}=__DATA__;
+const {question,groups,people,translations}=__DATA__;
 const $=s=>document.querySelector(s)
 function add(parent,tag,txt,cls){
   const el=document.createElement(tag)
@@ -70,20 +70,20 @@ function render(){
   for(const s of ["nav","#bars","#roster","#detail"])$(s).replaceChildren()
   for(const k of ["pull","hold","conditional","alternative"]){
     const g=groups.find(item=>item.stance_id===k)
-    if(g)choice($("nav"),g.stance_label+"　"+g.student_count+" 人",k===active,()=>{
+    if(g)choice($("nav"),(g.stance_label??translations.unclassified)+"　"+g.student_count+" 人",k===active,()=>{
       active=k;filter=null;selected=null;render()
     })
   }
   const group=groups.find(g=>g.stance_id===active)
   for(const f of group.factors){
-    const btn=choice($("#bars"),f.label,filter===f.factor_id,()=>{
+    const btn=choice($("#bars"),translations.labels[f.factor_id],filter===f.factor_id,()=>{
       filter=filter===f.factor_id?null:f.factor_id;selected=null;render()
     })
     add(btn,"strong",f.student_count+" / "+group.student_count+" 人")
     const bar=add(btn,"meter","")
-    bar.max=group.student_count;bar.value=f.student_count;bar.setAttribute("aria-label",f.label)
+    bar.max=group.student_count;bar.value=f.student_count;bar.setAttribute("aria-label",translations.labels[f.factor_id])
   }
-  const visible=people.filter(p=>p.stance_id===active&&(!filter||p.factors.some(f=>f.factor_id===filter)))
+  const visible=people.filter(p=>p.stance_id===active&&(!filter||p.factors.some(f=>f.factor_id===filter&&f.sources.some(s=>s.method==="tutor"))))
   const p=visible.find(s=>s.id===selected)||visible[0]
   $("#count").textContent="符合條件的學生　"+visible.length+" 人"
   for(const row of visible)choice($("#roster"),row.id,row===p,()=>{selected=row.id;render()})
@@ -91,9 +91,9 @@ function render(){
   add(d,"h2",p.id+"　"+p.current_position)
   add(d,"small","學生觀點摘要　·　"+p.factors.length+" 項因素")
   for(const f of p.factors){
-    add(d,"h3",f.label+(filter===f.factor_id?"　✓":""))
+    add(d,"h3",translations.labels[f.factor_id]+(filter===f.factor_id?"　✓":""))
     for(const s of f.sources){
-      const q=add(d,"blockquote",s.quote+"　")
+      const q=add(d,"blockquote",(s.method==="rule"?"規則推測　":"")+s.quote+"　")
       const a=add(q,"a","第 "+s.message_id.split("-m")[1]+" 句")
       a.href="#"+s.message_id
       a.onclick=()=>{d.querySelector("details").open=true}

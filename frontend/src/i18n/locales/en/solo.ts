@@ -1,4 +1,7 @@
+import decisionFactors from './decisionFactors.json';
+
 export default {
+  decisionFactors,
   activity: {
     completed: 'Completed', completedNext: 'You have completed this activity. You can look back at your final summary.',
     back: 'Courses', breadcrumbLabel: 'Course path', notFound: 'Activity not found', home: 'Back to home',

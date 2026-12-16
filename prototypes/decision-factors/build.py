@@ -7,6 +7,7 @@ from pathlib import Path
 from app.modules.llm_runtime.contracts import ReasonCitation
 from app.modules.solo_activity.contracts import FactorStudentView
 from app.modules.solo_activity.decision_factors import class_counts, scenario_view
+from app.modules.solo_activity.factor_catalog import CATALOG
 from app.modules.solo_activity.service import _located
 
 HERE = Path(__file__).resolve().parent
@@ -56,7 +57,15 @@ def render():
             for factor in added.factors:
                 expected[factor.factor_id] = expected.get(factor.factor_id, 0) + 1
             assert {f.factor_id: f.student_count for f in group.factors} == expected
+    locales = HERE.parents[1] / "frontend/src/i18n/locales"
+    translations = {}
+    for lang in ("zh-Hant", "zh-Hans", "en", "es"):
+        resource = json.loads((locales / lang / "decisionFactors.json").read_text())
+        assert resource["labels"].keys() == CATALOG.keys()
+        assert resource["unclassified"] and all(resource["labels"].values())
+        translations[lang] = resource
     payload = {
+        "translations": translations["zh-Hant"],
         "question": FIXTURE["S1"],
         "groups": [item.model_dump() for item in counts],
         "people": [

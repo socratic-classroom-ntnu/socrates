@@ -3388,10 +3388,6 @@
             "title": "Factor Id",
             "type": "string"
           },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
           "student_count": {
             "title": "Student Count",
             "type": "integer"
@@ -3399,7 +3395,6 @@
         },
         "required": [
           "factor_id",
-          "label",
           "student_count"
         ],
         "title": "DecisionFactorCountView",
@@ -3412,10 +3407,6 @@
             "title": "Factor Id",
             "type": "string"
           },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
           "sources": {
             "items": {
               "$ref": "#/components/schemas/DecisionSourceView"
@@ -3426,7 +3417,6 @@
         },
         "required": [
           "factor_id",
-          "label",
           "sources"
         ],
         "title": "DecisionFactorView",
@@ -3935,8 +3925,15 @@
             "title": "Stance Id"
           },
           "stance_label": {
-            "title": "Stance Label",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Label"
           }
         },
         "required": [
@@ -3976,8 +3973,15 @@
             "title": "Stance Id"
           },
           "stance_label": {
-            "title": "Stance Label",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Label"
           },
           "student_count": {
             "title": "Student Count",

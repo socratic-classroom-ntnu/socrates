@@ -619,7 +619,6 @@ class DecisionSourceView(CitationSourceView):
 
 class DecisionFactorView(View):
     factor_id: str
-    label: str
     sources: list[DecisionSourceView]
 
 
@@ -627,7 +626,7 @@ class FactorScenarioView(View):
     scenario_index: int
     current_position: str
     stance_id: str | None
-    stance_label: str
+    stance_label: str | None
     evidence_status: Literal["classified", "no_verified_quote", "unclassified"]
     factors: list[DecisionFactorView]
 
@@ -640,13 +639,12 @@ class FactorStudentView(View):
 
 class DecisionFactorCountView(View):
     factor_id: str
-    label: str
     student_count: int
 
 
 class FactorStanceView(View):
     stance_id: str | None
-    stance_label: str
+    stance_label: str | None
     student_count: int
     classified_count: int
     factors: list[DecisionFactorCountView]

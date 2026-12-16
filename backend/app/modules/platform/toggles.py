@@ -56,6 +56,13 @@ DB_TOGGLES: dict[str, ToggleDef] = {
         default=False,
         disable_warning="關掉後就不再側錄，已經存下的紀錄不受影響。之後可以再打開。",
     ),
+    # Decoys that tell us someone is probing the site (platform/deception.py).
+    "deception": ToggleDef(
+        name="探測誘餌",
+        description="網站放上假的敏感檔案、假的管理員登入和假金鑰，有人去碰就記錄下來；沒登入的瀏覽器碰過之後，一天內呼叫 API 都只會得到「稍候」。部署要設 CLASSROOM_DECEPTION_SECRET 才會作用。",
+        default=False,
+        disable_warning="關掉後不再記錄，也不限制任何瀏覽器；一天內再打開，原本被限制的瀏覽器會再被限制。",
+    ),
 }
 
 

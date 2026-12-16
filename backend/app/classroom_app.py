@@ -122,7 +122,8 @@ def create_app(legacy=False, background=True):
 
     # 後台「分析紀錄」: every change made through the API, de-identified (platform/interaction_log).
     app.add_middleware(interaction_log.Middleware)
-    deception.install_if_enabled(app)  # 先裝，讓 security_headers 包在外層
+    # 後台「探測誘餌」；先裝，讓 security_headers 包在外層。
+    app.add_middleware(deception.Middleware)
 
     @app.middleware("http")
     async def security_headers(request, call_next):

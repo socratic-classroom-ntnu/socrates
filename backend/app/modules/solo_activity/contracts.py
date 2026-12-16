@@ -340,6 +340,20 @@ class SoloAnswerEvidenceView(View):
     position_shifted: bool
 
 
+class SoloReasonComparisonView(View):
+    kind: Literal["position_shift", "adjacent_reasons"]
+    message_ids: list[str]
+    shift_message_id: str | None
+
+
+class SoloDiscussionView(View):
+    scenario_index: int
+    coverage: SoloMetricView
+    limited_responses: SoloMetricView
+    needs_support: bool | None
+    comparison: SoloReasonComparisonView | None
+
+
 class SoloMetricsView(View):
     engagement: SoloMetricView
     distraction: SoloMetricView
@@ -351,6 +365,9 @@ class SoloMetricsView(View):
     # Only the solo teacher progress view has the entire sequence of answers.
     coverage: SoloMetricView | None = None
     recent_distraction: SoloMetricView | None = None
+    elaboration: SoloMetricView | None = None
+    low_effort: SoloMetricView | None = None
+    discussion: SoloDiscussionView | None = None
     current_off_topic_streak: int | None = None
     longest_off_topic_streak: int | None = None
     recovery: SoloMetricView | None = None

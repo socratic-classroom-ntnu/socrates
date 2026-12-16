@@ -8679,6 +8679,51 @@
         "title": "SoloCourseRosterView",
         "type": "object"
       },
+      "SoloDiscussionView": {
+        "additionalProperties": false,
+        "properties": {
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloReasonComparisonView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SoloMetricView"
+          },
+          "limited_responses": {
+            "$ref": "#/components/schemas/SoloMetricView"
+          },
+          "needs_support": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Support"
+          },
+          "scenario_index": {
+            "title": "Scenario Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scenario_index",
+          "coverage",
+          "limited_responses",
+          "needs_support",
+          "comparison"
+        ],
+        "title": "SoloDiscussionView",
+        "type": "object"
+      },
       "SoloMessageView": {
         "additionalProperties": false,
         "properties": {
@@ -8855,8 +8900,28 @@
           "depth": {
             "$ref": "#/components/schemas/SoloMetricView"
           },
+          "discussion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloDiscussionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "distraction": {
             "$ref": "#/components/schemas/SoloMetricView"
+          },
+          "elaboration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "engagement": {
             "$ref": "#/components/schemas/SoloMetricView"
@@ -8885,6 +8950,16 @@
               }
             ],
             "title": "Longest Off Topic Streak"
+          },
+          "low_effort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "position_shifts": {
             "title": "Position Shifts",
@@ -8986,6 +9061,44 @@
           "attention"
         ],
         "title": "SoloProgressSummaryView",
+        "type": "object"
+      },
+      "SoloReasonComparisonView": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "position_shift",
+              "adjacent_reasons"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Message Ids",
+            "type": "array"
+          },
+          "shift_message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Message Id"
+          }
+        },
+        "required": [
+          "kind",
+          "message_ids",
+          "shift_message_id"
+        ],
+        "title": "SoloReasonComparisonView",
         "type": "object"
       },
       "SoloRosterStudentView": {

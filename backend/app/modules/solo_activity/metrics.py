@@ -127,8 +127,71 @@ def _context(answers: Sequence[Answer]) -> dict[str, Any]:
     }
 
 
+def _reason_pair(recent: Sequence[Answer], answers: Sequence[Answer]) -> dict[str, Any] | None:
+    """Locate evidence, without interpreting the student's reasons or comparing their meaning."""
+    current = recent[-1].scenario_index
+    window = {a.message_id for a in recent}
+    eligible = []
+    for a in reversed(answers):
+        if not a.flags or a.scenario_index not in (current, current - 1):
+            break
+        if not a.off_topic and not a.flags["low_effort"]:
+            eligible.append(a)
+    eligible.reverse()
+    reasons = [a for a in eligible if a.flags and a.flags["gave_reason"]]
+    here = [a for a in reasons if a.scenario_index == current]
+    here_ids = {a.message_id for a in here}
+    for shift in reversed(eligible):
+        if shift.message_id not in window or not (shift.observations or {}).get("position_shifted"):
+            continue
+        if here:
+            index = eligible.index(shift)
+            before = [a for a in eligible[:index] if a.message_id in here_ids]
+            after = [a for a in eligible[index + 1 :] if a.message_id in here_ids]
+            return {
+                "kind": "position_shift",
+                "message_ids": [a.message_id for a in [*before[-1:], shift, *after[:1]]],
+                "shift_message_id": shift.message_id,
+            }
+    prior = [a for a in reasons if a.scenario_index == current - 1]
+    new = [a for a in here if a.message_id in window]
+    if prior and new:
+        return {
+            "kind": "adjacent_reasons",
+            "message_ids": [prior[-1].message_id, new[0].message_id],
+            "shift_message_id": None,
+        }
+    return None
+
+
+def _discussion(
+    answers: Sequence[Answer], current: int, judged_count: int, marks: list[str]
+) -> dict[str, Any]:
+    recent = [a for a in answers if a.scenario_index == current][-RECENT:]
+    judged = [a for a in recent if a.flags]
+    weak = [a.message_id for a in judged if a.off_topic or (a.flags and a.flags["low_effort"])]
+    ready = (
+        len(judged) >= 3
+        and 100 * len(judged) >= 80 * len(recent)
+        and 100 * judged_count >= 80 * len(answers)
+        and bool(recent[-1].flags)
+    )
+    clear = ready and "danger_tendency" not in marks
+    return {
+        "scenario_index": current,
+        "coverage": _rate([a.message_id for a in judged], len(recent)),
+        "limited_responses": _rate(weak, len(judged)),
+        "needs_support": len(weak) >= 3 if clear else None,
+        "comparison": _reason_pair(recent, answers) if clear and len(weak) < 3 else None,
+    }
+
+
 def dialogue_metrics(
-    answers: Sequence[Answer], *, position_shifts: int, private: bool = False
+    answers: Sequence[Answer],
+    *,
+    position_shifts: int,
+    private: bool = False,
+    current_scenario: int | None = None,
 ) -> dict[str, Any]:
     if not answers:
         return {"metrics": None, "marks": [], "mark_message_ids": []}
@@ -156,6 +219,22 @@ def dialogue_metrics(
         )
     else:
         metrics.update(_context(answers))
+        metrics["elaboration"] = _rate(
+            [
+                a.message_id
+                for a in judged
+                if a.flags
+                and not a.off_topic
+                and not a.flags["low_effort"]
+                and any(a.flags[k] for k in ("gave_reason", "used_example", *REFLECTION))
+            ],
+            len(judged),
+        )
+        metrics["low_effort"] = _rate(
+            [a.message_id for a in judged if a.flags and a.flags["low_effort"]], len(judged)
+        )
+        if current_scenario is not None:
+            metrics["discussion"] = _discussion(answers, current_scenario, len(judged), marks)
     return {
         "metrics": metrics,
         "marks": marks,

@@ -70,7 +70,7 @@ def _dialogue_answer(meta: dict[str, Any] | None) -> bool:
     )
 
 
-def _flag_metrics(db, activity_id: str) -> dict[str, dict]:
+def _flag_metrics(db, activity_id: str, active_scenarios: dict[str, int]) -> dict[str, dict]:
     """Load the ordered dialogue once, without selecting any message text."""
     rows = db.execute(
         select(
@@ -115,7 +115,9 @@ def _flag_metrics(db, activity_id: str) -> dict[str, dict]:
                     observations=nxt.observations if nxt is not None else None,
                 )
             )
-        result[attempt_id] = dialogue_metrics(answers, position_shifts=shifts)
+        result[attempt_id] = dialogue_metrics(
+            answers, position_shifts=shifts, current_scenario=active_scenarios.get(attempt_id)
+        )
     return result
 
 
@@ -152,7 +154,12 @@ def progress_view(db, account: Account, activity_id: str, at: float) -> dict:
     )
 
     current = status(cast(ActivityTimes, activity), at)
-    flagged = _flag_metrics(db, activity.id)
+    active_scenarios = {
+        row.id: row.scenario_index
+        for row in attempts.values()
+        if current == "open" and row.state in {"answering", "in_dialogue"}
+    }
+    flagged = _flag_metrics(db, activity.id, active_scenarios)
     kinds = student_kinds(db, enrolled, at)
     students = []
     for enrollment in enrolled:

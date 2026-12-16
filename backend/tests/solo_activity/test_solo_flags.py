@@ -5,6 +5,7 @@ pure function, and the teacher's progress carries them with the marks; the stude
 import json
 
 from tests.course_management.conftest import switch
+from tests.course_management.test_activities_api import act
 from tests.solo_activity.test_solo_attempts_api import NOT_MET, answer, ok, setup, start
 from app.modules.platform import storage
 from app.modules.solo_activity import metrics, service
@@ -117,6 +118,87 @@ def test_an_unanswered_challenge_is_distinct_from_a_judged_response_without_refl
     assert reflection(flags(self_corrected=1))["value"] == 100
 
 
+def discussion(answers, current=0):
+    return metrics.dialogue_metrics(answers, position_shifts=0, current_scenario=current)[
+        "metrics"
+    ]["discussion"]
+
+
+def test_position_change_has_context_but_only_nearest_reasons():
+    out = discussion(
+        [
+            reply("old", gave_reason=1),
+            reply("before", gave_reason=1),
+            metrics.Answer("switch", flags(), observations={"position_shifted": True}),
+            reply("after", gave_reason=1),
+            reply("also", gave_reason=1),
+        ]
+    )
+    assert out["comparison"] == {
+        "kind": "position_shift",
+        "shift_message_id": "switch",
+        "message_ids": ["before", "switch", "after"],
+    }
+    assert out["needs_support"] is False
+
+
+def test_compare_only_explicit_reasons_on_adjacent_scenarios_without_claiming_a_shift():
+    first = metrics.Answer("first", flags(gave_reason=1), 0)
+    now = [metrics.Answer(str(i), flags(gave_reason=int(i == 2)), 1) for i in range(3)]
+    assert discussion([first, *now], 1)["comparison"] == {
+        "kind": "adjacent_reasons",
+        "shift_message_id": None,
+        "message_ids": ["first", "2"],
+    }
+    assert discussion(now, 1)["comparison"] is None
+    assert discussion([first, *now], 2)["needs_support"] is None
+    assert discussion([first, *now], 2)["comparison"] is None
+    for preceding in (metrics.Answer("gap", None), reply("weak", gave_reason=1, low_effort=1)):
+        assert discussion([preceding, *now], 1)["comparison"] is None
+    assert (
+        discussion([first, reply("x"), metrics.Answer("missing", None), *now], 1)["comparison"]
+        is None
+    )
+    later = [metrics.Answer(str(i), flags(gave_reason=1), 2) for i in range(3)]
+    assert discussion([first, *later], 2)["comparison"] is None
+
+
+def test_short_missing_or_unsafe_evidence_cannot_trigger_discussion_suggestions():
+    shift = metrics.Answer("change", flags(gave_reason=1), observations={"position_shifted": True})
+    two = [reply("a"), shift]
+    gap = metrics.Answer("x", None)
+    for answers in (
+        two,
+        [*two, gap, reply("b")],
+        [*two, reply("b"), reply("c"), gap],
+        [reply("safe", danger_tendency=1), *two],
+    ):
+        out = discussion(answers)
+        assert out["comparison"] is None
+        assert out["needs_support"] is None
+    assert discussion([gap, *two, reply("b"), reply("c")])["comparison"]["message_ids"] == [
+        "change"
+    ]
+    assert discussion([shift, *[reply(str(i)) for i in range(5)]])["comparison"] is None
+
+
+def test_count_limited_responses_once_and_keep_reason_evidence_distinct():
+    answers = [
+        reply("both", low_effort=1, off_topic=1),
+        reply("low", low_effort=1, gave_reason=1),
+        reply("off", off_topic=1),
+        reply("new", gave_reason=1, self_corrected=1),
+        metrics.Answer("change", flags(), observations={"position_shifted": True}),
+    ]
+    out = metrics.dialogue_metrics(answers, position_shifts=1, current_scenario=0)["metrics"]
+    assert out["elaboration"]["message_ids"] == ["new"]
+    assert out["low_effort"]["message_ids"] == ["both", "low"]
+    assert out["discussion"]["limited_responses"]["value"] == 60
+    assert out["discussion"]["needs_support"] is True
+    assert out["discussion"]["comparison"] is None
+    assert out["discussion"]["coverage"]["denominator"] == 5
+
+
 def test_group_input_does_not_imply_a_history_or_disclose_message_ids():
     out = metrics.student_metrics(
         [{"message_id": "personal", "flags": flags(gave_reason=1, danger_tendency=1)}],
@@ -126,6 +208,7 @@ def test_group_input_does_not_imply_a_history_or_disclose_message_ids():
     assert out["metrics"]["engagement"]["value"] == 100
     assert out["metrics"]["depth"]["unavailable_reason"] == "missing_context"
     assert "personal" not in json.dumps(out)
+    assert out["metrics"].get("discussion") is None
     assert out["marks"] == ["danger_tendency"]
 
 
@@ -162,6 +245,28 @@ def test_a_challenge_applies_to_the_following_answer(client, tutor):
     assert result["reflection"]["denominator"] == 1
     assert result["evidence"][-1]["prompt_id"] == view["messages"][-3]["id"]
     assert result["evidence"][-1]["behaviors"] == ["considered_counterpoint"]
+
+
+def test_teacher_sees_the_evidence_after_the_shift_and_student_never_sees_it(client, tutor):
+    _, replies = tutor
+    s = setup(client)
+    attempt = ok(start(client, s["activity_id"]))
+    shift = {**turn(), "observations": {**NOT_MET["observations"], "position_shifted": True}}
+    for response in (turn(gave_reason=1), shift, turn(gave_reason=1)):
+        replies.append(response)
+        view = answer(client, attempt["id"])
+    ids = [m["id"] for m in view["messages"] if m["role"] == "student"]
+    assert "comparison" not in json.dumps(view)
+    row = progress_row(client, s)
+    assert not row["attention"] and not row["marks"]
+    assert row["metrics"]["elaboration"]["message_ids"] == ids[::2]
+    comparison = row["metrics"]["discussion"]["comparison"]
+    assert comparison["message_ids"] == ids
+    assert comparison["shift_message_id"] == ids[1]
+    assert act(client, s["activity_id"], "end_now").status_code == 200
+    ended = progress_row(client, s)["metrics"]
+    assert ended["discussion"] is None
+    assert ended["elaboration"] == row["metrics"]["elaboration"]
 
 
 def test_a_danger_flag_marks_the_student_for_the_teacher_only(client, tutor):

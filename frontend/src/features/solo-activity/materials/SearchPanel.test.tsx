@@ -9,7 +9,7 @@ beforeAll(() => { void applyLocale('zh-Hant') })
 function show(used: number, problem: SoloSearchState['problem'] = null) {
   const search: SoloSearchState = {
     list: { limit: 20, used, available: true, items: [] }, current: null, pending: null,
-    problem, last: null, run: jest.fn(), cancel: jest.fn(), show: jest.fn(),
+    problem, last: null, available: true, run: jest.fn(), cancel: jest.fn(), show: jest.fn(),
   }
   const result = render(<SearchPanel search={search} inputRef={createRef<HTMLInputElement>()}
     onOpenMaterial={jest.fn()} onShowMaterials={jest.fn()} onTalk={jest.fn()} />)

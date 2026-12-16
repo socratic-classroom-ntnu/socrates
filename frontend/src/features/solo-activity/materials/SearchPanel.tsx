@@ -26,7 +26,9 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
   const [followUp, setFollowUp] = useState('')
   const left = list ? Math.max(0, list.limit - list.used) : null
   const usedUp = problem === 'limit' || left === 0
-  const closed = problem === 'ended' || problem === 'unavailable'
+  // No new search when the AI cannot search; what was looked up before stays readable.
+  const unavailable = problem === 'unavailable' || !search.available
+  const closed = problem === 'ended' || unavailable
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -109,8 +111,11 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
           ? <Limit search={search} onShowMaterials={onShowMaterials} />
           : problem === 'ended'
             ? <p className={styles.endedNote}><InfoIcon />{t('search.ended')}</p>
-            : problem === 'unavailable'
-              ? <p className={styles.endedNote} role="alert"><InfoIcon />{t(onShowMaterials ? 'search.unavailable' : 'search.unavailableAlone')}</p>
+            : unavailable && (problem === 'unavailable' || !current)
+              ? <>
+                <p className={styles.endedNote} role="alert"><InfoIcon />{t(onShowMaterials ? 'search.unavailable' : 'search.unavailableAlone')}</p>
+                <History search={search} />
+              </>
               : problem === 'failed'
                 ? <div className={styles.searchCard} role="alert">
                   <strong>{t('search.failedTitle')}</strong>
@@ -135,7 +140,7 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
                       setFollowUp('')
                       search.run({ kind: 'free', query: words, after: current.id })
                     }}
-                    canFollow={!usedUp}
+                    canFollow={!usedUp && !closed}
                   />
                   : <Start search={search} onDirection={direction} />}
     </div>

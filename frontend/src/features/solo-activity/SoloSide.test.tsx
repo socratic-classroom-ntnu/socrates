@@ -624,3 +624,17 @@ test('a question off the scenario is turned back with a short reason and the dir
   expect(screen.getByRole('button', { name: /反方怎麼說/ })).toBeInTheDocument()
   expect(screen.queryByText(/老師的資料/)).not.toBeInTheDocument()
 })
+
+test('an AI that cannot search still lets the student read what they looked up before', async () => {
+  routes({ '/solo/activities/a-1/searches': { limit: 20, used: 1, available: false, items: [found({ kind: 'free', query: '真實的例子' })] } })
+  showAlone()
+  fireEvent.click(screen.getByRole('tab', { name: /查一查/ }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('查一查暫時不能用')
+  expect(screen.getByRole('searchbox')).toBeDisabled()
+  expect(screen.queryByRole('button', { name: /相關新聞/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /真實的例子/ }))
+  expect(await screen.findByRole('link', { name: /The Moral Machine/ })).toBeInTheDocument()
+  // Reading an old search asks nothing new: no follow-up box while searching is off.
+  expect(screen.queryByRole('textbox', { name: '追問一句' })).toBeNull()
+  expect(typedApi).not.toHaveBeenCalled()
+})

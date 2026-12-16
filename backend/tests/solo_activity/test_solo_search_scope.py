@@ -314,3 +314,96 @@ def test_off_topic_rate_with_a_screen_that_flags_everything(client, provider, pr
     # Four of the five in the scenario's words are rescued by the server's word check; 「電車問題」
     # shares one word only, and the five on the issue in other words rest on the screen alone.
     assert turned["related"] == 6
+
+
+# ---- a stale reservation of an earlier start of the topic is reclaimed ----
+
+
+def test_a_stale_reservation_left_by_an_earlier_start_is_reclaimed(
+    client, provider, practicing, at
+):
+    """A worker that died mid-search leaves its pending slot behind. Once the topic is started
+    again (the old dialogue deleted or finished), the next search reclaims it as the old
+    activity would have: the limit counts every start, so the cleanup covers every start."""
+    _, replies = provider
+    first = start_practice(client)
+    fill(first["activity_id"], practicing["id"], SEARCH_LIMIT - 1)
+    with storage.transaction() as db:
+        db.add(
+            SoloSearch(
+                activity_id=first["activity_id"],
+                account_id=practicing["id"],
+                kind="news",
+                query="",
+                outcome="pending",
+                counted=True,
+                result={},
+                created_at=at["now"] - research.REQUEST_SECONDS - 120,
+            )
+        )
+    assert client.delete(f"/api/v2/solo/practice/{first['attempt_id']}").status_code == 204
+    again = start_practice(client)
+
+    replies += [SCREEN, FOUND]
+    r = search(client, again["activity_id"], kind="news")
+    assert r.status_code == 201, r.text
+    with storage.transaction() as db:
+        left = db.scalars(select(SoloSearch).where(SoloSearch.outcome == "pending")).all()
+    assert left == []
+    assert searches(client, again["activity_id"])["used"] == SEARCH_LIMIT
+
+
+def test_a_fresh_reservation_of_an_earlier_start_still_holds_its_slot(
+    client, provider, practicing, at
+):
+    first = start_practice(client)
+    fill(first["activity_id"], practicing["id"], SEARCH_LIMIT - 1)
+    with storage.transaction() as db:
+        db.add(
+            SoloSearch(
+                activity_id=first["activity_id"],
+                account_id=practicing["id"],
+                kind="news",
+                query="",
+                outcome="pending",
+                counted=True,
+                result={},
+                created_at=at["now"] - 10,
+            )
+        )
+    again = restart_practice(client)
+    r = search(client, again["activity_id"], kind="news")
+    assert r.status_code == 429 and r.json()["detail"] == "SOLO_SEARCH_LIMIT"
+
+
+# ---- the scenario-words guard counts words with content only ----
+
+TROLLEY = (
+    "一輛失控的電車正駛向五名工人。你可以拉下拉桿，讓電車轉向另一條軌道。我們這個問題該怎麼想一下？"
+)
+
+
+def _guarded(query: str) -> bool:
+    return research._on_scenario(
+        {"title": "電車難題", "query": query, "context": {"scenario": TROLLEY}}
+    )
+
+
+def test_function_words_shared_with_the_scenario_do_not_rescue_an_off_topic_question():
+    assert not _guarded("可以查一下電車遊戲攻略嗎")
+    assert not _guarded("我們這個怎麼想一下原神")
+    # Two words with content still do.
+    assert _guarded("拉下拉桿算不算殺人")
+    assert _guarded("電車難題有真實發生過的案例嗎")
+
+
+def test_an_off_topic_question_padded_with_function_words_is_turned_back(
+    client, provider, practicing
+):
+    calls, replies = provider
+    started = start_practice(client)
+    replies += [OFF_TOPIC]
+    r = search(client, started["activity_id"], query="可以查一下電車遊戲攻略嗎")
+    assert r.status_code == 201, r.text
+    assert (r.json()["outcome"], r.json()["counted"]) == ("off_topic", False)
+    assert len(calls) == 1

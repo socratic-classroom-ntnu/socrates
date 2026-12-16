@@ -190,9 +190,11 @@ def prepare(
         raise DomainError("ACTIVITY_NOT_OPEN", 409)
     # Serialize reservations across tabs/processes; no lock spans the provider call.
     db.scalar(select(Account).where(Account.id == account.id).with_for_update())
+    # Stale slots are reclaimed over the same activities the limit counts: in 我的練習 a slot left
+    # by an earlier start of the topic (deleted or finished since) would otherwise hold forever.
     db.execute(
         delete(SoloSearch).where(
-            SoloSearch.activity_id == activity.id,
+            SoloSearch.activity_id.in_(_counted_activities(activity, course)),
             SoloSearch.account_id == account.id,
             SoloSearch.outcome == "pending",
             SoloSearch.created_at < at - REQUEST_SECONDS - 60,
@@ -849,12 +851,90 @@ def match_material(materials: list[dict[str, str]], *texts: str) -> dict[str, st
 # ---- the whole search ---------------------------------------------------------------------
 
 
+# Two-character words any question shares with any scenario: they say nothing about the topic, so
+# 「可以查一下電車遊戲攻略嗎」 shares only 電車 with a scenario that also says 可以.
+_FUNCTION = frozenset(
+    {
+        "可以",
+        "這個",
+        "那個",
+        "這些",
+        "那些",
+        "什麼",
+        "怎麼",
+        "怎樣",
+        "一下",
+        "我們",
+        "你們",
+        "他們",
+        "她們",
+        "自己",
+        "大家",
+        "一個",
+        "一些",
+        "一樣",
+        "這樣",
+        "那樣",
+        "如果",
+        "因為",
+        "所以",
+        "但是",
+        "還是",
+        "或是",
+        "就是",
+        "不是",
+        "是不",
+        "是否",
+        "有沒",
+        "沒有",
+        "應該",
+        "會不",
+        "能不",
+        "可不",
+        "現在",
+        "時候",
+        "知道",
+        "覺得",
+        "認為",
+        "為什",
+        "是什",
+        "請問",
+        "告訴",
+        "幫我",
+        "給我",
+        "我的",
+        "你的",
+        "他的",
+        "的人",
+        "的話",
+        "問題",
+        "情境",
+        "這一",
+        "那一",
+        "一題",
+        "這題",
+    }
+)
+
+
+def _content_words(text: str) -> set[str]:
+    """_words with the function words cut out first, so no pair spans one (「我們這個」 gives
+    neither 我們 nor 們這)."""
+    text = unicodedata.normalize("NFKC", text)
+    for word in _FUNCTION:
+        text = text.replace(word, " ")
+    return _words(text)
+
+
 def _on_scenario(prepared: dict[str, Any]) -> bool:
-    """Whether the student's words share at least two of the scenario's (or the activity title's)
-    words, as match_material counts them: such a question is about this scenario, whatever the
-    screen said. A question on the issue in other words is left to the screen."""
-    scenario = _words(f"{prepared.get('title', '')} {prepared['context'].get('scenario', '')}")
-    return len(_words(prepared["query"]) & scenario) >= 2
+    """Whether the student's words share at least two words with content with the scenario (or
+    the activity title), as match_material splits them, function words aside: such a question is
+    about this scenario, whatever the screen said. A question on the issue in other words is left
+    to the screen."""
+    scenario = _content_words(
+        f"{prepared.get('title', '')} {prepared['context'].get('scenario', '')}"
+    )
+    return len(_content_words(prepared["query"]) & scenario) >= 2
 
 
 def _asks_in_words(prepared: dict[str, Any]) -> bool:

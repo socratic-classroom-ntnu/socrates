@@ -58,7 +58,7 @@ export function normalizeUrl(value: string): string | null {
 const isEmpty = (form: QuestionText) => pyStrip(form.title) === '' && pyStrip(form.scenario) === ''
 
 /**
- * What AI 出題 hands to 新增活動's 給學生看的資料 after a successful generation: the PDFs and links
+ * What AI 出題 hands to 新增活動's 給學生看的資料 as soon as the teacher adds it: the PDFs and links
  * (students can open those; Word, PowerPoint, pictures and pasted text are for the AI only).
  * ``key`` says when two are the same one (materialKey).
  */
@@ -78,7 +78,7 @@ export function materialKey(source: { kind: 'pdf'; name: string; size: number } 
   }
 }
 
-/** A row students could open too (PDF or link), brought into 給學生看的資料 after generating. */
+/** A row students could open too (PDF or link), brought into 給學生看的資料 when it is added. */
 function toMaterial(item: Item): AiMaterial | null {
   if (item.kind === 'url' && item.url) return { key: materialKey({ kind: 'url', url: item.url }), kind: 'url', url: item.url }
   if (item.kind === 'file' && item.file && extensionOf(item.name) === 'pdf') {
@@ -98,9 +98,11 @@ type Props = {
   onApply(question: QuestionText): void
   /** 開始／結束生成時通知外面（新增活動頁生成中不能「先試一次」：離開頁面會丟掉這裡的資料和結果） */
   onGeneratingChange?(generating: boolean): void
-  /** 新增活動頁：生成成功後把 PDF 和連結交給「給學生看的資料」（每列標「會帶入」或「只給 AI」）。
+  /** 新增活動頁：PDF 和連結一加入就交給「給學生看的資料」，不等生成（每列標「會帶入」或「只給 AI」）。
    * 個人題庫沒有：資料只給 AI 讀，不保存。 */
   onMaterials?(materials: AiMaterial[]): void
+  /** 新增活動頁：在這裡按 × 拿掉一份會帶入的，「給學生看的資料」裡它帶進去的那份也一起拿掉 */
+  onMaterialRemoved?(key: string): void
 }
 
 /**
@@ -108,7 +110,7 @@ type Props = {
  * 拖放或選檔、貼上文字、加入連結，全部列在同一張清單；「生成題目」交給後端讀資料、出題，
  * 結果只填進左邊兩欄，不存檔（按「建立活動」／「存到個人題庫」才存）。左邊有字時先問要不要覆蓋。
  */
-export function AiDraftPanel({ courseId, current, blocked, onApply, onGeneratingChange, onMaterials }: Props) {
+export function AiDraftPanel({ courseId, current, blocked, onApply, onGeneratingChange, onMaterials, onMaterialRemoved }: Props) {
   const { t } = useT('teacherBank')
   const idBase = useId()
   const nextId = useRef(0)
@@ -130,8 +132,8 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
   const [confirm, setConfirm] = useState<QuestionText | null>(null)
   const [showSources, setShowSources] = useState(false)
   // 生成要等一陣子：回來時看的是「現在」左邊的內容和能不能填，不是按下生成那一刻的
-  const latest = useRef({ current, blocked, onApply, onMaterials })
-  useEffect(() => { latest.current = { current, blocked, onApply, onMaterials } })
+  const latest = useRef({ current, blocked, onApply, onMaterials, onMaterialRemoved })
+  useEffect(() => { latest.current = { current, blocked, onApply, onMaterials, onMaterialRemoved } })
 
   useEffect(() => () => aborter.current?.abort(), [])
   useEffect(() => {
@@ -154,9 +156,17 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
     if (phase !== 'generating') setPhase('idle')
   }
 
+  /** 新加入的列裡學生也能開的（PDF、連結），馬上交給「給學生看的資料」；生成成不成功都不影響 */
+  function bringIn(added: Item[]) {
+    const materials = added.map(toMaterial).filter((found): found is AiMaterial => found !== null)
+    if (materials.length) latest.current.onMaterials?.(materials)
+  }
+
   function add(item: Omit<Item, 'id'>) {
     nextId.current += 1
-    changed([...items, { ...item, id: `${idBase}-${nextId.current}` }])
+    const added = { ...item, id: `${idBase}-${nextId.current}` }
+    changed([...items, added])
+    bringIn([added])
   }
 
   /** 拖進來或選的檔案：格式、大小、數量不對的不加，提示一句。 */
@@ -180,12 +190,20 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
       }
     }
     setDropError(problem)
-    if (accepted.length) changed([...items, ...accepted])
+    if (accepted.length) {
+      changed([...items, ...accepted])
+      bringIn(accepted)
+    }
   }
 
   function remove(id: string) {
-    changed(items.filter(item => item.id !== id))
+    const rest = items.filter(item => item.id !== id)
+    changed(rest)
     setDropError(null)
+    // 同一份在清單裡加過兩次：還留著一列就不從學生那邊拿掉
+    const gone = items.find(item => item.id === id)
+    const key = gone ? toMaterial(gone)?.key : undefined
+    if (key && !rest.some(item => toMaterial(item)?.key === key)) latest.current.onMaterialRemoved?.(key)
   }
 
   function openComposer(kind: 'text' | 'url') {
@@ -269,9 +287,6 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
       }
       setRead(rows)
       setResult(generated)
-      // 生成成功才帶入；失敗的那幾次什麼都不帶
-      const materials = items.map(toMaterial).filter((found): found is AiMaterial => found !== null)
-      if (materials.length) latest.current.onMaterials?.(materials)
       deliver({ title: generated.title, scenario: generated.scenario })
     } catch (failure) {
       if (controller.signal.aborted) return

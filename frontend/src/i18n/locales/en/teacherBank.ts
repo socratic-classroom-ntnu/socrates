@@ -99,7 +99,7 @@ export default {
     remove: 'Remove “{{name}}”',
     unread: 'Not read',
     toStudents: 'Added',
-    toStudentsHint: 'Added to “Materials for students” below after generating',
+    toStudentsHint: 'Added to “Materials for students” below right away; removing it here removes it there too',
     aiOnly: 'AI only',
     aiOnlyHint: 'Students cannot open this kind of file; only the AI reads it',
     partial: 'Only the first {{count}} characters read',

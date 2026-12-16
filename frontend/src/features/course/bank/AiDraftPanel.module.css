@@ -323,7 +323,7 @@
   white-space: nowrap;
 }
 
-/* 新增活動頁：生成後會帶入「給學生看的資料」／只給 AI 讀 */
+/* 新增活動頁：一加入就帶入「給學生看的資料」／只給 AI 讀 */
 .toStudents,
 .aiOnly {
   flex: none;

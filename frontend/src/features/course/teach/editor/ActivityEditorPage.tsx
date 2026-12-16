@@ -167,8 +167,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     setAi(current => { const keys = dismissKeys(item, current); return { ...current, dismissed: current.dismissed.filter(key => !keys.includes(key)) } })
   }
 
-  /** AI 出題 generated: its PDFs and links join 給學生看的資料, through the same upload and link
-   * calls as the card. Not one already in the list, nor one the teacher took out with ×. */
+  /** AI 出題 got a PDF or link: it joins 給學生看的資料 at once, through the same upload and link
+   * calls as the card. Not one already in the list, nor one the teacher took out with × on the card. */
   function importAiMaterials(sources: AiMaterial[]) {
     importQueue.current = importQueue.current.then(async () => {
       const seen = presentKeys(materialsNow.current, aiNow.current)
@@ -197,6 +197,20 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       }
       setImporting(false)
       setImportFailed(failed)
+    })
+  }
+
+  /** × in AI 出題: the copy it brought into 給學生看的資料 goes too (never the teacher's own upload of
+   * the same file). Queued behind the imports, so one still uploading is taken out when it lands. */
+  function removeAiMaterial(key: string) {
+    importQueue.current = importQueue.current.then(() => {
+      const ids = Object.keys(aiNow.current.fromAi).filter(id => aiNow.current.fromAi[id] === key)
+      if (!ids.length) return
+      const fromAi = { ...aiNow.current.fromAi }
+      ids.forEach(id => { delete fromAi[id] })
+      aiNow.current = { ...aiNow.current, fromAi }
+      setAi(aiNow.current)
+      if (materialsNow.current.some(item => ids.includes(item.id))) changeMaterials(materialsNow.current.filter(item => !ids.includes(item.id)))
     })
   }
 
@@ -545,6 +559,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
         onApply={applyQuestion}
         onGeneratingChange={setAiGenerating}
         onMaterials={importAiMaterials}
+        onMaterialRemoved={removeAiMaterial}
       />}
     </div>
 

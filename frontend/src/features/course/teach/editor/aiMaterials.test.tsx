@@ -8,7 +8,8 @@ import { materialKey } from '../../bank/AiDraftPanel'
 import { ActivityEditorPage } from './ActivityEditorPage'
 import { memoryKV, setDraftBackend } from './draftStorage'
 
-// 新增活動頁的 AI 出題：生成成功後，老師放的 PDF 和連結帶入下方「給學生看的資料」。
+// 新增活動頁的 AI 出題：老師放的 PDF 和連結一加入就帶進下方「給學生看的資料」，不等生成；
+// 在 AI 出題按 × 也一併拿掉，在卡片上按 × 只從學生那邊拿掉。
 
 jest.mock('../../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../../contract/classroomClient')>('../../../../contract/classroomClient')
@@ -78,7 +79,10 @@ async function generateNow(panel: HTMLElement, label = '生成題目') {
   await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: label })) })
 }
 
-test('a generated question brings its PDFs and links in, marked; Word, pictures and text stay with the AI', async () => {
+const aiRows = (panel: HTMLElement) => within(panel).queryAllByRole('listitem').map(row => row.textContent ?? '')
+const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+
+test('a PDF or link added to AI 出題 joins 給學生看的資料 at once, without generating; Word, pictures and text stay with the AI', async () => {
   open()
   const panel = await aiTab()
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('電車難題講義.pdf'), new File(['x'], '筆記.docx'), new File(['x'], '圖.png')] } })
@@ -87,38 +91,69 @@ test('a generated question brings its PDFs and links in, marked; Word, pictures 
   const rows = within(within(panel).getByRole('list', { name: '已加入的資料' })).getAllByRole('listitem')
   expect(rows.map(row => row.textContent?.endsWith('會帶入') ? 'in' : row.textContent?.endsWith('只給 AI') ? 'ai' : '?'))
     .toEqual(['in', 'ai', 'ai', 'in', 'ai'])
-  expect(titles()).toEqual([])
-
-  await generateNow(panel)
+  await settle()
+  expect(generate).not.toHaveBeenCalled()
   expect(upload).toHaveBeenCalledTimes(1)
   expect(upload.mock.calls[0][1].name).toBe('電車難題講義.pdf')
   expect(link).toHaveBeenCalledWith('c-1', 'https://en.wikipedia.org/wiki/Trolley_problem')
   expect(titles()).toEqual(['電車難題講義.pdf', 'Trolley problem'])
 })
 
-test('a failed generation brings nothing in', async () => {
+test('a failed generation keeps what was already brought in, and brings nothing twice', async () => {
   open()
   const panel = await aiTab()
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf')] } })
+  await settle()
   generate.mockRejectedValue(new ApiError(504, 'AI_DRAFT_TIMEOUT'))
   await generateNow(panel)
-  expect(upload).not.toHaveBeenCalled()
+  generate.mockResolvedValue(RESULT)
+  await generateNow(panel, '生成題目')
+  expect(upload).toHaveBeenCalledTimes(1)
+  expect(titles()).toEqual(['講義.pdf'])
+})
+
+test('× in AI 出題 takes its copy out of 給學生看的資料 too', async () => {
+  open()
+  const panel = await aiTab()
+  fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf'), pdf('補充.pdf')] } })
+  addUrl(panel, 'https://en.wikipedia.org/wiki/Trolley_problem')
+  await settle()
+  expect(titles()).toEqual(['講義.pdf', '補充.pdf', 'Trolley problem'])
+
+  fireEvent.click(within(panel).getByRole('button', { name: '移除「講義.pdf」' }))
+  fireEvent.click(within(panel).getByRole('button', { name: /移除「en\.wikipedia\.org/ }))
+  await settle()
+  expect(titles()).toEqual(['補充.pdf'])
+})
+
+test('× in AI 出題 before its upload comes back keeps it out of 給學生看的資料', async () => {
+  let finish!: (value: ActivityMaterial) => void
+  upload.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  open()
+  const panel = await aiTab()
+  fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf')] } })
+  await settle()
+  expect(upload).toHaveBeenCalledTimes(1)
+  fireEvent.click(within(panel).getByRole('button', { name: '移除「講義.pdf」' }))
+  await act(async () => { finish(material('m-late', { title: '講義.pdf' })) })
+  await settle()
   expect(titles()).toEqual([])
 })
 
-test('regenerating adds only what is new, and never what the teacher took out', async () => {
+test('× on the card takes it from the students only: AI 出題 keeps it, and adding it again does not bring it back', async () => {
   open()
   const panel = await aiTab()
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf')] } })
   addUrl(panel, 'https://en.wikipedia.org/wiki/Trolley_problem')
-  await generateNow(panel)
-  expect(titles()).toEqual(['講義.pdf', 'Trolley problem'])
-
+  await settle()
   fireEvent.click(within(card()).getByRole('button', { name: '移除「Trolley problem」' }))
+  expect(titles()).toEqual(['講義.pdf'])
+  expect(aiRows(panel).some(row => row.startsWith('en.wikipedia.org/wiki/Trolley_problem'))).toBe(true)
+
   // The same page written another way, and a new PDF.
   addUrl(panel, 'https://www.en.wikipedia.org/wiki/Trolley_problem/#History')
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('補充.pdf')] } })
-  await generateNow(panel)
+  await settle()
   expect(titles()).toEqual(['講義.pdf', '補充.pdf'])
   expect(upload).toHaveBeenCalledTimes(2)
   expect(link).toHaveBeenCalledTimes(1)
@@ -130,8 +165,12 @@ test('a PDF the teacher uploaded by hand is not brought in again', async () => {
   fireEvent.change(screen.getByTestId('material-file'), { target: { files: [pdf('講義.pdf')] } })
   expect(await within(card()).findByText('講義.pdf')).toBeInTheDocument()
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf')] } })
-  await generateNow(panel)
+  await settle()
   expect(upload).toHaveBeenCalledTimes(1)
+  expect(titles()).toEqual(['講義.pdf'])
+  // Not AI 出題's copy: × there leaves the teacher's own upload alone.
+  fireEvent.click(within(panel).getByRole('button', { name: '移除「講義.pdf」' }))
+  await settle()
   expect(titles()).toEqual(['講義.pdf'])
 })
 
@@ -140,7 +179,7 @@ test('one the server cannot show students is left out and counted', async () => 
   const panel = await aiTab()
   link.mockRejectedValueOnce(new ApiError(422, 'MATERIAL_LINK_UNSUPPORTED'))
   addUrl(panel, 'https://example.org/data.zip')
-  await generateNow(panel)
+  await settle()
   expect(titles()).toEqual([])
   expect(within(card()).getByText('有 1 份 AI 出題用的資料沒辦法給學生看，沒有帶入。')).toBeInTheDocument()
 })

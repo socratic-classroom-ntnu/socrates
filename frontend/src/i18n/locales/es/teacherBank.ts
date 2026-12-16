@@ -99,7 +99,7 @@ export default {
     remove: 'Quitar «{{name}}»',
     unread: 'No leído',
     toStudents: 'Se agrega',
-    toStudentsHint: 'Se agrega a «Materiales para el alumnado» al generar',
+    toStudentsHint: 'Se agrega de inmediato a «Materiales para el alumnado»; si lo quitas aquí, también se quita allí',
     aiOnly: 'Solo IA',
     aiOnlyHint: 'Los estudiantes no pueden abrir este tipo de archivo; solo lo lee la IA',
     partial: 'Solo se leyeron los primeros {{count}} caracteres',

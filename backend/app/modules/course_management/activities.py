@@ -366,10 +366,34 @@ def _course_activities(db, course: Course) -> list[Activity]:
     )
 
 
+_STATUS_RANK: dict[ActivityStatus, int] = {"draft": 0, "open": 1, "scheduled": 2, "ended": 3}
+
+
+def _status_order(
+    current: ActivityStatus,
+    created_at: float,
+    starts_at: float | None,
+    ends_at: float | None,
+    activity_id: str,
+) -> tuple[int, float, str]:
+    """Drafts newest first, then open ending soonest, scheduled starting soonest, and ended
+    ended latest; ties go to the smaller id. The first published one is the course highlight."""
+    if current == "draft":
+        within = -created_at
+    elif current == "open":
+        within = cast(float, ends_at)
+    elif current == "scheduled":
+        within = cast(float, starts_at)
+    else:
+        within = -cast(float, ends_at)
+    return (_STATUS_RANK[current], within, activity_id)
+
+
 def teacher_cards(db, course: Course, at: float) -> list[dict]:
     activities = _course_activities(db, course)
     revisions = _revisions_by_id(db, activities)
     cards = []
+    order: dict[str, tuple[int, float, str]] = {}
     for activity in activities:
         revision = (
             revisions.get(activity.current_revision_id)
@@ -389,7 +413,10 @@ def teacher_cards(db, course: Course, at: float) -> list[dict]:
                 "available_actions": view["available_actions"],
             }
         )
-    return cards
+        order[activity.id] = _status_order(
+            view["status"], activity.created_at, view["starts_at"], view["ends_at"], activity.id
+        )
+    return sorted(cards, key=lambda card: order[card["id"]])
 
 
 def _published(db, activity: Activity) -> ActivityRevision:
@@ -454,24 +481,16 @@ def course_summaries(db, course_ids: list[str], at: float) -> dict[str, dict]:
         summaries[activity.course_id]["activity_count"] += 1
         if activity.published_at is not None and activity.current_revision_id is not None:
             published[activity.course_id].append((_status(activity, at), activity))
-    picks: dict[str, tuple[ActivityStatus, Activity]] = {}
     for course_id, items in published.items():
-        opened = sorted((a for s, a in items if s == "open"), key=lambda a: (a.ends_at, a.id))
-        scheduled = sorted(
-            (a for s, a in items if s == "scheduled"), key=lambda a: (a.starts_at, a.id)
+        current, activity = min(
+            items,
+            key=lambda item: _status_order(
+                item[0], item[1].created_at, item[1].starts_at, item[1].ends_at, item[1].id
+            ),
         )
-        ended = sorted(
-            (a for s, a in items if s == "ended"), key=lambda a: (-cast(float, a.ends_at), a.id)
-        )
-        summaries[course_id]["open_activity_count"] = len(opened)
-        if opened:
-            summaries[course_id]["open_activity_title"] = opened[0].title
-            picks[course_id] = ("open", opened[0])
-        elif scheduled:
-            picks[course_id] = ("scheduled", scheduled[0])
-        elif ended:
-            picks[course_id] = ("ended", ended[0])
-    for course_id, (current, activity) in picks.items():
+        summaries[course_id]["open_activity_count"] = sum(s == "open" for s, _ in items)
+        if current == "open":
+            summaries[course_id]["open_activity_title"] = activity.title
         summaries[course_id]["highlight"] = _student_card(activity, current)
     return summaries
 

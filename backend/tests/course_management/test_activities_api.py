@@ -422,6 +422,40 @@ def test_teacher_list_includes_drafts_with_actions(client):
     assert "question_count" not in body["items"][0]
 
 
+def test_teacher_list_groups_by_status(client, monkeypatch):
+    """Drafts newest first, then open (ending soonest), scheduled (starting soonest), and ended
+    (ended latest), so a newly created activity never sinks below a pile of old ended ones."""
+    teacher, course = teacher_with_course(client)
+    base = time.time()
+
+    def published(title, **times):
+        activity = create_activity(client, course["id"], title=title, **times)
+        assert act(client, activity["id"], "publish").status_code == 200
+
+    published("ended_early", ends_at=base + 100)
+    published("open_late", ends_at=base + 5000)
+    published("scheduled_late", starts_at=base + 3000, ends_at=base + 6000)
+    published("ended_late", ends_at=base + 500)
+    published("open_soon", ends_at=base + 2000)
+    published("scheduled_soon", starts_at=base + 1500, ends_at=base + 6000)
+    create_activity(client, course["id"], title="draft_old")
+    create_activity(client, course["id"], title="draft_new")
+    monkeypatch.setattr(activity_service, "now", lambda: base + 1000)
+
+    items = client.get(f"/api/v2/courses/{course['id']}/activities").json()["items"]
+
+    assert [item["title"] for item in items] == [
+        "draft_new",
+        "draft_old",
+        "open_soon",
+        "open_late",
+        "scheduled_soon",
+        "scheduled_late",
+        "ended_late",
+        "ended_early",
+    ]
+
+
 def test_server_clock_decides(client, monkeypatch):
     teacher, course = teacher_with_course(client)
     starts = time.time() + 600

@@ -114,8 +114,6 @@ export default {
     scheduledMeta: '{{start}} 自動開放 ・ 到 {{end}}',
     openMeta: '開放到 {{end}}',
     endedMeta: '{{end}} 結束',
-    hidden: '學生看不到',
-    notYetOpen: '還沒開放',
     started: '已開始 {{started}}／{{enrolled}}',
     done: '完成 {{done}}／{{enrolled}}',
     start: '開始活動',

@@ -103,8 +103,6 @@ const teach: Shape<typeof zhHant> = {
     scheduledMeta: '{{start}} 自动开放 ・ 到 {{end}}',
     openMeta: '开放到 {{end}}',
     endedMeta: '{{end}} 结束',
-    hidden: '学生看不到',
-    notYetOpen: '还没开放',
     started: '已开始 {{started}}／{{enrolled}}',
     done: '完成 {{done}}／{{enrolled}}',
     start: '开始活动',

@@ -187,12 +187,12 @@ test('pending changes badge follows backend flag', async () => {
   expect(screen.getByText('活動a').closest('article')).toHaveTextContent('有未發布的變更')
 })
 
-test('draft card shows planned end and students cannot see it', async () => {
+test('draft card shows planned end and no side note', async () => {
   const draft = card('a', 'draft')
   open([draft])
   const article = (await screen.findByText('活動a')).closest('article') as HTMLElement
   expect(article).toHaveTextContent(`預定到 ${at(draft.ends_at, 'dateTime')}`)
-  expect(article).toHaveTextContent('學生看不到')
+  expect(article).not.toHaveTextContent('學生看不到')
   expect(within(article).getByText('草稿')).toBeInTheDocument()
 })
 
@@ -202,7 +202,7 @@ test('scheduled, open and ended cards describe their window', async () => {
   const [o, s, , e] = four
   expect(await text('活動open')).toContain(`開放到 ${at(o.ends_at, 'weekdayDateTime')}`)
   expect(await text('活動sched')).toContain(`${at(s.starts_at, 'weekdayDateTime')} 自動開放 ・ 到 ${at(s.ends_at, 'dateTime')}`)
-  expect(await text('活動sched')).toContain('還沒開放')
+  expect(await text('活動sched')).not.toContain('還沒開放')
   expect(await text('活動ended')).toContain(`${at(e.ends_at, 'weekdayDate')} 結束`)
 })
 
@@ -218,7 +218,7 @@ test('open card shows started and done from progress', async () => {
   expect(within(article).getByText('完成 9／35')).toBeInTheDocument()
 })
 
-test('ended card shows done only', async () => {
+test('ended card shows started and done like an open card', async () => {
   open([card('a', 'ended')], {
     'GET /solo/activities/a/progress': {
       summary: { enrolled: 35, started: 35, done: 32, unconfirmed_by_question: [0, 0], attention: 0 },
@@ -226,16 +226,16 @@ test('ended card shows done only', async () => {
   })
 
   const article = (await screen.findByText('活動a')).closest('article') as HTMLElement
-  expect(await within(article).findByText('完成 32／35')).toBeInTheDocument()
-  expect(within(article).queryByText(/已開始/)).toBeNull()
+  expect(await within(article).findByText('已開始 35／35')).toBeInTheDocument()
+  expect(within(article).getByText('完成 32／35')).toBeInTheDocument()
   expect(within(article).queryByText(/改變立場/)).toBeNull()
 })
 
 test('scheduled and draft cards do not fetch progress', async () => {
   const calls = open([card('scheduled', 'scheduled'), card('draft', 'draft')])
 
-  expect(await screen.findByText('還沒開放')).toBeInTheDocument()
-  expect(screen.getByText('學生看不到')).toBeInTheDocument()
+  await screen.findByText('活動scheduled')
+  expect(screen.getByText('活動draft')).toBeInTheDocument()
   expect(calls.some(call => call.key.endsWith('/progress'))).toBe(false)
 })
 

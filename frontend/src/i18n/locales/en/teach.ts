@@ -119,8 +119,6 @@ const teach: Shape<typeof zhHant> = {
     scheduledMeta: 'opens automatically {{start}} · until {{end}}',
     openMeta: 'open until {{end}}',
     endedMeta: 'ended {{end}}',
-    hidden: 'Hidden from students',
-    notYetOpen: 'Not open yet',
     started: 'Started {{started}}/{{enrolled}}',
     done: 'Completed {{done}}/{{enrolled}}',
     start: 'Start activity',

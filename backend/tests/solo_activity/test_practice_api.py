@@ -167,6 +167,35 @@ def test_empty_attempt_is_reused_without_resumed_notice(client, student, at):
     assert listing(client)["quota"]["used_today"] == 0
 
 
+def remove_platform_key():
+    """What 後台「刪除系統 AI」does to the saved connection (admin system_ai.delete)."""
+    from app.modules.ai_providers.repositories import ProviderProfile
+
+    with storage.transaction() as db:
+        row = db.scalar(select(ProviderProfile))
+        row.enabled = False
+        row.encrypted_secret = None
+
+
+def test_an_untouched_practice_is_not_reused_without_a_platform_connection(client, student, at):
+    """回饋：還沒開口的練習被沿用時沒檢查連線，學生進到對話頁、送出才發現 AI 不能用。"""
+    start(client)
+    remove_platform_key()
+    r = start(client)
+    assert (r.status_code, r.json()) == (503, {"detail": "PRACTICE_UNAVAILABLE"})
+    assert count(Activity) == 1
+
+
+def test_a_started_practice_still_resumes_without_a_platform_connection(client, student, at, tutor):
+    """已經有對話紀錄的練習照樣能回去看。"""
+    first = start(client).json()
+    speak(client, tutor, first)
+    remove_platform_key()
+    again = start(client)
+    assert again.status_code == 201
+    assert again.json() == {**first, "resumed": True}
+
+
 def test_started_attempt_resumes_at_zero_quota(client, student, at, tutor, monkeypatch):
     monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "1")
     first = start(client).json()

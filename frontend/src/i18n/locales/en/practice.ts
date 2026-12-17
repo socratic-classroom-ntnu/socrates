@@ -14,6 +14,10 @@ export default {
   start: 'Pick a topic to start',
   startDialogue: 'Start practice',
   startTopic: 'Start practice: {{title}}',
+  startFailed: {
+    title: 'Couldn’t start the practice',
+    ok: 'Got it',
+  },
   waitingTopic: '{{title}}: {{reason}}',
   recent: 'Recent practice',
   remaining: '{{count}} new practice sessions left today',

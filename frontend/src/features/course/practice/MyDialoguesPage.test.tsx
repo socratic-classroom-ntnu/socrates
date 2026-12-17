@@ -197,12 +197,27 @@ describe('no new dialogues left today (MyDialogQuota)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '新練習' })).toBeDisabled())
   })
 
-  test('practice unavailable is explained without leaving the page', async () => {
+  // 回饋：沒有系統 AI 金鑰時，錯誤原本放在所有卡片下面，第一次練習的畫面要往下捲才看得到
+  test('practice unavailable pops up a notice that stays on the page', async () => {
     open([], 0, { 'POST /solo/practice': () => { throw new ApiError(503, 'PRACTICE_UNAVAILABLE') } })
     const cards = await screen.findAllByRole('button', { name: /開始練習/ })
     await act(async () => { fireEvent.click(cards[0]) })
-    expect(await screen.findByRole('alert')).toHaveTextContent('練習暫時無法使用，請稍後再試。')
+    const notice = await screen.findByRole('dialog', { name: '沒辦法開始練習' })
+    expect(notice).toHaveTextContent('練習暫時無法使用，請稍後再試。')
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(within(notice).getByRole('button', { name: '知道了' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(where()).toBe('/my-dialogues')
+  })
+
+  test('a start that fails in the picker closes the picker and pops up the notice', async () => {
+    open([dialogue()], 1, { 'POST /solo/practice': () => { throw new ApiError(503, 'PRACTICE_UNAVAILABLE') } })
+    fireEvent.click(await screen.findByRole('button', { name: '新練習' }))
+    const picker = screen.getByRole('dialog', { name: '挑一個想聊的題目' })
+    fireEvent.click(within(picker).getByRole('option', { name: /忒修斯之船/ }))
+    await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: '開始練習' })) })
+    expect(screen.queryByRole('dialog', { name: '挑一個想聊的題目' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: '沒辦法開始練習' })).toHaveTextContent('練習暫時無法使用，請稍後再試。')
   })
 })
 

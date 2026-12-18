@@ -72,7 +72,8 @@ export default {
     blank: '（還沒說明）',
     position: '立場', reason: '理由', conditions: '條件',
     principle: '接近的想法：{{principle}}', principleNote: '這只是參考，不是你的標籤。',
-    confirm: '對，這就是我的想法', revise: '不太對，我想再說清楚',
+    // O12: 繼續 and 再聊聊; 不太對 stays, as a small link.
+    confirm: '繼續', talkMore: '再聊聊', revise: '這段整理不太對？說清楚一點',
     cappedTitle: '訊息已達上限，這是到目前為止的整理。這個情境不會標成「已確認」。', cappedConfirm: '好，我知道了',
     principles: { consequentialism: '後果主義', deontology: '義務論', mixed: '混合' },
   },
@@ -89,10 +90,17 @@ export default {
     title: '我試著整理你整個思路，這樣說對嗎？', subtitle: '蘇格拉底依你確認過的想法整理，是否正確由你決定',
     points: '統整', trajectory: '思路', step: '情境 {{number}}', shift: '轉變的原因：{{reason}}',
     position: '最後的主張', style: '你判斷時常依據', question: '還可以衍生的問題', quote: '你說過：「{{quote}}」',
-    confirm: '對，這就是我的思路', revise: '不太對',
+    // O12: both confirm the summary; 再聊聊 also opens the box to talk on after it (O10).
+    confirm: '繼續', talkMore: '再聊聊', revise: '這份統整不太對？',
+    download: '下載對話與統整', downloadFailed: '下載失敗，請再試一次。',
     reviseLabel: '哪裡不對？寫一句就好', revisePlaceholder: '例如：我其實沒有那麼確定', reviseSend: '請蘇格拉底重寫', reviseCancel: '取消',
     lastChance: '這次之後就會結束，這份統整會標成「未確認」。', reviseEnd: '送出並結束',
     doneTitle: '你的思路統整', confirmed: '已確認', unconfirmed: '未確認', doneNoSummary: '這個活動已經完成', back: '回到活動',
+  },
+  // O10: talking on after the confirmed final summary.
+  after: {
+    title: '再聊聊', intro: '這份統整已經確認，接下來聊的內容不會改動它。想到什麼都可以跟蘇格拉底說。',
+    label: '你還想聊什麼？', placeholder: '例如：我還是放不下那一個人', send: '送出', stopped: '這段續聊的訊息已達上限。',
   },
   errors: {
     ACTIVITY_ENDED: '這個活動已經結束，不能再回答。',

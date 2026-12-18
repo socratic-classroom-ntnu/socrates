@@ -39,16 +39,37 @@ STALE_SECONDS = 150
 MESSAGE_LIMIT = 40
 # 不太對 on the final summary this many times in a row ends the attempt marked 未確認.
 FINAL_REJECTIONS = 2
+# Student messages after the confirmed final summary (O10).
+AFTER_SUMMARY_LIMIT = MESSAGE_LIMIT
+
+# After the final summary is confirmed the student may talk on (O10). The attempt is done in each
+# of these states, exactly as in completed: finished, counted as finished, its summary and stance
+# fixed. Only completed itself is closed to every action.
+AFTER_SUMMARY_STATES: frozenset[str] = frozenset(
+    {"talking_after_summary", "awaiting_after_summary", "after_summary_unavailable"}
+)
+DONE_STATES: frozenset[str] = frozenset({"completed"}) | AFTER_SUMMARY_STATES
+
+
+def is_done(state: str) -> bool:
+    """作答完成: the final summary confirmed (talking on after it included), or the attempt ended
+    (finished without a summary, or the summary turned down twice). The one definition every
+    count of finished attempts uses: the teacher's progress, analysis, roster and radar alike."""
+    return state in DONE_STATES
+
 
 _ACTIONS: dict[str, list[SoloAction]] = {
     "answering": ["send_message"],
     "tutor_unavailable": ["retry"],
     "in_dialogue": ["send_message"],
-    "confirming": ["confirm_viewpoint", "revise_viewpoint"],
+    # 繼續, 再聊聊 (talk_more), and 不太對 behind a small link.
+    "confirming": ["confirm_viewpoint", "talk_more", "revise_viewpoint"],
     "between_scenarios": ["next_scenario"],
     # Write the final summary (again), or finish without one when it cannot be written.
     "reviewing": ["retry_reflection_prompt", "submit_review"],
     "reflecting": ["submit_reflection", "continue_reflection"],
+    "talking_after_summary": ["talk_after_summary"],
+    "after_summary_unavailable": ["retry"],
 }
 
 
@@ -117,6 +138,10 @@ class FinalProgress:
     rejections: int = 0
     tries: int = 0
     status: FinalStatus | None = None
+    # Talking on after the confirmed summary (O10): the student's messages so far, and how many
+    # times the reply to the latest one has been asked for again. Neither touches the summary.
+    talks: int = 0
+    talk_tries: int = 0
 
 
 @dataclass(frozen=True)
@@ -169,12 +194,14 @@ def actions_for(a: AttemptState, now: float, activity_ended: bool = False) -> li
     state the attempt was left in: the student may only read what they wrote."""
     if activity_ended:
         return []
-    if a.state in ("awaiting_tutor", "awaiting_reflection_prompt"):
+    if a.state in ("awaiting_tutor", "awaiting_reflection_prompt", "awaiting_after_summary"):
         stale = a.pending_since is not None and now - a.pending_since > STALE_SECONDS
         retry_action: SoloAction = (
-            "retry" if a.state == "awaiting_tutor" else "retry_reflection_prompt"
+            "retry_reflection_prompt" if a.state == "awaiting_reflection_prompt" else "retry"
         )
         return [retry_action] if stale else []
+    if a.state == "talking_after_summary" and a.final.talks >= AFTER_SUMMARY_LIMIT:
+        return []
     if a.state == "confirming" and not _can_still_talk(a.current):
         # 不太對 leads back to a dialogue with no message left in it: only confirming is offered.
         return ["confirm_viewpoint"]
@@ -240,6 +267,8 @@ def send_message(
 def retry(a: AttemptState, now: float) -> tuple[AttemptState, PendingTurn]:
     """Call the provider again for the same turn; a new key makes the old call's result stale."""
     _require(a, "retry", now)
+    if a.state in AFTER_SUMMARY_STATES:
+        return _await_after(a, replace(a.final, talk_tries=a.final.talk_tries + 1), now)
     return _await(a, _with_current(a, tries=a.current.tries + 1), now)
 
 
@@ -426,6 +455,23 @@ def revise_viewpoint(a: AttemptState, now: float | None = None) -> AttemptState:
     return replace(a, state="in_dialogue", progress=progress)
 
 
+def talk_more(a: AttemptState) -> AttemptState:
+    """再聊聊: back to the dialogue to talk the scenario over some more, without saying the summary
+    is wrong. Unlike 不太對 nothing is recorded as turned down (no ``rejected_at``, no revising, no
+    hint to pick), but the same hold applies: the next student message counts as the first one
+    after it, so policy.py does not offer a summary again on the very next turn."""
+    _require(a, "talk_more")
+    progress = _with_current(
+        a,
+        candidate_summary=None,
+        summary_digest=None,
+        source_factors=[],
+        # The turn the student's next message will be: send_message's own turn_index + 1.
+        last_revise_turn=a.current.turn_index + 1,
+    )
+    return replace(a, state="in_dialogue", progress=progress)
+
+
 def withdraw_viewpoint(a: AttemptState, digest: str) -> AttemptState:
     """Voice mode only: the summary being read goes back unconfirmed, without counting as 不太對.
 
@@ -512,11 +558,13 @@ def final_failed(a: AttemptState, key: str, notice: SoloNotice) -> AttemptState 
 
 
 def submit_reflection(a: AttemptState, digest: str) -> AttemptState:
-    """對: only the summary currently shown may be confirmed; the attempt is completed."""
+    """繼續 or 再聊聊 on the final summary: only the summary currently shown may be confirmed. The
+    attempt is done (is_done), and the student may talk on after it (O10)."""
     _require(a, "submit_reflection")
     if digest != a.final.digest:
         raise DomainError("SOLO_SUMMARY_STALE", 409)
-    return replace(a, state="completed", final=replace(a.final, digest=None, status="confirmed"))
+    confirmed = replace(a.final, digest=None, status="confirmed")
+    return replace(a, state="talking_after_summary", final=confirmed)
 
 
 def continue_reflection(a: AttemptState, now: float) -> tuple[AttemptState, PendingTurn | None]:
@@ -530,3 +578,54 @@ def continue_reflection(a: AttemptState, now: float) -> tuple[AttemptState, Pend
         ended = replace(final, digest=None, status="unconfirmed")
         return replace(a, state="completed", final=ended), None
     return _await_final(a, final, now)
+
+
+# ---- talking on after the confirmed final summary (O10) ------------------------------------
+
+
+def _await_after(
+    a: AttemptState, final: FinalProgress, now: float
+) -> tuple[AttemptState, PendingTurn]:
+    key = f"{a.attempt_id}:after:{final.talks}:{final.talk_tries}"
+    waiting = replace(
+        a,
+        state="awaiting_after_summary",
+        final=final,
+        pending_key=key,
+        pending_since=now,
+        notice=None,
+    )
+    return waiting, PendingTurn(key, a.scenario_index, final.talks)
+
+
+def talk_after_summary(a: AttemptState, now: float) -> tuple[AttemptState, PendingTurn]:
+    """One student message after the confirmed final summary. Only the conversation goes on: the
+    summary, its status and every scenario's confirmed view and stance stay as they were."""
+    _require(a, "talk_after_summary")
+    return _await_after(a, replace(a.final, talks=a.final.talks + 1, talk_tries=0), now)
+
+
+def _is_after_pending(a: AttemptState, key: str) -> bool:
+    return a.state == "awaiting_after_summary" and a.pending_key == key
+
+
+def apply_after_summary_reply(a: AttemptState, key: str) -> AttemptState | None:
+    """The reply for ``key`` arrived: the student may talk on. None when it is stale."""
+    if not _is_after_pending(a, key):
+        return None
+    return replace(
+        a, state="talking_after_summary", pending_key=None, pending_since=None, notice=None
+    )
+
+
+def after_summary_failed(a: AttemptState, key: str, notice: SoloNotice) -> AttemptState | None:
+    """No reply could be written; the student's message is kept and may be answered on retry."""
+    if not _is_after_pending(a, key):
+        return None
+    return replace(
+        a,
+        state="after_summary_unavailable",
+        pending_key=None,
+        pending_since=None,
+        notice=notice,
+    )

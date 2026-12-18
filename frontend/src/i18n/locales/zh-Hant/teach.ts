@@ -226,6 +226,7 @@ export default {
       rejectReason: '{{name}}按「不太對」（{{reason}}）',
       confirm: '請{{name}}確認觀點',
       budget: '{{name}}的訊息額度用完了',
+      afterSummary: '{{name}}確認統整後，繼續聊',
     },
     reason: { stance: '立場不太對', reason: '理由不太對', condition: '條件不太對', changedMind: '我其實改變想法了' },
     newContent: '↓ 有 {{count}} 則新內容',
@@ -240,6 +241,7 @@ export default {
       unconfirmed: '最終整理未確認 · 不再自動更新',
       capped: '已達訊息數上限 · 對話已停止 · 等待學生確認目前摘要',
       ended: '活動已結束 · 不再自動更新',
+      afterSummary: '已確認統整 · 學生正在繼續聊 · 每 10 秒更新',
     },
     summary: {
       title: '目前的觀點摘要', pending: '待學生確認', caption: '僅整理情境 {{number}} 的目前觀點，尚未經學生確認。',

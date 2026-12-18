@@ -191,3 +191,37 @@ describe('stageOf and stopping', () => {
     expect(finalFeedback(talking())).toEqual([])
   })
 })
+
+describe('talking on after the confirmed summary (O10)', () => {
+  function talkingOn() {
+    const done = completed()
+    return {
+      ...done,
+      state: 'talking_after_summary' as const,
+      messages: [
+        ...done.messages,
+        message('later-1', 'student', '我還想聊', T0 + 9_000, { scenario_index: done.scenario_index, after_summary: true }),
+        message('later-2', 'tutor', '想聊哪一點？', T0 + 9_100, { scenario_index: done.scenario_index, after_summary: true }),
+      ],
+    }
+  }
+
+  test('the talk comes after the review under its own line, never inside the last scenario', () => {
+    const items = buildChat(talkingOn())
+    const review = items.findIndex(item => item.kind === 'review')
+    expect(items.slice(review)).toEqual([
+      { kind: 'review', key: 'review' },
+      { kind: 'afterSummary', key: 'after-summary' },
+      expect.objectContaining({ kind: 'message', key: 'later-1' }),
+      expect.objectContaining({ kind: 'message', key: 'later-2' }),
+    ])
+  })
+
+  test('the attempt is done but the page keeps refreshing while the student talks', () => {
+    const view = transcript({ attempt: talkingOn() })
+    expect(stageOf(talkingOn())).toEqual({ kind: 'review', key: 'completed' })
+    expect(isStopped(view)).toBe(false)
+    expect(stopKind(view)).toBeNull()
+    expect(isStopped(transcript({ attempt: talkingOn(), status: 'ended' }))).toBe(true)
+  })
+})

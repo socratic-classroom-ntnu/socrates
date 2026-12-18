@@ -72,7 +72,8 @@ export default {
     blank: '(Aún sin explicar)',
     position: 'Postura', reason: 'Razón', conditions: 'Condiciones',
     principle: 'Idea relacionada: {{principle}}', principleNote: 'Es solo una referencia, no una etiqueta para ti.',
-    confirm: 'Sí, eso es lo que pienso', revise: 'No del todo, quiero explicarlo mejor',
+    // O12: 繼續 and 再聊聊; 不太對 stays, as a small link.
+    confirm: 'Continuar', talkMore: 'Seguir hablando', revise: '¿El resumen no encaja? Explícalo mejor',
     cappedTitle: 'Llegaste al límite de mensajes. Así queda hasta ahora. Este escenario no se marcará como confirmado.', cappedConfirm: 'De acuerdo, entendido',
     principles: { consequentialism: 'Consecuencialismo', deontology: 'Deontología', mixed: 'Enfoque mixto' },
   },
@@ -89,10 +90,17 @@ export default {
     title: 'Intenté resumir todo tu razonamiento. ¿Es así?', subtitle: 'Sócrates lo escribió a partir de las posturas que confirmaste; tú decides si es correcto',
     points: 'Resumen', trajectory: 'Razonamiento', step: 'Escenario {{number}}', shift: 'Por qué cambió: {{reason}}',
     position: 'Tu postura final', style: 'En qué te basas a menudo para juzgar', question: 'Una pregunta para seguir explorando', quote: 'Dijiste: «{{quote}}»',
-    confirm: 'Sí, este es mi razonamiento', revise: 'No del todo',
+    // O12: both confirm the summary; 再聊聊 also opens the box to talk on after it (O10).
+    confirm: 'Continuar', talkMore: 'Seguir hablando', revise: '¿El resumen no encaja?',
+    download: 'Descargar conversación y resumen', downloadFailed: 'La descarga falló. Inténtalo de nuevo.',
     reviseLabel: '¿Qué no encaja? Basta con una frase', revisePlaceholder: 'Por ejemplo: en realidad no estoy tan seguro', reviseSend: 'Pedir a Sócrates que lo reescriba', reviseCancel: 'Cancelar',
     lastChance: 'Después de esto la actividad termina y este resumen queda marcado como «no confirmado».', reviseEnd: 'Enviar y terminar',
     doneTitle: 'Tu razonamiento', confirmed: 'Confirmado', unconfirmed: 'No confirmado', doneNoSummary: 'Esta actividad está completa', back: 'Volver a la actividad',
+  },
+  // O10: talking on after the confirmed final summary.
+  after: {
+    title: 'Seguir hablando', intro: 'Tu resumen ya está confirmado; lo que digas ahora no lo cambiará. Cuéntale a Sócrates lo que aún tengas en mente.',
+    label: '¿De qué más quieres hablar?', placeholder: 'Por ejemplo: aún no puedo dejar de pensar en esa persona', send: 'Enviar', stopped: 'Llegaste al límite de mensajes de esta conversación de seguimiento.',
   },
   errors: {
     ACTIVITY_ENDED: 'Esta actividad terminó; ya no puedes responder.',

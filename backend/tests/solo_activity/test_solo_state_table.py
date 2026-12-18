@@ -75,7 +75,7 @@ def reviewing() -> sm.AttemptState:
         (fresh, ["send_message"]),
         (unavailable, ["retry"]),
         (in_dialogue, ["send_message"]),
-        (confirming, ["confirm_viewpoint", "revise_viewpoint"]),
+        (confirming, ["confirm_viewpoint", "talk_more", "revise_viewpoint"]),
         (between, ["next_scenario"]),
         (reviewing, ["retry_reflection_prompt", "submit_review"]),
     ],

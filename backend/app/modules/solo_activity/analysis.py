@@ -16,6 +16,7 @@ from app.modules.course_management.contracts import ActivityTimes, status
 from app.modules.course_management.repositories import Course, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
+from app.modules.solo_activity.attempt_machine import is_done
 from app.modules.solo_activity.guest_records import student_kinds
 from app.modules.solo_activity.practice_records import first_student_times
 from app.modules.solo_activity.repositories import SoloAttempt
@@ -75,7 +76,7 @@ def analysis_view(db, account: Account, activity_id: str, at: float) -> dict:
     ]
     # Numbered over the whole course, not only those who started.
     kinds = student_kinds(db, enrolled, at)
-    done = sum(1 for _, row in started if row.state == "completed")
+    done = sum(1 for _, row in started if is_done(row.state))
 
     return {
         "activity_id": activity.id,

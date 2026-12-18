@@ -1,0 +1,215 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { AppRoutes } from '../../app/routes'
+import { AuthProvider } from '../auth/AuthContext'
+import { applyLocale } from '../../i18n'
+import { mockApi, signedIn } from '../../testing/pageHarness'
+
+// O12：「再聊聊」「繼續」取代「對／不太對」，「不太對」留成小連結；O10：確認統整後可以接著聊；
+// 學生下載自己的對話與統整。按鈕一律只看後端給的 available_actions。
+jest.mock('../../contract/classroomClient', () => {
+  const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
+  return { ApiError: actual.ApiError, api: jest.fn(), command: jest.fn(), setCSRF: jest.fn() }
+})
+jest.mock('../../app/legacyRoutes', () => ({
+  LegacyClassroomRoute: () => null,
+  LegacyTeacherCourseRoute: () => null,
+  LegacyTeacherRoute: () => null,
+}))
+
+const activity = {
+  activity_id: 'a-1', title: '電車難題', course_id: 'c-1', course_name: '哲學導論',
+  status: 'open', ends_at: 1_782_317_940,
+  attempt: { id: 'attempt-1', state: 'confirming', scenario_index: 0 },
+}
+const summary = {
+  current_position: '不拉下拉桿', reason_summary: '主動介入會讓我直接承擔另一個人的死亡。',
+  relevant_conditions: [], unresolved_issue: '', principle_note: '', sources: [],
+}
+const message = (id: string, role: 'student' | 'tutor', text: string, over: Record<string, unknown> = {}) => ({
+  id, scenario_index: 0, role, text, created_at: 1, move: null, revise_hint: null,
+  final_feedback: false, after_summary: false, locale: null, ...over,
+})
+const confirming = {
+  id: 'attempt-1', activity_id: 'a-1', activity_title: '電車難題', course_id: 'c-1', course_name: '哲學導論',
+  display_name: '小華', state: 'confirming', scenario_index: 0,
+  scenarios: [{ index: 0, id: 's1', text: '一輛失控的電車正駛向五名工人。', answer: '不拉', status: 'in_progress', confirmed_summary: null, capped_summary: null, change: null, lead: null }],
+  messages: [message('m-1', 'student', '不拉'), message('m-2', 'tutor', '為什麼？')],
+  candidate_summary: summary, summary_digest: 'digest-1', principle_hint: null,
+  revising: false, rejected_summary: null, notice: null, voice_available: false,
+  final_summary: null, final_digest: null, final_status: null, final_revised: false,
+  available_actions: ['confirm_viewpoint', 'talk_more', 'revise_viewpoint'],
+}
+const finalSummary = {
+  points: [{ text: '你認為主動介入和任其發生不一樣。', sources: [] }],
+  trajectory: [{ position: '不拉下拉桿', shift_reason: '', sources: [] }],
+  final_position: '你最後選擇不拉下拉桿。', reasoning_style: '你常看傷害是誰造成的。', open_question: '',
+}
+const reflecting = {
+  ...confirming, state: 'reflecting', candidate_summary: null, summary_digest: null,
+  scenarios: [{ ...confirming.scenarios[0], status: 'goal_met', confirmed_summary: summary }],
+  final_summary: finalSummary, final_digest: 'final-digest',
+  available_actions: ['submit_reflection', 'continue_reflection'],
+}
+const talking = {
+  ...reflecting, state: 'talking_after_summary', final_digest: null, final_status: 'confirmed',
+  available_actions: ['talk_after_summary'],
+}
+
+function renderPage(routes: Record<string, unknown>) {
+  const calls = mockApi({ 'GET /auth/me': { ...signedIn, locale: 'zh-Hant' }, 'GET /solo/activities/a-1': activity, ...routes })
+  render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+    <AuthProvider><AppRoutes /></AuthProvider>
+  </MemoryRouter>)
+  return calls
+}
+
+beforeEach(async () => {
+  localStorage.clear()
+  await applyLocale('zh-Hant')
+})
+
+describe('O12: a scenario summary offers 再聊聊 and 繼續', () => {
+  test('再聊聊 goes back to talking without asking what was wrong', async () => {
+    const calls = renderPage({
+      'GET /solo/attempts/attempt-1': confirming,
+      'POST /solo/attempts/attempt-1/talk_more': {
+        ...confirming, state: 'in_dialogue', candidate_summary: null, summary_digest: null, available_actions: ['send_message'],
+      },
+    })
+    expect(await screen.findByRole('button', { name: '繼續' })).toBeEnabled()
+    // 不太對 is still there, as a small link.
+    expect(screen.getByRole('button', { name: '這段整理不太對？說清楚一點' })).toHaveClass('solo-link')
+    fireEvent.click(screen.getByRole('button', { name: '再聊聊' }))
+    await waitFor(() => expect(calls).toContainEqual({ key: 'POST /solo/attempts/attempt-1/talk_more', body: undefined }))
+    expect(await screen.findByLabelText('回答蘇格拉底')).toBeInTheDocument()
+    expect(screen.queryByText('哪裡不太對？（可選一項）')).toBeNull()
+    expect(calls.some(call => call.key.endsWith('/revise_viewpoint'))).toBe(false)
+  })
+
+  test('繼續 confirms the summary shown', async () => {
+    const calls = renderPage({
+      'GET /solo/attempts/attempt-1': confirming,
+      'POST /solo/attempts/attempt-1/confirm_viewpoint': { ...reflecting, state: 'awaiting_reflection_prompt', available_actions: [] },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '繼續' }))
+    await waitFor(() => expect(calls).toContainEqual({
+      key: 'POST /solo/attempts/attempt-1/confirm_viewpoint', body: { summary_digest: 'digest-1' },
+    }))
+  })
+
+  test('no 再聊聊 when the backend does not offer it', async () => {
+    renderPage({ 'GET /solo/attempts/attempt-1': { ...confirming, available_actions: ['confirm_viewpoint'] } })
+    expect(await screen.findByRole('button', { name: '繼續' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '再聊聊' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '這段整理不太對？說清楚一點' })).toBeNull()
+  })
+})
+
+describe('O10: talking on after the confirmed final summary', () => {
+  test('再聊聊 on the final summary confirms it and opens the box', async () => {
+    const calls = renderPage({
+      'GET /solo/attempts/attempt-1': reflecting,
+      'POST /solo/attempts/attempt-1/submit_reflection': talking,
+    })
+    expect(await screen.findByRole('button', { name: '這份統整不太對？' })).toHaveClass('solo-link')
+    fireEvent.click(screen.getByRole('button', { name: '再聊聊' }))
+    await waitFor(() => expect(calls).toContainEqual({
+      key: 'POST /solo/attempts/attempt-1/submit_reflection', body: { summary_digest: 'final-digest' },
+    }))
+    expect(await screen.findByText('已確認')).toBeInTheDocument()
+    const box = await screen.findByLabelText('你還想聊什麼？')
+    expect(box).toHaveFocus()
+  })
+
+  test('繼續 confirms it and only offers 再聊聊 to open the box', async () => {
+    renderPage({
+      'GET /solo/attempts/attempt-1': reflecting,
+      'POST /solo/attempts/attempt-1/submit_reflection': talking,
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '繼續' }))
+    expect(await screen.findByText('已確認')).toBeInTheDocument()
+    expect(screen.queryByLabelText('你還想聊什麼？')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '再聊聊' }))
+    expect(await screen.findByLabelText('你還想聊什麼？')).toBeInTheDocument()
+  })
+
+  test('a message goes out as talk_after_summary and shows below the summary, not in the scenario', async () => {
+    const answered = {
+      ...talking,
+      messages: [
+        ...talking.messages,
+        message('m-3', 'student', '我還是覺得很難選', { after_summary: true }),
+        message('m-4', 'tutor', '最讓你放不下的是哪一點？', { after_summary: true }),
+      ],
+    }
+    const calls = renderPage({
+      'GET /solo/attempts/attempt-1': talking,
+      'POST /solo/attempts/attempt-1/talk_after_summary': answered,
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '再聊聊' }))
+    fireEvent.change(screen.getByLabelText('你還想聊什麼？'), { target: { value: '  我還是覺得很難選 ' } })
+    fireEvent.click(screen.getByRole('button', { name: '送出' }))
+    await waitFor(() => expect(calls).toContainEqual({
+      key: 'POST /solo/attempts/attempt-1/talk_after_summary', body: { text: '我還是覺得很難選' },
+    }))
+    const talk = await screen.findByRole('region', { name: '再聊聊' })
+    expect(within(talk).getByText('最讓你放不下的是哪一點？')).toBeInTheDocument()
+    expect(within(talk).getByText('我還是覺得很難選')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: /對話/ })).queryByText('最讓你放不下的是哪一點？')).toBeNull()
+  })
+
+  test('a reply that failed offers retry, as the backend allows', async () => {
+    const calls = renderPage({
+      'GET /solo/attempts/attempt-1': {
+        ...talking, state: 'after_summary_unavailable', notice: 'tutor_unavailable', available_actions: ['retry'],
+        messages: [...talking.messages, message('m-3', 'student', '還想說', { after_summary: true })],
+      },
+      'POST /solo/attempts/attempt-1/retry': talking,
+    })
+    expect(await screen.findByText('蘇格拉底暫時無法回應')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重試' }))
+    await waitFor(() => expect(calls).toContainEqual({ key: 'POST /solo/attempts/attempt-1/retry', body: undefined }))
+  })
+
+  test('without talk_after_summary (the activity ended) there is no box and no 再聊聊', async () => {
+    renderPage({
+      'GET /solo/attempts/attempt-1': {
+        ...talking, available_actions: [],
+        messages: [...talking.messages, message('m-3', 'student', '還想說', { after_summary: true })],
+      },
+    })
+    expect(await screen.findByText('還想說')).toBeInTheDocument()
+    expect(screen.queryByLabelText('你還想聊什麼？')).toBeNull()
+    expect(screen.queryByRole('button', { name: '再聊聊' })).toBeNull()
+  })
+})
+
+describe('downloading one\'s own conversation', () => {
+  test('the file comes from the backend and is saved as Markdown', async () => {
+    const created: Blob[] = []
+    const createObjectURL = jest.fn((blob: Blob) => { created.push(blob); return 'blob:file' })
+    Object.assign(URL, { createObjectURL, revokeObjectURL: jest.fn() })
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const calls = renderPage({
+      'GET /solo/attempts/attempt-1': talking,
+      'GET /solo/attempts/attempt-1/export': { filename: '電車難題 2026-12-19.md', markdown: '# 電車難題\n' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '下載對話與統整' }))
+    await waitFor(() => expect(click).toHaveBeenCalled())
+    expect(calls.some(call => call.key === 'GET /solo/attempts/attempt-1/export')).toBe(true)
+    expect(created[0].type).toBe('text/markdown;charset=utf-8')
+    const link = click.mock.instances[0] as unknown as HTMLAnchorElement
+    expect(link.download).toBe('電車難題 2026-12-19.md')
+    click.mockRestore()
+  })
+
+  test('a failed download says so', async () => {
+    renderPage({
+      'GET /solo/attempts/attempt-1': talking,
+      'GET /solo/attempts/attempt-1/export': () => { throw new Error('offline') },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '下載對話與統整' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('下載失敗，請再試一次。')
+  })
+})

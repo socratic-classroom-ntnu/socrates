@@ -226,6 +226,7 @@ const teach: Shape<typeof zhHant> = {
       rejectReason: '{{name}} pulsó «No del todo» ({{reason}})',
       confirm: 'Se pide a {{name}} que confirme el punto de vista',
       budget: '{{name}} agotó el límite de mensajes',
+      afterSummary: '{{name}} confirmó el resumen y siguió hablando',
     },
     reason: { stance: 'la postura no es del todo así', reason: 'el motivo no es del todo así', condition: 'la condición no es del todo así', changedMind: 'en realidad cambié de opinión' },
     newContent: '↓ {{count}} nuevos',
@@ -240,6 +241,7 @@ const teach: Shape<typeof zhHant> = {
       unconfirmed: 'El resumen final no se confirmó · sin más actualizaciones automáticas',
       capped: 'Se alcanzó el límite de mensajes · la conversación se detuvo · esperando que el estudiante confirme el resumen actual',
       ended: 'La actividad terminó · sin más actualizaciones automáticas',
+      afterSummary: 'Resumen confirmado · El estudiante sigue hablando · Se actualiza cada 10 segundos',
     },
     summary: {
       title: 'Resumen actual del punto de vista', pending: 'Pendiente del estudiante', caption: 'Solo resume el punto de vista actual del escenario {{number}}; el estudiante aún no lo ha confirmado.',

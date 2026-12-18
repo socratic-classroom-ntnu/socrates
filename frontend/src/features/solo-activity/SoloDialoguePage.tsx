@@ -106,7 +106,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     return () => window.clearTimeout(timer)
   }, [endsAt, reloadActivity, reloadAttempt])
   useEffect(() => {
-    if (frame?.still || !view || !(view.state === 'awaiting_tutor' || view.state === 'awaiting_reflection_prompt') || pendingAction) return
+    if (frame?.still || !view || !(view.state === 'awaiting_tutor' || view.state === 'awaiting_reflection_prompt' || view.state === 'awaiting_after_summary') || pendingAction) return
     const timer = window.setInterval(() => { void attempt.reload() }, 3000)
     return () => window.clearInterval(timer)
   }, [attempt, frame?.still, pendingAction, view])
@@ -294,6 +294,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               onConfirm={async () => {
                 if (view.summary_digest) await perform('confirm_viewpoint', { summary_digest: view.summary_digest })
               }}
+              onTalkMore={async () => { await perform('talk_more') }}
               onRevise={async () => { await perform('revise_viewpoint') }}
             />
             {/* Ended: no voice mode, and not even the "answering resumes later" note of a paused composer.

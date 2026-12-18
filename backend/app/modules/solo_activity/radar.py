@@ -99,7 +99,7 @@ def _students(
             select(SoloAttempt).where(
                 SoloAttempt.activity_id == activity_id,
                 SoloAttempt.revision_id == revision_id,
-                SoloAttempt.state == "completed",
+                SoloAttempt.state.in_(service.DONE_STATES),
             )
         )
     }
@@ -410,7 +410,13 @@ def begin_radar(db: Session, account: Account, activity_id: str, at: float) -> D
     if not bindings:
         raise DomainError("RADAR_NOT_READY", 409)
     for student in students:
-        said = [m for m in service._messages(db, student["attempt_id"]) if m.role == "student"]
+        # Talking on after the confirmed summary (O10) comes after every message the summary
+        # quotes, so leaving it out keeps the refs and keeps it out of the scores.
+        said = [
+            m
+            for m in service._messages(db, student["attempt_id"])
+            if m.role == "student" and not service.after_summary(m.meta)
+        ]
         # The same refs the final summary quoted by: m1, m2, … over all the student's words.
         student["refs"] = [(f"m{number}", (m.id, m.text)) for number, m in enumerate(said, start=1)]
     return {

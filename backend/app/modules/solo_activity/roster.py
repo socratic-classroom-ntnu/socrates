@@ -14,6 +14,7 @@ from app.modules.course_management.contracts import ActivityTimes, status
 from app.modules.course_management.repositories import Activity, Course, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
+from app.modules.solo_activity.attempt_machine import is_done
 from app.modules.solo_activity.guest_records import student_kinds
 from app.modules.solo_activity.practice_records import first_student_times
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
@@ -78,7 +79,7 @@ def roster_view(db: Session, account: Account, course_id: str, at: float) -> dic
     for row in started:
         latest = max(row.updated_at, last_message.get(row.id) or row.updated_at)
         last_at[row.account_id] = max(latest, last_at.get(row.account_id, latest))
-        if row.activity_id in counted and row.state == "completed":
+        if row.activity_id in counted and is_done(row.state):
             completed[row.account_id] = completed.get(row.account_id, 0) + 1
 
     students = []

@@ -8925,7 +8925,10 @@
               "awaiting_reflection_prompt",
               "reflecting",
               "budget_exhausted",
-              "completed"
+              "completed",
+              "talking_after_summary",
+              "awaiting_after_summary",
+              "after_summary_unavailable"
             ],
             "title": "State",
             "type": "string"
@@ -8940,6 +8943,26 @@
           "current_turn"
         ],
         "title": "SoloAttemptBrief",
+        "type": "object"
+      },
+      "SoloAttemptExportView": {
+        "additionalProperties": false,
+        "description": "The student's own conversation and summaries as one Markdown file (only theirs to download).",
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "markdown": {
+            "title": "Markdown",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "markdown"
+        ],
+        "title": "SoloAttemptExportView",
         "type": "object"
       },
       "SoloAttemptView": {
@@ -8965,7 +8988,9 @@
                 "retry_reflection_prompt",
                 "continue_reflection",
                 "submit_reflection",
-                "continue_without_tutor"
+                "continue_without_tutor",
+                "talk_more",
+                "talk_after_summary"
               ],
               "type": "string"
             },
@@ -9113,7 +9138,10 @@
               "awaiting_reflection_prompt",
               "reflecting",
               "budget_exhausted",
-              "completed"
+              "completed",
+              "talking_after_summary",
+              "awaiting_after_summary",
+              "after_summary_unavailable"
             ],
             "title": "State",
             "type": "string"
@@ -9250,6 +9278,10 @@
       "SoloMessageView": {
         "additionalProperties": false,
         "properties": {
+          "after_summary": {
+            "title": "After Summary",
+            "type": "boolean"
+          },
           "created_at": {
             "title": "Created At",
             "type": "number"
@@ -9335,6 +9367,7 @@
           "move",
           "revise_hint",
           "final_feedback",
+          "after_summary",
           "locale"
         ],
         "title": "SoloMessageView",
@@ -10812,7 +10845,10 @@
               "awaiting_reflection_prompt",
               "reflecting",
               "budget_exhausted",
-              "completed"
+              "completed",
+              "talking_after_summary",
+              "awaiting_after_summary",
+              "after_summary_unavailable"
             ],
             "title": "State",
             "type": "string"
@@ -18330,6 +18366,49 @@
         ]
       }
     },
+    "/api/v2/solo/attempts/{attempt_id}/export": {
+      "get": {
+        "description": "The student's own conversation and summaries as Markdown; nobody else's, teacher included.",
+        "operationId": "export_attempt_api_v2_solo_attempts__attempt_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoloAttemptExportView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Attempt",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
     "/api/v2/solo/attempts/{attempt_id}/{action}": {
       "post": {
         "operationId": "act_on_attempt_api_v2_solo_attempts__attempt_id___action__post",
@@ -18358,7 +18437,9 @@
                 "retry_reflection_prompt",
                 "continue_reflection",
                 "submit_reflection",
-                "continue_without_tutor"
+                "continue_without_tutor",
+                "talk_more",
+                "talk_after_summary"
               ],
               "title": "Action",
               "type": "string"

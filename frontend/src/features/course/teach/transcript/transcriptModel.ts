@@ -11,7 +11,9 @@ type ReviseHint = NonNullable<Message['revise_hint']>
 /** A stop on the track: a scenario by its index, or the review once it has begun. */
 export type Stop = number | 'review'
 
-export const REVIEW_STATES = ['reviewing', 'awaiting_reflection_prompt', 'reflecting', 'completed']
+/** After the confirmed final summary the student may talk on (O10): done, but still talking. */
+export const AFTER_SUMMARY_STATES = ['talking_after_summary', 'awaiting_after_summary', 'after_summary_unavailable']
+export const REVIEW_STATES = ['reviewing', 'awaiting_reflection_prompt', 'reflecting', 'completed', ...AFTER_SUMMARY_STATES]
 
 /** The reason a student gave for 不太對, as the system line names it; the key is a `transcript.reason.*` text. */
 export type RejectReason = 'stance' | 'reason' | 'condition' | 'changedMind'
@@ -32,6 +34,7 @@ export type ChatItem =
   | { kind: 'rejectFinal'; key: string }
   | { kind: 'pending'; key: string; summary: Summary; capped: boolean }
   | { kind: 'review'; key: string }
+  | { kind: 'afterSummary'; key: string }
   | { kind: 'confirm'; key: string }
   | { kind: 'budget'; key: string }
 
@@ -50,7 +53,9 @@ function reasonAfter(press: number, messages: Message[]): RejectReason | null {
 
 export function buildChat(attempt: Attempt): ChatItem[] {
   const items: ChatItem[] = []
-  const talk = attempt.messages.filter(message => !message.final_feedback)
+  // The review's own sentences (不太對 on the final summary) and the talk after the confirmed
+  // summary (O10) carry the last scenario's index, but belong to neither scenario.
+  const talk = attempt.messages.filter(message => !message.final_feedback && !message.after_summary)
 
   for (const scenario of attempt.scenarios) {
     items.push({ kind: 'scenario', key: `scenario-${scenario.index}`, index: scenario.index, name: scenarioName(scenario.text), text: scenario.text })
@@ -83,6 +88,11 @@ export function buildChat(attempt: Attempt): ChatItem[] {
     items.push({ kind: 'pending', key: 'pending-summary', summary: attempt.candidate_summary, capped: current?.status === 'capped' })
   }
   if (REVIEW_STATES.includes(attempt.state)) items.push({ kind: 'review', key: 'review' })
+  const later = attempt.messages.filter(message => message.after_summary)
+  if (later.length > 0) {
+    items.push({ kind: 'afterSummary', key: 'after-summary' })
+    for (const message of later) items.push({ kind: 'message', key: message.id, message })
+  }
   // Only now: past scenarios that were confirmed earlier get no line.
   if (attempt.state === 'confirming') items.push({ kind: 'confirm', key: 'confirm' })
   if (attempt.state === 'budget_exhausted') items.push({ kind: 'budget', key: 'budget' })

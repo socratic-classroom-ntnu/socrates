@@ -17,10 +17,16 @@ from app.modules.course_management.repositories import Course, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity.guest_records import student_kinds
-from app.modules.solo_activity.metrics import Answer, dialogue_metrics
+from app.modules.solo_activity.metrics import MARKS, Answer, dialogue_metrics
 from app.modules.solo_activity.practice_records import first_student_times
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
-from app.modules.solo_activity.service import REVIEW_STATES, final_status, review_status
+from app.modules.solo_activity.service import (
+    REVIEW_STATES,
+    after_summary,
+    final_status,
+    is_done,
+    review_status,
+)
 
 # In progress and idle longer than this: the teacher may want to look over.
 ATTENTION_SECONDS = 300
@@ -60,7 +66,7 @@ def _dialogue_answer(meta: dict[str, Any] | None) -> bool:
     """Count turns sent to the tutor, including those whose judgement is missing."""
     if not meta:
         return True
-    if meta.get("final_feedback"):
+    if meta.get("final_feedback") or after_summary(meta):
         return False
     voice = meta.get("voice_confirmation")
     # A spoken revision of a scenario (not_confirmed or withdraw) goes through
@@ -115,10 +121,29 @@ def _flag_metrics(db, activity_id: str, active_scenarios: dict[str, int]) -> dic
                     observations=nxt.observations if nxt is not None else None,
                 )
             )
-        result[attempt_id] = dialogue_metrics(
-            answers, position_shifts=shifts, current_scenario=active_scenarios.get(attempt_id)
+        later = [m for m in messages if m.role == "student" and after_summary(m.meta)]
+        result[attempt_id] = _with_later_marks(
+            dialogue_metrics(
+                answers, position_shifts=shifts, current_scenario=active_scenarios.get(attempt_id)
+            ),
+            later,
         )
     return result
+
+
+def _with_later_marks(found: dict[str, Any], later: list[Any]) -> dict[str, Any]:
+    """Talking on after the confirmed summary (O10) never counts in a rate, but a mark on it
+    (危險傾向／惡意離題) still reaches the teacher, with the message behind it."""
+    marked = [m for m in later if any((m.flags or {}).get(key) for key in MARKS)]
+    if not marked:
+        return found
+    marks = [
+        key
+        for key in MARKS
+        if key in found["marks"] or any((m.flags or {}).get(key) for m in marked)
+    ]
+    ids = [*found["mark_message_ids"], *(m.id for m in marked)]
+    return {**found, "marks": marks, "mark_message_ids": ids}
 
 
 NO_METRICS: dict[str, Any] = {"metrics": None, "marks": [], "mark_message_ids": []}
@@ -170,7 +195,7 @@ def progress_view(db, account: Account, activity_id: str, at: float) -> dict:
         if row is None:
             overall, last_at = "not_started", None
         else:
-            overall = "done" if row.state == "completed" else "in_progress"
+            overall = "done" if is_done(row.state) else "in_progress"
             last_at = max(row.updated_at, last_message.get(row.id) or row.updated_at)
         students.append(
             {

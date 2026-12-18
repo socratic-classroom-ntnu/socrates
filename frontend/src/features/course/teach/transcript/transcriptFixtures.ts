@@ -9,7 +9,7 @@ export const summary = (over: Partial<Summary> = {}): Summary => ({
 })
 
 export function message(id: string, role: 'student' | 'tutor', text: string, at: number, over: Partial<Message> = {}): Message {
-  return { id, scenario_index: 0, role, text, created_at: at, move: role === 'tutor' ? 'probe' : null, revise_hint: null, final_feedback: false, locale: role === 'student' ? 'zh-Hant' : null, ...over }
+  return { id, scenario_index: 0, role, text, created_at: at, move: role === 'tutor' ? 'probe' : null, revise_hint: null, final_feedback: false, after_summary: false, locale: role === 'student' ? 'zh-Hant' : null, ...over }
 }
 
 export function scenario(index: number, over: Partial<Scenario> = {}): Scenario {

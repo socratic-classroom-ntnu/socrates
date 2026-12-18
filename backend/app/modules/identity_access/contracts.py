@@ -216,6 +216,8 @@ class AccountView(Strict):
     locale: Locale | None = None
     kind: Literal["guest", "expired_guest", "registered", "deleted"] = "registered"
     account_role: AccountRole
+    student_tour_completed: bool = False
+    teacher_tour_completed: bool = False
     is_admin: bool = False
     # Guests only: 168 hours after joining; the daily job then clears the name and marks the
     # account expired_guest.
@@ -240,6 +242,10 @@ class LoginView(AccountView):
 
 class LocaleUpdate(Strict):
     locale: Locale
+
+
+class OnboardingComplete(Strict):
+    audience: AccountRole
 
 
 class ProfileUpdate(Strict):

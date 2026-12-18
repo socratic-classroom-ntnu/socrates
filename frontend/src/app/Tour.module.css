@@ -1,0 +1,14 @@
+.layer { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
+.shade, .targetBlocker { position: fixed; pointer-events: auto; background: var(--ui-color-scrim); }
+.targetBlocker { background: transparent; z-index: 1; }
+.dialog { position: fixed; z-index: 2; box-sizing: border-box; width: min(420px, calc(100vw - 32px)); padding: 20px; border-radius: 14px; background: var(--ui-color-primary); color: var(--ui-color-on-dark); box-shadow: 0 12px 36px var(--ui-color-scrim); pointer-events: auto; }
+.dialog::before { content: ''; position: absolute; left: var(--arrow-left, 50%); top: -12px; transform: translateX(-50%); border-left: 12px solid transparent; border-right: 12px solid transparent; border-bottom: 12px solid var(--ui-color-primary); }
+.arrowBottom::before { top: auto; bottom: -12px; border-top: 12px solid var(--ui-color-primary); border-bottom: 0; }
+.center { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.center::before { display: none; }
+.text { margin: 0; font-size: 16px; line-height: 1.65; overflow-wrap: anywhere; }
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; color: var(--ui-color-on-dark-soft); font-size: 13px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.actions button { background: var(--ui-color-panel); color: var(--ui-color-primary); border-color: var(--ui-color-panel); }
+.actions .skipButton { background: var(--ui-color-primary); color: var(--ui-color-on-dark); border-color: var(--ui-color-on-dark); }
+@media (max-width: 767px) { .dialog { padding: 16px; width: min(360px, calc(100vw - 24px)); } .text { font-size: 15px; } }

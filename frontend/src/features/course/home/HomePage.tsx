@@ -1,4 +1,4 @@
-import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { Avatar } from '../../../components/Avatar'
 import { DesktopOnlyIllustration } from '../../../components/DesktopOnlyIllustration'
 import type { components } from '../../../contract/classroomTypes'
@@ -19,19 +19,6 @@ import '../../../styles/home.css'
 import { avatarSrc } from '../../../contract/accountClient'
 
 type Lists = components['schemas']['CourseLists']
-
-function teacherTourPending(accountId?: string): boolean {
-  if (!accountId) return false
-  try { return localStorage.getItem(`socrates.teacher-desktop-tour.pending:${accountId}`) === '1' }
-  catch { return false }
-}
-
-function teacherTourCourse(accountId: string | undefined, routeStateId?: string): string | undefined {
-  if (routeStateId) return routeStateId
-  if (!accountId) return undefined
-  try { return localStorage.getItem(`socrates.teacher-desktop-tour.course:${accountId}`) ?? undefined }
-  catch { return undefined }
-}
 
 /**
  * 帳號只有一個角色（P20、P21）：學生是 M2／M2m（「我學的課」標題列＋加入課程），老師是 H1t／H2t（教的課＋建立課程），
@@ -91,13 +78,8 @@ function StudentHome({ phone }: { phone: boolean }) {
 
 function TeacherHome() {
   const { t } = useT('home')
-  const { account } = useAuth()
   const lists = useResource<Lists>('/courses')
-  const location = useLocation()
   const [params, setParams] = useSearchParams()
-  const navigate = useNavigate()
-  const teacherTourCourseId = teacherTourCourse(account?.id,
-    (location.state as { teacherTourCreatedCourseId?: string } | null)?.teacherTourCreatedCourseId)
   const creating = params.get('create') === '1'
   const data = lists.data
 
@@ -139,18 +121,10 @@ function TeacherHome() {
           </ol>
         </div>
         : <div className="home__cards">
-          {data.teaching.map(course => <TeachingCard key={course.id} course={course} phone={false} tourTarget={course.id === teacherTourCourseId} />)}
+          {data.teaching.map(course => <TeachingCard key={course.id} course={course} phone={false} />)}
         </div>)}
     </section>
-    {creating && <CreateCourseDrawer
-      onClose={closeCreate}
-      question={questionSource(params)}
-      onCreated={teacherTourPending(account?.id) ? async course => {
-        try { localStorage.setItem(`socrates.teacher-desktop-tour.course:${account?.id}`, course.id) } catch { /* route state remains the primary handoff */ }
-        await lists.reload()
-        navigate('/?tab=teach', { replace: true, state: { teacherTourCreatedCourseId: course.id } })
-      } : undefined}
-    />}
+    {creating && <CreateCourseDrawer onClose={closeCreate} question={questionSource(params)} />}
   </main>
 }
 

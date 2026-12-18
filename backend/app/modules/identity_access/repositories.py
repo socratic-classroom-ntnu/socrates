@@ -3,7 +3,7 @@
 import time
 from typing import Any
 
-from sqlalchemy import Float, ForeignKey, JSON, LargeBinary, String, Text
+from sqlalchemy import Float, ForeignKey, JSON, LargeBinary, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.platform.storage import Base
@@ -60,6 +60,12 @@ class Account(Base):
     # or classroom gives someone; only the course entry points (create, join) read it.
     account_role: Mapped[str] = mapped_column(
         String(16), default="student", server_default="student"
+    )
+    student_tour_completed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
+    teacher_tour_completed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
     )
     # "admin" for platform admins (the 後台), otherwise null. Independent of account_role: a
     # teacher or a student may be an admin; guests never are.

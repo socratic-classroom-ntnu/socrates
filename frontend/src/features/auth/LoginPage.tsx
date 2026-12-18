@@ -105,16 +105,6 @@ export function LoginPage() {
         const registered = await api('/auth/register', 'POST', {
           username: name, email: email.trim(), password, account_role: studentOnly ? 'student' : role,
         })
-        if (registered.kind === 'registered') {
-          const newRole = studentOnly ? 'student' : role
-          try {
-            if (newRole === 'student') {
-              localStorage.setItem(`socrates.student-desktop-tour.pending:${registered.id}`, '1')
-              localStorage.setItem(`socrates.student-phone-tour.pending:${registered.id}`, '1')
-            }
-            if (newRole === 'teacher') localStorage.setItem(`socrates.teacher-desktop-tour.pending:${registered.id}`, '1')
-          } catch { /* onboarding is a convenience */ }
-        }
         signIn(registered)
       } else if (mode === 'forgot') {
         await api('/auth/forgot-password', 'POST', { email })

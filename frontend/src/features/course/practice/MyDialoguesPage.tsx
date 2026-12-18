@@ -105,7 +105,7 @@ export function MyDialoguesPage() {
   const loading = (bank.loading && !bank.data) || (!guest && list.loading && !list.data)
   const failed = !loading && (!bank.data || (!guest && !list.data))
 
-  return <main className={styles.page + (phone ? ' ' + styles.phone : '')}>
+  return <main data-tour="practice-page" className={styles.page + (phone ? ' ' + styles.phone : '')}>
     <h1 className={styles.title}>{t('title')}</h1>
     {phone && <JoinCodeForm variant="phone" />}
     {/* 載入中這句放在忙碌區塊外：aria-busy 裡的內容報讀器會先不念，status 才會主動播報 */}
@@ -165,7 +165,7 @@ function FirstTime({ topics, quota, busy, onStart, onPick }: {
     {quota.remaining <= 0 && <p role="status" className={styles.quota}>{t('quotaUsed', { limit: quota.limit })}</p>}
     {onPick && <Button variant="quiet" className={styles.pickAll} disabled={quota.remaining <= 0} aria-haspopup="dialog" onClick={onPick}>{t('seeAll')}</Button>}
     <div className={styles.grid}>
-      {topics.map(topic => <TopicCard key={topic.id} topic={topic} state={quota.remaining > 0 ? 'open' : 'tomorrow'} busy={busy} onStart={onStart} />)}
+      {topics.map((topic, index) => <TopicCard key={topic.id} topic={topic} state={quota.remaining > 0 ? 'open' : 'tomorrow'} busy={busy} onStart={onStart} tourTarget={index === 0 && quota.remaining > 0} />)}
     </div>
   </>
 }
@@ -274,7 +274,7 @@ function WithDialogues({ data, topics, phone, busy, onStart, onPick, deletingIds
         <button type="button" className={styles.linkButton} onClick={onPick} disabled={exhausted}>{t(phone ? 'seeAllPhone' : 'seeAll')}</button>
       </div>
       <div className={phone ? styles.row : styles.grid}>
-        {more.map(topic => <TopicCard key={topic.id} topic={topic} state={exhausted ? 'tomorrow' : 'open'} busy={busy} onStart={onStart} />)}
+        {more.map((topic, index) => <TopicCard key={topic.id} topic={topic} state={exhausted ? 'tomorrow' : 'open'} busy={busy} onStart={onStart} tourTarget={index === 0 && !exhausted} />)}
       </div>
     </section>}
   </>
@@ -334,7 +334,7 @@ function LoadingCards() {
 
 type CardState = 'open' | 'tomorrow' | 'locked'
 
-export function TopicCard({ topic, state, busy = false, onStart }: { topic: Topic; state: CardState; busy?: boolean; onStart?(topic: Topic): void }) {
+export function TopicCard({ topic, state, busy = false, onStart, tourTarget = false }: { topic: Topic; state: CardState; busy?: boolean; onStart?(topic: Topic): void; tourTarget?: boolean }) {
   const { t } = useT('practice')
   const categoryId = useId()
   const bodyId = useId()
@@ -345,7 +345,7 @@ export function TopicCard({ topic, state, busy = false, onStart }: { topic: Topi
   // 名稱用了 aria-label，卡片內文就不算進名稱，分類一定要接進描述才念得到
   return <button
     type="button"
-    data-tour={topic.title.includes('電車難題') ? 'trolley-topic' : topic.id === 'llm-school' ? 'language-school-topic' : undefined}
+    data-tour={tourTarget ? 'practice-first-available' : undefined}
     className={`${styles.card} ${styles.topic} ${open ? styles[`cat-${topic.category}`] : styles.disabledCard}`}
     disabled={!open || busy}
     aria-label={open ? t('startTopic', { title: topic.title }) : t('waitingTopic', { title: topic.title, reason: waiting })}
@@ -376,7 +376,7 @@ function GuestView({ topics, loading, failed }: { topics: Topic[]; loading: bool
     {!loading && !failed && <section aria-labelledby="practice-guest-topics" className={styles.more}>
       <h3 id="practice-guest-topics">{t('guestTopics')}</h3>
       <div className={styles.grid}>
-        {topics.map(topic => <TopicCard key={topic.id} topic={topic} state="locked" />)}
+        {topics.map((topic, index) => <TopicCard key={topic.id} topic={topic} state="locked" tourTarget={index === 0} />)}
       </div>
     </section>}
   </>

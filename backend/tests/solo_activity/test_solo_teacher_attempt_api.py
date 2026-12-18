@@ -238,6 +238,7 @@ def test_the_attempt_lists_its_fields_and_no_more(client, tutor):
         "rejected_at",
         "first_message_id",
         "stances",
+        "marked_messages",
         "lead",
     }
     assert set(seen["messages"][0]) == {

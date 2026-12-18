@@ -1,10 +1,11 @@
 """T6 statistics: each student's confirmed viewpoint, for the course owner.
 
-Only three fields of the latest summary the student confirmed (current_position, reason_summary,
-relevant_conditions) and a count of confirmed scenarios leave this module. The first answer,
-candidate and rejected summaries, the rest of the confirmed summary, principle labels,
-observations and messages never do. Only attempts on the activity's current revision count:
-numbers never mix revisions.
+Three fields of the latest summary the student confirmed (current_position, reason_summary,
+relevant_conditions), a count of confirmed scenarios, the final summary once the student confirmed
+it (as the student read it), and the tutor's marks with the ids of the messages behind them leave
+this module. The first answer, candidate and rejected summaries, the rest of the confirmed summary,
+principle labels, observations, flags and message text never do. Only attempts on the activity's
+current revision count: numbers never mix revisions.
 """
 
 from typing import cast
@@ -18,13 +19,16 @@ from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity.guest_records import student_kinds
 from app.modules.solo_activity.practice_records import first_student_times
+from app.modules.solo_activity.progress import NO_METRICS, _flag_metrics
 from app.modules.solo_activity.repositories import SoloAttempt
-from app.modules.solo_activity.service import final_status
+from app.modules.solo_activity.service import _student_final, final_status
 
 
-def _student_view(enrollment: Enrollment, row: SoloAttempt, kind: dict) -> dict:
+def _student_view(enrollment: Enrollment, row: SoloAttempt, kind: dict, flagged: dict) -> dict:
     confirmed = [e for e in row.progress if e.get("confirmed_summary")]
     summary = confirmed[-1]["confirmed_summary"] if confirmed else {}
+    final = (row.final or {}).get("summary")
+    status_ = final_status(row)
     return {
         "enrollment_id": enrollment.id,
         "display_name": enrollment.display_name,
@@ -33,7 +37,10 @@ def _student_view(enrollment: Enrollment, row: SoloAttempt, kind: dict) -> dict:
         "current_position": summary.get("current_position", ""),
         "reason_summary": summary.get("reason_summary", ""),
         "relevant_conditions": list(summary.get("relevant_conditions") or []),
-        "final_status": final_status(row),
+        "final_status": status_,
+        "marks": flagged["marks"],
+        "mark_message_ids": flagged["mark_message_ids"],
+        "final_summary": _student_final(final) if final and status_ == "confirmed" else None,
     }
 
 
@@ -76,6 +83,7 @@ def analysis_view(db, account: Account, activity_id: str, at: float) -> dict:
     # Numbered over the whole course, not only those who started.
     kinds = student_kinds(db, enrolled, at)
     done = sum(1 for _, row in started if row.state == "completed")
+    flagged = _flag_metrics(db, activity.id, {})
 
     return {
         "activity_id": activity.id,
@@ -93,6 +101,7 @@ def analysis_view(db, account: Account, activity_id: str, at: float) -> dict:
             "in_progress": len(started) - done,
         },
         "students": [
-            _student_view(enrollment, row, kinds[enrollment.id]) for enrollment, row in started
+            _student_view(enrollment, row, kinds[enrollment.id], flagged.get(row.id, NO_METRICS))
+            for enrollment, row in started
         ],
     }

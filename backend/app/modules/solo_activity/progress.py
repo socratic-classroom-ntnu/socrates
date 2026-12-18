@@ -22,14 +22,12 @@ from app.modules.solo_activity.practice_records import first_student_times
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from app.modules.solo_activity.service import REVIEW_STATES, final_status, review_status
 
-# In progress and idle longer than this: the teacher may want to look over.
-ATTENTION_SECONDS = 300
 # The current scenario is settled in these states; every other state is still talking it over.
 SETTLED_STATES = frozenset({"between_scenarios"}) | REVIEW_STATES
 
 
 def now() -> float:
-    """Server clock for attention; tests replace this, never the request."""
+    """Server clock for the activity's status; tests replace this, never the request."""
     return time.time()
 
 
@@ -182,16 +180,12 @@ def progress_view(db, account: Account, activity_id: str, at: float) -> dict:
                 "review_status": review_status(row.state) if row is not None else "not_started",
                 "final_status": final_status(row) if row is not None else None,
                 "last_activity_at": last_at,
-                # Once the activity has ended no one can answer, so no one is waiting (C7).
-                "attention": (
-                    current != "ended"
-                    and overall == "in_progress"
-                    and last_at is not None
-                    and at - last_at > ATTENTION_SECONDS
-                ),
                 **(flagged.get(row.id, NO_METRICS) if row is not None else NO_METRICS),
             }
         )
+        # 需要留意 counts only the tutor's marks (危險傾向／惡意離題), never idle time: a reference
+        # for the teacher, not a score, and it stays after the activity ends or the student is done.
+        students[-1]["attention"] = bool(students[-1]["marks"])
 
     return {
         "activity_id": activity.id,

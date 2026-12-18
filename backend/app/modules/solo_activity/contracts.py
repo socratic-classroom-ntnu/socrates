@@ -299,7 +299,7 @@ class SoloProgressSummaryView(View):
     enrolled: int
     started: int
     done: int  # completed the attempt
-    attention: int
+    attention: int  # students with attention (at least one mark)
 
 
 class SoloProgressCellView(View):
@@ -392,7 +392,7 @@ class SoloStudentProgressView(View):
     final_status: FinalStatus | None
     # The later of the last message and the attempt's last update; None before starting.
     last_activity_at: float | None
-    attention: bool  # activity not ended, in progress and idle for over ATTENTION_SECONDS
+    attention: bool  # marks is not empty (需要留意); idle time does not count
     # From the tutor's flags (solo_activity/metrics.py); None before the first student message.
     metrics: SoloMetricsView | None
     # 危險傾向／惡意離題 on any message: the teacher's row is marked; the student never sees it.
@@ -442,6 +442,13 @@ class TeacherStanceView(View):
     at: float
 
 
+class TeacherMarkedMessageView(View):
+    """A student message the tutor marked (危險傾向／惡意離題); only the teacher's views carry it."""
+
+    message_id: str
+    marks: list[SoloMark]
+
+
 class TeacherScenarioView(View):
     index: int
     id: str
@@ -462,6 +469,9 @@ class TeacherScenarioView(View):
     # Where the student's stated position sits in the activity's stance space, oldest first: a
     # change of mind adds one and the earlier ones stay. Empty without a stance space.
     stances: list[TeacherStanceView]
+    # The student messages of this scenario the tutor marked, oldest first (the same messages as
+    # mark_message_ids in the progress view). Not affected by `after`. A reference, not a score.
+    marked_messages: list[TeacherMarkedMessageView]
 
 
 class TeacherAttemptView(View):
@@ -547,6 +557,12 @@ class SoloAnalysisStudentView(View):
     reason_summary: str
     relevant_conditions: list[str]
     final_status: FinalStatus | None  # as in SoloStudentProgressView
+    # As in SoloStudentProgressView: 需要留意 and the messages behind it (the transcript has them).
+    marks: list[SoloMark]
+    mark_message_ids: list[str]
+    # The final summary the student confirmed (each scenario's position, why it moved, the final
+    # position, quotes that point back to messages); None unless final_status is confirmed.
+    final_summary: FinalSummaryView | None
 
 
 class SoloActivityAnalysisView(View):

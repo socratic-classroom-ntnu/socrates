@@ -133,7 +133,7 @@ const progress = {
   students: [
     { metrics: null, marks: [], mark_message_ids: [], enrollment_id: 'e-1', display_name: '小華', kind: 'registered', guest_number: null, final_status: null, overall: 'done', review_status: 'in_progress', attention: false, last_activity_at: now - 600,
       cells: [{ status: 'confirmed', turns: 4 }, { status: 'confirmed', turns: 3 }] },
-    { metrics: null, marks: [], mark_message_ids: [], enrollment_id: 'e-2', display_name: '阿明', kind: 'registered', guest_number: null, final_status: null, overall: 'in_progress', review_status: 'not_started', attention: true, last_activity_at: now - 1800,
+    { metrics: null, marks: ['danger_tendency'], mark_message_ids: ['m-2'], enrollment_id: 'e-2', display_name: '阿明', kind: 'registered', guest_number: null, final_status: null, overall: 'in_progress', review_status: 'not_started', attention: true, last_activity_at: now - 1800,
       cells: [{ status: 'confirming', turns: 6 }] },
     { metrics: null, marks: [], mark_message_ids: [], enrollment_id: 'e-3', display_name: '佳穎', kind: 'registered', guest_number: null, final_status: null, overall: 'in_progress', review_status: 'not_started', attention: false, last_activity_at: now - 60,
       cells: [{ status: 'confirmed', turns: 2 }, { status: 'in_dialogue', turns: 1 }] },
@@ -143,7 +143,7 @@ const progress = {
 } satisfies S['SoloActivityProgressView']
 
 const analysisStudent = (enrollment_id: string, display_name: string, current_position: string, reason_summary: string, confirmed_scenarios = 2) =>
-  ({ enrollment_id, display_name, kind: 'registered', guest_number: null, final_status: null, confirmed_scenarios, current_position, reason_summary, relevant_conditions: ['人數差距很大'] }) satisfies S['SoloAnalysisStudentView']
+  ({ enrollment_id, display_name, kind: 'registered', guest_number: null, final_status: null, confirmed_scenarios, current_position, reason_summary, relevant_conditions: ['人數差距很大'], marks: [], mark_message_ids: [], final_summary: null }) satisfies S['SoloAnalysisStudentView']
 
 const analysis = {
   activity_id: 'a-ended', course_id: 'c-1', course_name: '哲學導論', title: '第二週：說謊可以嗎', status: 'ended',

@@ -7,6 +7,7 @@ import pytest
 
 from app.modules.ai_providers import classroom_gateway, service as ai_service
 from app.modules.app_shell import practice_startup
+from app.modules.llm_runtime import policy as solo_policy
 from app.modules.solo_activity import service as solo_service
 from tests.course_management.conftest import client  # noqa: F401
 from tests.course_management.conftest import user
@@ -56,3 +57,13 @@ def at(monkeypatch):
 def student(client):  # noqa: F811 — shared pytest fixture
     prepare_practice()
     return user(client, "ming")
+
+
+@pytest.fixture(autouse=True)
+def one_turn_solo_floor(request, monkeypatch):
+    """The flow tests here (confirm, revise, extension, final summary, voice…) script one reply
+    before the summary may be confirmed, as when the solo floor was one turn. They test those
+    flows, not the floor, so they keep a floor of one; the real floor (MIN_SOLO_TURNS, fb024) is
+    tested by the tests marked ``real_solo_floor``."""
+    if request.node.get_closest_marker("real_solo_floor") is None:
+        monkeypatch.setattr(solo_policy, "MIN_SOLO_TURNS", 1)

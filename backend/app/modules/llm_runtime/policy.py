@@ -2,6 +2,10 @@
 
 from app.modules.llm_runtime.contracts import Observations
 
+# 單人活動：一個情境裡學生至少要回這麼多則（開場追問之後算起），才可以確認整理。
+# 1 太快：學生說「三句話就總結、沒有被挑戰」（fb024），Arthur 12-02 選把它提到 3。
+MIN_SOLO_TURNS = 3
+
 # 單人活動：距離立場改變那一輪（算 0）至少要過這麼多輪，才可以確認；即改變後的下一輪仍不確認。
 TURNS_AFTER_SHIFT = 2
 
@@ -24,14 +28,16 @@ def should_advance(
     turn_count: int,
     turns_since_shift: int | None = None,
     turns_since_revise: int | None = None,
+    solo: bool = False,
 ) -> bool:
     """完整的推進判準：地板 + 三條件 + 立場未改變。
 
     `turns_since_shift` 是距離最近一次「立場改變」那一輪已經過的輪數（沒有改變過就是
     None）；`turns_since_revise` 是距離「不太對」之後第一則學生訊息那一輪已經過的輪數
-    （沒有說過不太對就是 None）。只有單人活動傳入這兩個參數。
+    （沒有說過不太對就是 None）。只有單人活動傳入這兩個參數，並設 `solo`：單人活動的地板是
+    MIN_SOLO_TURNS，一對一 ladder 對話與分組課仍是 1。
     """
-    if turn_count < 1:
+    if turn_count < (MIN_SOLO_TURNS if solo else 1):
         return False
     if obs.position_shifted:
         return False

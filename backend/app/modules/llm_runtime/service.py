@@ -31,6 +31,7 @@ def should_advance(
     turn_count: int,
     turns_since_shift: int | None = None,
     turns_since_revise: int | None = None,
+    solo: bool = False,
 ) -> bool:
     """The advance criteria (single source: llm_runtime/policy.py), looked up at call time."""
     from app.modules.llm_runtime import policy
@@ -40,6 +41,7 @@ def should_advance(
         turn_count,
         turns_since_shift=turns_since_shift,
         turns_since_revise=turns_since_revise,
+        solo=solo,
     )
 
 

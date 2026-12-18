@@ -17,7 +17,7 @@ export function JoinCodeForm({ variant }: { variant: 'inline' | 'phone' }) {
     void lookUp(value)
   }
 
-  return <form className={`join-code join-code--${variant}`} onSubmit={submit} noValidate>
+  return <form data-tour={variant === 'inline' ? 'join-course' : variant === 'phone' ? 'phone-join-course' : undefined} className={`join-code join-code--${variant}`} onSubmit={submit} noValidate>
     <div className="join-code__row">
       {variant === 'phone' && <ScanButton className="join-code__button join-code__scan" codeField={codeField} />}
       <label htmlFor={id} className="sr-only">{t('join.label')}</label>

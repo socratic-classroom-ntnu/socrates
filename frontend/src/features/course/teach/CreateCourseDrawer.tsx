@@ -21,7 +21,10 @@ const MAX: Record<Field, number> = { name: 120, teacher_name: 64, intro: 4000, g
  * T1: the drawer that creates a course and opens its page.
  * 從題庫「使用這題」→「建立課程」來的（`question`）：建好後直接到新課程的新增活動頁，帶入那一題。
  */
-export function CreateCourseDrawer({ onClose, question }: { onClose(): void; question?: QuestionSource | null }) {
+export function CreateCourseDrawer({ onClose, question }: {
+  onClose(): void
+  question?: QuestionSource | null
+}) {
   const { t } = useT('teach')
   const { account } = useAuth()
   const navigate = useNavigate()

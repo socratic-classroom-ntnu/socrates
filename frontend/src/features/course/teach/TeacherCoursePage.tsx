@@ -54,7 +54,7 @@ export function TeacherCoursePage() {
     { key: 'settings', to: base + '/settings', label: t('course.tabs.settings') },
   ]
 
-  return <main className="teach-page">
+  return <main data-tour="teacher-course-main" className="teach-page">
     <header className="teach-head">
       <div className="teach-head__title">
         <nav className="teach-head__crumb" aria-label={t('course.breadcrumbLabel')}>

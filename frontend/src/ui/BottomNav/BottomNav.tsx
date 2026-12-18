@@ -12,6 +12,8 @@ export type BottomNavItem = {
   current?: boolean
   /** Accessible description of the dot on the icon. */
   dotLabel?: string
+  /** Optional onboarding target for the phone tour. */
+  dataTour?: string
   onSelect?(): void
   /** 按鈕打開的面板開著時為 true（aria-expanded），外觀同選取中。 */
   expanded?: boolean
@@ -32,8 +34,8 @@ export function BottomNav({ label, items, className }: { label: string; items: B
       </>
       const active = classNames(styles.item, (item.current || item.expanded) && styles.active)
       return item.to !== undefined
-        ? <Link key={item.key} to={item.to} className={active} aria-current={item.current ? 'page' : undefined}>{body}</Link>
-        : <button key={item.key} ref={item.buttonRef} type="button" className={active} aria-haspopup="dialog" aria-expanded={!!item.expanded} onClick={item.onSelect}>{body}</button>
+        ? <Link key={item.key} to={item.to} data-tour={item.dataTour} className={active} aria-current={item.current ? 'page' : undefined}>{body}</Link>
+        : <button key={item.key} ref={item.buttonRef} data-tour={item.dataTour} type="button" className={active} aria-haspopup="dialog" aria-expanded={!!item.expanded} onClick={item.onSelect}>{body}</button>
     })}
   </nav>
 }

@@ -549,6 +549,16 @@
             "title": "Points",
             "type": "integer"
           },
+          "student_tour_completed": {
+            "default": false,
+            "title": "Student Tour Completed",
+            "type": "boolean"
+          },
+          "teacher_tour_completed": {
+            "default": false,
+            "title": "Teacher Tour Completed",
+            "type": "boolean"
+          },
           "username": {
             "title": "Username",
             "type": "string"
@@ -5527,6 +5537,16 @@
             "title": "Points",
             "type": "integer"
           },
+          "student_tour_completed": {
+            "default": false,
+            "title": "Student Tour Completed",
+            "type": "boolean"
+          },
+          "teacher_tour_completed": {
+            "default": false,
+            "title": "Teacher Tour Completed",
+            "type": "boolean"
+          },
           "username": {
             "title": "Username",
             "type": "string"
@@ -5787,6 +5807,24 @@
           "id"
         ],
         "title": "NotificationReadInput",
+        "type": "object"
+      },
+      "OnboardingComplete": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "enum": [
+              "student",
+              "teacher"
+            ],
+            "title": "Audience",
+            "type": "string"
+          }
+        },
+        "required": [
+          "audience"
+        ],
+        "title": "OnboardingComplete",
         "type": "object"
       },
       "Option": {
@@ -11280,6 +11318,44 @@
           }
         },
         "summary": "Update Locale"
+      }
+    },
+    "/api/v2/account/onboarding": {
+      "patch": {
+        "operationId": "complete_onboarding_api_v2_account_onboarding_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingComplete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Complete Onboarding"
       }
     },
     "/api/v2/account/password": {

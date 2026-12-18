@@ -51,7 +51,7 @@ function StudentHome({ phone }: { phone: boolean }) {
       {phone && <JoinCodeForm variant="phone" />}
     </div>
     <GuestHomeNotices account={account} />
-    <section className="home__panel" aria-labelledby="home-learning-title">
+    <section data-tour="home-courses" className="home__panel" aria-labelledby="home-learning-title">
       <div className="home__bar">
         <h2 id="home-learning-title" className="home__title">
           {t('learn.title')}{count > 0 && <span className="home__count"> {t('learn.count', { count })}</span>}
@@ -98,12 +98,12 @@ function TeacherHome() {
   const empty = data !== null && data.teaching.length === 0
   return <main className="home">
     <Greeting />
-    <section className="home__panel" aria-labelledby="home-teaching-title">
+    <section data-tour="teacher-courses" className="home__panel" aria-labelledby="home-teaching-title">
       <div className="home__bar">
         <h2 id="home-teaching-title" className="home__title">
           {t('teach.title')}{data && data.teaching.length > 0 && <span className="home__count"> {t('teach.count', { count: data.teaching.length })}</span>}
         </h2>
-        {!empty && <Button variant="primary" onClick={openCreate}><span aria-hidden="true">+</span>{t('create')}</Button>}
+        {!empty && <Button data-tour="teacher-create" variant="primary" onClick={openCreate}><span aria-hidden="true">+</span>{t('create')}</Button>}
       </div>
       {lists.loading && !data && <div aria-busy="true" className="home__loading" />}
       {!data && !lists.loading && <FormError role="alert">{t('loadFailed')}</FormError>}
@@ -112,7 +112,7 @@ function TeacherHome() {
           <EmptyClassroomIllustration />
           <h3>{t('empty.teachTitle')}</h3>
           <p>{t('empty.teachBody')}</p>
-          <Button variant="primary" className="home__create-first" onClick={openCreate}><span aria-hidden="true">+</span>{t('empty.teachCreate')}</Button>
+          <Button data-tour="teacher-create" variant="primary" className="home__create-first" onClick={openCreate}><span aria-hidden="true">+</span>{t('empty.teachCreate')}</Button>
           <ol className="home__steps" aria-label={t('empty.stepsLabel')}>
             {(['create', 'invite', 'activity'] as const).map((step, index) => <li key={step}>
               <span className="home__step-number" aria-hidden="true">{index + 1}</span>

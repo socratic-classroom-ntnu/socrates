@@ -2,6 +2,9 @@ import { BrowserRouter } from 'react-router-dom'
 import { AppRoutes } from './app/routes'
 import { DocumentTitle } from './app/documentTitle'
 import { ROUTER_FUTURE } from './app/routerFuture'
+import { StudentDesktopTour } from './app/StudentDesktopTour'
+import { StudentPhoneTour } from './app/StudentPhoneTour'
+import { TeacherDesktopTour } from './app/TeacherDesktopTour'
 import { SessionSwitchedBanner } from './features/auth/SessionSwitchedBanner'
 import { AuthProvider } from './features/auth/AuthContext'
 import { FeedbackLayer } from './features/feedback/FeedbackLayer'
@@ -18,6 +21,9 @@ export default function App() {
     <AuthProvider>
       <PublicConfigProvider>
         <AppRoutes />
+        <StudentDesktopTour />
+        <StudentPhoneTour />
+        <TeacherDesktopTour />
         <FeedbackLayer />
         <SessionSwitchedBanner />
         <DevConsole />

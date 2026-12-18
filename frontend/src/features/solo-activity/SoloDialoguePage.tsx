@@ -233,7 +233,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
           <span>{t('dialogue.subtitle')}</span>
         </div>
         {/* fb001: a plain way out besides the logo; a practice dialogue goes back to 我的練習 */}
-        <Link className="solo-dialogue__exit" to={practice ? '/my-dialogues' : `/learn/courses/${view.course_id}`}>
+        <Link data-tour={practice ? 'dialogue-back' : undefined} className="solo-dialogue__exit" to={practice ? '/my-dialogues' : `/learn/courses/${view.course_id}`}>
           {t(practice ? 'dialogue.backToPractice' : 'dialogue.backToCourse')}
         </Link>
         <span className="solo-dialogue__count">{t('dialogue.count', { current: view.scenario_index + 1 })}</span>

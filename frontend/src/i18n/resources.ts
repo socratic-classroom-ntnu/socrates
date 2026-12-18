@@ -9,7 +9,9 @@ import hantBank from './locales/zh-Hant/bank';
 import esTeacherBank from './locales/es/teacherBank';
 import enTeacherBank from './locales/en/teacherBank';
 import hansTeacherBank from './locales/zh-Hans/teacherBank';
+import hansTour from './locales/zh-Hans/tour';
 import hantTeacherBank from './locales/zh-Hant/teacherBank';
+import hantTour from './locales/zh-Hant/tour';
 import enAuth from './locales/en/auth';
 import enCommon from './locales/en/common';
 import enFeedback from './locales/en/feedback';
@@ -23,6 +25,7 @@ import enShell from './locales/en/shell';
 import enSolo from './locales/en/solo';
 import enPractice from './locales/en/practice';
 import enTeach from './locales/en/teach';
+import enTour from './locales/en/tour';
 import esAuth from './locales/es/auth';
 import esCommon from './locales/es/common';
 import esFeedback from './locales/es/feedback';
@@ -36,6 +39,7 @@ import esShell from './locales/es/shell';
 import esSolo from './locales/es/solo';
 import esPractice from './locales/es/practice';
 import esTeach from './locales/es/teach';
+import esTour from './locales/es/tour';
 import hansAuth from './locales/zh-Hans/auth';
 import hansCommon from './locales/zh-Hans/common';
 import hansFeedback from './locales/zh-Hans/feedback';
@@ -64,15 +68,15 @@ import hantPractice from './locales/zh-Hant/practice';
 import hantTeach from './locales/zh-Hant/teach';
 import type { Locale } from './locale';
 
-export const NAMESPACES = ['common', 'auth', 'shell', 'teach', 'home', 'join', 'learn', 'editor', 'solo', 'practice', 'guest', 'feedback', 'admin', 'notifications', 'bank', 'teacherBank'] as const;
+export const NAMESPACES = ['common', 'auth', 'shell', 'teach', 'home', 'join', 'learn', 'editor', 'solo', 'practice', 'guest', 'feedback', 'admin', 'notifications', 'bank', 'teacherBank', 'tour'] as const;
 export type Namespace = typeof NAMESPACES[number];
 
 // Bundled up front: four small locales are cheaper than a loading state on every page.
-const sourceResources = { common: hantCommon, auth: hantAuth, shell: hantShell, teach: hantTeach, home: hantHome, join: hantJoin, learn: hantLearn, editor: hantEditor, solo: hantSolo, practice: hantPractice, guest: hantGuest, feedback: hantFeedback, admin: hantAdmin, notifications: hantNotifications, bank: hantBank, teacherBank: hantTeacherBank };
+const sourceResources = { common: hantCommon, auth: hantAuth, shell: hantShell, teach: hantTeach, home: hantHome, join: hantJoin, learn: hantLearn, editor: hantEditor, solo: hantSolo, practice: hantPractice, guest: hantGuest, feedback: hantFeedback, admin: hantAdmin, notifications: hantNotifications, bank: hantBank, teacherBank: hantTeacherBank, tour: hantTour };
 
 export const resources: Record<Locale, Record<Namespace, unknown>> = {
   'zh-Hant': sourceResources,
-  'zh-Hans': { common: hansCommon, auth: hansAuth, shell: hansShell, teach: hansTeach, home: hansHome, join: hansJoin, learn: hansLearn, editor: hansEditor, solo: hansSolo, practice: hansPractice, guest: hansGuest, feedback: hansFeedback, admin: hansAdmin, notifications: hansNotifications, bank: hansBank, teacherBank: hansTeacherBank },
-  en: { common: enCommon, auth: enAuth, shell: enShell, teach: enTeach, home: enHome, join: enJoin, learn: enLearn, editor: enEditor, solo: enSolo, practice: enPractice, guest: enGuest, feedback: enFeedback, admin: enAdmin, notifications: enNotifications, bank: enBank, teacherBank: enTeacherBank },
-  es: { common: esCommon, auth: esAuth, shell: esShell, teach: esTeach, home: esHome, join: esJoin, learn: esLearn, editor: esEditor, solo: esSolo, practice: esPractice, guest: esGuest, feedback: esFeedback, admin: esAdmin, notifications: esNotifications, bank: esBank, teacherBank: esTeacherBank },
+  'zh-Hans': { common: hansCommon, auth: hansAuth, shell: hansShell, teach: hansTeach, home: hansHome, join: hansJoin, learn: hansLearn, editor: hansEditor, solo: hansSolo, practice: hansPractice, guest: hansGuest, feedback: hansFeedback, admin: hansAdmin, notifications: hansNotifications, bank: hansBank, teacherBank: hansTeacherBank, tour: hansTour },
+  en: { common: enCommon, auth: enAuth, shell: enShell, teach: enTeach, home: enHome, join: enJoin, learn: enLearn, editor: enEditor, solo: enSolo, practice: enPractice, guest: enGuest, feedback: enFeedback, admin: enAdmin, notifications: enNotifications, bank: enBank, teacherBank: enTeacherBank, tour: enTour },
+  es: { common: esCommon, auth: esAuth, shell: esShell, teach: esTeach, home: esHome, join: esJoin, learn: esLearn, editor: esEditor, solo: esSolo, practice: esPractice, guest: esGuest, feedback: esFeedback, admin: esAdmin, notifications: esNotifications, bank: esBank, teacherBank: esTeacherBank, tour: esTour },
 };

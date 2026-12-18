@@ -13,6 +13,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    op.add_column(
         "accounts",
         sa.Column(
             "student_tour_completed", sa.Boolean(), server_default=sa.false(), nullable=False

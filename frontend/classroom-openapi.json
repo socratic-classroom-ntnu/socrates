@@ -3392,6 +3392,142 @@
         "title": "CredentialUpdate",
         "type": "object"
       },
+      "DecisionFactorCountView": {
+        "additionalProperties": false,
+        "properties": {
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "student_count": {
+            "title": "Student Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "factor_id",
+          "student_count"
+        ],
+        "title": "DecisionFactorCountView",
+        "type": "object"
+      },
+      "DecisionFactorView": {
+        "additionalProperties": false,
+        "properties": {
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionSourceView"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "factor_id",
+          "sources"
+        ],
+        "title": "DecisionFactorView",
+        "type": "object"
+      },
+      "DecisionFactorsView": {
+        "additionalProperties": false,
+        "description": "Class counts cover the shared opening scenario only. Later questions are individual.",
+        "properties": {
+          "activity_id": {
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "stances": {
+            "items": {
+              "$ref": "#/components/schemas/FactorStanceView"
+            },
+            "title": "Stances",
+            "type": "array"
+          },
+          "students": {
+            "items": {
+              "$ref": "#/components/schemas/FactorStudentView"
+            },
+            "title": "Students",
+            "type": "array"
+          },
+          "taxonomy_version": {
+            "title": "Taxonomy Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "activity_id",
+          "revision_id",
+          "taxonomy_version",
+          "stances",
+          "students"
+        ],
+        "title": "DecisionFactorsView",
+        "type": "object"
+      },
+      "DecisionSourceView": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "Zero-based exclusive offset in UTF-16 code units into SoloMessageView.text; text.slice(start, end) equals quote.",
+            "minimum": 1.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "message_id": {
+            "description": "ID of the student message whose exact text contains quote.",
+            "minLength": 1,
+            "title": "Message Id",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "tutor",
+              "rule"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "quote": {
+            "description": "Exact, unnormalised substring of the referenced SoloMessageView.text.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Quote",
+            "type": "string"
+          },
+          "start": {
+            "description": "Zero-based inclusive offset in UTF-16 code units to quote's first exact occurrence in SoloMessageView.text.",
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "message_id",
+          "quote",
+          "start",
+          "end",
+          "method"
+        ],
+        "title": "DecisionSourceView",
+        "type": "object"
+      },
       "DeleteAccountCoursesView": {
         "additionalProperties": false,
         "properties": {
@@ -3759,6 +3895,145 @@
           "cases"
         ],
         "title": "EvalReportView",
+        "type": "object"
+      },
+      "FactorScenarioView": {
+        "additionalProperties": false,
+        "properties": {
+          "current_position": {
+            "title": "Current Position",
+            "type": "string"
+          },
+          "evidence_status": {
+            "enum": [
+              "classified",
+              "no_verified_quote",
+              "unclassified"
+            ],
+            "title": "Evidence Status",
+            "type": "string"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionFactorView"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "scenario_index": {
+            "title": "Scenario Index",
+            "type": "integer"
+          },
+          "stance_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Id"
+          },
+          "stance_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Label"
+          }
+        },
+        "required": [
+          "scenario_index",
+          "current_position",
+          "stance_id",
+          "stance_label",
+          "evidence_status",
+          "factors"
+        ],
+        "title": "FactorScenarioView",
+        "type": "object"
+      },
+      "FactorStanceView": {
+        "additionalProperties": false,
+        "properties": {
+          "classified_count": {
+            "title": "Classified Count",
+            "type": "integer"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionFactorCountView"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "stance_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Id"
+          },
+          "stance_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Label"
+          },
+          "student_count": {
+            "title": "Student Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stance_id",
+          "stance_label",
+          "student_count",
+          "classified_count",
+          "factors"
+        ],
+        "title": "FactorStanceView",
+        "type": "object"
+      },
+      "FactorStudentView": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "enrollment_id": {
+            "title": "Enrollment Id",
+            "type": "string"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/FactorScenarioView"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enrollment_id",
+          "display_name",
+          "scenarios"
+        ],
+        "title": "FactorStudentView",
         "type": "object"
       },
       "FeaturesView": {
@@ -16463,6 +16738,49 @@
           }
         },
         "summary": "Start Attempt",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/decision-factors": {
+      "get": {
+        "description": "Teacher only. Reasons grounded in the student's confirmed, cited viewpoints.",
+        "operationId": "get_decision_factors_api_v2_solo_activities__activity_id__decision_factors_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionFactorsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Decision Factors",
         "tags": [
           "solo"
         ]

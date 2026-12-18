@@ -1,4 +1,7 @@
+import decisionFactors from './decisionFactors.json';
+
 export default {
+  decisionFactors,
   activity: {
     completed: '已完成', completedNext: '你已经完成这个活动，可以回头看看最终统整。',
     back: '课程', breadcrumbLabel: '课程路径', notFound: '找不到这个活动', home: '回到首页',

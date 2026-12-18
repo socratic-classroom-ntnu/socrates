@@ -77,6 +77,10 @@ export interface components { schemas: {
   "CreateProfile": { "name": string; "adapter": string; "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model": string; "credential_mode": "PERSISTENT" | "SESSION"; "credential"?: (string | null) };
   "CreateRoom": { "script_id": string };
   "CredentialUpdate": { "credential": string; "credential_mode": "PERSISTENT" | "SESSION" };
+  "DecisionFactorCountView": { "factor_id": string; "student_count": number };
+  "DecisionFactorView": { "factor_id": string; "sources": Array<components["schemas"]["DecisionSourceView"]> };
+  "DecisionFactorsView": { "activity_id": string; "revision_id": (string | null); "taxonomy_version": string; "stances": Array<components["schemas"]["FactorStanceView"]>; "students": Array<components["schemas"]["FactorStudentView"]> };
+  "DecisionSourceView": { /** ID of the student message whose exact text contains quote. */ "message_id": string; /** Exact, unnormalised substring of the referenced SoloMessageView.text. */ "quote": string; /** Zero-based inclusive offset in UTF-16 code units to quote's first exact occurrence in SoloMessageView.text. */ "start": number; /** Zero-based exclusive offset in UTF-16 code units into SoloMessageView.text; text.slice(start, end) equals quote. */ "end": number; "method": "tutor" | "rule" };
   "DeleteAccountCoursesView": { "can_delete": boolean; "courses": Array<string> };
   "DeleteAccountRequest": { "username": string };
   "DeleteAccountView": { "status": "ACCOUNT_DELETED" };
@@ -87,6 +91,9 @@ export interface components { schemas: {
   "EvalCaseView": { "id": string; "category": string; "messages": Array<string>; "locale": string; "runs": number; "schema": (number | null); "move": (number | null); "flags": (number | null); "check": (number | null); "language": (number | null); "leaked": number; "notes": Array<string> };
   "EvalMeasureView": { "key": "schema" | "flags" | "move" | "check" | "language" | "citations"; "rate": (number | null); "count": number };
   "EvalReportView": { "scenario": string; "tutor_goal": string; "days": number; "runs": number; "leaked": number; "totals": Array<components["schemas"]["EvalMeasureView"]>; "cases": Array<components["schemas"]["EvalCaseView"]> };
+  "FactorScenarioView": { "scenario_index": number; "current_position": string; "stance_id": (string | null); "stance_label": (string | null); "evidence_status": "classified" | "no_verified_quote" | "unclassified"; "factors": Array<components["schemas"]["DecisionFactorView"]> };
+  "FactorStanceView": { "stance_id": (string | null); "stance_label": (string | null); "student_count": number; "classified_count": number; "factors": Array<components["schemas"]["DecisionFactorCountView"]> };
+  "FactorStudentView": { "enrollment_id": string; "display_name": string; "scenarios": Array<components["schemas"]["FactorScenarioView"]> };
   "FeaturesView": { "group_mode": boolean; "voice_mode": boolean };
   "FeedbackCreate": { "kind"?: ("problem" | "suggestion" | "other" | null); "message": string; "contact"?: (string | null); "page": string; "viewport": components["schemas"]["Viewport"]; "locale": string; "screenshot"?: (components["schemas"]["ScreenshotUpload"] | null) };
   "FeedbackCreated": { "id": string };
@@ -323,6 +330,10 @@ export interface requestComponents { schemas: {
   "CreateProfile": { "name": string; "adapter": string; "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model": string; "credential_mode"?: "PERSISTENT" | "SESSION"; "credential"?: (string | null) };
   "CreateRoom": { "script_id": string };
   "CredentialUpdate": { "credential": string; "credential_mode": "PERSISTENT" | "SESSION" };
+  "DecisionFactorCountView": { "factor_id": string; "student_count": number };
+  "DecisionFactorView": { "factor_id": string; "sources": Array<requestComponents["schemas"]["DecisionSourceView"]> };
+  "DecisionFactorsView": { "activity_id": string; "revision_id": (string | null); "taxonomy_version": string; "stances": Array<requestComponents["schemas"]["FactorStanceView"]>; "students": Array<requestComponents["schemas"]["FactorStudentView"]> };
+  "DecisionSourceView": { /** ID of the student message whose exact text contains quote. */ "message_id": string; /** Exact, unnormalised substring of the referenced SoloMessageView.text. */ "quote": string; /** Zero-based inclusive offset in UTF-16 code units to quote's first exact occurrence in SoloMessageView.text. */ "start": number; /** Zero-based exclusive offset in UTF-16 code units into SoloMessageView.text; text.slice(start, end) equals quote. */ "end": number; "method": "tutor" | "rule" };
   "DeleteAccountCoursesView": { "can_delete": boolean; "courses": Array<string> };
   "DeleteAccountRequest": { "username": string };
   "DeleteAccountView": { "status": "ACCOUNT_DELETED" };
@@ -333,6 +344,9 @@ export interface requestComponents { schemas: {
   "EvalCaseView": { "id": string; "category": string; "messages": Array<string>; "locale": string; "runs": number; "schema": (number | null); "move": (number | null); "flags": (number | null); "check": (number | null); "language": (number | null); "leaked": number; "notes": Array<string> };
   "EvalMeasureView": { "key": "schema" | "flags" | "move" | "check" | "language" | "citations"; "rate": (number | null); "count": number };
   "EvalReportView": { "scenario": string; "tutor_goal": string; "days": number; "runs": number; "leaked": number; "totals": Array<requestComponents["schemas"]["EvalMeasureView"]>; "cases": Array<requestComponents["schemas"]["EvalCaseView"]> };
+  "FactorScenarioView": { "scenario_index": number; "current_position": string; "stance_id": (string | null); "stance_label": (string | null); "evidence_status": "classified" | "no_verified_quote" | "unclassified"; "factors": Array<requestComponents["schemas"]["DecisionFactorView"]> };
+  "FactorStanceView": { "stance_id": (string | null); "stance_label": (string | null); "student_count": number; "classified_count": number; "factors": Array<requestComponents["schemas"]["DecisionFactorCountView"]> };
+  "FactorStudentView": { "enrollment_id": string; "display_name": string; "scenarios": Array<requestComponents["schemas"]["FactorScenarioView"]> };
   "FeaturesView": { "group_mode": boolean; "voice_mode"?: boolean };
   "FeedbackCreate": { "kind"?: ("problem" | "suggestion" | "other" | null); "message": string; "contact"?: (string | null); "page": string; "viewport": requestComponents["schemas"]["Viewport"]; "locale": string; "screenshot"?: (requestComponents["schemas"]["ScreenshotUpload"] | null) };
   "FeedbackCreated": { "id": string };
@@ -843,6 +857,9 @@ export interface paths {
   };
   "/solo/activities/{activity_id}/attempt": {
     "post": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloAttemptView"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
+  };
+  "/solo/activities/{activity_id}/decision-factors": {
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["DecisionFactorsView"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
   };
   "/solo/activities/{activity_id}/progress": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloActivityProgressView"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };

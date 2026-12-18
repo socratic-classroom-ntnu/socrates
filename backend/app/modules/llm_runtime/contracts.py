@@ -204,10 +204,26 @@ class CitedSummary(Strict):
     points: list[SummaryPoint] = Field(min_length=1, max_length=8)
 
 
+class ReasonCitation(Citation):
+    """Omitted on older turns. An explicit empty list means no supported factor."""
+
+    factor_ids: list[str] | None = None
+
+    @field_validator("factor_ids", mode="before")
+    @classmethod
+    def tolerate_invalid_tags(cls, value: object) -> list[str] | None:
+        # Optional analytics must not invalidate the student's quotation or tutor reply.
+        if value is None:
+            return None
+        if not isinstance(value, list):
+            return []
+        return [item for item in value if isinstance(item, str)]
+
+
 class SoloSummary(PersonalSummary):
     """The per-turn candidate summary, plus the student's words it rests on."""
 
-    sources: list[Citation] = Field(max_length=5)
+    sources: list[ReasonCitation] = Field(max_length=5)
 
 
 class SoloTutorTurn(Strict):

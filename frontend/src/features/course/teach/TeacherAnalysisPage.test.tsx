@@ -19,7 +19,7 @@ const student = (index: number, extra: Partial<Student> = {}): Student => ({
   enrollment_id: `e-${index}`,
   display_name: `學生${index}`,
   kind: 'registered',
-  guest_number: null, final_status: null,
+  guest_number: null, final_status: null, marks: [], mark_message_ids: [], final_summary: null,
   confirmed_scenarios: 1,
   current_position: `立場${index}`,
   reason_summary: `理由${index}`,

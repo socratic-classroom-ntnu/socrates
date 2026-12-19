@@ -23,7 +23,7 @@ from app.modules.course_management.contracts import (
     status,
     teacher_actions,
 )
-from app.modules.course_management import enrollment
+from app.modules.course_management import enrollment, materials
 from app.modules.course_management.repositories import Activity, ActivityRevision, Course
 from app.modules.identity_access import service as identity
 from app.modules.identity_access.repositories import Account
@@ -46,6 +46,16 @@ def now() -> float:
 def _status(activity: Activity, at: float) -> ActivityStatus:
     # mypy without the SQLAlchemy plugin sees Mapped[...] columns, not the instance values.
     return status(cast(ActivityTimes, activity), at)
+
+
+def has_opened(activity: Activity, at: float) -> bool:
+    """Open or ended: what its students may see (給學生看的資料)."""
+    return _status(activity, at) in ("open", "ended")
+
+
+def has_ended(activity: Activity, at: float) -> bool:
+    """Ended: its materials are gone (materials.purge_ended)."""
+    return _status(activity, at) == "ended"
 
 
 def get_activity(db, activity_id: str) -> Activity:
@@ -272,7 +282,8 @@ def update_details(db, activity: Activity, data: ActivityDetailsUpdate, at: floa
 
 
 def delete(db, activity: Activity) -> None:
-    """Soft delete: hide the activity everywhere but keep it and its revisions.
+    """Soft delete: hide the activity everywhere but keep it and its revisions. Its materials
+    (the teacher's files) go at once, the same rule as ending it; a draft never published too.
 
     Attempts and statistics in solo_activity are not touched here; course_management does
     not import solo_activity.
@@ -280,6 +291,7 @@ def delete(db, activity: Activity) -> None:
     row = _lock_row(db, activity.id)
     row.deleted = True
     row.updated_at = time.time()
+    materials.purge_activity(db, row.id)
 
 
 def _has_unpublished_changes_for(activity: Activity, revision: ActivityRevision | None) -> bool:

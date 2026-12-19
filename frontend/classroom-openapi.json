@@ -966,6 +966,238 @@
         "title": "ActivityJoinResult",
         "type": "object"
       },
+      "ActivityMaterialChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "visible": {
+            "title": "Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "visible"
+        ],
+        "title": "ActivityMaterialChoice",
+        "type": "object"
+      },
+      "ActivityMaterialLink": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "ActivityMaterialLink",
+        "type": "object"
+      },
+      "ActivityMaterialList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityMaterialView"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ActivityMaterialList",
+        "type": "object"
+      },
+      "ActivityMaterialReader": {
+        "additionalProperties": false,
+        "description": "A reader material's main text, as the server read it when the teacher added the link.",
+        "properties": {
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "paragraphs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Paragraphs",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "url",
+          "fetched_at",
+          "paragraphs"
+        ],
+        "title": "ActivityMaterialReader",
+        "type": "object"
+      },
+      "ActivityMaterialSelection": {
+        "additionalProperties": false,
+        "description": "The whole list as the editor shows it, in order: materials not named are removed.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityMaterialChoice"
+            },
+            "maxItems": 12,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ActivityMaterialSelection",
+        "type": "object"
+      },
+      "ActivityMaterialUpload": {
+        "additionalProperties": false,
+        "description": "給學生看的資料's upload (multipart/form-data): one PDF.",
+        "properties": {
+          "file": {
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "ActivityMaterialUpload",
+        "type": "object"
+      },
+      "ActivityMaterialView": {
+        "additionalProperties": false,
+        "properties": {
+          "display": {
+            "enum": [
+              "pdf",
+              "youtube",
+              "embed",
+              "reader"
+            ],
+            "title": "Display",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pdf",
+              "youtube",
+              "link"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "readable": {
+            "title": "Readable",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          },
+          "visible": {
+            "title": "Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "display",
+          "title",
+          "source",
+          "url",
+          "video_id",
+          "page_count",
+          "visible",
+          "readable"
+        ],
+        "title": "ActivityMaterialView",
+        "type": "object"
+      },
       "ActivityNotice": {
         "properties": {
           "activity_id": {
@@ -9648,6 +9880,373 @@
         "title": "SoloScenarioView",
         "type": "object"
       },
+      "SoloSearchBody": {
+        "additionalProperties": false,
+        "description": "query: the student's words (may be empty when a suggested direction is picked).\nafter: the search this one follows up (追問一句).",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "kind": {
+            "default": "free",
+            "enum": [
+              "free",
+              "news",
+              "experts",
+              "opposing",
+              "terms"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "query": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "title": "SoloSearchBody",
+        "type": "object"
+      },
+      "SoloSearchDigestView": {
+        "additionalProperties": false,
+        "description": "查一查's 重點卡: a lead, up to three points and a 想一想 question. The whole summary stays in\nSoloSearchView.summary (看完整摘要).",
+        "properties": {
+          "lead": {
+            "title": "Lead",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchPointView"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "think": {
+            "title": "Think",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lead",
+          "points",
+          "think"
+        ],
+        "title": "SoloSearchDigestView",
+        "type": "object"
+      },
+      "SoloSearchExpertView": {
+        "additionalProperties": false,
+        "description": "One card of 專家怎麼說: a person (or an institution) who spoke on this issue, as a page the\nweb search returned says. identity is who they are (電腦科學家, 環境部); view is their view in\nthe student's language; url is that page, outlet its site and title its title.",
+        "properties": {
+          "identity": {
+            "title": "Identity",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outlet": {
+            "title": "Outlet",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "view": {
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "identity",
+          "view",
+          "url",
+          "outlet",
+          "title"
+        ],
+        "title": "SoloSearchExpertView",
+        "type": "object"
+      },
+      "SoloSearchList": {
+        "additionalProperties": false,
+        "description": "used: counted searches of this activity; in 我的練習, of every start of this topic.\navailable: whether the AI this activity runs on can search the web now (a course's own\nconnection, or the 系統 AI for 我的練習); False shows why 查一查 cannot be used before the\nstudent types.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "used",
+          "available",
+          "items"
+        ],
+        "title": "SoloSearchList",
+        "type": "object"
+      },
+      "SoloSearchMaterialView": {
+        "additionalProperties": false,
+        "description": "The teacher's material whose words match the search best (local match, no AI).",
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "material_id",
+          "title",
+          "excerpt"
+        ],
+        "title": "SoloSearchMaterialView",
+        "type": "object"
+      },
+      "SoloSearchPointView": {
+        "additionalProperties": false,
+        "description": "One 重點 of the 重點卡: label is its kind as the AI named it (真實案例, 研究 …); text may mark\nits key words with **…**, nothing else.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "text"
+        ],
+        "title": "SoloSearchPointView",
+        "type": "object"
+      },
+      "SoloSearchSourceView": {
+        "additionalProperties": false,
+        "description": "title and excerpt are in the student's language when the search translated them; then\ntranslated_from is the page's own language (BCP 47: en, ja, zh-Hans …). None: shown as cited.",
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "outlet": {
+            "title": "Outlet",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "translated_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated From"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "outlet",
+          "excerpt",
+          "translated_from"
+        ],
+        "title": "SoloSearchSourceView",
+        "type": "object"
+      },
+      "SoloSearchTermView": {
+        "additionalProperties": false,
+        "description": "One line of 名詞解釋: a term of the scenario and a short, plain meaning, on the page url.",
+        "properties": {
+          "meaning": {
+            "title": "Meaning",
+            "type": "string"
+          },
+          "term": {
+            "title": "Term",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "term",
+          "meaning",
+          "url"
+        ],
+        "title": "SoloSearchTermView",
+        "type": "object"
+      },
+      "SoloSearchView": {
+        "additionalProperties": false,
+        "properties": {
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "number"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloSearchDigestView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "experts": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchExpertView"
+            },
+            "title": "Experts",
+            "type": "array"
+          },
+          "glossary": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchTermView"
+            },
+            "title": "Glossary",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "free",
+              "news",
+              "experts",
+              "opposing",
+              "terms"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloSearchMaterialView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "results",
+              "empty",
+              "declined",
+              "off_topic"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "search_terms": {
+            "title": "Search Terms",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchSourceView"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "query",
+          "search_terms",
+          "outcome",
+          "counted",
+          "summary",
+          "digest",
+          "sources",
+          "material",
+          "suggestions",
+          "experts",
+          "glossary",
+          "created_at"
+        ],
+        "title": "SoloSearchView",
+        "type": "object"
+      },
       "SoloStudentProgressView": {
         "additionalProperties": false,
         "properties": {
@@ -10708,6 +11307,14 @@
               }
             ],
             "title": "Bank Item Id"
+          },
+          "material_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Material Ids",
+            "type": "array"
           },
           "scenario": {
             "anyOf": [
@@ -12376,6 +12983,198 @@
           }
         },
         "summary": "Activity Join Preview",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/api/v2/activities/{activity_id}/materials": {
+      "get": {
+        "operationId": "list_activity_materials_api_v2_activities__activity_id__materials_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityMaterialList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Activity Materials",
+        "tags": [
+          "activities"
+        ]
+      },
+      "put": {
+        "description": "The editor's whole 給學生看的資料 list. It is not part of the revision, so it may change\nafter the questions lock, as long as the activity can still be edited at all.",
+        "operationId": "choose_activity_materials_api_v2_activities__activity_id__materials_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityMaterialSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityMaterialList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose Activity Materials",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/api/v2/activities/{activity_id}/materials/{material_id}/file": {
+      "get": {
+        "description": "An uploaded PDF for the site's viewer. Typed as bytes so the contract gate sees a\nresponse model; returning a Response skips it.",
+        "operationId": "activity_material_file_api_v2_activities__activity_id__materials__material_id__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activity Material File",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/api/v2/activities/{activity_id}/materials/{material_id}/reader": {
+      "get": {
+        "operationId": "activity_material_reader_api_v2_activities__activity_id__materials__material_id__reader_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityMaterialReader"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activity Material Reader",
         "tags": [
           "activities"
         ]
@@ -15289,6 +16088,111 @@
         ]
       }
     },
+    "/api/v2/courses/{course_id}/activity-materials/link": {
+      "post": {
+        "description": "The server reads the link now: YouTube, a PDF, a page that may be framed, or reader text.",
+        "operationId": "add_activity_material_link_api_v2_courses__course_id__activity_materials_link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityMaterialLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityMaterialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Activity Material Link",
+        "tags": [
+          "courses"
+        ]
+      }
+    },
+    "/api/v2/courses/{course_id}/activity-materials/upload": {
+      "post": {
+        "operationId": "upload_activity_material_api_v2_courses__course_id__activity_materials_upload_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityMaterialUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityMaterialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Activity Material",
+        "tags": [
+          "courses"
+        ]
+      }
+    },
     "/api/v2/courses/{course_id}/students/{enrollment_id}": {
       "delete": {
         "description": "Remove a student from the course with every answer of theirs in it; there is no undo.",
@@ -17217,6 +18121,100 @@
           }
         },
         "summary": "Rename Radar Dimension",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/searches": {
+      "get": {
+        "description": "The student's own 查一查 in this activity (剛才查過的).",
+        "operationId": "get_searches_api_v2_solo_activities__activity_id__searches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoloSearchList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Searches",
+        "tags": [
+          "solo"
+        ]
+      },
+      "post": {
+        "description": "查一查: the provider is awaited outside the transaction that checked the student may.",
+        "operationId": "search_api_v2_solo_activities__activity_id__searches_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SoloSearchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoloSearchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search",
         "tags": [
           "solo"
         ]

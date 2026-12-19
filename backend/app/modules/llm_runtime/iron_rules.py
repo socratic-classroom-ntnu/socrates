@@ -45,9 +45,11 @@ KNOWN_CHECKS = frozenset(
 # also one of the tutor's ten flags left out (fixable() below).
 SHORT_RULES = frozenset({"string_too_short", "too_short"})
 TYPED_REASONS = frozenset({"WRONG_LANGUAGE", "NO_VALID_CITATION"})
+# 不合格產出留給 log 的開頭字數
+SAMPLE_CHARS = 80
 # Fields the model copies or picks from a fixed set rather than writes in output_locale.
 NOT_IN_LOCALE = frozenset(
-    {"quote", "normalized_text", "message_ref", "id", "stance_id", "move", "guard"}
+    {"quote", "normalized_text", "message_ref", "id", "stance_id", "move", "guard", "source_ids"}
     | {"confidence", "principle_label", "factor_ids"}
 )
 VISIBLE_FIELDS = ("reply_text", "text", "suggestion_text")
@@ -96,11 +98,13 @@ class IronRuleViolation(RuntimeError):
 
 
 class IronRuleCheckFailed(IronRuleViolation):
-    """重新產生後語言或引用仍不合格；reason 是原因代碼，呼叫端寫進 audit。"""
+    """重新產生後語言或引用仍不合格；reason 是原因代碼，呼叫端寫進 audit。
+    sample 是不合格產出（語言檢查看的那些文字）的開頭，給 log 判斷是哪裡不對，不含其他資料。"""
 
-    def __init__(self, kind: str, reason: str) -> None:
+    def __init__(self, kind: str, reason: str, sample: str = "") -> None:
         super().__init__(f"{kind}: {reason}")
         self.reason = reason
+        self.sample = sample
 
 
 # ---- L0／L1／L2 載入 ----
@@ -647,7 +651,9 @@ async def _guarded_call(
         audit = merge_usage(first, audit)
         reason = check(kind, result, hint, context, unshown)
         if reason in TYPED_REASONS:
-            raise IronRuleCheckFailed(kind, reason)
+            checked = {k: v for k, v in result.items() if k not in unshown}
+            sample = " ".join(_locale_texts(checked))[:SAMPLE_CHARS]
+            raise IronRuleCheckFailed(kind, reason, sample)
         if reason:
             reasons.append(reason)
             result = replace_visible(kind, result)

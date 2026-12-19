@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ApiError, api } from '../../../../contract/classroomClient'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import {
+  addActivityMaterialLink, ApiError, api, uploadActivityMaterial, type ActivityMaterial, type ActivityMaterialChoice,
+} from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
 import { useResource } from '../../../../contract/useResource'
 import { useAuth } from '../../../auth/AuthContext'
@@ -10,6 +12,7 @@ import { errorCode, errorMessage } from '../../../../i18n/errors'
 import { formatDateTime } from '../../../../i18n/format'
 import { useT } from '../../../../i18n/useT'
 import { Button, ButtonLink, describedBy, Field, FieldError, FieldHint, FormError, RequiredMark, StatusPill } from '../../../../ui'
+import type { AiMaterial } from '../../bank/AiDraftPanel'
 import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type TrialSource } from '../../bank/Trial'
 import { clipQuestion, pyStrip } from '../../bank/sameQuestion'
@@ -20,15 +23,16 @@ import {
   toEpochSeconds, validate,
 } from './editorState'
 import { ErrorSummary } from './ErrorSummary'
+import { MATERIAL_LIMITS, MaterialsCard } from './MaterialsCard'
+import { type AiMaterialState, dismissKeys, emptyAiState, presentKeys, readMaterialSnapshot, saveMaterialSnapshot } from './aiMaterials'
 import { locate } from './problemText'
 import { useActivityDraftRecovery } from './useActivityDraftRecovery'
-import { questionSource, useQuestionPrefill } from './useQuestionPrefill'
 import '../../../../styles/editor.css'
 
 type View = components['schemas']['ActivityTeacherView']
 type Course = components['schemas']['CourseTeacherView']
 type Mode = 'new' | 'draft' | 'published' | 'locked' | 'readonly'
-type NavState = { copiedFrom?: string; notice?: 'savedToList'; publishError?: string; publishStatus?: number; fromTrial?: boolean } | null
+type NavState = { copiedFrom?: string; copiedFromEnded?: boolean; notice?: 'savedToList'; publishError?: string; publishStatus?: number; fromTrial?: boolean } | null
 
 function modeOf(view: View | null): Mode {
   if (!view) return 'new'
@@ -102,37 +106,148 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   // AI 出題生成中不能「先試一次」：試答會離開這頁，右側欄加入的資料和生成結果都會不見
   const [aiGenerating, setAiGenerating] = useState(false)
   const coursePath = `/teach/courses/${course.id}`
+  // 給學生看的資料：上傳與加連結時就存進伺服器（還沒掛到活動上），按儲存時才把整份清單送出
+  // 從「先試一次」回來：去之前的清單（含 AI 帶入的標記）還在這個分頁的 sessionStorage 裡
+  const [snapshot] = useState(() => fromTrial && account ? readMaterialSnapshot(account.id, course.id) : null)
+  const [materials, setMaterials] = useState<ActivityMaterial[]>(snapshot?.materials ?? [])
+  const [materialsFailed, setMaterialsFailed] = useState(false)
+  // AI 出題帶入的是哪幾筆、老師按 × 移除過哪些（不再帶回）；只在這一頁，存檔前不打後端
+  const [ai, setAi] = useState<AiMaterialState>(snapshot?.ai ?? emptyAiState())
+  const [importing, setImporting] = useState(false)
+  const [importFailed, setImportFailed] = useState(0)
+  // 上傳與存檔會在兩次 render 之間交錯：存檔時要拿的是最新的清單，不是按下按鈕那一刻的
+  const materialsNow = useRef(materials)
+  // 清單有沒有動過（沒動就不送 PUT）；只有存檔流程讀它，不需要重畫
+  const changedNow = useRef(Boolean(snapshot?.materials.length))
+  const aiNow = useRef(ai)
+  aiNow.current = ai
+  const importQueue = useRef<Promise<void>>(Promise.resolve())
+  // 卡片上還在路上的上傳與加連結：存檔前要等它們回來，否則活動會在沒有附件的情況下發布
+  const pendingWork = useRef(new Set<Promise<void>>())
+  const viewId = view?.id ?? null
+  // 編輯既有活動：清單讀回來之前不能增刪，否則晚到的舊清單會蓋掉剛上傳的檔
+  const [materialsLoading, setMaterialsLoading] = useState(viewId !== null)
+  useEffect(() => {
+    if (!viewId) return
+    let live = true
+    ;(api(`/activities/${viewId}/materials`) as Promise<{ items: ActivityMaterial[] }>).then(
+      list => { if (live) { setMaterialsNow(list.items); setMaterialsLoading(false) } },
+      () => { if (live) { setMaterialsFailed(true); setMaterialsLoading(false) } },
+    )
+    return () => { live = false }
+  }, [viewId])
 
-  // 新增活動頁網址帶的題目（題庫 1/3〈新增活動頁帶入題目〉）：只在打開時讀一次
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [source] = useState(() => view ? null : questionSource(searchParams))
-  const prefill = useQuestionPrefill(source, question => {
-    edits.current += 1
-    setForm(current => ({ ...current, ...question }))
-    setDirty(true)
-  }, () => setSearchParams(current => {
-    // 帶入一次就從網址拿掉，之後重新整理照本機暫存平常的規則
-    const next = new URLSearchParams(current)
-    next.delete('topic')
-    next.delete('bankItem')
-    return next
-  }, { replace: true }))
-  const prefilling = prefill.status === 'loading'
+  function setMaterialsNow(items: ActivityMaterial[]) {
+    materialsNow.current = items
+    setMaterials(items)
+  }
 
-  // 讀題目時先不碰本機暫存；帶入成功時帶入的題目優先，不問要不要恢復
-  const draftKey = mode === 'readonly' || !account || prefilling ? null
+  function changeMaterials(items: ActivityMaterial[]) {
+    setMaterialsNow(items)
+    changedNow.current = true
+  }
+
+  function trackMaterialWork(work: Promise<void>) {
+    pendingWork.current.add(work)
+    const done = () => { pendingWork.current.delete(work) }
+    work.then(done, done)
+  }
+
+  /** Every upload, link and AI import still on its way has come back (each settles on its own). */
+  async function materialsSettled() {
+    while (pendingWork.current.size) await Promise.allSettled([...pendingWork.current])
+    await importQueue.current
+  }
+
+  function removedMaterial(item: ActivityMaterial) {
+    setAi(current => ({ ...current, dismissed: [...current.dismissed, ...dismissKeys(item, current)] }))
+  }
+
+  function restoredMaterial(item: ActivityMaterial) {
+    setAi(current => { const keys = dismissKeys(item, current); return { ...current, dismissed: current.dismissed.filter(key => !keys.includes(key)) } })
+  }
+
+  /** AI 出題 got a PDF or link: it joins 給學生看的資料 at once, through the same upload and link
+   * calls as the card. Not one already in the list, nor one the teacher took out with × on the card. */
+  function importAiMaterials(sources: AiMaterial[]) {
+    importQueue.current = importQueue.current.then(async () => {
+      const seen = presentKeys(materialsNow.current, aiNow.current)
+      const wanted = sources.filter(source => {
+        const keys = source.kind === 'pdf' ? [source.key, `pdfname:${source.file.name}`] : [source.key]
+        if (keys.some(key => seen.has(key) || aiNow.current.dismissed.includes(key))) return false
+        keys.forEach(key => seen.add(key))
+        return true
+      })
+      if (!wanted.length) return
+      setImporting(true)
+      setImportFailed(0)
+      let failed = 0
+      for (const source of wanted) {
+        if (materialsNow.current.length >= MATERIAL_LIMITS.perActivity) break
+        try {
+          const added = source.kind === 'pdf'
+            ? await uploadActivityMaterial(course.id, source.file)
+            : await addActivityMaterialLink(course.id, source.url)
+          aiNow.current = { ...aiNow.current, fromAi: { ...aiNow.current.fromAi, [added.id]: source.key } }
+          changeMaterials([...materialsNow.current, added])
+          setAi(aiNow.current)
+        } catch {
+          failed += 1
+        }
+      }
+      setImporting(false)
+      setImportFailed(failed)
+    })
+  }
+
+  /** × in AI 出題: the copy it brought into 給學生看的資料 goes too (never the teacher's own upload of
+   * the same file). Queued behind the imports, so one still uploading is taken out when it lands. */
+  function removeAiMaterial(key: string) {
+    importQueue.current = importQueue.current.then(() => {
+      const ids = Object.keys(aiNow.current.fromAi).filter(id => aiNow.current.fromAi[id] === key)
+      if (!ids.length) return
+      const fromAi = { ...aiNow.current.fromAi }
+      ids.forEach(id => { delete fromAi[id] })
+      aiNow.current = { ...aiNow.current, fromAi }
+      setAi(aiNow.current)
+      if (materialsNow.current.some(item => ids.includes(item.id))) changeMaterials(materialsNow.current.filter(item => !ids.includes(item.id)))
+    })
+  }
+
+  /** The whole list onto the activity; nothing to send when it was not touched. Everything in the
+   * list is for students (× takes one out). Callers wait for materialsSettled() first, and the card
+   * is blocked while saving, so the list sent is the one the teacher sees. */
+  async function saveMaterials(activityId: string) {
+    if (!changedNow.current) return
+    const items: ActivityMaterialChoice[] = materialsNow.current.map(item => ({ id: item.id, visible: true }))
+    const saved = await api(`/activities/${activityId}/materials`, 'PUT', { items }) as { items: ActivityMaterial[] }
+    setMaterialsNow(saved.items)
+    changedNow.current = false
+  }
+
+  const draftKey = mode === 'readonly' || !account ? null
     : activityDraftKey(account.id, view ? { kind: 'activity', activityId: view.id } : { kind: 'new', courseId: course.id })
   const recovery = useActivityDraftRecovery({
     key: draftKey, form, setForm: restored => { edits.current += 1; setForm(restored); setDirty(true) }, dirty, baseline,
-    skipOffer: prefill.status === 'filled',
     adopt: fromTrial,
   })
-  const trial = useTrialStart()
+  const trial = useTrialStart(beforeTrial, readyForTrial)
   // 跟後端一樣去掉頭尾空白再看（pyStrip，不用 trim）：兩欄都有字、在活動上限內才能試
   const trialTitle = pyStrip(form.title)
   const trialScenario = pyStrip(form.scenario)
+  // 試答的「老師的資料」就是目前清單上的資料（試答時複製一份，不動這裡的）
   const trialSource: TrialSource | null = trialTitle && trialScenario && trialTitle.length <= LIMITS.title && trialScenario.length <= LIMITS.scenario
-    ? { kind: 'typed', title: trialTitle, scenario: trialScenario } : null
+    && !importing
+    ? { kind: 'typed', title: trialTitle, scenario: trialScenario, materialIds: materials.map(item => item.id) } : null
+  /** 先試一次：等上傳、加連結、AI 帶入都回來，試答的「老師的資料」用那時的清單。 */
+  async function readyForTrial(source: TrialSource): Promise<TrialSource> {
+    await materialsSettled()
+    return source.kind === 'typed' ? { ...source, materialIds: materialsNow.current.map(item => item.id) } : source
+  }
+  async function beforeTrial() {
+    if (account && mode === 'new') saveMaterialSnapshot(account.id, course.id, { materials: materialsNow.current, ai: aiNow.current })
+    await recovery.saveNow()
+  }
 
   // 讀完暫存就把 navigation state 拿掉：之後重新整理照平常的規則（會問要不要恢復）
   const adopted = fromTrial && draftKey !== null && !recovery.checking
@@ -162,7 +277,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   }
 
   // 從右側欄或挑選視窗帶入題目（題庫 2/3）：只換兩欄，跟打字一樣會進本機暫存；
-  // 收合的卡片展開、游標到活動名稱，上次存檔留下的錯誤和「找不到這個題目」一併清掉
+  // 收合的卡片展開、游標到活動名稱，上次存檔留下的錯誤一併清掉
   function applyQuestion(question: { title: string; scenario: string }, from: 'bank' | 'ai' = 'bank') {
     if (from === 'ai') setAiFilled(current => current + 1)
     edits.current += 1
@@ -171,7 +286,6 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     setClientProblems([])
     setServerProblems([])
     setFailure(null)
-    prefill.dismiss()
     setClosed(false)
     setFocusField('title')
   }
@@ -238,9 +352,16 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   async function saveNew(publish: boolean) {
     if (!check()) return
     await run(async () => {
+      await materialsSettled()
       const sent = edits.current
       const created: View = await api(`/courses/${course.id}/activities`, 'POST', draftBody())
       await saved(sent)
+      try {
+        await saveMaterials(created.id)
+      } catch (error) {
+        // The activity exists now: never stay on 新增活動 (a second click would make another one).
+        return navigate(`/teach/activities/${created.id}/edit`, { replace: true, state: { publishError: errorCode(error) ?? 'UNKNOWN', publishStatus: error instanceof ApiError ? error.status : 0 } })
+      }
       if (!publish) return navigate(`/teach/activities/${created.id}/edit`, { replace: true, state: { notice: 'savedToList' } })
       try {
         await api(`/activities/${created.id}/publish`, 'POST')
@@ -254,9 +375,11 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   async function saveExisting(publish: boolean) {
     if (!view || !check()) return
     await run(async () => {
+      await materialsSettled()
       const sent = edits.current
       await api(`/activities/${view.id}`, 'PUT', draftBody())
       const current = await saved(sent)
+      await saveMaterials(view.id)
       if (!publish || !current) {
         setNotice(t('notices.saved'))
         return
@@ -281,11 +404,13 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     const original = view.ends_at === null ? null : fromEpochSeconds(view.ends_at)
     const end = toEpochSeconds(form.end.date, form.end.time)
     if (end !== null && (original?.date !== form.end.date || original?.time !== form.end.time)) body.ends_at = end
-    // 沒有改任何東西：和成功一樣回課程頁，不送 PATCH
-    if (Object.keys(body).length === 0) return navigate(coursePath)
     await run(async () => {
+      await materialsSettled()
+      // 沒有改任何東西：和成功一樣回課程頁，不送 PATCH
+      if (Object.keys(body).length === 0 && !changedNow.current) return navigate(coursePath)
       const sent = edits.current
-      await api(`/activities/${view.id}`, 'PATCH', body)
+      if (Object.keys(body).length > 0) await api(`/activities/${view.id}`, 'PATCH', body)
+      await saveMaterials(view.id)
       if (!(await saved(sent))) return setNotice(t('notices.saved'))
       navigate(coursePath)
     })
@@ -295,11 +420,13 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     if (!view) return
     await run(async () => {
       const created: View = await api(`/activities/${view.id}/copy`, 'POST')
-      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: view.draft.title } })
+      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: view.draft.title, copiedFromEnded: view.status === 'ended' } })
     })
   }
 
   async function cancel() {
+    // 先試一次還在等附件：先讓它作廢，存暫存的這段時間它也不能把頁面帶去試答
+    trial.cancel()
     await recovery.flush()
     navigate(coursePath)
   }
@@ -308,26 +435,26 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const startEditable = mode === 'new' || mode === 'draft' || (mode === 'published' && view?.status === 'scheduled')
   const readonlyAll = mode === 'readonly'
   // 讀網址帶的題目時表單先不能編輯
-  const frozen = readonlyAll || prefilling
+  const frozen = readonlyAll
 
   const buttons: ReactNode = {
     new: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="outline" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveNew(false)}>{t('actions.saveToList')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveNew(true)}>{t('actions.create')}</Button>
+      <Button variant="outline" className="editor-head__button" disabled={busy} onClick={() => void saveNew(false)}>{t('actions.saveToList')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveNew(true)}>{t('actions.create')}</Button>
     </>,
     draft: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="outline" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(false)}>{t('actions.saveChanges')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(true)}>{t('actions.create')}</Button>
+      <Button variant="outline" className="editor-head__button" disabled={busy} onClick={() => void saveExisting(false)}>{t('actions.saveChanges')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveExisting(true)}>{t('actions.create')}</Button>
     </>,
     published: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(true)}>{t('actions.saveChanges')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveExisting(true)}>{t('actions.saveChanges')}</Button>
     </>,
     locked: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveDetails()}>{t('actions.saveChanges')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveDetails()}>{t('actions.saveChanges')}</Button>
     </>,
     readonly: <ButtonLink variant="quiet" className="editor-head__button" to={coursePath}>{t('actions.back')}</ButtonLink>,
   }[mode]
@@ -344,7 +471,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     : null
 
   // 挑選視窗裡的「先試一次」「看試答紀錄」也要先把表單寫進本機暫存再走
-  return <BeforeTrialProvider value={recovery.saveNow}><main className="editor-page" aria-busy={prefilling || undefined}>
+  return <BeforeTrialProvider value={beforeTrial}><main className="editor-page">
     <header className="editor-head">
       <div className="editor-head__title">
         <nav className="editor-crumbs" aria-label={t('crumb')}><Link to="/?tab=teach">{t('crumb')}</Link><span aria-hidden="true">/</span><Link to={coursePath}>{course.name}</Link></nav>
@@ -367,11 +494,6 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     {banner}
     {problems.length > 0 && <ErrorSummary />}
     {failure !== null && <FormError role="alert">{errorMessage(t, failure)}</FormError>}
-    {prefilling && <p className="editor-banner" role="status">{t('prefill.loading')}</p>}
-    {prefill.status === 'notFound' && <FormError role="alert">{t('prefill.notFound')}</FormError>}
-    {prefill.status === 'failed' && <FormError role="alert">
-      {errorMessage(t, prefill.error)} <Button variant="outline" onClick={prefill.retry}>{t('prefill.retry')}</Button>
-    </FormError>}
     {gone && <FormError role="alert">{t('notices.notFound')} <Link to={coursePath}>{t('actions.toCourse')}</Link></FormError>}
 
     <div className="editor-columns">
@@ -388,8 +510,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
                 <legend>{t('fields.start')}</legend>
                 {startEditable ? <>
                   <div role="radiogroup" aria-label={t('fields.start')} className="segmented">
-                    <button type="button" role="radio" aria-checked={form.start.mode === 'now'} disabled={prefilling} onClick={() => change({ ...form, start: { mode: 'now' } })}>{t('fields.startNow')}</button>
-                    <button type="button" role="radio" aria-checked={form.start.mode === 'at'} disabled={prefilling} onClick={() => change({ ...form, start: form.start.mode === 'at' ? form.start : { mode: 'at', date: '', time: '' } })}>{t('fields.startAt')}</button>
+                    <button type="button" role="radio" aria-checked={form.start.mode === 'now'} onClick={() => change({ ...form, start: { mode: 'now' } })}>{t('fields.startNow')}</button>
+                    <button type="button" role="radio" aria-checked={form.start.mode === 'at'} onClick={() => change({ ...form, start: form.start.mode === 'at' ? form.start : { mode: 'at', date: '', time: '' } })}>{t('fields.startAt')}</button>
                   </div>
                   {form.start.mode === 'at' && <DateTimeField id="start" label={t('fields.start')} value={form.start} invalid={Boolean(fieldError('start'))}
                     describedBy={describedBy(fieldError('start') && 'start-error', !readonlyAll && 'editor-window-hint')}
@@ -412,9 +534,9 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
                 aria-invalid={fieldError('title') ? true : undefined} aria-describedby={describedBy(fieldError('title') && 'title-error')} onChange={event => change({ ...form, title: event.target.value })} />
             </EditorField>
             <div className="editor-scenario">
-              <EditorField id="scenario" label={t('fields.scenario')} hint={t('fields.scenarioHint')} required error={fieldError('scenario')} t={t}>
+              <EditorField id="scenario" label={t('fields.scenario')} required error={fieldError('scenario')} t={t}>
                 <textarea id="scenario" className={highlight ? 'editor-scenario__input editor-ai-filled' : 'editor-scenario__input'} rows={4} value={form.scenario} maxLength={LIMITS.scenario} readOnly={frozen || mode === 'locked'}
-                  aria-invalid={fieldError('scenario') ? true : undefined} aria-describedby={describedBy(fieldError('scenario') && 'scenario-error', 'scenario-hint')} onChange={event => change({ ...form, scenario: event.target.value })} />
+                  aria-invalid={fieldError('scenario') ? true : undefined} aria-describedby={describedBy(fieldError('scenario') && 'scenario-error')} onChange={event => change({ ...form, scenario: event.target.value })} />
               </EditorField>
               {/* 先試一次（Figma 1721-10955）：用目前兩欄的內容，還沒存也可以；不記試答紀錄 */}
               {mode === 'new' && <TrialButton trial={trial} source={frozen || busy || aiGenerating ? null : trialSource} className="editor-scenario__trial" />}
@@ -422,6 +544,13 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
             {mode === 'new' && <TrialError trial={trial} align="start" />}
           </div>}
         </section>
+        {materialsFailed
+          ? <p className="editor-banner editor-banner--warn">{t('materials:teacher.loadFailed')}</p>
+          : <MaterialsCard courseId={course.id} items={materials} onChange={changeMaterials} readOnly={readonlyAll}
+            onRemoved={removedMaterial} onRestored={restoredMaterial}
+            removed={view?.status === 'ended'} copiedFromEnded={navState?.copiedFromEnded === true && materials.length === 0}
+            importing={importing} importFailed={importFailed}
+            loading={materialsLoading} blocked={busy || trial.busy} onWork={trackMaterialWork} />}
       </div>
       {mode === 'new' && <QuestionSidebar
         courseId={course.id}
@@ -429,6 +558,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
         blocked={busy || frozen || recovery.restoreOpen || recovery.checking}
         onApply={applyQuestion}
         onGeneratingChange={setAiGenerating}
+        onMaterials={importAiMaterials}
+        onMaterialRemoved={removeAiMaterial}
       />}
     </div>
 

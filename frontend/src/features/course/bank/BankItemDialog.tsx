@@ -4,7 +4,7 @@ import type { components } from '../../../contract/classroomTypes'
 import { Dialog } from '../../../components/Dialog'
 import { errorCode, errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
-import { Button, Field, FieldHint, FormError, describedBy } from '../../../ui'
+import { Button, Field, FormError } from '../../../ui'
 import { LIMITS } from '../teach/editor/editorState'
 import { AiDraftPanel } from './AiDraftPanel'
 import { SparkleIcon } from './icons'
@@ -24,7 +24,7 @@ type Props = {
 /**
  * 個人題庫的建立／編輯題目視窗（題庫 1/3〈個人題庫〉）：兩欄＋字數。存之前去掉頭尾空白；
  * 建立時右半邊是「AI 出題」（跟新增活動頁同一個 AiDraftPanel，走不綁課程的端點），生成的結果只填進兩欄，
- * 按「存到個人題庫」才存；存檔中不能填入。
+ * 按「收進我的題目」才存；存檔中不能填入。
  * 建立時撞到完全相同的題目，後端回那一題（created: false），一樣當作成功。
  * 編輯成跟另一題完全相同時後端回 409，錯誤顯示在欄位上方；內容沒改就直接關掉。
  */
@@ -79,9 +79,8 @@ export function BankItemDialog({ item, onClose, onSaved }: Props) {
     <Field id={`${formId}-scenario`} label={t('scenario')} required requiredText={t('form.required')} className={styles.field}>
       <span id={`${formId}-scenario-count`} className={styles.count}>{t('form.count', { count: scenario.length, max: LIMITS.scenario })}</span>
       <textarea id={`${formId}-scenario`} className={item ? filledClass : `${styles.scenarioCreate}${filledClass ? ` ${filledClass}` : ''}`} rows={item ? 6 : 9} value={scenario} maxLength={LIMITS.scenario}
-        aria-describedby={describedBy(`${formId}-scenario-count`, `${formId}-scenario-hint`)}
+        aria-describedby={`${formId}-scenario-count`}
         onChange={event => { setScenario(event.target.value); setAiFilled(false) }} />
-      <FieldHint id={`${formId}-scenario-hint`}>{t('form.scenarioHint')}</FieldHint>
     </Field>
     {failure !== null && !duplicate && <FormError role="alert" className={styles.error}>{errorMessage(t, failure)}</FormError>}
   </form>

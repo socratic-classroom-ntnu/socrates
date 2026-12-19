@@ -11,7 +11,7 @@ export type BankListItem = { id: string; title: string; scenario: string }
  * 列表空的時候只顯示 emptyText，不顯示預覽。
  */
 export function BankListPreview<T extends BankListItem>({
-  label, items, selectedId, onSelect, fieldLabel, emptyText, rowDetail, tag, headerActions, note, footnote, footerActions, className, compact = false,
+  label, items, selectedId, onSelect, fieldLabel, emptyText, rowDetail, tag, sourceTag, headerActions, note, footnote, footerActions, className, compact = false,
 }: {
   /** 列表的名稱（給螢幕報讀） */
   label: string
@@ -25,6 +25,8 @@ export function BankListPreview<T extends BankListItem>({
   rowDetail(item: T): ReactNode
   /** 預覽標題下的標籤（題庫商店的分類） */
   tag?(item: T): ReactNode
+  /** 題庫頁：分類前面標出這題來自「我的題目」還是「題庫商店」，兩種顏色 */
+  sourceTag?: { label: ReactNode; tone: 'mine' | 'store' }
   /** 預覽右上的按鈕（⋮、第 3 份的「先試一次」） */
   headerActions?(item: T): ReactNode
   /** 情境描述和底部之間的一行（第 3 份的試答紀錄）；回 null 就不排這一行 */
@@ -55,7 +57,12 @@ export function BankListPreview<T extends BankListItem>({
         <div className={styles.headText}>
           <p className={styles.fieldLabel}>{fieldLabel}</p>
           <h2 className={styles.title}>{current.title}</h2>
-          {tag && <span className={styles.tag}>{tag(current)}</span>}
+          {sourceTag
+            ? <span className={styles.tags}>
+              <span className={`${styles.tag} ${styles[sourceTag.tone]}`}>{sourceTag.label}</span>
+              {tag && <span className={styles.tag}>{tag(current)}</span>}
+            </span>
+            : tag && <span className={styles.tag}>{tag(current)}</span>}
         </div>
         {headerActions && <div className={styles.headActions}>{headerActions(current)}</div>}
       </div>

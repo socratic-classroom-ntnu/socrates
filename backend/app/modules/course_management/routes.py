@@ -14,6 +14,7 @@ from app.modules.course_management import activity_draft as draft_service
 from app.modules.course_management import courses as service
 from app.modules.course_management import enrollment
 from app.modules.course_management import expansion as expansion_service
+from app.modules.course_management import materials as material_service
 from app.modules.course_management import teacher_bank
 from app.modules.course_management.contracts import (
     ActivityDetailsUpdate,
@@ -23,6 +24,12 @@ from app.modules.course_management.contracts import (
     ActivityJoin,
     ActivityJoinPreview,
     ActivityJoinResult,
+    ActivityMaterialLink,
+    ActivityMaterialList,
+    ActivityMaterialReader,
+    ActivityMaterialSelection,
+    ActivityMaterialUpload,
+    ActivityMaterialView,
     ActivityStudentList,
     ActivityTeacherList,
     ActivityTeacherView,
@@ -232,6 +239,61 @@ async def _generate_draft(
     return await draft_service.answer(prepared, body.texts, body.urls, body.files)
 
 
+# ---- 給學生看的資料 ---------------------------------------------------------------------
+# A material is made for the course first (新增活動 has no activity yet) and attached when the
+# activity is saved (PUT /activities/{id}/materials). Reading a PDF or a link runs outside any
+# transaction, so a slow site holds no database connection.
+
+
+def _material_limit(db, current) -> None:
+    enforce_rate_limit(db, f"activity-material:{current.id}", 60, 3600, error_code="RATE_LIMITED")
+
+
+@router.post(
+    "/{course_id}/activity-materials/upload",
+    response_model=ActivityMaterialView,
+    status_code=201,
+)
+async def upload_activity_material(
+    course_id: str,
+    body: Annotated[ActivityMaterialUpload, Form(media_type="multipart/form-data")],
+    request: Request,
+):
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        _teacher_course(db, current, course_id)
+        _material_limit(db, current)
+    data = await body.file.read(material_service.PDF_LIMIT + 1)
+    if len(data) > material_service.PDF_LIMIT:
+        raise DomainError("MATERIAL_FILE_TOO_LARGE", 413)
+    pages, text = await material_service.read_pdf(data)
+    fields = material_service.pdf_fields(body.file.filename or "", pages, text)
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        course = _teacher_course(db, current, course_id)
+        row = material_service.create(db, course, current.id, fields, data)
+        return material_service.view(row)
+
+
+@router.post(
+    "/{course_id}/activity-materials/link",
+    response_model=ActivityMaterialView,
+    status_code=201,
+)
+async def add_activity_material_link(course_id: str, body: ActivityMaterialLink, request: Request):
+    """The server reads the link now: YouTube, a PDF, a page that may be framed, or reader text."""
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        _teacher_course(db, current, course_id)
+        _material_limit(db, current)
+    fields, data = await material_service.read_link(body.url)
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        course = _teacher_course(db, current, course_id)
+        row = material_service.create(db, course, current.id, fields, data)
+        return material_service.view(row)
+
+
 @router.get(
     "/{course_id}/activities",
     response_model=ActivityTeacherList | ActivityStudentList,
@@ -346,6 +408,7 @@ def copy_activity(activity_id: str, request: Request):
         at = activity_service.now()
         activity_service.require_action(db, activity, "copy", at)
         duplicate = activity_service.copy(db, activity)
+        material_service.copy_to(db, activity, duplicate, at)
         teacher_bank.bank_activity(db, current.id, duplicate.draft)
         return activity_service.teacher_view(db, duplicate, at)
 
@@ -377,6 +440,94 @@ def update_expansion(activity_id: str, body: ActivityExpansion, request: Request
         at = activity_service.now()
         activity = activity_service.set_expansion(db, activity, body, at)
         return activity_service.teacher_view(db, activity, at)
+
+
+def _material_reader(db, current, activity_id: str):
+    """(activity, students' view): the course's teacher sees every material, an enrolled
+    student the visible ones of an activity that has opened. An ended activity's materials are
+    deleted here if the background loop has not got to them yet: no read ever serves one."""
+    activity = activity_service.get_activity(db, activity_id)
+    # 試答 (先試一次): the teacher reads the copies on their own trial as its student.
+    if service.is_own_trial_course(db, current, activity.course_id):
+        teacher = False
+    else:
+        teacher = service.access_for(db, current, activity.course_id).teacher
+    at = activity_service.now()
+    if not teacher and not activity_service.has_opened(activity, at):
+        raise DomainError("MATERIAL_NOT_FOUND", 404)
+    material_service.purge_ended(db, activity, at)
+    return activity, not teacher
+
+
+@activities_router.get("/{activity_id}/materials", response_model=ActivityMaterialList)
+def list_activity_materials(activity_id: str, request: Request):
+    with transaction() as db:
+        current, _ = account(db, request, allow_guest=True)
+        activity, students = _material_reader(db, current, activity_id)
+        rows = material_service.of_activity(db, activity.id, visible_only=students)
+        return {"items": [material_service.view(row) for row in rows]}
+
+
+@activities_router.put("/{activity_id}/materials", response_model=ActivityMaterialList)
+def choose_activity_materials(activity_id: str, body: ActivityMaterialSelection, request: Request):
+    """The editor's whole 給學生看的資料 list. It is not part of the revision, so it may change
+    after the questions lock, as long as the activity can still be edited at all."""
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        activity = _teacher_activity(db, current, activity_id)
+        actions = activity_service.actions_for(db, activity, activity_service.now())
+        if "update" not in actions and "update_details" not in actions:
+            raise DomainError("ACTIVITY_ACTION_UNAVAILABLE", 409)
+        material_service.choose(db, activity, [(item.id, item.visible) for item in body.items])
+        rows = material_service.of_activity(db, activity.id, visible_only=False)
+        return {"items": [material_service.view(row) for row in rows]}
+
+
+@activities_router.get(
+    "/{activity_id}/materials/{material_id}/file",
+    response_model=bytes,
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+def activity_material_file(activity_id: str, material_id: str, request: Request) -> Response:
+    """An uploaded PDF for the site's viewer. Typed as bytes so the contract gate sees a
+    response model; returning a Response skips it."""
+    with transaction() as db:
+        current, _ = account(db, request, allow_guest=True)
+        activity, students = _material_reader(db, current, activity_id)
+        stored = None
+        if not activity_service.has_ended(activity, activity_service.now()):
+            row = material_service.get(db, activity, material_id, visible_only=students)
+            stored = material_service.file_of(db, row)
+            data, content_type = stored.data, stored.content_type
+    # Outside the transaction: the ended activity's purge is kept, not rolled back by the 404.
+    if stored is None:
+        raise DomainError("MATERIAL_NOT_FOUND", 404)
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={
+            "Cache-Control": "private, max-age=600",
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@activities_router.get(
+    "/{activity_id}/materials/{material_id}/reader", response_model=ActivityMaterialReader
+)
+def activity_material_reader(activity_id: str, material_id: str, request: Request):
+    with transaction() as db:
+        current, _ = account(db, request, allow_guest=True)
+        activity, students = _material_reader(db, current, activity_id)
+        page = None
+        if not activity_service.has_ended(activity, activity_service.now()):
+            row = material_service.get(db, activity, material_id, visible_only=students)
+            page = material_service.reader_view(row)
+    if page is None:
+        raise DomainError("MATERIAL_NOT_FOUND", 404)
+    return page
 
 
 @activities_router.get("/{activity_id}", response_model=ActivityTeacherView)
@@ -436,6 +587,8 @@ def transition_activity(
             activity = activity_service.start_now(db, activity, at)
         else:
             activity = activity_service.end_now(db, activity, at)
+            # 結束就清掉老師的資料（背景迴圈與每次讀取也會清，時間到結束的不會漏）
+            material_service.purge_ended(db, activity, at)
         return activity_service.teacher_view(db, activity, at)
 
 

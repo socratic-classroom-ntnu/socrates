@@ -54,7 +54,9 @@ test('shows the dialogue under the trial header, with the note and no avatar', a
   open('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fstore%3Fitem%3Dlie')
   expect(await screen.findByText('試答 · 說謊救朋友')).toBeInTheDocument()
   expect(screen.getByText('試答中')).toBeInTheDocument()
-  expect(screen.getByText('和蘇格拉底談談你的想法')).toBeInTheDocument()
+  // 頁首只有標題那一列；說明框只講試答的隱私，不再有「蘇格拉底不評對錯…」
+  expect(screen.queryByText('和蘇格拉底談談你的想法')).toBeNull()
+  expect(screen.queryByText(/不評對錯/)).toBeNull()
   // 第一個情境是原文
   expect(screen.getByText('你的朋友躲進了你家。那個人敲門，問你朋友在不在裡面。')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: '這段對話在做什麼' })).toBeInTheDocument()
@@ -167,4 +169,22 @@ describe('voice, when the admin has it on', () => {
     await screen.findByText('試答紀錄', { exact: true })
     expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
   })
+})
+
+// 試答左邊只有情境和查一查：老師的資料是給學生的，試答不顯示、也不去讀
+test('the trial has 情境 and 查一查 only, no 老師的資料', async () => {
+  const calls = open('/teach/trials/t-1?returnTo=%2Fteach%2Fcourses%2Fc-1%2Factivities%2Fnew', {
+    'GET /solo/activities/a-1/searches': { limit: 20, used: 0, items: [] },
+  })
+  const tabs = await screen.findAllByRole('tab')
+  expect(tabs.map(tab => tab.textContent)).toEqual(['情境', '查一查Alt K'])
+  fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
+  expect(screen.getByRole('tab', { name: /查一查/ })).toHaveAttribute('aria-selected', 'true')
+  expect(calls.map(call => call.key)).not.toContain('GET /activities/a-1/materials')
+})
+
+test('看試答紀錄 keeps the board alone', async () => {
+  open('/teach/trials/t-1?record=1&returnTo=%2Fteach%2Fbank%2Fstore')
+  expect(await screen.findByText('試答 · 說謊救朋友')).toBeInTheDocument()
+  expect(screen.queryByRole('tab')).toBeNull()
 })

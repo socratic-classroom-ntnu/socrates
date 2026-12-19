@@ -11,6 +11,7 @@ import { ScenarioBoard } from './ScenarioBoard'
 import { SoloColumns } from './SoloColumns'
 import { SoloComposer } from './SoloComposer'
 import { SoloProgress } from './SoloProgress'
+import { SoloSide } from './SoloSide'
 import { SoloTimeline } from './SoloTimeline'
 import { can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
@@ -48,9 +49,17 @@ export interface SoloDialogueFrame {
   /** The finished review card: no 回到活動 (that is the student's activity page), and this
    * title instead of 「這個活動已經完成」 when it ended without a summary */
   finished?: { noSummaryTitle: string }
+  /** 情境／查一查 on the left, as a student has them minus 老師的資料 (試答 has no materials);
+   * it searches on its own count. */
+  side?: boolean
 }
 
 type Framed = { attempt: SoloAttemptView }
+
+/** 查一查's 回到對話，告訴蘇格拉底: the answer box, when there is one now. */
+function focusAnswer() {
+  document.getElementById('solo-answer')?.focus()
+}
 
 export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) {
   const { t } = useT('solo')
@@ -73,6 +82,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const [pendingStudent, setPendingStudent] = useState<{ text: string; first: boolean } | null>(null)
   const [pendingAction, setPendingAction] = useState<SoloAction | null>(null)
   const [voiceSlot, setVoiceSlot] = useState<HTMLDivElement | null>(null)
+  const [dockSlot, setDockSlot] = useState<HTMLDivElement | null>(null)
   // Voice mode: what was said since the last view, shown in the chat before the tutor's analysis is stored.
   const [voiceSaid, setVoiceSaid] = useState<VoiceSaid>([])
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
@@ -207,6 +217,10 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const waiting = view.state === 'awaiting_tutor'
     || pendingAction === 'send_message'
     || pendingAction === 'retry'
+  // On a phone SoloSide puts its 老師的資料／查一查 buttons here: in the answer box, or on their
+  // own once the activity has ended. A course activity has both; 我的練習 and 試答 查一查 only.
+  const sided = !frame || frame.side === true
+  const dock = sided ? <div ref={setDockSlot} className="solo-dock-slot" /> : null
 
   return <main className="solo-dialogue">
     {frame
@@ -230,7 +244,6 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         </Link>
         <div className="solo-dialogue__course">
           <strong><span className="solo-dialogue__course-name">{practice ? t('shell:nav.dialogues') : view.course_name} · </span>{view.activity_title}</strong>
-          <span>{t('dialogue.subtitle')}</span>
         </div>
         {/* fb001: a plain way out besides the logo; a practice dialogue goes back to 我的練習 */}
         <Link className="solo-dialogue__exit" to={practice ? '/my-dialogues' : `/learn/courses/${view.course_id}`}>
@@ -239,13 +252,20 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         <span className="solo-dialogue__count">{t('dialogue.count', { current: view.scenario_index + 1 })}</span>
         <span className="solo-dialogue__person" aria-label={view.display_name}>{view.display_name.slice(0, 1)}</span>
       </header>}
-    <SoloColumns board={<ScenarioBoard
-      scenario={scenario}
-      progress={view.scenarios.length > 1 ? <SoloProgress view={view} /> : null}
-      voice={<div ref={setVoiceSlot} className="solo-voice-slot" />}
-      note={frame?.boardNote}
-      footer={frame?.aside}
-    />}>
+    <SoloColumns board={(() => {
+      const board = (tabs: ReactNode = null, panel: ReactNode = null) => <ScenarioBoard
+        scenario={scenario}
+        progress={view.scenarios.length > 1 ? <SoloProgress view={view} /> : null}
+        voice={<div ref={setVoiceSlot} className="solo-voice-slot" />}
+        note={frame?.boardNote}
+        footer={frame?.aside}
+        tabs={tabs}
+        panel={panel}
+      />
+      // 老師的資料 belongs to a course activity; 我的練習 and 試答 have 情境／查一查 only; 看試答紀錄 keeps the board alone.
+      if (!sided) return board()
+      return <SoloSide activityId={frame ? view.activity_id : activityId} ended={ended} scenario={scenario} onTalk={focusAnswer} dockSlot={dockSlot} materials={!frame && !practice}>{board}</SoloSide>
+    })()}>
       <section className="solo-conversation">
         {REVIEW_STATES.includes(view.state)
           ? <>
@@ -292,6 +312,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
                 pending={pendingAction !== null}
                 sending={pendingAction === 'send_message' && !savedEarly}
                 onSend={sendMessage}
+                dock={dock}
               />}
             />}
             {can(view, 'next_scenario') && <div className="solo-next">
@@ -300,6 +321,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               </button>
             </div>}
           </>}
+        {ended && dock}
         {ended && <p className="solo-ended" role="status">{t('dialogue.ended')}</p>}
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}
         {actionError && <p className="solo-action-error" role="alert">{errorMessage(t, actionError, 'solo')}</p>}

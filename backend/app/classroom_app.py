@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from app.modules.llm_runtime import prompts
 from app.modules.platform import interaction_log
 from app.modules.course_management import draft_materials
+from app.modules.course_management import materials as activity_materials
 from app.modules.course_management import service as course_service
 from app.modules.ai_providers import service as ai_service
 from app.modules.admin import service as admin_service
@@ -28,6 +29,7 @@ from app.modules.app_shell.llm_workers import (
     guest_expiry_loop,
     interaction_log_purge_loop,
     llm_loop,
+    material_purge_loop,
     mail_loop,
 )
 from app.modules.platform.env import env_int
@@ -45,6 +47,8 @@ REQUEST_LIMIT = 1_100_000
 def request_limit(path: str) -> int:
     if draft_materials.GENERATE_PATH.match(path):
         return draft_materials.REQUEST_LIMIT
+    if activity_materials.UPLOAD_PATH.match(path):
+        return activity_materials.UPLOAD_REQUEST_LIMIT
     return REQUEST_LIMIT
 
 
@@ -62,6 +66,7 @@ async def lifespan(app):
     worker_count = max(1, env_int("CLASSROOM_LLM_WORKERS", 4))
     loops = [BUS.listen, BUS.sweep, clock_loop, mail_loop, guest_expiry_loop, feedback_purge_loop]
     loops.append(interaction_log_purge_loop)
+    loops.append(material_purge_loop)
     loops += [llm_loop] * worker_count
     tasks = [asyncio.create_task(fn()) for fn in loops]
     try:

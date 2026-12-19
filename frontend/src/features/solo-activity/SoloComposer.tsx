@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useT } from '../../i18n/useT'
 import { IconButton } from '../../ui'
@@ -26,9 +26,11 @@ type Props = {
   sending?: boolean
   voiceEntry?: VoiceEntry
   onSend(body: SoloSendMessageBody): Promise<boolean>
+  /** On a phone, the 老師的資料／查一查 buttons right above the answer box (SoloSide puts them there) */
+  dock?: ReactNode
 }
 
-export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend }: Props) {
+export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend, dock = null }: Props) {
   const { t, locale } = useT('solo')
   const draftKey = soloDraftKey(view.id, view.scenario_index)
   const [text, setText] = useState(() => readSoloDraft(draftKey))
@@ -154,7 +156,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
   const answering = view.state === 'answering'
   // X2: the retry lives in the conversation; here only a note that answering resumes later.
   if (view.state === 'tutor_unavailable') {
-    return <section className="solo-composer" data-feedback-avoid=""><p className="solo-composer__paused">{t('composer.unavailablePlaceholder')}</p></section>
+    return <section className="solo-composer" data-feedback-avoid="">{dock}<p className="solo-composer__paused">{t('composer.unavailablePlaceholder')}</p></section>
   }
 
   if (!canSend && !awaiting) return null
@@ -221,12 +223,18 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
   }
 
   const selectedHint = quick.find(option => option.value === reviseHint)?.label
+  // 只放當下動作的回饋（送出中、草稿等上一句、已選的快速選項）；常駐說明都拿掉了
+  const hint = sending
+    ? t('composer.sendingHint')
+    : drafting ? t('composer.finishing')
+    : selectedHint ? t('revise.selectedHint', { option: selectedHint }) : null
   const sendDisabled = disabled || !text.trim()
 
   // data-feedback-avoid：意見回饋按鈕浮在輸入區上方
   // --voice-entry: on phones the sphere takes the idle dictation microphone's place; a site
   // without voice mode has no sphere, so the microphone stays (solo.css).
   return <section className={voiceEntry ? 'solo-composer solo-composer--voice-entry' : 'solo-composer'} data-feedback-avoid="">
+    {dock}
     {view.revising && canSend && <div className="solo-composer__quick" role="group" aria-label={t('revise.quickLabel')}>
       <strong>{t('revise.quickPrompt')}</strong>
       {quick.map(option => <button
@@ -292,13 +300,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     {speech.paused && <p className="solo-composer__hint solo-composer__voice-paused" role="status">{t('composer.voicePaused')}</p>}
     {speech.note && !speech.recording && <p className="solo-composer__hint solo-composer__voice-note" role="status">{t(VOICE_NOTE[speech.note])}</p>}
     {speech.cooling > 0 && !speech.recording && <p className="solo-composer__hint solo-composer__voice-cooling" role="status">{t('composer.voiceCooling', { seconds: speech.cooling })}</p>}
-    <p className="solo-composer__hint">{sending
-      ? t('composer.sendingHint')
-      : drafting ? t('composer.finishing')
-      : pending || awaiting
-        ? t('composer.savedHint')
-        : selectedHint
-          ? t('revise.selectedHint', { option: selectedHint })
-          : view.revising ? t('revise.hint') : answering ? t('composer.answerHint') : t('composer.hint')}</p>
+    {/* 輸入框下面不放常駐小字（12/14）：平常、第一次回答、修改整理時這裡都是空的 */}
+    {hint && <p className="solo-composer__hint">{hint}</p>}
   </section>
 }

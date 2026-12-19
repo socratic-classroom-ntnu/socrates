@@ -56,9 +56,9 @@ test('a student account sees only the courses it learns, with no tabs', async ()
   expect(screen.queryByRole('button', { name: '建立課程' })).toBeNull()
   expect(screen.getByLabelText('課程代碼')).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^(早安|午安|晚安)，Fizzy$/)
-  // Fizzy 11/16：面板頂端是「我學的課 N 門」標題列（跟老師的「我的課程」一樣），電腦版的加入課程放在這一列右邊
+  // Fizzy 11/16：面板頂端是「我學的課」標題列（跟老師的「我的課程」一樣，不顯示門數），電腦版的加入課程放在這一列右邊
   const panel = screen.getByRole('region', { name: /^我學的課/ })
-  expect(within(panel).getByRole('heading', { level: 2, name: '我學的課 1 門' })).toBeInTheDocument()
+  expect(within(panel).getByRole('heading', { level: 2, name: '我學的課' })).toBeInTheDocument()
   expect(panel).toContainElement(screen.getByLabelText('課程代碼'))
   expect(panel).toContainElement(screen.getByText('哲學導論'))
 })
@@ -69,7 +69,7 @@ test('a teacher account sees only the courses it teaches, with create course', a
   expect(screen.queryByText('哲學導論')).toBeNull()
   expect(screen.queryByRole('tab')).toBeNull()
   expect(screen.queryByLabelText('課程代碼')).toBeNull()
-  expect(screen.getByRole('heading', { name: '我的課程 1 門' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '我的課程' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '建立課程' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^(早安|午安|晚安)，Wang$/)
 })
@@ -135,7 +135,7 @@ test('phone student home keeps the join row under the greeting and titles the pa
   phone()
   open({ learning: [learning(), learning({ id: 'c-2', name: '科技倫理' })] })
   const panel = await screen.findByRole('region', { name: /^我學的課/ })
-  expect(await within(panel).findByRole('heading', { level: 2, name: '我學的課 2 門' })).toBeInTheDocument()
+  expect(await within(panel).findByRole('heading', { level: 2, name: '我學的課' })).toBeInTheDocument()
   // 畫布 M2m：掃描＋代碼列仍在問候語下面，不進面板
   expect(panel).not.toContainElement(screen.getByLabelText('課程代碼'))
 })
@@ -359,26 +359,10 @@ test('create=1 opens the create-course drawer for a teacher and closing removes 
   expect(where()).toBe('/?tab=teach')
 })
 
-test('closing the drawer opened from the bank also clears topic and bankItem', async () => {
-  open({ teaching: [teaching] }, '/?tab=teach&create=1&topic=t-1&bankItem=b-1', { 'GET /auth/me': signedInTeacher })
-  const dialog = await screen.findByRole('dialog', { name: '建立課程' })
-  fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
-  expect(where()).toBe('/?tab=teach')
-})
-
-test('create=1 with bankItem opens the new course\'s new-activity page with that question', async () => {
-  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /courses': { teaching: [], learning: [] }, 'POST /courses': { id: 'c-1' } })
-  renderAt('/?tab=teach&create=1&bankItem=b-1', '/', <HomePage />)
-  fireEvent.change(await screen.findByLabelText(/課程名稱/), { target: { value: '科技倫理' } })
-  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '建立課程' })) })
-  await waitFor(() => expect(where()).toBe('/teach/courses/c-1/activities/new?bankItem=b-1'))
-})
-
-test('after closing a drawer opened from the bank, + create course opens the course page', async () => {
+// 題庫不再直接出成活動（老師一律從課程頁「新增活動」走）：舊網址上殘留的 ?topic= 不會帶進新課程
+test('a topic left in an old address does not carry into a new course', async () => {
   mockApi({ 'GET /auth/me': signedInTeacher, 'GET /courses': { teaching: [teaching], learning: [] }, 'POST /courses': { id: 'c-1' } })
-  renderAt('/?tab=teach&create=1&topic=t-1', '/', <HomePage />)
-  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }))
-  fireEvent.click(screen.getByRole('button', { name: /建立課程/ }))
+  renderAt('/?tab=teach&create=1&topic=t-1&bankItem=b-1', '/', <HomePage />)
   fireEvent.change(await screen.findByLabelText(/課程名稱/), { target: { value: '科技倫理' } })
   await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '建立課程' })) })
   await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))

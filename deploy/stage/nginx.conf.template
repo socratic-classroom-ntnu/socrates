@@ -33,6 +33,12 @@ server {
       client_max_body_size 64m;
       proxy_read_timeout 300s;
     }
+    # 給學生看的資料's PDF upload: one file up to 20 MB (backend PDF_LIMIT in
+    # course_management/materials.py; the app takes UPLOAD_REQUEST_LIMIT on this path).
+    location ~ ^/api/v2/courses/[^/]+/activity-materials/upload$ {
+      proxy_pass http://${BACKEND_HOST}:8000;
+      client_max_body_size 21m;
+    }
   }
 
   location /api/ {

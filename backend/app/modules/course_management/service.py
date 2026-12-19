@@ -31,8 +31,21 @@ from app.modules.course_management.practice import (  # noqa: F401
     display_title as practice_display_title,
 )
 from app.modules.course_management.teacher_bank import get as teacher_bank_item  # noqa: F401
+from app.modules.course_management import materials as _materials
+from app.modules.course_management.draft_materials import (  # noqa: F401
+    original_urls as original_urls,
+    outlet as outlet,
+    same_page_key as same_page_key,
+)
 
 practice_daily_limit = practice.daily_limit
+# 查一查 matches a student's search against the words of the teacher's visible materials.
+visible_material_texts = _materials.visible_texts
+# 先試一次 from 新增活動: the editor's materials, copied onto the 試答 activity.
+trial_materials = _materials.trial_materials
+copy_materials_for_trial = _materials.copy_for_trial
+# The background sweep: ended activities' materials, old 試答 copies, rows never attached.
+purge_materials = _materials.purge
 # Private course kinds: a student's 我的對話, a teacher's 試答 (先試一次).
 PRACTICE_DIALOGUE = practice.DIALOGUE
 PRACTICE_TRIAL = practice.TRIAL

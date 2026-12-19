@@ -36,7 +36,7 @@ function view(extra: Record<string, unknown> = {}) {
     draft, starts_at: null, ends_at: draft.ends_at, available_actions: ['update', 'publish', 'copy', 'delete'], ...extra,
   }
 }
-// 新增活動頁右側欄會讀題庫商店（題庫 2/3）；用非中文題目，西班牙文頁面的測試才驗得出介面有沒有中文
+// 新增活動頁右側欄會讀題庫商店和老師自己的題目（題庫 2/3）；用非中文題目，西班牙文頁面的測試才驗得出介面有沒有中文
 const storeTopics = [
   { id: 't-r', title: 'Lost wallet', body: 'You find a wallet on the bus.', category: 'life', recommended: true },
   { id: 't-n', title: 'Group project', body: 'One member does nothing.', category: 'self', recommended: false },
@@ -48,7 +48,7 @@ const editorRoutes = <>
 </>
 
 function openNew(routes: Record<string, unknown> = {}) {
-  const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, ...routes })
+  const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, 'GET /teacher-bank/items': { items: [] }, ...routes })
   renderAt('/teach/courses/c-1/activities/new', '/__none', null, editorRoutes)
   return calls
 }
@@ -121,19 +121,18 @@ test('invalid form shows the summary and calls no api', async () => {
 })
 
 test('field errors and hints are read as each control’s description', async () => {
-  const scenarioHint = '蘇格拉底會以這段描述為起點，替每位學生寫出第一個情境。'
   const windowHint = '時間到會自動結束；你也可以在活動頁提早開始或結束。結束後，學生只能回看自己的紀錄。'
   openNew()
   const title = await screen.findByLabelText(/^活動名稱/)
   const scenario = screen.getByLabelText(/^情境描述/)
   expect(title).toHaveAccessibleDescription('')
-  expect(scenario).toHaveAccessibleDescription(scenarioHint)
+  expect(scenario).toHaveAccessibleDescription('')
   expect(screen.getByRole('button', { name: /^結束時間/ })).toHaveAccessibleDescription(windowHint)
   fireEvent.click(screen.getByRole('radio', { name: '指定時間' }))
   await click('建立活動')
 
   expect(title).toHaveAccessibleDescription('請填活動名稱')
-  expect(scenario).toHaveAccessibleDescription(`請填情境描述 ${scenarioHint}`)
+  expect(scenario).toHaveAccessibleDescription('請填情境描述')
   expect(screen.getByRole('button', { name: /^開始時間/ })).toHaveAccessibleDescription(`請填開始時間 ${windowHint}`)
   expect(screen.getByRole('button', { name: /^結束時間/ })).toHaveAccessibleDescription(`請填結束時間 ${windowHint}`)
 
@@ -141,14 +140,15 @@ test('field errors and hints are read as each control’s description', async ()
   fireEvent.change(title, { target: { value: '第三週倫理討論' } })
   fireEvent.change(scenario, { target: { value: '一輛失控的電車' } })
   expect(title).toHaveAccessibleDescription('')
-  expect(scenario).toHaveAccessibleDescription(scenarioHint)
+  expect(scenario).toHaveAccessibleDescription('')
 })
 
 test('the editor has a name and a scenario input and no question, option or panel controls', async () => {
   openNew()
   const name = await screen.findByLabelText(/^活動名稱/)
   const scenario = screen.getByLabelText(/^情境描述/)
-  expect(screen.getAllByRole('textbox')).toEqual([name, scenario])
+  // 給學生看的資料只多一個貼網址的欄位，沒有「給學生的話」之類的其他欄位
+  expect(screen.getAllByRole('textbox')).toEqual([name, scenario, screen.getByLabelText('貼上網址')])
   expect(name.tagName).toBe('INPUT')
   expect(name).toHaveAttribute('maxlength', '40')
   expect(scenario.tagName).toBe('TEXTAREA')
@@ -439,99 +439,6 @@ test('a locked scheduled activity still keeps the end after its start', async ()
   expect(within(screen.getByRole('listbox', { name: '時' })).getAllByRole('option')[0]).toHaveTextContent('10')
 })
 
-describe('question from the URL (題庫 1/3)', () => {
-  const topic = { id: 't-1', title: '偷看答案', body: '考試時隔壁同學的答案就在眼前。', category: 'honesty' }
-  const item = { id: 'b-1', title: '借錢不還', scenario: '朋友向你借了錢，一直沒有還。', created_at: 1, updated_at: 1 }
-  const draftKey = 'u-1:new:c-1'
-
-  function openWith(search: string, routes: Record<string, unknown> = {}) {
-    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, ...routes })
-    renderAt('/teach/courses/c-1/activities/new' + search, '/__none', null, editorRoutes)
-    return calls
-  }
-
-  test('?topic= fills name and scenario from the store, then leaves the URL', async () => {
-    openWith('?topic=t-1', { 'GET /solo/practice/bank': [topic] })
-    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案'))
-    expect(screen.getByLabelText(/^情境描述/)).toHaveValue('考試時隔壁同學的答案就在眼前。')
-    expect(screen.getByLabelText(/^活動名稱/)).not.toHaveAttribute('readonly')
-    await waitFor(() => expect(where()).toBe('/teach/courses/c-1/activities/new'))
-  })
-
-  test('?bankItem= fills from the personal bank', async () => {
-    const calls = openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': item })
-    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('借錢不還'))
-    expect(screen.getByLabelText(/^情境描述/)).toHaveValue('朋友向你借了錢，一直沒有還。')
-    // 個人題庫的題目直接讀那一題（題庫商店那份只有右側欄會讀）
-    expect(calls.some(call => call.key === 'GET /teacher-bank/items/b-1')).toBe(true)
-  })
-
-  test('both parameters: topic wins', async () => {
-    const calls = openWith('?topic=t-1&bankItem=b-1', { 'GET /solo/practice/bank': [topic], 'GET /teacher-bank/items/b-1': item })
-    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案'))
-    expect(calls.some(call => call.key === 'GET /teacher-bank/items/b-1')).toBe(false)
-  })
-
-  test('while loading the form cannot be edited', async () => {
-    let answer: (value: unknown) => void = () => {}
-    openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => new Promise(resolve => { answer = resolve }) })
-    expect(await screen.findByText('正在帶入題目…')).toBeInTheDocument()
-    expect(screen.getByLabelText(/^活動名稱/)).toHaveAttribute('readonly')
-    expect(screen.getByRole('button', { name: '建立活動' })).toBeDisabled()
-    await act(async () => { answer(item) })
-    expect(screen.queryByText('正在帶入題目…')).toBeNull()
-    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('借錢不還')
-  })
-
-  test('a missing question opens a blank form with a note, and the usual restore question', async () => {
-    await saveActivityDraft(draftKey, { ...emptyForm(), title: '本機寫到一半' }, new Date().toISOString())
-    openWith('?bankItem=b-9', { 'GET /teacher-bank/items/b-9': () => { throw new ApiError(404, 'TEACHER_BANK_ITEM_NOT_FOUND') } })
-    expect(await screen.findByText('找不到這個題目，可能已經被刪除')).toBeInTheDocument()
-    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('')
-    expect(await screen.findByRole('dialog', { name: /找到/ })).toBeInTheDocument()
-    await waitFor(() => expect(where()).toBe('/teach/courses/c-1/activities/new'))
-  })
-
-  test('a topic not in the store counts as missing', async () => {
-    openWith('?topic=t-9', { 'GET /solo/practice/bank': [topic] })
-    expect(await screen.findByText('找不到這個題目，可能已經被刪除')).toBeInTheDocument()
-  })
-
-  test('other failures show the error and retry', async () => {
-    let fail = true
-    openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => { if (fail) throw new ApiError(500, 'INTERNAL'); return item } })
-    const retry = await screen.findByRole('button', { name: '重試' })
-    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('')
-    expect(where()).toBe('/teach/courses/c-1/activities/new?bankItem=b-1')
-    fail = false
-    await act(async () => { fireEvent.click(retry) })
-    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('借錢不還'))
-    expect(screen.queryByRole('button', { name: '重試' })).toBeNull()
-  })
-
-  test('the question wins over a local draft and becomes the new local draft', async () => {
-    await saveActivityDraft(draftKey, { ...emptyForm(), title: '本機寫到一半' }, new Date().toISOString())
-    openWith('?topic=t-1', { 'GET /solo/practice/bank': [topic] })
-    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案'))
-    expect(screen.queryByRole('dialog')).toBeNull()
-    await waitFor(async () => expect((await loadActivityDraft(draftKey))?.form.title).toBe('偷看答案'))
-  })
-
-  test('after the question is filled, reloading offers the latest content instead of the question', async () => {
-    const first = openWith('?topic=t-1', { 'GET /solo/practice/bank': [topic] })
-    void first
-    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案'))
-    fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: '偷看答案（改過）' } })
-    await waitFor(async () => expect((await loadActivityDraft(draftKey))?.form.title).toBe('偷看答案（改過）'))
-    const url = where()
-    cleanup()
-    openWith(url!.replace('/teach/courses/c-1/activities/new', ''))
-    await screen.findByRole('dialog', { name: /找到/ })
-    await click('恢復')
-    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案（改過）')
-  })
-})
-
 describe('pick a question while creating (題庫 2/3)', () => {
   const mine = { items: [{ id: 'b-1', title: 'Borrowed money', scenario: 'A friend never paid you back.\nWhat now?', created_at: 1, updated_at: 1 }] }
   const nameField = () => screen.getByLabelText(/^活動名稱/)
@@ -705,7 +612,7 @@ describe('pick a question while creating (題庫 2/3)', () => {
     await screen.findByRole('list', { name: '推薦題目' })
     fireEvent.click(screen.getByRole('button', { name: '查看所有題目' }))
     const dialog = await screen.findByRole('dialog', { name: '從題庫挑選題目' })
-    fireEvent.click(within(dialog).getByRole('tab', { name: '個人題庫' }))
+    fireEvent.click(within(dialog).getByRole('tab', { name: '我的題目' }))
     await within(dialog).findByRole('heading', { name: 'Borrowed money' })
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '使用這題' })) })
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -741,22 +648,12 @@ describe('pick a question while creating (題庫 2/3)', () => {
     await within(picker).findByRole('heading', { name: 'Lost wallet', level: 2 })
     expect(within(picker).getByRole('button', { name: '已帶入' })).toBeDisabled()
   })
-
-  test('using a question clears the "question not found" notice from the URL', async () => {
-    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics })
-    void calls
-    renderAt('/teach/courses/c-1/activities/new?topic=t-9', '/__none', null, editorRoutes)
-    expect(await screen.findByText(/找不到這個題目/)).toBeInTheDocument()
-    const use = await cardButton('Lost wallet')
-    await act(async () => { fireEvent.click(use) })
-    expect(screen.queryByText(/找不到這個題目/)).toBeNull()
-  })
 })
 
 describe('先試一次 while creating (題庫 3/3)', () => {
   const trialRoute = <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />
   function openNewAt(url: string | { pathname: string; state?: unknown }, routes: Record<string, unknown> = {}) {
-    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, ...routes })
+    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, 'GET /teacher-bank/items': { items: [] }, ...routes })
     renderAt(url, '/__none', null, <>{editorRoutes}{trialRoute}</>)
     return calls
   }

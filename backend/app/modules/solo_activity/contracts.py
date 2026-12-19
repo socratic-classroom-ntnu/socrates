@@ -630,6 +630,8 @@ class TrialStart(TrimmedModel):
     bank_item_id: str | None = Field(default=None, min_length=1, max_length=36)
     title: str | None = Field(default=None, min_length=1, max_length=40)
     scenario: str | None = Field(default=None, min_length=1, max_length=300)
+    # 新增活動's 給學生看的資料, in order: the trial's 老師的資料 (only with the typed fields)
+    material_ids: list[str] = Field(default_factory=list, max_length=12)
 
     @model_validator(mode="after")
     def one_source(self) -> "TrialStart":
@@ -638,6 +640,8 @@ class TrialStart(TrimmedModel):
             raise ValueError("title and scenario go together")
         if [self.topic_id is not None, self.bank_item_id is not None, typed].count(True) != 1:
             raise ValueError("give exactly one of topic_id, bank_item_id, or title with scenario")
+        if self.material_ids and not typed:
+            raise ValueError("material_ids go with title and scenario")
         return self
 
 
@@ -707,3 +711,116 @@ class DecisionFactorsView(View):
     taxonomy_version: str
     stances: list[FactorStanceView]
     students: list[FactorStudentView]
+
+
+# ---- 查一查 ------------------------------------------------------------------------------------
+
+# A student's searches in one activity; failed searches, declines and searches that found nothing
+# do not count.
+SEARCH_LIMIT = 20
+SEARCH_QUERY_LIMIT = 200
+SearchKind = Literal["free", "news", "experts", "opposing", "terms"]
+SearchOutcome = Literal["results", "empty", "declined", "off_topic"]
+
+
+class SoloSearchBody(TrimmedModel):
+    """query: the student's words (may be empty when a suggested direction is picked).
+    after: the search this one follows up (追問一句)."""
+
+    kind: SearchKind = "free"
+    query: str = Field(default="", max_length=SEARCH_QUERY_LIMIT)
+    after: str | None = Field(default=None, max_length=36)
+
+    @model_validator(mode="after")
+    def has_words(self) -> "SoloSearchBody":
+        if self.kind == "free" and not self.query:
+            raise ValueError("free search needs a query")
+        return self
+
+
+class SoloSearchSourceView(View):
+    """title and excerpt are in the student's language when the search translated them; then
+    translated_from is the page's own language (BCP 47: en, ja, zh-Hans …). None: shown as cited."""
+
+    url: str
+    title: str
+    outlet: str
+    excerpt: str
+    translated_from: str | None
+
+
+class SoloSearchPointView(View):
+    """One 重點 of the 重點卡: label is its kind as the AI named it (真實案例, 研究 …); text may mark
+    its key words with **…**, nothing else."""
+
+    label: str
+    text: str
+
+
+class SoloSearchDigestView(View):
+    """查一查's 重點卡: a lead, up to three points and a 想一想 question. The whole summary stays in
+    SoloSearchView.summary (看完整摘要)."""
+
+    lead: str
+    points: list[SoloSearchPointView]
+    think: str
+
+
+class SoloSearchMaterialView(View):
+    """The teacher's material whose words match the search best (local match, no AI)."""
+
+    material_id: str
+    title: str
+    excerpt: str
+
+
+class SoloSearchExpertView(View):
+    """One card of 專家怎麼說: a person (or an institution) who spoke on this issue, as a page the
+    web search returned says. identity is who they are (電腦科學家, 環境部); view is their view in
+    the student's language; url is that page, outlet its site and title its title."""
+
+    name: str
+    identity: str
+    view: str
+    url: str
+    outlet: str
+    title: str
+
+
+class SoloSearchTermView(View):
+    """One line of 名詞解釋: a term of the scenario and a short, plain meaning, on the page url."""
+
+    term: str
+    meaning: str
+    url: str
+
+
+class SoloSearchView(View):
+    id: str
+    kind: SearchKind
+    query: str
+    search_terms: str
+    outcome: SearchOutcome
+    counted: bool
+    summary: str
+    # None for searches kept before the 重點卡, and when the AI's answer was plain prose.
+    digest: SoloSearchDigestView | None
+    sources: list[SoloSearchSourceView]
+    material: SoloSearchMaterialView | None
+    suggestions: list[str]
+    experts: list[SoloSearchExpertView]
+    # 名詞解釋 (kind terms): empty for searches kept before, which show the 重點卡.
+    glossary: list[SoloSearchTermView]
+    created_at: float
+
+
+class SoloSearchList(View):
+    """used: counted searches of this activity; in 我的練習, of every start of this topic.
+    available: whether the AI this activity runs on can search the web now (a course's own
+    connection, or the 系統 AI for 我的練習); False shows why 查一查 cannot be used before the
+    student types."""
+
+    limit: int
+    used: int
+    available: bool
+    items: list[SoloSearchView]

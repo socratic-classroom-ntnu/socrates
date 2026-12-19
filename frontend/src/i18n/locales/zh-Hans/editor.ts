@@ -34,11 +34,6 @@ const editor: Shape<typeof zhHant> = {
     stale: '活动状态已经改变，已重新整理',
     notFound: '找不到这个活动',
   },
-  prefill: {
-    loading: '正在带入题目…',
-    notFound: '找不到这个题目，可能已经被删除',
-    retry: '重试',
-  },
   locked: {
     title: '题目已锁定',
     body: '你仍然可以修改活动名称和结束时间。要改题目，请复制为新活动。',
@@ -54,7 +49,6 @@ const editor: Shape<typeof zhHant> = {
     required: '（必填）',
     title: '活动名称',
     scenario: '情境描述',
-    scenarioHint: '苏格拉底会以这段描述为起点，替每位学生写出第一个情境。',
     start: '开始时间',
     startNow: '创建后立刻开放',
     startAt: '指定时间',

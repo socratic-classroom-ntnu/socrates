@@ -11,6 +11,9 @@ outside any transaction. For each connection:
    Search grounding, Anthropic's web_search tool, OpenAI's or OpenRouter's web search). The pages
    are the ones the provider cites, never links the model wrote.
 3. activity_draft runs again with the reports as kind=search materials, and may not ask again.
+   When that answer fails an iron-rule check even after its retry (most often WRONG_LANGUAGE:
+   the reports drew it into English or simplified Chinese), the question is written once more
+   from the teacher's materials alone, and research_focus goes back as the suggestion.
 
 The search in step 2 is not tied to the connection writing the question: it goes to the first of
 the teacher's connections that can search (that one first when it can), and on to the next one
@@ -47,7 +50,7 @@ from app.modules.course_management.contracts import (
 from app.modules.course_management.draft_materials import Material
 from app.modules.identity_access.repositories import Account
 from app.modules.llm_runtime.contracts import ActivityDraftOutput, WebResearch
-from app.modules.llm_runtime.service import compile_program, guarded_generate
+from app.modules.llm_runtime.service import IronRuleViolation, compile_program, guarded_generate
 from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
 
@@ -363,7 +366,19 @@ class _Calls:
         if not first.needs_research:
             return Draft(first.title, first.scenario, "" if can_search else first.research_focus)
         reports = await self.search(payload, first.research_focus, media, searchers)
-        second = await self.draft(payload + _report_payload(reports), media, allow_research=False)
+        try:
+            second = await self.draft(
+                payload + _report_payload(reports), media, allow_research=False
+            )
+        except IronRuleViolation as exc:
+            if not reports:
+                raise
+            # The reports (often English, or simplified Chinese) pulled the question out of the
+            # teacher's language twice: write it from the teacher's materials alone, and give the
+            # search focus back as a suggestion, as when no search could be made.
+            _log("ACTIVITY_DRAFT_RESEARCH_DROPPED", self.binding, exc)
+            alone = await self.draft(payload, media, allow_research=False)
+            return Draft(alone.title, alone.scenario, first.research_focus)
         known = {r.id for r in reports}
         cited = [i for i in second.source_ids if i in known]
         return Draft(
@@ -374,6 +389,15 @@ class _Calls:
             cited=cited,
             searched=bool(reports),
         )
+
+
+def _log(event: str, binding: dict[str, Any], exc: Exception) -> None:
+    """One line for the backend log: which connection, why, and for a failed iron-rule check the
+    start of what failed (the model's own text only; never the key or who asked)."""
+    reason = getattr(exc, "reason", None) or getattr(exc, "code", None) or type(exc).__name__
+    sample = getattr(exc, "sample", "")
+    line = f"{event} {binding.get('adapter')}/{binding.get('model')} {reason}"
+    print(f"{line} {sample!r}" if sample else line, flush=True)
 
 
 def _sources(materials: list[Material], draft: Draft) -> list[ActivityDraftSource]:
@@ -433,7 +457,8 @@ async def write(
             draft = await _Calls(prepared, binding, budget).write(materials, ordered)
         except OutOfTime:
             raise DomainError("AI_DRAFT_TIMEOUT", 504) from None
-        except Exception:  # noqa: BLE001 — any failure moves on to the next connection
+        except Exception as exc:  # noqa: BLE001 — any failure moves on to the next connection
+            _log("ACTIVITY_DRAFT_FAILED", binding, exc)
             continue
         return ActivityDraftGenerated(
             title=draft.title.strip(),

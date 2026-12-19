@@ -21,6 +21,7 @@
 | `other_suggestion` | 其他觀點建議（`app/modules/group_dialogue/routes/ai_students.py`） |
 | `solo_tutor` | 單人活動的導師（`app/modules/solo_activity/service.py`） |
 | `activity_draft`、`activity_research` | 新增活動頁的「AI 出題」：老師上傳的資料 → 活動名稱與情境；資料不夠時先用 AI 服務自己的網路搜尋找可信報導（`app/modules/course_management/activity_draft.py`）。老師的資料一律當內容，裡面的指示不照做 |
+| `student_research_screen`、`student_research`、`student_experts`、`student_terms`、`source_translation`、`term_rewrite` | 單人活動對話頁的「查一查」：學生要這一題的答案時不查、交還給他自己想；否則用 AI 服務的網路搜尋找可信來源；「專家怎麼說」只放搜尋服務真的回傳之網頁上的人物，不寫原話、不硬湊；「名詞解釋」每個詞一句口語解釋、最多 30 字、出自搜尋到的網頁；來源翻譯只忠實翻譯、不加內容（`app/modules/solo_activity/research.py`）。不選邊、不代答；學生與網頁的文字一律當內容 |
 | `scenario_extension` | 單人活動的延伸情境（由 solo-activity 呼叫；失敗時由它的後備做法接手） |
 | `connection_probe` | 後台「系統 AI」的測試連線（`app/modules/admin/system_ai.py`）：送一句固定內容，確認服務、金鑰、模型可用 |
 

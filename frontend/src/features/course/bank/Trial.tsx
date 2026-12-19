@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type MouseEvent } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError, typedApi } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -22,7 +22,7 @@ type TrialRecord = components['schemas']['TrialRecord']
 export type TrialSource =
   | { kind: 'topic'; id: string }
   | { kind: 'bankItem'; id: string }
-  | { kind: 'typed'; title: string; scenario: string }
+  | { kind: 'typed'; title: string; scenario: string; materialIds?: string[] }
 
 /**
  * 離開這一頁去試答之前要先做完的事。新增活動頁放「把表單寫進本機暫存」，
@@ -43,30 +43,53 @@ export function trialPath(trialId: string, returnTo: string, record = false): st
 function body(source: TrialSource) {
   if (source.kind === 'topic') return { topic_id: source.id }
   if (source.kind === 'bankItem') return { bank_item_id: source.id }
-  return { title: source.title, scenario: source.scenario }
+  // 新增活動頁的「給學生看的資料」：試答的「老師的資料」
+  return source.materialIds?.length
+    ? { title: source.title, scenario: source.scenario, material_ids: source.materialIds }
+    : { title: source.title, scenario: source.scenario }
 }
 
-/** 開一場試答再換到試答頁；開好之前不能再按。錯誤由用的地方決定放哪（TrialError）。 */
-export function useTrialStart() {
+/** 開一場試答再換到試答頁；開好之前不能再按。錯誤由用的地方決定放哪（TrialError）。
+ * beforeLeave：提供 BeforeTrialProvider 的那一頁自己的按鈕不在 provider 裡面，直接傳進來。
+ * prepare：送出試答之前先做完、回傳真正要試的內容（新增活動頁要先等上傳中的附件回來，
+ * 換上最新的清單；等到離頁才等就太晚，試答已經用舊清單開好了）。 */
+export function useTrialStart(beforeLeaveHere?: () => Promise<void>, prepare?: (source: TrialSource) => Promise<TrialSource>) {
   const navigate = useNavigate()
   const location = useLocation()
-  const beforeLeave = useContext(BeforeTrial)
+  const fromContext = useContext(BeforeTrial)
+  const beforeLeave = beforeLeaveHere ?? fromContext
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  // 每次開始、取消、離開這一頁都加一：等 prepare 的時候老師按了取消或已經走了，
+  // 回來的那一次就不能再開試答、也不能把頁面帶走
+  const attempt = useRef(0)
+  useEffect(() => () => { attempt.current += 1 }, [])
   async function start(source: TrialSource) {
     if (busy) return
+    const mine = ++attempt.current
+    const current = () => attempt.current === mine
     setBusy(true)
     setError(null)
     try {
-      const started = await typedApi('/solo/trials', 'POST', { body: body(source) })
+      const ready = prepare ? await prepare(source) : source
+      if (!current()) return
+      const started = await typedApi('/solo/trials', 'POST', { body: body(ready) })
+      if (!current()) return
       await beforeLeave()
+      if (!current()) return
       navigate(trialPath(started.trial_id, location.pathname + location.search))
     } catch (failure) {
+      if (!current()) return
       setError(failure)
       setBusy(false)
     }
   }
-  return { start, busy, error }
+  /** 還在等（例如等上傳中的附件）就放棄這一次：不開試答、不換頁，按鈕恢復可按。 */
+  function cancel() {
+    attempt.current += 1
+    setBusy(false)
+  }
+  return { start, cancel, busy, error }
 }
 
 export type TrialStart = ReturnType<typeof useTrialStart>

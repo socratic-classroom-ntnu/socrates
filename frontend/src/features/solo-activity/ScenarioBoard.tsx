@@ -11,11 +11,15 @@ type Props = {
   note?: ReactNode
   /** Last in the column: a page that frames the dialogue (試答's 說明框) */
   footer?: ReactNode
+  /** A course activity's tabs (情境 / 老師的資料), above everything */
+  tabs?: ReactNode
+  /** Another tab's content: shown in place of the board, which stays mounted (voice's card lives in it) */
+  panel?: ReactNode
 }
 
 // fb002: the column holds the scenario, the answer and the progress only; the notes explaining what
 // the page does (who wrote the scenario, what the dialogue is for, why confirm) are gone.
-export function ScenarioBoard({ scenario, progress = null, voice = null, note = null, footer = null }: Props) {
+export function ScenarioBoard({ scenario, progress = null, voice = null, note = null, footer = null, tabs = null, panel = null }: Props) {
   const { t } = useT('solo')
   // A0m／A1m: on a phone the board is open for the first answer, then folds to its title so the
   // conversation has the room. Desktop always shows the text and hides the toggle (solo.css).
@@ -25,7 +29,13 @@ export function ScenarioBoard({ scenario, progress = null, voice = null, note = 
   const unfolded = !answered && scenario.index === 0
   const [open, setOpen] = useState(unfolded)
   useEffect(() => { setOpen(unfolded) }, [scenario.id, unfolded])
-  return <aside className="solo-question">
+  return <aside className={`solo-question${tabs ? ' solo-question--tabs' : ''}`}>
+    {tabs}
+    {panel}
+    <div
+      className={`solo-question__content${panel ? ' solo-question__content--away' : ''}`}
+      {...(tabs ? { role: 'tabpanel', id: 'solo-side-panel-scenario', 'aria-labelledby': 'solo-side-tab-scenario' } : {})}
+    >
     <section className="solo-question__board" aria-labelledby="solo-scenario-title">
       <div className="solo-question__head">
         <h1 id="solo-scenario-title">{t('scenarioTitle', { number: scenario.index + 1 })}</h1>
@@ -50,5 +60,6 @@ export function ScenarioBoard({ scenario, progress = null, voice = null, note = 
     </section>}
     {progress}
     {footer}
+    </div>
   </aside>
 }

@@ -3,7 +3,14 @@ import { useEffect, useState } from 'react'
 // 回饋按鈕浮在頁面底部固定的東西上方（手機的底部導覽、對話頁的輸入區，spec P2）。
 // 那些元素只要加 data-feedback-avoid，不必 import 這個模組；這裡找出佔住右下角的那幾個，取最高的頂端
 const SELECTOR = '[data-feedback-avoid]'
-const GAP = 12
+export const GAP = 12
+
+/**
+ * 圓鈕的大小與位置（px）：base 是離視窗底部、right 是離右邊。
+ * 電腦版外框的 --app-floating-clearance（styles/app-shell.css）= base + size + GAP，改這裡要一起改那裡（placement.test.ts 會擋）。
+ */
+export const FAB_DESKTOP = { size: 56, right: 28, base: 28 } as const
+export const FAB_PHONE = { size: 44, right: 16, base: 16 } as const
 const NEAR_BOTTOM = 160
 
 export function bottomOffset(base: number, buttonWidth: number, right: number): number {

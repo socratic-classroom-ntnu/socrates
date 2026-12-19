@@ -8,8 +8,7 @@ import { Menu, type MenuItem } from '../../../components/Menu'
 import { errorCode, errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
-import { Button, Chip, ChipGroup, FormError, iconButtonClass, StatusPill } from '../../../ui'
-import { NewActivityMenu } from '../bank/NewActivityMenu'
+import { Button, ButtonLink, Chip, ChipGroup, FormError, iconButtonClass, StatusPill } from '../../../ui'
 import { ActivityCardStats } from './ActivityCardStats'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
 import { InviteDialog } from './InviteDialog'
@@ -137,7 +136,7 @@ export function ActivityCards({
           onClick={() => setParams(key === 'all' ? {} : { filter: key }, { replace: true })}
         >{t(`cards.filters.${key}`)} {count}</Chip>)}
       </ChipGroup>
-      {canCreate && <NewActivityMenu courseId={courseId} />}
+      {canCreate && <NewActivityLink courseId={courseId} />}
     </div>
     {notice && <FormError role="alert">{notice}</FormError>}
     {shown.length === 0 && <p className="activity-cards__none">{t('cards.noMatch')}</p>}
@@ -202,6 +201,17 @@ function EmptyActivities({ courseId, canCreate }: { courseId: string; canCreate:
     <span className="teach-empty__icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z" /></svg></span>
     <h2>{t('empty.title')}</h2>
     <p>{t('empty.body')}</p>
-    {canCreate && <NewActivityMenu courseId={courseId} align="center" />}
+    {canCreate && <NewActivityLink courseId={courseId} />}
   </section>
+}
+
+/**
+ * 「+ 新增活動」直接到新增活動頁。原本是下拉（空白活動／從題庫挑選），但新增活動頁右欄已經有
+ * 題庫推薦和「查看所有題目」，挑題在那裡做就好，選單只剩一項就不要下拉。
+ */
+function NewActivityLink({ courseId }: { courseId: string }) {
+  const { t } = useT('teach')
+  return <ButtonLink variant="primary" to={`/teach/courses/${encodeURIComponent(courseId)}/activities/new`}>
+    <span aria-hidden="true">+ </span>{t('empty.newActivity')}
+  </ButtonLink>
 }

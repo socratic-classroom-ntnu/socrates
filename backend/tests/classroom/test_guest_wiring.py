@@ -51,7 +51,7 @@ def test_the_app_refuses_to_start_without_one(monkeypatch):
 
 def test_account_deletion_reaches_ai_providers_and_courses():
     assert set(account_deletion.registered_account_hooks()) >= wiring.REQUIRED_ACCOUNT_HOOKS
-    assert wiring.REQUIRED_ACCOUNT_HOOKS == {"ai-providers", "course-management"}
+    assert wiring.REQUIRED_ACCOUNT_HOOKS == {"ai-providers", "course-management", "solo-activity"}
 
 
 def test_the_app_refuses_to_start_without_an_account_hook(monkeypatch):

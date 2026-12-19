@@ -34,11 +34,6 @@ const editor: Shape<typeof zhHant> = {
     stale: 'The activity changed in the meantime, so it was reloaded',
     notFound: 'This activity no longer exists',
   },
-  prefill: {
-    loading: 'Loading the question…',
-    notFound: 'This question could not be found. It may have been deleted',
-    retry: 'Retry',
-  },
   locked: {
     title: 'The topic is locked',
     body: 'You can still change the activity name and end time. To change the topic, copy it as a new activity.',
@@ -54,7 +49,6 @@ const editor: Shape<typeof zhHant> = {
     required: '(required)',
     title: 'Activity name',
     scenario: 'Scenario',
-    scenarioHint: 'Socrates starts from this description to write a first scenario for each student.',
     start: 'Start',
     startNow: 'Open as soon as it is created',
     startAt: 'At a set time',

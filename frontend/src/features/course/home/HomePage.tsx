@@ -12,7 +12,6 @@ import { greetingKey } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, FormError } from '../../../ui'
 import { CreateCourseDrawer } from '../teach/CreateCourseDrawer'
-import { questionSource } from '../teach/editor/useQuestionPrefill'
 import { LearningCard, TeachingCard } from './CourseCards'
 import { JoinCodeForm } from './JoinCodeForm'
 import '../../../styles/home.css'
@@ -43,7 +42,6 @@ function StudentHome({ phone }: { phone: boolean }) {
   const { account } = useAuth()
   const lists = useResource<Lists>('/courses')
   const data = lists.data
-  const count = data?.learning.length ?? 0
   return <main className={'home' + (phone ? ' home--phone' : '')}>
     {/* 畫布 M2m：手機的掃描＋代碼列排在問候語下面；電腦版的加入課程在面板標題列右邊（Fizzy 11/16） */}
     <div className="home__head">
@@ -54,7 +52,7 @@ function StudentHome({ phone }: { phone: boolean }) {
     <section className="home__panel" aria-labelledby="home-learning-title">
       <div className="home__bar">
         <h2 id="home-learning-title" className="home__title">
-          {t('learn.title')}{count > 0 && <span className="home__count"> {t('learn.count', { count })}</span>}
+          {t('learn.title')}
         </h2>
         {!phone && <JoinCodeForm variant="inline" />}
       </div>
@@ -90,8 +88,7 @@ function TeacherHome() {
   }
   function closeCreate() {
     const next = new URLSearchParams(params)
-    // 從題庫來的題目一起清掉，不然之後再按「＋ 建立課程」會帶到舊題目
-    for (const key of ['create', 'topic', 'bankItem']) next.delete(key)
+    next.delete('create')
     setParams(next, { replace: true })
   }
 
@@ -101,7 +98,7 @@ function TeacherHome() {
     <section className="home__panel" aria-labelledby="home-teaching-title">
       <div className="home__bar">
         <h2 id="home-teaching-title" className="home__title">
-          {t('teach.title')}{data && data.teaching.length > 0 && <span className="home__count"> {t('teach.count', { count: data.teaching.length })}</span>}
+          {t('teach.title')}
         </h2>
         {!empty && <Button variant="primary" onClick={openCreate}><span aria-hidden="true">+</span>{t('create')}</Button>}
       </div>
@@ -124,7 +121,7 @@ function TeacherHome() {
           {data.teaching.map(course => <TeachingCard key={course.id} course={course} phone={false} />)}
         </div>)}
     </section>
-    {creating && <CreateCourseDrawer onClose={closeCreate} question={questionSource(params)} />}
+    {creating && <CreateCourseDrawer onClose={closeCreate} />}
   </main>
 }
 

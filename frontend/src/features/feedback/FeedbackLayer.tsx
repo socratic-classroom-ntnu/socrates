@@ -5,7 +5,7 @@ import { useIsPhone } from '../../shared/useIsPhone'
 import styles from './Feedback.module.css'
 import { FeedbackDialog } from './FeedbackDialog'
 import { hiddenOn } from './hiddenOn'
-import { useFloatingBottom } from './placement'
+import { FAB_DESKTOP, FAB_PHONE, useFloatingBottom } from './placement'
 
 const THANKS_MS = 3000
 
@@ -23,9 +23,8 @@ export function FeedbackLayer() {
   const [open, setOpen] = useState(false)
   const [thanks, setThanks] = useState(false)
   const hidden = hiddenOn(pathname)
-  const size = phone ? 44 : 56
-  const right = phone ? 16 : 28
-  const bottom = useFloatingBottom(phone ? 16 : 28, size, right, !hidden)
+  const { size, right, base } = phone ? FAB_PHONE : FAB_DESKTOP
+  const bottom = useFloatingBottom(base, size, right, !hidden)
 
   useEffect(() => {
     if (!thanks) return

@@ -34,6 +34,7 @@ from app.modules.solo_activity import (
     practice,
     progress,
     radar,
+    research,
     roster,
     teacher_attempt,
     trials,
@@ -58,6 +59,9 @@ from app.modules.solo_activity.contracts import (
     PracticeStarted,
     PracticeTopic,
     SoloCourseRosterView,
+    SoloSearchBody,
+    SoloSearchList,
+    SoloSearchView,
     TeacherTranscriptView,
     TrialRecord,
     TrialStart,
@@ -168,6 +172,23 @@ async def act_on_attempt(
     return await service.finish_action(
         prepared, lambda later: background.add_task(service.write_deferred, later)
     )
+
+
+@router.get("/activities/{activity_id}/searches", response_model=SoloSearchList)
+def get_searches(activity_id: str, request: Request):
+    """The student's own 查一查 in this activity (剛才查過的)."""
+    with transaction() as db:
+        current, _ = account(db, request, allow_guest=True)
+        return research.searches(db, current, activity_id, service.now())
+
+
+@router.post("/activities/{activity_id}/searches", response_model=SoloSearchView, status_code=201)
+async def search(activity_id: str, body: SoloSearchBody, request: Request):
+    """查一查: the provider is awaited outside the transaction that checked the student may."""
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True, allow_guest=True)
+        prepared = research.prepare(db, current, activity_id, body, service.now())
+    return await research.run(prepared, service.now)
 
 
 @router.get("/activities/{activity_id}/progress", response_model=SoloActivityProgressView)

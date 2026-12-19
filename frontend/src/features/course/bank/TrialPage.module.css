@@ -1,4 +1,4 @@
-/* 試答頁（Figma 5-1 · 1718-1865）：頁首的題目、標籤與副標，右上的結束鈕，左下的說明框 */
+/* 試答頁（Figma 5-1 · 1718-1865）：頁首的題目與標籤，右上的結束鈕，左下的說明框 */
 
 .titleRow {
   display: flex;
@@ -20,12 +20,6 @@
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
-}
-
-.subtitle {
-  margin: 0;
-  color: #57514a;
-  font-size: 13px;
 }
 
 .end {
@@ -78,8 +72,4 @@
   color: #3a362f;
   font-size: 14px;
   line-height: 1.7;
-}
-
-.explain p + p {
-  margin-top: 6px;
 }

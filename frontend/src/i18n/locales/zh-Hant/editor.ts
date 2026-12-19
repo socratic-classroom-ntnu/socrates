@@ -31,11 +31,6 @@ export default {
     stale: '活動狀態已經改變，已重新整理',
     notFound: '找不到這個活動',
   },
-  prefill: {
-    loading: '正在帶入題目…',
-    notFound: '找不到這個題目，可能已經被刪除',
-    retry: '重試',
-  },
   locked: {
     title: '題目已鎖定',
     body: '你仍然可以修改活動名稱和結束時間。要改題目，請複製成新活動。',
@@ -51,7 +46,6 @@ export default {
     required: '（必填）',
     title: '活動名稱',
     scenario: '情境描述',
-    scenarioHint: '蘇格拉底會以這段描述為起點，替每位學生寫出第一個情境。',
     start: '開始時間',
     startNow: '建立後立刻開放',
     startAt: '指定時間',

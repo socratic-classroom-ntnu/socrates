@@ -18,7 +18,7 @@ test('on desktop the conversation column scrolls as one once the final review ca
   // 對話紀錄不再自己捲，跟卡片一起由對話欄捲
   expect(desktop).toContain('.solo-conversation:has(> .solo-viewpoint) > .solo-timeline { flex: none; overflow: visible; }')
   // 對話欄仍限一個畫面高，整頁不會被撐長
-  expect(css).toContain('.solo-conversation { display: flex; min-width: 0; max-height: calc(100vh - 72px);')
+  expect(css).toContain('.solo-conversation { display: flex; min-width: 0; max-height: calc(100vh - 60px);')
 })
 
 // 767～768px 之間（縮放、小數 DPR）min-width: 768px 和 max-width: 767px 都不成立，整頁又被撐長。

@@ -181,10 +181,14 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
   const { t } = useT('solo')
   const [text, setText] = useState('')
   const [sent, setSent] = useState<string | null>(null)
+  const [retrying, setRetrying] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   const sentence = text.trim()
   const talk = view.messages.filter(message => message.after_summary)
-  const waiting = view.state === 'awaiting_after_summary' || sent !== null
+  // A failed reply, or one that never came (the wait went stale, e.g. the server restarted
+  // mid-call): the backend offers retry, so the student sees it instead of thinking forever.
+  const offerRetry = can(view, 'retry') && !retrying
+  const waiting = (view.state === 'awaiting_after_summary' || sent !== null || retrying) && !offerRetry
   // Only right after 再聊聊 was pressed: a reload must not raise a phone's keyboard by itself.
   useEffect(() => { if (focus) box.current?.focus() }, [focus])
 
@@ -195,6 +199,11 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
     const done = await perform('talk_after_summary', { text: sentence })
     if (!done) setText(sentence)
     setSent(null)
+  }
+
+  async function retry() {
+    setRetrying(true)
+    try { await perform('retry') } finally { setRetrying(false) }
   }
 
   return <section className="solo-after" aria-labelledby="solo-after-title">
@@ -217,12 +226,12 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.thinking')}</p></div>
     </article>}
-    {view.state === 'after_summary_unavailable' && <div className="solo-unavailable" role="status">
+    {(offerRetry || (view.state === 'after_summary_unavailable' && !retrying)) && <div className="solo-unavailable" role="status">
       <div>
         <strong>{view.notice === 'owner_provider_missing' ? t('unavailable.ownerMissing') : t('unavailable.title')}</strong>
         <p>{t('unavailable.saved')}</p>
       </div>
-      {can(view, 'retry') && <button className="solo-primary" type="button" disabled={pending} onClick={() => { void perform('retry') }}>{t('unavailable.retry')}</button>}
+      {offerRetry && <button className="solo-primary" type="button" disabled={pending} onClick={() => { void retry() }}>{t('unavailable.retry')}</button>}
     </div>}
     {can(view, 'talk_after_summary') && <form className="solo-after__form" onSubmit={event => { event.preventDefault(); void send() }}>
       <label htmlFor="solo-after-text">{t('after.label')}</label>

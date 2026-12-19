@@ -18,8 +18,10 @@ from app.modules.identity_access.repositories import Account
 from app.modules.platform import storage as storage
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity import attempt_machine as sm
+from app.modules.solo_activity import progress as progress
 from app.modules.solo_activity import service as service
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
+from app.modules.solo_activity.contracts import SendMessageBody
 from tests.course_management.conftest import switch, user
 from tests.course_management.test_activities_api import act
 from tests.solo_activity.test_solo_attempts_api import (
@@ -33,6 +35,7 @@ from tests.solo_activity.test_solo_attempts_api import (
     setup,
     start,
 )
+from tests.solo_activity.test_solo_extension import EXTENSION, to_confirmed_view
 from tests.solo_activity.test_solo_final_confirmation import (
     FINAL,
     reflecting,
@@ -267,6 +270,41 @@ def test_a_failed_reply_keeps_the_message_and_retry_answers_it(client, tutor):
     assert [m["role"] for m in again["messages"][-2:]] == ["student", "tutor"]
 
 
+def test_a_reply_lost_with_the_process_is_recovered_by_retry(client, tutor, monkeypatch):
+    """The server stopped after storing the message (Tx1) and before the reply: once the wait is
+    stale the backend offers retry, and retry answers the same stored message."""
+    _, replies = tutor
+    s, attempt_id, _ = to_talking(client, tutor)
+    at = service.now()
+    with storage.transaction() as db:
+        account = db.get(Account, s["student"]["id"])
+        service.begin_action(
+            db,
+            account,
+            attempt_id,
+            "talk_after_summary",
+            SendMessageBody(text="我還想聊聊"),
+            at,
+        )
+    # finish_action never runs: the process is gone.
+    waiting = ok(client.get(f"/api/v2/solo/attempts/{attempt_id}"))
+    assert (waiting["state"], waiting["available_actions"]) == ("awaiting_after_summary", [])
+    assert waiting["messages"][-1]["text"] == "我還想聊聊"
+    monkeypatch.setattr(service, "now", lambda: at + sm.STALE_SECONDS + 1)
+    stale = ok(client.get(f"/api/v2/solo/attempts/{attempt_id}"))
+    assert (stale["state"], stale["available_actions"]) == ("awaiting_after_summary", ["retry"])
+    replies.append(TALK)
+    again = ok(do(client, attempt_id, "retry"))
+    assert (again["state"], again["available_actions"]) == (
+        "talking_after_summary",
+        ["talk_after_summary"],
+    )
+    student, reply = again["messages"][-2:]
+    assert (student["text"], reply["text"]) == ("我還想聊聊", TALK["reply_text"])
+    said = [m for m in again["messages"] if m["after_summary"] and m["role"] == "student"]
+    assert len(said) == 1
+
+
 def test_the_attempt_counts_as_done_while_talking_on(client, tutor):
     _, replies = tutor
     s, attempt_id, _ = to_talking(client, tutor)
@@ -311,6 +349,24 @@ def test_talking_on_counts_in_no_rate_but_its_marks_reach_the_teacher(client, tu
     assert after["metrics"] == before["metrics"]
     assert after["marks"] == ["danger_tendency"]
     assert after["mark_message_ids"] == [*before["mark_message_ids"], message_id]
+
+
+@pytest.mark.parametrize(
+    ("meta", "counted", "shown"),
+    [
+        (None, True, True),
+        ({"after_summary": True}, False, True),
+        ({"final_feedback": True}, False, False),
+        ({"voice_confirmation": {"decision": "confirm"}}, False, False),
+        ({"voice_confirmation": {"decision": "not_confirmed"}}, True, True),
+    ],
+)
+def test_counting_in_the_analysis_and_showing_marks_are_two_rules(meta, counted, shown):
+    """Talking on is left out of every rate's denominator, but its marks are still shown: anyone
+    who picks marked messages (the teacher's transcript included) asks shows_marks, not whether
+    the message counts."""
+    assert progress._dialogue_answer(meta) is counted
+    assert progress.shows_marks(meta) is shown
 
 
 def test_the_teacher_reads_the_talk_marked_after_the_summary(client, tutor):
@@ -378,6 +434,38 @@ def test_the_student_downloads_their_conversation_and_summaries(client, tutor):
     assert "danger_tendency" not in text and "off_topic" not in text
     # The talk after the summary comes after it, not inside the scenario.
     assert text.index("## 我的思路統整") < text.index("> 我還是覺得很難選")
+
+
+def test_the_file_opens_each_later_scenario_as_the_page_does(client, tutor):
+    """Socrates' opening (lead) is no stored message: the file still has it, before the student's
+    first answer to that scenario, as the dialogue page shows it."""
+    _, replies = tutor
+    _, attempt_id, _ = to_confirmed_view(client, replies, EXTENSION)
+    replies.append(NOT_MET)
+    answer(client, attempt_id, "朋友也一樣，我不會主動害人")
+    text = ok(download(client, attempt_id))["markdown"]
+    second = text.index("## 情境 2")
+    opening = text.index(f"**蘇格拉底**\n\n> {EXTENSION['lead']}")
+    assert second < text.index(f"> {EXTENSION['scenario']}") < opening
+    assert opening < text.index("> 朋友也一樣，我不會主動害人")
+    # The first scenario has no opening of its own: it starts with the student's answer.
+    first = text[:second]
+    assert first.index("**我**") < first.index("**蘇格拉底**")
+
+
+def test_a_scenario_without_a_written_opening_gets_the_fixed_one(client, tutor):
+    _, replies = tutor
+    _, attempt_id, _ = to_confirmed_view(client, replies, EXTENSION)
+    with storage.transaction() as db:
+        found = db.get(SoloAttempt, attempt_id)
+        found.progress = [{k: v for k, v in e.items() if k != "lead"} for e in found.progress]
+    text = ok(download(client, attempt_id))["markdown"]
+    change = EXTENSION["change"]
+    assert (
+        f"> 這個情境改了：{change['condition']}（{change['before']} → {change['after']}）\n"
+        "> 換一個情境。先別急著想理由，你的第一個直覺是什麼？"
+    ) in text
+    assert text.index("## 情境 2") < text.index("> 換一個情境。")
 
 
 def test_the_file_is_written_in_the_students_language(client, tutor):

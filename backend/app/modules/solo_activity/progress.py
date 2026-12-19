@@ -63,7 +63,11 @@ def _cells(row: SoloAttempt | None) -> list[dict]:
 
 
 def _dialogue_answer(meta: dict[str, Any] | None) -> bool:
-    """Count turns sent to the tutor, including those whose judgement is missing."""
+    """Count turns sent to the tutor, including those whose judgement is missing.
+
+    This is whether a student message counts in the analysis (every rate and its denominator),
+    not whether its marks are shown: talking on after the confirmed summary counts in no rate,
+    yet its marks still reach the teacher (see shows_marks)."""
     if not meta:
         return True
     if meta.get("final_feedback") or after_summary(meta):
@@ -74,6 +78,13 @@ def _dialogue_answer(meta: dict[str, Any] | None) -> bool:
     return not (
         isinstance(voice, dict) and voice.get("decision") in ("confirm", "ask_again", "read_again")
     )
+
+
+def shows_marks(meta: dict[str, Any] | None) -> bool:
+    """Whether the tutor's marks (危險傾向／惡意離題) on a student message reach the teacher:
+    every turn counted in the analysis, and talking on after the confirmed summary (O10), which
+    counts in none. Progress, the analysis page and the teacher's transcript all choose by this."""
+    return _dialogue_answer(meta) or after_summary(meta)
 
 
 def _flag_metrics(db, activity_id: str, active_scenarios: dict[str, int]) -> dict[str, dict]:
@@ -121,7 +132,12 @@ def _flag_metrics(db, activity_id: str, active_scenarios: dict[str, int]) -> dic
                     observations=nxt.observations if nxt is not None else None,
                 )
             )
-        later = [m for m in messages if m.role == "student" and after_summary(m.meta)]
+        # Marked but counted in no rate: only the talk after the confirmed summary.
+        later = [
+            m
+            for m in messages
+            if m.role == "student" and shows_marks(m.meta) and not _dialogue_answer(m.meta)
+        ]
         result[attempt_id] = _with_later_marks(
             dialogue_metrics(
                 answers, position_shifts=shifts, current_scenario=active_scenarios.get(attempt_id)

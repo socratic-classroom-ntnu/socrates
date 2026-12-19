@@ -47,6 +47,8 @@ LABELS: dict[str, dict[str, str]] = {
         "said": "我說過：「{quote}」",
         "feedback": "我說哪裡不太對：「{text}」",
         "after": "統整之後再聊聊",
+        "change": "這個情境改了：{condition}（{before} → {after}）",
+        "intuition": "換一個情境。先別急著想理由，你的第一個直覺是什麼？",
     },
     "zh-Hans": {
         "colon": "：",
@@ -72,6 +74,8 @@ LABELS: dict[str, dict[str, str]] = {
         "said": "我说过：“{quote}”",
         "feedback": "我说哪里不太对：“{text}”",
         "after": "统整之后再聊聊",
+        "change": "这个情境改了：{condition}（{before} → {after}）",
+        "intuition": "换一个情境。先别急着想理由，你的第一个直觉是什么？",
     },
     "en": {
         "colon": ": ",
@@ -97,6 +101,8 @@ LABELS: dict[str, dict[str, str]] = {
         "said": "I said: “{quote}”",
         "feedback": "What I said was off: “{text}”",
         "after": "Talking on after the summary",
+        "change": "What changed: {condition} ({before} → {after})",
+        "intuition": "A new scenario. Do not reach for reasons yet: what is your first instinct?",
     },
     "es": {
         "colon": ": ",
@@ -122,6 +128,8 @@ LABELS: dict[str, dict[str, str]] = {
         "said": "Dije: «{quote}»",
         "feedback": "Lo que dije que no encajaba: «{text}»",
         "after": "Seguimos hablando tras el resumen",
+        "change": "Lo que cambió: {condition} ({before} → {after})",
+        "intuition": "Un escenario nuevo. No busques razones todavía: ¿cuál es tu primera intuición?",
     },
 }
 # Characters a file name may not carry on common systems, and runs of white space.
@@ -159,6 +167,26 @@ def _scenario_summary(summary: dict[str, Any], heading: str, words: dict[str, st
 
 def _quotes(sources: list[dict[str, Any]], words: dict[str, str], indent: str) -> list[str]:
     return [f"{indent}- {words['said'].format(quote=source['quote'])}" for source in sources]
+
+
+def _opening(scenario: dict[str, Any], words: dict[str, str]) -> list[str]:
+    """Socrates' opening of a later scenario, as the dialogue page shows it (SoloTimeline's
+    scenarioOpening): it is no stored message, so leaving it out would drop the first question."""
+    if scenario["lead"]:
+        return _said(words["socrates"], scenario["lead"])
+    if scenario["index"] == 0:
+        return []
+    change = scenario["change"]
+    said = (
+        [
+            words["change"].format_map(
+                {k: change.get(k, "") for k in ("condition", "before", "after")}
+            )
+        ]
+        if change
+        else []
+    )
+    return _said(words["socrates"], "\n".join([*said, words["intuition"]]))
 
 
 def _final(view: dict[str, Any], words: dict[str, str]) -> list[str]:
@@ -207,6 +235,7 @@ def render(view: dict[str, Any], locale: str, at: float) -> str:
     for scenario in view["scenarios"]:
         lines += [f"## {words['scenario'].format(number=scenario['index'] + 1)}", ""]
         lines += [_quote(scenario["text"]), ""]
+        lines += _opening(scenario, words)
         for message in dialogue:
             if message["scenario_index"] != scenario["index"]:
                 continue

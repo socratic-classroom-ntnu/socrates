@@ -172,6 +172,36 @@ describe('O10: talking on after the confirmed final summary', () => {
     await waitFor(() => expect(calls).toContainEqual({ key: 'POST /solo/attempts/attempt-1/retry', body: undefined }))
   })
 
+  test('while the reply is still on its way it says so and offers nothing to press', async () => {
+    const said = message('m-3', 'student', '還想說', { after_summary: true })
+    const waiting = { ...talking, state: 'awaiting_after_summary', available_actions: [], messages: [...talking.messages, said] }
+    // Still waiting: thinking, and nothing to press.
+    const first = renderPage({ 'GET /solo/attempts/attempt-1': waiting })
+    const talk = await screen.findByRole('region', { name: '再聊聊' })
+    expect(within(talk).getByText('還想說')).toBeInTheDocument()
+    expect(within(talk).getByText('正在想你說的話…')).toBeInTheDocument()
+    expect(within(talk).queryByRole('button', { name: '重試' })).toBeNull()
+    expect(first.some(call => call.key.endsWith('/retry'))).toBe(false)
+  })
+
+  test('after a reload into a stale wait, retry recovers the reply', async () => {
+    const said = message('m-3', 'student', '還想說', { after_summary: true })
+    const stale = { ...talking, state: 'awaiting_after_summary', available_actions: ['retry'], messages: [...talking.messages, said] }
+    const answered = { ...talking, messages: [...stale.messages, message('m-4', 'tutor', '你最放不下哪一點？', { after_summary: true })] }
+    const calls = renderPage({
+      'GET /solo/attempts/attempt-1': stale,
+      'POST /solo/attempts/attempt-1/retry': answered,
+    })
+    const talk = await screen.findByRole('region', { name: '再聊聊' })
+    expect(within(talk).getByText('蘇格拉底暫時無法回應')).toBeInTheDocument()
+    expect(within(talk).queryByText('正在想你說的話…')).toBeNull()
+    fireEvent.click(within(talk).getByRole('button', { name: '重試' }))
+    await waitFor(() => expect(calls).toContainEqual({ key: 'POST /solo/attempts/attempt-1/retry', body: undefined }))
+    expect(await within(talk).findByText('你最放不下哪一點？')).toBeInTheDocument()
+    expect(within(talk).queryByRole('button', { name: '重試' })).toBeNull()
+    expect(within(talk).queryByText('蘇格拉底暫時無法回應')).toBeNull()
+  })
+
   test('without talk_after_summary (the activity ended) there is no box and no 再聊聊', async () => {
     renderPage({
       'GET /solo/attempts/attempt-1': {

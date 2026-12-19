@@ -163,6 +163,7 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
       case 'budget': return system(t('transcript.sys.budget', { name: studentName }), item.key)
       case 'pending': return <PendingSummary key={item.key} summary={item.summary} scenarioNumber={attempt.scenario_index + 1} />
       case 'review': return <div key={item.key} data-review=""><ReviewSection attempt={attempt} /></div>
+      case 'afterSummary': return system(t('transcript.sys.afterSummary', { name: studentName }), item.key)
     }
   }
 

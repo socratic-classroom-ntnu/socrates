@@ -462,7 +462,8 @@ def test_the_final_summary_is_read_and_a_spoken_yes_completes_the_attempt(client
     attempt_id, step = to_final(client, tutor, FINAL)
     assert FINAL["final_position"].rstrip("。") in step.say
     out = answered(attempt_id, step, "對", replies, model=judged())
-    assert out.view["state"] == "completed"
+    # O10: done (作答完成), and the student may talk on after it by text.
+    assert out.view["state"] == "talking_after_summary"
     with storage.transaction() as db:
         assert db.get(SoloAttempt, attempt_id).final["status"] == "confirmed"
 

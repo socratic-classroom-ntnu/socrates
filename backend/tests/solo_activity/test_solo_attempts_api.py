@@ -313,7 +313,7 @@ def test_full_single_scenario_flow(client, tutor):
     replies.append(MET)
     view = ok(do(client, attempt["id"], "send_message", {"text": "因為是我親手造成的"}))
     assert view["state"] == "confirming"
-    assert view["available_actions"] == ["confirm_viewpoint", "revise_viewpoint"]
+    assert view["available_actions"] == ["confirm_viewpoint", "talk_more", "revise_viewpoint"]
     assert view["candidate_summary"] == {**MET["summary"], "sources": []}
     assert view["principle_hint"] == "義務論"
     second_context = json.loads(calls[1]["messages"][1]["content"])

@@ -212,6 +212,19 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-viewpoint__actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .solo-secondary { min-height: 46px; padding: 10px 20px; border: 1px solid #8f8678; border-radius: 10px; background: #fffdf8; color: #3a362f; font-weight: 700; }
 .solo-secondary:disabled { opacity: .45; }
+/* O12：「不太對」留成卡片裡的小連結，排在「再聊聊／繼續」上方 */
+.solo-viewpoint__wrong { margin: 14px 0 0; text-align: right; }
+.solo-link { padding: 4px 0; border: 0; background: none; color: var(--ui-color-ink-soft); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.solo-link:disabled { opacity: .45; cursor: default; }
+.solo-download { margin-right: auto; }
+/* O10：確認統整之後再聊聊 */
+.solo-after { display: flex; flex-direction: column; gap: 12px; margin: 0 14px 18px; padding: 22px 24px; border: 1px solid var(--solo-line); border-radius: 16px; background: var(--solo-paper); }
+.solo-after h2 { margin: 0; font-size: 18px; }
+.solo-after__intro { margin: 0; color: var(--ui-color-muted); }
+.solo-after__form { display: flex; flex-direction: column; gap: 8px; }
+.solo-after__form label { font-weight: 700; }
+.solo-after__form textarea { min-height: 84px; padding: 10px 12px; border: 1px solid var(--ui-color-border); border-radius: 10px; font: inherit; resize: vertical; }
+.solo-after__actions { display: flex; justify-content: flex-end; }
 /* 題目確認後，對話紀錄裡的觀點卡 */
 .solo-confirmed { align-self: stretch; padding: 16px 20px; border: 1px solid #ddd5c6; border-radius: 14px; background: #fffdf8; }
 .solo-confirmed strong { color: #2f4a3f; font-size: 15px; }
@@ -384,6 +397,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   /* A2m：卡片跟著對話捲動，按鈕貼在畫面底部 */
   .solo-viewpoint__ask { margin: 0 12px 14px; }
   .solo-viewpoint { margin: 0 12px; padding: 18px 16px 0; }
+  .solo-after { margin: 14px 12px 18px; padding: 18px 16px; }
   /* 按鈕收起來後（按下「對」），卡片底部改由自己留白 */
   .solo-viewpoint:not(:has(> .solo-viewpoint__actions)) { padding-bottom: 18px; }
   .solo-viewpoint__preparing { margin: 14px 12px 0; }

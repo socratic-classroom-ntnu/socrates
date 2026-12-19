@@ -54,8 +54,10 @@ function FinalCard({ summary, confirmed }: { summary: FinalSummary; confirmed: b
 /** After the last scenario: the final summary, or for 未確認結束 only what was confirmed and what the student wrote (Figma 05, 08). */
 export function ReviewSection({ attempt }: { attempt: Attempt }) {
   const { t } = useT('teach')
-  const unconfirmed = attempt.state === 'completed' && attempt.final_status === 'unconfirmed'
-  const confirmed = attempt.state === 'completed' && attempt.final_status === 'confirmed'
+  // Done: completed, or talking on after the confirmed summary (O10); the backend says which.
+  const done = attempt.review_status === 'completed'
+  const unconfirmed = done && attempt.final_status === 'unconfirmed'
+  const confirmed = done && attempt.final_status === 'confirmed'
 
   if (unconfirmed) {
     const sentences = finalFeedback(attempt)
@@ -82,6 +84,6 @@ export function ReviewSection({ attempt }: { attempt: Attempt }) {
     <h2>{t('transcript.review.title')}</h2>
     {attempt.final_summary
       ? <FinalCard summary={attempt.final_summary} confirmed={confirmed} />
-      : <p className="tc-card__caption">{t(attempt.state === 'completed' ? 'transcript.review.noSummary' : 'transcript.review.inProgress')}</p>}
+      : <p className="tc-card__caption">{t(done ? 'transcript.review.noSummary' : 'transcript.review.inProgress')}</p>}
   </section>
 }

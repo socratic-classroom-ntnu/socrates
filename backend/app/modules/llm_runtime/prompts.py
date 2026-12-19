@@ -18,6 +18,7 @@ from app.modules.llm_runtime.contracts import (
     TermRewrite,
     ScenarioExtension,
     ScriptAssistResult,
+    SoloAfterSummaryTurn,
     SoloTutorTurn,
     StanceClassification,
     SummaryResult,
@@ -46,6 +47,7 @@ SCHEMAS = {
     "RadarScores": RadarScores,
     "StanceClassification": StanceClassification,
     "SoloTutorTurn": SoloTutorTurn,
+    "SoloAfterSummaryTurn": SoloAfterSummaryTurn,
     "VoiceConfirmation": VoiceConfirmation,
     "ActivityDraftOutput": ActivityDraftOutput,
     "WebResearch": WebResearch,
@@ -67,6 +69,8 @@ JOB_KINDS = (
 # Request-time programs (no classroom job); same file, same validation.
 # solo_tutor never recaps in its reply: in a solo activity the backend alone decides when the
 # student confirms.
+# solo_after_summary talks on with a student after their final summary is confirmed (O10): a
+# reply and the flags 需要留意 reads, never a summary or a stance.
 # scenario_extension writes a solo student's next scenario; the first one is the teacher's text.
 # The rest are the solo activity's programs, called by course-management and solo-activity;
 # voice_confirmation judges a spoken answer to a summary read out in voice mode.
@@ -81,6 +85,7 @@ JOB_KINDS = (
 REQUEST_PROGRAMS = (
     "ai_script_authoring",
     "solo_tutor",
+    "solo_after_summary",
     "scenario_extension",
     "activity_expansion",
     "stance_classify",

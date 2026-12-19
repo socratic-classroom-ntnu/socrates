@@ -9,8 +9,11 @@ export type SoloSummary = components['schemas']['PersonalSummaryView']
 export type SoloSendMessageBody = components['schemas']['SendMessageBody']
 export type SoloAction = SoloAttemptView['available_actions'][number]
 
+/** After the confirmed final summary the student may talk on (O10); the attempt is done. */
+export const AFTER_SUMMARY_STATES: ReadonlyArray<SoloAttemptView['state']> = ['talking_after_summary', 'awaiting_after_summary', 'after_summary_unavailable']
+
 /** States after the last scenario: the review and its final summary (O6) replace the composer. */
-export const REVIEW_STATES: ReadonlyArray<SoloAttemptView['state']> = ['reviewing', 'awaiting_reflection_prompt', 'reflecting', 'completed']
+export const REVIEW_STATES: ReadonlyArray<SoloAttemptView['state']> = ['reviewing', 'awaiting_reflection_prompt', 'reflecting', 'completed', ...AFTER_SUMMARY_STATES]
 
 export function isDeletedPracticeActivity(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404 && error.detail === 'PRACTICE_ACTIVITY_DELETED'

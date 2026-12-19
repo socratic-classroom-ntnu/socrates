@@ -26,6 +26,11 @@ SoloState = Literal[
     "reflecting",
     "budget_exhausted",
     "completed",
+    # The final summary is confirmed and the student talks on (O10): done, as completed is, but
+    # the conversation stays open. Talking on never changes the confirmed summary or stance.
+    "talking_after_summary",
+    "awaiting_after_summary",
+    "after_summary_unavailable",
 ]
 SoloAction = Literal[
     "send_message",
@@ -38,6 +43,10 @@ SoloAction = Literal[
     "continue_reflection",
     "submit_reflection",
     "continue_without_tutor",
+    # 再聊聊 on a scenario's summary: back to the dialogue, without saying the summary is wrong.
+    "talk_more",
+    # One message after the confirmed final summary.
+    "talk_after_summary",
 ]
 SoloNotice = Literal["tutor_unavailable", "owner_provider_missing"]
 # capped: the scenario ran out of messages before the view settled; its summary was only shown.
@@ -59,7 +68,8 @@ class SoloScenarioProgressView(View):
     status: Literal["in_dialogue", "confirmed", "capped"]
 
 
-# The review after the last scenario: completed once the attempt is (final summary or not).
+# The review after the last scenario: completed once the attempt is done (final summary or not),
+# talking on after the confirmed final summary included.
 ReviewStatus = Literal["not_started", "in_progress", "completed"]
 
 
@@ -235,6 +245,9 @@ class SoloMessageView(View):
     # A student's sentence on what is off in the final summary (不太對): it belongs to the review,
     # not to the scenario whose index it carries.
     final_feedback: bool
+    # Talking on after the confirmed final summary (O10), the student's message or the reply to it:
+    # it belongs to neither a scenario nor the summary, and no teacher's rate counts it.
+    after_summary: bool
     # Student messages only: the language the student chose when writing it ("en", "zh-Hant"…).
     # The text is kept exactly as written; nothing is translated.
     locale: str | None
@@ -262,7 +275,8 @@ class SoloAttemptView(View):
     # Shown while reflecting, kept once completed; None before it is written or when skipped.
     final_summary: FinalSummaryView | None
     final_digest: str | None  # reflecting only; submit_reflection sends it back
-    final_status: FinalStatus | None  # completed only; None when finished without a summary
+    # Once done (completed, or talking on after the confirmed summary); None when finished without.
+    final_status: FinalStatus | None
     # One 不太對 was already given: the next one ends the attempt as 未確認.
     final_revised: bool
     available_actions: list[SoloAction]
@@ -289,7 +303,16 @@ ACTION_BODIES: dict[str, type[TrimmedModel]] = {
     # 不太對 on the final summary carries the student's sentence on what is off.
     "continue_reflection": SendMessageBody,
     "submit_reflection": ConfirmViewpointBody,
+    # One message after the confirmed final summary; it takes no revise_hint.
+    "talk_after_summary": SendMessageBody,
 }
+
+
+class SoloAttemptExportView(View):
+    """The student's own conversation and summaries as one Markdown file (only theirs to download)."""
+
+    filename: str
+    markdown: str
 
 
 # ---- T5: the teacher's live progress (statuses, turn counts and times; never what was written)

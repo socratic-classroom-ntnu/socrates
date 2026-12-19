@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { api } from '../../contract/classroomClient'
+import type { components } from '../../contract/classroomTypes'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
-import { can, type SoloAction, type SoloAttemptView } from './soloView'
+import { AFTER_SUMMARY_STATES, can, type SoloAction, type SoloAttemptView } from './soloView'
 import { onPhone } from './SoloTimeline'
+
+type ExportView = components['schemas']['SoloAttemptExportView']
 
 type FinalSummary = NonNullable<SoloAttemptView['final_summary']>
 type Props = {
@@ -15,7 +19,7 @@ type Props = {
 
 /** Whether the review shows the final summary card (rather than the bar that writes it). */
 export function showsFinalCard(view: SoloAttemptView) {
-  return (view.state === 'reflecting' && Boolean(view.final_summary)) || view.state === 'completed'
+  return (view.state === 'reflecting' && Boolean(view.final_summary)) || view.state === 'completed' || AFTER_SUMMARY_STATES.includes(view.state)
 }
 
 /** #282: on desktop the conversation column scrolls as one; when a card appears, or is rewritten
@@ -33,12 +37,17 @@ export function useShowTitle(key: string) {
 }
 
 /** The review after the last scenario (O6): the final summary is written, then the student says
- * 對 or 不太對 with one sentence; a second 不太對 ends it as 未確認. Every button comes from
+ * 繼續 or 再聊聊 (both confirm it, O12), or behind a small link 不太對 with one sentence; a second
+ * 不太對 ends it as 未確認. Once confirmed the student may talk on (O10). Every button comes from
  * available_actions; the state only picks which part of the review is on screen. */
 export function FinalReview({ view, pending, perform, finished }: Props) {
   const summary = view.final_summary
-  if (view.state === 'reflecting' && summary) return <FinalCheck view={view} summary={summary} pending={pending} perform={perform} />
-  if (view.state === 'completed') return <FinalDone view={view} finished={finished} />
+  // 再聊聊 opens the box to talk on; it stays open across the confirmation it sends.
+  const [talking, setTalking] = useState(false)
+  if (view.state === 'reflecting' && summary) return <FinalCheck view={view} summary={summary} pending={pending} perform={perform} onTalk={() => setTalking(true)} />
+  if (view.state === 'completed' || AFTER_SUMMARY_STATES.includes(view.state)) {
+    return <FinalDone view={view} finished={finished} pending={pending} perform={perform} talking={talking} onTalk={() => setTalking(true)} />
+  }
   return <FinalBar view={view} pending={pending} perform={perform} />
 }
 
@@ -66,12 +75,16 @@ function FinalBar({ view, pending, perform }: Props) {
   </section>
 }
 
-function FinalCheck({ view, summary, pending, perform }: Props & { summary: FinalSummary }) {
+function FinalCheck({ view, summary, pending, perform, onTalk }: Props & { summary: FinalSummary; onTalk(): void }) {
   const { t } = useT('solo')
   const [revising, setRevising] = useState(false)
   const [text, setText] = useState('')
   const sentence = text.trim()
   const cardRef = useShowTitle(`check|${view.final_digest ?? ''}`)
+
+  async function confirmAndTalk() {
+    if (await perform('submit_reflection', { summary_digest: view.final_digest })) onTalk()
+  }
 
   async function sendRevision() {
     if (!sentence) return
@@ -110,22 +123,35 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
           </button>
         </div>
       </form>
-      : <div className="solo-viewpoint__actions">
-        {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void perform('submit_reflection', { summary_digest: view.final_digest }) }}>
-          {t('final.confirm')}
-        </button>}
-        {can(view, 'continue_reflection') && <button className="solo-secondary" type="button" disabled={pending} onClick={() => setRevising(true)}>
-          {t('final.revise')}
-        </button>}
-      </div>}
+      : <>
+        {/* O12: both confirm the summary; 再聊聊 also opens the box to talk on after it (O10). */}
+        {can(view, 'continue_reflection') && <p className="solo-viewpoint__wrong">
+          <button className="solo-link" type="button" disabled={pending} onClick={() => setRevising(true)}>
+            {t('final.revise')}
+          </button>
+        </p>}
+        <div className="solo-viewpoint__actions">
+          {can(view, 'submit_reflection') && <button className="solo-secondary" type="button" disabled={pending || !view.final_digest} onClick={() => { void confirmAndTalk() }}>
+            {t('final.talkMore')}
+          </button>}
+          {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void perform('submit_reflection', { summary_digest: view.final_digest }) }}>
+            {t('final.confirm')}
+          </button>}
+        </div>
+      </>}
   </section>
 }
 
-function FinalDone({ view, finished }: Pick<Props, 'view' | 'finished'>) {
+function FinalDone({ view, finished, pending, perform, talking, onTalk }: Props & { talking: boolean; onTalk(): void }) {
   const { t } = useT('solo')
   const summary = view.final_summary
   const cardRef = useShowTitle('done')
-  return <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
+  const talk = view.messages.filter(message => message.after_summary)
+  // The box shows once the student asked to talk on, or has already: the button is offered only
+  // by the backend (talk_after_summary), this only says whether it was pressed yet.
+  const open = talking || talk.length > 0
+  return <>
+    <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
     <header>
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div>
@@ -137,10 +163,128 @@ function FinalDone({ view, finished }: Pick<Props, 'view' | 'finished'>) {
     </header>
     <Feedback view={view} />
     {summary && <SummaryBody summary={summary} />}
-    {!finished && <div className="solo-viewpoint__actions">
-      <ButtonLink variant="outline" to={`/learn/activities/${view.activity_id}`}>{t('final.back')}</ButtonLink>
+    <div className="solo-viewpoint__actions">
+      <DownloadButton view={view} />
+      {can(view, 'talk_after_summary') && !open && <button className="solo-secondary" type="button" disabled={pending} onClick={onTalk}>
+        {t('final.talkMore')}
+      </button>}
+      {!finished && <ButtonLink variant="outline" to={`/learn/activities/${view.activity_id}`}>{t('final.back')}</ButtonLink>}
+    </div>
+    </section>
+    {open && AFTER_SUMMARY_STATES.includes(view.state) && <AfterSummaryTalk view={view} pending={pending} perform={perform} focus={talking} />}
+  </>
+}
+
+/** Talking on after the confirmed summary (O10): the messages since, and a box to write the next.
+ * What is said here changes neither the summary above nor any confirmed view. */
+function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' | 'pending' | 'perform'> & { focus: boolean }) {
+  const { t } = useT('solo')
+  const [text, setText] = useState('')
+  const [sent, setSent] = useState<string | null>(null)
+  const [retrying, setRetrying] = useState(false)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const sentence = text.trim()
+  const talk = view.messages.filter(message => message.after_summary)
+  // A failed reply, or one that never came (the wait went stale, e.g. the server restarted
+  // mid-call): the backend offers retry, so the student sees it instead of thinking forever.
+  const offerRetry = can(view, 'retry') && !retrying
+  const waiting = (view.state === 'awaiting_after_summary' || sent !== null || retrying) && !offerRetry
+  // Only right after 再聊聊 was pressed: a reload must not raise a phone's keyboard by itself.
+  useEffect(() => { if (focus) box.current?.focus() }, [focus])
+
+  async function send() {
+    if (!sentence) return
+    setSent(sentence)
+    setText('')
+    const done = await perform('talk_after_summary', { text: sentence })
+    if (!done) setText(sentence)
+    setSent(null)
+  }
+
+  async function retry() {
+    setRetrying(true)
+    try { await perform('retry') } finally { setRetrying(false) }
+  }
+
+  return <section className="solo-after" aria-labelledby="solo-after-title">
+    <h2 id="solo-after-title">{t('after.title')}</h2>
+    <p className="solo-after__intro">{t('after.intro')}</p>
+    {talk.map(message => message.role === 'tutor'
+      ? <article key={message.id} className="solo-message solo-message--tutor">
+        <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
+        <div><strong>{t('timeline.socrates')}</strong><p>{message.text}</p></div>
+      </article>
+      : <article key={message.id} className="solo-message solo-message--student">
+        <strong className="solo-message__label">{t('timeline.me')}</strong>
+        <div><p>{message.text}</p></div>
+      </article>)}
+    {sent !== null && <article className="solo-message solo-message--student">
+      <strong className="solo-message__label">{t('timeline.me')}</strong>
+      <div><p>{sent}</p></div>
+    </article>}
+    {waiting && <article className="solo-message solo-message--tutor" role="status">
+      <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
+      <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.thinking')}</p></div>
+    </article>}
+    {(offerRetry || (view.state === 'after_summary_unavailable' && !retrying)) && <div className="solo-unavailable" role="status">
+      <div>
+        <strong>{view.notice === 'owner_provider_missing' ? t('unavailable.ownerMissing') : t('unavailable.title')}</strong>
+        <p>{t('unavailable.saved')}</p>
+      </div>
+      {offerRetry && <button className="solo-primary" type="button" disabled={pending} onClick={() => { void retry() }}>{t('unavailable.retry')}</button>}
     </div>}
+    {can(view, 'talk_after_summary') && <form className="solo-after__form" onSubmit={event => { event.preventDefault(); void send() }}>
+      <label htmlFor="solo-after-text">{t('after.label')}</label>
+      <textarea
+        id="solo-after-text"
+        ref={box}
+        value={text}
+        maxLength={4000}
+        placeholder={t('after.placeholder')}
+        disabled={pending}
+        onChange={event => setText(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send() }
+        }}
+      />
+      <div className="solo-after__actions">
+        <button className="solo-primary" type="submit" disabled={pending || !sentence}>{t('after.send')}</button>
+      </div>
+    </form>}
+    {view.state === 'talking_after_summary' && !can(view, 'talk_after_summary') && talk.length > 0 && <p className="solo-after__intro" role="status">{t('after.stopped')}</p>}
   </section>
+}
+
+/** The student's own conversation and summaries as a Markdown file (only theirs: the backend checks). */
+function DownloadButton({ view }: { view: SoloAttemptView }) {
+  const { t } = useT('solo')
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function download() {
+    setBusy(true)
+    setFailed(false)
+    try {
+      const file = await api(`/solo/attempts/${view.id}/export`) as ExportView
+      const url = URL.createObjectURL(new Blob([file.markdown], { type: 'text/markdown;charset=utf-8' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = file.filename
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <>
+    <button className="solo-secondary solo-download" type="button" disabled={busy} onClick={() => { void download() }}>
+      {t('final.download')}
+    </button>
+    {failed && <p className="solo-action-error" role="alert">{t('final.downloadFailed')}</p>}
+  </>
 }
 
 /** What the student said was off (不太對), shown in the review rather than in a scenario's dialogue. */

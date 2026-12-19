@@ -161,7 +161,11 @@ def test_only_the_solo_tutor_uses_the_script_check():
     assert sorted(k for k, r in routes.items() if "language" in r["checks"]) == sorted(
         LANGUAGE_ROLES
     )
-    assert [k for k, r in routes.items() if "script" in r["checks"]] == ["solo_tutor"]
+    # The same tutor talking on after the confirmed final summary (O10) keeps the same check.
+    assert [k for k, r in routes.items() if "script" in r["checks"]] == [
+        "solo_tutor",
+        "solo_after_summary",
+    ]
 
 
 @pytest.mark.parametrize(

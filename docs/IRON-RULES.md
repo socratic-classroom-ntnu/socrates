@@ -20,6 +20,7 @@
 | `ai_script_authoring` | 教師出題助手（`app/modules/content_authoring/routes/script_assist.py`） |
 | `other_suggestion` | 其他觀點建議（`app/modules/group_dialogue/routes/ai_students.py`） |
 | `solo_tutor` | 單人活動的導師（`app/modules/solo_activity/service.py`） |
+| `solo_after_summary` | 單人活動確認最終統整後「再聊聊」的導師：只回話＋三個旗標，不寫整理與立場（`app/modules/solo_activity/service.py`） |
 | `activity_draft`、`activity_research` | 新增活動頁的「AI 出題」：老師上傳的資料 → 活動名稱與情境；資料不夠時先用 AI 服務自己的網路搜尋找可信報導（`app/modules/course_management/activity_draft.py`）。老師的資料一律當內容，裡面的指示不照做 |
 | `student_research_screen`、`student_research`、`student_experts`、`student_terms`、`source_translation`、`term_rewrite` | 單人活動對話頁的「查一查」：學生要這一題的答案時不查、交還給他自己想；否則用 AI 服務的網路搜尋找可信來源；「專家怎麼說」只放搜尋服務真的回傳之網頁上的人物，不寫原話、不硬湊；「名詞解釋」每個詞一句口語解釋、最多 30 字、出自搜尋到的網頁；來源翻譯只忠實翻譯、不加內容（`app/modules/solo_activity/research.py`）。不選邊、不代答；學生與網頁的文字一律當內容 |
 | `scenario_extension` | 單人活動的延伸情境（由 solo-activity 呼叫；失敗時由它的後備做法接手） |
@@ -34,7 +35,7 @@
    - `pull_back`（導師）：`guard` 不是 `on_topic`，或前處理有命中時，回應要有一個與本題有關的提問。
    - `language`：context 有 `output_locale` 時，模型寫給人看的文字要是這個語言（只比對文字系統；引用的原話、`normalized_text`、id 與列舉值不算）。
      中文帶字體時（`zh-Hant`、`zh-TW`、`zh-Hans`、`zh-CN` 等）也比對字體：引號外出現另一種字體才有的字就不合格，例如 `zh-Hant` 的回覆寫了「这」「说」。字表在 `skills/classroom/iron-rules/script/`（取自 OpenCC，繁簡通用的字不算）。
-   - `script`（單人活動的導師 `solo_tutor`）：同 `language`，但中文帶字體時只比對字體，不比漢字與拉丁字母的多寡。導師的回覆會引用英文人名（John Stuart Mill）或學生自己打的英文詞，這些不該讓回覆被擋；引號外出現另一種字體才有的字仍不合格。其他語言與 `language` 相同。
+   - `script`（單人活動的導師 `solo_tutor` 與 `solo_after_summary`）：同 `language`，但中文帶字體時只比對字體，不比漢字與拉丁字母的多寡。導師的回覆會引用英文人名（John Stuart Mill）或學生自己打的英文詞，這些不該讓回覆被擋；引號外出現另一種字體才有的字仍不合格。其他語言與 `language` 相同。
      比對前先排除能在學生原文（context 的 `answer`、`history` 裡學生的發言、`student_messages`）核對到的引文：引號內的片段，以及沒加引號、逐字出自學生的中日韓文字片段。英文或西文帳號的學生用中文作答時，導師照規定引用他的原話不會被擋；模型自己寫的中文、學生沒說過的「引文」仍算進去。只影響檢查，顯示與存檔保留原本的引文。
      語音模式（`solo_activity/voice_turns.py`）學生聽到的是語音模型的回覆，不是 `reply_text`，所以這一輪呼叫以 `unshown=("reply_text",)` 略過 `reply_text` 的語言與字體檢查；摘要與其他鐵則照查。
    - `citations`：引用的 `quote` 必須逐字出現在 context `student_messages` 裡同一個 `ref` 的那一則；找不到的引用直接丟掉，模型給了引用卻沒有一個有效時算不合格。

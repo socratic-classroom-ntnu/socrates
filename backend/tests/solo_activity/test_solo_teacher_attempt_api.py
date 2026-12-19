@@ -248,6 +248,7 @@ def test_the_attempt_lists_its_fields_and_no_more(client, tutor):
         "created_at",
         "move",
         "revise_hint",
+        "after_summary",
         "final_feedback",
         "locale",
     }
@@ -305,7 +306,8 @@ def test_a_confirmed_final_summary_is_shown(client, tutor):
     ok(do(client, attempt_id, "submit_reflection", {"summary_digest": view["final_digest"]}))
     switch(client, s["teacher"])
     seen = ok(read(client, s))["attempt"]
-    assert (seen["state"], seen["final_status"]) == ("completed", "confirmed")
+    # O10: done, and the student may talk on after the confirmed summary.
+    assert (seen["state"], seen["final_status"]) == ("talking_after_summary", "confirmed")
     assert seen["final_summary"]["final_position"] == view["final_summary"]["final_position"]
 
 

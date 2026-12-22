@@ -217,6 +217,32 @@ test('saving sends every listed material for students, the ones taken out not at
   expect(put?.body).toEqual({ items: [{ id: 'm-1', visible: true }] })
 })
 
+test('AI 出題\'s PDFs and links come in ticked 給學生看, and an unticked one is saved hidden', async () => {
+  const created = { id: 'a-9', course_id: 'c-1', status: 'draft', locked: false, has_unpublished_changes: false, revision: null,
+    draft: { ...RESULT, starts_at: null, ends_at: 4102444800 }, starts_at: null, ends_at: 4102444800, available_actions: ['update'] }
+  const calls = mockApi({
+    'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] },
+    'POST /courses/c-1/activities': created, 'GET /activities/a-9': created, 'GET /activities/a-9/materials': { items: [] },
+    'PUT /activities/a-9/materials': { items: [] },
+  })
+  renderAt('/teach/courses/c-1/activities/new', '/__none', null, <>
+    <Route path="/teach/courses/:courseId/activities/new" element={<ActivityEditorPage />} />
+    <Route path="/teach/activities/:activityId/edit" element={<ActivityEditorPage />} />
+  </>)
+  const panel = await aiTab()
+  // The panel says where they go and how to keep one from students.
+  expect(within(panel).getByText(/PDF 和連結會一併加進「給學生看的資料」並勾選「給學生看」/)).toBeInTheDocument()
+  fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf'), pdf('解答.pdf')] } })
+  await generateNow(panel)
+  const rows = within(card()).getAllByRole('listitem')
+  expect(rows.map(row => (within(row).getByRole('checkbox', { name: '給學生看' }) as HTMLInputElement).checked)).toEqual([true, true])
+  fireEvent.click(within(rows[1]).getByRole('checkbox', { name: '給學生看' }))
+  pickEnd()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '儲存至活動列表' })) })
+  const put = calls.find(call => call.key === 'PUT /activities/a-9/materials')
+  expect(put?.body).toEqual({ items: [{ id: 'm-1', visible: true }, { id: 'm-2', visible: false }] })
+})
+
 test('先試一次 takes the list along as the trial\'s 老師的資料', async () => {
   mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] } })
   jest.mocked(typedApi).mockResolvedValue({ trial_id: 't-1' } as never)

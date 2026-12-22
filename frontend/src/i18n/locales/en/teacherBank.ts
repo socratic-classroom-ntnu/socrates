@@ -95,6 +95,7 @@ export default {
       label: 'Link to add',
     },
     add: 'Add',
+    toStudents: 'PDFs and links are also added to “Materials for students” with “Show students” ticked; untick any students should not see, such as one with the answers.',
     listLabel: 'Added materials',
     remove: 'Remove “{{name}}”',
     unread: 'Not read',

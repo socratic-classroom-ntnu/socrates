@@ -168,7 +168,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   }
 
   /** AI 出題 got a PDF or link: it joins 給學生看的資料 at once, through the same upload and link
-   * calls as the card. Not one already in the list, nor one the teacher took out with × on the card. */
+   * calls as the card, ticked 給學生看 like any added there (the panel says so; untick it on the
+   * card). Not one already in the list, nor one the teacher took out with × on the card. */
   function importAiMaterials(sources: AiMaterial[]) {
     importQueue.current = importQueue.current.then(async () => {
       const seen = presentKeys(materialsNow.current, aiNow.current)
@@ -214,12 +215,12 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     })
   }
 
-  /** The whole list onto the activity; nothing to send when it was not touched. Everything in the
-   * list is for students (× takes one out). Callers wait for materialsSettled() first, and the card
-   * is blocked while saving, so the list sent is the one the teacher sees. */
+  /** The whole list onto the activity, each with its 給學生看 tick; nothing to send when it was not
+   * touched. Callers wait for materialsSettled() first, and the card is blocked while saving, so the
+   * list sent is the one the teacher sees. */
   async function saveMaterials(activityId: string) {
     if (!changedNow.current) return
-    const items: ActivityMaterialChoice[] = materialsNow.current.map(item => ({ id: item.id, visible: true }))
+    const items: ActivityMaterialChoice[] = materialsNow.current.map(item => ({ id: item.id, visible: item.visible }))
     const saved = await api(`/activities/${activityId}/materials`, 'PUT', { items }) as { items: ActivityMaterial[] }
     setMaterialsNow(saved.items)
     changedNow.current = false

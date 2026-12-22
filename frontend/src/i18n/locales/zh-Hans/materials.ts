@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const materials: Shape<typeof zhHant> = {
   teacher: {
     title: '给学生看的资料',
-    intro: '清单里的资料都会出现在学生的“老师的资料”分页；活动结束时会一并删除。',
+    intro: '勾选“给学生看”的资料会出现在学生的“老师的资料”分页；活动结束时会一并删除。',
     urlLabel: '粘贴网址',
     urlPlaceholder: '粘贴网址（网页或 YouTube）',
     addLink: '加链接',
@@ -16,6 +16,7 @@ const materials: Shape<typeof zhHant> = {
     pdfLinkMeta: 'PDF · {{count}} 页 · {{source}}',
     showReader: '网站不允许嵌入，将以阅读模式显示',
     showUnreadable: '网站不允许嵌入，也读不到正文：学生只能打开原网页',
+    visible: '给学生看',
     remove: '移除“{{title}}”',
     tooMany: '每个活动最多 {{count}} 份资料。',
     removedOne: '已移除“{{title}}”',

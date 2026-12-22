@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const materials: Shape<typeof zhHant> = {
   teacher: {
     title: 'Materials for students',
-    intro: 'Everything in this list appears in the students’ “Teacher’s materials” tab, and is deleted when the activity ends.',
+    intro: 'Materials ticked “Show students” appear in the students’ “Teacher’s materials” tab, and are deleted when the activity ends.',
     urlLabel: 'Paste a link',
     urlPlaceholder: 'Paste a link (web page or YouTube)',
     addLink: 'Add link',
@@ -20,6 +20,7 @@ const materials: Shape<typeof zhHant> = {
     pdfLinkMeta_other: 'PDF · {{count}} pages · {{source}}',
     showReader: 'The site does not allow embedding; shown in reading mode',
     showUnreadable: 'The site does not allow embedding and its text could not be read: students can only open the original',
+    visible: 'Show students',
     remove: 'Remove “{{title}}”',
     tooMany: 'The limit is {{count}} per activity.',
     removedOne: 'Removed “{{title}}”',

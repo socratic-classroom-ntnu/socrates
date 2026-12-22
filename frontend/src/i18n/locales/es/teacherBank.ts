@@ -95,6 +95,7 @@ export default {
       label: 'Enlace para añadir',
     },
     add: 'Añadir',
+    toStudents: 'Los PDF y enlaces también se agregan a «Materiales para el alumnado» con «Mostrar al alumnado» marcado; desmarca los que no deban ver, como uno con las respuestas.',
     listLabel: 'Materiales añadidos',
     remove: 'Quitar «{{name}}»',
     unread: 'No leído',

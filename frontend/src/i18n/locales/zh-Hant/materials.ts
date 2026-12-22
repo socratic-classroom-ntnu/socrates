@@ -2,7 +2,7 @@
 export default {
   teacher: {
     title: '給學生看的資料',
-    intro: '清單裡的資料都會出現在學生的「老師的資料」分頁；活動結束時會一併刪除。',
+    intro: '勾選「給學生看」的資料會出現在學生的「老師的資料」分頁；活動結束時會一併刪除。',
     urlLabel: '貼上網址',
     urlPlaceholder: '貼上網址（網頁或 YouTube）',
     addLink: '加連結',
@@ -14,6 +14,7 @@ export default {
     pdfLinkMeta: 'PDF · {{count}} 頁 · {{source}}',
     showReader: '網站不允許嵌入，將以閱讀模式顯示',
     showUnreadable: '網站不允許嵌入，也讀不到正文：學生只能開原網頁',
+    visible: '給學生看',
     remove: '移除「{{title}}」',
     tooMany: '每個活動最多 {{count}} 份資料。',
     removedOne: '已移除「{{title}}」',

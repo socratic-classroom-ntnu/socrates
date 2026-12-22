@@ -94,6 +94,7 @@ export default {
       label: '要加入的網址',
     },
     add: '加入',
+    toStudents: 'PDF 和連結會一併加進「給學生看的資料」並勾選「給學生看」；含解答等不想讓學生看到的，請在那裡取消勾選。',
     listLabel: '已加入的資料',
     remove: '移除「{{name}}」',
     unread: '沒讀到',

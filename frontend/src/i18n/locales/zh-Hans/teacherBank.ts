@@ -95,6 +95,7 @@ export default {
       label: '要加入的网址',
     },
     add: '加入',
+    toStudents: 'PDF 和链接会一并加进“给学生看的资料”并勾选“给学生看”；含答案等不想让学生看到的，请在那里取消勾选。',
     listLabel: '已加入的资料',
     remove: '移除“{{name}}”',
     unread: '没读到',

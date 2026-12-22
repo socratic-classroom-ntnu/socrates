@@ -249,7 +249,8 @@ test('AI 出題\'s PDFs and links come in ticked 給學生看, and an unticked o
   const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '') as HTMLElement
   // The panel says where they go and how to keep one from students.
   expect(within(panel).getByText(/PDF 和連結會一併加進「給學生看的資料」並勾選「給學生看」/)).toBeInTheDocument()
-  // They come in when dropped, without generating; the question is typed instead.
+  // They come in when dropped, without generating; the question is typed instead (the generate
+  // path is in the 先試一次 test below).
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf'), pdf('解答.pdf')] } })
   await settle()
   const ticks = screen.getAllByLabelText('給學生看') as HTMLInputElement[]
@@ -278,7 +279,7 @@ test('先試一次 takes the list along as the trial\'s 老師的資料', async 
   expect(sessionStorage.length).toBe(1)
 })
 
-test('先試一次 leaves out a material not ticked 給學生看', async () => {
+test('先試一次 leaves out a material not ticked 給學生看; after generating, AI 出題\'s PDFs are still ticked', async () => {
   mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] } })
   jest.mocked(typedApi).mockReset().mockResolvedValue({ trial_id: 't-1' } as never)
   renderAt('/teach/courses/c-1/activities/new', '/__none', null,
@@ -286,7 +287,12 @@ test('先試一次 leaves out a material not ticked 給學生看', async () => {
   const panel = await aiTab()
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf'), pdf('解答.pdf')] } })
   await generateNow(panel)
-  fireEvent.click(within(within(card()).getAllByRole('listitem')[1]).getByRole('checkbox', { name: '給學生看' }))
+  // Generating fills the question and leaves AI 出題's PDFs in the list ticked 給學生看.
+  expect(screen.getByLabelText(/^活動名稱/)).toHaveValue(RESULT.title)
+  const ticks = screen.getAllByLabelText('給學生看') as HTMLInputElement[]
+  expect(ticks.map(tick => tick.closest('li')?.querySelector('strong')?.textContent)).toEqual(['講義.pdf', '解答.pdf'])
+  expect(ticks.map(tick => tick.checked)).toEqual([true, true])
+  fireEvent.click(ticks[1])
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /先試一次/ })) })
   expect(typedApi).toHaveBeenCalledWith('/solo/trials', 'POST', { body: { title: RESULT.title, scenario: RESULT.scenario, material_ids: ['m-1'] } })
 })

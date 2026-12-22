@@ -236,14 +236,15 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   // 跟後端一樣去掉頭尾空白再看（pyStrip，不用 trim）：兩欄都有字、在活動上限內才能試
   const trialTitle = pyStrip(form.title)
   const trialScenario = pyStrip(form.scenario)
-  // 試答的「老師的資料」就是目前清單上的資料（試答時複製一份，不動這裡的）
+  // 試答的「老師的資料」就是目前清單上勾了「給學生看」的資料（試答時複製一份，不動這裡的）
+  const forStudents = (items: ActivityMaterial[]) => items.filter(item => item.visible).map(item => item.id)
   const trialSource: TrialSource | null = trialTitle && trialScenario && trialTitle.length <= LIMITS.title && trialScenario.length <= LIMITS.scenario
     && !importing
-    ? { kind: 'typed', title: trialTitle, scenario: trialScenario, materialIds: materials.map(item => item.id) } : null
+    ? { kind: 'typed', title: trialTitle, scenario: trialScenario, materialIds: forStudents(materials) } : null
   /** 先試一次：等上傳、加連結、AI 帶入都回來，試答的「老師的資料」用那時的清單。 */
   async function readyForTrial(source: TrialSource): Promise<TrialSource> {
     await materialsSettled()
-    return source.kind === 'typed' ? { ...source, materialIds: materialsNow.current.map(item => item.id) } : source
+    return source.kind === 'typed' ? { ...source, materialIds: forStudents(materialsNow.current) } : source
   }
   async function beforeTrial() {
     if (account && mode === 'new') saveMaterialSnapshot(account.id, course.id, { materials: materialsNow.current, ai: aiNow.current })

@@ -257,6 +257,19 @@ test('先試一次 takes the list along as the trial\'s 老師的資料', async 
   expect(sessionStorage.length).toBe(1)
 })
 
+test('先試一次 leaves out a material not ticked 給學生看', async () => {
+  mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] } })
+  jest.mocked(typedApi).mockReset().mockResolvedValue({ trial_id: 't-1' } as never)
+  renderAt('/teach/courses/c-1/activities/new', '/__none', null,
+    <Route path="/teach/courses/:courseId/activities/new" element={<ActivityEditorPage />} />)
+  const panel = await aiTab()
+  fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf'), pdf('解答.pdf')] } })
+  await generateNow(panel)
+  fireEvent.click(within(within(card()).getAllByRole('listitem')[1]).getByRole('checkbox', { name: '給學生看' }))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /先試一次/ })) })
+  expect(typedApi).toHaveBeenCalledWith('/solo/trials', 'POST', { body: { title: RESULT.title, scenario: RESULT.scenario, material_ids: ['m-1'] } })
+})
+
 test('materialKey treats the same link written two ways as one', () => {
   expect(materialKey({ kind: 'url', url: 'https://www.Example.org/a/' }))
     .toBe(materialKey({ kind: 'url', url: 'http://example.org/a#top' }))

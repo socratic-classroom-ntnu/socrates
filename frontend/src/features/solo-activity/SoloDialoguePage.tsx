@@ -9,7 +9,7 @@ import '../../styles/solo.css'
 import { FinalReview, showsFinalCard } from './FinalReview'
 import { ScenarioBoard } from './ScenarioBoard'
 import { SoloColumns } from './SoloColumns'
-import { SoloComposer } from './SoloComposer'
+import { composerShown, SoloComposer } from './SoloComposer'
 import { SoloProgress } from './SoloProgress'
 import { SoloSide } from './SoloSide'
 import { SoloTimeline } from './SoloTimeline'
@@ -217,10 +217,12 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const waiting = view.state === 'awaiting_tutor'
     || pendingAction === 'send_message'
     || pendingAction === 'retry'
-  // On a phone SoloSide puts its 老師的資料／查一查 buttons here: in the answer box, or on their
-  // own once the activity has ended. A course activity has both; 我的練習 and 試答 查一查 only.
+  // On a phone SoloSide puts its 老師的資料／查一查 buttons here: in the answer box (or voice's
+  // status bar in its place), or on their own wherever there is no answer box: 確認想法, 回顧,
+  // 最後反思, and once the activity has ended. A course activity has both; 我的練習 and 試答 查一查 only.
   const sided = !frame || frame.side === true
   const dock = sided ? <div ref={setDockSlot} className="solo-dock-slot" /> : null
+  const inComposer = !ended && !frame?.still && !REVIEW_STATES.includes(view.state) && composerShown(view)
 
   return <main className="solo-dialogue">
     {frame
@@ -304,6 +306,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               onSaid={setVoiceSaid}
               onLeft={attempt.reload}
               slot={voiceSlot}
+              dock={inComposer ? dock : null}
               composer={(entry, finishing) => <SoloComposer
                 voiceEntry={entry}
                 finishing={finishing}
@@ -312,7 +315,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
                 pending={pendingAction !== null}
                 sending={pendingAction === 'send_message' && !savedEarly}
                 onSend={sendMessage}
-                dock={dock}
+                dock={inComposer ? dock : null}
               />}
             />}
             {can(view, 'next_scenario') && <div className="solo-next">
@@ -321,7 +324,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               </button>
             </div>}
           </>}
-        {ended && dock}
+        {!inComposer && dock}
         {ended && <p className="solo-ended" role="status">{t('dialogue.ended')}</p>}
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}
         {actionError && <p className="solo-action-error" role="alert">{errorMessage(t, actionError, 'solo')}</p>}

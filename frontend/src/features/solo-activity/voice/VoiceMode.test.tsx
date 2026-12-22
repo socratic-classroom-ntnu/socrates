@@ -147,6 +147,17 @@ describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
     expect(screen.getByRole('button', { name: '開始語音模式' })).toBeInTheDocument()
   })
 
+  it('手機的「老師的資料／查一查」：打字時在輸入框裡，語音開著時在狀態列裡', async () => {
+    render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <VoiceMode view={base} onView={jest.fn()} dock={<div data-testid="dock" />}
+        composer={() => <section aria-label="打字回答"><div data-testid="dock" /></section>} />
+    </PublicConfigProvider>)
+    expect(screen.getAllByTestId('dock')).toHaveLength(1)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    expect(screen.getAllByTestId('dock')).toHaveLength(1)
+    expect(screen.getByTestId('dock').closest('.solo-composer--voice')).not.toBeNull()
+  })
+
   it('還沒開始時點「全螢幕」，直接開始並進入全螢幕', async () => {
     renderVoice(base)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /全螢幕/ })) })

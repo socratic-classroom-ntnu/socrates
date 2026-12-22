@@ -30,6 +30,13 @@ type Props = {
   dock?: ReactNode
 }
 
+/** Whether SoloComposer draws anything for this view. When it does not (確認想法, 回顧, 最後反思),
+ * the page puts the phone's 老師的資料／查一查 dock on its own instead of inside it. */
+export function composerShown(view: SoloAttemptView): boolean {
+  // Waiting students can prepare the next message. Sending still requires a server action.
+  return view.state === 'tutor_unavailable' || view.state === 'awaiting_tutor' || can(view, 'send_message')
+}
+
 export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend, dock = null }: Props) {
   const { t, locale } = useT('solo')
   const draftKey = soloDraftKey(view.id, view.scenario_index)
@@ -150,8 +157,6 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     inputRef.current?.focus()
   }, [boxDisabled])
 
-  // Waiting students can prepare the next message. Sending still requires a server action.
-  const awaiting = view.state === 'awaiting_tutor'
   // The first message of a scenario is the student's own answer, in the same box.
   const answering = view.state === 'answering'
   // X2: the retry lives in the conversation; here only a note that answering resumes later.
@@ -159,7 +164,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     return <section className="solo-composer" data-feedback-avoid="">{dock}<p className="solo-composer__paused">{t('composer.unavailablePlaceholder')}</p></section>
   }
 
-  if (!canSend && !awaiting) return null
+  if (!composerShown(view)) return null
 
   const disabled = pending || finishing || !canSend
   async function submit() {

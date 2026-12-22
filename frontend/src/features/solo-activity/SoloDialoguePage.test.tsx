@@ -3152,3 +3152,45 @@ describe('the attempt id carried over from the activity page', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/learn/activities/a-1/dialogue')
   })
 })
+
+// On a phone 老師的資料／查一查 sit in the answer box; where there is no answer box (確認想法, 回顧,
+// 最後反思) they stand on their own at the bottom of the conversation, never gone.
+describe('on a phone the 老師的資料／查一查 buttons are there in every stage', () => {
+  afterEach(() => { Reflect.deleteProperty(window, 'matchMedia') })
+
+  test.each([
+    ['answering', () => dialogueAttempt, true],
+    ['確認想法', () => confirmingAttempt, false],
+    ['回顧', () => reviewAttempt, false],
+    ['最後反思', () => reflectingAttempt, false],
+  ])('%s', async (_, view, inComposer) => {
+    onPhone()
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': view(),
+      'GET /activities/a-1/materials': { items: [] },
+      'GET /solo/activities/a-1/searches': { limit: 20, used: 0, available: true, items: [] },
+    })
+    const docks = await screen.findAllByRole('group', { name: '老師的資料與查一查' })
+    expect(docks).toHaveLength(1)
+    expect(within(docks[0]).getByRole('button', { name: /老師的資料/ })).toBeInTheDocument()
+    expect(within(docks[0]).getByRole('button', { name: '查一查' })).toBeInTheDocument()
+    const slot = docks[0].parentElement!
+    expect(slot).toHaveClass('solo-dock-slot')
+    expect(slot.parentElement!.classList.contains('solo-composer')).toBe(inComposer)
+    if (!inComposer) expect(slot.parentElement).toHaveClass('solo-conversation')
+  })
+
+  test('opening it in 確認想法 brings up the sheet', async () => {
+    onPhone()
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': confirmingAttempt,
+      'GET /activities/a-1/materials': { items: [] },
+      'GET /solo/activities/a-1/searches': { limit: 20, used: 0, available: true, items: [] },
+    })
+    const dock = await screen.findByRole('group', { name: '老師的資料與查一查' })
+    fireEvent.click(within(dock).getByRole('button', { name: /老師的資料/ }))
+    expect(await screen.findByRole('dialog', { name: '老師的資料與查一查' })).toBeInTheDocument()
+  })
+})

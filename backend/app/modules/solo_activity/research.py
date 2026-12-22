@@ -13,7 +13,8 @@ deadline plus a minute for cleanup, so a crashed worker cannot consume quota per
    and an extension of the issue the scenario does not mention is on topic. It otherwise picks
    the search terms, and shorter ones for when nothing is found.
 2. The teacher's visible materials are matched against those words on the server (no AI), so the
-   page can point at a passage of 老師的資料.
+   page can point at a passage of 老師的資料. Only the material's id is kept; the passage is found
+   again on each read, and only while the material is still there and shown to students.
 3. student_research searches the web with the provider's own search, on the first of the course's
    connections that can, then the next one when a search fails. The sources are the pages the
    provider cites, never links the model wrote. The same call writes the 重點卡 (a lead, up to
@@ -987,7 +988,10 @@ async def _look_up(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         return "declined", _result()
     # An empty screen and an empty box (a 相關新聞 chip pressed alone): the activity's title.
     terms = screened.query.strip() or prepared["query"].strip() or prepared.get("title", "")
-    material = match_material(prepared["materials"], terms, prepared["query"])
+    # Kept as the material's id only: the passage is found again on every read (_material_view),
+    # so a material the teacher removes or hides takes its words with it.
+    matched = match_material(prepared["materials"], terms, prepared["query"])
+    material = {"material_id": matched["material_id"]} if matched else None
     if prepared["kind"] == "terms":
 
         async def take(
@@ -1040,7 +1044,7 @@ def _keep(
         row.result = result
         row.created_at = at
         db.flush()
-        shown = view(row, prepared["locale"])
+        shown = view(row, prepared["locale"], _visible_materials(db, activity.id))
         if service._ended(activity, at):
             # Sent while open, back after the end: kept and counted, but 老師的資料 went with the
             # end, so this answer points at it no more than the list (searches) does.
@@ -1051,10 +1055,27 @@ def _keep(
 # ---- reading -----------------------------------------------------------------------------
 
 
-def view(row: SoloSearch, locale: str) -> dict[str, Any]:
+def _visible_materials(db: Session, activity_id: str) -> dict[str, dict[str, str]]:
+    """The activity's materials a student may see now, by id."""
+    return {m["id"]: m for m in course_service.visible_material_texts(db, activity_id)}
+
+
+def _material_view(row: SoloSearch, materials: dict[str, dict[str, str]]) -> dict[str, str] | None:
+    """The passage of 老師的資料 this search matched, found again in the material as it is now:
+    none once the teacher removed it or no longer shows it to students. Only the id is read from
+    what was kept; searches kept before carry the passage itself, and those words are not shown."""
+    result = row.result or {}
+    kept = result.get("material")
+    material = materials.get(kept.get("material_id", "")) if isinstance(kept, dict) else None
+    if material is None:
+        return None
+    return match_material([material], result.get("search_terms", ""), row.query)
+
+
+def view(row: SoloSearch, locale: str, materials: dict[str, dict[str, str]]) -> dict[str, Any]:
     """A kept search as the page shows it; its texts were written in the student's language, and
     pages' own titles are shown in the student's script (research_digest.in_script), also on
-    searches kept before that."""
+    searches kept before that. ``materials``: the activity's visible ones (_visible_materials)."""
     result = row.result or {}
     return {
         "id": row.id,
@@ -1077,7 +1098,7 @@ def view(row: SoloSearch, locale: str) -> dict[str, Any]:
             }
             for source in result.get("sources", [])
         ],
-        "material": result.get("material"),
+        "material": _material_view(row, materials),
         "suggestions": result.get("suggestions", []),
         "experts": [
             {
@@ -1129,7 +1150,8 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
         .order_by(SoloSearch.created_at.desc(), SoloSearch.id)
     )
     locale = service._student_locale(account)
-    items = [view(row, locale) for row in rows]
+    materials = _visible_materials(db, activity.id)
+    items = [view(row, locale, materials) for row in rows]
     if service._ended(activity, at):
         # 老師的資料 is deleted when the activity ends: no passage of it is pointed at any more.
         for item in items:

@@ -12,7 +12,9 @@ import pytest
 from sqlalchemy import delete, func, select
 
 from app.modules.ai_providers import classroom_gateway
-from app.modules.course_management.repositories import Enrollment
+from app.modules.course_management import draft_materials
+from app.modules.course_management.draft_materials import Fetched, LinkRefused
+from app.modules.course_management.repositories import ActivityMaterial, Enrollment
 from app.modules.platform import storage
 from app.modules.solo_activity import research, research_digest
 from app.modules.solo_activity.contracts import SEARCH_LIMIT
@@ -20,6 +22,7 @@ from app.modules.solo_activity.enrollment_records import HOOK
 from app.modules.solo_activity.repositories import SoloSearch
 from tests.course_management.conftest import switch, user
 from tests.course_management.test_activities_api import act
+from tests.course_management.test_activity_materials import add_link, choose
 from tests.solo_activity.test_solo_attempts_api import join, ok, setup
 
 SCREEN = {
@@ -284,16 +287,133 @@ def test_an_ended_activity_takes_no_search_but_still_lists_them(client, provider
     assert len(searches(client, s["activity_id"])["items"]) == 1
 
 
-def test_an_ended_activitys_searches_no_longer_point_at_the_deleted_materials(client, provider):
+# ---- 老師的資料 a search pointed at --------------------------------------------------------
+
+HANDOUT_URL = "https://course.example.org/week3"
+HANDOUT_PAGE = (
+    "<html><head><title>第 3 週講義</title></head><body><article><h1>第 3 週講義</h1>"
+    "<p>電車難題有沒有真實案例？法院審過類似的情況：為了救多數人而犧牲一個人。</p>"
+    "<p>效益主義只看結果，五條命多於一條命。</p>"
+    "</article></body></html>"
+).encode()
+
+
+@pytest.fixture
+def handout(client, monkeypatch):
+    """Adds the 第 3 週講義 link to an activity, ticked or not, as the teacher; returns its id."""
+    served = {HANDOUT_URL: ("text/html", HANDOUT_PAGE, {})}
+
+    async def fetch(url, limit=draft_materials.LINK_BYTES, *, follow=True):
+        if url not in served:
+            raise LinkRefused("fetch_failed")
+        kind, body, headers = served[url]
+        return Fetched(url, kind, body, None, frame_headers=headers)
+
+    monkeypatch.setattr(draft_materials, "fetch", fetch)
+
+    def add(s, *, visible=True):
+        switch(client, s["teacher"])
+        response = add_link(client, s["course"]["id"], HANDOUT_URL)
+        assert response.status_code == 201, response.text
+        material_id = response.json()["id"]
+        as_teacher(client, s, [{"id": material_id, "visible": visible}])
+        return material_id
+
+    return add
+
+
+def as_teacher(client, s, items):
+    switch(client, s["teacher"])
+    response = choose(client, s["activity_id"], items)
+    assert response.status_code == 200, response.text
+    switch(client, s["student"])
+
+
+def test_a_search_points_at_the_matching_passage_and_keeps_only_its_id(client, provider, handout):
     _, replies = provider
     s = setup(client)
+    material_id = handout(s)
     replies += [SCREEN, FOUND]
-    found = search(client, s["activity_id"], query="例子").json()
-    passage = {"material_id": "m1", "title": "電車難題講義.pdf", "excerpt": "五條命多於一條命"}
+    body = search(client, s["activity_id"], query="有沒有真的發生過的例子？").json()
+    assert body["material"]["material_id"] == material_id
+    assert body["material"]["title"] == "第 3 週講義"
+    assert "真實案例" in body["material"]["excerpt"]
+    assert searches(client, s["activity_id"])["items"][0]["material"] == body["material"]
     with storage.transaction() as db:
-        row = db.get(SoloSearch, found["id"])
-        row.result = {**row.result, "material": passage}
-    assert searches(client, s["activity_id"])["items"][0]["material"] == passage
+        assert db.get(SoloSearch, body["id"]).result["material"] == {"material_id": material_id}
+
+
+def test_a_material_the_teacher_removed_is_no_longer_pointed_at(client, provider, handout):
+    _, replies = provider
+    s = setup(client)
+    handout(s)
+    replies += [SCREEN, FOUND]
+    found = search(client, s["activity_id"], query="有沒有真的發生過的例子？").json()
+    assert found["material"] is not None
+    as_teacher(client, s, [])
+    assert searches(client, s["activity_id"])["items"][0]["material"] is None
+
+
+def test_a_material_no_longer_shown_to_students_is_no_longer_pointed_at(client, provider, handout):
+    _, replies = provider
+    s = setup(client)
+    material_id = handout(s)
+    replies += [SCREEN, FOUND]
+    found = search(client, s["activity_id"], query="有沒有真的發生過的例子？").json()
+    assert found["material"] is not None
+    as_teacher(client, s, [{"id": material_id, "visible": False}])
+    assert searches(client, s["activity_id"])["items"][0]["material"] is None
+    # Shown again: the passage is found again in the material as it is.
+    as_teacher(client, s, [{"id": material_id, "visible": True}])
+    assert searches(client, s["activity_id"])["items"][0]["material"] == found["material"]
+
+
+def test_a_material_hidden_mid_search_is_not_pointed_at(client, provider, handout):
+    _, replies = provider
+    s = setup(client)
+    material_id = handout(s)
+
+    def hidden_then_found():
+        with storage.transaction() as db:
+            db.get(ActivityMaterial, material_id).visible = False
+        return FOUND
+
+    replies += [SCREEN, hidden_then_found]
+    body = search(client, s["activity_id"], query="有沒有真的發生過的例子？").json()
+    assert body["material"] is None
+
+
+def test_a_passage_kept_before_is_not_shown_and_its_material_is_read_again(
+    client, provider, handout
+):
+    """Searches kept before the id-only rule carry the passage itself: its words are not shown,
+    only the material it names is read again."""
+    _, replies = provider
+    s = setup(client)
+    replies += [SCREEN, FOUND, SCREEN, FOUND]
+    gone = search(client, s["activity_id"], query="例子").json()
+    material_id = handout(s)
+    still = search(client, s["activity_id"], query="例子").json()
+    with storage.transaction() as db:
+        for found, named in ((gone, "removed-long-ago"), (still, material_id)):
+            row = db.get(SoloSearch, found["id"])
+            stale = {"material_id": named, "title": "舊標題", "excerpt": "老師早已拿掉的一段"}
+            row.result = {**row.result, "material": stale}
+    items = {item["id"]: item for item in searches(client, s["activity_id"])["items"]}
+    assert items[gone["id"]]["material"] is None
+    shown = items[still["id"]]["material"]
+    assert shown["title"] == "第 3 週講義" and "真實案例" in shown["excerpt"]
+
+
+def test_an_ended_activitys_searches_no_longer_point_at_the_deleted_materials(
+    client, provider, handout
+):
+    _, replies = provider
+    s = setup(client)
+    handout(s)
+    replies += [SCREEN, FOUND]
+    search(client, s["activity_id"], query="例子")
+    assert searches(client, s["activity_id"])["items"][0]["material"] is not None
     switch(client, s["teacher"])
     act(client, s["activity_id"], "end_now")
     switch(client, s["student"])
@@ -1286,7 +1406,7 @@ def test_an_activity_deleted_mid_search_keeps_nothing(client, provider):
 
 
 def test_a_search_back_after_the_activity_ended_is_kept_without_the_deleted_material(
-    client, provider, monkeypatch
+    client, provider, handout
 ):
     import time
 
@@ -1294,8 +1414,7 @@ def test_a_search_back_after_the_activity_ended_is_kept_without_the_deleted_mate
 
     _, replies = provider
     s = setup(client)
-    passage = {"material_id": "m1", "title": "電車難題講義.pdf", "excerpt": "五條命多於一條命"}
-    monkeypatch.setattr(research, "match_material", lambda *_: passage)
+    handout(s)
 
     def ended_meanwhile():
         with storage.transaction() as db:

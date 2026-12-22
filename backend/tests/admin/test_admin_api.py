@@ -238,7 +238,12 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
         == "關掉後不再記錄，也不限制任何瀏覽器；一天內再打開，原本被限制的瀏覽器會再被限制。"
     )
     # 桌寵：預設關，後台打開後所有人才看得到；關掉不用先問。
-    assert (pet["key"], pet["name"], pet["enabled"], pet["disable_warning"]) == ("desktop_pet", "桌寵", False, None)
+    assert (pet["key"], pet["name"], pet["enabled"], pet["disable_warning"]) == (
+        "desktop_pet",
+        "桌寵",
+        False,
+        None,
+    )
     before = time.time()
     response = client.put("/api/v2/admin/toggles/group_mode", json={"enabled": True})
     assert response.status_code == 200, response.text

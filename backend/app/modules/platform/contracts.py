@@ -30,6 +30,8 @@ class FeaturesView(BaseModel):
     group_mode: bool
     # Switched on in the 後台 and the voice key set: the solo dialogue shows the voice entry.
     voice_mode: bool = False
+    # 後台開了桌寵：電腦版右下角出現 Mr.Ji，個人設定也才有它的開關。
+    desktop_pet: bool = False
 
 
 class PublicConfigView(BaseModel):

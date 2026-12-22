@@ -4039,6 +4039,11 @@
       "FeaturesView": {
         "description": "後台的功能開關目前的狀態（spec P9）。",
         "properties": {
+          "desktop_pet": {
+            "default": false,
+            "title": "Desktop Pet",
+            "type": "boolean"
+          },
           "group_mode": {
             "title": "Group Mode",
             "type": "boolean"

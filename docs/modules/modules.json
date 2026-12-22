@@ -686,7 +686,21 @@
       "uses": [
         "platform",
         "contract",
-        "auth"
+        "auth",
+        "desktop-pet"
+      ],
+      "todo": []
+    },
+    {
+      "id": "desktop-pet",
+      "name": "桌寵",
+      "status": "ok",
+      "about": "站在視窗左下角的 Mr.Ji 小人，可拖曳；站著不動，點一下打開角色表（好感度、跳舞並播放聲音、互動、隨機小遊戲、好感度 5 以上的舞台）；只在電腦版出現，後台功能開關開著、個人設定頁也開了才顯示，偏好、好感度、最高分存在這台瀏覽器並跟著帳號。",
+      "paths": [
+        "frontend/src/features/desktop-pet/"
+      ],
+      "uses": [
+        "platform"
       ],
       "todo": []
     },

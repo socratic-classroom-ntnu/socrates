@@ -25,7 +25,7 @@ function Where() {
 }
 
 // 多人模式預設關（正式預設）；'fetch' 表示真的去讀設定（測讀取中）
-function open(url: string, page = <p>page-body</p>, features: { group_mode: boolean } | 'fetch' = { group_mode: false }) {
+function open(url: string, page = <p>page-body</p>, features: { group_mode: boolean; desktop_pet?: boolean } | 'fetch' = { group_mode: false }) {
   const tree = <MemoryRouter initialEntries={[url]}>
     <AuthProvider>
       <Routes>
@@ -539,4 +539,28 @@ test('legacy teacher page renders without its own sidebar', async () => {
 test('a teacher page outside the shell keeps its own sidebar', () => {
   render(<MemoryRouter><TeacherShell active="bank"><p>bank-body</p></TeacherShell></MemoryRouter>)
   expect(document.querySelector('nav[aria-label="教師端"]')).not.toBeNull()
+})
+
+describe('the desktop pet follows the admin switch', () => {
+  beforeEach(() => {
+    localStorage.setItem('socrates.desktopPet.enabled:u-1', 'true')
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes('pointer: fine'), media: query, onchange: null, addListener() {}, removeListener() {},
+        addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true,
+      }),
+    })
+  })
+
+  test('shows the pet when the admin has it on', async () => {
+    open('/my-dialogues', undefined, { group_mode: false, desktop_pet: true })
+    expect(await screen.findByRole('button', { name: /^桌寵/ })).toBeInTheDocument()
+  })
+
+  test('shows no pet when the admin has it off, even if the user turned it on', async () => {
+    open('/my-dialogues', undefined, { group_mode: false, desktop_pet: false })
+    expect(await screen.findByText('page-body')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^桌寵/ })).not.toBeInTheDocument()
+  })
 })

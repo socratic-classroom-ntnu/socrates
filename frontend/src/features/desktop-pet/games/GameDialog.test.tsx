@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { runner } from './runner'
+import { snake } from './snake'
 import { readBest } from './scores'
 import { GameDialog } from './GameDialog'
 
@@ -33,7 +34,7 @@ function advance(ms: number) {
 }
 
 const open = (id: 'snake' | 'runner' | 'pacman', handlers: { onAgain?(): void; onClose?(): void } = {}) =>
-  render(<GameDialog id={id} onAgain={handlers.onAgain ?? jest.fn()} onClose={handlers.onClose ?? jest.fn()} />)
+  render(<GameDialog accountId="account-1" id={id} onAgain={handlers.onAgain ?? jest.fn()} onClose={handlers.onClose ?? jest.fn()} />)
 
 describe('the game window', () => {
   test('shows the chosen game with its name and how to play, waiting to start', () => {
@@ -139,11 +140,48 @@ describe('finishing', () => {
     advance(3000)
     expect(screen.getByText('遊戲結束')).toBeInTheDocument()
     expect(within(screen.getByRole('status')).getByText(/分數/)).toHaveTextContent('分數：0')
-    expect(readBest('snake')).toBe(0)
+    expect(readBest('account-1', 'snake')).toBe(0)
     fireEvent.click(screen.getByRole('button', { name: '再來一場（隨機）' }))
     expect(onAgain).toHaveBeenCalled()
     fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: '關閉' }))
     expect(onClose).toHaveBeenCalled()
+  })
+
+  test('the display width is set on the stage, so the overlay and the canvas stay the same size on a high-DPI screen', () => {
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 })
+    const { container } = open('snake')
+    const stage = container.querySelector('canvas')?.parentElement as HTMLElement
+    expect(stage.style.getPropertyValue('--w')).toBe(String(snake.width))
+    expect(stage.style.getPropertyValue('--h')).toBe(String(snake.height))
+    expect(container.querySelector('canvas')).toHaveAttribute('width', String(snake.width * 2))
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 })
+  })
+
+  test('changing the page zoom mid-game redraws at the new scale and does not restart the game', () => {
+    const create = jest.spyOn(runner, 'create')
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 })
+    const view = open('runner')
+    fireEvent.keyDown(window, { key: ' ' })
+    advance(1500)
+    const score = screen.getByText(/分數：/).textContent
+    expect(create).toHaveBeenCalledTimes(1)
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 })
+    view.rerender(<GameDialog accountId="account-1" id="runner" onAgain={jest.fn()} onClose={jest.fn()} />)
+    advance(16)
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(/分數：/).textContent).not.toBe('分數：0')
+    expect(Number(screen.getByText(/分數：/).textContent?.replace(/\D/g, ''))).toBeGreaterThanOrEqual(Number(score?.replace(/\D/g, '')))
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 })
+  })
+
+  test('Space on a focused button presses that button instead of being swallowed by the game', () => {
+    open('snake')
+    const close = screen.getByRole('button', { name: /關閉|Close/ })
+    const notPrevented = fireEvent.keyDown(close, { key: ' ' })
+    expect(notPrevented).toBe(true)
+    // 焦點在遊戲畫面上時，空白鍵仍然開始遊戲並吃掉預設動作
+    const stage = document.querySelector('canvas')?.parentElement as HTMLElement
+    expect(fireEvent.keyDown(stage, { key: ' ' })).toBe(false)
   })
 
   test('keys do nothing once the game is over', () => {
@@ -159,7 +197,7 @@ describe('finishing', () => {
     fireEvent.keyDown(window, { key: ' ' })
     advance(8000) // 不跳，撞上第一棵仙人掌
     expect(screen.getByText('遊戲結束')).toBeInTheDocument()
-    expect(readBest('runner')).toBeGreaterThan(0)
+    expect(readBest('account-1', 'runner')).toBeGreaterThan(0)
     expect(screen.getByText('新紀錄！')).toBeInTheDocument()
   })
 })

@@ -2,16 +2,18 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useIsPhone } from '../../shared/useIsPhone'
 
 const KEY = 'socrates.desktopPet.enabled'
+/** 開關、好感度、最高分都跟著帳號：共用電腦換人登入，不會沿用上一個人的。 */
+const keyFor = (accountId: string) => `${KEY}:${accountId}`
 const CHANGED = 'socrates:desktop-pet-changed'
 const FINE_POINTER = '(hover: hover) and (pointer: fine)'
 
-function read(): boolean {
-  try { return localStorage.getItem(KEY) === 'true' } catch { return false }
+function read(accountId: string): boolean {
+  try { return localStorage.getItem(keyFor(accountId)) === 'true' } catch { return false }
 }
 
 /** 偏好只存在這台瀏覽器：每台裝置各自決定，不需要後端欄位。 */
-export function setPetEnabled(enabled: boolean): void {
-  try { localStorage.setItem(KEY, String(enabled)) } catch { /* 沒存成功就只在這次分頁有效 */ }
+export function setPetEnabled(accountId: string, enabled: boolean): void {
+  try { localStorage.setItem(keyFor(accountId), String(enabled)) } catch { /* 沒存成功就只在這次分頁有效 */ }
   window.dispatchEvent(new Event(CHANGED))
 }
 
@@ -24,8 +26,8 @@ function subscribe(onChange: () => void): () => void {
   }
 }
 
-export function usePetEnabled(): boolean {
-  return useSyncExternalStore(subscribe, read, () => false)
+export function usePetEnabled(accountId: string): boolean {
+  return useSyncExternalStore(subscribe, () => read(accountId), () => false)
 }
 
 function finePointer(): boolean {

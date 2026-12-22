@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { AccountSettingsPage } from './AccountSettingsPage'
 import { useAuth } from '../auth/AuthContext'
 import { api } from '../../contract/classroomClient'
+import { PublicConfigProvider } from '../../shared/publicConfig'
 
 
 jest.mock('../auth/AuthContext', () => ({
@@ -25,7 +26,7 @@ const originalAccount = {
 
 const replaceAccount = jest.fn()
 
-function setup() {
+function setup(features?: { group_mode: boolean; desktop_pet: boolean }) {
   jest.mocked(useAuth).mockReturnValue({
     status: 'ready',
     account: originalAccount,
@@ -35,11 +36,12 @@ function setup() {
     signOut: jest.fn(),
   } as unknown as ReturnType<typeof useAuth>)
 
-  return render(
+  const page = (
     <MemoryRouter>
       <AccountSettingsPage />
-    </MemoryRouter>,
+    </MemoryRouter>
   )
+  return render(features ? <PublicConfigProvider initial={features}>{page}</PublicConfigProvider> : page)
 }
 
 beforeEach(() => {
@@ -151,9 +153,15 @@ describe('desktop pet setting', () => {
     expect(toggle).not.toBeChecked()
     fireEvent.click(toggle)
     expect(toggle).toBeChecked()
-    expect(localStorage.getItem('socrates.desktopPet.enabled')).toBe('true')
+    expect(localStorage.getItem('socrates.desktopPet.enabled:account-1')).toBe('true')
     fireEvent.click(toggle)
     expect(toggle).not.toBeChecked()
+  })
+
+  test('has no pet setting while the admin has the pet switched off', () => {
+    mockDesktop(true)
+    setup({ group_mode: true, desktop_pet: false })
+    expect(screen.queryByRole('switch', { name: '顯示桌寵' })).not.toBeInTheDocument()
   })
 
   test('has no pet setting on a phone or touch device', () => {

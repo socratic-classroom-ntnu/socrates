@@ -8,8 +8,14 @@ const BUBBLE_ROOM = 232
 /** 小人右下角離視窗右下角的距離（px）。 */
 export type PetPosition = { right: number; bottom: number }
 
-/** 預設在右下角，「意見回饋」圓鈕的左邊。 */
-export const DEFAULT_POSITION: PetPosition = { right: 104, bottom: 0 }
+/** 側欄的寬度（含邊距）：預設站在側欄下半部的空白處，不壓在頁面內容上；窗口太窄時由 clampPosition 拉回可見範圍。 */
+const DEFAULT_LEFT = 56
+const DEFAULT_BOTTOM = 112
+
+/** 沒有存過位置時的預設：視窗左下、側欄導覽與底部按鈕之間的空白處。右下角常有頁面按鈕，所以不放那裡。 */
+export function defaultPosition(viewportWidth: number): PetPosition {
+  return { right: Math.max(0, viewportWidth - PET_WIDTH - DEFAULT_LEFT), bottom: DEFAULT_BOTTOM }
+}
 
 const KEY = 'socrates.desktopPet.position'
 
@@ -20,7 +26,8 @@ export function clampPosition(position: PetPosition, viewportWidth: number, view
   }
 }
 
-export function readPosition(): PetPosition {
+/** 使用者拖曳過的位置；沒存過（或壞掉）回 null，由呼叫端用預設。 */
+export function readPosition(): PetPosition | null {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     if (stored && typeof stored === 'object') {
@@ -28,7 +35,7 @@ export function readPosition(): PetPosition {
       if (typeof right === 'number' && typeof bottom === 'number' && Number.isFinite(right) && Number.isFinite(bottom)) return { right, bottom }
     }
   } catch { /* 壞掉的值就當作沒存過 */ }
-  return DEFAULT_POSITION
+  return null
 }
 
 export function savePosition(position: PetPosition): void {

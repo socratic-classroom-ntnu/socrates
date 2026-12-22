@@ -4,6 +4,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Dialog } from '../../components/Dialog'
 import { api } from '../../contract/classroomClient'
 import { useIsPhone } from '../../shared/useIsPhone'
+import { useFeatures } from '../../shared/publicConfig'
 import { Button, FieldError, FormError, RadioCards } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
 import { accountName } from '../../shared/accountName'
@@ -36,8 +37,10 @@ export function AccountSettingsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [languageOpen, setLanguageOpen] = useState(false)
   const phone = useIsPhone()
-  const petSupported = usePetSupported()
-  const petEnabled = usePetEnabled()
+  const { features } = useFeatures()
+  // 後台沒開桌寵，或這台不是電腦版，就不顯示它的開關
+  const petSupported = usePetSupported() && features.desktop_pet === true
+  const petEnabled = usePetEnabled(account?.id ?? '')
   const navigate = useNavigate()
   const location = useLocation()
   const notice = (location.state as AccountNotice | null)?.notice
@@ -292,7 +295,7 @@ export function AccountSettingsPage() {
                 role="switch"
                 checked={petEnabled}
                 aria-label={t('accountSettings.pet.toggle')}
-                onChange={event => setPetEnabled(event.target.checked)}
+                onChange={event => setPetEnabled(account?.id ?? '', event.target.checked)}
               />
               <span className={styles.track} aria-hidden="true" />
             </label>

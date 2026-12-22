@@ -1,4 +1,4 @@
-import { clampPosition, DEFAULT_POSITION, placementFor, readPosition, savePosition } from './petPosition'
+import { clampPosition, defaultPosition, placementFor, readPosition, savePosition } from './petPosition'
 
 describe('clampPosition', () => {
   test('keeps the pet fully inside the window', () => {
@@ -13,8 +13,15 @@ describe('clampPosition', () => {
 })
 
 describe('remembered position', () => {
-  test('defaults to the bottom-right corner', () => {
-    expect(readPosition()).toEqual(DEFAULT_POSITION)
+  test('has no remembered position until the user drags the pet', () => {
+    expect(readPosition()).toBeNull()
+  })
+
+  test('the default sits at the lower left, away from the page content and the feedback button on the right', () => {
+    const { right, bottom } = defaultPosition(1280)
+    expect(1280 - right - 128).toBeLessThan(120) // 離左邊不到 120px
+    expect(bottom).toBeGreaterThan(0)
+    expect(defaultPosition(100).right).toBe(0) // 視窗比小人還窄時不會是負數
   })
 
   test('round-trips through storage', () => {
@@ -24,9 +31,9 @@ describe('remembered position', () => {
 
   test('ignores broken stored values', () => {
     localStorage.setItem('socrates.desktopPet.position', '{"right":"far","bottom":null}')
-    expect(readPosition()).toEqual(DEFAULT_POSITION)
+    expect(readPosition()).toBeNull()
     localStorage.setItem('socrates.desktopPet.position', 'not json')
-    expect(readPosition()).toEqual(DEFAULT_POSITION)
+    expect(readPosition()).toBeNull()
   })
 })
 

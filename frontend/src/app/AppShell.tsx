@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useT } from '../i18n/useT'
 import '../styles/app-shell.css'
@@ -14,8 +14,10 @@ import { useIsPhone } from '../shared/useIsPhone'
 import { avatarSrc } from '../contract/accountClient'
 import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
-import { DesktopPet } from '../features/desktop-pet/DesktopPet'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
+
+// 桌寵（含三款小遊戲）預設是關的：打開了才下載，不放進首頁的主 bundle
+const DesktopPet = lazy(() => import('../features/desktop-pet/DesktopPet').then(module => ({ default: module.DesktopPet })))
 
 type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'store' | 'settings' | 'notifications' | 'admin'
 
@@ -106,7 +108,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
     </ShellBackContext.Provider>
     </ShellActiveContext.Provider>
     <NotificationLayer />
-    <DesktopPet />
+    {features.desktop_pet && <Suspense fallback={null}><DesktopPet accountId={account?.id ?? ''} /></Suspense>}
   </div>
 
   if (phone) {

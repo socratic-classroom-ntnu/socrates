@@ -1,15 +1,16 @@
 .scores { display: flex; gap: 20px; margin-bottom: 10px; color: var(--ui-color-muted); font-size: 14px; }
 .scores strong { color: var(--ui-color-ink); font-variant-numeric: tabular-nums; }
 .stage:focus, .stage:focus-visible { outline: none; }
-.stage { position: relative; display: flex; width: fit-content; max-width: 100%; margin: 0 auto; outline: none; touch-action: none; user-select: none; }
-/* 原尺寸，但不超過視窗寬度，也不高過可用的高度；兩者都保持長寬比 */
-.canvas { display: block; width: min(100%, calc(var(--w) * 1px), calc((100dvh - 260px) * var(--w) / var(--h))); height: auto; border-radius: 10px; }
+/* 顯示寬度設在 .stage 上（原尺寸，但不超過視窗寬度，也不高過可用的高度；保持長寬比），canvas 填滿它。
+   高解析度螢幕的 canvas 實際像素是 寬度 × devicePixelRatio，不能拿它當版面寬度，不然畫面會偏左、遮罩會比畫面寬 */
+.stage {
+  position: relative; display: block; box-sizing: border-box; margin: 0 auto; outline: none; touch-action: none; user-select: none;
+  width: min(100%, calc(var(--w) * 1px), calc((100dvh - 260px) * var(--w) / var(--h)));
+}
+.canvas { display: block; width: 100%; height: auto; border-radius: 10px; }
 .overlay {
   position: absolute; inset: 0; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  border-radius: 10px; background: rgba(11, 16, 32, 0.74); color: #fff; font-size: 15px; text-align: center;
+  border-radius: 10px; background: rgba(11, 16, 32, 0.74); color: var(--ui-color-on-dark); font-size: 15px; text-align: center;
 }
 .headline { font-size: 22px; }
 .buttons { display: flex; gap: 10px; margin-top: 8px; }
-.primary, .secondary { height: 36px; padding: 0 16px; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.primary { border: 1px solid var(--ui-color-primary); background: var(--ui-color-primary); color: #fff; }
-.secondary { border: 1px solid rgba(255, 255, 255, 0.5); background: transparent; color: #fff; }

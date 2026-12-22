@@ -1,4 +1,4 @@
-import { drawRoundFace } from './art'
+import { drawRoundFace, drawUpperBody } from './art'
 import { DELTA, DIR_LIST, OPPOSITE, type Art, type Dir, type Game } from './types'
 
 /** `#` 牆、`.` 豆子、`o` 大力丸、`P` 玩家起點、`G` 鬼屋裡鬼的位置、`-` 鬼屋的門（只有鬼出得去）。 */
@@ -254,6 +254,17 @@ function drawGhost(ctx: CanvasRenderingContext2D, x: number, y: number, color: s
 function drawPlayer(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, heading: number, mouth: number, art: Art): void {
   const cx = x + size / 2
   const cy = y + size / 2
+  if (art.steps) {
+    // Mr.Ji 的頭和上半身：嘴一開一合改成身體一壓一彈，往左右走時身體往前傾
+    const open = Math.min(1, Math.max(0, (mouth / Math.PI - 0.04) / 0.17))
+    const lean = heading === 0 ? 0.16 : heading === Math.PI ? -0.16 : 0
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.28)' // 腳下一圈淡金色，在牆邊也看得清楚
+    ctx.beginPath()
+    ctx.ellipse(cx, cy + size * 0.5, size * 0.5, size * 0.16, 0, 0, Math.PI * 2)
+    ctx.fill()
+    drawUpperBody(ctx, art.steps, cx, cy, size, lean, 1 - open * 0.12)
+    return
+  }
   const shape = () => {
     ctx.beginPath()
     ctx.moveTo(cx, cy)

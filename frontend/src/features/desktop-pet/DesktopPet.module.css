@@ -1,13 +1,15 @@
-/* 桌寵預設站在視窗右下角（意見回饋圓鈕的左邊），可以拖曳；實際位置由元件用 inline style 的 right／bottom 設定。外層不吃滑鼠事件，只有小人與表格可以點，所以不會擋到頁面。z-index 在對話框（50）之下。 */
+/* 桌寵預設站在視窗左下側欄的空白處，可以拖曳；實際位置由元件用 inline style 的 right／bottom 設定。外層不吃滑鼠事件，只有小人與表格可以點，所以不會擋到頁面。z-index 在對話框（50）之下。 */
 .pet {
   position: fixed; right: 104px; bottom: 0; z-index: 40; width: 0; height: 0; pointer-events: none;
 }
 .stage { position: absolute; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-end; }
 .button {
-  display: block; padding: 0; border: 0; background: transparent; cursor: grab; pointer-events: auto; touch-action: none;
+  position: relative; display: block; padding: 0; border: 0; background: transparent; pointer-events: none; touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
-.button:active { cursor: grabbing; }
+/* 影片外框大半是透明的：整顆按鈕不吃滑鼠，只有罩在人物上的這一塊（約中間一半寬）可以點、可以拖 */
+.hit { position: absolute; inset: 0 24% 0 24%; cursor: grab; pointer-events: auto; }
+.hit:active { cursor: grabbing; }
 .button:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 2px; border-radius: 8px; }
 .video { display: block; height: 150px; width: auto; user-select: none; -webkit-user-drag: none; }
 .dancing .video { filter: drop-shadow(0 0 10px rgba(255, 220, 120, 0.9)); }
@@ -28,25 +30,20 @@
 }
 .panelHeader { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .panelHeader strong { font-size: 16px; }
-.close { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-color-muted); font-size: 18px; line-height: 1; cursor: pointer; }
-.close:hover { background: var(--ui-color-primary-soft); }
+.close { width: 28px; height: 28px; font-size: 18px; line-height: 1; }
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.table th { width: 64px; padding: 8px 0; color: var(--ui-color-muted); font-size: 13px; font-weight: 400; text-align: left; vertical-align: middle; }
+.table th { padding: 8px 12px 8px 0; white-space: nowrap; color: var(--ui-color-muted); font-size: 13px; font-weight: 400; text-align: left; vertical-align: middle; }
 .table td { padding: 8px 0; font-weight: 700; vertical-align: middle; }
 .table tr + tr { border-top: 1px solid var(--ui-color-line); }
 .hearts { display: inline-flex; gap: 0; font-size: 13px; letter-spacing: 0; white-space: nowrap; }
 .heart { color: var(--ui-color-border); }
-.heartOn { color: #e0526b; }
+.heartOn { color: var(--ui-color-danger); }
 .score { margin-left: 6px; white-space: nowrap; font-size: 12px; color: var(--ui-color-muted); font-weight: 400; }
-.actions { display: flex; gap: 8px; }
-.action {
-  flex: 1; height: 34px; border: 1px solid var(--ui-color-border); border-radius: 8px; background: var(--ui-color-panel);
-  color: var(--ui-color-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
-}
-.action:hover:not(:disabled) { background: var(--ui-color-primary-soft); }
-.action[aria-pressed='true'] { border-color: var(--ui-color-primary); background: var(--ui-color-primary); color: #fff; }
-.action:disabled { opacity: 0.5; cursor: default; }
-.gain { min-height: 18px; margin: 8px 0 0; color: #c23a55; font-size: 13px; font-weight: 700; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actionsRow { margin-top: 8px; }
+.action { flex: 1 1 auto; min-height: 34px; height: 34px; padding: 0 10px; font-size: 14px; white-space: nowrap; }
+.gain { min-height: 18px; margin: 8px 0 0; color: var(--ui-color-danger); font-size: 13px; font-weight: 700; }
+.hide { width: 100%; min-height: 32px; height: 32px; margin-top: 6px; font-size: 13px; }
 
 .bubbleToRight { right: auto; left: 136px; }
 /* 位置修飾要放在 .panel／.bubble 之後，同權重時才蓋得過 */

@@ -48,7 +48,7 @@
 |---|---|---|---|---|
 | [Shell](./frontend/shell.md) | ✅ | `frontend/src/App.tsx`<br>`frontend/src/main.tsx`<br>`frontend/src/app/`<br>`frontend/src/testing/` | 全部（組裝層） | 0 |
 | [Contract（對接）](./frontend/contract.md) | ✅ | `frontend/src/contract/` | — | 0 |
-| [Platform](./frontend/platform.md) | ✅ | `frontend/src/components/`<br>`frontend/src/ui/`<br>`frontend/src/shared/phaseLabels.ts`<br>`frontend/src/shared/personalStatus.ts`<br>`frontend/src/shared/clipboard.test.ts`<br>`frontend/src/shared/clipboard.ts`<br>`frontend/src/shared/shellContext.ts`<br>`frontend/src/shared/useIsPhone.ts`<br>`frontend/src/shared/next.ts`<br>`frontend/src/shared/accountName.ts`<br>`frontend/src/i18n/`<br>`frontend/src/features/dev-console/`<br>`frontend/src/testkit.ts`<br>`frontend/src/setupTests.ts`<br>`frontend/src/types/window-globals.d.ts`<br>`frontend/src/vite-env.d.ts`<br>`frontend/src/shared/publicConfig.tsx`<br>`frontend/src/shared/GroupModeGate.tsx`<br>`frontend/src/shared/GroupModeGate.test.tsx` | contract | 0 |
+| [Platform](./frontend/platform.md) | ✅ | `frontend/src/components/`<br>`frontend/src/ui/`<br>`frontend/src/shared/phaseLabels.ts`<br>`frontend/src/shared/personalStatus.ts`<br>`frontend/src/shared/clipboard.test.ts`<br>`frontend/src/shared/clipboard.ts`<br>`frontend/src/shared/shellContext.ts`<br>`frontend/src/shared/useIsPhone.ts`<br>`frontend/src/shared/useVisualViewport.ts`<br>`frontend/src/shared/next.ts`<br>`frontend/src/shared/accountName.ts`<br>`frontend/src/i18n/`<br>`frontend/src/features/dev-console/`<br>`frontend/src/testkit.ts`<br>`frontend/src/setupTests.ts`<br>`frontend/src/types/window-globals.d.ts`<br>`frontend/src/vite-env.d.ts`<br>`frontend/src/shared/publicConfig.tsx`<br>`frontend/src/shared/GroupModeGate.tsx`<br>`frontend/src/shared/GroupModeGate.test.tsx` | contract | 0 |
 | [Media](./frontend/media.md) | ✅ | `frontend/src/features/avatar/`<br>`frontend/src/features/conversation-room/voice/`<br>`frontend/src/shared/input/`<br>`frontend/src/types/speech-recognition.d.ts`<br>`frontend/src/types/talkinghead.d.ts` | platform、contract | 0 |
 | [Auth](./frontend/auth.md) | ✅ | `frontend/src/features/auth/`<br>`frontend/src/features/entrance/` | platform、contract | 0 |
 | [AI Settings](./frontend/ai-settings.md) | ✅ | `frontend/src/features/ai-settings/` | platform、contract | 0 |
@@ -59,7 +59,8 @@
 | [課程](./frontend/course.md) | ✅ | `frontend/src/features/course/` | platform、contract、auth、solo-activity | 0 |
 | [單人活動](./frontend/solo-activity.md) | ✅ | `frontend/src/features/solo-activity/` | platform、contract | 0 |
 | [意見回饋](./frontend/feedback.md) | ✅ | `frontend/src/features/feedback/` | platform、contract、auth | 0 |
-| [個人設定](./frontend/account.md) | ✅ | `frontend/src/features/account/` | platform、contract、auth | 0 |
+| [個人設定](./frontend/account.md) | ✅ | `frontend/src/features/account/` | platform、contract、auth、desktop-pet | 0 |
+| [桌寵](./frontend/desktop-pet.md) | ✅ | `frontend/src/features/desktop-pet/` | platform | 0 |
 | [後台](./frontend/admin.md) | ✅ | `frontend/src/features/admin/` | platform、contract、auth、feedback | 0 |
 | [通知中心](./frontend/notifications.md) | ✅ | `frontend/src/features/notifications/` | platform、contract、auth | 0 |
 

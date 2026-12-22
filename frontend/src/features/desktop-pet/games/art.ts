@@ -86,3 +86,28 @@ export function drawBodyPart(
   )
   ctx.restore()
 }
+
+/** 頭加上半身（跳舞圖第 3 格的頭到腰，約 64×86）。 */
+const UPPER_CROP = { x: 33, y: 6, w: 64, h: 86 }
+
+/**
+ * 吃豆人的主角：Mr.Ji 的頭和上半身，站在以 (cx, cy) 為中心、邊長 `size` 的格子上，比格子高一些。
+ * `lean` 是身體往前進方向傾的角度（弧度），`squash` 是「咬」的那一下壓扁多少（1 = 沒壓）。
+ */
+export function drawUpperBody(
+  ctx: CanvasRenderingContext2D, sheet: HTMLImageElement, cx: number, cy: number, size: number, lean: number, squash: number,
+): void {
+  const unit = sheet.height / 150
+  const frameWidth = sheet.width / STEP_FRAMES
+  const height = size * 1.55
+  const width = (height * UPPER_CROP.w) / UPPER_CROP.h
+  ctx.save()
+  ctx.translate(cx, cy + size * 0.5) // 腳底（腰）貼著格子下緣
+  ctx.rotate(lean)
+  ctx.scale(1, squash)
+  ctx.drawImage(
+    sheet, PART_FRAME * frameWidth + UPPER_CROP.x * unit, UPPER_CROP.y * unit, UPPER_CROP.w * unit, UPPER_CROP.h * unit,
+    -width / 2, -height, width, height,
+  )
+  ctx.restore()
+}

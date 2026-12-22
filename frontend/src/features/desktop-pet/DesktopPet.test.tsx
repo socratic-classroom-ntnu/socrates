@@ -3,6 +3,8 @@ import { DesktopPet } from './DesktopPet'
 import { AFFECTION_MAX, rollAffection } from './petAffection'
 import { setPetEnabled } from './petPreference'
 
+const ME = 'account-1'
+
 function mockMedia(desktop: boolean) {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
@@ -25,31 +27,31 @@ beforeEach(() => {
   mockMedia(true)
 })
 
-const mascot = () => screen.queryByRole('button', { name: /桌寵/ })
+const mascot = () => screen.queryByRole('button', { name: /^桌寵/ })
 const clickMascot = () => fireEvent.click(mascot() as HTMLElement)
 const video = (container: HTMLElement) => container.querySelector('video') as HTMLVideoElement
 const affection = () => screen.getByRole('meter', { name: '好感度' }).getAttribute('aria-valuenow')
 
 describe('showing the pet', () => {
   test('shows nothing until the user turns the pet on', () => {
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     expect(mascot()).not.toBeInTheDocument()
-    act(() => setPetEnabled(true))
+    act(() => setPetEnabled(ME, true))
     expect(mascot()).toBeInTheDocument()
-    act(() => setPetEnabled(false))
+    act(() => setPetEnabled(ME, false))
     expect(mascot()).not.toBeInTheDocument()
   })
 
   test('stays hidden on a phone or touch device even when turned on', () => {
     mockMedia(false)
-    setPetEnabled(true)
-    render(<DesktopPet />)
+    setPetEnabled(ME, true)
+    render(<DesktopPet accountId={ME} />)
     expect(mascot()).not.toBeInTheDocument()
   })
 
   test('stands still on the first frame and shows no table until clicked', () => {
-    setPetEnabled(true)
-    const { container } = render(<DesktopPet />)
+    setPetEnabled(ME, true)
+    const { container } = render(<DesktopPet accountId={ME} />)
     expect(video(container).muted).toBe(true)
     expect(video(container).loop).toBe(false)
     expect(play).not.toHaveBeenCalled()
@@ -59,12 +61,12 @@ describe('showing the pet', () => {
 
 describe('the pet and its table', () => {
   beforeEach(() => {
-    setPetEnabled(true)
+    setPetEnabled(ME, true)
     jest.spyOn(Math, 'random').mockReturnValue(0.9) // 不加好感度，單看動作
   })
 
   test('clicking the pet only opens and closes the table — it does not dance', () => {
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     clickMascot()
     expect(screen.getByRole('table')).toBeInTheDocument()
     expect(screen.getAllByText('Mr.Ji').length).toBeGreaterThan(0)
@@ -75,14 +77,14 @@ describe('the pet and its table', () => {
   })
 
   test('the table can be closed with its close button', () => {
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '關閉' }))
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
   test('the dance button plays the clip from the start with sound', () => {
-    const { container } = render(<DesktopPet />)
+    const { container } = render(<DesktopPet accountId={ME} />)
     video(container).currentTime = 6
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '跳舞' }))
@@ -92,7 +94,7 @@ describe('the pet and its table', () => {
   })
 
   test('goes back to standing quietly when the dance ends', () => {
-    const { container } = render(<DesktopPet />)
+    const { container } = render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '跳舞' }))
     fireEvent.ended(video(container))
@@ -102,7 +104,7 @@ describe('the pet and its table', () => {
   })
 
   test('while dancing the same button stops it and interact is unavailable', () => {
-    const { container } = render(<DesktopPet />)
+    const { container } = render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '跳舞' }))
     expect(screen.getByRole('button', { name: '互動' })).toBeDisabled()
@@ -113,7 +115,7 @@ describe('the pet and its table', () => {
 
   test('falls back to a silent dance when the browser refuses sound', async () => {
     play.mockRejectedValueOnce(new Error('NotAllowedError')).mockResolvedValue(undefined)
-    const { container } = render(<DesktopPet />)
+    const { container } = render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '跳舞' }))
     await act(async () => { await Promise.resolve() })
@@ -122,7 +124,7 @@ describe('the pet and its table', () => {
   })
 
   test('interact answers with one of the replies and does not dance', () => {
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '互動' }))
     expect(screen.getByText(/今天過得好嗎|你怎麼想呢|再多說一點|一起慢慢想吧|你的想法很有意思|加油，你可以的/)).toBeInTheDocument()
@@ -131,7 +133,7 @@ describe('the pet and its table', () => {
 
   test('the reply is picked at random', () => {
     jest.spyOn(Math, 'random').mockReturnValue(0.9)
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '互動' }))
     expect(screen.getByText('加油，你可以的！')).toBeInTheDocument()
@@ -139,11 +141,11 @@ describe('the pet and its table', () => {
 })
 
 describe('affection', () => {
-  beforeEach(() => setPetEnabled(true))
+  beforeEach(() => setPetEnabled(ME, true))
 
   test('a lucky action raises affection by one and tells the user', () => {
     jest.spyOn(Math, 'random').mockReturnValue(0.1)
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '互動' }))
     expect(affection()).toBe('2')
@@ -152,7 +154,7 @@ describe('affection', () => {
 
   test('an unlucky action leaves it unchanged', () => {
     jest.spyOn(Math, 'random').mockReturnValue(0.9)
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '互動' }))
     expect(affection()).toBe('1')
@@ -160,12 +162,12 @@ describe('affection', () => {
   })
 
   test('never goes above 10 and is remembered', () => {
-    for (let i = 0; i < 20; i++) rollAffection(() => 0)
-    render(<DesktopPet />)
+    for (let i = 0; i < 20; i++) rollAffection(ME, () => 0)
+    render(<DesktopPet accountId={ME} />)
     clickMascot()
     expect(affection()).toBe(String(AFFECTION_MAX))
     expect(screen.getByText('好感度已滿')).toBeInTheDocument()
-    expect(localStorage.getItem('socrates.desktopPet.affection')).toBe('10')
+    expect(localStorage.getItem('socrates.desktopPet.affection:account-1')).toBe('10')
   })
 })
 
@@ -183,7 +185,11 @@ describe('dragging', () => {
     Object.defineProperty(window, 'PointerEvent', { configurable: true, value: FakePointerEvent })
   })
 
-  beforeEach(() => setPetEnabled(true))
+  // 以下除了「預設位置」那題，都從一個已知的位置開始拖
+  beforeEach(() => {
+    setPetEnabled(ME, true)
+    localStorage.setItem('socrates.desktopPet.position', JSON.stringify({ right: 104, bottom: 0 }))
+  })
   const stage = (container: HTMLElement) => container.firstElementChild as HTMLElement
 
   function drag(from: [number, number], to: [number, number]) {
@@ -194,14 +200,41 @@ describe('dragging', () => {
     fireEvent.click(el)
   }
 
-  test('starts in the bottom-right corner', () => {
-    const { container } = render(<DesktopPet />)
-    expect(stage(container).style.right).toBe('104px')
-    expect(stage(container).style.bottom).toBe('0px')
+  test('starts at the lower left beside the sidebar, not on the page content on the right', () => {
+    localStorage.removeItem('socrates.desktopPet.position')
+    const { container } = render(<DesktopPet accountId={ME} />)
+    expect(stage(container).style.right).toBe(`${window.innerWidth - 128 - 56}px`)
+    expect(stage(container).style.bottom).toBe('112px')
+  })
+
+  test('only the figure takes clicks: the transparent video frame lets them through to the page', () => {
+    render(<DesktopPet accountId={ME} />)
+    const hit = (mascot() as HTMLElement).querySelector('span[aria-hidden="true"]') as HTMLElement
+    expect(hit).toBeInTheDocument()
+    expect(mascot()).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(hit) // 點在人物上仍然打開角色表
+    expect(mascot()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  test('shrinking the window and growing it back returns the pet to where the user left it', () => {
+    localStorage.setItem('socrates.desktopPet.position', JSON.stringify({ right: 500, bottom: 300 }))
+    const { container } = render(<DesktopPet accountId={ME} />)
+    const resize = (width: number, height: number) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
+      act(() => { window.dispatchEvent(new Event('resize')) })
+    }
+    const before = { width: window.innerWidth, height: window.innerHeight }
+    resize(400, 300)
+    expect(stage(container).style.right).toBe('272px')
+    expect(stage(container).style.bottom).toBe('150px')
+    resize(before.width, before.height)
+    expect(stage(container).style.right).toBe('500px')
+    expect(stage(container).style.bottom).toBe('300px')
   })
 
   test('dragging moves the pet by the distance dragged and remembers it', () => {
-    const { container } = render(<DesktopPet />)
+    const { container } = render(<DesktopPet accountId={ME} />)
     drag([700, 700], [600, 640]) // 往左 100、往上 60
     expect(stage(container).style.right).toBe('204px')
     expect(stage(container).style.bottom).toBe('60px')
@@ -209,7 +242,7 @@ describe('dragging', () => {
   })
 
   test('letting go after a drag does not open the table, a plain click still does', () => {
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     drag([700, 700], [600, 640])
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     clickMascot()
@@ -217,14 +250,14 @@ describe('dragging', () => {
   })
 
   test('a tiny wobble while clicking is not a drag', () => {
-    const { container } = render(<DesktopPet />)
+    const { container } = render(<DesktopPet accountId={ME} />)
     drag([700, 700], [702, 701])
     expect(stage(container).style.right).toBe('104px')
     expect(screen.getByRole('table')).toBeInTheDocument()
   })
 
   test('cannot be dragged out of the window', () => {
-    const { container } = render(<DesktopPet />)
+    const { container } = render(<DesktopPet accountId={ME} />)
     drag([700, 700], [5000, 5000])
     expect(stage(container).style.right).toBe('0px')
     expect(stage(container).style.bottom).toBe('0px')
@@ -232,13 +265,13 @@ describe('dragging', () => {
 
   test('opens the position it was left at next time', () => {
     localStorage.setItem('socrates.desktopPet.position', JSON.stringify({ right: 300, bottom: 40 }))
-    const { container } = render(<DesktopPet />)
+    const { container } = render(<DesktopPet accountId={ME} />)
     expect(stage(container).style.right).toBe('300px')
     expect(stage(container).style.bottom).toBe('40px')
   })
 
   test('arrow keys nudge it for people without a mouse', () => {
-    const { container } = render(<DesktopPet />)
+    const { container } = render(<DesktopPet accountId={ME} />)
     fireEvent.keyDown(mascot() as HTMLElement, { key: 'ArrowLeft' })
     fireEvent.keyDown(mascot() as HTMLElement, { key: 'ArrowUp' })
     expect(stage(container).style.right).toBe('120px')
@@ -247,13 +280,13 @@ describe('dragging', () => {
 })
 
 describe('the game button', () => {
-  beforeEach(() => setPetEnabled(true))
+  beforeEach(() => setPetEnabled(ME, true))
 
   const names = { 0: '貪吃蛇', 0.5: '跑酷', 0.99: '吃豆人' } as const
 
   test.each(Object.entries(names))('a random number %s picks %s and opens its window', (value, name) => {
     jest.spyOn(Math, 'random').mockReturnValue(Number(value))
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '遊戲' }))
     expect(screen.getByRole('dialog', { name })).toBeInTheDocument()
@@ -261,7 +294,7 @@ describe('the game button', () => {
 
   test('the window sits outside the pet box, whose pointer-events: none would make its buttons unclickable', () => {
     jest.spyOn(Math, 'random').mockReturnValue(0)
-    const { container } = render(<DesktopPet />)
+    const { container } = render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '遊戲' }))
     const dialog = screen.getByRole('dialog')
@@ -273,7 +306,7 @@ describe('the game button', () => {
 
   test('closing the window leaves the pet and its table where they were', () => {
     jest.spyOn(Math, 'random').mockReturnValue(0)
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '遊戲' }))
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -288,7 +321,7 @@ describe('the game button', () => {
     jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined)
     let clock = 0
     jest.spyOn(performance, 'now').mockImplementation(() => clock)
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '遊戲' }))
     fireEvent.keyDown(window, { key: 'ArrowUp' }) // 貪吃蛇一路往上撞牆
@@ -305,9 +338,71 @@ describe('the game button', () => {
   })
 
   test('is unavailable while dancing', () => {
-    render(<DesktopPet />)
+    render(<DesktopPet accountId={ME} />)
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '跳舞' }))
     expect(screen.getByRole('button', { name: '遊戲' })).toBeDisabled()
+  })
+})
+
+describe('the stage', () => {
+  beforeEach(() => setPetEnabled(ME, true))
+  const setAffection = (value: number) => localStorage.setItem('socrates.desktopPet.affection:account-1', String(value))
+
+  test('is locked below affection 5', () => {
+    setAffection(4)
+    render(<DesktopPet accountId={ME} />)
+    clickMascot()
+    expect(screen.queryByRole('button', { name: '舞台' })).not.toBeInTheDocument()
+  })
+
+  test('opens at affection 5 with Mr.Ji dancing under the lights, and closes again', () => {
+    setAffection(5)
+    const { container } = render(<DesktopPet accountId={ME} />)
+    clickMascot()
+    fireEvent.click(screen.getByRole('button', { name: '舞台' }))
+    const dialog = screen.getByRole('dialog', { name: 'Mr.Ji 的舞台' })
+    expect(container.querySelector('.pet')?.contains(dialog)).toBe(false) // 同遊戲視窗：不能放在 pointer-events: none 裡
+    expect(play).toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: '關閉舞台' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('table')).toBeInTheDocument()
+  })
+})
+
+describe('accounts and closing the table', () => {
+  beforeEach(() => jest.spyOn(Math, 'random').mockReturnValue(0))
+
+  test('another account on the same browser does not inherit the switch, the hearts or the position of the one before', () => {
+    setPetEnabled('account-1', true)
+    const view = render(<DesktopPet accountId="account-1" />)
+    clickMascot()
+    fireEvent.click(screen.getByRole('button', { name: '互動' }))
+    expect(affection()).toBe('2')
+    view.rerender(<DesktopPet accountId="account-2" />)
+    expect(mascot()).not.toBeInTheDocument() // 這個帳號沒開過
+    act(() => setPetEnabled('account-2', true))
+    clickMascot()
+    expect(affection()).toBe('1')
+    view.rerender(<DesktopPet accountId="account-1" />)
+    expect(affection()).toBe('2')
+  })
+
+  test('the table has a way to put the pet away, for guests who have no settings page', () => {
+    setPetEnabled(ME, true)
+    render(<DesktopPet accountId={ME} />)
+    clickMascot()
+    fireEvent.click(screen.getByRole('button', { name: '收起桌寵' }))
+    expect(mascot()).not.toBeInTheDocument()
+    expect(localStorage.getItem('socrates.desktopPet.enabled:account-1')).toBe('false')
+  })
+
+  test('Esc closes the table', () => {
+    setPetEnabled(ME, true)
+    render(<DesktopPet accountId={ME} />)
+    clickMascot()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(mascot()).toHaveAttribute('aria-expanded', 'false')
   })
 })

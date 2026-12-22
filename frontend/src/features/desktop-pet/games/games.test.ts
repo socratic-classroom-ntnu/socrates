@@ -367,34 +367,43 @@ describe('pacman', () => {
   })
 })
 
+const ME = 'account-1'
+
 describe('finishing a game', () => {
   test('remembers only the best score per game', () => {
-    expect(readBest('snake')).toBe(0)
-    expect(finishGame('snake', 3, () => 0.9)).toMatchObject({ best: 3, isNewBest: true })
-    expect(finishGame('snake', 2, () => 0.9)).toMatchObject({ best: 3, isNewBest: false })
-    expect(finishGame('snake', 7, () => 0.9)).toMatchObject({ best: 7, isNewBest: true })
-    expect(readBest('snake')).toBe(7)
-    expect(readBest('runner')).toBe(0)
+    expect(readBest(ME, 'snake')).toBe(0)
+    expect(finishGame(ME, 'snake', 3, () => 0.9)).toMatchObject({ best: 3, isNewBest: true })
+    expect(finishGame(ME, 'snake', 2, () => 0.9)).toMatchObject({ best: 3, isNewBest: false })
+    expect(finishGame(ME, 'snake', 7, () => 0.9)).toMatchObject({ best: 7, isNewBest: true })
+    expect(readBest(ME, 'snake')).toBe(7)
+    expect(readBest(ME, 'runner')).toBe(0)
   })
 
   test('a low score never rolls for affection', () => {
     const random = jest.fn(() => 0)
-    expect(finishGame('snake', GAMES.snake.rewardScore - 1, random).gained).toBe(false)
+    expect(finishGame(ME, 'snake', GAMES.snake.rewardScore - 1, random).gained).toBe(false)
     expect(random).not.toHaveBeenCalled()
   })
 
   test('a high enough score rolls the usual affection chance', () => {
-    expect(finishGame('snake', GAMES.snake.rewardScore, () => 0.9).gained).toBe(false)
-    expect(finishGame('snake', GAMES.snake.rewardScore, () => 0).gained).toBe(true)
-    expect(rollAffection(() => 1)).toBe(false)
+    expect(finishGame(ME, 'snake', GAMES.snake.rewardScore, () => 0.9).gained).toBe(false)
+    expect(finishGame(ME, 'snake', GAMES.snake.rewardScore, () => 0).gained).toBe(true)
+    expect(rollAffection(ME, () => 1)).toBe(false)
     expect(AFFECTION_MIN).toBe(1)
   })
 
+  test('keeps the best score and the affection per account', () => {
+    finishGame(ME, 'snake', 9, () => 0)
+    expect(readBest('account-2', 'snake')).toBe(0)
+    expect(readBest(ME, 'snake')).toBe(9)
+    expect(rollAffection('account-2', () => 1)).toBe(false)
+  })
+
   test('ignores a damaged saved value', () => {
-    localStorage.setItem('socrates.desktopPet.gameBest', '{"snake":"lots","runner":12,"ghost":5}')
-    expect(readBest('snake')).toBe(0)
-    expect(readBest('runner')).toBe(12)
-    localStorage.setItem('socrates.desktopPet.gameBest', 'not json')
-    expect(readBest('runner')).toBe(0)
+    localStorage.setItem('socrates.desktopPet.gameBest:account-1', '{"snake":"lots","runner":12,"ghost":5}')
+    expect(readBest(ME, 'snake')).toBe(0)
+    expect(readBest(ME, 'runner')).toBe(12)
+    localStorage.setItem('socrates.desktopPet.gameBest:account-1', 'not json')
+    expect(readBest(ME, 'runner')).toBe(0)
   })
 })

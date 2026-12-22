@@ -194,10 +194,11 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
     assert client.get("/api/v2/public-config").json()["features"] == {
         "group_mode": False,
         "voice_mode": False,
+        "desktop_pet": False,
     }
     user(client, "fizzy", account_role="teacher")
     make_admin("fizzy")
-    row, fallback, voice, interaction = client.get("/api/v2/admin/toggles").json()
+    row, fallback, voice, interaction, pet = client.get("/api/v2/admin/toggles").json()
     assert (voice["key"], voice["name"], voice["enabled"]) == ("voice_mode", "語音模式", False)
     # 後台 spec P48: no voice connection yet, so it cannot be turned on.
     assert voice["enable_blocked"] == "VOICE_AI_NOT_CONFIGURED"
@@ -230,6 +231,8 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
         interaction["disable_warning"]
         == "關掉後就不再側錄，已經存下的紀錄不受影響。之後可以再打開。"
     )
+    # 桌寵：預設關，後台打開後所有人才看得到；關掉不用先問。
+    assert (pet["key"], pet["name"], pet["enabled"], pet["disable_warning"]) == ("desktop_pet", "桌寵", False, None)
     before = time.time()
     response = client.put("/api/v2/admin/toggles/group_mode", json={"enabled": True})
     assert response.status_code == 200, response.text
@@ -239,6 +242,7 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
     assert client.get("/api/v2/public-config").json()["features"] == {
         "group_mode": True,
         "voice_mode": False,
+        "desktop_pet": False,
     }
     with storage.transaction() as db:
         assert toggles.toggle_enabled(db, "group_mode") is True

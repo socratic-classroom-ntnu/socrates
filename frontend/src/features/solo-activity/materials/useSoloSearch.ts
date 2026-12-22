@@ -41,6 +41,8 @@ export function useSoloSearch(activityId: string): SoloSearchState {
   const [problem, setProblem] = useState<SearchProblem | null>(null)
   const [last, setLast] = useState<SearchRequest | null>(null)
   const running = useRef<AbortController | null>(null)
+  // Which earlier search is being reopened: a later show, 返回 or a new search wins over a slower reread.
+  const reopening = useRef<string | null>(null)
 
   useEffect(() => {
     let live = true
@@ -56,6 +58,7 @@ export function useSoloSearch(activityId: string): SoloSearchState {
     running.current?.abort()
     const controller = new AbortController()
     running.current = controller
+    reopening.current = null
     setPending(request)
     setProblem(null)
     setLast(request)
@@ -91,9 +94,24 @@ export function useSoloSearch(activityId: string): SoloSearchState {
   }, [])
 
   const show = useCallback((search: SoloSearch | null) => {
-    setCurrent(search)
     setProblem(null)
-  }, [])
+    reopening.current = search?.id ?? null
+    if (search === null) {
+      setCurrent(null)
+      return
+    }
+    // The passage of 老師的資料 kept on this page may be gone: the teacher can remove a material
+    // or stop showing it after the search. Shown without it until the server's own reading of the
+    // search comes back, and without it still when that read fails.
+    setCurrent({ ...search, material: null })
+    ;(api(`/solo/activities/${encodeURIComponent(activityId)}/searches`) as Promise<SoloSearchList>)
+      .then(found => {
+        if (!found || reopening.current !== search.id) return
+        setList(found)
+        const fresh = found.items.find(item => item.id === search.id)
+        if (fresh) setCurrent(fresh)
+      }, () => undefined)
+  }, [activityId])
 
   // The AI cannot search now (none set for 我的練習, or a connection without web search): known
   // from the list, before the student types, and not only after a search is refused.

@@ -326,6 +326,51 @@ test('a matched passage of the teacher’s materials opens it', async () => {
   expect(screen.getByTitle('YouTube 影片：Justice: Episode 01')).toBeInTheDocument()
 })
 
+test('reopening a search asks the server again: a material the teacher took away since is not pointed at', async () => {
+  const matched = { material_id: 'm-2', title: 'Justice: Episode 01', excerpt: '做與允許' }
+  let listed: unknown = NO_SEARCHES
+  jest.mocked(api).mockImplementation(async (path: string) => {
+    if (path === '/activities/a-1/materials') return { items }
+    if (path === '/solo/activities/a-1/searches') return listed
+    throw new Error('unexpected ' + path)
+  })
+  jest.mocked(typedApi).mockResolvedValue(found({ query: '做與允許', material: matched }) as never)
+  show()
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /名詞解釋/ }))
+  expect(await screen.findByText('老師的資料〈Justice: Episode 01〉有相關段落')).toBeInTheDocument()
+  // The teacher removes it (or unticks 給學生看): the server's reading no longer points at it.
+  listed = { limit: 10, used: 1, items: [found({ query: '做與允許', material: null })] }
+  fireEvent.click(screen.getByRole('button', { name: '回到查一查' }))
+  fireEvent.click(await screen.findByRole('button', { name: /做與允許/ }))
+  expect(await screen.findByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
+  expect(screen.queryByText(/有相關段落/)).not.toBeInTheDocument()
+  expect(screen.queryByText('做與允許', { selector: 'blockquote, q, p' })).not.toBeInTheDocument()
+})
+
+test('reopening a search shows the passage the server still points at, and none while the read fails', async () => {
+  const matched = { material_id: 'm-2', title: 'Justice: Episode 01', excerpt: '做與允許' }
+  let listed: unknown = { limit: 10, used: 1, items: [found({ query: '做與允許', material: matched })] }
+  jest.mocked(api).mockImplementation(async (path: string) => {
+    if (path === '/activities/a-1/materials') return { items }
+    if (path === '/solo/activities/a-1/searches') {
+      if (listed instanceof Error) throw listed
+      return listed
+    }
+    throw new Error('unexpected ' + path)
+  })
+  show()
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /做與允許/ }))
+  expect(await screen.findByText('老師的資料〈Justice: Episode 01〉有相關段落')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '回到查一查' }))
+  listed = new Error('offline')
+  fireEvent.click(await screen.findByRole('button', { name: /做與允許/ }))
+  expect(await screen.findByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
+  await act(async () => { await Promise.resolve() })
+  expect(screen.queryByText(/有相關段落/)).not.toBeInTheDocument()
+})
+
 const DIGEST = {
   lead: '你想的「主動造成傷害」跟「袖手不作為」有沒有差別，剛好有兩個真實狀況可以參考。',
   points: [

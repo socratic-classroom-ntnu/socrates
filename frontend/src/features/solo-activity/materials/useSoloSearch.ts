@@ -41,8 +41,9 @@ export function useSoloSearch(activityId: string): SoloSearchState {
   const [problem, setProblem] = useState<SearchProblem | null>(null)
   const [last, setLast] = useState<SearchRequest | null>(null)
   const running = useRef<AbortController | null>(null)
-  // Which earlier search is being reopened: a later show, 返回 or a new search wins over a slower reread.
-  const reopening = useRef<string | null>(null)
+  // Each reopening's reread gets the next number; only the latest may land. Another show, 返回 or a
+  // new search takes a number too, so an earlier reread (even of the same search) is dropped.
+  const reread = useRef(0)
 
   useEffect(() => {
     let live = true
@@ -58,7 +59,7 @@ export function useSoloSearch(activityId: string): SoloSearchState {
     running.current?.abort()
     const controller = new AbortController()
     running.current = controller
-    reopening.current = null
+    reread.current += 1
     setPending(request)
     setProblem(null)
     setLast(request)
@@ -95,7 +96,7 @@ export function useSoloSearch(activityId: string): SoloSearchState {
 
   const show = useCallback((search: SoloSearch | null) => {
     setProblem(null)
-    reopening.current = search?.id ?? null
+    const ticket = ++reread.current
     if (search === null) {
       setCurrent(null)
       return
@@ -106,7 +107,7 @@ export function useSoloSearch(activityId: string): SoloSearchState {
     setCurrent({ ...search, material: null })
     ;(api(`/solo/activities/${encodeURIComponent(activityId)}/searches`) as Promise<SoloSearchList>)
       .then(found => {
-        if (!found || reopening.current !== search.id) return
+        if (!found || reread.current !== ticket) return
         setList(found)
         const fresh = found.items.find(item => item.id === search.id)
         if (fresh) setCurrent(fresh)

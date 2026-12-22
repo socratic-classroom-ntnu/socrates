@@ -371,6 +371,35 @@ test('reopening a search shows the passage the server still points at, and none 
   expect(screen.queryByText(/有相關段落/)).not.toBeInTheDocument()
 })
 
+test('reopening the same search twice: the first, slower read cannot bring back a passage the second found gone', async () => {
+  const matched = { material_id: 'm-2', title: 'Justice: Episode 01', excerpt: '做與允許' }
+  const pointing = { limit: 10, used: 1, items: [found({ query: '做與允許', material: matched })] }
+  const gone = { limit: 10, used: 1, items: [found({ query: '做與允許', material: null })] }
+  // The first read is the page's own list; each reopening's read waits until the test answers it.
+  const reads: Array<(list: unknown) => void> = []
+  let opened = false
+  jest.mocked(api).mockImplementation(async (path: string) => {
+    if (path === '/activities/a-1/materials') return { items }
+    if (path === '/solo/activities/a-1/searches') {
+      return !opened ? pointing : new Promise(resolve => { reads.push(resolve) })
+    }
+    throw new Error('unexpected ' + path)
+  })
+  show()
+  searchTab()
+  const entry = await screen.findByRole('button', { name: /做與允許/ })
+  opened = true
+  fireEvent.click(entry) // r1
+  fireEvent.click(screen.getByRole('button', { name: '回到查一查' }))
+  fireEvent.click(screen.getByRole('button', { name: /做與允許/ })) // r2
+  expect(reads).toHaveLength(2)
+  await act(async () => { reads[1](gone) })
+  expect(screen.getByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
+  await act(async () => { reads[0](pointing) })
+  expect(screen.getByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
+  expect(screen.queryByText(/有相關段落/)).not.toBeInTheDocument()
+})
+
 const DIGEST = {
   lead: '你想的「主動造成傷害」跟「袖手不作為」有沒有差別，剛好有兩個真實狀況可以參考。',
   points: [

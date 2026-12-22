@@ -10,7 +10,7 @@ import asyncio
 from contextlib import suppress
 import functools
 import time
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import (
     APIRouter,
@@ -24,13 +24,13 @@ from fastapi import (
 from fastapi.exceptions import RequestValidationError
 
 from app.modules.ai_providers import service as ai_service
-from app.modules.course_management import service as course_service
 from app.modules.identity_access import service as auth
 from app.modules.identity_access.service import account, same_origin
 from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
 from app.modules.solo_activity import (
     analysis,
+    decision_factors,
     practice,
     progress,
     radar,
@@ -40,8 +40,11 @@ from app.modules.solo_activity import (
 )
 from app.modules.solo_activity import service as service
 from app.modules.solo_activity import voice_relay
+from app.modules.solo_activity import voice_selection
+from app.modules.solo_activity.repositories import SoloAttempt
 from app.modules.solo_activity.contracts import (
     ACTION_BODIES,
+    DecisionFactorsView,
     RadarDimensionUpdate,
     RadarView,
     SoloActionBody,
@@ -174,6 +177,14 @@ def get_activity_progress(activity_id: str, request: Request):
         return progress.progress_view(db, current, activity_id, progress.now())
 
 
+@router.get("/activities/{activity_id}/decision-factors", response_model=DecisionFactorsView)
+def get_decision_factors(activity_id: str, request: Request):
+    """Teacher only. Reasons grounded in the student's confirmed, cited viewpoints."""
+    with transaction() as db:
+        current, _ = account(db, request)
+        return decision_factors.report(db, current, activity_id)
+
+
 @router.get("/activities/{activity_id}/analysis", response_model=SoloActivityAnalysisView)
 def get_activity_analysis(activity_id: str, request: Request):
     with transaction() as db:
@@ -241,19 +252,18 @@ async def voice(ws: WebSocket, attempt_id: str):
     try:
         same_origin(ws)
 
-        def identify() -> tuple[str, ai_service.VoiceConfig]:
+        def identify() -> tuple[str, ai_service.VoiceConfig, Literal["system", "teacher"]]:
             with transaction() as db:
                 # Guests answer solo activities, by voice too, like the HTTP routes above.
                 who, _ = auth.identity(db, ws.cookies.get(auth.COOKIE), allow_guest=True)
                 voice_relay.available(db, who, attempt_id, time.time(), practice_clock=time.time)
-                # Read once here: this conversation keeps it even if the 後台 changes it (P44).
-                owner_id = course_service.practice_owner(db).id
-                voice = ai_service.usable_voice_config(db, owner_id)
-                if voice is None:
+                row = db.get(SoloAttempt, attempt_id)
+                selected = voice_selection.for_attempt(db, row)
+                if selected.config is None or selected.source is None:
                     raise DomainError("VOICE_MODE_DISABLED", 403)
-                return who.id, voice
+                return who.id, selected.config, selected.source
 
-        account_id, voice = await asyncio.to_thread(identify)
+        account_id, voice, voice_source = await asyncio.to_thread(identify)
     except DomainError as exc:
         # Accept first: a socket closed before it is accepted reaches the browser as a bare
         # failure, so it could only say 「語音服務出錯了」. Out of time or switched off says so.
@@ -286,6 +296,7 @@ async def voice(ws: WebSocket, attempt_id: str):
         attempt_id=attempt_id,
         open_live=functools.partial(ai_service.open_voice_session, voice),
         voice=voice,
+        source=voice_source,
         send_json=send_json,
         send_audio=send_audio,
     )

@@ -166,6 +166,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
@@ -3381,6 +3392,142 @@
         "title": "CredentialUpdate",
         "type": "object"
       },
+      "DecisionFactorCountView": {
+        "additionalProperties": false,
+        "properties": {
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "student_count": {
+            "title": "Student Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "factor_id",
+          "student_count"
+        ],
+        "title": "DecisionFactorCountView",
+        "type": "object"
+      },
+      "DecisionFactorView": {
+        "additionalProperties": false,
+        "properties": {
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionSourceView"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "factor_id",
+          "sources"
+        ],
+        "title": "DecisionFactorView",
+        "type": "object"
+      },
+      "DecisionFactorsView": {
+        "additionalProperties": false,
+        "description": "Class counts cover the shared opening scenario only. Later questions are individual.",
+        "properties": {
+          "activity_id": {
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "stances": {
+            "items": {
+              "$ref": "#/components/schemas/FactorStanceView"
+            },
+            "title": "Stances",
+            "type": "array"
+          },
+          "students": {
+            "items": {
+              "$ref": "#/components/schemas/FactorStudentView"
+            },
+            "title": "Students",
+            "type": "array"
+          },
+          "taxonomy_version": {
+            "title": "Taxonomy Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "activity_id",
+          "revision_id",
+          "taxonomy_version",
+          "stances",
+          "students"
+        ],
+        "title": "DecisionFactorsView",
+        "type": "object"
+      },
+      "DecisionSourceView": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "Zero-based exclusive offset in UTF-16 code units into SoloMessageView.text; text.slice(start, end) equals quote.",
+            "minimum": 1.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "message_id": {
+            "description": "ID of the student message whose exact text contains quote.",
+            "minLength": 1,
+            "title": "Message Id",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "tutor",
+              "rule"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "quote": {
+            "description": "Exact, unnormalised substring of the referenced SoloMessageView.text.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Quote",
+            "type": "string"
+          },
+          "start": {
+            "description": "Zero-based inclusive offset in UTF-16 code units to quote's first exact occurrence in SoloMessageView.text.",
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "message_id",
+          "quote",
+          "start",
+          "end",
+          "method"
+        ],
+        "title": "DecisionSourceView",
+        "type": "object"
+      },
       "DeleteAccountCoursesView": {
         "additionalProperties": false,
         "properties": {
@@ -3748,6 +3895,145 @@
           "cases"
         ],
         "title": "EvalReportView",
+        "type": "object"
+      },
+      "FactorScenarioView": {
+        "additionalProperties": false,
+        "properties": {
+          "current_position": {
+            "title": "Current Position",
+            "type": "string"
+          },
+          "evidence_status": {
+            "enum": [
+              "classified",
+              "no_verified_quote",
+              "unclassified"
+            ],
+            "title": "Evidence Status",
+            "type": "string"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionFactorView"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "scenario_index": {
+            "title": "Scenario Index",
+            "type": "integer"
+          },
+          "stance_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Id"
+          },
+          "stance_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Label"
+          }
+        },
+        "required": [
+          "scenario_index",
+          "current_position",
+          "stance_id",
+          "stance_label",
+          "evidence_status",
+          "factors"
+        ],
+        "title": "FactorScenarioView",
+        "type": "object"
+      },
+      "FactorStanceView": {
+        "additionalProperties": false,
+        "properties": {
+          "classified_count": {
+            "title": "Classified Count",
+            "type": "integer"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionFactorCountView"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "stance_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Id"
+          },
+          "stance_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Label"
+          },
+          "student_count": {
+            "title": "Student Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stance_id",
+          "stance_label",
+          "student_count",
+          "classified_count",
+          "factors"
+        ],
+        "title": "FactorStanceView",
+        "type": "object"
+      },
+      "FactorStudentView": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "enrollment_id": {
+            "title": "Enrollment Id",
+            "type": "string"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/FactorScenarioView"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enrollment_id",
+          "display_name",
+          "scenarios"
+        ],
+        "title": "FactorStudentView",
         "type": "object"
       },
       "FeaturesView": {
@@ -8276,6 +8562,94 @@
         "title": "SoloAnalysisSummaryView",
         "type": "object"
       },
+      "SoloAnswerEvidenceView": {
+        "additionalProperties": false,
+        "properties": {
+          "behaviors": {
+            "items": {
+              "enum": [
+                "off_topic",
+                "built_on_tutor",
+                "gave_reason",
+                "asked_question",
+                "used_example",
+                "considered_counterpoint",
+                "self_corrected"
+              ],
+              "type": "string"
+            },
+            "title": "Behaviors",
+            "type": "array"
+          },
+          "judged": {
+            "title": "Judged",
+            "type": "boolean"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "position_shifted": {
+            "title": "Position Shifted",
+            "type": "boolean"
+          },
+          "prompt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Id"
+          },
+          "prompt_move": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Move"
+          },
+          "scenario_index": {
+            "title": "Scenario Index",
+            "type": "integer"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          }
+        },
+        "required": [
+          "message_id",
+          "scenario_index",
+          "prompt_id",
+          "prompt_move",
+          "judged",
+          "behaviors",
+          "stage",
+          "position_shifted"
+        ],
+        "title": "SoloAnswerEvidenceView",
+        "type": "object"
+      },
       "SoloAttemptBrief": {
         "additionalProperties": false,
         "properties": {
@@ -8522,6 +8896,10 @@
               }
             ],
             "title": "Summary Digest"
+          },
+          "voice_available": {
+            "title": "Voice Available",
+            "type": "boolean"
           }
         },
         "required": [
@@ -8545,7 +8923,8 @@
           "final_digest",
           "final_status",
           "final_revised",
-          "available_actions"
+          "available_actions",
+          "voice_available"
         ],
         "title": "SoloAttemptView",
         "type": "object"
@@ -8589,6 +8968,51 @@
           "students"
         ],
         "title": "SoloCourseRosterView",
+        "type": "object"
+      },
+      "SoloDiscussionView": {
+        "additionalProperties": false,
+        "properties": {
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloReasonComparisonView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SoloMetricView"
+          },
+          "limited_responses": {
+            "$ref": "#/components/schemas/SoloMetricView"
+          },
+          "needs_support": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Support"
+          },
+          "scenario_index": {
+            "title": "Scenario Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scenario_index",
+          "coverage",
+          "limited_responses",
+          "needs_support",
+          "comparison"
+        ],
+        "title": "SoloDiscussionView",
         "type": "object"
       },
       "SoloMessageView": {
@@ -8687,6 +9111,10 @@
       "SoloMetricView": {
         "additionalProperties": false,
         "properties": {
+          "denominator": {
+            "title": "Denominator",
+            "type": "integer"
+          },
           "message_ids": {
             "items": {
               "type": "string"
@@ -8694,12 +9122,17 @@
             "title": "Message Ids",
             "type": "array"
           },
-          "trend": {
+          "numerator": {
+            "title": "Numerator",
+            "type": "integer"
+          },
+          "unavailable_reason": {
             "anyOf": [
               {
                 "enum": [
-                  "up",
-                  "down"
+                  "no_data",
+                  "no_opportunity",
+                  "missing_context"
                 ],
                 "type": "string"
               },
@@ -8707,16 +9140,25 @@
                 "type": "null"
               }
             ],
-            "title": "Trend"
+            "title": "Unavailable Reason"
           },
           "value": {
-            "title": "Value",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
           }
         },
         "required": [
           "value",
-          "trend",
+          "numerator",
+          "denominator",
+          "unavailable_reason",
           "message_ids"
         ],
         "title": "SoloMetricView",
@@ -8725,14 +9167,62 @@
       "SoloMetricsView": {
         "additionalProperties": false,
         "properties": {
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_off_topic_streak": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Off Topic Streak"
+          },
           "depth": {
             "$ref": "#/components/schemas/SoloMetricView"
+          },
+          "discussion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloDiscussionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "distraction": {
             "$ref": "#/components/schemas/SoloMetricView"
           },
+          "elaboration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "engagement": {
             "$ref": "#/components/schemas/SoloMetricView"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/SoloAnswerEvidenceView"
+            },
+            "title": "Evidence",
+            "type": "array"
           },
           "initiative": {
             "$ref": "#/components/schemas/SoloMetricView"
@@ -8741,9 +9231,53 @@
             "title": "Judged Messages",
             "type": "integer"
           },
+          "longest_off_topic_streak": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longest Off Topic Streak"
+          },
+          "low_effort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "position_shifts": {
             "title": "Position Shifts",
             "type": "integer"
+          },
+          "recent_distraction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reflection": {
+            "$ref": "#/components/schemas/SoloMetricView"
           }
         },
         "required": [
@@ -8751,6 +9285,7 @@
           "distraction",
           "depth",
           "initiative",
+          "reflection",
           "position_shifts",
           "judged_messages"
         ],
@@ -8817,6 +9352,52 @@
           "attention"
         ],
         "title": "SoloProgressSummaryView",
+        "type": "object"
+      },
+      "SoloReasonComparisonView": {
+        "additionalProperties": false,
+        "properties": {
+          "context_message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Context Message Ids",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "position_shift",
+              "adjacent_reasons"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Message Ids",
+            "type": "array"
+          },
+          "shift_message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Message Id"
+          }
+        },
+        "required": [
+          "kind",
+          "message_ids",
+          "shift_message_id",
+          "context_message_ids"
+        ],
+        "title": "SoloReasonComparisonView",
         "type": "object"
       },
       "SoloRosterStudentView": {
@@ -10750,6 +11331,212 @@
         "title": "VoiceAIView",
         "type": "object"
       },
+      "VoiceConnectionInput": {
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "voice_name": {
+            "title": "Voice Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "adapter",
+          "model",
+          "voice_name"
+        ],
+        "title": "VoiceConnectionInput",
+        "type": "object"
+      },
+      "VoiceConnectionModeInput": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "system",
+              "own"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "VoiceConnectionModeInput",
+        "type": "object"
+      },
+      "VoiceConnectionModelsInput": {
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          }
+        },
+        "required": [
+          "adapter"
+        ],
+        "title": "VoiceConnectionModelsInput",
+        "type": "object"
+      },
+      "VoiceConnectionModelsView": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelOption"
+            },
+            "title": "Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "title": "VoiceConnectionModelsView",
+        "type": "object"
+      },
+      "VoiceConnectionView": {
+        "properties": {
+          "adapter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adapter"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "default_voices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Default Voices",
+            "type": "object"
+          },
+          "key_last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Last4"
+          },
+          "key_usable": {
+            "title": "Key Usable",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "system",
+              "own"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "platform_enabled": {
+            "title": "Platform Enabled",
+            "type": "boolean"
+          },
+          "system_available": {
+            "title": "System Available",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "voice_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice Name"
+          },
+          "voices": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Voices",
+            "type": "object"
+          }
+        },
+        "required": [
+          "mode",
+          "configured",
+          "adapter",
+          "model",
+          "voice_name",
+          "key_last4",
+          "key_usable",
+          "platform_enabled",
+          "system_available",
+          "voices",
+          "default_voices"
+        ],
+        "title": "VoiceConnectionView",
+        "type": "object"
+      },
       "VoiceReportView": {
         "properties": {
           "costed": {
@@ -12072,6 +12859,46 @@
       }
     },
     "/api/v2/admin/system-ai": {
+      "delete": {
+        "operationId": "delete_system_ai_api_v2_admin_system_ai_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expected_updated_at",
+            "required": true,
+            "schema": {
+              "title": "Expected Updated At",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemAIView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete System Ai",
+        "tags": [
+          "admin"
+        ]
+      },
       "get": {
         "operationId": "get_system_ai_api_v2_admin_system_ai_get",
         "responses": {
@@ -12292,6 +13119,46 @@
       }
     },
     "/api/v2/admin/voice-ai": {
+      "delete": {
+        "operationId": "delete_voice_ai_api_v2_admin_voice_ai_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expected_updated_at",
+            "required": true,
+            "schema": {
+              "title": "Expected Updated At",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceAIView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Voice Ai",
+        "tags": [
+          "admin"
+        ]
+      },
       "get": {
         "operationId": "get_voice_ai_api_v2_admin_voice_ai_get",
         "responses": {
@@ -12489,6 +13356,46 @@
       }
     },
     "/api/v2/ai-settings/connection": {
+      "delete": {
+        "operationId": "delete_connection_api_v2_ai_settings_connection_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expected_updated_at",
+            "required": true,
+            "schema": {
+              "title": "Expected Updated At",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIConnectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Connection",
+        "tags": [
+          "ai-connection"
+        ]
+      },
       "get": {
         "operationId": "get_connection_api_v2_ai_settings_connection_get",
         "responses": {
@@ -12692,6 +13599,229 @@
           }
         },
         "summary": "Get Usage",
+        "tags": [
+          "ai-connection"
+        ]
+      }
+    },
+    "/api/v2/ai-settings/connection/voice": {
+      "delete": {
+        "operationId": "delete_voice_connection_api_v2_ai_settings_connection_voice_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expected_updated_at",
+            "required": true,
+            "schema": {
+              "title": "Expected Updated At",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceConnectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Voice Connection",
+        "tags": [
+          "ai-connection"
+        ]
+      },
+      "get": {
+        "operationId": "get_voice_connection_api_v2_ai_settings_connection_voice_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceConnectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Voice Connection",
+        "tags": [
+          "ai-connection"
+        ]
+      },
+      "put": {
+        "operationId": "put_voice_connection_api_v2_ai_settings_connection_voice_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceConnectionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceConnectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Voice Connection",
+        "tags": [
+          "ai-connection"
+        ]
+      }
+    },
+    "/api/v2/ai-settings/connection/voice/mode": {
+      "put": {
+        "operationId": "put_voice_mode_api_v2_ai_settings_connection_voice_mode_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceConnectionModeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceConnectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Voice Mode",
+        "tags": [
+          "ai-connection"
+        ]
+      }
+    },
+    "/api/v2/ai-settings/connection/voice/models": {
+      "post": {
+        "operationId": "list_voice_models_api_v2_ai_settings_connection_voice_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceConnectionModelsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceConnectionModelsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Voice Models",
+        "tags": [
+          "ai-connection"
+        ]
+      }
+    },
+    "/api/v2/ai-settings/connection/voice/test": {
+      "post": {
+        "operationId": "test_voice_connection_api_v2_ai_settings_connection_voice_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceConnectionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIConnectionTestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Voice Connection",
         "tags": [
           "ai-connection"
         ]
@@ -15898,6 +17028,49 @@
           }
         },
         "summary": "Start Attempt",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/decision-factors": {
+      "get": {
+        "description": "Teacher only. Reasons grounded in the student's confirmed, cited viewpoints.",
+        "operationId": "get_decision_factors_api_v2_solo_activities__activity_id__decision_factors_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionFactorsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Decision Factors",
         "tags": [
           "solo"
         ]

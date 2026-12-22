@@ -48,7 +48,7 @@ TYPED_REASONS = frozenset({"WRONG_LANGUAGE", "NO_VALID_CITATION"})
 # Fields the model copies or picks from a fixed set rather than writes in output_locale.
 NOT_IN_LOCALE = frozenset(
     {"quote", "normalized_text", "message_ref", "id", "stance_id", "move", "guard"}
-    | {"confidence", "principle_label"}
+    | {"confidence", "principle_label", "factor_ids"}
 )
 VISIBLE_FIELDS = ("reply_text", "text", "suggestion_text")
 # 老師提供的內容（題目、情境、劇本、出題需求）不屬於學生輸入，不做指令覆寫偵測。

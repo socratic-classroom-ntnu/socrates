@@ -25,3 +25,19 @@ test('ButtonLink renders a link with the variant class', () => {
   expect(link).toHaveAttribute('href', '/scan')
   expect(link.className.split(' ')).toEqual(['button', 'dark'])
 })
+
+test('loading shows the turning circle on the button itself, and the button waits', () => {
+  render(<Button variant="outline" loading>測試中…</Button>)
+  const button = screen.getByRole('button', { name: '測試中…' })
+  expect(button).toBeDisabled()
+  expect(button).toHaveAttribute('aria-busy', 'true')
+  expect(button.querySelector('.spinner')).toHaveAttribute('aria-hidden', 'true')
+  expect(button.className.split(' ')).toContain('loading')
+})
+
+test('without loading there is no circle', () => {
+  render(<Button>測試</Button>)
+  const button = screen.getByRole('button', { name: '測試' })
+  expect(button.querySelector('.spinner')).toBeNull()
+  expect(button).not.toHaveAttribute('aria-busy')
+})

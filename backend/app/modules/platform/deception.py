@@ -1,9 +1,14 @@
 """Decoys that tell us someone is probing the site.
 
-Everything here is off unless CLASSROOM_DECEPTION is on, so local development and CI never see it.
-A visitor who touches a decoy (a fake path, the fake admin login, or the canary key) is logged and
-gets a signed cookie; for a day the real API answers that browser "slow down". Nothing is stored:
-the cookie is signed, and the log line (logger "socrates.deception") is the record.
+Everything here is off until an admin turns the 後台 switch「探測誘餌」on, and it stays inert while
+the deployment has no CLASSROOM_DECEPTION_SECRET (every pod must sign with the same one). A visitor
+who touches a decoy (a fake path, the fake admin login, or the canary key) is logged and gets a
+signed cookie; for a day the real API answers that browser "slow down". Turning the switch off lifts
+every ban at once. Nothing is stored: the cookie is signed, and the log line (logger
+"socrates.deception") is the record.
+
+Only a request that looks like probing (a decoy, the canary key, or a genuine ban cookie) reads the
+switch; every other request passes through without touching the database.
 
 Someone already signed in is only logged. A classroom shares one address and a curious student
 must not lock the class out.
@@ -20,14 +25,18 @@ import json
 import logging
 import secrets
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.modules.platform.env import env_bool, env_str
+from app.modules.platform.env import env_str
+from app.modules.platform.storage import transaction
+from app.modules.platform.toggles import toggle_enabled
 
 LOGGER = logging.getLogger("socrates.deception")
+TOGGLE = "deception"  # the 後台 switch, registered in platform/toggles.py
 
 BAN_COOKIE = "_cl_b"
 BAN_SECONDS = 24 * 3600
@@ -71,35 +80,35 @@ DECOY_PATHS: dict[str, Callable[[], Response]] = {
     "/api/v1/admin/users": lambda: JSONResponse(_FAKE_USERS),
 }
 
-Call = Callable[[Request], Awaitable[Response]]
 
-
-def enabled() -> bool:
-    return env_bool("CLASSROOM_DECEPTION", False)
-
-
-# One secret per process when none is configured: a ban then ends with a restart, which is fine.
-_PROCESS_SECRET = secrets.token_bytes(32)
-
-
-def _sign(payload: str) -> str:
+def _secret() -> bytes | None:
+    """The deployment's signing key. Without one the decoys stay off: a key made up per process
+    would make a ban hold on one worker and not on the next."""
     configured = env_str("CLASSROOM_DECEPTION_SECRET")
-    key = configured.encode() if configured else _PROCESS_SECRET
+    return configured.encode() if configured else None
+
+
+def _sign(payload: str, key: bytes) -> str:
     return hmac.new(key, payload.encode(), hashlib.sha256).hexdigest()
 
 
 def make_ban_token(now: float | None = None) -> str:
+    key = _secret()
+    if key is None:
+        raise RuntimeError("CLASSROOM_DECEPTION_SECRET is not set")
     expires = int((time.time() if now is None else now) + BAN_SECONDS)
     payload = f"v1.{expires}.{secrets.token_hex(6)}"
-    return f"{payload}.{_sign(payload)}"
+    return f"{payload}.{_sign(payload, key)}"
 
 
 def ban_id(token: str | None, now: float | None = None) -> str | None:
     """The token's id while it is genuine and unexpired, else None."""
-    if not token:
+    key = _secret()
+    if not token or key is None:
         return None
     payload, _, signature = token.rpartition(".")
-    if not hmac.compare_digest(signature, _sign(payload)):
+    # As bytes: a tampered cookie may carry non-ASCII, which compare_digest refuses on str.
+    if not hmac.compare_digest(signature.encode(), _sign(payload, key).encode()):
         return None
     parts = payload.split(".")
     if len(parts) != 3 or parts[0] != "v1" or not parts[1].isdigit():
@@ -158,9 +167,43 @@ async def _slow() -> None:
     await asyncio.sleep(SLOW_SECONDS)
 
 
-async def _watch(request: Request, call_next: Call) -> Response:
+def _active() -> bool:
+    """The 後台 switch is on and the deployment set the secret. A switch that cannot be read
+    counts as off: the decoys must never be the reason a real request fails."""
+    if _secret() is None:
+        return False
+    try:
+        with transaction() as db:
+            return bool(toggle_enabled(db, TOGGLE))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _key(path: str) -> str:
+    return path.rstrip("/") or "/"
+
+
+def _guarded(path: str) -> bool:
+    return path.startswith("/api/") and path not in ALWAYS_OPEN
+
+
+def _probing(request: Request) -> bool:
+    """Cheap checks only, so an ordinary request never reads the switch. A ban cookie counts only
+    when its signature holds, so a made-up one cannot make every request query the database."""
     path = request.url.path
-    key = path.rstrip("/") or "/"
+    key = _key(path)
+    return (
+        key in DECOY_PATHS
+        or (key == LOGIN_PATH and request.method == "POST")
+        or _uses_canary(request)
+        or (_guarded(path) and ban_id(request.cookies.get(BAN_COOKIE)) is not None)
+    )
+
+
+async def _answer(request: Request) -> Response | None:
+    """The decoy's answer, or None to let the request through."""
+    path = request.url.path
+    key = _key(path)
 
     if key == LOGIN_PATH and request.method == "POST":
         _log("decoy_login", request, username=await _login_name(request))
@@ -177,16 +220,32 @@ async def _watch(request: Request, call_next: Call) -> Response:
         _log("canary_used", request)
         return _ban(JSONResponse({"detail": "invalid api key"}, status_code=401), request)
 
-    if path.startswith("/api/") and path not in ALWAYS_OPEN:
+    if _guarded(path):
         banned = ban_id(request.cookies.get(BAN_COOKIE))
         if banned is not None:
             _log("banned_request", request, ban_id=banned)
             await _slow()
             return JSONResponse({"detail": SLOW_MESSAGE}, status_code=429)
 
-    return await call_next(request)
+    return None
 
 
-def install_if_enabled(app: FastAPI) -> None:
-    if enabled():
-        app.middleware("http")(_watch)
+class Middleware:
+    """Pure ASGI: a request that is not probing goes to the app untouched."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope, receive)
+        if not _probing(request) or not await asyncio.to_thread(_active):
+            await self.app(scope, receive, send)
+            return
+        response = await _answer(request)
+        if response is None:
+            await self.app(scope, receive, send)
+        else:
+            await response(scope, receive, send)

@@ -65,7 +65,7 @@ def test_the_teachers_own_key_in_use(client):
     response = client.get(PATH)
     body = response.json()
     assert body["mode"] == "own"
-    assert body["own"] == {
+    assert {key: value for key, value in body["own"].items() if key != "updated_at"} == {
         "adapter": "openrouter",
         # The tutor's model is what a student's dialogue actually uses.
         "model": "tutor-model",
@@ -75,6 +75,7 @@ def test_the_teachers_own_key_in_use(client):
         "enabled": True,
         "key_usable": True,
     }
+    assert isinstance(body["own"]["updated_at"], (int, float))
     assert TEACHER_KEY not in response.text
 
 

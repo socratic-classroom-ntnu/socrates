@@ -44,12 +44,14 @@ from app.modules.platform.rate_limit import enforce_rate_limit
 from app.modules.platform.storage import transaction
 from app.modules.solo_activity import attempt_machine as machine
 from app.modules.solo_activity import practice_records
+from app.modules.solo_activity import voice_selection
 from app.modules.solo_activity.attempt_machine import (
     AttemptState,
     FinalProgress,
     Scenario,
     ScenarioProgress,
 )
+from app.modules.solo_activity.factor_catalog import clean_factors
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage, SoloSummarySource
 
 # Public surface for other modules: the group class's analysis computes the same metrics.
@@ -324,6 +326,7 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
         "final_status": final.status if a.state == "completed" else None,
         "final_revised": final.rejections > 0,
         "available_actions": machine.actions_for(a, at, activity_ended=_ended(activity, at)),
+        "voice_available": voice_selection.for_attempt(db, row).config is not None,
     }
 
 
@@ -750,6 +753,20 @@ def _located(citations, texts: dict) -> list[dict]:
     return located
 
 
+def _apply_cited_turn(
+    a: AttemptState, key: str, turn: SoloTutorTurn, texts: dict[str, tuple[str, str]]
+) -> AttemptState | None:
+    """Keep a verified quotation and its teacher-only tags together across voice and text."""
+    sources = []
+    factors: list[list[str] | None] = []
+    for citation in turn.summary.sources:
+        located = _located([citation], texts)
+        if located:
+            sources.extend(located)
+            factors.append(clean_factors(citation.factor_ids))
+    return machine.apply_tutor_turn(a, key, turn, sources, factors)
+
+
 def _same_text(text: str) -> str:
     """Scenario text compared loosely: width forms folded and whitespace ignored."""
     return "".join(unicodedata.normalize("NFKC", text).split())
@@ -898,8 +915,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
                 _add_message(db, row, "tutor", called[0].reply_text)
         else:
             turn = called[0]
-            sources = _located(turn.summary.sources, prepared["message_texts"])
-            new = machine.apply_tutor_turn(a, key, turn, sources)
+            new = _apply_cited_turn(a, key, turn, prepared["message_texts"])
             if new is not None:
                 _add_message(
                     db,

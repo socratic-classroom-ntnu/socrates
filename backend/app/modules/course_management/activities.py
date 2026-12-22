@@ -77,9 +77,28 @@ def current_revision(db, activity: Activity) -> ActivityRevision | None:
     return db.get(ActivityRevision, activity.current_revision_id, populate_existing=True)
 
 
-def is_locked(db, activity: Activity) -> bool:
-    revision = current_revision(db, activity)
+def _revisions_by_id(db, activities: list[Activity]) -> dict[str, ActivityRevision]:
+    revision_ids = [
+        activity.current_revision_id
+        for activity in activities
+        if activity.current_revision_id is not None
+    ]
+    if not revision_ids:
+        return {}
+    rows = db.scalars(
+        select(ActivityRevision)
+        .where(ActivityRevision.id.in_(revision_ids))
+        .execution_options(populate_existing=True)
+    )
+    return {revision.id: revision for revision in rows}
+
+
+def _is_locked_revision(revision: ActivityRevision | None) -> bool:
     return revision is not None and revision.locked_at is not None
+
+
+def is_locked(db, activity: Activity) -> bool:
+    return _is_locked_revision(current_revision(db, activity))
 
 
 def actions_for(db, activity: Activity, at: float) -> list[TeacherAction]:
@@ -87,8 +106,9 @@ def actions_for(db, activity: Activity, at: float) -> list[TeacherAction]:
 
 
 def require_action(db, activity: Activity, action: TeacherAction, at: float) -> None:
-    if action not in actions_for(db, activity, at):
-        if action == "update" and is_locked(db, activity):
+    locked = is_locked(db, activity)
+    if action not in teacher_actions(_status(activity, at), locked):
+        if action == "update" and locked:
             raise DomainError("ACTIVITY_LOCKED", 409)
         raise DomainError("ACTIVITY_ACTION_UNAVAILABLE", 409)
 
@@ -262,13 +282,7 @@ def delete(db, activity: Activity) -> None:
     row.updated_at = time.time()
 
 
-def has_unpublished_changes(db, activity: Activity) -> bool:
-    """Whether the teacher's draft differs from what students currently get.
-
-    Course intro/goals edited after publishing do not count: they belong to the course, and
-    the revision keeps the snapshot taken when it was published.
-    """
-    revision = current_revision(db, activity)
+def _has_unpublished_changes_for(activity: Activity, revision: ActivityRevision | None) -> bool:
     if revision is None:
         return False
     draft = activity.draft
@@ -280,6 +294,15 @@ def has_unpublished_changes(db, activity: Activity) -> bool:
     planned.update(_expansion_content(activity.expansion))
     served = {k: v for k, v in revision.content.items() if k not in _OPERATIONAL + _COURSE_SNAPSHOT}
     return _content_hash(planned) != _content_hash(served)
+
+
+def has_unpublished_changes(db, activity: Activity) -> bool:
+    """Whether the teacher's draft differs from what students currently get.
+
+    Course intro/goals edited after publishing do not count: they belong to the course, and
+    the revision keeps the snapshot taken when it was published.
+    """
+    return _has_unpublished_changes_for(activity, current_revision(db, activity))
 
 
 def copy(db, activity: Activity) -> Activity:
@@ -308,22 +331,29 @@ def lock_current_revision(db, activity_id: str) -> ActivityRevision:
     return revision
 
 
-def teacher_view(db, activity: Activity, at: float) -> dict:
+def _teacher_view_with_revision(
+    activity: Activity, revision: ActivityRevision | None, at: float
+) -> dict:
     published = activity.published_at is not None
-    revision = current_revision(db, activity)
+    locked = _is_locked_revision(revision)
+    current = _status(activity, at)
     return {
         "id": activity.id,
         "course_id": activity.course_id,
-        "status": _status(activity, at),
-        "locked": revision is not None and revision.locked_at is not None,
-        "has_unpublished_changes": has_unpublished_changes(db, activity),
+        "status": current,
+        "locked": locked,
+        "has_unpublished_changes": _has_unpublished_changes_for(activity, revision),
         "revision": revision.number if revision else None,
         "draft": activity.draft,
         "expansion": activity.expansion,
         "starts_at": activity.starts_at if published else activity.draft["starts_at"],
         "ends_at": activity.ends_at if published else activity.draft["ends_at"],
-        "available_actions": actions_for(db, activity, at),
+        "available_actions": teacher_actions(current, locked),
     }
+
+
+def teacher_view(db, activity: Activity, at: float) -> dict:
+    return _teacher_view_with_revision(activity, current_revision(db, activity), at)
 
 
 def _course_activities(db, course: Course) -> list[Activity]:
@@ -336,10 +366,41 @@ def _course_activities(db, course: Course) -> list[Activity]:
     )
 
 
+_STATUS_RANK: dict[ActivityStatus, int] = {"draft": 0, "open": 1, "scheduled": 2, "ended": 3}
+
+
+def _status_order(
+    current: ActivityStatus,
+    created_at: float,
+    starts_at: float | None,
+    ends_at: float | None,
+    activity_id: str,
+) -> tuple[int, float, str]:
+    """Drafts newest first, then open ending soonest, scheduled starting soonest, and ended
+    ended latest; ties go to the smaller id. The first published one is the course highlight."""
+    if current == "draft":
+        within = -created_at
+    elif current == "open":
+        within = cast(float, ends_at)
+    elif current == "scheduled":
+        within = cast(float, starts_at)
+    else:
+        within = -cast(float, ends_at)
+    return (_STATUS_RANK[current], within, activity_id)
+
+
 def teacher_cards(db, course: Course, at: float) -> list[dict]:
+    activities = _course_activities(db, course)
+    revisions = _revisions_by_id(db, activities)
     cards = []
-    for activity in _course_activities(db, course):
-        view = teacher_view(db, activity, at)
+    order: dict[str, tuple[int, float, str]] = {}
+    for activity in activities:
+        revision = (
+            revisions.get(activity.current_revision_id)
+            if activity.current_revision_id is not None
+            else None
+        )
+        view = _teacher_view_with_revision(activity, revision, at)
         cards.append(
             {
                 "id": activity.id,
@@ -352,7 +413,10 @@ def teacher_cards(db, course: Course, at: float) -> list[dict]:
                 "available_actions": view["available_actions"],
             }
         )
-    return cards
+        order[activity.id] = _status_order(
+            view["status"], activity.created_at, view["starts_at"], view["ends_at"], activity.id
+        )
+    return sorted(cards, key=lambda card: order[card["id"]])
 
 
 def _published(db, activity: Activity) -> ActivityRevision:
@@ -364,11 +428,20 @@ def _published(db, activity: Activity) -> ActivityRevision:
 
 
 def student_cards(db, course: Course, at: float) -> list[dict]:
+    activities = _course_activities(db, course)
+    published_activities = [
+        activity for activity in activities if activity.published_at is not None
+    ]
+    revisions = _revisions_by_id(db, published_activities)
     cards = []
-    for activity in _course_activities(db, course):
-        if activity.published_at is None:
-            continue
-        _published(db, activity)
+    for activity in published_activities:
+        revision = (
+            revisions.get(activity.current_revision_id)
+            if activity.current_revision_id is not None
+            else None
+        )
+        if revision is None:
+            raise DomainError("ACTIVITY_NOT_FOUND", 404)
         cards.append(_student_card(activity, _status(activity, at)))
     return sorted(cards, key=lambda card: (card["starts_at"], card["id"]))
 
@@ -408,24 +481,16 @@ def course_summaries(db, course_ids: list[str], at: float) -> dict[str, dict]:
         summaries[activity.course_id]["activity_count"] += 1
         if activity.published_at is not None and activity.current_revision_id is not None:
             published[activity.course_id].append((_status(activity, at), activity))
-    picks: dict[str, tuple[ActivityStatus, Activity]] = {}
     for course_id, items in published.items():
-        opened = sorted((a for s, a in items if s == "open"), key=lambda a: (a.ends_at, a.id))
-        scheduled = sorted(
-            (a for s, a in items if s == "scheduled"), key=lambda a: (a.starts_at, a.id)
+        current, activity = min(
+            items,
+            key=lambda item: _status_order(
+                item[0], item[1].created_at, item[1].starts_at, item[1].ends_at, item[1].id
+            ),
         )
-        ended = sorted(
-            (a for s, a in items if s == "ended"), key=lambda a: (-cast(float, a.ends_at), a.id)
-        )
-        summaries[course_id]["open_activity_count"] = len(opened)
-        if opened:
-            summaries[course_id]["open_activity_title"] = opened[0].title
-            picks[course_id] = ("open", opened[0])
-        elif scheduled:
-            picks[course_id] = ("scheduled", scheduled[0])
-        elif ended:
-            picks[course_id] = ("ended", ended[0])
-    for course_id, (current, activity) in picks.items():
+        summaries[course_id]["open_activity_count"] = sum(s == "open" for s, _ in items)
+        if current == "open":
+            summaries[course_id]["open_activity_title"] = activity.title
         summaries[course_id]["highlight"] = _student_card(activity, current)
     return summaries
 

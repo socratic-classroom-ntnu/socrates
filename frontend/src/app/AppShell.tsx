@@ -14,6 +14,7 @@ import { useIsPhone } from '../shared/useIsPhone'
 import { avatarSrc } from '../contract/accountClient'
 import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
+import { DesktopPet } from '../features/desktop-pet/DesktopPet'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
 
 type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'store' | 'settings' | 'notifications' | 'admin'
@@ -105,6 +106,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
     </ShellBackContext.Provider>
     </ShellActiveContext.Provider>
     <NotificationLayer />
+    <DesktopPet />
   </div>
 
   if (phone) {

@@ -15,6 +15,7 @@ import { useChangeLocale } from '../auth/useChangeLocale'
 import { useT } from '../../i18n/useT'
 import { LANGUAGE_NAMES, LOCALES } from '../../i18n/locale'
 import { DeleteAccountDialog } from './DeleteAccountDialog'
+import { setPetEnabled, usePetEnabled, usePetSupported } from '../desktop-pet/petPreference'
 import type { AccountNotice } from './AccountSubpage'
 
 const MAX_NAME_LENGTH = 40
@@ -35,6 +36,8 @@ export function AccountSettingsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [languageOpen, setLanguageOpen] = useState(false)
   const phone = useIsPhone()
+  const petSupported = usePetSupported()
+  const petEnabled = usePetEnabled()
   const navigate = useNavigate()
   const location = useLocation()
   const notice = (location.state as AccountNotice | null)?.notice
@@ -275,6 +278,27 @@ export function AccountSettingsPage() {
 
         {failure && !languageOpen && <FormError role="alert">{t('accountSettings.language.failure')}</FormError>}
       </section>
+
+      {petSupported && (
+        <section className={styles.card} aria-labelledby="pet-title">
+          <div className={styles.horizontalCard}>
+            <div>
+              <h2 id="pet-title">{t('accountSettings.pet.title')}</h2>
+              <p className={styles.muted}>{t('accountSettings.pet.description')}</p>
+            </div>
+            <label className={styles.switch}>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={petEnabled}
+                aria-label={t('accountSettings.pet.toggle')}
+                onChange={event => setPetEnabled(event.target.checked)}
+              />
+              <span className={styles.track} aria-hidden="true" />
+            </label>
+          </div>
+        </section>
+      )}
 
       {languageOpen && (
         <Dialog title={t('accountSettings.language.title')} placement="bottom" onClose={() => { if (!saving) setLanguageOpen(false) }}>

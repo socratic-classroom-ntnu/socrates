@@ -131,3 +131,34 @@ test('keeps input when API fails', async () => {
   expect(screen.getByRole('textbox', { name: '顯示名稱' })).toHaveValue('保留這個名稱')
   expect(replaceAccount).not.toHaveBeenCalled()
 })
+
+describe('desktop pet setting', () => {
+  function mockDesktop(desktop: boolean) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: desktop && query.includes('pointer: fine'),
+        media: query, onchange: null, addListener() {}, removeListener() {},
+        addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true,
+      }),
+    })
+  }
+
+  test('lets a desktop user turn the pet on and off, remembered in this browser', () => {
+    mockDesktop(true)
+    setup()
+    const toggle = screen.getByRole('switch', { name: '顯示桌寵' })
+    expect(toggle).not.toBeChecked()
+    fireEvent.click(toggle)
+    expect(toggle).toBeChecked()
+    expect(localStorage.getItem('socrates.desktopPet.enabled')).toBe('true')
+    fireEvent.click(toggle)
+    expect(toggle).not.toBeChecked()
+  })
+
+  test('has no pet setting on a phone or touch device', () => {
+    mockDesktop(false)
+    setup()
+    expect(screen.queryByRole('switch', { name: '顯示桌寵' })).not.toBeInTheDocument()
+  })
+})

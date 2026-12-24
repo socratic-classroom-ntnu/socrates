@@ -27,6 +27,8 @@ type Props = {
   /** AI 出題 is bringing its PDFs and links in, or could not bring some */
   importing?: boolean
   importFailed?: number
+  /** Names of materials the server no longer has: not in the list, the teacher is told */
+  lost?: string[]
   /** The editor is still reading the activity's list: nothing can be added or taken out yet */
   loading?: boolean
   /** The editor is saving: the list it sends must not change under it */
@@ -44,7 +46,7 @@ type Props = {
  */
 export function MaterialsCard({
   courseId, items, onChange, readOnly = false, onRemoved, onRestored, removed = false, copiedFromEnded = false,
-  importing = false, importFailed = 0, loading = false, blocked = false, onWork,
+  importing = false, importFailed = 0, lost = [], loading = false, blocked = false, onWork,
 }: Props) {
   const { t } = useT('materials')
   const [undo, setUndo] = useState<{ item: ActivityMaterial; index: number } | null>(null)
@@ -159,6 +161,7 @@ export function MaterialsCard({
     </header>
     <div className="editor-card__body">
       {copiedFromEnded && <p className={styles.removed} role="note"><InfoIcon />{t('teacher.copiedFromEnded')}</p>}
+      {lost.length > 0 && <p className={styles.removed} role="status"><InfoIcon />{t('teacher.lost', { titles: lost.join(' · ') })}</p>}
       {!readOnly && <>
         <form className={styles.add} onSubmit={event => { const work = addLink(event); onWork?.(work); void work }}>
           <label htmlFor="material-url" className={styles.srOnly}>{t('teacher.urlLabel')}</label>

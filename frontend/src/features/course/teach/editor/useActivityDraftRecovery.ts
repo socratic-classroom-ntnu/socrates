@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ActivityForm } from './editorState'
-import { type ActivityDraftSnapshot, clearActivityDraft, loadActivityDraft, purgeExpiredActivityDrafts, saveActivityDraft } from './draftStorage'
+import { type ActivityDraftSnapshot, type DraftMaterials, clearActivityDraft, loadActivityDraft, purgeExpiredActivityDrafts, saveActivityDraft } from './draftStorage'
 
 type Options = {
   key: string | null
   form: ActivityForm
-  setForm(form: ActivityForm): void
+  /** Put a kept form back, and 給學生看的資料 when the snapshot has them. */
+  setForm(form: ActivityForm, materials?: DraftMaterials): void
   dirty: boolean
+  /** 給學生看的資料 on the page: a change to them is kept like a change to the form … */
+  materials?: unknown
+  /** … as this says when writing; undefined when the teacher has not touched them. */
+  keptMaterials?(): DraftMaterials | undefined
   /** What the page loaded; a snapshot equal to it is cleared without asking. */
   baseline?: ActivityForm
   /** The form was just filled from a question in the URL: it wins over what this device kept, so nothing is offered. */
@@ -23,7 +28,7 @@ const DEBOUNCE_MS = 300
  * Keeps an unfinished form on this device: saves 300ms after the last change, flushes when the
  * page hides, unloads or the editor unmounts, and on load offers what it found without overwriting the server copy.
  */
-export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, skipOffer = false, adopt = false }: Options) {
+export function useActivityDraftRecovery({ key, form, setForm, dirty, materials, keptMaterials, baseline, skipOffer = false, adopt = false }: Options) {
   const [found, setFound] = useState<ActivityDraftSnapshot | null>(null)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   // 哪個 key 已經讀完本機暫存（讀完之前不能從題庫帶入，免得帶入的內容又被當成沒寫完的內容問一次）
@@ -38,6 +43,8 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, 
   adopting.current = adopt
   const apply = useRef(setForm)
   apply.current = setForm
+  const kept = useRef(keptMaterials)
+  kept.current = keptMaterials
   latest.current = { key, form, dirty, choosing: found !== null }
 
   const cancel = () => {
@@ -51,7 +58,7 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, 
     const { key: k, form: f, dirty: d, choosing } = latest.current
     if (!pending || !k || !d || choosing) return
     const at = new Date().toISOString()
-    await saveActivityDraft(k, f, at)
+    await saveActivityDraft(k, f, at, kept.current?.())
     setSavedAt(at)
   }, [])
 
@@ -67,12 +74,12 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, 
     void purgeExpiredActivityDrafts(new Date()).then(() => loadActivityDraft(key)).then(async snapshot => {
       if (!live) return
       if (adoptNow && snapshot) {
-        apply.current(snapshot.form)
+        apply.current(snapshot.form, snapshot.materials)
         setCheckedKey(key)
         return
       }
       // 和剛載入的內容一樣：沒什麼好恢復的，靜靜清掉
-      if (snapshot && compareWith.current !== null && comparable(snapshot.form) === compareWith.current) {
+      if (snapshot && !snapshot.materials && compareWith.current !== null && comparable(snapshot.form) === compareWith.current) {
         await clearActivityDraft(key)
         if (live) setCheckedKey(key)
         return
@@ -87,7 +94,7 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, 
     if (!key || !dirty || found) return
     cancel()
     timer.current = setTimeout(() => { void flush() }, DEBOUNCE_MS)
-  }, [form, key, dirty, found, flush])
+  }, [form, materials, key, dirty, found, flush])
 
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === 'hidden') void flush() }
@@ -110,7 +117,7 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, 
     savedAt,
     restore() {
       if (!found) return
-      setForm(found.form)
+      setForm(found.form, found.materials)
       setFound(null)
     },
     /** Close the question but keep the snapshot; it is offered again next time. */
@@ -134,7 +141,7 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, 
       const { key: k, form: f, dirty: d, choosing } = latest.current
       if (!k || !d || choosing) return
       const at = new Date().toISOString()
-      await saveActivityDraft(k, f, at)
+      await saveActivityDraft(k, f, at, kept.current?.())
       setSavedAt(at)
     },
   }

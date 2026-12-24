@@ -23,6 +23,7 @@ export default {
     copiedFromEnded: '原活動的資料已在結束時移除，需要的話請重新上傳。',
     importing: '正在把 AI 出題用的 PDF 和連結帶進來…',
     importFailed: '有 {{count}} 份 AI 出題用的資料沒辦法給學生看，沒有帶入。',
+    lost: '這些資料已經不在了，沒有放進清單：{{titles}}。還沒存進活動的資料只保留 2 天，需要的話請重新加入。',
     loadFailed: '讀不到這個活動的資料清單。',
   },
   tabs: {

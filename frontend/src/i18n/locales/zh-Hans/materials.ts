@@ -25,6 +25,7 @@ const materials: Shape<typeof zhHant> = {
     copiedFromEnded: '原活动的资料已在结束时移除，需要的话请重新上传。',
     importing: '正在把 AI 出题用的 PDF 和链接带进来…',
     importFailed: '有 {{count}} 份 AI 出题用的资料没办法给学生看，没有带入。',
+    lost: '这些资料已经不在了，没有放进清单：{{titles}}。还没存进活动的资料只保留 2 天，需要的话请重新加入。',
     loadFailed: '读不到这个活动的资料清单。',
   },
   tabs: { label: '情境与资料', scenario: '情境', materials: '老师的资料', count: '{{count}} 份', search: '查一查', searchClosed: '活动已结束，查一查已关闭', shortcut: '快捷键 Alt K' },

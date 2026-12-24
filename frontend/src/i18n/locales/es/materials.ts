@@ -31,6 +31,7 @@ const materials: Shape<typeof zhHant> = {
     importFailed: '{{count}} material usado para las preguntas con IA no se puede mostrar a los estudiantes y no se agregó.',
     importFailed_one: '{{count}} material usado para las preguntas con IA no se puede mostrar a los estudiantes y no se agregó.',
     importFailed_other: '{{count}} materiales usados para las preguntas con IA no se pueden mostrar a los estudiantes y no se agregaron.',
+    lost: 'Estos materiales ya no existen y no están en la lista: {{titles}}. Los materiales que aún no se guardan en una actividad se conservan solo 2 días. Agrégalos de nuevo si los necesitas.',
     loadFailed: 'No se pudieron leer los materiales de esta actividad.',
   },
   tabs: { label: 'Situación y materiales', scenario: 'Situación', materials: 'Materiales del docente', count: '{{count}} materiales', count_one: '{{count}} material', count_other: '{{count}} materiales', search: 'Buscar', searchClosed: 'La actividad terminó; Buscar está cerrado', shortcut: 'Atajo Alt K' },

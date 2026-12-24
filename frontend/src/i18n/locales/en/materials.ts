@@ -31,6 +31,7 @@ const materials: Shape<typeof zhHant> = {
     importFailed: '{{count}} item used for AI questions cannot be shown to students and was not added.',
     importFailed_one: '{{count}} item used for AI questions cannot be shown to students and was not added.',
     importFailed_other: '{{count}} items used for AI questions cannot be shown to students and were not added.',
+    lost: 'These materials no longer exist and are not in the list: {{titles}}. Materials not yet saved to an activity are kept for only 2 days. Add them again if you need them.',
     loadFailed: 'Could not read this activity’s materials.',
   },
   tabs: { label: 'Scenario and materials', scenario: 'Scenario', materials: 'Teacher’s materials', count: '{{count}} items', count_one: '{{count}} item', count_other: '{{count}} items', search: 'Look it up', searchClosed: 'The activity has ended; Look it up is closed', shortcut: 'Shortcut Alt K' },

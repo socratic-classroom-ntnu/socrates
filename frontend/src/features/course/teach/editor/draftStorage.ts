@@ -1,8 +1,13 @@
 import { openDB } from 'idb'
+import type { ActivityMaterial } from '../../../../contract/classroomClient'
 import type { ActivityForm } from './editorState'
 
 // 編輯器的本機未完成暫存：只在這台裝置、這個帳號，7 天後過期。和後端的「草稿」是兩回事。
-export type ActivityDraftSnapshot = { version: 1; form: ActivityForm; updatedAt: string }
+// materials 只在老師動過「給學生看的資料」時才有；加入這一欄之前存的暫存沒有它，照樣能恢復表單。
+export type ActivityDraftSnapshot = { version: 1; form: ActivityForm; updatedAt: string; materials?: DraftMaterials }
+/** 給學生看的資料 as the teacher left it: the list in its order with its ticks, and every material
+ * this page has seen, by when it was added here (ms), or 0 when it was already on the activity. */
+export type DraftMaterials = { items: ActivityMaterial[]; added: Record<string, number> }
 export type DraftTarget = { kind: 'new'; courseId: string } | { kind: 'activity'; activityId: string }
 
 /** The few operations the store needs; IndexedDB in the browser, a Map in tests. */
@@ -57,6 +62,12 @@ function isForm(value: unknown): value is ActivityForm {
     && !!f.end && isString(f.end.date) && isString(f.end.time)
 }
 
+function materialsOf(value: unknown): DraftMaterials | undefined {
+  const m = value as DraftMaterials | undefined
+  return m && Array.isArray(m.items) && m.items.every(item => item && isString(item.id) && isString(item.title)) && m.added && typeof m.added === 'object'
+    ? m : undefined
+}
+
 function expired(updatedAt: string, now: number): boolean {
   const at = Date.parse(updatedAt)
   return Number.isNaN(at) || now - at > TTL_MS
@@ -74,16 +85,16 @@ export async function loadActivityDraft(key: string): Promise<ActivityDraftSnaps
       await store().delete(key)
       return null
     }
-    return raw
+    return { ...raw, materials: materialsOf(raw.materials) }
   } catch (error) {
     warn(error)
     return null
   }
 }
 
-export async function saveActivityDraft(key: string, form: ActivityForm, updatedAt: string): Promise<void> {
+export async function saveActivityDraft(key: string, form: ActivityForm, updatedAt: string, materials?: DraftMaterials): Promise<void> {
   try {
-    await store().put(key, { version: 1, form, updatedAt } satisfies ActivityDraftSnapshot)
+    await store().put(key, { version: 1, form, updatedAt, ...(materials && { materials }) } satisfies ActivityDraftSnapshot)
   } catch (error) {
     warn(error)
   }

@@ -1,4 +1,7 @@
+import decisionFactors from './decisionFactors.json';
+
 export default {
+  decisionFactors,
   activity: {
     completed: '已完成', completedNext: '你已经完成这个活动，可以回头看看最终统整。',
     back: '课程', breadcrumbLabel: '课程路径', notFound: '找不到这个活动', home: '回到首页',
@@ -20,6 +23,7 @@ export default {
   board: { expand: '展开情境', collapse: '收起情境' },
   myAnswer: '我的回答',
   timeline: {
+    finishing: '正在完成回复…',
     label: '对话记录', socratesMark: '苏', socrates: '苏格拉底', me: '我', meFirst: '我・第一个回答',
     opening: '{{name}}，先读一读黑板上的情境。如果此刻做决定的人是你，你会怎么做？用你自己的话说说看，打字或用说的都可以。没有标准答案，我想听的是你真正的想法。',
     saved: '已保存', thinking: '正在想你说的话…', hypothetical: '换个情境想想 · 不改变原题',
@@ -27,7 +31,8 @@ export default {
   // fb015: an earlier scenario's whole dialogue, folded under its summary card
   earlier: { show: '看情境 {{number}} 的对话', hide: '收起情境 {{number}} 的对话', label: '情境 {{number}} 的对话' },
   composer: {
-    voiceNetwork: '这个浏览器连不到语音识别服务（Helium、Brave 这类去掉 Google 服务的浏览器没有内置语音识别），请改用 Chrome 或 Edge，或直接打字。', voiceDenied: '麦克风没有被允许：请在地址栏左侧的网站设置允许麦克风，再按一次麦克风。', voiceNoMic: '找不到可用的麦克风，请确认麦克风已接上、没有被其他程序占用。', voiceNoSpeech: '没有听到声音，请靠近麦克风再按一次，也可以直接打字。', voiceLanguage: '这个浏览器的语音识别不支持这个语言，请改用 Chrome 或 Edge。', voiceOther: '语音输入中断了，打好的字都还在；可以再按一次麦克风，或直接打字。',
+    draft: '可以先打好下一句…', finishing: '正在处理上一句，完成后即可发送草稿。',
+    voiceNetwork: '这个浏览器连不到语音识别服务（Helium、Brave 这类去掉 Google 服务的浏览器没有内置语音识别），请改用 Chrome 或 Edge，或直接打字。', voiceDenied: '麦克风没有被允许：请在地址栏左侧的网站设置允许麦克风，再按一次麦克风。', voiceNoMic: '找不到可用的麦克风，请确认麦克风已接上、没有被其他程序占用。', voiceNoSpeech: '没有听到声音，请靠近麦克风再按一次，也可以直接打字。', voiceLanguage: '这个浏览器的语音识别不支持这个语言，请改用 Chrome 或 Edge。', voiceOther: '语音输入中断了，打好的字都还在；可以再按一次麦克风，或直接打字。', pauseVoice: '暂停听写', resumeVoice: '继续听写', voiceListeningOpen: '正在听…说完直接发送就好，不用再按麦克风；要暂停请按麦克风。', voicePaused: '已暂停：现在说的话不会进输入框。iPhone 的麦克风仍然开着，离开这个对话才会关。', voiceCooling: '麦克风刚关闭，iPhone 要等约 {{seconds}} 秒才能再用；这段时间可以先打字。', voiceHidden: '离开画面（锁屏或切到别的 app）时 iPhone 会收回麦克风，已帮你结束听写；打好的字都还在。',
     label: '回答苏格拉底', placeholder: '说说你的理由，或者你在犹豫什么…', waitingPlaceholder: '苏格拉底回复后，就可以接着写', unavailablePlaceholder: '等苏格拉底回复后，就可以继续回答',
     answerLabel: '你的回答', answerPlaceholder: '用你自己的话说说，你会怎么做、为什么…',
     answerHint: '用自己的话回答就好，不用选立场，也没有标准答案。草稿会自动保存。',

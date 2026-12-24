@@ -123,9 +123,16 @@ export function MyDialoguesPage() {
                 onPick={() => setPicking(true)} deletingIds={deletingIds} onRemove={setPendingDelete} />)}
           {deleteFailed && <FormError role="alert">{t('deleteFailed')}</FormError>}
           {data && list.error !== null && <FormError role="alert">{t('refreshFailed')}</FormError>}
-          {error !== null && <FormError role="alert">{errorMessage(t, error)}</FormError>}
         </>}
     </section>
+    {/* 開始失敗跳提示：放在卡片下面的話，題目一多就要往下捲才看得到（回饋：沒有系統 AI 金鑰時像是沒反應） */}
+    {error !== null && <Dialog
+      title={t('startFailed.title')}
+      onClose={() => setError(null)}
+      footer={<Button variant="primary" data-autofocus onClick={() => setError(null)}>{t('startFailed.ok')}</Button>}
+    >
+      <p className="dialog__text">{errorMessage(t, error)}</p>
+    </Dialog>}
     {pendingDelete && <Dialog
       title={t('deleteDialog.title')}
       tone="danger"

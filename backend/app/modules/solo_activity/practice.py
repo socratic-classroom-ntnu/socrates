@@ -100,10 +100,12 @@ def start_practice(
         return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": True}
     at = service.now() if at is None else at
     practice_records.ensure_quota(db, account.id, at)
-    if ongoing is not None:
-        return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": False}
+    # A dialogue with the student's words resumes above even without a connection, so they can
+    # read it; an untouched one would only fail at the first message, so it is refused like a new one.
     if not checked_connection:
         _connected_owner(db)
+    if ongoing is not None:
+        return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": False}
     activity = courses.create_practice_activity(db, course, item, at)
     attempt = service.start(db, account, activity.id, at)
     return {"activity_id": activity.id, "attempt_id": attempt["id"], "resumed": False}

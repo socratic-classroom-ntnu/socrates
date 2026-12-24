@@ -56,6 +56,13 @@ DB_TOGGLES: dict[str, ToggleDef] = {
         default=False,
         disable_warning="關掉後就不再側錄，已經存下的紀錄不受影響。之後可以再打開。",
     ),
+    # Decoys that tell us someone is probing the site (platform/deception.py).
+    "deception": ToggleDef(
+        name="探測誘餌",
+        description="網站放上假的敏感檔案、假的管理員登入和假金鑰，有人去碰就記錄下來；沒登入的瀏覽器碰過之後，一天內呼叫 API 都只會得到「稍候」。部署要設 CLASSROOM_DECEPTION_SECRET 才會作用。",
+        default=False,
+        disable_warning="關掉後不再記錄，也不限制任何瀏覽器；一天內再打開，原本被限制的瀏覽器會再被限制。",
+    ),
 }
 
 
@@ -88,8 +95,8 @@ def toggle_rows(db: Session) -> list[tuple[str, ToggleDef, FeatureToggle | None]
     return [(key, spec, db.get(FeatureToggle, key)) for key, spec in DB_TOGGLES.items()]
 
 
-# What a switch needs besides being on, registered by the modules that know (app_shell/wiring.py):
-# platform imports no module, so it cannot look up the voice connection itself (後台 spec P48).
+# Optional readiness hooks remain available to other toggles; voice availability belongs to the
+# attempt view because a teacher may use a different connection from the platform.
 ReadyCheck = Callable[[Session], bool]
 READY_CHECKS: dict[str, list[ReadyCheck]] = {}
 
@@ -101,16 +108,12 @@ def register_ready_check(key: str, check: ReadyCheck) -> None:
 
 
 def voice_mode_ready(db: Session) -> bool:
-    """On, and a voice connection is set up. With no check registered it stays off: a missing
-    hook must not open voice mode without a connection."""
-    checks = READY_CHECKS.get("voice_mode", [])
-    return toggle_enabled(db, "voice_mode") and bool(checks) and all(c(db) for c in checks)
+    """The platform switch only; each attempt separately reports whether its key is usable."""
+    return toggle_enabled(db, "voice_mode")
 
 
 def features(db: Session) -> dict[str, bool]:
-    shown = {key: toggle_enabled(db, key) for key in DB_TOGGLES}
-    shown["voice_mode"] = voice_mode_ready(db)
-    return shown
+    return {key: toggle_enabled(db, key) for key in DB_TOGGLES}
 
 
 def group_mode_required() -> None:

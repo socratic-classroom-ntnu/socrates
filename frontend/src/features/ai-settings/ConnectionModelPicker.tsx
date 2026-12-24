@@ -9,7 +9,7 @@ export type ModelList = { state: 'idle' } | { state: 'loading' } | { state: 'rea
  * 模型選單：共用的 Select 加搜尋框，打的字也能直接當模型代碼用；免費模型標「免費・可能限流」。
  * 照後台 ModelPicker 的做法另寫一份（ai-settings 不能用 admin 模組）；不預選、不標「推薦」。
  */
-export function ConnectionModelPicker({ id, value, list, service, disabled, invalid, describedBy, onChange }: {
+export function ConnectionModelPicker({ id, value, list, service, disabled, invalid, describedBy, plain = false, onChange }: {
   id: string
   value: string
   list: ModelList
@@ -18,13 +18,15 @@ export function ConnectionModelPicker({ id, value, list, service, disabled, inva
   disabled: boolean
   invalid: boolean
   describedBy?: string
+  /** The shared Select's own look, as the admin voice form's model picker (Fizzy 12/16). */
+  plain?: boolean
   onChange: (modelId: string) => void
 }) {
   const { t } = useT('teach')
   const models = list.state === 'ready' ? list.models : []
   return <Select
     id={id}
-    className={styles.select}
+    className={plain ? undefined : styles.select}
     value={value}
     listLabel={t('aiSettings.model')}
     placeholder={t(service ? 'aiSettings.pickModel' : 'aiSettings.pickServiceFirst')}

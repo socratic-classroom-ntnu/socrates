@@ -86,6 +86,7 @@ class OpenAIRealtimeSession:
         self.clock = clock  # kept for callers; timings now come from the browser
         # Every response's usage added up, cancelled ones included, for the cost readback.
         self.usage: dict[str, Any] = {}
+        self.speaking = False
         self.awaiting: set[str] = set()  # student audio items whose transcript is not out yet
         self.held: list[LiveEvent] = []
         self.item: str | None = None  # the answer being generated
@@ -100,6 +101,11 @@ class OpenAIRealtimeSession:
         # and the truncation waits until OpenAI has finished the item.
         self.cut_off = False
         self.cut_at: int | None = None
+
+    @property
+    def input_pending(self) -> bool:
+        """Speech detected, including the interval before the server commits its audio."""
+        return self.speaking or bool(self.awaiting)
 
     async def send_audio(self, pcm: bytes) -> None:
         data = base64.b64encode(upsample_16k_to_24k(pcm)).decode()
@@ -131,6 +137,7 @@ class OpenAIRealtimeSession:
     async def _on(self, message: dict[str, Any]) -> list[LiveEvent]:
         kind = message.get("type", "")
         if kind == "input_audio_buffer.committed" and message.get("item_id"):
+            self.speaking = False
             self.awaiting.add(message["item_id"])
             return []
         if kind == "conversation.item.input_audio_transcription.completed":
@@ -148,6 +155,7 @@ class OpenAIRealtimeSession:
         if kind in TEXT_DELTA:
             return self._out(LiveEvent("output_text", message.get("delta", "")))
         if kind == "input_audio_buffer.speech_started":
+            self.speaking = True
             return await self._interrupted()
         if kind == "response.done":
             _add(self.usage, (message.get("response") or {}).get("usage") or {})

@@ -197,7 +197,7 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
     }
     user(client, "fizzy", account_role="teacher")
     make_admin("fizzy")
-    row, fallback, voice, interaction = client.get("/api/v2/admin/toggles").json()
+    row, fallback, voice, interaction, decoys = client.get("/api/v2/admin/toggles").json()
     assert (voice["key"], voice["name"], voice["enabled"]) == ("voice_mode", "語音模式", False)
     # 後台 spec P48: no voice connection yet, so it cannot be turned on.
     assert voice["enable_blocked"] == "VOICE_AI_NOT_CONFIGURED"
@@ -229,6 +229,12 @@ def test_group_mode_is_off_until_an_admin_turns_it_on(client):
     assert (
         interaction["disable_warning"]
         == "關掉後就不再側錄，已經存下的紀錄不受影響。之後可以再打開。"
+    )
+    # 探測誘餌: off until an admin turns it on; turning it off lifts every ban (platform/deception.py).
+    assert (decoys["key"], decoys["name"], decoys["enabled"]) == ("deception", "探測誘餌", False)
+    assert (
+        decoys["disable_warning"]
+        == "關掉後不再記錄，也不限制任何瀏覽器；一天內再打開，原本被限制的瀏覽器會再被限制。"
     )
     before = time.time()
     response = client.put("/api/v2/admin/toggles/group_mode", json={"enabled": True})

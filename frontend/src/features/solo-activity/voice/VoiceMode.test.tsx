@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { openSoloVoiceSocket } from '../../../contract/classroomClient'
 import { applyLocale } from '../../../i18n'
 import { PublicConfigProvider } from '../../../shared/publicConfig'
 import type { SoloAttemptView } from '../soloView'
@@ -55,12 +56,12 @@ const base = {
   display_name: '小華', state: 'in_dialogue', scenario_index: 0,
   scenarios: [{ index: 0, id: 's1', text: '電車', answer: '不拉', status: 'in_progress', confirmed_summary: null }],
   messages: [], candidate_summary: null, summary_digest: null, principle_hint: null,
-  revising: false, rejected_summary: null, notice: null, available_actions: ['send_message'],
+  revising: false, rejected_summary: null, notice: null, available_actions: ['send_message'], voice_available: true,
 } as unknown as SoloAttemptView
 
 function renderVoice(view: SoloAttemptView, voiceOn = true, onView = jest.fn(), slot: HTMLElement | null = null) {
   render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: voiceOn }}>
-    <VoiceMode view={view} onView={onView} slot={slot} composer={<textarea aria-label="打字回答" />} />
+    <VoiceMode view={view} onView={onView} slot={slot} composer={() => <textarea aria-label="打字回答" />} />
   </PublicConfigProvider>)
   return onView
 }
@@ -73,16 +74,23 @@ function grantMic() {
 }
 
 beforeEach(async () => {
+  window.localStorage.clear()
   await applyLocale('zh-Hant')
   ;(window as unknown as { AudioContext: unknown }).AudioContext = FakeAudioContext
+  sessionStorage.clear()
   FakeSocket.last = null
   grantMic()
 })
 
 describe('語音模式的入口', () => {
-  it('後台開關關著或沒設金鑰時看不到入口', () => {
-    renderVoice(base, false)
+  it('attempt 沒有可用語音連線時看不到入口', () => {
+    renderVoice({ ...base, voice_available: false })
     expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
+  })
+
+  it('依 attempt 的語音可用狀態顯示入口，不看全站 public config', () => {
+    renderVoice(base, false)
+    expect(screen.getByRole('button', { name: '開始語音模式' })).toBeTruthy()
   })
 
   it('開著，而且後端給了可以說話的動作，才出現入口', () => {
@@ -116,7 +124,7 @@ describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
     const slot = document.body.appendChild(document.createElement('div'))
     const onView = jest.fn()
     const ui = (view: SoloAttemptView) => <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
-      <VoiceMode view={view} onView={onView} slot={slot} composer={<textarea aria-label="打字回答" />} />
+      <VoiceMode view={view} onView={onView} slot={slot} composer={() => <textarea aria-label="打字回答" />} />
     </PublicConfigProvider>
     const { rerender } = render(ui({ ...base, state: 'awaiting_tutor', available_actions: [] } as unknown as SoloAttemptView))
     const start = screen.getByRole('button', { name: '開始語音模式' })
@@ -171,7 +179,8 @@ describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
 })
 
 describe('蘇格拉底球（Hoberman，Figma 三狀態提案）', () => {
-  it('待命的卡、開著的卡與全螢幕都是同一顆 Hoberman 球：卡上用深底配色，全螢幕用淺底配色', async () => {
+  it('待命的卡、開著的卡與全螢幕都是同一顆 Hoberman 球：卡上用深底配色，全螢幕可用淺底配色', async () => {
+    window.localStorage.setItem('solo:voice-theme', 'light')
     const strokes: string[] = []
     const ctx = new Proxy({}, {
       get: (_, key) => (key === 'strokeStyle' || key === 'fillStyle' || key === 'globalAlpha' || key === 'lineWidth' ? '' : () => undefined),
@@ -197,7 +206,26 @@ describe('蘇格拉底球（Hoberman，Figma 三狀態提案）', () => {
 })
 
 describe('全螢幕的圖示與深淺色', () => {
-  beforeEach(() => window.localStorage.clear())
+  it.each([null, 'dark', 'light', 'invalid'])('儲存值 %s 只有 light 用淺色', async value => {
+    if (value !== null) window.localStorage.setItem('solo:voice-theme', value)
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', String(value !== 'light'))
+  })
+
+  it('讀不到儲存值也預設深色，仍可切回淺色並記住選擇', async () => {
+    const read = jest.spyOn(window.localStorage, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+    try {
+      renderVoice(base)
+    } finally {
+      read.mockRestore()
+    }
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
+    expect(screen.getByRole('dialog')).toHaveClass('solo-voice--dark')
+    fireEvent.click(screen.getByRole('switch'))
+    expect(screen.getByRole('dialog')).not.toHaveClass('solo-voice--dark')
+    expect(window.localStorage.getItem('solo:voice-theme')).toBe('light')
+  })
 
   it('卡片上的「全螢幕」是圖示按鈕，滑過會說「全螢幕」', () => {
     renderVoice(base)
@@ -207,7 +235,8 @@ describe('全螢幕的圖示與深淺色', () => {
     expect(enter.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('全螢幕右上角有深淺色開關：預設淺色，切到深色後背景與球都換深色，下次全螢幕還記得', async () => {
+  it('全螢幕右上角有深淺色開關：已選淺色，切到深色後背景與球都換深色，下次全螢幕還記得', async () => {
+    window.localStorage.setItem('solo:voice-theme', 'light')
     const strokes: string[] = []
     const ctx = new Proxy({}, {
       get: (_, key) => (key === 'strokeStyle' || key === 'fillStyle' || key === 'globalAlpha' || key === 'lineWidth' ? '' : () => undefined),
@@ -340,7 +369,7 @@ describe('聊天室先顯示說過的話（不等 tutor 分析）', () => {
     const onView = jest.fn()
     const onSaid = jest.fn<void, [Said]>()
     render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
-      <VoiceMode view={base} onView={onView} onSaid={onSaid} composer={<textarea aria-label="打字回答" />} />
+      <VoiceMode view={base} onView={onView} onSaid={onSaid} composer={() => <textarea aria-label="打字回答" />} />
     </PublicConfigProvider>)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     const socket = FakeSocket.last!
@@ -379,11 +408,163 @@ describe('聊天室先顯示說過的話（不等 tutor 分析）', () => {
     ])
   })
 
-  it('切換回文字模式就收掉還沒存好的話', async () => {
-    const { socket, last } = await startWithSaid()
+  // 後端會把進行中的這一輪跑完再存（整句），所以切換時畫面上的話不能先消失。
+  function leavingVoice() {
+    const onSaid = jest.fn<void, [Said]>()
+    const onLeft = jest.fn()
+    const page = (view: SoloAttemptView) => <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <VoiceMode view={view} onView={jest.fn()} onSaid={onSaid} onLeft={onLeft} composer={<textarea aria-label="打字回答" />} />
+    </PublicConfigProvider>
+    const { rerender } = render(page(base))
+    const last = () => onSaid.mock.calls.at(-1)?.[0]
+    return { onSaid, onLeft, last, show: (view: SoloAttemptView) => rerender(page(view)) }
+  }
+  const stored = (...texts: string[]) => texts.map((text, index) => ({ id: `m${index}`, role: index % 2 ? 'tutor' : 'student', text })) as unknown as SoloAttemptView['messages']
+
+  it('切換回文字模式時，還沒存好的話留在畫面上，並請頁面重讀一次', async () => {
+    const { onLeft, last } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    act(() => { socket.receive({ type: 'student', text: '我不拉' }) })
+    act(() => { socket.receive({ type: 'caption', text: '為什麼不拉？' }) })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(last()).toEqual([{ role: 'student', text: '我不拉' }, { role: 'tutor', text: '為什麼不拉？' }])
+    expect(onLeft).toHaveBeenCalledTimes(1)
+  })
+
+  it('重讀到存好的訊息後，留著的話才收掉，不會出現兩次', async () => {
+    const { last, show } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
     act(() => { socket.receive({ type: 'student', text: '我不拉' }) })
     fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    // 還是原來那份（沒有新訊息）：留著。
+    act(() => { show({ ...base }) })
+    expect(last()).toEqual([{ role: 'student', text: '我不拉' }])
+    act(() => { show({ ...base, state: 'awaiting_tutor', available_actions: [], messages: stored('我不拉') } as SoloAttemptView) })
     expect(last()).toEqual([])
+  })
+
+  it('學生那句先存好時，蘇格拉底已經說的半句留到整句存好才換掉', async () => {
+    const { last, show } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    act(() => { socket.receive({ type: 'student', text: '我不拉' }) })
+    act(() => { socket.receive({ type: 'caption', text: '為什麼不拉？' }) })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    // 後端還在把這一輪跑完：學生那句換成存好的，蘇格拉底的半句留著。
+    act(() => { show({ ...base, state: 'awaiting_tutor', available_actions: [], messages: stored('我不拉') } as SoloAttemptView) })
+    expect(last()).toEqual([{ role: 'tutor', text: '為什麼不拉？' }])
+    // 整句存好了：留著的半句收掉，不會出現兩次。
+    act(() => { show({ ...base, messages: stored('我不拉', '為什麼不拉？是因為後果嗎？') } as SoloAttemptView) })
+    expect(last()).toEqual([])
+  })
+
+  it('沒有話在進行時切換回文字模式，也請頁面重讀，畫面不變', async () => {
+    const { onSaid, onLeft } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    act(() => { FakeSocket.last!.onopen?.() })
+    onSaid.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(onSaid).not.toHaveBeenCalled()
+    expect(onLeft).toHaveBeenCalledTimes(1)
+  })
+
+  it('學生剛說完、蘇格拉底還沒開口就切換：後端這時才存那句，所以隔一下再讀，讀到為止', async () => {
+    jest.useFakeTimers()
+    try {
+      const { onLeft, show } = leavingVoice()
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+      act(() => { FakeSocket.last!.onopen?.() })
+      fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+      expect(onLeft).toHaveBeenCalledTimes(1)
+      // 第一次讀到的還是原來那份：再讀。
+      act(() => { jest.advanceTimersByTime(1000) })
+      expect(onLeft).toHaveBeenCalledTimes(2)
+      // 這次讀到學生那句已存、在等回覆：之後交給頁面自己的等待，不再多讀。
+      act(() => { show({ ...base, state: 'awaiting_tutor', available_actions: [], messages: stored('我不拉') } as SoloAttemptView) })
+      act(() => { jest.advanceTimersByTime(10000) })
+      expect(onLeft).toHaveBeenCalledTimes(2)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('連線遭拒沒有待收的發言，可以立即重新開啟', async () => {
+    leavingVoice()
+    const entry = () => screen.getByRole('button', { name: '開始語音模式' })
+    await act(async () => { fireEvent.click(entry()) })
+    const ws = FakeSocket.last!
+    act(() => { ws.onclose?.({ code: 4409 } as CloseEvent) })
+    expect(entry()).toBeEnabled()
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('收尾確認後立即放行，舊連線晚到的內容不再寫入', async () => {
+    const { onLeft, last } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const ws = FakeSocket.last!
+    act(() => { ws.onopen?.() })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(ws.sent).toEqual(['leave_voice'])
+    const entry = screen.getByRole('button', { name: '開始語音模式' })
+    expect(entry).toBeDisabled()
+    fireEvent.click(entry)
+    expect(FakeSocket.last).toBe(ws)
+    act(() => { ws.receive({ type: 'student', text: '晚到的舊字幕' }) })
+    expect(last()).toBeUndefined()
+    await act(async () => { ws.receive({ type: 'voice_left' }) })
+    expect(ws.readyState).toBe(3)
+    expect(onLeft).toHaveBeenCalledTimes(2)
+    expect(entry).toBeEnabled()
+  })
+
+  it('在整理卡切回文字，清掉暫時字幕與口頭回答，改由卡片確認', async () => {
+    const { show, last } = leavingVoice()
+    show({ ...base, state: 'confirming', available_actions: ['confirm_viewpoint'] } as SoloAttemptView)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const ws = FakeSocket.last!
+    act(() => {
+      ws.onopen?.()
+      ws.receive({ type: 'caption', text: '你的想法是' })
+      ws.receive({ type: 'student', text: '對' })
+    })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(last()).toEqual([])
+    expect(ws.readyState).toBe(3)
+  })
+
+  it('連線失去收尾通知，超過五秒仍會重讀，到期停止', async () => {
+    jest.useFakeTimers()
+    try {
+      const { onLeft } = leavingVoice()
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+      act(() => { FakeSocket.last!.onopen?.() })
+      fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+      act(() => { jest.advanceTimersByTime(8000) })
+      expect(onLeft).toHaveBeenCalledTimes(5)
+      await act(async () => { jest.advanceTimersByTime(16000) })
+      expect(screen.getByRole('button', { name: '開始語音模式' })).toBeEnabled()
+      const calls = onLeft.mock.calls.length
+      act(() => { jest.advanceTimersByTime(60000) })
+      expect(onLeft).toHaveBeenCalledTimes(calls)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('連線自己斷掉時一樣：話留著，請頁面重讀', async () => {
+    const { onLeft, last } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    act(() => { socket.receive({ type: 'student', text: '我不拉' }) })
+    act(() => { socket.onclose?.({ code: 1006 } as CloseEvent) })
+    expect(last()).toEqual([{ role: 'student', text: '我不拉' }])
+    expect(onLeft).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -469,6 +650,346 @@ describe('語音模式的連線', () => {
     </PublicConfigProvider>)
     act(() => { processor.onaudioprocess?.(frame) })
     expect(FakeSocket.last!.sent).toHaveLength(1)
+  })
+})
+
+describe('全螢幕退出後，待命卡只出現在左欄', () => {
+  let slot: HTMLDivElement
+  beforeEach(() => {
+    slot = document.createElement('div')
+    document.body.append(slot)
+  })
+  afterEach(() => {
+    slot.remove()
+    jest.useRealTimers()
+  })
+
+  async function startFull() {
+    renderVoice(base, true, jest.fn(), slot)
+    await act(async () => { fireEvent.click(within(slot).getByRole('button', { name: '全螢幕' })) })
+  }
+
+  function backToTyping() {
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('textbox')).toBeInTheDocument()
+    expect(slot).toContainElement(screen.getByRole('button', { name: '開始語音模式' }))
+  }
+
+  it('沒有 AudioContext', async () => {
+    Reflect.deleteProperty(window, 'AudioContext')
+    await startFull()
+    expect(screen.getByRole('status')).toHaveTextContent('不支援語音模式')
+    backToTyping()
+  })
+
+  it('拒絕麥克風', async () => {
+    jest.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValueOnce(new DOMException('', 'NotAllowedError'))
+    await startFull()
+    expect(screen.getByRole('status')).toHaveTextContent('麥克風權限被拒')
+    backToTyping()
+  })
+
+  it('無法建立連線時也釋放麥克風', async () => {
+    const stop = jest.fn()
+    jest.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValueOnce({ getTracks: () => [{ stop }] } as unknown as MediaStream)
+    jest.mocked(openSoloVoiceSocket).mockImplementationOnce(() => { throw new Error('offline') })
+    await startFull()
+    expect(stop).toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent('語音服務出錯了')
+    backToTyping()
+  })
+
+  it.each([1000, 1006])('連線以 %i 關閉，沒有結束訊息', async code => {
+    await startFull()
+    act(() => { FakeSocket.last!.onclose?.({ code } as CloseEvent) })
+    backToTyping()
+  })
+
+  it('收到切回打字與正常關閉，要讓剩餘音訊播完', async () => {
+    jest.useFakeTimers()
+    await startFull()
+    const socket = FakeSocket.last!
+    act(() => {
+      socket.onmessage?.({ data: new Int16Array(2400).buffer } as MessageEvent)
+      socket.receive({ type: 'to_typing', reason: 'idle', text: '暫停' })
+      socket.onclose?.({ code: 1000 } as CloseEvent)
+      jest.advanceTimersByTime(50)
+    })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(slot).toBeEmptyDOMElement()
+    act(() => { jest.advanceTimersByTime(60) })
+    backToTyping()
+  })
+
+  it('縮小再手動切換文字模式', async () => {
+    await startFull()
+    fireEvent.click(screen.getByRole('button', { name: '縮小' }))
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    backToTyping()
+  })
+})
+
+describe('同頁能否再開啟語音', () => {
+  async function firstStart() {
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
+    return FakeSocket.last!
+  }
+
+  it.each(['disabled', 'quota', 'unavailable'])('第一次啟動即被拒絕：%s 保留原因、收起卡片', async reason => {
+    const socket = await firstStart()
+    act(() => {
+      socket.receive({ type: 'to_typing', reason, text: '請改用文字' })
+      socket.onclose?.({ code: 4403 } as CloseEvent)
+    })
+    expect(screen.getByRole('status')).toHaveTextContent(reason === 'unavailable' ? '這筆練習已無法使用' : '請改用文字')
+    expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
+    expect(document.querySelector('.solo-voice')).toBeNull()
+    expect(screen.getByRole('textbox')).toBeEnabled()
+  })
+
+  it('只收到拒絕碼 4403 也收起入口', async () => {
+    const socket = await firstStart()
+    act(() => { socket.onclose?.({ code: 4403 } as CloseEvent) })
+    expect(screen.getByRole('status')).toHaveTextContent('語音模式目前無法使用')
+    expect(document.querySelector('.solo-voice')).toBeNull()
+  })
+
+  // A bare 4409 is SOLO_ACTION_UNAVAILABLE: only this moment of the attempt cannot take voice
+  // (Fizzy 12/16, Q1 = B), so the entry stays for the next spoken step.
+  it('只收到 4409（這一刻不能開語音）時說明原因，入口留著可以再按', async () => {
+    const socket = await firstStart()
+    act(() => { socket.onclose?.({ code: 4409 } as CloseEvent) })
+    expect(screen.getByRole('status')).toHaveTextContent('語音模式目前無法使用')
+    expect(document.querySelector('.solo-voice--idle')).not.toBeNull()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    expect(FakeSocket.last).not.toBe(socket)
+  })
+
+  it.each(['idle', 'error'])('%s 仍可重新開始', async reason => {
+    const socket = await firstStart()
+    act(() => { socket.receive({ type: 'to_typing', reason, text: '稍後再試' }) })
+    expect(screen.getByRole('status')).toHaveTextContent('稍後再試')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    expect(FakeSocket.last).not.toBe(socket)
+  })
+
+  it.each(['quota', 'idle'])('結束 %s 又收到連線錯誤時，播完後顯示錯誤，入口依結束原因', async reason => {
+    jest.useFakeTimers()
+    try {
+      const socket = await firstStart()
+      act(() => {
+        socket.onmessage?.({ data: new Int16Array(2400).buffer } as MessageEvent)
+        socket.receive({ type: 'to_typing', reason, text: '結束' })
+        socket.onclose?.({ code: 4409 } as CloseEvent)
+      })
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      act(() => { jest.advanceTimersByTime(110) })
+      expect(screen.getByRole('status')).toHaveTextContent('語音模式目前無法使用')
+      expect(Boolean(document.querySelector('.solo-voice--idle'))).toBe(reason === 'idle')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+})
+
+describe('傳給輸入框的語音入口', () => {
+  function composer(view = base) {
+    render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <VoiceMode view={view} onView={jest.fn()} composer={entry => entry
+        ? <button disabled={!entry.startable} onClick={entry.startFull}>輸入框入口</button>
+        : <textarea aria-label="只打字" />} />
+    </PublicConfigProvider>)
+  }
+
+  // The backend decides whether voice is offered for this attempt (voice_available), not the public switch.
+  it('關閉時只打字', () => {
+    composer({ ...base, voice_available: false })
+    expect(screen.getByRole('textbox', { name: '只打字' })).toBeInTheDocument()
+  })
+
+  it('後端沒有說話動作時傳入停用的入口', () => {
+    composer({ ...base, available_actions: [] })
+    expect(screen.getByRole('button', { name: '輸入框入口' })).toBeDisabled()
+  })
+
+  it('按下直接進全螢幕，額度用盡後只打字', async () => {
+    composer()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '輸入框入口' })) })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByText('輸入框入口')).toBeNull()
+    act(() => { FakeSocket.last!.receive({ type: 'to_typing', reason: 'quota', text: '額度用完' }) })
+    expect(screen.getByRole('textbox', { name: '只打字' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('額度用完')
+  })
+})
+
+describe('手機浮動語音卡', () => {
+  const originalWidth = window.innerWidth
+  const originalHeight = window.innerHeight
+  const originalViewport = window.visualViewport
+  const viewport = Object.assign(new EventTarget(), { width: 375, height: 812, offsetTop: 0, offsetLeft: 0 })
+  let slot: HTMLDivElement
+  let topbar: HTMLElement
+  let barTop: number
+  const capture = jest.fn()
+
+  function card() { return within(slot).getByRole('region', { name: '語音模式' }) }
+  const expand = () => within(card()).getByRole('button', { name: '全螢幕' })
+  function point(target: HTMLElement, type: string, x: number, y: number) {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y })
+    fireEvent(target, Object.assign(event, { pointerId: 7, isPrimary: true }))
+  }
+  function drag(x: number, y: number, target = card()) {
+    const rect = card().getBoundingClientRect()
+    point(target, 'pointerdown', rect.left + 10, rect.top + 10)
+    point(target, 'pointermove', x + 10, y + 10)
+    point(target, 'pointerup', x + 10, y + 10)
+  }
+  async function start() {
+    await act(async () => { fireEvent.click(within(slot).getByRole('button', { name: '開始語音模式' })) })
+  }
+  beforeEach(() => {
+    slot = document.body.appendChild(document.createElement('div'))
+    slot.className = 'solo-voice-slot'
+    topbar = document.body.appendChild(document.createElement('header'))
+    topbar.className = 'solo-dialogue__topbar'
+    barTop = 700
+    viewport.height = 812
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport })
+    Object.assign(window, { innerWidth: 375, innerHeight: 812 })
+    capture.mockClear()
+    const measure = HTMLElement.prototype.getBoundingClientRect
+    jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === topbar) return { bottom: 56 } as DOMRect
+      if (this.matches('.solo-composer--voice')) return { top: barTop } as DOMRect
+      if (this.matches('.solo-voice')) {
+        this.setPointerCapture = capture
+        const left = parseFloat(this.style.left || '251')
+        const top = parseFloat(this.style.top || '138')
+        return { left, top, width: 112, height: 120, bottom: top + 120, right: left + 112 } as DOMRect
+      }
+      return measure.call(this)
+    })
+    renderVoice(base, true, jest.fn(), slot)
+  })
+  afterEach(() => {
+    slot.remove()
+    topbar.remove()
+    Object.assign(window, { innerWidth: originalWidth, innerHeight: originalHeight })
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: originalViewport })
+    jest.restoreAllMocks()
+  })
+
+  it('超過門檻才捕捉指標，移動跟手，放開貼近側', async () => {
+    await start()
+    const target = expand()
+    point(target, 'pointerdown', 275, 150)
+    point(target, 'pointermove', 278, 153)
+    expect(capture).not.toHaveBeenCalled()
+    expect(card().getBoundingClientRect().left).toBe(251)
+    point(target, 'pointermove', 120, 250)
+    expect(capture).toHaveBeenCalledWith(7)
+    expect(card()).toHaveStyle({ left: '96px', top: '238px' })
+    point(target, 'pointerup', 120, 250)
+    expect(card()).toHaveStyle({ left: '12px', top: '238px' })
+    fireEvent.click(target, { detail: 1 })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    drag(170, 340)
+    expect(card()).toHaveStyle({ left: '251px', top: '340px' })
+  })
+
+  it('不蓋住頁首或語音列，視窗縮小時以可見範圍為限', async () => {
+    await start()
+    drag(-80, -300)
+    expect(card()).toHaveStyle({ left: '12px', top: '56px' })
+    drag(500, 999)
+    expect(card()).toHaveStyle({ left: '251px', top: '580px' })
+    viewport.height = 420
+    viewport.dispatchEvent(new Event('resize'))
+    expect(card()).toHaveStyle({ top: '300px' })
+    drag(30, 999)
+    expect(card()).toHaveStyle({ top: '300px' })
+  })
+
+  it('小視窗首次顯示與無 visualViewport 的縮放都限制位置', async () => {
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: null })
+    barTop = 230
+    await start()
+    expect(card()).toHaveStyle({ top: '110px' })
+    window.innerHeight = 210
+    fireEvent(window, new Event('resize'))
+    expect(card()).toHaveStyle({ top: '90px' })
+  })
+
+  it('輕點放大再縮小保留位置，結束後重新開始才回右上', async () => {
+    await start()
+    drag(45, 300, expand())
+    const target = expand()
+    point(target, 'pointerdown', 100, 315)
+    point(target, 'pointerup', 101, 314)
+    fireEvent.click(target)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '縮小' }))
+    expect(card()).toHaveStyle({ left: '12px', top: '300px' })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    await start()
+    expect(card().getBoundingClientRect()).toMatchObject({ left: 251, top: 138 })
+  })
+
+  it('拖動沒有產生 click 時，不會攔下鍵盤啟用按鈕', async () => {
+    await start()
+    drag(40, 220)
+    fireEvent.click(expand(), { detail: 0 })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('左右安全區與縮放後的可見範圍一起計算', async () => {
+    await start()
+    card().style.setProperty('--voice-safe-left', '15px')
+    card().style.setProperty('--voice-safe-right', '20px')
+    card().style.setProperty('--voice-safe-top', '12px')
+    card().style.setProperty('--voice-safe-bottom', '18px')
+    Object.assign(viewport, { offsetLeft: 30, offsetTop: 90, width: 300, height: 440 })
+    try {
+      viewport.dispatchEvent(new Event('scroll'))
+      expect(card()).toHaveStyle({ left: '186px' })
+      drag(-50, -80)
+      expect(card()).toHaveStyle({ left: '57px', top: '102px' })
+      drag(340, 870)
+      expect(card()).toHaveStyle({ left: '186px', top: '392px' })
+    } finally {
+      Object.assign(viewport, { offsetLeft: 0, offsetTop: 0, width: 375, height: 812 })
+    }
+  })
+
+  it('取消拖動後不繼續跟手，下一次輕點可放大', async () => {
+    await start()
+    const target = expand()
+    point(target, 'pointerdown', 340, 150)
+    point(target, 'pointermove', 110, 250)
+    point(target, 'pointercancel', 110, 250)
+    const stopped = card().getBoundingClientRect()
+    point(target, 'pointermove', 300, 400)
+    expect(card().getBoundingClientRect()).toEqual(stopped)
+    fireEvent.click(target)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('桌面不能拖動，從桌面回到手機使用預設位置', async () => {
+    await start()
+    drag(40, 250)
+    expect(card()).toHaveStyle({ left: '12px' })
+    window.innerWidth = 1280
+    fireEvent(window, new Event('resize'))
+    capture.mockClear()
+    drag(45, 440)
+    expect(capture).not.toHaveBeenCalled()
+    expect(card().style.left).toBe('')
+    expect(card().style.top).toBe('')
+    window.innerWidth = 375
+    fireEvent(window, new Event('resize'))
+    expect(card().getBoundingClientRect()).toMatchObject({ left: 251, top: 138 })
   })
 })
 
@@ -653,6 +1174,208 @@ describe('新情境的開場（useSoloVoice）', () => {
     // The next ordinary reply goes to the chat as before.
     act(() => { socket.receive({ type: 'caption', text: '為什麼？' }) })
     expect(onSaid).toHaveBeenLastCalledWith([{ role: 'tutor', text: '為什麼？' }])
+  })
+})
+
+describe('語音連線中的麥克風失效', () => {
+  const originalPermissions = Object.getOwnPropertyDescriptor(navigator, 'permissions')
+
+  function permissions(query?: () => Promise<unknown>) {
+    Object.defineProperty(navigator, 'permissions', { configurable: true, value: query && { query } })
+  }
+
+  function microphone() {
+    const track = Object.assign(new EventTarget(), { readyState: 'live', stop: jest.fn() })
+    // Even if a device reports an end during cleanup, deliberate stops are not failures.
+    track.stop.mockImplementation(() => track.dispatchEvent(new Event('ended')))
+    const media = { getTracks: () => [track] } as unknown as MediaStream
+    jest.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValueOnce(media)
+    return track
+  }
+
+  function permissionStatus() {
+    const status = Object.assign(new EventTarget(), { state: 'granted' })
+    permissions(async () => status)
+    return status
+  }
+
+  function deny(status: EventTarget & { state: string }) {
+    status.state = 'denied'
+    status.dispatchEvent(new Event('change'))
+  }
+
+  async function start(open = true) {
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
+    const socket = FakeSocket.last!
+    if (open) act(() => { socket.onopen?.() })
+    return socket
+  }
+
+  function expectTyping() {
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('region', { name: '語音模式' })).toBeNull()
+    expect(screen.getByRole('textbox', { name: '打字回答' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '開始語音模式' })).toBeEnabled()
+  }
+
+  afterEach(() => {
+    if (originalPermissions) Object.defineProperty(navigator, 'permissions', originalPermissions)
+    else Reflect.deleteProperty(navigator, 'permissions')
+    jest.restoreAllMocks()
+    jest.useRealTimers()
+  })
+
+  it.each(['missing', 'unsupported', 'granted'])('權限查詢 %s：短暫靜音不退出，音軌結束才提示裝置失效', async mode => {
+    if (mode === 'granted') permissionStatus()
+    else permissions(mode === 'missing' ? undefined : async () => { throw new TypeError('unsupported') })
+    const track = microphone()
+    const closeAudio = jest.spyOn(FakeAudioContext.prototype, 'close')
+    renderVoice(base)
+    const socket = await start()
+    const closeSocket = jest.spyOn(socket, 'close')
+    act(() => { track.dispatchEvent(new Event('mute')) })
+    expect(screen.getByRole('dialog')).toHaveTextContent('正在聽你說')
+    act(() => { track.dispatchEvent(new Event('ended')) })
+    expectTyping()
+    expect(screen.getByRole('status')).toHaveTextContent('找不到可用的麥克風')
+    expect(track.stop).toHaveBeenCalledTimes(1)
+    expect(closeSocket).toHaveBeenCalledTimes(1)
+    expect(closeAudio).toHaveBeenCalledTimes(1)
+    expect(processor.onaudioprocess).toBeNull()
+  })
+
+  it.each([true, false])('權限被撤銷時立即退出，恢復後能重開（已連線 %s）', async open => {
+    const status = permissionStatus()
+    const track = microphone()
+    renderVoice(base)
+    const old = await start(open)
+    const close = jest.spyOn(old, 'close')
+    act(() => {
+      deny(status)
+      track.dispatchEvent(new Event('ended'))
+    })
+    expectTyping()
+    expect(screen.getByRole('status')).toHaveTextContent('麥克風權限被拒')
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(track.stop).toHaveBeenCalledTimes(1)
+    permissionStatus()
+    microphone()
+    const current = await start()
+    act(() => {
+      track.dispatchEvent(new Event('ended'))
+      deny(status)
+    })
+    expect(current).not.toBe(old)
+    expect(current.readyState).toBe(1)
+    expect(screen.getByRole('dialog')).toHaveTextContent('正在聽你說')
+    expect(screen.queryByText(/麥克風權限被拒/)).toBeNull()
+  })
+
+  it('等待授權時收到拒絕，稍後抵達的音軌會釋放且不開連線', async () => {
+    const status = permissionStatus()
+    let grant!: (media: MediaStream) => void
+    const pending = new Promise<MediaStream>(resolve => { grant = resolve })
+    jest.mocked(navigator.mediaDevices.getUserMedia).mockReturnValueOnce(pending)
+    const closeAudio = jest.spyOn(FakeAudioContext.prototype, 'close')
+    renderVoice(base)
+    await start(false)
+    act(() => { deny(status) })
+    expectTyping()
+    expect(screen.getByRole('status')).toHaveTextContent('麥克風權限被拒')
+    const stop = jest.fn()
+    await act(async () => { grant({ getTracks: () => [{ stop }] } as unknown as MediaStream) })
+    expect(stop).toHaveBeenCalledTimes(1)
+    expect(closeAudio).toHaveBeenCalledTimes(1)
+    expect(FakeSocket.last).toBeNull()
+  })
+
+  it('音軌先結束，權限狀態尚未更新時重新確認原因', async () => {
+    permissionStatus()
+    const track = microphone()
+    renderVoice(base)
+    const socket = await start()
+    const close = jest.spyOn(socket, 'close')
+    permissions(async () => ({ state: 'denied' }))
+    await act(async () => { track.dispatchEvent(new Event('ended')) })
+    expectTyping()
+    expect(screen.getByRole('status')).toHaveTextContent('麥克風權限被拒')
+    expect(close).toHaveBeenCalledTimes(1)
+  })
+
+  it('收音時軌道已經停止，即使沒有 ended 事件也會退出', async () => {
+    const track = microphone()
+    renderVoice(base)
+    const socket = await start()
+    track.readyState = 'ended'
+    act(() => { processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => new Float32Array(4800) } }) })
+    expectTyping()
+    expect(socket.sent).toHaveLength(0)
+    expect(screen.getByRole('status')).toHaveTextContent('找不到可用的麥克風')
+  })
+
+  it('取得音軌時已經結束，不開連線', async () => {
+    const track = microphone()
+    track.readyState = 'ended'
+    renderVoice(base)
+    await start(false)
+    expectTyping()
+    expect(FakeSocket.last).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('找不到可用的麥克風')
+  })
+
+  it('手動切回文字先移除兩個監聽器，不顯示錯誤', async () => {
+    const status = permissionStatus()
+    const track = microphone()
+    const removeTrack = jest.spyOn(track, 'removeEventListener')
+    const removePermission = jest.spyOn(status, 'removeEventListener')
+    renderVoice(base)
+    await start()
+    fireEvent.click(screen.getByRole('button', { name: '縮小' }))
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    act(() => { deny(status) })
+    expectTyping()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(removeTrack).toHaveBeenCalledWith('ended', expect.any(Function))
+    expect(removePermission).toHaveBeenCalledWith('change', expect.any(Function))
+  })
+
+  it('後端切回文字時釋放音軌，播放期間的權限變化不打斷最後一句', async () => {
+    jest.useFakeTimers()
+    const status = permissionStatus()
+    const track = microphone()
+    renderVoice(base)
+    const socket = await start()
+    act(() => {
+      socket.onmessage?.({ data: new Int16Array(2400).buffer } as MessageEvent)
+      socket.receive({ type: 'to_typing', reason: 'idle', text: '已暫停語音' })
+      deny(status)
+      jest.advanceTimersByTime(50)
+    })
+    expect(track.stop).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('dialog')).toHaveTextContent('蘇格拉底說話中')
+    act(() => { jest.advanceTimersByTime(100) })
+    expectTyping()
+    expect(screen.getByRole('status')).toHaveTextContent('已暫停語音')
+    expect(track.stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('舊連線的權限查詢晚到，不註冊監聽器也不關掉新連線', async () => {
+    let resolve!: (status: EventTarget) => void
+    const pending = new Promise<EventTarget>(done => { resolve = done })
+    permissions(() => pending)
+    microphone()
+    renderVoice(base)
+    await start()
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    permissionStatus()
+    microphone()
+    const current = await start()
+    const old = Object.assign(new EventTarget(), { state: 'denied' })
+    const add = jest.spyOn(old, 'addEventListener')
+    await act(async () => { resolve(old) })
+    expect(add).not.toHaveBeenCalled()
+    expect(current.readyState).toBe(1)
+    expect(screen.getByRole('dialog')).toHaveTextContent('正在聽你說')
   })
 })
 

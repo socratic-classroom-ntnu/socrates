@@ -58,10 +58,14 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   // 學生送出訊息後就拿掉：連同瀏覽紀錄裡的 state 一起清掉，重新整理也不會再出現。
   const location = useLocation()
   const navigate = useNavigate()
-  const resumed = (location.state as { resumed?: boolean } | null)?.resumed === true
+  const routeState = location.state as { resumed?: boolean; attemptId?: string } | null
+  const resumed = routeState?.resumed === true
   const { activityId = '' } = useParams()
   const activity = useResource<SoloActivityView>(frame ? null : `/solo/activities/${activityId}`)
-  const attemptId = activity.data?.attempt?.id ?? null
+  // 活動頁帶進來的 attemptId 讓 attempt 的 GET 跟活動的 GET 同時發出，不必等活動回來才知道 id。
+  // 只帶 id、不帶資料：history state 在重新整理、上一頁後原封不動回來，內容一律以伺服器現在的為準。
+  const stateAttemptId = typeof routeState?.attemptId === 'string' ? routeState.attemptId : null
+  const attemptId = frame ? null : activity.data ? activity.data.attempt?.id ?? null : stateAttemptId
   const attempt = useResource<SoloAttemptView | Framed>(frame ? frame.path : attemptId ? `/solo/attempts/${attemptId}` : null)
   const loaded = attempt.data ? (frame ? (attempt.data as Framed).attempt : attempt.data as SoloAttemptView) : null
   const [view, setView] = useState<SoloAttemptView | null>(null)
@@ -97,7 +101,9 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     return () => window.clearInterval(timer)
   }, [attempt, frame?.still, pendingAction, view])
 
-  const missingAttempt = attemptGone(attempt.error) || attemptGone(actionError)
+  // history state 裡的 attemptId 可能已經不在（被移出課程、換了帳號）：等活動回來確認它就是這個活動的 attempt，才算不見了。
+  const attemptConfirmed = frame || (activity.data != null && activity.data.attempt?.id === attemptId)
+  const missingAttempt = (attemptConfirmed && attemptGone(attempt.error)) || attemptGone(actionError)
   if (frame) {
     if (missingAttempt) return <main className="solo-dialogue solo-dialogue--message">{frame.missing}</main>
     if (!view) {
@@ -276,8 +282,11 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               view={view}
               onView={setView}
               onSaid={setVoiceSaid}
+              onLeft={attempt.reload}
               slot={voiceSlot}
-              composer={<SoloComposer
+              composer={(entry, finishing) => <SoloComposer
+                voiceEntry={entry}
+                finishing={finishing}
                 key={`composer-${view.id}-${scenario.index}`}
                 view={view}
                 pending={pendingAction !== null}

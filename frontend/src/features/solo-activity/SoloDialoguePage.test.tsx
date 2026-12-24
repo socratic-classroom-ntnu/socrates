@@ -7,6 +7,7 @@ import { applyLocale } from '../../i18n'
 import { readableText } from '../auth/testText'
 import { mockApi, signedIn, Where } from '../../testing/pageHarness'
 import { readSoloDraft, soloDraftKey } from './soloDraft'
+import { clearSpeechCooldown } from './useSoloSpeechInput'
 import { PublicConfigProvider } from '../../shared/publicConfig'
 
 jest.mock('../../contract/classroomClient', () => {
@@ -33,7 +34,7 @@ const attempt = {
   course_id: 'c-1', course_name: '哲學導論', display_name: '小華', state: 'answering',
   scenario_index: 0, scenarios: [firstScenario],
   messages: [], candidate_summary: null, summary_digest: null, principle_hint: null,
-  revising: false, rejected_summary: null,
+  revising: false, rejected_summary: null, voice_available: true,
   notice: null, available_actions: ['send_message'],
 }
 
@@ -45,6 +46,7 @@ type FakeRecognition = {
   onend: (() => void) | null
   onerror: ((event: { error: string }) => void) | null
   starts: number
+  stops: number
   start(): void
   stop(): void
 }
@@ -61,8 +63,9 @@ function enableSpeechRecognition() {
     onerror: FakeRecognition['onerror'] = null
     constructor() { recognitionInstances.push(this) }
     starts = 0
+    stops = 0
     start() { this.starts += 1 }
-    stop() { this.onend?.() }
+    stop() { this.stops += 1; this.onend?.() }
   }
   Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: Recognition })
 }
@@ -89,7 +92,9 @@ function renderPageWithCalls(routes: Record<string, unknown>) {
 beforeEach(async () => {
   jest.useRealTimers()
   localStorage.clear()
+  sessionStorage.clear()
   recognitionInstances = []
+  clearSpeechCooldown()
   Reflect.deleteProperty(window, 'SpeechRecognition')
   Reflect.deleteProperty(window, 'webkitSpeechRecognition')
   await applyLocale('zh-Hant')
@@ -825,6 +830,39 @@ const savedTurn = {
   ],
   available_actions: [],
 }
+
+test('a draft survives refresh during voice exit and waits for the tutor before sending', async () => {
+  jest.useFakeTimers()
+  sessionStorage.setItem('solo:voice-exit:attempt-1', String(Date.now() + 6000))
+  let waiting = false
+  const send = jest.fn(() => dialogueAttempt)
+  const routes = {
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': () => waiting ? savedTurn : dialogueAttempt,
+    'POST /solo/attempts/attempt-1/send_message': send,
+  }
+  const page = renderPage(routes)
+  await act(async () => { await Promise.resolve() })
+  const edit = screen.getByLabelText('回答蘇格拉底')
+  fireEvent.change(edit, { target: { value: '想補充的話' } })
+  fireEvent.keyDown(edit, { key: 'Enter' })
+  expect(send).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: '送出回答' })).toBeDisabled()
+  page.unmount()
+
+  waiting = true
+  renderPage(routes)
+  await act(async () => { await Promise.resolve() })
+  expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('想補充的話')
+  await act(async () => { jest.advanceTimersByTime(6500) })
+  expect(screen.queryByRole('button', { name: '送出回答' })).toBeNull()
+  fireEvent.keyDown(screen.getByLabelText('回答蘇格拉底'), { key: 'Enter' })
+  expect(send).not.toHaveBeenCalled()
+  waiting = false
+  await act(async () => { jest.advanceTimersByTime(3000) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
+  expect(send).toHaveBeenCalledTimes(1)
+})
 
 test('only the message waiting for a reply is marked saved', async () => {
   renderPage({
@@ -2558,6 +2596,274 @@ describe('dictation keeps listening until the student ends it (#271)', () => {
   })
 })
 
+// An iPhone cannot start dictation again soon after it ended: the new recognizer reports that it
+// started and that audio began, then hears nothing for about 45 seconds (measured on iOS 18, 2026-12;
+// reloading the page does not help). One that is never ended keeps listening, so there the
+// microphone stays open until the student leaves the conversation: a send does not end it and the
+// microphone button only pauses it.
+describe('on an iPhone the microphone stays open (#283)', () => {
+  const asIPhone = () => Object.defineProperty(navigator, 'userAgent', {
+    configurable: true,
+    value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+  })
+  afterEach(() => { Reflect.deleteProperty(navigator, 'userAgent') })
+  const spoken = (...sentences: Array<[string, boolean]>) =>
+    sentences.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal }))
+  const box = () => screen.getByLabelText('回答蘇格拉底') as HTMLTextAreaElement
+  const settle = async () => { for (let i = 0; i < 12; i++) await act(async () => { await Promise.resolve() }) }
+
+  async function listen(post: () => unknown = () => ({ ...savedTurn }), iPhone = true) {
+    if (iPhone) asIPhone()
+    enableSpeechRecognition()
+    const calls = mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': dialogueAttempt,
+      'POST /solo/attempts/attempt-1/send_message': post,
+    })
+    const view = render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: '用說的' }))
+    return { recognition: recognitionInstances[0], calls, view }
+  }
+
+  describe('a send', () => {
+    test('a send while the last sentence is still being spoken: its later punctuation does not land in the emptied box', async () => {
+      const { recognition } = await listen()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得可以', false]) }))
+      fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+      await waitFor(() => expect(box()).toHaveValue(''))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得可以。', true]) }))
+      expect(box()).toHaveValue('')
+    })
+
+    test('leaves the recognizer open: the sent words leave the box and the next ones go into the empty box', async () => {
+      const { recognition, calls } = await listen()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['這是我的理由。', true]) }))
+      expect(box()).toHaveValue('這是我的理由。')
+      fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+      await waitFor(() => expect(box()).toHaveValue(''))
+      expect(recognition.stops).toBe(0)
+      expect(screen.getByRole('button', { name: '暫停聽寫' })).toHaveAttribute('aria-pressed', 'true')
+      // the browser reports everything since it started, the sent sentence included
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['這是我的理由。', true], ['再說下一句。', false]) }))
+      expect(box()).toHaveValue('再說下一句。')
+      expect(calls.filter(call => call.key.startsWith('POST'))).toEqual([
+        { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '這是我的理由。' } },
+      ])
+    })
+
+    test('a sentence still being spoken at the send is not sent twice: only what comes after it is kept', async () => {
+      const { recognition } = await listen()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得', false]) }))
+      fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+      await waitFor(() => expect(box()).toHaveValue(''))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['我覺得要看情況', false]) }))
+      expect(box()).toHaveValue('要看情況')
+    })
+
+    test('words heard while the message is on its way wait, then go into the emptied box', async () => {
+      let finish: (value: unknown) => void = () => undefined
+      const pending = new Promise(resolve => { finish = resolve })
+      const { recognition } = await listen(() => pending)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['這是我的理由。', true]) }))
+      fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+      expect(box()).toBeDisabled()
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['這是我的理由。', true], ['接著說的。', false]) }))
+      expect(box()).toHaveValue('這是我的理由。')
+      await act(async () => { finish({ ...savedTurn }); await pending })
+      await waitFor(() => expect(box()).toHaveValue('接著說的。'))
+      expect(recognition.stops).toBe(0)
+    })
+
+    test('on a computer, sending still ends dictation', async () => {
+      const { recognition } = await listen(() => ({ ...savedTurn }), false)
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['這是我的理由。', true]) }))
+      fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+      expect(await screen.findByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+      expect(recognition.stops).toBe(1)
+    })
+  })
+
+  describe('the microphone button pauses and resumes, it does not end the microphone', () => {
+    test('pressing it pauses: the microphone stays open, the words heard meanwhile are dropped', async () => {
+      const { recognition } = await listen()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['先說這一句。', true]) }))
+      fireEvent.click(screen.getByRole('button', { name: '暫停聽寫' }))
+      expect(recognition.stops).toBe(0)
+      expect(screen.getByRole('button', { name: '繼續聽寫' })).toHaveAttribute('aria-pressed', 'false')
+      expect(document.querySelector('.solo-composer__voice-paused')).toHaveTextContent('麥克風仍然開著')
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['先說這一句。', true], ['這句暫停時說的。', true]) }))
+      expect(box()).toHaveValue('先說這一句。')
+    })
+
+    test('resuming takes only what is said after it: not the words from the pause', async () => {
+      const { recognition } = await listen()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['先說這一句。', true]) }))
+      fireEvent.click(screen.getByRole('button', { name: '暫停聽寫' }))
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['先說這一句。', true], ['這句暫停時說的。', true]) }))
+      fireEvent.click(screen.getByRole('button', { name: '繼續聽寫' }))
+      expect(screen.getByRole('button', { name: '暫停聽寫' })).toHaveAttribute('aria-pressed', 'true')
+      act(() => recognition.onresult?.({ resultIndex: 2, results: spoken(['先說這一句。', true], ['這句暫停時說的。', true], ['繼續後說的。', false]) }))
+      expect(box()).toHaveValue('先說這一句。繼續後說的。')
+    })
+
+    test('a sentence still being spoken at the resume is not taken in, only its continuation', async () => {
+      const { recognition } = await listen()
+      fireEvent.click(screen.getByRole('button', { name: '暫停聽寫' }))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['暫停時說到一半', false]) }))
+      fireEvent.click(screen.getByRole('button', { name: '繼續聽寫' }))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['暫停時說到一半又接著說', false]) }))
+      expect(box()).toHaveValue('又接著說')
+    })
+
+    test('the punctuation a sentence still being spoken at the resume gets later does not land in the box', async () => {
+      const { recognition } = await listen()
+      fireEvent.click(screen.getByRole('button', { name: '暫停聽寫' }))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['暫停時說到一半', false]) }))
+      fireEvent.click(screen.getByRole('button', { name: '繼續聽寫' }))
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['暫停時說到一半。', true]) }))
+      expect(box()).toHaveValue('')
+      act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['暫停時說到一半。', true], ['新的一句', false]) }))
+      expect(box()).toHaveValue('新的一句')
+    })
+
+    test('the microphone is only closed by leaving the conversation', async () => {
+      const { recognition, view } = await listen()
+      fireEvent.click(screen.getByRole('button', { name: '暫停聽寫' }))
+      fireEvent.click(screen.getByRole('button', { name: '繼續聽寫' }))
+      expect(recognition.stops).toBe(0)
+      view.unmount()
+      expect(recognition.stops).toBe(1)
+    })
+
+    test('on a computer the second press still ends dictation', async () => {
+      const { recognition } = await listen(() => ({ ...savedTurn }), false)
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(recognition.stops).toBe(1)
+      expect(screen.getByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+    })
+  })
+
+  // After a normal end the iPhone does not give the microphone back for about 45 seconds (logs
+  // 2026-12-14: a press 1-2 s after a stop heard nothing, and 40 s later the browser reported
+  // audio-capture; a press 47 s after the stop worked at once). So the button waits instead.
+  describe('after the system ended it, the microphone cannot be pressed again at once', () => {
+    const note = () => document.querySelector('.solo-composer__voice-cooling')
+    beforeEach(() => { jest.useFakeTimers() })
+
+    test('the button is off and says how long it takes', async () => {
+      const { recognition } = await listen()
+      act(() => recognition.onresult?.({ resultIndex: 0, results: spoken(['說了一句。', true]) }))
+      act(() => recognition.onend?.())
+      expect(screen.getByRole('button', { name: '用說的' })).toBeDisabled()
+      expect(note()).toHaveTextContent('50 秒')
+      act(() => { jest.advanceTimersByTime(20_000) })
+      expect(note()).toHaveTextContent('30 秒')
+    })
+
+    test('the button works again after the wait, and then it listens', async () => {
+      const { recognition } = await listen()
+      act(() => recognition.onend?.())
+      act(() => { jest.advanceTimersByTime(49_000) })
+      expect(screen.getByRole('button', { name: '用說的' })).toBeDisabled()
+      act(() => { jest.advanceTimersByTime(1_000) })
+      expect(screen.getByRole('button', { name: '用說的' })).toBeEnabled()
+      expect(note()).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: '用說的' }))
+      expect(recognitionInstances).toHaveLength(2)
+      expect(recognitionInstances[1].starts).toBe(1)
+      expect(recognition.starts).toBe(1)
+    })
+
+    test('leaving the conversation starts the wait for the next one too', async () => {
+      const first = await listen()
+      first.view.unmount()
+      await listen()
+      expect(recognitionInstances).toHaveLength(1)
+      expect(screen.getByRole('button', { name: '用說的' })).toBeDisabled()
+      expect(note()).toHaveTextContent('50 秒')
+    })
+
+    test('a session that ended with an error gives the microphone back at once', async () => {
+      const { recognition } = await listen()
+      act(() => recognition.onerror?.({ error: 'audio-capture' }))
+      act(() => recognition.onend?.())
+      expect(screen.getByRole('button', { name: '用說的' })).toBeEnabled()
+      expect(note()).toBeNull()
+    })
+
+    // Locking the phone or switching to another app takes the microphone away: the recognizer goes
+    // on looking alive (the button says listening) but hears nothing, and for a good while after
+    // coming back (logs 2026-12-15: starts 9 and 13 s after the unlock were silent).
+    describe('when the page is hidden (screen lock, another app)', () => {
+      const visibility = (state: 'hidden' | 'visible') => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+        document.dispatchEvent(new Event('visibilitychange'))
+      }
+      afterEach(() => { Reflect.deleteProperty(document, 'visibilityState') })
+
+      test('the listening ends at once instead of staying on while it hears nothing', async () => {
+        const { recognition } = await listen()
+        act(() => visibility('hidden'))
+        expect(recognition.stops).toBe(1)
+        expect(screen.getByRole('button', { name: '用說的' })).toHaveAttribute('aria-pressed', 'false')
+      })
+
+      test('coming back, the student is told, and has to wait before pressing the microphone', async () => {
+        const { recognition } = await listen()
+        act(() => visibility('hidden'))
+        act(() => { jest.advanceTimersByTime(10_000) })
+        act(() => visibility('visible'))
+        expect(screen.getByRole('button', { name: '用說的' })).toBeDisabled()
+        expect(note()).toHaveTextContent('50 秒')
+        expect(document.querySelector('.solo-composer__voice-note')).toHaveTextContent('離開畫面')
+        act(() => { jest.advanceTimersByTime(50_000) })
+        expect(screen.getByRole('button', { name: '用說的' })).toBeEnabled()
+        fireEvent.click(screen.getByRole('button', { name: '用說的' }))
+        expect(recognitionInstances).toHaveLength(2)
+        expect(recognition.stops).toBe(1)
+      })
+
+      test('a paused microphone is open all the same, so it ends too', async () => {
+        const { recognition } = await listen()
+        fireEvent.click(screen.getByRole('button', { name: '暫停聽寫' }))
+        act(() => visibility('hidden'))
+        expect(recognition.stops).toBe(1)
+      })
+
+      test('when nothing was listening there is no wait to start', async () => {
+        const { recognition } = await listen()
+        act(() => recognition.onerror?.({ error: 'audio-capture' }))
+        act(() => recognition.onend?.())
+        act(() => visibility('hidden'))
+        act(() => visibility('visible'))
+        expect(screen.getByRole('button', { name: '用說的' })).toBeEnabled()
+        expect(note()).toBeNull()
+      })
+
+      test('on a computer nothing happens', async () => {
+        const { recognition } = await listen(() => ({ ...savedTurn }), false)
+        act(() => visibility('hidden'))
+        act(() => visibility('visible'))
+        expect(recognition.stops).toBe(0)
+        expect(screen.getByRole('button', { name: '停止錄音' })).toBeInTheDocument()
+        expect(note()).toBeNull()
+      })
+    })
+
+    test('on a computer there is no wait', async () => {
+      const { recognition } = await listen(() => ({ ...savedTurn }), false)
+      fireEvent.click(screen.getByRole('button', { name: '停止錄音' }))
+      expect(recognition.stops).toBe(1)
+      expect(screen.getByRole('button', { name: '用說的' })).toBeEnabled()
+      expect(note()).toBeNull()
+    })
+  })
+})
+
 describe('after the tutor replies the cursor goes back to the box (#271)', () => {
   const replied = {
     ...dialogueAttempt,
@@ -2641,7 +2947,8 @@ test('with voice mode on, the Socrates sphere card sits in the left column next 
       <AuthProvider><AppRoutes /><Where /></AuthProvider>
     </PublicConfigProvider>
   </MemoryRouter>)
-  const start = await screen.findByRole('button', { name: '開始語音模式' })
+  await screen.findByRole('textbox', { name: '你的回答' })
+  const start = within(document.querySelector<HTMLElement>('.solo-question')!).getByRole('button', { name: '開始語音模式' })
   expect(start.closest('.solo-question')).not.toBeNull()
   expect(screen.queryByRole('button', { name: '語音模式' })).toBeNull()
   expect(screen.getByRole('textbox', { name: '你的回答' })).toBeInTheDocument()
@@ -2683,7 +2990,7 @@ describe('the scenario viewpoint card on desktop', () => {
     expect(scrolledTo).toHaveLength(0)
   })
 
-  test('in voice mode the status bar comes after the card, not between the dialogue and the card', async () => {
+  function requestMicrophone() {
     ;(window as unknown as { AudioContext: unknown }).AudioContext = class {
       resume() { return Promise.resolve() }
       close() { return Promise.resolve() }
@@ -2693,6 +3000,40 @@ describe('the scenario viewpoint card on desktop', () => {
       configurable: true,
       value: { getUserMedia: () => new Promise(() => undefined) },
     })
+  }
+
+  test('輸入框語音在送出中停用，收到回覆後可直接開始全螢幕', async () => {
+    requestMicrophone()
+    let finish!: (view: typeof dialogueAttempt) => void
+    const pending = new Promise<typeof dialogueAttempt>(resolve => { finish = resolve })
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': attempt,
+      'POST /solo/attempts/attempt-1/send_message': () => pending,
+    })
+    render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+      <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+        <AuthProvider><AppRoutes /></AuthProvider>
+      </PublicConfigProvider>
+    </MemoryRouter>)
+    const input = await screen.findByRole('textbox', { name: '你的回答' })
+    const composer = within(input.closest<HTMLElement>('.solo-composer')!)
+    const start = () => composer.getByRole('button', { name: '開始語音模式' })
+    expect(start()).toBeEnabled()
+    fireEvent.change(input, { target: { value: '不拉' } })
+    fireEvent.click(composer.getByRole('button', { name: '送出回答' }))
+    expect(start()).toBeDisabled()
+    await act(async () => { finish(dialogueAttempt); await pending })
+    expect(start()).toBeEnabled()
+    fireEvent.click(start())
+    expect(screen.getByRole('dialog', { name: '語音模式' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByRole('button', { name: '切換回文字模式' })).toBeInTheDocument()
+  })
+
+  test('in voice mode the status bar comes after the card, not between the dialogue and the card', async () => {
+    requestMicrophone()
     mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': confirmingAttempt })
     render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
       <PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
@@ -2701,11 +3042,90 @@ describe('the scenario viewpoint card on desktop', () => {
     </MemoryRouter>)
 
     const start = await screen.findByRole('button', { name: '開始語音模式' })
+    expect(start.closest('.solo-question')).not.toBeNull()
+    expect(document.querySelector('.solo-composer__voice-mode')).toBeNull()
     await act(async () => { fireEvent.click(start) })
     const bar = screen.getByRole('button', { name: '切換回文字模式' }).closest('.solo-composer')!
     const card = screen.getByRole('region', { name: '我試著整理你的想法，這樣說對嗎？' })
     const ask = screen.getByText('我試著整理你的想法，這樣說對嗎？').closest('article')!
     expect(ask.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(card.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe('the attempt id carried over from the activity page', () => {
+  const created = attempt
+  const studentMessage = (text: string) => ({ id: 'm-1', scenario_index: 0, role: 'student', text, created_at: 1 })
+  // 舊版把 POST 的回應整份放進 history state；重新整理、上一頁會原封不動帶回來
+  const staleEntry = { pathname: '/learn/activities/a-1/dialogue', state: { attemptId: 'attempt-1', initialAttempt: created } }
+
+  test('reload/back with the creation response still in history state shows what the server has now', async () => {
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': { ...created, messages: [studentMessage('我會拉下拉桿。')] },
+    })
+    render(<MemoryRouter initialEntries={[staleEntry]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+    expect(await screen.findByText('我會拉下拉桿。')).toBeInTheDocument()
+  })
+
+  test('a reply still pending on the server is polled even with the creation response in history state', async () => {
+    jest.useFakeTimers()
+    let reads = 0
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': () => {
+        reads += 1
+        return reads === 1 ? savedTurn : { ...savedTurn, state: 'answering', available_actions: ['send_message'] }
+      },
+    })
+    render(<MemoryRouter initialEntries={[staleEntry]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
+    expect(reads).toBe(1)
+    expect(screen.getByText('我覺得沒有行動也算一種選擇。')).toBeInTheDocument()
+    await act(async () => { jest.advanceTimersByTime(3000); await Promise.resolve(); await Promise.resolve() })
+    expect(reads).toBe(2)
+  })
+
+  test('the attempt is read together with the activity, not after it', async () => {
+    let releaseActivity: () => void = () => {}
+    const calls = mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': () => new Promise(resolve => { releaseActivity = () => resolve(activity) }),
+      'GET /solo/attempts/attempt-1': attempt,
+    })
+    render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { attemptId: 'attempt-1' } }]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+
+    await waitFor(() => expect(calls.map(call => call.key)).toContain('GET /solo/attempts/attempt-1'))
+    await act(async () => { releaseActivity() })
+    expect(await screen.findByText(/小華，先讀一讀黑板上的情境/)).toBeInTheDocument()
+    expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(1)
+  })
+
+  test('an attempt id in history that is gone does not send the student home before the activity answers', async () => {
+    let releaseActivity: () => void = () => {}
+    mockApi({
+      'GET /auth/me': signedIn,
+      'GET /solo/activities/a-1': () => new Promise(resolve => { releaseActivity = () => resolve(activity) }),
+      'GET /solo/attempts/attempt-old': () => { throw new ApiError(404, 'SOLO_ATTEMPT_NOT_FOUND') },
+      'GET /solo/attempts/attempt-1': attempt,
+    })
+    render(<MemoryRouter initialEntries={[{ pathname: '/learn/activities/a-1/dialogue', state: { attemptId: 'attempt-old' } }]}>
+      <AuthProvider><AppRoutes /><Where /></AuthProvider>
+    </MemoryRouter>)
+
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(screen.getByTestId('where')).toHaveTextContent('/learn/activities/a-1/dialogue')
+    await act(async () => { releaseActivity() })
+    expect(await screen.findByText(/小華，先讀一讀黑板上的情境/)).toBeInTheDocument()
+    expect(screen.getByTestId('where')).toHaveTextContent('/learn/activities/a-1/dialogue')
   })
 })

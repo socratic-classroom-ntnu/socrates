@@ -67,6 +67,7 @@ def view(db: Session, owner_id: str) -> AIConnectionView:
             key_last4=own.key_last4,
             enabled=own.enabled,
             key_usable=own.key_usable,
+            updated_at=own.updated_at,
         ),
     )
 
@@ -181,6 +182,12 @@ def switch(db: Session, owner_id: str, mode: str) -> None:
     if own is None or not own.key_usable:
         raise DomainError("AI_CONNECTION_NO_KEPT_KEY", 409)
     ai_service.switch_owner_connection(db, owner_id, enabled=True)
+
+
+def delete(db: Session, owner_id: str, expected_updated_at: float) -> None:
+    """Forget the teacher's saved connection unless it changed since this form was loaded."""
+    if not ai_service.delete_owner_connection(db, owner_id, expected_updated_at):
+        raise DomainError("AI_CONNECTION_CHANGED", 409)
 
 
 def save(

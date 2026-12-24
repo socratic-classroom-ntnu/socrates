@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, getSystemAI, getVoiceAI, listSystemAIModels, saveSystemAI, testSystemAI, type SystemAIInput, type SystemAIModelsInput, type SystemAIView, type VoiceAIView } from '../../contract/classroomClient'
+import { Dialog } from '../../components/Dialog'
+import { Menu } from '../../components/Menu'
+import { ApiError, deleteSystemAI, getSystemAI, getVoiceAI, listSystemAIModels, saveSystemAI, testSystemAI, type SystemAIInput, type SystemAIModelsInput, type SystemAIView, type VoiceAIView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { Button, describedBy, Field, FieldError, FieldHint, FormError, Select } from '../../ui'
+import { Button, describedBy, Field, FieldError, FieldHint, FormError, iconButtonClass, Select } from '../../ui'
 import styles from './Admin.module.css'
 import { adminTime } from './adminTime'
 import { keyFieldType, NOT_A_LOGIN } from './keyField'
@@ -98,6 +100,7 @@ export function SystemAITab({ onError }: { onError: OnError }) {
         view={view}
         onCancel={view.configured ? () => setEditing(false) : undefined}
         onSaved={next => { setView(next); setEditing(false) }}
+        onDeleted={next => { setView(next); setEditing(false) }}
         onError={onError}
       />
       : <Saved view={view} onReplace={() => setEditing(true)} />}
@@ -163,13 +166,16 @@ function Uses({ view, voice }: { view: SystemAIView; voice: VoiceAIView | null }
     </section>
 }
 
-function ConnectionForm({ view, onCancel, onSaved, onError }: {
-  view: SystemAIView; onCancel?: () => void; onSaved: (view: SystemAIView) => void; onError: OnError
+function ConnectionForm({ view, onCancel, onSaved, onDeleted, onError }: {
+  view: SystemAIView; onCancel?: () => void; onSaved: (view: SystemAIView) => void;
+  onDeleted: (view: SystemAIView) => void; onError: OnError
 }) {
   const { t } = useT('admin')
   const [form, setForm] = useState<Form>(() => formOf(view))
   const [result, setResult] = useState<Result>({ state: 'idle' })
   const [saving, setSaving] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   // Bumped by every edit and every new test: a reply that is not for the latest one is dropped.
   const latest = useRef(0)
   const setup = !view.configured
@@ -237,6 +243,19 @@ function ConnectionForm({ view, onCancel, onSaved, onError }: {
     }
   }
 
+  async function removeKey() {
+    if (view.updated_at === null || deleting) return
+    setDeleting(true)
+    try {
+      onDeleted(await deleteSystemAI(view.updated_at))
+      setDeleteOpen(false)
+    } catch (failure) {
+      onError(failure)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   // A test's own failure wins; otherwise a failed model list points at its field (spec P40).
   const failedCode = result.state === 'failed' ? result.code : listCode && FIELD_OF[listCode] ? listCode : null
   const fieldWithError = failedCode ? FIELD_OF[failedCode] : undefined
@@ -256,9 +275,19 @@ function ConnectionForm({ view, onCancel, onSaved, onError }: {
       {t('systemAI.notSetUp')}
     </p>}
     <form aria-label={title} autoComplete="off" className={`${styles.card} ${styles.panel}`} onSubmit={event => { void submit(event) }}>
-      <div>
-        <h2 className={styles.panelTitle}>{title}</h2>
-        <p className={styles.panelLead}>{t(setup ? 'systemAI.setupLead' : 'systemAI.editLead')}</p>
+      <div className={styles.panelHead}>
+        <div>
+          <h2 className={styles.panelTitle}>{title}</h2>
+          <p className={styles.panelLead}>{t(setup ? 'systemAI.setupLead' : 'systemAI.editLead')}</p>
+        </div>
+        {!setup && <Menu
+          label={t('systemAI.actions')}
+          trigger={<span aria-hidden="true">⋮</span>}
+          align="end"
+          triggerClassName={iconButtonClass('quiet')}
+          disabled={saving || deleting || result.state === 'testing'}
+          items={[{ key: 'delete-key', label: t('systemAI.deleteKey'), danger: true, onSelect: () => setDeleteOpen(true) }]}
+        />}
       </div>
       <div className={styles.fieldGrid}>
         <Field id="system-ai-adapter" label={t('systemAI.service')} invalid={Boolean(errorOn('adapter'))}>
@@ -316,12 +345,24 @@ function ConnectionForm({ view, onCancel, onSaved, onError }: {
       {failedCode && !fieldWithError && <FormError role="alert">{message}</FormError>}
       {!failedCode && listCode && !FIELD_OF[listCode] && <FormError role="alert">{t(`systemAI.errors.${listCode}`, { service })}</FormError>}
       <div className={styles.formActions}>
-        <Button variant="outline" disabled={result.state === 'testing'} onClick={() => { void runTest() }}>{t(result.state === 'testing' ? 'systemAI.testing' : 'systemAI.test')}</Button>
+        <Button variant="outline" loading={result.state === 'testing'} onClick={() => { void runTest() }}>{t(result.state === 'testing' ? 'systemAI.testing' : 'systemAI.test')}</Button>
         <span className={styles.spacer} />
         {onCancel && <Button variant="outline" onClick={onCancel}>{t('systemAI.cancel')}</Button>}
         <Button type="submit" variant="primary" disabled={result.state !== 'ok' || saving}>{t('systemAI.save')}</Button>
       </div>
     </form>
     <p className={styles.hint}>{t(setup ? 'systemAI.setupFooter' : 'systemAI.editFooter')}</p>
+    {deleteOpen && <Dialog
+      title={t('systemAI.deleteDialog.title')}
+      tone="danger"
+      onClose={() => { if (!deleting) setDeleteOpen(false) }}
+      closeOnBackdrop={!deleting}
+      footer={<>
+        <Button variant="quiet" disabled={deleting} data-autofocus onClick={() => setDeleteOpen(false)}>{t('systemAI.cancel')}</Button>
+        <Button variant="danger" disabled={deleting} onClick={() => { void removeKey() }}>{t(deleting ? 'systemAI.deleting' : 'systemAI.deleteKey')}</Button>
+      </>}
+    >
+      <p>{t('systemAI.deleteDialog.body')}</p>
+    </Dialog>}
   </>
 }

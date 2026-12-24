@@ -54,6 +54,12 @@ const radio = (name: string) => screen.getByRole('radio', { name: new RegExp(`^$
 const form = () => screen.getByRole('form')
 const keyField = () => screen.getByLabelText(/API 金鑰/)
 
+async function chooseOwn() {
+  fireEvent.click(radio('自己的金鑰'))
+  const dialog = screen.queryByRole('dialog', { name: '改用自己的金鑰？' })
+  if (dialog) await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '確認' })) })
+}
+
 function chooseService(label: string) {
   fireEvent.click(screen.getByLabelText('選擇服務'))
   fireEvent.click(screen.getByRole('option', { name: label }))
@@ -111,7 +117,7 @@ test('the switch turned off after choosing the system AI warns and keeps the key
   expect(radio('系統提供')).toBeChecked()
   expect(radio('系統提供')).toBeDisabled()
   setMode.mockResolvedValue(ownInUse)
-  await act(async () => { fireEvent.click(radio('自己的金鑰')) })
+  await chooseOwn()
   expect(setMode).toHaveBeenCalledWith('own')
 })
 
@@ -131,6 +137,50 @@ test('choosing the system AI asks first with the rewritten copy (改回系統提
   expect(screen.queryByText('我的用量')).not.toBeInTheDocument()
 })
 
+// 還沒套用就點回系統提供：後端一直是系統提供。表單是空的就直接收起；有填東西才問要不要放棄（Fizzy 12/16）。
+test('going back to the system from an empty, unapplied own form just closes it', async () => {
+  await openPage(systemFresh)
+  await chooseOwn()
+  expect(form()).toBeInTheDocument()
+  fireEvent.click(radio('系統提供'))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByRole('form')).not.toBeInTheDocument()
+  expect(setMode).not.toHaveBeenCalled()
+})
+
+test('going back to the system after filling the unapplied own form asks before throwing it away', async () => {
+  await openPage(systemFresh)
+  await chooseOwn()
+  chooseService('OpenRouter')
+  fireEvent.change(keyField(), { target: { value: 'sk-or-new-key' } })
+
+  fireEvent.click(radio('系統提供'))
+  const dialog = screen.getByRole('dialog', { name: '放棄這次的設定？' })
+  expect(dialog).toHaveTextContent('剛才填的內容不會儲存，仍使用系統提供。')
+  fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+  expect(keyField()).toHaveValue('sk-or-new-key')
+
+  fireEvent.click(radio('系統提供'))
+  fireEvent.click(within(screen.getByRole('dialog', { name: '放棄這次的設定？' })).getByRole('button', { name: '放棄' }))
+  expect(screen.queryByRole('form')).not.toBeInTheDocument()
+  expect(setMode).not.toHaveBeenCalled()
+})
+
+test('while 測試 or 套用 is on its way the source cards wait, so a setup on its way cannot be thrown away', async () => {
+  await openPage(systemFresh)
+  await chooseOwn()
+  await fillForm()
+  let finish!: () => void
+  apply.mockReturnValue(new Promise(resolve => { finish = () => resolve(ownInUse) }))
+  fireEvent.click(screen.getByRole('button', { name: '套用' }))
+  expect(radio('系統提供')).toBeDisabled()
+  expect(radio('自己的金鑰')).toBeDisabled()
+  fireEvent.click(radio('系統提供'))
+  expect(screen.queryByRole('dialog', { name: '放棄這次的設定？' })).not.toBeInTheDocument()
+  await act(async () => { finish() })
+  expect(radio('系統提供')).toBeEnabled()
+})
+
 test('cancelling keeps the own key in use', async () => {
   await openPage(ownInUse)
   fireEvent.click(radio('系統提供'))
@@ -142,7 +192,7 @@ test('cancelling keeps the own key in use', async () => {
 test('switching back to a kept key needs no form', async () => {
   await openPage(systemKept)
   setMode.mockResolvedValue(ownInUse)
-  await act(async () => { fireEvent.click(radio('自己的金鑰')) })
+  await chooseOwn()
   expect(setMode).toHaveBeenCalledWith('own')
   expect(screen.getByText(/已連線，套用到全部 AI/)).toBeInTheDocument()
   expect(screen.queryByRole('form')).not.toBeInTheDocument()
@@ -150,7 +200,7 @@ test('switching back to a kept key needs no form', async () => {
 
 test('without a kept key, 自己的金鑰 only shows the form; still the system AI until applied', async () => {
   await openPage(systemFresh)
-  fireEvent.click(radio('自己的金鑰'))
+  await chooseOwn()
   expect(setMode).not.toHaveBeenCalled()
   expect(form()).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '取消' }))
@@ -160,7 +210,7 @@ test('without a kept key, 自己的金鑰 only shows the form; still the system 
 test('a refused switch says why', async () => {
   await openPage(systemKept)
   setMode.mockRejectedValue(new ApiError(409, 'AI_CONNECTION_NO_KEPT_KEY'))
-  await act(async () => { fireEvent.click(radio('自己的金鑰')) })
+  await chooseOwn()
   expect(screen.getByRole('alert')).toHaveTextContent('沒有可以使用的已保留金鑰，請重新設定連線。')
 })
 
@@ -207,14 +257,17 @@ test('a free model is marked as likely rate-limited', async () => {
   expect(screen.getByText('免費・可能限流')).toBeInTheDocument()
 })
 
-test('testing shows 正在連線 then 連線成功', async () => {
+test('testing turns the circle on the 測試 button itself, then 連線成功; 套用 stays where it is', async () => {
   await openPage({ mode: 'system', system: SYSTEM_OFF, own: null })
   await fillForm()
   let finish!: () => void
   probe.mockReturnValue(new Promise(resolve => { finish = () => resolve({ ok: true }) }))
   fireEvent.click(screen.getByRole('button', { name: '測試' }))
-  expect(screen.getByRole('button', { name: '正在連線⋯' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: '測試' })).toBeDisabled()
+  const testing = screen.getByRole('button', { name: '測試中…' })
+  expect(testing).toBeDisabled()
+  expect(testing).toHaveAttribute('aria-busy', 'true')
+  expect(screen.getByRole('button', { name: '套用' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: '正在連線⋯' })).not.toBeInTheDocument()
   expect(screen.getByText('請稍候，這通常只需幾秒。')).toBeInTheDocument()
   expect(screen.getByText('測試中，尚未變更目前連線')).toBeInTheDocument()
   await act(async () => { finish() })
@@ -222,15 +275,15 @@ test('testing shows 正在連線 then 連線成功', async () => {
   expect(probe).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'google/gemini-2.5-flash', api_key: 'sk-or-new-key' })
 })
 
-test('editing while a test is on its way ends 正在連線 and drops the old result', async () => {
+test('editing while a test is on its way ends 測試中 and drops the old result', async () => {
   await openPage({ mode: 'system', system: SYSTEM_OFF, own: null })
   await fillForm()
   let finish!: () => void
   probe.mockReturnValue(new Promise(resolve => { finish = () => resolve({ ok: true }) }))
   fireEvent.click(screen.getByRole('button', { name: '測試' }))
-  expect(screen.getByRole('button', { name: '正在連線⋯' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '測試中…' })).toBeDisabled()
   fireEvent.change(keyField(), { target: { value: 'sk-or-other-key' } })
-  expect(screen.queryByRole('button', { name: '正在連線⋯' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '測試中…' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '測試' })).toBeEnabled()
   await act(async () => { finish() })
   expect(screen.queryByText('連線成功')).not.toBeInTheDocument()
@@ -253,7 +306,7 @@ test.each([
   ['AI_CONNECTION_TIMEOUT', 'OpenRouter 太久沒有回應。請稍後重試，或檢查網路連線。現階段未儲存，也未切換連線。', '可以先繼續教學'],
 ])('a failed apply (%s) leaves the system AI in use and says so (A10, A12)', async (code, message, card) => {
   await openPage(systemFresh)
-  fireEvent.click(radio('自己的金鑰'))
+  await chooseOwn()
   await fillForm()
   apply.mockRejectedValue(new ApiError(424, code))
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '套用' })) })
@@ -268,7 +321,7 @@ test.each([
 
 test('the first setup applies without asking', async () => {
   await openPage(systemFresh)
-  fireEvent.click(radio('自己的金鑰'))
+  await chooseOwn()
   await fillForm()
   apply.mockResolvedValue(ownInUse)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '套用' })) })
@@ -279,14 +332,17 @@ test('the first setup applies without asking', async () => {
 
 test('while 套用 is on its way the fields take no edits', async () => {
   await openPage(systemFresh)
-  fireEvent.click(radio('自己的金鑰'))
+  await chooseOwn()
   await fillForm()
   let finish!: () => void
   apply.mockReturnValue(new Promise(resolve => { finish = () => resolve(ownInUse) }))
   fireEvent.click(screen.getByRole('button', { name: '套用' }))
   fireEvent.change(keyField(), { target: { value: 'sk-or-other-key' } })
   expect(keyField()).toHaveValue('sk-or-new-key')
-  expect(screen.getByRole('button', { name: '正在連線⋯' })).toBeDisabled()
+  const applying = screen.getByRole('button', { name: '套用中…' })
+  expect(applying).toBeDisabled()
+  expect(applying).toHaveAttribute('aria-busy', 'true')
+  expect(screen.getByRole('button', { name: '測試' })).toBeDisabled()
   await act(async () => { finish() })
   expect(screen.getByText(/已連線，套用到全部 AI/)).toBeInTheDocument()
 })
@@ -319,6 +375,20 @@ test('changing the key or model starts from what is saved, the key left blank', 
   expect(screen.getByText(KEEP_HINT)).toBeInTheDocument()
   await waitFor(() => expect(models).toHaveBeenCalledWith({ adapter: 'openrouter' }))
   expect(screen.getByLabelText('選擇模型')).toBeEnabled()
+})
+
+test('the key field is a masked text field where the browser can mask text, so Chrome does not offer a password', async () => {
+  const realCSS = window.CSS
+  window.CSS = { ...realCSS, supports: (property: string) => property === '-webkit-text-security' } as typeof CSS
+  try {
+    await openPage(ownInUse)
+    fireEvent.click(screen.getByRole('button', { name: '更換金鑰或模型' }))
+    expect(keyField()).toHaveAttribute('type', 'text')
+    expect(keyField()).toHaveAttribute('autocomplete', 'off')
+    expect(keyField()).toHaveAttribute('data-masked', 'true')
+  } finally {
+    window.CSS = realCSS
+  }
 })
 
 test('changing only the model applies without sending a key', async () => {

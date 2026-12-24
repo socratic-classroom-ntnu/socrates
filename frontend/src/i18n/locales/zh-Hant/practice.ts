@@ -14,6 +14,10 @@ export default {
   start: '挑一個題目開始',
   startDialogue: '開始練習',
   startTopic: '開始練習：{{title}}',
+  startFailed: {
+    title: '沒辦法開始練習',
+    ok: '知道了',
+  },
   waitingTopic: '{{title}}：{{reason}}',
   recent: '最近的練習',
   remaining: '今天還能開 {{count}} 段',

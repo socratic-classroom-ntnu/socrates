@@ -137,18 +137,18 @@ const teach: Shape<typeof zhHant> = {
     },
     endDialog: {
       title: 'End activity early',
-      body: 'End "{{title}}" now? Students will not be able to start it afterwards.',
+      body: 'End "{{title}}" now? Students will not be able to start it afterwards. Any PDFs and links in “Materials for students” are permanently deleted and cannot be restored.',
       confirm: 'End activity',
     },
     cancelDialog: {
       title: 'Cancel schedule',
-      body: 'Cancel the schedule for "{{title}}"? The activity ends right away and students cannot enter it.',
+      body: 'Cancel the schedule for "{{title}}"? The activity ends right away and students cannot enter it. Any PDFs and links in “Materials for students” are permanently deleted and cannot be restored.',
       confirm: 'Cancel schedule',
     },
     deleteDialog: {
       title: 'Delete activity',
       question: 'Delete the activity "{{title}}"?',
-      body: 'Once deleted, this activity is no longer shown and students cannot enter it. It cannot be restored from the interface for now.',
+      body: 'Once deleted, this activity is no longer shown and students cannot enter it. It cannot be restored from the interface for now. Any PDFs and links in “Materials for students” are permanently deleted and cannot be restored.',
       confirm: 'Delete',
     },
     cancel: 'Cancel',
@@ -340,7 +340,7 @@ const teach: Shape<typeof zhHant> = {
     privacy: 'Click the eye icon under "View" to read this student’s full conversation (read only)',
     endDialog: {
       title: 'End activity early',
-      body: 'End "{{title}}" now? Students will not be able to start it afterwards.',
+      body: 'End "{{title}}" now? Students will not be able to start it afterwards. Any PDFs and links in “Materials for students” are permanently deleted and cannot be restored.',
       confirm: 'End activity',
       cancel: 'Cancel',
     },

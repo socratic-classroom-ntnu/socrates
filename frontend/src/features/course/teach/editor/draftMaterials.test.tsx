@@ -331,13 +331,72 @@ test('saving without publishing keeps the note, a later 建立活動 still stops
   await waitFor(() => expect(published(calls)).toBe(1))
 })
 
-test('adding the lost file again takes the note away', async () => {
+test('another file of the same name does not count as the lost one: still stops once', async () => {
   await save(NEW, written, expiredOne())
-  openNew()
-  await restore()
-  expect(screen.getByText(/沒有放進清單：old\.pdf。/)).toBeInTheDocument()
   jest.mocked(uploadActivityMaterial).mockResolvedValue({ ...material('again'), title: 'old.pdf' })
+  const calls = openNew(created({ ...server('a-9', [], ['fresh', 'again']), 'POST /activities/a-9/publish': view('a-9') }))
+  await restore()
   await act(async () => { fireEvent.change(screen.getByTestId('material-file'), { target: { files: [new File(['%PDF-1.4'], 'old.pdf', { type: 'application/pdf' })] } }) })
   await waitFor(() => expect(rows()).toHaveLength(2))
-  expect(screen.queryByText(/沒有放進清單/)).not.toBeInTheDocument()
+  expect(screen.getByText(/沒有放進清單：old\.pdf。/)).toBeInTheDocument()
+  await press('建立活動')
+  expect(await screen.findByText(AGAIN)).toBeInTheDocument()
+  expect(published(calls)).toBe(0)
+  await press('建立活動')
+  await waitFor(() => expect(published(calls)).toBe(1))
+})
+
+test('the note alone comes back without asking; the list stays as another device left it since', async () => {
+  // Here: 'removed' taken out, 'old' found gone, everything else saved; the first press stopped.
+  const list = kept([material('a'), material('b'), material('old')], { a: 0, b: 0, removed: 0, old: Date.now() - 49 * HOUR })
+  await save(EDIT, fromDraft(draft), list)
+  openEdit(server('a-1', [material('a'), material('b'), material('removed')]))
+  await restore()
+  await press('建立活動')
+  expect(await screen.findByText(AGAIN)).toBeInTheDocument()
+  cleanup()
+
+  // Elsewhere: the order changed, 'a' unticked, 'removed' put back.
+  const calls = openEdit({ ...server('a-1', [material('b'), material('removed'), material('a', false)]), 'POST /activities/a-1/publish': view('a-1') })
+  expect(await screen.findByText(AGAIN)).toBeInTheDocument()
+  expect(screen.queryByText('恢復')).not.toBeInTheDocument()
+  await waitFor(() => expect(rows()).toEqual([['b.pdf', true], ['removed.pdf', true], ['a.pdf', false]]))
+  await press('建立活動')
+  await waitFor(() => expect(published(calls)).toBe(1))
+  expect(puts(calls)).toEqual([])
+})
+
+// ---- 這台裝置寫不進暫存 ----
+
+/** Storage that is full for the created activity's copy; what is already kept stays readable. */
+function fullFor(key: string) {
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const kv = memoryKV()
+  setDraftBackend({ ...kv, put: async (at, value) => { if (at === key) throw new DOMException('full', 'QuotaExceededError'); await kv.put(at, value) } })
+}
+afterEach(() => { jest.restoreAllMocks() })
+
+test('neither the list nor this device’s copy could be saved: the old copy stays and the page says so', async () => {
+  fullFor(EDIT9)
+  await save(NEW, written, kept([material('one')]))
+  const calls = openNew(created({ ...server('a-9', [], ['one']), 'PUT /activities/a-9/materials': () => { throw new TypeError('Failed to fetch') } }))
+  await restore()
+  await press('建立活動')
+  await waitFor(() => expect(where()).toBe('/teach/activities/a-9/edit'))
+  expect(await screen.findByText(/這台裝置也沒能暫存。.*請選捨棄，否則會多建立一個活動。/)).toBeInTheDocument()
+  expect(screen.queryByText(/清單已放回下面/)).not.toBeInTheDocument()
+  expect((await loadActivityDraft(NEW))?.materials?.items).toHaveLength(1)
+  expect([made(calls), published(calls)]).toEqual([1, 0])
+})
+
+test('this device’s copy could not be moved but the server has everything: no old copy is left', async () => {
+  fullFor(EDIT9)
+  await save(NEW, written, expiredOne())
+  const calls = openNew(created({ ...server('a-9', [], ['fresh']), 'POST /activities/a-9/publish': view('a-9') }))
+  await restore()
+  await press('建立活動')
+  expect(await screen.findByText(AGAIN)).toBeInTheDocument()
+  expect(await loadActivityDraft(NEW)).toBeNull()
+  await press('建立活動')
+  await waitFor(() => expect(published(calls)).toBe(1))
 })

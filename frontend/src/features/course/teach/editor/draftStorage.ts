@@ -6,7 +6,8 @@ import type { ActivityForm } from './editorState'
 // materials 只在老師動過「給學生看的資料」時才有；加入這一欄之前存的暫存沒有它，照樣能恢復表單。
 export type ActivityDraftSnapshot = { version: 1; form: ActivityForm; updatedAt: string; materials?: DraftMaterials }
 /** 給學生看的資料 as the teacher left it: the list in its order with its ticks, and every material
- * this page has seen, by when it was added here (ms), or 0 when it was already on the activity. */
+ * this page has seen, by when it was added here (ms), or 0 when it was already on the activity. Both are
+ * empty when the list itself has no unsaved change and only the lost ones are to be remembered. */
 export type DraftMaterials = { items: ActivityMaterial[]; added: Record<string, number>; lost?: LostMaterial[] }
 /** One the server no longer has. told: a press on 建立活動／儲存變更 stopped to say so, the next goes on. */
 export type LostMaterial = { id: string; title: string; told?: boolean }
@@ -95,17 +96,28 @@ export async function loadActivityDraft(key: string): Promise<ActivityDraftSnaps
   }
 }
 
-export async function saveActivityDraft(key: string, form: ActivityForm, updatedAt: string, materials?: DraftMaterials): Promise<void> {
+// 寫入與刪除照呼叫的順序一個一個做：先開始的寫入不會在後來的搬移或清除之後才落地
+let writes: Promise<unknown> = Promise.resolve()
+function inOrder(work: () => Promise<void>): Promise<void> {
+  const mine = writes.then(work)
+  writes = mine.catch(() => undefined)
+  return mine
+}
+
+/** Whether it is really kept. */
+export async function saveActivityDraft(key: string, form: ActivityForm, updatedAt: string, materials?: DraftMaterials): Promise<boolean> {
   try {
-    await store().put(key, { version: 1, form, updatedAt, ...(materials && { materials }) } satisfies ActivityDraftSnapshot)
+    await inOrder(() => store().put(key, { version: 1, form, updatedAt, ...(materials && { materials }) } satisfies ActivityDraftSnapshot))
+    return true
   } catch (error) {
     warn(error)
+    return false
   }
 }
 
 export async function clearActivityDraft(key: string): Promise<void> {
   try {
-    await store().delete(key)
+    await inOrder(() => store().delete(key))
   } catch (error) {
     warn(error)
   }

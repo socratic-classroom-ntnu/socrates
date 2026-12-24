@@ -30,6 +30,7 @@ const editor: Shape<typeof zhHant> = {
     saved: 'Cambios guardados',
     copied: 'Esta es una copia de «{{title}}». Edítala y luego crea la actividad.',
     materialsUnsaved: 'La actividad se creó, pero sus materiales para el alumnado no se guardaron. La lista está de nuevo abajo; guárdala otra vez.',
+    unsavedNotKept: 'La actividad se creó, pero una parte no se guardó ni se pudo conservar en este dispositivo. Revisa abajo el contenido y los materiales, agrega lo que falte y guarda. Si al crear otra actividad se ofrece recuperar este trabajo antiguo, elige Descartar; si no, crearás una segunda actividad.',
     lostThenPublish: 'Estos materiales ya no existen: {{titles}}. Lo demás está guardado, pero esta vez no se publicó. Agrégalos de nuevo si los necesitas o vuelve a pulsar el botón para publicar con la lista actual.',
     lostThenLeave: 'Estos materiales ya no existen: {{titles}}. Lo demás está guardado. Agrégalos de nuevo si los necesitas o vuelve a pulsar el botón para terminar con la lista actual.',
     publishFailed: 'Tus cambios se guardaron pero no se publicaron; los estudiantes siguen viendo la versión anterior',

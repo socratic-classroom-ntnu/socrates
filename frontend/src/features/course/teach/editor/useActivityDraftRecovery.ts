@@ -25,9 +25,9 @@ const comparable = (form: ActivityForm): string => JSON.stringify(form)
 
 const DEBOUNCE_MS = 300
 
-/** The server has all of it; the snapshot is only there to keep saying which files are gone. */
+/** The list has no unsaved change; the snapshot is only there to keep saying which files are gone. */
 const onlyLost = ({ materials }: ActivityDraftSnapshot): boolean =>
-  Boolean(materials?.lost?.length) && materials!.items.every(item => materials!.added[item.id] === 0)
+  Boolean(materials?.lost?.length) && Object.keys(materials!.added).length === 0
 
 /**
  * Keeps an unfinished form on this device: saves 300ms after the last change, flushes when the
@@ -65,8 +65,7 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, materials,
     const { key: k, form: f, dirty: d, choosing } = latest.current
     if (!pending || !k || !d || choosing) return
     const at = new Date().toISOString()
-    await saveActivityDraft(k, f, at, kept.current?.())
-    setSavedAt(at)
+    if (await saveActivityDraft(k, f, at, kept.current?.())) setSavedAt(at)
   }, [])
 
   // 載入時看看有沒有上次沒寫完的內容
@@ -144,14 +143,20 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, materials,
       if (k) await clearActivityDraft(k)
     },
     /** 新增活動 was just created: what is here is kept for that activity from now on, and nothing
-     * is left for the next 新增活動. Written first, so closing the page in between loses nothing. */
-    async moveTo(target: string) {
+     * is left for the next 新增活動. Written first, so closing the page in between loses nothing.
+     * False when it could not be kept there: the old copy then stays (calling again tries again). */
+    async moveTo(target: string): Promise<boolean> {
       cancel()
       const { key: old, form: f } = latest.current
       moved.current = target
       latest.current.key = target
-      await saveActivityDraft(target, f, new Date().toISOString(), kept.current?.())
-      if (old) await clearActivityDraft(old)
+      if (!await saveActivityDraft(target, f, new Date().toISOString(), kept.current?.())) {
+        if (old !== target) moved.current = null
+        latest.current.key = old
+        return false
+      }
+      if (old && old !== target) await clearActivityDraft(old)
+      return true
     },
     flush,
     /** Write the form now, pending or not (before leaving for 先試一次; resolves once it is stored). */
@@ -160,8 +165,7 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, materials,
       const { key: k, form: f, dirty: d, choosing } = latest.current
       if (!k || !d || choosing) return
       const at = new Date().toISOString()
-      await saveActivityDraft(k, f, at, kept.current?.())
-      setSavedAt(at)
+      if (await saveActivityDraft(k, f, at, kept.current?.())) setSavedAt(at)
     },
   }
 }

@@ -85,6 +85,10 @@ REQUEST_SECONDS = 120
 SCREEN_SECONDS = 30
 RESEARCH_SECONDS = 80
 TRANSLATION_SECONDS = 20
+# What was found is never lost to a slow rewrite or translation: each gets at most what is left
+# before the last KEEP_SECONDS, and is skipped with under POLISH_MIN_SECONDS to run in.
+KEEP_SECONDS = 5
+POLISH_MIN_SECONDS = 3
 OUTPUT_TOKENS = 4096
 SEARCH_USES = 4
 # Anthropic's web_search only, as in AI 出題: sources that do not refuse its crawler.
@@ -328,6 +332,18 @@ def _audit(
         reason_code=reason,
         latency_ms=round((time.monotonic() - started) * 1000),
     )
+
+
+def _left(prepared: dict[str, Any]) -> float:
+    """Seconds until this search must be done (REQUEST_SECONDS after it started)."""
+    now = time.monotonic()
+    return float(prepared.get("deadline", now + REQUEST_SECONDS)) - now
+
+
+def _polish_seconds(prepared: dict[str, Any]) -> float | None:
+    """How long a rewrite or translation of what was found may run now; None: not at all."""
+    seconds = min(TRANSLATION_SECONDS, _left(prepared) - KEEP_SECONDS)
+    return seconds if seconds >= POLISH_MIN_SECONDS else None
 
 
 async def _screen(prepared: dict[str, Any]) -> ResearchScreen:
@@ -585,10 +601,6 @@ async def _refill(
     that ran is the one try). (glossary item, its source) when the answer explains that term on a
     page this search returned; None otherwise. Not counted: it is part of the student's one
     search."""
-    left = prepared.get("deadline", time.monotonic() + REQUEST_SECONDS) - time.monotonic()
-    seconds = min(RESEARCH_SECONDS, left - REFILL_RESERVE_SECONDS)
-    if seconds < REFILL_MIN_SECONDS:
-        return None
     topic = prepared.get("title", "")
     context = {
         **prepared["context"],
@@ -598,6 +610,10 @@ async def _refill(
     }
     context.pop("student_query", None)
     for binding in prepared["searchers"]:
+        # Read again for each connection: a first one that timed out used up some of it.
+        seconds = min(RESEARCH_SECONDS, _left(prepared) - REFILL_RESERVE_SECONDS)
+        if seconds < REFILL_MIN_SECONDS:
+            return None
         search: dict[str, Any] = {"max_uses": SEARCH_USES}
         if binding.get("adapter") == "anthropic":
             search["allowed_domains"] = list(ANTHROPIC_DOMAINS)
@@ -683,7 +699,7 @@ async def _rewrite(
 ) -> dict[int, str] | None:
     """One term_rewrite call on the first connection that answers: index -> the meaning said
     again (plain text, not yet held to the limit). previous carries a try that ran over the limit,
-    so the model is told to go shorter. None when no connection answered."""
+    so the model is told to go shorter. None when no connection answered in the time left."""
     wanted = list(indices)
     if not wanted:
         return {}
@@ -699,8 +715,11 @@ async def _rewrite(
         terms.append(entry)
     context = {"terms": terms, "output_locale": prepared["locale"]}
     for binding in prepared["bindings"]:
+        seconds = _polish_seconds(prepared)
+        if seconds is None:
+            break
         try:
-            raw = await _call(prepared, binding, REWRITE, context, TRANSLATION_SECONDS)
+            raw = await _call(prepared, binding, REWRITE, context, seconds)
             rewritten = TermRewrite.model_validate(raw)
         except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
             continue
@@ -717,8 +736,8 @@ async def _translated(
     prepared: dict[str, Any], sources: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """Sources still in another language, put in the student's by source_translation on the
-    first connection that answers. One that does not come back in the student's language is
-    shown as cited, without 譯自: never marked translated when it is not."""
+    first connection that answers in the time left. One that does not come back in the student's
+    language is shown as cited, without 譯自: never marked translated when it is not."""
     locale = prepared["locale"]
     foreign = [
         index
@@ -736,8 +755,11 @@ async def _translated(
         "output_locale": locale,
     }
     for binding in prepared["bindings"]:
+        seconds = _polish_seconds(prepared)
+        if seconds is None:
+            break
         try:
-            raw = await _call(prepared, binding, TRANSLATION, context, TRANSLATION_SECONDS)
+            raw = await _call(prepared, binding, TRANSLATION, context, seconds)
             translated = SourceTranslation.model_validate(raw)
         except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
             continue

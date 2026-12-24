@@ -158,6 +158,17 @@ describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
     expect(screen.getByTestId('dock').closest('.solo-composer--voice')).not.toBeNull()
   })
 
+  it('手機的確認想法：狀態列排在頁面給的位置，不留在對話捲動區裡蓋住卡片的按鈕', async () => {
+    const barSlot = document.body.appendChild(document.createElement('div'))
+    render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <VoiceMode view={base} onView={jest.fn()} barSlot={barSlot} />
+    </PublicConfigProvider>)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    expect(barSlot).toContainElement(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(document.querySelectorAll('.solo-composer--voice')).toHaveLength(1)
+    barSlot.remove()
+  })
+
   it('還沒開始時點「全螢幕」，直接開始並進入全螢幕', async () => {
     renderVoice(base)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /全螢幕/ })) })

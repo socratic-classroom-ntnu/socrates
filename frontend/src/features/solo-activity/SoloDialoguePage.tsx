@@ -13,6 +13,7 @@ import { composerShown, SoloComposer } from './SoloComposer'
 import { SoloProgress } from './SoloProgress'
 import { SoloSide } from './SoloSide'
 import { SoloTimeline } from './SoloTimeline'
+import { usePhone } from './materials/usePhone'
 import { can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
 import type { VoiceSaid } from './voice/useSoloVoice'
@@ -83,6 +84,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const [pendingAction, setPendingAction] = useState<SoloAction | null>(null)
   const [voiceSlot, setVoiceSlot] = useState<HTMLDivElement | null>(null)
   const [dockSlot, setDockSlot] = useState<HTMLDivElement | null>(null)
+  const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
+  const phone = usePhone()
   // Voice mode: what was said since the last view, shown in the chat before the tutor's analysis is stored.
   const [voiceSaid, setVoiceSaid] = useState<VoiceSaid>([])
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
@@ -306,6 +309,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               onSaid={setVoiceSaid}
               onLeft={attempt.reload}
               slot={voiceSlot}
+              barSlot={barSlot}
               dock={inComposer ? dock : null}
               composer={(entry, finishing) => <SoloComposer
                 voiceEntry={entry}
@@ -324,11 +328,14 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               </button>
             </div>}
           </>}
-        {!inComposer && dock}
         {ended && <p className="solo-ended" role="status">{t('dialogue.ended')}</p>}
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}
         {actionError && <p className="solo-action-error" role="alert">{errorMessage(t, actionError, 'solo')}</p>}
       </section>
+      {/* Below the scrolling conversation, not in it: a card's own buttons stick to the bottom of the
+          conversation, and a second sticky row there covered 不太對. Voice's status bar likewise. */}
+      {phone && !inComposer && <div ref={setBarSlot} />}
+      {!inComposer && dock}
     </SoloColumns>
   </main>
 }

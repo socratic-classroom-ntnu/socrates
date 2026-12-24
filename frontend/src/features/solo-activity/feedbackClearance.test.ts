@@ -18,3 +18,8 @@ test('without a composer the conversation keeps the feedback button clear on des
   expect(phone).toContain('margin-bottom: calc(16px + 44px + 12px + env(safe-area-inset-bottom))')
   expect(css.indexOf(phone)).toBeGreaterThan(css.indexOf('@media (max-width: 767px)'))
 })
+
+test('on a phone the 老師的資料／查一查 row below the conversation leaves that room instead', () => {
+  expect(css).toContain('.solo-conversation:not(:has(> .solo-composer)):has(~ .solo-dock-slot:not(:empty)) { margin-bottom: 0; }')
+  expect(css).toContain('.solo-conversation:not(:has(> .solo-composer)) ~ .solo-dock-slot { margin-bottom: calc(16px + 44px + 12px + env(safe-area-inset-bottom)); }')
+})

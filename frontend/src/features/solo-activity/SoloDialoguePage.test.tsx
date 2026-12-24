@@ -2196,6 +2196,24 @@ describe('the final review card on desktop', () => {
     await waitFor(() => expect(scrolledTo).toContain(document.querySelector('.solo-conversation')))
     expect(shown).toHaveLength(0)
   })
+
+  test('on a phone the summary written after 整理我的思路 is scrolled to its buttons, with no new message', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {} }),
+    })
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': reviewAttempt,
+      'POST /solo/attempts/attempt-1/retry_reflection_prompt': reflectingAttempt,
+    })
+
+    const write = await screen.findByRole('button', { name: /整理我的思路/ })
+    scrolledTo.length = 0
+    fireEvent.click(write)
+    await screen.findByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' })
+    await waitFor(() => expect(scrolledTo).toContain(document.querySelector('.solo-conversation')))
+  })
 })
 
 test('after one 不太對 the student is told the next one ends it', async () => {
@@ -3154,7 +3172,8 @@ describe('the attempt id carried over from the activity page', () => {
 })
 
 // On a phone 老師的資料／查一查 sit in the answer box; where there is no answer box (確認想法, 回顧,
-// 最後反思) they stand on their own at the bottom of the conversation, never gone.
+// 最後反思) they stand on their own below the conversation, never gone. Not inside it: the card's
+// buttons stick to the bottom of that scrolling area, and 不太對 was covered by a second row there.
 describe('on a phone the 老師的資料／查一查 buttons are there in every stage', () => {
   afterEach(() => { Reflect.deleteProperty(window, 'matchMedia') })
 
@@ -3178,7 +3197,10 @@ describe('on a phone the 老師的資料／查一查 buttons are there in every 
     const slot = docks[0].parentElement!
     expect(slot).toHaveClass('solo-dock-slot')
     expect(slot.parentElement!.classList.contains('solo-composer')).toBe(inComposer)
-    if (!inComposer) expect(slot.parentElement).toHaveClass('solo-conversation')
+    if (!inComposer) {
+      expect(slot.closest('.solo-conversation')).toBeNull()
+      expect(slot.closest('.solo-dialogue__columns')).not.toBeNull()
+    }
   })
 
   test('opening it in 確認想法 brings up the sheet', async () => {

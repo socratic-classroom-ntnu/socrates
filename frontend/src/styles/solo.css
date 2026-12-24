@@ -291,7 +291,8 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 /* 手機：老師的資料／查一查的按鈕（SoloSide 放進來）；桌面沒有內容 */
 .solo-dock-slot:empty { display: none; }
 @media (max-width: 767px) {
-  .solo-conversation > .solo-dock-slot { position: sticky; bottom: 0; z-index: 1; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--solo-line); background: var(--solo-bg); }
+  /* 沒有輸入區時排在對話捲動區下面、不在裡面：卡片的按鈕貼在捲動區底部，兩排才不會疊在一起 */
+  .solo-dialogue__columns > .solo-dock-slot { flex: none; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--solo-line); background: var(--solo-bg); }
 }
 
 @media (max-width: 767px) {
@@ -395,6 +396,9 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-ended { margin: 10px 12px; }
   /* 手機的捲動區就是對話欄，按鈕貼在它底部：讓捲動區停在回饋按鈕上方，底下那一條只放回饋按鈕 */
   .solo-conversation:not(:has(> .solo-composer)) { margin-bottom: calc(16px + 44px + 12px + env(safe-area-inset-bottom)); padding-bottom: 0; }
+  /* 下面還有老師的資料／查一查那一排時，回饋按鈕的位置改留在那一排下面 */
+  .solo-conversation:not(:has(> .solo-composer)):has(~ .solo-dock-slot:not(:empty)) { margin-bottom: 0; }
+  .solo-conversation:not(:has(> .solo-composer)) ~ .solo-dock-slot { margin-bottom: calc(16px + 44px + 12px + env(safe-area-inset-bottom)); }
   .solo-action-status,
   .solo-action-error { margin: 10px 12px; }
 }

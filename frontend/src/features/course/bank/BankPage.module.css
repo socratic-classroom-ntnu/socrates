@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   /* AppShell 的內容欄會跟著內容長高，100% 擋不住；用視窗高度，列表才會在卡片裡自己捲、按鈕留在畫面上。
-     扣掉外框底部替意見回饋圓鈕留的空間（app-shell.css），右下的「收進我的題目」「✓ 已收進」才不會被圓鈕壓住；
+     扣掉外框底部替意見回饋圓鈕留的空間（app-shell.css），右下的「使用這題」「✓ 已收進」才不會被圓鈕壓住；
      那段空間已經比原本的底部內距大，所以底部不再加內距 */
   height: calc(100dvh - var(--app-floating-clearance, 0px));
   min-height: 0;

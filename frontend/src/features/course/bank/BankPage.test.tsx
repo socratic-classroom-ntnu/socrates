@@ -157,13 +157,13 @@ describe('header actions', () => {
     expect(within(screen.getByRole('dialog', { name: '建立題目' })).getByRole('region', { name: 'AI 出題' })).toBeInTheDocument()
   })
 
-  // 老師一律從課程頁的「新增活動」出題：題庫頁兩個分頁都不能直接出成活動
-  test.each(['/teach/bank/mine', '/teach/bank/store'])('%s has no 使用這題 and points to 新增活動 instead', async url => {
-    open(url)
+  // 題庫頁找到的題目可以直接用：兩個分頁的預覽都有「使用這題」，打開的是選課視窗（流程在 CoursePickerDialog.test）
+  test.each(['/teach/bank/mine', '/teach/bank/store'])('%s offers 使用這題, which asks for a course', async url => {
+    open(url, { 'GET /courses': { teaching: [], learning: [] } })
     const preview = await screen.findByRole('region', { name: /電車難題|說謊救朋友|自己的題目/ })
     expect(within(preview).getByRole('button', { name: '先試一次' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '使用這題' })).not.toBeInTheDocument()
-    expect(preview).toHaveTextContent('要出成活動，到課程頁按「新增活動」，在右邊的題庫推薦或「查看所有題目」裡挑。')
+    await act(async () => { fireEvent.click(within(preview).getByRole('button', { name: '使用這題' })) })
+    expect(await screen.findByRole('dialog', { name: '你還沒有課程' })).toBeInTheDocument()
   })
 
   test('＋ 建立題目 focuses the title field', async () => {

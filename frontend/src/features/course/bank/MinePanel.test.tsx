@@ -53,8 +53,8 @@ test('lists my questions with the first scenario line and previews the first one
   expect(first).toHaveTextContent('有些學校規定一進教室就把手機放進講台的盒子。')
   expect(first).not.toHaveTextContent('第二行')
   const preview = screen.getByRole('region', { name: '上課該不該把手機交出去？' })
-  expect(preview).toHaveTextContent('要出成活動，到課程頁按「新增活動」，在右邊的題庫推薦或「查看所有題目」裡挑。')
-  expect(within(preview).queryByRole('button', { name: '使用這題' })).not.toBeInTheDocument()
+  expect(preview).toHaveTextContent('放進課程後會變成新的活動，原本的活動不受影響。')
+  expect(within(preview).getByRole('button', { name: '使用這題' })).toBeEnabled()
   await waitFor(() => expect(where()).toBe('/teach/bank/mine?item=phone'))
 })
 

@@ -5,6 +5,7 @@ import { Button, ButtonLink, FormError, iconButtonClass } from '../../../ui'
 import type { BankItem, MyBank } from './BankPage'
 import { BankItemDialog } from './BankItemDialog'
 import { BankListPreview } from './BankListPreview'
+import { CoursePickerDialog } from './CoursePickerDialog'
 import { DeleteBankItemDialog } from './DeleteBankItemDialog'
 import { ShelfIcon } from './icons'
 import { matchesSearch } from './sameQuestion'
@@ -12,12 +13,11 @@ import { nextAfterDelete, useSelectedItem } from './selection'
 import { TrialAction, trialNote, useTrialRecords } from './Trial'
 import styles from './BankPage.module.css'
 
-type Open = { kind: 'edit'; item: BankItem } | { kind: 'delete'; item: BankItem } | null
+type Open = { kind: 'use'; item: BankItem } | { kind: 'edit'; item: BankItem } | { kind: 'delete'; item: BankItem } | null
 
 /**
  * 題庫頁的「我的題目」分頁（題庫 1/3〈個人題庫〉；Figma 1706-605）：老師自己建立的題目、從題庫商店收進來的，
- * 和建立活動時自動存的一份，最近放進來的在上面。搜尋＋預覽；⋮ 編輯／刪除只動這一份。
- * 這裡不直接出成活動：老師一律從課程頁的「新增活動」走（再「從題庫挑選」），底部說明指過去。
+ * 和建立活動時自動存的一份，最近放進來的在上面。搜尋＋預覽；⋮ 編輯／刪除只動這一份；「使用這題」開選課視窗。
  * 列表由 BankPage 持有（題庫商店分頁「收進我的題目」也要改它）。
  */
 export function MinePanel({ bank, query, onCreate }: {
@@ -91,8 +91,10 @@ export function MinePanel({ bank, query, onCreate }: {
       </>}
       note={item => trialNote(records.data, item)}
       footnote={t('mine.footnote')}
+      footerActions={item => <Button variant="dark" onClick={() => setOpen({ kind: 'use', item })}>{t('use')}</Button>}
     />
     {open?.kind === 'edit' && <BankItemDialog item={open.item} onClose={() => setOpen(null)} onSaved={edited} />}
+    {open?.kind === 'use' && <CoursePickerDialog source={{ kind: 'bankItem', id: open.item.id, title: open.item.title }} onClose={() => setOpen(null)} />}
     {open?.kind === 'delete' && <DeleteBankItemDialog title={open.item.title} itemId={open.item.id}
       onCancel={() => setOpen(null)} onDeleted={() => deleted(open.item)} />}
   </>

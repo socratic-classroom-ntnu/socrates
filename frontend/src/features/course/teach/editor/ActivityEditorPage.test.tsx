@@ -502,7 +502,8 @@ describe('question from the URL (題庫 1/3)', () => {
     openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => { if (fail) throw new ApiError(500, 'INTERNAL'); return item } })
     const retry = await screen.findByRole('button', { name: '重試' })
     expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('')
-    expect(where()).toBe('/teach/courses/c-1/activities/new?bankItem=b-1')
+    // 讀過就從網址拿掉，重試只在這一頁（重新整理不會再讀一次，免得蓋掉之後寫的）
+    expect(where()).toBe('/teach/courses/c-1/activities/new')
     fail = false
     await act(async () => { fireEvent.click(retry) })
     await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('借錢不還'))
@@ -753,7 +754,7 @@ describe('pick a question while creating (題庫 2/3)', () => {
 
 describe('先試一次 while creating (題庫 3/3)', () => {
   const trialRoute = <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />
-  function openNewAt(url: string | { pathname: string; state?: unknown }, routes: Record<string, unknown> = {}) {
+  function openNewAt(url: string | { pathname: string; search?: string; state?: unknown }, routes: Record<string, unknown> = {}) {
     const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, 'GET /teacher-bank/items': { items: [] }, ...routes })
     renderAt(url, '/__none', null, <>{editorRoutes}{trialRoute}</>)
     return calls
@@ -791,6 +792,54 @@ describe('先試一次 while creating (題庫 3/3)', () => {
     expect(screen.queryByRole('dialog', { name: /找到/ })).toBeNull()
     // navigation state 拿掉了：之後重新整理照平常的規則
     await waitFor(() => expect(screen.getByTestId('where').dataset.state).toBe(''))
+  })
+
+  // 第四輪審查：題目第一次讀取失敗、老師自己寫完並試答，回來時同一題讀得到了——不能拿原題蓋掉老師寫的。
+  // 拆成兩段：出發時試答的返回網址已經不帶題目；回來時就算網址還帶著題目，也用這一頁剛才的表單
+  test('a question that failed to load is not carried to the trial and back', async () => {
+    openNewAt('/teach/courses/c-1/activities/new?bankItem=b-1', {
+      'GET /teacher-bank/items/b-1': () => { throw new ApiError(500, 'INTERNAL') }, 'POST /solo/trials': { trial_id: 't-1' },
+    })
+    // 這頁很大，用文字和標籤找，不用整頁的 role 查詢
+    await screen.findByText('重試')
+    fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: '第三週倫理討論' } })
+    fireEvent.change(screen.getByLabelText(/^情境描述/), { target: { value: '一輛失控的電車正駛向五名工人。' } })
+    await act(async () => { fireEvent.click(screen.getByText('先試一次')) })
+    await waitFor(() => expect(where()).toMatch(/^\/teach\/trials\/t-1\?returnTo=/))
+    expect(new URLSearchParams(where()!.split('?')[1]).get('returnTo')).toBe('/teach/courses/c-1/activities/new')
+  })
+
+  test('back from a trial, a question still in the address does not overwrite the form or its local copy', async () => {
+    const written = { ...emptyForm(), title: '第三週倫理討論', scenario: '一輛失控的電車正駛向五名工人。', end: endPicked }
+    await saveActivityDraft('u-1:new:c-1', written, new Date().toISOString())
+    const item = { id: 'b-1', title: '原題', scenario: '原題的情境', created_at: 1, updated_at: 1 }
+    const calls = openNewAt({ pathname: '/teach/courses/c-1/activities/new', search: '?bankItem=b-1', state: { fromTrial: true } }, { 'GET /teacher-bank/items/b-1': item })
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('第三週倫理討論'))
+    await waitFor(() => expect(where()).toBe('/teach/courses/c-1/activities/new'))
+    // 等過本機暫存的 300ms，確定沒有把原題存回去
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)) })
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('第三週倫理討論')
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue('一輛失控的電車正駛向五名工人。')
+    const kept = await loadActivityDraft('u-1:new:c-1')
+    expect(kept?.form.title).toBe('第三週倫理討論')
+    expect(kept?.form.end).toEqual(endPicked)
+    // 從試答回來不再讀那一題
+    expect(calls.some(call => call.key === 'GET /teacher-bank/items/b-1')).toBe(false)
+  })
+
+  // 同一件事走重新整理：讀取失敗後網址已經不帶題目，重新整理照平常的規則問要不要恢復，不會再讀原題蓋上去
+  test('after a failed read, a reload offers what was written instead of the question', async () => {
+    const item = { id: 'b-1', title: '原題', scenario: '原題的情境', created_at: 1, updated_at: 1 }
+    openNewAt('/teach/courses/c-1/activities/new?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => { throw new ApiError(500, 'INTERNAL') } })
+    await screen.findByText('重試')
+    fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: '我自己寫的' } })
+    await waitFor(async () => expect((await loadActivityDraft('u-1:new:c-1'))?.form.title).toBe('我自己寫的'))
+    const url = where()!
+    cleanup()
+    openNewAt(url, { 'GET /teacher-bank/items/b-1': item })
+    await screen.findByRole('dialog', { name: /找到/ })
+    await click('恢復')
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('我自己寫的')
   })
 
   test('a reload after coming back follows the usual rule and offers to restore', async () => {

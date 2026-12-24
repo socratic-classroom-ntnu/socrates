@@ -227,20 +227,27 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     changedNow.current = false
   }
 
-  // 新增活動頁網址帶的題目（題庫 1/3〈新增活動頁帶入題目〉）：只在打開時讀一次
+  // 新增活動頁網址帶的題目（題庫 1/3〈新增活動頁帶入題目〉）：只在打開時讀一次。
+  // 從試答回來時，表單就是這一頁剛才的內容（本機暫存），不再帶入題目
   const [searchParams, setSearchParams] = useSearchParams()
-  const [source] = useState(() => view ? null : questionSource(searchParams))
+  const [source] = useState(() => view || fromTrial ? null : questionSource(searchParams))
   const prefill = useQuestionPrefill(source, question => {
     edits.current += 1
     setForm(current => ({ ...current, ...question }))
     setDirty(true)
-  }, () => setSearchParams(current => {
-    // 帶入一次就從網址拿掉，之後重新整理照本機暫存平常的規則
-    const next = new URLSearchParams(current)
-    next.delete('topic')
-    next.delete('bankItem')
-    return next
-  }, { replace: true }))
+  })
+  // 讀到就從網址拿掉（不等結果）：重新整理或試答回來都不會再讀一次原題、蓋掉老師後來寫的，
+  // 讀取失敗的重試只在這一頁。navigation state（試答回來的 fromTrial）要留著，暫存才會被採用
+  const carriesQuestion = !view && questionSource(searchParams) !== null
+  useEffect(() => {
+    if (!carriesQuestion) return
+    setSearchParams(current => {
+      const next = new URLSearchParams(current)
+      next.delete('topic')
+      next.delete('bankItem')
+      return next
+    }, { replace: true, state: location.state })
+  }, [carriesQuestion, setSearchParams, location.state])
   const prefilling = prefill.status === 'loading'
 
   // 讀題目時先不碰本機暫存；帶入成功時帶入的題目優先，不問要不要恢復

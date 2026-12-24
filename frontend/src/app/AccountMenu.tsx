@@ -52,7 +52,7 @@ export function AccountMenu({ variant }: { variant: 'sidebar' | 'collapsed' | 't
     : <><Avatar name={name} src={avatarUrl} />{who('account-menu__name')}<span className="account-menu__chevron" aria-hidden="true">›</span></>
 
 
-  return <div className={'account-menu' + (compact ? ' account-menu--compact' : '')}>
+  return <div data-tour={variant === 'topbar' ? undefined : 'profile-menu'} className={'account-menu' + (compact ? ' account-menu--compact' : '')}>
     <Menu
       label={t('account.menu')}
       trigger={trigger}

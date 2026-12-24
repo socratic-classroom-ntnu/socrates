@@ -11,7 +11,7 @@ export interface components { schemas: {
   "AIConnectionView": { "mode": "system" | "own"; "system": components["schemas"]["AIConnectionSystemView"]; "own": (components["schemas"]["AIConnectionOwnView"] | null) };
   "AISettingsView": { "default_profile_id": (string | null); "fallback_profile_id": (string | null); "model_matrix": Record<string, string>; "budgets": Record<string, unknown>; "revision": number };
   "AIStudentCreatedView": { "account_id": string; "membership_id": string; "alias": string; "persona_id": string; "model": string; "provider_profile_id"?: (string | null) };
-  "AccountView": { "id": string; "username": string; "email": string; "email_masked": string; "verified": boolean; "authority_state": "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "verification_delivery"?: (components["schemas"]["VerificationDelivery"] | null); "csrf_token": string; "points": number; "achievements": Array<string>; "locale"?: ("zh-Hant" | "zh-Hans" | "en" | "es" | null); "kind": "guest" | "expired_guest" | "registered" | "deleted"; "account_role": "student" | "teacher"; "is_admin": boolean; "guest_expires_at"?: (number | null); "display_name": string; "avatar_updated_at"?: (number | null) };
+  "AccountView": { "id": string; "username": string; "email": string; "email_masked": string; "verified": boolean; "authority_state": "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "verification_delivery"?: (components["schemas"]["VerificationDelivery"] | null); "csrf_token": string; "points": number; "achievements": Array<string>; "locale"?: ("zh-Hant" | "zh-Hans" | "en" | "es" | null); "kind": "guest" | "expired_guest" | "registered" | "deleted"; "account_role": "student" | "teacher"; "student_tour_completed": boolean; "teacher_tour_completed": boolean; "is_admin": boolean; "guest_expires_at"?: (number | null); "display_name": string; "avatar_updated_at"?: (number | null) };
   "ActivityDetailsUpdate": { "title"?: (string | null); "ends_at"?: (number | null) };
   "ActivityDraft": { "title": string; "scenario": string; "starts_at"?: (number | null); "ends_at": number };
   "ActivityDraftGenerated": { "title": string; "scenario": string; "sources": Array<components["schemas"]["ActivityDraftSource"]>; "suggestion"?: (string | null) };
@@ -131,7 +131,7 @@ export interface components { schemas: {
   "LibraryClassroomView": { "id": string; "title": string; "revision": number };
   "LocaleUpdate": { "locale": "zh-Hant" | "zh-Hans" | "en" | "es" };
   "Login": { "login": string; "password": string };
-  "LoginView": { "id": string; "username": string; "email": string; "email_masked": string; "verified": boolean; "authority_state": "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "verification_delivery"?: (components["schemas"]["VerificationDelivery"] | null); "csrf_token": string; "points": number; "achievements": Array<string>; "locale"?: ("zh-Hant" | "zh-Hans" | "en" | "es" | null); "kind": "guest" | "expired_guest" | "registered" | "deleted"; "account_role": "student" | "teacher"; "is_admin": boolean; "guest_expires_at"?: (number | null); "display_name": string; "avatar_updated_at"?: (number | null); "guest_merge": "MERGED" | "NONE" | "REFUSED_TEACHER" };
+  "LoginView": { "id": string; "username": string; "email": string; "email_masked": string; "verified": boolean; "authority_state": "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "verification_delivery"?: (components["schemas"]["VerificationDelivery"] | null); "csrf_token": string; "points": number; "achievements": Array<string>; "locale"?: ("zh-Hant" | "zh-Hans" | "en" | "es" | null); "kind": "guest" | "expired_guest" | "registered" | "deleted"; "account_role": "student" | "teacher"; "student_tour_completed": boolean; "teacher_tour_completed": boolean; "is_admin": boolean; "guest_expires_at"?: (number | null); "display_name": string; "avatar_updated_at"?: (number | null); "guest_merge": "MERGED" | "NONE" | "REFUSED_TEACHER" };
   "MailRequest": { "email": string };
   "MailRequestView": { "status": "REQUEST_RECORDED"; "message": string };
   "MaintenanceWindow": { "date": string; "start": string; "end": string };
@@ -139,6 +139,7 @@ export interface components { schemas: {
   "ModelDiscoveryView": { "provider_profile_id": string; "adapter": "openrouter" | "openai" | "anthropic" | "gemini" | "openai-compatible"; "models": Array<components["schemas"]["DiscoveredModel"]>; "manual_model_id_allowed": boolean; "observed_at": number };
   "ModelOption": { "id": string; "name": string; "provider": (string | null); "free": boolean };
   "NotificationReadInput": { "id": string };
+  "OnboardingComplete": { "audience": "student" | "teacher" };
   "Option": { "id": string; "text": string };
   "OtherSuggestionRequest": { "question_id": string; "title": string; "scenario": string; "existing_options"?: Array<string>; "room_id"?: (string | null) };
   "OtherSuggestionView": { "suggestion_text": string; "suggestion_id": string; "suggestion_model"?: (string | null); "suggestion_provider": string; "provider_profile_id"?: (string | null); "classroom_owner_id"?: (string | null) };
@@ -267,7 +268,7 @@ export interface requestComponents { schemas: {
   "AIConnectionView": { "mode": "system" | "own"; "system": requestComponents["schemas"]["AIConnectionSystemView"]; "own": (requestComponents["schemas"]["AIConnectionOwnView"] | null) };
   "AISettingsView": { "default_profile_id": (string | null); "fallback_profile_id": (string | null); "model_matrix": Record<string, string>; "budgets": Record<string, unknown>; "revision": number };
   "AIStudentCreatedView": { "account_id": string; "membership_id": string; "alias": string; "persona_id": string; "model": string; "provider_profile_id"?: (string | null) };
-  "AccountView": { "id": string; "username": string; "email": string; "email_masked"?: string; "verified": boolean; "authority_state"?: "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "verification_delivery"?: (requestComponents["schemas"]["VerificationDelivery"] | null); "csrf_token": string; "points": number; "achievements": Array<string>; "locale"?: ("zh-Hant" | "zh-Hans" | "en" | "es" | null); "kind"?: "guest" | "expired_guest" | "registered" | "deleted"; "account_role": "student" | "teacher"; "is_admin"?: boolean; "guest_expires_at"?: (number | null); "display_name"?: string; "avatar_updated_at"?: (number | null) };
+  "AccountView": { "id": string; "username": string; "email": string; "email_masked"?: string; "verified": boolean; "authority_state"?: "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "verification_delivery"?: (requestComponents["schemas"]["VerificationDelivery"] | null); "csrf_token": string; "points": number; "achievements": Array<string>; "locale"?: ("zh-Hant" | "zh-Hans" | "en" | "es" | null); "kind"?: "guest" | "expired_guest" | "registered" | "deleted"; "account_role": "student" | "teacher"; "student_tour_completed"?: boolean; "teacher_tour_completed"?: boolean; "is_admin"?: boolean; "guest_expires_at"?: (number | null); "display_name"?: string; "avatar_updated_at"?: (number | null) };
   "ActivityDetailsUpdate": { "title"?: (string | null); "ends_at"?: (number | null) };
   "ActivityDraft": { "title": string; "scenario": string; "starts_at"?: (number | null); "ends_at": number };
   "ActivityDraftGenerated": { "title": string; "scenario": string; "sources": Array<requestComponents["schemas"]["ActivityDraftSource"]>; "suggestion"?: (string | null) };
@@ -387,7 +388,7 @@ export interface requestComponents { schemas: {
   "LibraryClassroomView": { "id": string; "title": string; "revision": number };
   "LocaleUpdate": { "locale": "zh-Hant" | "zh-Hans" | "en" | "es" };
   "Login": { "login": string; "password": string };
-  "LoginView": { "id": string; "username": string; "email": string; "email_masked"?: string; "verified": boolean; "authority_state"?: "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "verification_delivery"?: (requestComponents["schemas"]["VerificationDelivery"] | null); "csrf_token": string; "points": number; "achievements": Array<string>; "locale"?: ("zh-Hant" | "zh-Hans" | "en" | "es" | null); "kind"?: "guest" | "expired_guest" | "registered" | "deleted"; "account_role": "student" | "teacher"; "is_admin"?: boolean; "guest_expires_at"?: (number | null); "display_name"?: string; "avatar_updated_at"?: (number | null); "guest_merge": "MERGED" | "NONE" | "REFUSED_TEACHER" };
+  "LoginView": { "id": string; "username": string; "email": string; "email_masked"?: string; "verified": boolean; "authority_state"?: "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "verification_delivery"?: (requestComponents["schemas"]["VerificationDelivery"] | null); "csrf_token": string; "points": number; "achievements": Array<string>; "locale"?: ("zh-Hant" | "zh-Hans" | "en" | "es" | null); "kind"?: "guest" | "expired_guest" | "registered" | "deleted"; "account_role": "student" | "teacher"; "student_tour_completed"?: boolean; "teacher_tour_completed"?: boolean; "is_admin"?: boolean; "guest_expires_at"?: (number | null); "display_name"?: string; "avatar_updated_at"?: (number | null); "guest_merge": "MERGED" | "NONE" | "REFUSED_TEACHER" };
   "MailRequest": { "email": string };
   "MailRequestView": { "status": "REQUEST_RECORDED"; "message": string };
   "MaintenanceWindow": { "date": string; "start": string; "end": string };
@@ -395,6 +396,7 @@ export interface requestComponents { schemas: {
   "ModelDiscoveryView": { "provider_profile_id": string; "adapter": "openrouter" | "openai" | "anthropic" | "gemini" | "openai-compatible"; "models": Array<requestComponents["schemas"]["DiscoveredModel"]>; "manual_model_id_allowed": boolean; "observed_at": number };
   "ModelOption": { "id": string; "name": string; "provider": (string | null); "free": boolean };
   "NotificationReadInput": { "id": string };
+  "OnboardingComplete": { "audience": "student" | "teacher" };
   "Option": { "id": string; "text": string };
   "OtherSuggestionRequest": { "question_id": string; "title": string; "scenario": string; "existing_options"?: Array<string>; "room_id"?: (string | null) };
   "OtherSuggestionView": { "suggestion_text": string; "suggestion_id": string; "suggestion_model"?: (string | null); "suggestion_provider": string; "provider_profile_id"?: (string | null); "classroom_owner_id"?: (string | null) };
@@ -525,6 +527,9 @@ export interface paths {
   };
   "/account/locale": {
     "put": { body: requestComponents["schemas"]["LocaleUpdate"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["AccountView"]; responseMedia: "application/json"; path: never; query: never };
+  };
+  "/account/onboarding": {
+    "patch": { body: requestComponents["schemas"]["OnboardingComplete"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["AccountView"]; responseMedia: "application/json"; path: never; query: never };
   };
   "/account/password": {
     "put": { body: requestComponents["schemas"]["ChangePasswordRequest"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["ChangePasswordView"]; responseMedia: "application/json"; path: never; query: never };

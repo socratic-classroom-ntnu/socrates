@@ -62,7 +62,7 @@ export function MinePage() {
   const empty = items !== null && items.length === 0
   const createButton = <Button variant="dark" disabled={items === null} onClick={() => setOpen({ kind: 'create' })}>{t('mine.create')}</Button>
 
-  return <main className={styles.page}>
+  return <main data-tour="teacher-bank-main" className={styles.page}>
     <header className={styles.headerRow}>
       <div className={styles.header}>
         <h1 className={styles.title}>{t('mine.title')}</h1>

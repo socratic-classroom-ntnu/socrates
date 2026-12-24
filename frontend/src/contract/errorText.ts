@@ -135,6 +135,7 @@ const CODES: Record<string, string> = {
   KNOWN_ACTION_REQUIRED: '不支援這個操作。',
   LOBBY_REQUIRED: '課堂已經開始，這個操作只能在開課前進行。',
   LOGIN_REQUIRED: '請先登入。',
+  ONBOARDING_ROLE_MISMATCH: '新手導覽身分與目前帳號不符，請重新整理後再試。',
   ORIGIN_BINDING_REQUIRED: '請從正式網址開啟本網站後再試。',
   PERSONAL_CONFIRM_REQUIRED: '導師的摘要還沒準備好，或已經處理過，請重新整理後再操作。',
   PERSONAL_DIALOGUE_REQUIRED: '你在這一題還沒有個人對話，請先作答。',

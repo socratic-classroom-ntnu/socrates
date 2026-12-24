@@ -36,6 +36,7 @@ from app.modules.identity_access.contracts import (
     DeleteAccountRequest,
     DeleteAccountView,
     DeleteAccountCoursesView,
+    OnboardingComplete,
 )
 from app.modules.identity_access import avatar
 from app.modules.identity_access.account_deletion import (
@@ -100,6 +101,19 @@ def update_locale(body: LocaleUpdate, request: Request):
     with transaction() as db:
         a, s = account(db, request, mutation=True, verified=False, allow_guest=True)
         auth.set_locale(a, body.locale)
+        return auth.account_view(db, a, s.csrf_token)
+
+
+@router.patch("/account/onboarding", response_model=AccountView)
+def complete_onboarding(body: OnboardingComplete, request: Request):
+    with transaction() as db:
+        a, s = account(db, request, mutation=True, verified=False, allow_guest=True)
+        if body.audience != a.account_role:
+            raise DomainError("ONBOARDING_ROLE_MISMATCH", 403)
+        if body.audience == "teacher":
+            a.teacher_tour_completed = True
+        else:
+            a.student_tour_completed = True
         return auth.account_view(db, a, s.csrf_token)
 
 

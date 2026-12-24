@@ -66,7 +66,7 @@ export function StorePage() {
   const loading = store.loading && !store.data
   const emptyText = loading ? t('loading') : t('noMatch')
 
-  return <main className={styles.page}>
+  return <main data-tour="teacher-store-main" className={styles.page}>
     <header className={styles.header}>
       <h1 className={styles.title}>{t('store.title')}</h1>
       <p className={styles.lead}>{t('store.lead')}</p>

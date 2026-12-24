@@ -510,6 +510,25 @@ describe('question from the URL (題庫 1/3)', () => {
     expect(screen.queryByRole('button', { name: '重試' })).toBeNull()
   })
 
+  // 讀取失敗後老師自己寫了：重試拿掉，讀到的題目沒有機會蓋過他寫的
+  test('after a failed read, writing the name or scenario takes the retry away', async () => {
+    openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => { throw new ApiError(500, 'INTERNAL') } })
+    await screen.findByText('重試')
+    fireEvent.change(screen.getByLabelText(/^情境描述/), { target: { value: '我自己寫的情境' } })
+    expect(screen.queryByText('重試')).toBeNull()
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue('我自己寫的情境')
+  })
+
+  test('after a failed read, restoring the local draft takes the retry away too', async () => {
+    await saveActivityDraft(draftKey, { ...emptyForm(), title: '本機寫到一半' }, new Date().toISOString())
+    openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => { throw new ApiError(500, 'INTERNAL') } })
+    await screen.findByText('重試')
+    await screen.findByRole('dialog', { name: /找到/ })
+    await click('恢復')
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('本機寫到一半')
+    expect(screen.queryByText('重試')).toBeNull()
+  })
+
   test('the question wins over a local draft and becomes the new local draft', async () => {
     await saveActivityDraft(draftKey, { ...emptyForm(), title: '本機寫到一半' }, new Date().toISOString())
     openWith('?topic=t-1', { 'GET /solo/practice/bank': [topic] })

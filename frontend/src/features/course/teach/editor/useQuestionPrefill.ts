@@ -76,7 +76,8 @@ export function useQuestionPrefill(source: QuestionSource | null, onFilled: (que
   }, [source, attempt])
 
   const retry = useCallback(() => setAttempt(current => current + 1), [])
-  /** Another question was filled in by hand (題庫 2/3): the "not found" notice no longer applies. */
-  const dismiss = useCallback(() => setStatus(current => current === 'notFound' ? 'none' : current), [])
-  return { status, error, retry, dismiss }
+  /** The teacher wrote, restored or picked the question themselves: the notice and its retry go,
+   * so nothing read later can land over what they have. (Nothing can be edited while it loads.) */
+  const abandon = useCallback(() => setStatus(current => current === 'notFound' || current === 'failed' ? 'none' : current), [])
+  return { status, error, retry, abandon }
 }

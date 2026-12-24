@@ -254,7 +254,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const draftKey = mode === 'readonly' || !account || prefilling ? null
     : activityDraftKey(account.id, view ? { kind: 'activity', activityId: view.id } : { kind: 'new', courseId: course.id })
   const recovery = useActivityDraftRecovery({
-    key: draftKey, form, setForm: restored => { edits.current += 1; setForm(restored); setDirty(true) }, dirty, baseline,
+    key: draftKey, form, setForm: restored => { edits.current += 1; setForm(restored); setDirty(true); prefill.abandon() }, dirty, baseline,
     skipOffer: prefill.status === 'filled',
     adopt: fromTrial,
   })
@@ -297,6 +297,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   }, [focusField])
 
   function change(next: ActivityForm) {
+    // 老師自己動了活動名稱或情境：網址帶的題目讀取失敗留下的「重試」拿掉，之後讀到的不會蓋過他寫的
+    if (next.title !== form.title || next.scenario !== form.scenario) prefill.abandon()
     edits.current += 1
     setForm(next)
     setDirty(true)
@@ -314,7 +316,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     setClientProblems([])
     setServerProblems([])
     setFailure(null)
-    prefill.dismiss()
+    prefill.abandon()
     setClosed(false)
     setFocusField('title')
   }

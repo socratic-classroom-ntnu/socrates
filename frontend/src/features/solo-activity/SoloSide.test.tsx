@@ -621,6 +621,41 @@ test('on a phone two buttons above the answer box open the tabs in a sheet', asy
   }
 })
 
+test('on a phone the sheet can be lowered with a material open, and opening one raises it again', async () => {
+  const restore = onPhone()
+  try {
+    routes({ '/activities/a-1/materials': { items } })
+    jest.mocked(typedApi).mockResolvedValue(found({ material: { material_id: 'm-2', title: 'Justice: Episode 01', excerpt: '做與允許' } }) as never)
+    const { dock } = showOnPhone()
+    await within(dock).findByLabelText('4 份')
+    fireEvent.click(within(dock).getByRole('button', { name: /老師的資料/ }))
+    const sheet = screen.getByRole('dialog')
+    const lower = () => within(sheet).queryByRole('button', { name: '縮回半高' })
+    fireEvent.click(within(sheet).getByRole('button', { name: /Justice: Episode 01/ }))
+    fireEvent.click(lower() as HTMLElement)
+    expect(within(sheet).getByRole('button', { name: '拉高到全螢幕' })).toBeInTheDocument()
+    expect(within(sheet).getByTitle('YouTube 影片：Justice: Episode 01')).toBeInTheDocument()
+
+    // Another one opened from the list takes the whole sheet, as before.
+    fireEvent.click(within(sheet).getByRole('button', { name: '老師的資料' }))
+    expect(lower()).not.toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: /Doing vs\. Allowing Harm/ }))
+    expect(lower()).toBeInTheDocument()
+
+    // So does 打開 on a passage 查一查 found, even in the material already open behind that tab.
+    fireEvent.click(within(sheet).getByRole('button', { name: '老師的資料' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: /Justice: Episode 01/ }))
+    fireEvent.click(lower() as HTMLElement)
+    fireEvent.click(within(sheet).getByRole('tab', { name: /查一查/ }))
+    fireEvent.change(within(sheet).getByRole('searchbox'), { target: { value: '做與允許' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: '查' }))
+    fireEvent.click(await within(sheet).findByRole('button', { name: '打開' }))
+    expect(lower()).toBeInTheDocument()
+  } finally {
+    restore()
+  }
+})
+
 test('on a phone 查一查 opens with the search box and goes back to the answer box', async () => {
   const restore = onPhone()
   try {

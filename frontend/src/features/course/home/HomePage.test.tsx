@@ -359,10 +359,26 @@ test('create=1 opens the create-course drawer for a teacher and closing removes 
   expect(where()).toBe('/?tab=teach')
 })
 
-// 題庫不再直接出成活動（老師一律從課程頁「新增活動」走）：舊網址上殘留的 ?topic= 不會帶進新課程
-test('a topic left in an old address does not carry into a new course', async () => {
+test('closing the drawer opened from the bank also clears topic and bankItem', async () => {
+  open({ teaching: [teaching] }, '/?tab=teach&create=1&topic=t-1&bankItem=b-1', { 'GET /auth/me': signedInTeacher })
+  const dialog = await screen.findByRole('dialog', { name: '建立課程' })
+  fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+  expect(where()).toBe('/?tab=teach')
+})
+
+test('create=1 with bankItem opens the new course\'s new-activity page with that question', async () => {
+  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /courses': { teaching: [], learning: [] }, 'POST /courses': { id: 'c-1' } })
+  renderAt('/?tab=teach&create=1&bankItem=b-1', '/', <HomePage />)
+  fireEvent.change(await screen.findByLabelText(/課程名稱/), { target: { value: '科技倫理' } })
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '建立課程' })) })
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1/activities/new?bankItem=b-1'))
+})
+
+test('after closing a drawer opened from the bank, + create course opens the course page', async () => {
   mockApi({ 'GET /auth/me': signedInTeacher, 'GET /courses': { teaching: [teaching], learning: [] }, 'POST /courses': { id: 'c-1' } })
-  renderAt('/?tab=teach&create=1&topic=t-1&bankItem=b-1', '/', <HomePage />)
+  renderAt('/?tab=teach&create=1&topic=t-1', '/', <HomePage />)
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }))
+  fireEvent.click(screen.getByRole('button', { name: /建立課程/ }))
   fireEvent.change(await screen.findByLabelText(/課程名稱/), { target: { value: '科技倫理' } })
   await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '建立課程' })) })
   await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))

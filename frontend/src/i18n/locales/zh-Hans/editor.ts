@@ -34,6 +34,11 @@ const editor: Shape<typeof zhHant> = {
     stale: '活动状态已经改变，已重新整理',
     notFound: '找不到这个活动',
   },
+  prefill: {
+    loading: '正在带入题目…',
+    notFound: '找不到这个题目，可能已经被删除',
+    retry: '重试',
+  },
   locked: {
     title: '题目已锁定',
     body: '你仍然可以修改活动名称和结束时间。要改题目，请复制为新活动。',

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   addActivityMaterialLink, ApiError, api, uploadActivityMaterial, type ActivityMaterial, type ActivityMaterialChoice,
 } from '../../../../contract/classroomClient'
@@ -27,6 +27,7 @@ import { MATERIAL_LIMITS, MaterialsCard } from './MaterialsCard'
 import { type AiMaterialState, dismissKeys, emptyAiState, presentKeys, readMaterialSnapshot, saveMaterialSnapshot } from './aiMaterials'
 import { locate } from './problemText'
 import { useActivityDraftRecovery } from './useActivityDraftRecovery'
+import { questionSource, useQuestionPrefill } from './useQuestionPrefill'
 import '../../../../styles/editor.css'
 
 type View = components['schemas']['ActivityTeacherView']
@@ -226,10 +227,28 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     changedNow.current = false
   }
 
-  const draftKey = mode === 'readonly' || !account ? null
+  // 新增活動頁網址帶的題目（題庫 1/3〈新增活動頁帶入題目〉）：只在打開時讀一次
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [source] = useState(() => view ? null : questionSource(searchParams))
+  const prefill = useQuestionPrefill(source, question => {
+    edits.current += 1
+    setForm(current => ({ ...current, ...question }))
+    setDirty(true)
+  }, () => setSearchParams(current => {
+    // 帶入一次就從網址拿掉，之後重新整理照本機暫存平常的規則
+    const next = new URLSearchParams(current)
+    next.delete('topic')
+    next.delete('bankItem')
+    return next
+  }, { replace: true }))
+  const prefilling = prefill.status === 'loading'
+
+  // 讀題目時先不碰本機暫存；帶入成功時帶入的題目優先，不問要不要恢復
+  const draftKey = mode === 'readonly' || !account || prefilling ? null
     : activityDraftKey(account.id, view ? { kind: 'activity', activityId: view.id } : { kind: 'new', courseId: course.id })
   const recovery = useActivityDraftRecovery({
     key: draftKey, form, setForm: restored => { edits.current += 1; setForm(restored); setDirty(true) }, dirty, baseline,
+    skipOffer: prefill.status === 'filled',
     adopt: fromTrial,
   })
   const trial = useTrialStart(beforeTrial, readyForTrial)
@@ -279,7 +298,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   }
 
   // 從右側欄或挑選視窗帶入題目（題庫 2/3）：只換兩欄，跟打字一樣會進本機暫存；
-  // 收合的卡片展開、游標到活動名稱，上次存檔留下的錯誤一併清掉
+  // 收合的卡片展開、游標到活動名稱，上次存檔留下的錯誤和「找不到這個題目」一併清掉
   function applyQuestion(question: { title: string; scenario: string }, from: 'bank' | 'ai' = 'bank') {
     if (from === 'ai') setAiFilled(current => current + 1)
     edits.current += 1
@@ -288,6 +307,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     setClientProblems([])
     setServerProblems([])
     setFailure(null)
+    prefill.dismiss()
     setClosed(false)
     setFocusField('title')
   }
@@ -437,26 +457,26 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const startEditable = mode === 'new' || mode === 'draft' || (mode === 'published' && view?.status === 'scheduled')
   const readonlyAll = mode === 'readonly'
   // 讀網址帶的題目時表單先不能編輯
-  const frozen = readonlyAll
+  const frozen = readonlyAll || prefilling
 
   const buttons: ReactNode = {
     new: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="outline" className="editor-head__button" disabled={busy} onClick={() => void saveNew(false)}>{t('actions.saveToList')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveNew(true)}>{t('actions.create')}</Button>
+      <Button variant="outline" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveNew(false)}>{t('actions.saveToList')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveNew(true)}>{t('actions.create')}</Button>
     </>,
     draft: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="outline" className="editor-head__button" disabled={busy} onClick={() => void saveExisting(false)}>{t('actions.saveChanges')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveExisting(true)}>{t('actions.create')}</Button>
+      <Button variant="outline" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(false)}>{t('actions.saveChanges')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(true)}>{t('actions.create')}</Button>
     </>,
     published: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveExisting(true)}>{t('actions.saveChanges')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(true)}>{t('actions.saveChanges')}</Button>
     </>,
     locked: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy} onClick={() => void saveDetails()}>{t('actions.saveChanges')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveDetails()}>{t('actions.saveChanges')}</Button>
     </>,
     readonly: <ButtonLink variant="quiet" className="editor-head__button" to={coursePath}>{t('actions.back')}</ButtonLink>,
   }[mode]
@@ -473,7 +493,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     : null
 
   // 挑選視窗裡的「先試一次」「看試答紀錄」也要先把表單寫進本機暫存再走
-  return <BeforeTrialProvider value={beforeTrial}><main className="editor-page">
+  return <BeforeTrialProvider value={beforeTrial}><main className="editor-page" aria-busy={prefilling || undefined}>
     <header className="editor-head">
       <div className="editor-head__title">
         <nav className="editor-crumbs" aria-label={t('crumb')}><Link to="/?tab=teach">{t('crumb')}</Link><span aria-hidden="true">/</span><Link to={coursePath}>{course.name}</Link></nav>
@@ -496,6 +516,11 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     {banner}
     {problems.length > 0 && <ErrorSummary />}
     {failure !== null && <FormError role="alert">{errorMessage(t, failure)}</FormError>}
+    {prefilling && <p className="editor-banner" role="status">{t('prefill.loading')}</p>}
+    {prefill.status === 'notFound' && <FormError role="alert">{t('prefill.notFound')}</FormError>}
+    {prefill.status === 'failed' && <FormError role="alert">
+      {errorMessage(t, prefill.error)} <Button variant="outline" onClick={prefill.retry}>{t('prefill.retry')}</Button>
+    </FormError>}
     {gone && <FormError role="alert">{t('notices.notFound')} <Link to={coursePath}>{t('actions.toCourse')}</Link></FormError>}
 
     <div className="editor-columns">
@@ -512,8 +537,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
                 <legend>{t('fields.start')}</legend>
                 {startEditable ? <>
                   <div role="radiogroup" aria-label={t('fields.start')} className="segmented">
-                    <button type="button" role="radio" aria-checked={form.start.mode === 'now'} onClick={() => change({ ...form, start: { mode: 'now' } })}>{t('fields.startNow')}</button>
-                    <button type="button" role="radio" aria-checked={form.start.mode === 'at'} onClick={() => change({ ...form, start: form.start.mode === 'at' ? form.start : { mode: 'at', date: '', time: '' } })}>{t('fields.startAt')}</button>
+                    <button type="button" role="radio" aria-checked={form.start.mode === 'now'} disabled={prefilling} onClick={() => change({ ...form, start: { mode: 'now' } })}>{t('fields.startNow')}</button>
+                    <button type="button" role="radio" aria-checked={form.start.mode === 'at'} disabled={prefilling} onClick={() => change({ ...form, start: form.start.mode === 'at' ? form.start : { mode: 'at', date: '', time: '' } })}>{t('fields.startAt')}</button>
                   </div>
                   {form.start.mode === 'at' && <DateTimeField id="start" label={t('fields.start')} value={form.start} invalid={Boolean(fieldError('start'))}
                     describedBy={describedBy(fieldError('start') && 'start-error', !readonlyAll && 'editor-window-hint')}

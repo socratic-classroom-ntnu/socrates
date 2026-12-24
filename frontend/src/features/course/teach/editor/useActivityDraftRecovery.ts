@@ -9,6 +9,8 @@ type Options = {
   dirty: boolean
   /** What the page loaded; a snapshot equal to it is cleared without asking. */
   baseline?: ActivityForm
+  /** The form was just filled from a question in the URL: it wins over what this device kept, so nothing is offered. */
+  skipOffer?: boolean
   /** Back from 先試一次: what this device kept is this page's own form, so it is put back without asking. */
   adopt?: boolean
 }
@@ -21,7 +23,7 @@ const DEBOUNCE_MS = 300
  * Keeps an unfinished form on this device: saves 300ms after the last change, flushes when the
  * page hides, unloads or the editor unmounts, and on load offers what it found without overwriting the server copy.
  */
-export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, adopt = false }: Options) {
+export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, skipOffer = false, adopt = false }: Options) {
   const [found, setFound] = useState<ActivityDraftSnapshot | null>(null)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   // 哪個 key 已經讀完本機暫存（讀完之前不能從題庫帶入，免得帶入的內容又被當成沒寫完的內容問一次）
@@ -30,6 +32,8 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, 
   const latest = useRef({ key, form, dirty, choosing: false })
   const compareWith = useRef<string | null>(null)
   compareWith.current = baseline ? comparable(baseline) : null
+  const skip = useRef(skipOffer)
+  skip.current = skipOffer
   const adopting = useRef(adopt)
   adopting.current = adopt
   const apply = useRef(setForm)
@@ -57,6 +61,8 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, baseline, 
     if (!key) return
     // 只看打開這一刻：回來之後頁面會把 navigation state 拿掉，之後重新整理照平常的規則
     const adoptNow = adopting.current
+    // 從試答回來時，暫存的就是這一頁剛才的表單，比網址帶的題目優先（網址的題目讀失敗留在網址上、回來才讀到時）
+    if (skip.current && !adoptNow) { setCheckedKey(key); return }
     let live = true
     void purgeExpiredActivityDrafts(new Date()).then(() => loadActivityDraft(key)).then(async snapshot => {
       if (!live) return

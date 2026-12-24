@@ -7,7 +7,9 @@ import type { ActivityForm } from './editorState'
 export type ActivityDraftSnapshot = { version: 1; form: ActivityForm; updatedAt: string; materials?: DraftMaterials }
 /** 給學生看的資料 as the teacher left it: the list in its order with its ticks, and every material
  * this page has seen, by when it was added here (ms), or 0 when it was already on the activity. */
-export type DraftMaterials = { items: ActivityMaterial[]; added: Record<string, number> }
+export type DraftMaterials = { items: ActivityMaterial[]; added: Record<string, number>; lost?: LostMaterial[] }
+/** One the server no longer has. told: a press on 建立活動／儲存變更 stopped to say so, the next goes on. */
+export type LostMaterial = { id: string; title: string; told?: boolean }
 export type DraftTarget = { kind: 'new'; courseId: string } | { kind: 'activity'; activityId: string }
 
 /** The few operations the store needs; IndexedDB in the browser, a Map in tests. */
@@ -65,6 +67,7 @@ function isForm(value: unknown): value is ActivityForm {
 function materialsOf(value: unknown): DraftMaterials | undefined {
   const m = value as DraftMaterials | undefined
   return m && Array.isArray(m.items) && m.items.every(item => item && isString(item.id) && isString(item.title)) && m.added && typeof m.added === 'object'
+    && (m.lost === undefined || (Array.isArray(m.lost) && m.lost.every(item => item && isString(item.id) && isString(item.title))))
     ? m : undefined
 }
 

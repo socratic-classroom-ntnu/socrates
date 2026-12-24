@@ -17,7 +17,7 @@ import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type TrialSource } from '../../bank/Trial'
 import { clipQuestion, pyStrip } from '../../bank/sameQuestion'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
-import { activityDraftKey, type DraftMaterials } from './draftStorage'
+import { activityDraftKey, type DraftMaterials, type LostMaterial } from './draftStorage'
 import {
   type ActivityForm, emptyForm, fromDraft, fromEpochSeconds, LIMITS, type Problem, problemsFrom422, toDraft,
   toEpochSeconds, validate,
@@ -33,7 +33,7 @@ import '../../../../styles/editor.css'
 type View = components['schemas']['ActivityTeacherView']
 type Course = components['schemas']['CourseTeacherView']
 type Mode = 'new' | 'draft' | 'published' | 'locked' | 'readonly'
-type NavState = { copiedFrom?: string; copiedFromEnded?: boolean; notice?: 'savedToList'; publishError?: string; publishStatus?: number; fromTrial?: boolean; lostMaterials?: string[] } | null
+type NavState = { copiedFrom?: string; copiedFromEnded?: boolean; notice?: 'savedToList'; publishError?: string; publishStatus?: number; fromTrial?: boolean; adoptDraft?: boolean; materialsUnsaved?: boolean; lostMaterials?: LostMaterial[] } | null
 
 function modeOf(view: View | null): Mode {
   if (!view) return 'new'
@@ -96,6 +96,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const [gone, setGone] = useState(false)
   const [notice, setNotice] = useState<string | null>(navState?.notice === 'savedToList' ? t('notices.savedToList') : null)
   const [publishFailed, setPublishFailed] = useState(false)
+  // 剛建立的活動，資料清單沒存成：清單會從本機暫存放回來，再存一次就好
+  const [materialsUnsaved, setMaterialsUnsaved] = useState(navState?.materialsUnsaved === true)
   // 建立後發布失敗、而且不是時間問題：到了編輯頁要說明原因
   const [failure, setFailure] = useState<unknown>(navState?.publishError && navState.publishError !== 'ACTIVITY_TIME_INVALID'
     ? new ApiError(navState.publishStatus ?? 0, navState.publishError) : null)
@@ -134,7 +136,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const waitingDraft = useRef<DraftMaterials | null>(null)
   const listRead = useRef(viewId === null)
   // 已經不在伺服器上、沒辦法放回清單或存進活動的資料名稱
-  const [lostMaterials, setLostMaterials] = useState<string[]>(navState?.lostMaterials ?? [])
+  const [lostMaterials, setLostMaterials] = useState<LostMaterial[]>(navState?.lostMaterials ?? [])
+  const lostNow = useRef(lostMaterials)
   // 編輯既有活動：清單讀回來之前不能增刪，否則晚到的舊清單會蓋掉剛上傳的檔
   const [materialsLoading, setMaterialsLoading] = useState(viewId !== null)
   useEffect(() => {
@@ -152,49 +155,69 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     setMaterials(items)
   }
 
+  function setLostNow(lost: LostMaterial[]) {
+    lostNow.current = lost
+    setLostMaterials(lost)
+  }
+
+  /** Newly found gone, next to the ones already known. */
+  function addLost(found: LostMaterial[]) {
+    if (found.length) setLostNow([...lostNow.current.filter(item => !found.some(other => other.id === item.id)), ...found])
+  }
+
+  /** Whether publishing (or leaving, on a locked activity) has to stop once more: some file is gone
+   * and no press has stopped to say so yet. This one does; the next goes on. */
+  function stopForLost(): boolean {
+    if (lostNow.current.every(item => item.told)) return false
+    setLostNow(lostNow.current.map(item => ({ ...item, told: true })))
+    return true
+  }
+
   function changeMaterials(items: ActivityMaterial[]) {
+    // 老師把不見的那份重新加進來了：不用再提醒
+    const back = items.filter(item => !(item.id in addedAt.current)).map(item => item.title)
+    if (lostNow.current.some(item => back.includes(item.title))) setLostNow(lostNow.current.filter(item => !back.includes(item.title)))
     for (const item of items) addedAt.current[item.id] ??= Date.now()
     setMaterialsNow(items)
     changedNow.current = true
     setDirty(true)
   }
 
-  /** The activity's own list arrived; a draft restored before it is put on top of it now (the names
-   * of what that could not bring back). */
-  function materialsRead(items: ActivityMaterial[]): string[] {
+  /** The activity's own list arrived; a draft restored before it is put on top of it now. */
+  function materialsRead(items: ActivityMaterial[]) {
     listRead.current = true
     for (const item of items) addedAt.current[item.id] = 0
     setMaterialsNow(items)
     setMaterialsLoading(false)
     setMaterialsFailed(false)
-    return waitingDraft.current ? restoreMaterials(waitingDraft.current) : []
+    if (waitingDraft.current) restoreMaterials(waitingDraft.current)
   }
 
-  /** What this device keeps of the list; undefined when the teacher has not touched it. */
+  /** What this device keeps of the list; undefined when the teacher has not touched it and no file is gone. */
   function keptMaterials(): DraftMaterials | undefined {
     if (waitingDraft.current) return waitingDraft.current
-    if (!changedNow.current || (!viewId && !materialsNow.current.length)) return undefined
-    return { items: materialsNow.current, added: addedAt.current }
+    const lost = lostNow.current
+    if (!lost.length && (!changedNow.current || (!viewId && !materialsNow.current.length))) return undefined
+    return { items: materialsNow.current, added: addedAt.current, ...(lost.length && { lost }) }
   }
 
   /** The list as the teacher left it: order, ticks and what they took out. One the server has
    * deleted since is named instead of listed; one put on the activity elsewhere meanwhile stays. */
-  function restoreMaterials(kept: DraftMaterials): string[] {
+  function restoreMaterials(kept: DraftMaterials) {
     waitingDraft.current = listRead.current ? null : kept
-    if (!listRead.current) return []
+    if (!listRead.current) return
     const attached = viewId ? materialsNow.current : []
-    const lost: string[] = []
+    const lost: LostMaterial[] = [...(kept.lost ?? [])]
     const items: ActivityMaterial[] = []
     for (const item of kept.items) {
       const current = attached.find(other => other.id === item.id)
       if (current) items.push({ ...current, visible: item.visible })
       else if (Date.now() - (kept.added[item.id] || 0) < UNATTACHED_MS) items.push(item)
-      else lost.push(item.title)
+      else lost.push({ id: item.id, title: item.title })
     }
     addedAt.current = { ...kept.added, ...Object.fromEntries(attached.map(item => [item.id, 0])) }
     changeMaterials([...items, ...attached.filter(item => !(item.id in kept.added))])
-    setLostMaterials(lost)
-    return lost
+    addLost(lost)
   }
 
   function trackMaterialWork(work: Promise<void>) {
@@ -268,12 +291,12 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   /** The whole list onto the activity, each with its 給學生看 tick; nothing to send when it was not
    * touched. Callers wait for materialsSettled() first, and the card is blocked while saving, so the
    * list sent is the one the teacher sees. The server refuses a list with one it no longer has:
-   * the others are saved, and the names of the lost ones come back (and show on the card). */
-  async function saveMaterials(activityId: string): Promise<string[]> {
+   * the others are saved, and the lost ones are kept in lostNow (and show on the card). */
+  async function saveMaterials(activityId: string) {
     const path = `/activities/${activityId}/materials`
     const read = async () => (await api(path) as { items: ActivityMaterial[] }).items
-    const expired = waitingDraft.current ? materialsRead(await read()) : []
-    if (!changedNow.current) return []
+    if (waitingDraft.current) materialsRead(await read())
+    if (!changedNow.current) return
     const wanted = materialsNow.current
     const put = async (chosen: ActivityMaterial[]) => {
       const items: ActivityMaterialChoice[] = chosen.map(item => ({ id: item.id, visible: item.visible }))
@@ -301,9 +324,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     for (const item of saved) addedAt.current[item.id] = 0
     setMaterialsNow(saved)
     changedNow.current = false
-    const names = [...expired, ...wanted.filter(item => lost.has(item.id)).map(item => item.title)]
-    if (names.length) setLostMaterials(names)
-    return names
+    addLost(wanted.filter(item => lost.has(item.id)).map(({ id, title }) => ({ id, title })))
   }
 
   // 新增活動頁網址帶的題目（題庫 1/3〈新增活動頁帶入題目〉）：只在打開時讀一次。
@@ -336,7 +357,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     key: draftKey, form, setForm: (restored, kept) => { edits.current += 1; setForm(restored); setDirty(true); prefill.abandon(); if (kept) restoreMaterials(kept) }, dirty, baseline,
     materials, keptMaterials,
     skipOffer: prefill.status === 'filled',
-    adopt: fromTrial,
+    adopt: fromTrial || navState?.adoptDraft === true,
   })
   const trial = useTrialStart(beforeTrial, readyForTrial)
   // 跟後端一樣去掉頭尾空白再看（pyStrip，不用 trim）：兩欄都有字、在活動上限內才能試
@@ -358,10 +379,10 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   }
 
   // 讀完暫存就把 navigation state 拿掉：之後重新整理照平常的規則（會問要不要恢復）
-  const adopted = fromTrial && draftKey !== null && !recovery.checking
+  const adopted = (fromTrial || navState?.adoptDraft === true) && draftKey !== null && !recovery.checking
   useEffect(() => {
-    if (adopted) navigate(location.pathname + location.search, { replace: true, state: null })
-  }, [adopted, location.pathname, location.search, navigate])
+    if (adopted) navigate(location.pathname + location.search, { replace: true, state: fromTrial ? null : { ...navState, adoptDraft: undefined, materialsUnsaved: undefined } })
+  }, [adopted, fromTrial, navState, location.pathname, location.search, navigate])
 
   useEffect(() => {
     if (!aiFilled) return
@@ -466,16 +487,24 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       await materialsSettled()
       const sent = edits.current
       const created: View = await api(`/courses/${course.id}/activities`, 'POST', draftBody())
-      await saved(sent)
-      let lost: string[]
+      const editPath = `/teach/activities/${created.id}/edit`
+      // 活動已經建立：還沒存完的從這裡起記在它底下，清單存好才清掉
+      if (account) await recovery.moveTo(activityDraftKey(account.id, { kind: 'activity', activityId: created.id }))
       try {
-        lost = await saveMaterials(created.id)
+        await saveMaterials(created.id)
       } catch (error) {
         // The activity exists now: never stay on 新增活動 (a second click would make another one).
-        return navigate(`/teach/activities/${created.id}/edit`, { replace: true, state: { publishError: errorCode(error) ?? 'UNKNOWN', publishStatus: error instanceof ApiError ? error.status : 0 } })
+        // The edit page puts the list back from this device, to be saved again there.
+        await recovery.saveNow()
+        return navigate(editPath, { replace: true, state: { adoptDraft: true, materialsUnsaved: true, publishError: errorCode(error) ?? 'UNKNOWN', publishStatus: error instanceof ApiError ? error.status : 0 } })
       }
       // 有資料已經不在了：先不發布，讓老師在編輯頁看到少了哪幾份
-      if (!publish || lost.length) return navigate(`/teach/activities/${created.id}/edit`, { replace: true, state: { notice: 'savedToList', ...(lost.length && { lostMaterials: lost }) } })
+      const stop = publish && stopForLost()
+      if ((!publish && lostNow.current.length) || stop || !(await saved(sent))) {
+        await recovery.saveNow()
+        return navigate(editPath, { replace: true, state: { notice: 'savedToList', adoptDraft: true, lostMaterials: lostNow.current } })
+      }
+      if (!publish) return navigate(editPath, { replace: true, state: { notice: 'savedToList' } })
       try {
         await api(`/activities/${created.id}/publish`, 'POST')
         navigate(coursePath)
@@ -492,11 +521,19 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       const sent = edits.current
       await api(`/activities/${view.id}`, 'PUT', draftBody())
       // 資料清單存好才清掉本機暫存：清單沒存成時，重新整理還找得回來
-      const lost = await saveMaterials(view.id)
-      const current = await saved(sent)
-      if (!publish || !current || lost.length) {
+      await saveMaterials(view.id)
+      setMaterialsUnsaved(false)
+      // 有資料已經不在了：先不發布；本機暫存留著，重新整理後提醒才不會不見
+      const stop = publish && stopForLost()
+      if (stop || (!publish && lostNow.current.length)) {
+        await recovery.saveNow()
         setNotice(t('notices.saved'))
-        if (lost.length) void reload()
+        if (stop) void reload()
+        return
+      }
+      const current = await saved(sent)
+      if (!publish || !current) {
+        setNotice(t('notices.saved'))
         return
       }
       try {
@@ -522,11 +559,16 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     await run(async () => {
       await materialsSettled()
       // 沒有改任何東西：和成功一樣回課程頁，不送 PATCH
-      if (Object.keys(body).length === 0 && !changedNow.current && !waitingDraft.current) return navigate(coursePath)
+      if (Object.keys(body).length === 0 && !changedNow.current && !waitingDraft.current && !lostNow.current.length) return navigate(coursePath)
       const sent = edits.current
       if (Object.keys(body).length > 0) await api(`/activities/${view.id}`, 'PATCH', body)
-      const lost = await saveMaterials(view.id)
-      if (!(await saved(sent)) || lost.length) return setNotice(t('notices.saved'))
+      await saveMaterials(view.id)
+      if (stopForLost()) {
+        await recovery.saveNow()
+        setNotice(t('notices.saved'))
+        return void reload()
+      }
+      if (!(await saved(sent))) return setNotice(t('notices.saved'))
       navigate(coursePath)
     })
   }
@@ -604,6 +646,10 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
 
     {navState?.copiedFrom && <p className="editor-banner">{t('notices.copied', { title: navState.copiedFrom })}</p>}
     {notice && <p className="editor-banner editor-banner--ok" role="status">{notice}</p>}
+    {materialsUnsaved && <p className="editor-banner editor-banner--warn" role="status">{t('notices.materialsUnsaved')}</p>}
+    {lostMaterials.some(item => item.told) && <p className="editor-banner editor-banner--warn" role="status">
+      {t(mode === 'locked' ? 'notices.lostThenLeave' : 'notices.lostThenPublish', { titles: lostMaterials.map(item => item.title).join(' · ') })}
+    </p>}
     {publishFailed && <p className="editor-banner editor-banner--warn" role="status">{t('notices.publishFailed')}</p>}
     {!publishFailed && mode === 'published' && view?.has_unpublished_changes && <p className="editor-banner editor-banner--warn">{t('notices.pending')}</p>}
     {banner}
@@ -669,7 +715,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
           : <MaterialsCard courseId={course.id} items={materials} onChange={changeMaterials} readOnly={readonlyAll}
             onRemoved={removedMaterial} onRestored={restoredMaterial}
             removed={view?.status === 'ended'} copiedFromEnded={navState?.copiedFromEnded === true && materials.length === 0}
-            importing={importing} importFailed={importFailed} lost={lostMaterials}
+            importing={importing} importFailed={importFailed} lost={lostMaterials.map(item => item.title)}
             loading={materialsLoading} blocked={busy || trial.busy} onWork={trackMaterialWork} />}
       </div>
       {mode === 'new' && <QuestionSidebar

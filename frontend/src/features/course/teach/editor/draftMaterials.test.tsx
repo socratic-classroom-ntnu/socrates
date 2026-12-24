@@ -196,3 +196,148 @@ test('broken materials in a snapshot are ignored, the form is still offered', as
   await save(NEW, { ...emptyForm(), title: '只有表單' }, { items: [{ id: 3 }], added: {} } as never)
   expect(await loadActivityDraft(NEW)).toMatchObject({ form: { title: '只有表單' }, materials: undefined })
 })
+
+// ---- 新增活動：活動建立了，資料清單卻沒存成 ----
+
+const EDIT9 = 'u-1:activity:a-9'
+const created = (routes: Record<string, unknown>) => ({ 'POST /courses/c-1/activities': view('a-9'), 'GET /activities/a-9': view('a-9'), 'PUT /activities/a-9': view('a-9'), ...routes })
+const made = (calls: { key: string }[]) => calls.filter(call => call.key === 'POST /courses/c-1/activities').length
+const published = (calls: { key: string }[]) => calls.filter(call => call.key.endsWith('/publish')).length
+
+test.each(['儲存至活動列表', '建立活動'])('%s: a list that could not be saved goes on to the created activity, and is saved from there', async button => {
+  await save(NEW, written, kept([material('two', false), material('one')]))
+  const routes = server('a-9', [], ['one', 'two'])
+  let offline = true
+  const calls = openNew(created({ ...routes, 'PUT /activities/a-9/materials': (body: never) => {
+    if (offline) throw new TypeError('Failed to fetch')
+    return (routes['PUT /activities/a-9/materials'] as (b: never) => unknown)(body)
+  } }))
+  await restore()
+  await press(button)
+  await waitFor(() => expect(where()).toBe('/teach/activities/a-9/edit'))
+  await waitFor(() => expect(rows()).toEqual([['two.pdf', false], ['one.pdf', true]]))
+  expect(screen.getByText(/資料」還沒存好。清單已放回下面/)).toBeInTheDocument()
+  expect(published(calls)).toBe(0)
+  // Nothing is left for the next 新增活動; the activity's own copy is still here.
+  expect(await loadActivityDraft(NEW)).toBeNull()
+  expect((await loadActivityDraft(EDIT9))?.materials?.items).toHaveLength(2)
+
+  offline = false
+  await press('儲存變更')
+  expect(puts(calls).pop()).toEqual([{ id: 'two', visible: false }, { id: 'one', visible: true }])
+  expect(await loadActivityDraft(EDIT9)).toBeNull()
+  expect(screen.queryByText(/資料」還沒存好/)).not.toBeInTheDocument()
+  expect(made(calls)).toBe(1)
+})
+
+test('closed between creating the activity and saving its list: the activity offers it, 新增活動 does not', async () => {
+  await save(NEW, written, kept([material('one')]))
+  openNew(created({ ...server('a-9', [], ['one']), 'PUT /activities/a-9/materials': () => new Promise(() => undefined) }))
+  await restore()
+  await press('建立活動')
+  await waitFor(async () => expect((await loadActivityDraft(EDIT9))?.materials?.items).toHaveLength(1))
+  await waitFor(async () => expect(await loadActivityDraft(NEW)).toBeNull())
+  cleanup()
+
+  const calls = open('/teach/activities/a-9/edit', created(server('a-9', [], ['one'])))
+  await restore()
+  await waitFor(() => expect(rows()).toEqual([['one.pdf', true]]))
+  await press('儲存變更')
+  expect(puts(calls)).toEqual([[{ id: 'one', visible: true }]])
+})
+
+test('a list that was saved leaves nothing on this device', async () => {
+  await save(NEW, written, kept([material('one')]))
+  const calls = openNew(created({ ...server('a-9', [], ['one']), 'POST /activities/a-9/publish': view('a-9') }))
+  await restore()
+  await press('建立活動')
+  await waitFor(() => expect(published(calls)).toBe(1))
+  expect(await loadActivityDraft(NEW)).toBeNull()
+  expect(await loadActivityDraft(EDIT9)).toBeNull()
+})
+
+// ---- 恢復時就知道有檔案不在了：第一次按只存、不發布，再按一次才放行 ----
+
+const expiredOne = () => kept([material('old'), material('fresh')], { old: Date.now() - 49 * HOUR })
+const AGAIN = /這些資料已經不在了：old\.pdf。其他內容已儲存，但這次還沒發布。.*再按一次就會照目前的清單發布。/
+
+test('新增活動 with a file known to be gone: saved but not published, and the next press publishes', async () => {
+  await save(NEW, written, expiredOne())
+  const calls = openNew(created({ ...server('a-9', [], ['fresh']), 'POST /activities/a-9/publish': view('a-9') }))
+  await restore()
+  await press('建立活動')
+  await waitFor(() => expect(where()).toBe('/teach/activities/a-9/edit'))
+  expect(await screen.findByText(AGAIN)).toBeInTheDocument()
+  expect(puts(calls)).toEqual([[{ id: 'fresh', visible: true }]])
+  expect(published(calls)).toBe(0)
+  await waitFor(() => expect(rows()).toEqual([['fresh.pdf', true]]))
+  await press('建立活動')
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
+  expect([published(calls), made(calls)]).toEqual([1, 1])
+  expect(await loadActivityDraft(EDIT9)).toBeNull()
+})
+
+const LIVE = { status: 'open', starts_at: now - 60, available_actions: ['update', 'update_details', 'publish', 'end_now', 'copy', 'delete'] }
+test.each([
+  ['a draft', '建立活動', {}],
+  ['a published activity', '儲存變更', LIVE],
+])('%s with a file known to be gone: saved but not published, and the next press publishes', async (_, button, extra) => {
+  await save(EDIT, written, expiredOne())
+  const activity = { ...view('a-1'), ...extra, draft: { ...draft, title: written.title } }
+  const routes = { ...server('a-1', [], ['fresh']), 'GET /activities/a-1': activity, 'PUT /activities/a-1': activity, 'POST /activities/a-1/publish': activity }
+  let calls = openEdit(routes)
+  await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toBeInTheDocument())
+  await restore()
+  await press(button)
+  expect(await screen.findByText(AGAIN)).toBeInTheDocument()
+  expect(puts(calls)).toEqual([[{ id: 'fresh', visible: true }]])
+  expect(published(calls)).toBe(0)
+  expect(where()).toBe('/teach/activities/a-1/edit')
+
+  // Reloading does not lose the note (nothing else is unsaved, so nothing is asked).
+  cleanup()
+  calls = openEdit(routes)
+  expect(await screen.findByText(AGAIN)).toBeInTheDocument()
+  await waitFor(() => expect(rows()).toEqual([['fresh.pdf', true]]))
+  await press(button)
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
+  expect(published(calls)).toBe(1)
+  expect(await loadActivityDraft(EDIT)).toBeNull()
+})
+
+test('a locked activity with a file known to be gone: stays on the page once, then leaves', async () => {
+  await save(EDIT, fromDraft(draft), expiredOne())
+  const activity = { ...view('a-1'), ...LIVE, locked: true, available_actions: ['update_details', 'end_now', 'copy', 'delete'] }
+  openEdit({ ...server('a-1', [], ['fresh']), 'GET /activities/a-1': activity })
+  await restore()
+  await press('儲存變更')
+  expect(await screen.findByText(/不在了：old\.pdf。其他內容已儲存。.*再按一次就會照目前的清單完成。/)).toBeInTheDocument()
+  expect(where()).toBe('/teach/activities/a-1/edit')
+  await press('儲存變更')
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
+  expect(await loadActivityDraft(EDIT)).toBeNull()
+})
+
+test('saving without publishing keeps the note, a later 建立活動 still stops once', async () => {
+  await save(EDIT, written, expiredOne())
+  const calls = openEdit({ ...server('a-1', [], ['fresh']), 'POST /activities/a-1/publish': view('a-1') })
+  await restore()
+  await press('儲存變更')
+  expect(screen.getByText(/沒有放進清單：old\.pdf。/)).toBeInTheDocument()
+  await press('建立活動')
+  expect(await screen.findByText(AGAIN)).toBeInTheDocument()
+  expect(published(calls)).toBe(0)
+  await press('建立活動')
+  await waitFor(() => expect(published(calls)).toBe(1))
+})
+
+test('adding the lost file again takes the note away', async () => {
+  await save(NEW, written, expiredOne())
+  openNew()
+  await restore()
+  expect(screen.getByText(/沒有放進清單：old\.pdf。/)).toBeInTheDocument()
+  jest.mocked(uploadActivityMaterial).mockResolvedValue({ ...material('again'), title: 'old.pdf' })
+  await act(async () => { fireEvent.change(screen.getByTestId('material-file'), { target: { files: [new File(['%PDF-1.4'], 'old.pdf', { type: 'application/pdf' })] } }) })
+  await waitFor(() => expect(rows()).toHaveLength(2))
+  expect(screen.queryByText(/沒有放進清單/)).not.toBeInTheDocument()
+})

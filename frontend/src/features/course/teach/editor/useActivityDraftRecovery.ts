@@ -16,13 +16,18 @@ type Options = {
   baseline?: ActivityForm
   /** The form was just filled from a question in the URL: it wins over what this device kept, so nothing is offered. */
   skipOffer?: boolean
-  /** Back from 先試一次: what this device kept is this page's own form, so it is put back without asking. */
+  /** Back from 先試一次, or just created with something left to save: what this device kept is this
+   * page's own form, so it is put back without asking. */
   adopt?: boolean
 }
 
 const comparable = (form: ActivityForm): string => JSON.stringify(form)
 
 const DEBOUNCE_MS = 300
+
+/** The server has all of it; the snapshot is only there to keep saying which files are gone. */
+const onlyLost = ({ materials }: ActivityDraftSnapshot): boolean =>
+  Boolean(materials?.lost?.length) && materials!.items.every(item => materials!.added[item.id] === 0)
 
 /**
  * Keeps an unfinished form on this device: saves 300ms after the last change, flushes when the
@@ -45,7 +50,9 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, materials,
   apply.current = setForm
   const kept = useRef(keptMaterials)
   kept.current = keptMaterials
-  latest.current = { key, form, dirty, choosing: found !== null }
+  // 新增的活動建立之後，這一頁的暫存就改記在那個活動底下
+  const moved = useRef<string | null>(null)
+  latest.current = { key: moved.current ?? key, form, dirty, choosing: found !== null }
 
   const cancel = () => {
     if (timer.current) clearTimeout(timer.current)
@@ -73,13 +80,14 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, materials,
     let live = true
     void purgeExpiredActivityDrafts(new Date()).then(() => loadActivityDraft(key)).then(async snapshot => {
       if (!live) return
-      if (adoptNow && snapshot) {
+      const same = snapshot !== null && compareWith.current !== null && comparable(snapshot.form) === compareWith.current
+      if (snapshot && (adoptNow || (same && onlyLost(snapshot)))) {
         apply.current(snapshot.form, snapshot.materials)
         setCheckedKey(key)
         return
       }
       // 和剛載入的內容一樣：沒什麼好恢復的，靜靜清掉
-      if (snapshot && !snapshot.materials && compareWith.current !== null && comparable(snapshot.form) === compareWith.current) {
+      if (same && !snapshot.materials) {
         await clearActivityDraft(key)
         if (live) setCheckedKey(key)
         return
@@ -132,7 +140,18 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, materials,
     async clear() {
       cancel()
       setSavedAt(null)
-      if (key) await clearActivityDraft(key)
+      const { key: k } = latest.current
+      if (k) await clearActivityDraft(k)
+    },
+    /** 新增活動 was just created: what is here is kept for that activity from now on, and nothing
+     * is left for the next 新增活動. Written first, so closing the page in between loses nothing. */
+    async moveTo(target: string) {
+      cancel()
+      const { key: old, form: f } = latest.current
+      moved.current = target
+      latest.current.key = target
+      await saveActivityDraft(target, f, new Date().toISOString(), kept.current?.())
+      if (old) await clearActivityDraft(old)
     },
     flush,
     /** Write the form now, pending or not (before leaving for 先試一次; resolves once it is stored). */

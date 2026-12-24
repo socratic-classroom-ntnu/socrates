@@ -119,6 +119,7 @@ REASON_CODES: dict[str, tuple[str, ...]] = {
     "KNOWN_ACTION_REQUIRED": ("classroom_core",),
     "LOBBY_REQUIRED": ("classroom_core", "group_dialogue"),
     "LOGIN_REQUIRED": ("ai_providers", "identity_access"),
+    "ONBOARDING_ROLE_MISMATCH": ("identity_access",),
     "ORIGIN_BINDING_REQUIRED": ("identity_access",),
     "PASSWORD_CHANGE_UNAVAILABLE": ("identity_access",),
     "PERSONAL_CONFIRM_REQUIRED": ("group_dialogue",),

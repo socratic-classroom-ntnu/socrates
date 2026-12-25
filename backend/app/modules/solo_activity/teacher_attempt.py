@@ -27,7 +27,8 @@ from app.modules.course_management.repositories import (
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity.guest_records import student_kinds
-from app.modules.solo_activity.progress import _cells
+from app.modules.solo_activity.metrics import message_marks
+from app.modules.solo_activity.progress import _cells, shows_marks
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from app.modules.solo_activity.service import (
     _attempt_view,
@@ -105,17 +106,34 @@ def _stances(db: Session, row: SoloAttempt, placed: list[dict[str, Any]]) -> lis
     ]
 
 
+def _marked(db: Session, row: SoloAttempt) -> dict[int, list[dict[str, Any]]]:
+    """Each scenario's marked student messages, oldest first, chosen as progress.py chooses them:
+    by shows_marks, so the talk after the confirmed summary (counted in no rate) is marked too."""
+    marked: dict[int, list[dict[str, Any]]] = {}
+    for message_id, scenario_index, meta, flags in db.execute(
+        select(SoloMessage.id, SoloMessage.scenario_index, SoloMessage.meta, SoloMessage.flags)
+        .where(SoloMessage.attempt_id == row.id, SoloMessage.role == "student")
+        .order_by(SoloMessage.seq)
+    ):
+        marks = message_marks(flags) if shows_marks(meta) else []
+        if marks:
+            marked.setdefault(scenario_index, []).append({"message_id": message_id, "marks": marks})
+    return marked
+
+
 def _attempt(db: Session, row: SoloAttempt, at: float, after: str | None) -> dict[str, Any]:
     student = _attempt_view(db, row, at)
     state = _state(row)
     first = _first_messages(student["messages"])
     hidden = student["final_status"] == "unconfirmed"
+    marked = _marked(db, row)
     scenarios = [
         {
             **{key: scenario[key] for key in _SCENARIO_FIELDS},
             "rejected_at": list(state.progress[scenario["index"]].rejected_at),
             "first_message_id": first.get(scenario["index"]),
             "stances": _stances(db, row, state.progress[scenario["index"]].stances),
+            "marked_messages": marked.get(scenario["index"], []),
         }
         for scenario in student["scenarios"]
     ]

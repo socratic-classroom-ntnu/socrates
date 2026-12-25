@@ -2,6 +2,7 @@ import { useT } from '../../../../i18n/useT'
 import type { Attempt, Stop } from './transcriptModel'
 import { buildTrack, stageOf } from './transcriptModel'
 import { stageLabel, type T } from './transcriptText'
+import { MarkTags } from './MarkTags'
 import { Written } from './TranscriptCards'
 
 /**
@@ -9,7 +10,9 @@ import { Written } from './TranscriptCards'
  * Two marks: the yellow row is where the student is (`current`); the dark bar is the stop the teacher is
  * reading in the chat (`viewing`), which follows a click here and the chat's own scrolling.
  */
-export function TranscriptTrack({ attempt, name, viewing, onJump }: { attempt: Attempt; name: string; viewing: Stop; onJump(stop: Stop): void }) {
+export function TranscriptTrack({ attempt, name, viewing, onJump, onJumpMessage }: {
+  attempt: Attempt; name: string; viewing: Stop; onJump(stop: Stop): void; onJumpMessage(messageId: string): void
+}) {
   const { t } = useT('teach')
   const rows = buildTrack(attempt)
   const done = rows.filter(row => row.status === 'confirmed').length
@@ -42,6 +45,7 @@ export function TranscriptTrack({ attempt, name, viewing, onJump }: { attempt: A
             <span className="sr-only">{t('transcript.track.jump', { number: row.index + 1 })}</span>
             {viewed && <span className="sr-only">{t('transcript.track.viewing')}</span>}
           </button>
+          <MarkedSentences attempt={attempt} index={row.index} onJump={onJumpMessage} />
         </li>
       })}
       {inReview && <ReviewRow attempt={attempt} viewed={viewing === 'review'} onJump={() => onJump('review')} />}
@@ -64,4 +68,21 @@ function ReviewRow({ attempt, viewed, onJump }: { attempt: Attempt; viewed: bool
       {viewed && <span className="sr-only">{t('transcript.track.viewing')}</span>}
     </button>
   </li>
+}
+
+/** The sentences of this scenario the tutor marked, each a way back to the chat. */
+function MarkedSentences({ attempt, index, onJump }: { attempt: Attempt; index: number; onJump(messageId: string): void }) {
+  const { t } = useT('teach')
+  const marked = attempt.scenarios.find(scenario => scenario.index === index)?.marked_messages ?? []
+  if (marked.length === 0) return null
+  return <div className="tt-marked">
+    <span className="tt-marked__title">{t('live.marks.trackTitle')}</span>
+    <ul>{marked.map(item => <li key={item.message_id}>
+      <button type="button" onClick={() => onJump(item.message_id)}>
+        <MarkTags marks={item.marks} />
+        <span className="tt-marked__text">{t('analysis.quote', { text: attempt.messages.find(message => message.id === item.message_id)?.text ?? '' })}</span>
+        <span className="sr-only">{t('live.marks.jump')}</span>
+      </button>
+    </li>)}</ul>
+  </div>
 }

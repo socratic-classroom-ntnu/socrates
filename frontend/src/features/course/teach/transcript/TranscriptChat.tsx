@@ -1,9 +1,12 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { formatDateTime } from '../../../../i18n/format'
 import { useT } from '../../../../i18n/useT'
+import { classNames } from '../../../../ui/classNames'
+import { MarkTags } from './MarkTags'
 import { PendingSummary, ReviewSection } from './TranscriptCards'
 import { buildChat, messageIds, stageOf, type Attempt, type ChatItem, type Message, type Stop } from './transcriptModel'
 import { firstChar, stageLabel, type T } from './transcriptText'
+import type { Focus, Mark } from '../analysis/types'
 
 // As the student's own timeline does (SoloTimeline): within this far of the bottom the reader is "at the bottom".
 const FOLLOW_LATEST_THRESHOLD = 96
@@ -24,6 +27,9 @@ const STOP_STARTS = '[data-scenario], [data-review]'
 const stopOf = (start: HTMLElement): Stop => start.dataset.review !== undefined ? 'review' : Number(start.dataset.scenario)
 const stopSelector = (stop: Stop) => stop === 'review' ? '[data-review]' : `[data-scenario="${stop}"]`
 
+const messageRow = (container: HTMLElement, messageId: string) =>
+  Array.from(container.querySelectorAll<HTMLElement>('[data-message-id]')).find(row => row.dataset.messageId === messageId) ?? null
+
 /** The stop the reader is in: the last one whose start is above the view line; at the bottom, the latest one. */
 function stopInView(container: HTMLElement, atBottom: boolean): Stop | null {
   const starts = Array.from(container.querySelectorAll<HTMLElement>(STOP_STARTS))
@@ -35,18 +41,27 @@ function stopInView(container: HTMLElement, atBottom: boolean): Stop | null {
   return stopOf(found)
 }
 
-export type ChatHandle = { jumpTo(stop: Stop): void }
+export type ChatHandle = { jumpTo(stop: Stop): void; jumpToMessage(messageId: string): void }
 
-type Props = { attempt: Attempt; studentName: string; footer: string; onViewing?(stop: Stop): void }
+type Props = {
+  attempt: Attempt; studentName: string; footer: string; onViewing?(stop: Stop): void
+  /** Student messages the tutor marked (需要留意), by message id: the bubble is outlined and names the mark. */
+  marked?: Record<string, Mark[]>
+  /** A sentence to open the chat at; the quoted part of it is highlighted. */
+  focus?: Focus | null
+  /** Open at the first scenario instead of the latest message. */
+  startAtTop?: boolean
+}
 
-export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptChat({ attempt, studentName, footer, onViewing }, ref) {
+export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptChat({ attempt, studentName, footer, onViewing, marked = {}, focus = null, startAtTop = false }, ref) {
   const { t, locale } = useT('teach')
   const scroller = useRef<HTMLDivElement>(null)
-  const atBottom = useRef(true)
-  const seen = useRef<Set<string>>(new Set())
+  const atBottom = useRef(!startAtTop && focus === null)
   const [unseen, setUnseen] = useState(0)
   const items = buildChat(attempt)
   const ids = messageIds(items)
+  // What was there when the chat opened is not new, wherever it opened.
+  const seen = useRef<Set<string>>(new Set(ids))
   // A card or a system line can arrive without a message, and the reader at the bottom should follow that too.
   const growthKey = items.map(item => item.key).join(':')
 
@@ -75,7 +90,19 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
       settle.current = window.setTimeout(endJump, JUMP_SETTLE_MS)
       scrollToTarget(container, target)
     },
+    jumpToMessage(messageId) {
+      const container = scroller.current
+      const target = container && messageRow(container, messageId)
+      if (container && target) scrollToTarget(container, target)
+    },
   }))
+
+  // A quote opened from the analysis lands on its sentence, with some of what came before it in view.
+  useLayoutEffect(() => {
+    const container = scroller.current
+    const target = container && focus && messageRow(container, focus.message_id)
+    if (container && target) container.scrollTop = Math.max(0, target.offsetTop - container.clientHeight * VIEW_LINE)
+  }, [focus])
 
   function toBottom() {
     const container = scroller.current
@@ -143,10 +170,17 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
       case 'message': {
         const { message } = item
         if (message.role === 'student') {
-          return <div key={item.key} className="tc-row tc-row--student">
+          const marks = marked[message.id] ?? []
+          const focused = focus?.message_id === message.id
+          return <div key={item.key} className={classNames('tc-row tc-row--student', focused && 'tc-row--focus')} data-message-id={message.id}>
             <div className="tc-line">
               <time className="tc-time">{time(message)}</time>
-              <p className="tc-bubble tc-bubble--student">{message.text}</p>
+              <div className="tc-said">
+                {marks.length > 0 && <MarkTags marks={marks} />}
+                <p className={classNames('tc-bubble tc-bubble--student', marks.length > 0 && 'tc-bubble--marked')}>{focused && focus.start !== undefined && focus.end !== undefined
+                  ? <>{message.text.slice(0, focus.start)}<mark className="tc-quote">{message.text.slice(focus.start, focus.end)}</mark>{message.text.slice(focus.end)}</>
+                  : message.text}</p>
+              </div>
             </div>
             <span className="tc-avatar tc-avatar--student" aria-hidden="true">{firstChar(studentName)}</span>
           </div>

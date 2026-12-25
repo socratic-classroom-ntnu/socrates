@@ -153,7 +153,6 @@ test.each([
   ['/teach/activities/a1', 'teacher-live-page:a1'],
   ['/teach/activities/a1/students/e9', 'teacher-transcript-page:a1:e9'],
   ['/teach/activities/a1/analysis', 'teacher-analysis-page:a1'],
-  ['/teach/activities/a1/analysis/ai', '功能開發中'],
   ['/teach/courses/c1/projector', 'course-projector-page'],
   ['/teach/activities/a1/projector', 'activity-projector-page'],
   ['/account', '個人檔案'],
@@ -414,33 +413,6 @@ test('create-course on a desktop opens the drawer on the home page', async () =>
   mockSession(teacher)
   open('/teach/create-course')
   await waitFor(() => expect(where()).toBe('/?tab=teach&create=1'))
-})
-
-describe('teacher placeholders go back to their course', () => {
-  function withActivity() {
-    jest.mocked(api).mockImplementation(async (url: string) => {
-      if (url === '/auth/me') return teacher
-      if (url === '/activities/a1') return { id: 'a1', course_id: 'c9' }
-      return []
-    })
-  }
-
-  test('/teach/activities/a1/analysis/ai', async () => {
-    withActivity()
-    open('/teach/activities/a1/analysis/ai')
-    expect(await screen.findByText('功能開發中')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('link', { name: /回到課程/ })).toHaveAttribute('href', '/teach/courses/c9'))
-  })
-
-  test('an unknown activity falls back to my teaching', async () => {
-    jest.mocked(api).mockImplementation(async (url: string) => {
-      if (url === '/auth/me') return teacher
-      if (url === '/activities/a1') throw new ApiError(404, 'ACTIVITY_NOT_FOUND')
-      return []
-    })
-    open('/teach/activities/a1/analysis/ai')
-    expect(await screen.findByRole('link', { name: /回到課程/ })).toHaveAttribute('href', '/?tab=teach')
-  })
 })
 
 test('unknown path shows not found', async () => {

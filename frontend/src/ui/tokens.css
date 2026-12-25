@@ -46,6 +46,13 @@
   --ui-color-ended-ink: #A3311A;
   --ui-color-warn-soft: #FFF3D4;
   --ui-color-warn-ink: #6E4B0B;
+  /* 立場的類別色（老師的論點分佈）：照活動裡立場的順序固定，最多六個；顏色之外一定搭配形狀，不單靠顏色分辨 */
+  --ui-color-stance-1: #3366AA;
+  --ui-color-stance-2: #2F8A62;
+  --ui-color-stance-3: #B06A12;
+  --ui-color-stance-4: #8E5CB0;
+  --ui-color-stance-5: #A8456B;
+  --ui-color-stance-6: #1F7F8C;
   /* 語音模式（solo.css .solo-voice）：暗底上的標題金，值照 Figma 749:324（球的配色在 voice/sphere/draw.ts，canvas 讀不到 CSS 變數） */
   --ui-color-voice-gold: #E8C766;
   --ui-color-voice-gold-ink: #B8860B; /* 淺色全螢幕開關上的太陽 */

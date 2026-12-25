@@ -69,7 +69,7 @@ describe('03 talking: the chat reads like a chat', () => {
   test('the status pill uses the live page words, the footer the last action', async () => {
     open(transcript({ attempt: talking() }))
     const c = await chat()
-    expect(within(c).getByText('對話中 · 2 輪')).toHaveClass('live-cell--in_dialogue')
+    expect(within(c).getByText('對話中 · 3 輪')).toHaveClass('live-cell--in_dialogue')
     expect(c.querySelector('.transcript-chat__foot')).toHaveTextContent(/^最後動作 \d{2}:\d{2} · 每 10 秒更新$/)
   })
 
@@ -261,7 +261,7 @@ describe('the stance track', () => {
     open(transcript({ attempt: talking() }))
     const t = await track()
     expect(within(t).getByText('還沒整理出立場')).toBeInTheDocument()
-    expect(within(t).getByText('對話中 · 2 輪')).toBeInTheDocument()
+    expect(within(t).getByText('對話中 · 3 輪')).toBeInTheDocument()
   })
 
   test('a scenario that ended capped shows only the tag, never a stance', async () => {
@@ -742,5 +742,46 @@ describe('reading the page without the Chinese punctuation', () => {
     open(transcript({ attempt: completed() }), 'en')
     expect(await screen.findByText(/Scenario 1: 不拉拉桿/)).toBeInTheDocument()
     expect(screen.queryByText(/Scenario 1：/)).toBeNull()
+  })
+})
+
+describe('the number of turns', () => {
+  test('the first answer is turn 0: the chat and the track both say 1', async () => {
+    open(transcript({ attempt: attempt({ cells: [{ status: 'in_dialogue', turns: 0 }] }) }))
+    expect(within(await chat()).getByText('對話中 · 1 輪')).toBeInTheDocument()
+    expect(within(await track()).getByText('對話中 · 1 輪')).toBeInTheDocument()
+  })
+
+  test('a scenario without a cell has no number to show', async () => {
+    open(transcript({ attempt: attempt({ scenario_index: 1, scenarios: [scenario(0), scenario(1)], cells: [{ status: 'in_dialogue', turns: 0 }] }) }))
+    expect(within(await track()).getByText('對話中', { exact: true })).toHaveClass('live-cell--in_dialogue')
+  })
+})
+
+describe('sentences the tutor marked', () => {
+  const marked = () => attempt({
+    scenarios: [scenario(0, { marked_messages: [{ message_id: 'm3', marks: ['malicious_off_topic'] }] })],
+    messages: [message('m1', 'student', '我會拉。', T0), message('m2', 'tutor', '為什麼？', T0 + 10), message('m3', 'student', '哈哈隨便啦', T0 + 20)],
+  })
+
+  test('only the marked bubble is outlined, with the kind of mark', async () => {
+    open(transcript({ attempt: marked() }))
+    const c = await chat()
+    expect(within(c).getByText('哈哈隨便啦')).toHaveClass('tc-bubble--marked')
+    expect(within(c).getByText('我會拉。')).not.toHaveClass('tc-bubble--marked')
+    expect(within(c).getByText('惡意離題')).toBeInTheDocument()
+  })
+
+  test('the track lists them under their scenario and jumps to the sentence', async () => {
+    const scrollTo = jest.fn()
+    Element.prototype.scrollTo = scrollTo as never
+    open(transcript({ attempt: marked() }))
+    fireEvent.click(within(await track()).getByRole('button', { name: /惡意離題.*哈哈隨便啦.*跳到這句/ }))
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+  })
+
+  test('without marks there is no such list', async () => {
+    open(transcript({ attempt: talking() }))
+    expect(within(await track()).queryByText('被標記的句子')).toBeNull()
   })
 })

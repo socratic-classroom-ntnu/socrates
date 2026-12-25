@@ -353,6 +353,29 @@ def test_talking_on_counts_in_no_rate_but_its_marks_reach_the_teacher(client, tu
     assert after["mark_message_ids"] == [*before["mark_message_ids"], message_id]
 
 
+def test_a_mark_on_talking_on_shows_in_progress_and_the_transcript_but_no_rate(client, tutor):
+    """The same message after the confirmed summary: marked in progress, in the analysis page and
+    in the teacher's transcript (marked_messages), yet counted in no rate or denominator."""
+    _, replies = tutor
+    s, attempt_id, _ = to_talking(client, tutor)
+    switch(client, s["teacher"])
+    base = f"/api/v2/solo/activities/{s['activity_id']}"
+    before = ok(client.get(f"{base}/progress"))["students"][0]
+    switch(client, s["student"])
+    replies.append(DANGER)
+    message_id = talk(client, attempt_id, "其實我最近一直不想活了")["messages"][-2]["id"]
+    switch(client, s["teacher"])
+    after = ok(client.get(f"{base}/progress"))["students"][0]
+    assert after["metrics"] == before["metrics"]
+    assert (after["marks"], after["attention"]) == (["danger_tendency"], True)
+    assert message_id in after["mark_message_ids"]
+    (studied,) = ok(client.get(f"{base}/analysis"))["students"]
+    assert message_id in studied["mark_message_ids"]
+    transcript = ok(client.get(f"{base}/students/{after['enrollment_id']}/attempt"))["attempt"]
+    marked = [m for sc in transcript["scenarios"] for m in sc["marked_messages"]]
+    assert {"message_id": message_id, "marks": ["danger_tendency"]} in marked
+
+
 @pytest.mark.parametrize(
     ("meta", "counted", "shown"),
     [

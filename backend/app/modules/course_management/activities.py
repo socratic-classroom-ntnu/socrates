@@ -27,6 +27,7 @@ from app.modules.course_management import enrollment, materials
 from app.modules.course_management.repositories import Activity, ActivityRevision, Course
 from app.modules.identity_access import service as identity
 from app.modules.identity_access.repositories import Account
+from app.modules.llm_runtime.contracts import OTHER_REASON_ID
 from app.modules.platform.errors import DomainError
 
 if TYPE_CHECKING:
@@ -36,6 +37,13 @@ if TYPE_CHECKING:
 # Fields a teacher may change without a new revision, and the course snapshot publish adds.
 _OPERATIONAL = ("title", "starts_at", "ends_at")
 _COURSE_SNAPSHOT = ("course_intro", "course_goals")
+
+# Closes every reason list, so a reason outside the list still has a place. The id is fixed.
+_OTHER_REASON = {
+    "id": OTHER_REASON_ID,
+    "label": "其他",
+    "description": "清單以外的理由。",
+}
 
 
 def now() -> float:
@@ -155,14 +163,29 @@ def _content_hash(content: dict) -> str:
 
 def _expansion_content(expansion: dict | None) -> dict:
     """What a revision holds of the stance space: the stances under ``stance_space`` (the key the
-    solo activity reads), with the tutor's goal and probe hints beside them."""
+    solo activity reads), with the tutor's goal and probe hints beside them, and the reasons under
+    ``reason_space``. Without reasons that key is left out, so the hash of an activity published
+    before reasons existed stays the same and it does not show unpublished changes."""
     if not expansion:
         return {}
-    return {
+    content = {
         "stance_space": deepcopy(expansion["stances"]),
         "tutor_goal": expansion["tutor_goal"],
         "probe_hints": deepcopy(expansion["probe_hints"]),
     }
+    if expansion.get("reasons"):
+        content["reason_space"] = deepcopy(expansion["reasons"])
+    return content
+
+
+def _stored_expansion(expansion: ActivityExpansion) -> dict:
+    """The expansion as kept on the activity: 「其他」 closes a non-empty reason list exactly once,
+    however often it is saved. Without reasons the key is left out, as in older rows."""
+    stored = expansion.model_dump(exclude={"reasons"})
+    reasons = [reason.model_dump() for reason in expansion.written_reasons()]
+    if reasons:
+        stored["reasons"] = [*reasons, dict(_OTHER_REASON)]
+    return stored
 
 
 def _require_unlocked(db, row: Activity, at: float) -> None:
@@ -196,7 +219,7 @@ def set_expansion(
     _require_unlocked(db, row, at)
     if written_from is not None and row.draft["scenario"] != written_from:
         raise DomainError("EXPANSION_STALE", 409)
-    row.expansion = expansion.model_dump()
+    row.expansion = _stored_expansion(expansion)
     row.updated_at = at
     return row
 

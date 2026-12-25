@@ -1,5 +1,6 @@
 """Public structured-output contracts owned by LLM Runtime."""
 
+import re
 from typing import Annotated, Literal
 from pydantic import BeforeValidator, Field, field_validator, model_validator
 from app.modules.platform.contracts import Strict
@@ -298,8 +299,31 @@ class Stance(Strict):
     description: str = Field(min_length=1, max_length=2000)
 
 
+# The reason the backend adds after the others; the model never writes it.
+OTHER_REASON_ID = "other"
+MAX_WRITTEN_REASONS = 12
+
+
+class Reason(Strict):
+    """One thing a student may care about in this narrative. It says what matters, not which side
+    it supports, so it belongs to no stance: students on different stances can share a reason."""
+
+    id: str = Field(min_length=1, max_length=32)
+    # 40 leaves room for English and other Western languages; the template keeps Chinese short.
+    label: str = Field(min_length=1, max_length=40)
+    description: str = Field(min_length=1, max_length=300)
+
+    @field_validator("id")
+    @classmethod
+    def plain_id(cls, value: str) -> str:
+        if not re.fullmatch(r"[a-z0-9]+", value):
+            raise ValueError("理由 id 只能用小寫英文字母與數字")
+        return value
+
+
 class ActivityExpansion(Strict):
-    """activity_expansion output: the teacher's narrative → a stance space and probe directions.
+    """activity_expansion output: the teacher's narrative → a stance space, the reasons students
+    may give, and probe directions.
 
     The teacher reviews and edits this before it is locked into the ActivityRevision.
     """
@@ -307,12 +331,22 @@ class ActivityExpansion(Strict):
     stances: list[Stance] = Field(min_length=2, max_length=6)
     tutor_goal: str = Field(min_length=1, max_length=2000)
     probe_hints: list[str] = Field(min_length=1, max_length=6)
+    # Empty for an activity written before reasons existed. 13 = 12 written ones and 「其他」.
+    reasons: list[Reason] = Field(default=[], max_length=MAX_WRITTEN_REASONS + 1)
 
     @model_validator(mode="after")
     def distinct(self) -> "ActivityExpansion":
         if len({s.id for s in self.stances}) != len(self.stances):
             raise ValueError("立場 id 請各自唯一")
+        if len({r.id for r in self.reasons}) != len(self.reasons):
+            raise ValueError("理由 id 請各自唯一")
+        if len(self.written_reasons()) > MAX_WRITTEN_REASONS:
+            raise ValueError(f"「其他」以外的理由最多 {MAX_WRITTEN_REASONS} 個")
         return self
+
+    def written_reasons(self) -> list[Reason]:
+        """The reasons without the backend's 「其他」."""
+        return [r for r in self.reasons if r.id != OTHER_REASON_ID]
 
 
 class StanceClassification(Strict):

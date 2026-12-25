@@ -822,7 +822,7 @@
       },
       "ActivityExpansion": {
         "additionalProperties": false,
-        "description": "activity_expansion output: the teacher's narrative → a stance space and probe directions.\n\nThe teacher reviews and edits this before it is locked into the ActivityRevision.",
+        "description": "activity_expansion output: the teacher's narrative → a stance space, the reasons students\nmay give, and probe directions.\n\nThe teacher reviews and edits this before it is locked into the ActivityRevision.",
         "properties": {
           "probe_hints": {
             "items": {
@@ -831,6 +831,15 @@
             "maxItems": 6,
             "minItems": 1,
             "title": "Probe Hints",
+            "type": "array"
+          },
+          "reasons": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "maxItems": 13,
+            "title": "Reasons",
             "type": "array"
           },
           "stances": {
@@ -7428,6 +7437,37 @@
           "runtime"
         ],
         "title": "ReadinessView",
+        "type": "object"
+      },
+      "Reason": {
+        "additionalProperties": false,
+        "description": "One thing a student may care about in this narrative. It says what matters, not which side\nit supports, so it belongs to no stance: students on different stances can share a reason.",
+        "properties": {
+          "description": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "description"
+        ],
+        "title": "Reason",
         "type": "object"
       },
       "Register": {

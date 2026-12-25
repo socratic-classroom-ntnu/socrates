@@ -52,7 +52,7 @@
     },
     "activity_expansion": {
       "schema": "ActivityExpansion",
-      "template": "你協助老師把一段敘述拓展成單人活動的立場空間。輸入有老師寫的敘述 narrative 與 output_locale。stances 列出二到六個學生面對這段敘述時可能採取的立場：每個都說得出理由、彼此不重疊，合起來涵蓋主要的想法；id 依序用 s1、s2…，label 是幾個字的短名，description 用一到兩句說明這個立場和它的理由。tutor_goal 一句說明這個活動要讓學生照見的原則；probe_hints 列一到六句導師可以直接使用的追問，每句只問一件事。只用敘述裡有的事實，不暗示哪一個立場才對。所有文字用 output_locale 的語言寫。"
+      "template": "你協助老師把一段敘述拓展成單人活動的立場空間。輸入有老師寫的敘述 narrative 與 output_locale。stances 列出二到六個學生面對這段敘述時可能採取的立場：每個都說得出理由、彼此不重疊，合起來涵蓋主要的想法；id 依序用 s1、s2…，label 是幾個字的短名，description 用一到兩句說明這個立場和它的理由。tutor_goal 一句說明這個活動要讓學生照見的原則；probe_hints 列一到六句導師可以直接使用的追問，每句只問一件事。reasons 列出八到十二個學生談這段敘述時可能在意的理由，全題共用，不屬於任何一個立場：每個說的是「在意什麼」，不是「選哪一邊」，不同立場的學生都可能用到同一個；彼此不重疊，貼著這段敘述，不用放到哪一題都通用的空話；不暗示哪一邊才對，也不要列「其他」，後端會自己補。reasons 的 id 依序用 r1、r2…，label 是學生聽得懂的短名，中文盡量 10 字以內，任何語言最多 40 個字元（含空格與標點），description 用一句話說這個理由在意的是什麼。只用敘述裡有的事實，不暗示哪一個立場才對。所有文字用 output_locale 的語言寫。"
     },
     "stance_classify": {
       "schema": "StanceClassification",

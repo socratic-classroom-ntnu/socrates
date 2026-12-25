@@ -17,7 +17,7 @@ export interface components { schemas: {
   "ActivityDraftGenerated": { "title": string; "scenario": string; "sources": Array<components["schemas"]["ActivityDraftSource"]>; "suggestion"?: (string | null) };
   "ActivityDraftMaterials": { "texts"?: Array<string>; "urls"?: Array<string>; "files"?: Array<string> };
   "ActivityDraftSource": { "kind": "file" | "text" | "url" | "search"; "index": number; "name": string; "url"?: (string | null); "outlet"?: (string | null); "ok": boolean; "note"?: ("truncated" | "empty" | "unreadable" | "scanned" | "encrypted" | "too_many_images" | "blocked" | "timeout" | "too_large" | "unsupported" | "fetch_failed" | "not_used" | null); "chars"?: (number | null) };
-  "ActivityExpansion": { "stances": Array<components["schemas"]["Stance"]>; "tutor_goal": string; "probe_hints": Array<string> };
+  "ActivityExpansion": { "stances": Array<components["schemas"]["Stance"]>; "tutor_goal": string; "probe_hints": Array<string>; "reasons": Array<components["schemas"]["Reason"]> };
   "ActivityJoin": { "display_name": string };
   "ActivityJoinPreview": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "teacher_name": string; "starts_at": number; "ends_at": number; "status": "scheduled" | "open" | "ended"; "already_enrolled": boolean; "default_display_name": string; "allow_guest": boolean };
   "ActivityJoinResult": { "course_id": string; "activity_id": string; "enrolled_now": boolean };
@@ -173,6 +173,7 @@ export interface components { schemas: {
   "RadarView": { "dimensions": Array<components["schemas"]["RadarDimensionView"]>; "students": Array<components["schemas"]["RadarStudentView"]> };
   "Reaction": { "action_id": string; "kind": "heart" | "like" | "gift"; "focus_id": string; "turn_index": number };
   "ReadinessView": { "status": "ready"; "database": "connected"; "runtime": "classroom" };
+  "Reason": { "id": string; "label": string; "description": string };
   "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null) };
   "ResendWebhookView": { "status": "RECORDED"; "matched": boolean; "provider_status"?: (string | null) };
   "ResetRequest": { "token": string; "password": string };
@@ -290,7 +291,7 @@ export interface requestComponents { schemas: {
   "ActivityDraftGenerated": { "title": string; "scenario": string; "sources": Array<requestComponents["schemas"]["ActivityDraftSource"]>; "suggestion"?: (string | null) };
   "ActivityDraftMaterials": { "texts"?: Array<string>; "urls"?: Array<string>; "files"?: Array<string> };
   "ActivityDraftSource": { "kind": "file" | "text" | "url" | "search"; "index": number; "name": string; "url"?: (string | null); "outlet"?: (string | null); "ok": boolean; "note"?: ("truncated" | "empty" | "unreadable" | "scanned" | "encrypted" | "too_many_images" | "blocked" | "timeout" | "too_large" | "unsupported" | "fetch_failed" | "not_used" | null); "chars"?: (number | null) };
-  "ActivityExpansion": { "stances": Array<requestComponents["schemas"]["Stance"]>; "tutor_goal": string; "probe_hints": Array<string> };
+  "ActivityExpansion": { "stances": Array<requestComponents["schemas"]["Stance"]>; "tutor_goal": string; "probe_hints": Array<string>; "reasons"?: Array<requestComponents["schemas"]["Reason"]> };
   "ActivityJoin": { "display_name": string };
   "ActivityJoinPreview": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "teacher_name": string; "starts_at": number; "ends_at": number; "status": "scheduled" | "open" | "ended"; "already_enrolled": boolean; "default_display_name": string; "allow_guest": boolean };
   "ActivityJoinResult": { "course_id": string; "activity_id": string; "enrolled_now": boolean };
@@ -446,6 +447,7 @@ export interface requestComponents { schemas: {
   "RadarView": { "dimensions": Array<requestComponents["schemas"]["RadarDimensionView"]>; "students": Array<requestComponents["schemas"]["RadarStudentView"]> };
   "Reaction": { "action_id": string; "kind": "heart" | "like" | "gift"; "focus_id": string; "turn_index": number };
   "ReadinessView": { "status": "ready"; "database": "connected"; "runtime": "classroom" };
+  "Reason": { "id": string; "label": string; "description": string };
   "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null) };
   "ResendWebhookView": { "status": "RECORDED"; "matched": boolean; "provider_status"?: (string | null) };
   "ResetRequest": { "token": string; "password": string };

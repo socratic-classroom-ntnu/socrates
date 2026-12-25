@@ -32,6 +32,8 @@ PROGRAM = "activity_expansion"
 ROLE = "socratic_tutor"
 DEFAULT_LOCALE = "zh-Hant"
 TIMEOUT_SECONDS = 130
+# The template asks for 8–12 reasons. Fewer than this cannot tell a class's answers apart.
+MIN_REASONS = 6
 
 
 def _bindings(db: Session, course: Course) -> list[dict[str, Any]]:
@@ -62,6 +64,12 @@ def prepare(db: Session, teacher: Account, activity: Activity, at: float) -> dic
     }
 
 
+class TooFewReasons(ValueError):
+    """The reply has the right shape but too few reasons; the next connection is tried."""
+
+    reason = "TOO_FEW_REASONS"
+
+
 async def write(prepared: dict[str, Any]) -> ActivityExpansion:
     """Each connection in order, every attempt audited; EXPANSION_UNAVAILABLE when none gives one."""
 
@@ -70,6 +78,7 @@ async def write(prepared: dict[str, Any]) -> ActivityExpansion:
 
     for binding in prepared["bindings"]:
         started = time.monotonic()
+        audit: dict[str, Any] | None = None
         try:
             result, audit = await asyncio.wait_for(
                 guarded_generate(
@@ -83,6 +92,8 @@ async def write(prepared: dict[str, Any]) -> ActivityExpansion:
                 TIMEOUT_SECONDS,
             )
             expansion = ActivityExpansion.model_validate(result)
+            if len(expansion.written_reasons()) < MIN_REASONS:
+                raise TooFewReasons
         except Exception as exc:  # noqa: BLE001 — any failure moves on to the next connection
             reason = (
                 getattr(exc, "reason", None)
@@ -95,6 +106,7 @@ async def write(prepared: dict[str, Any]) -> ActivityExpansion:
                 role=ROLE,
                 binding=binding,
                 state="FAILED",
+                audit=audit,
                 reason_code=str(reason),
                 latency_ms=round((time.monotonic() - started) * 1000),
             )

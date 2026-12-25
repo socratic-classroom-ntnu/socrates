@@ -19,7 +19,28 @@ _TO_TRADITIONAL = opencc.OpenCC("s2t")
 
 # Sounds that carry no answer of their own.
 _FILLERS = {"嗯", "嗯嗯", "喔", "哦", "噢", "啊", "欸", "呃", "um", "uh", "eh", "oh", "well", "ah"}
-_AGREE = {
+# The final card's button read out loud (對，確認). Said as a question it asks what confirming means,
+# so then it is no yes (see classify); 確認吧／確認一下／確認嗎 are left out for the same reason.
+_CONFIRM = {
+    "確認",
+    "確認啊",
+    "確認呀",
+    "確認喔",
+    "確認哦",
+    "確認啦",
+    "確認囉",
+    "確認了",
+    "我確認",
+    "嗯確認",
+    "confirm",
+    "confirmed",
+    "i confirm",
+    "confirmar",
+    "confirmo",
+    "lo confirmo",
+    "confirmado",
+}
+_AGREE = _CONFIRM | {
     "對",
     "對啊",
     "對呀",
@@ -156,4 +177,7 @@ def classify(text: str, locale: str) -> VoiceAnswer:
         return "addition"
     if not _all_yes(first):
         return "addition"
-    return "agree" if all(_all_yes(c) for c in clauses[1:]) else "addition"
+    if not all(_all_yes(c) for c in clauses[1:]):
+        return "addition"
+    asked = "?" in unicodedata.normalize("NFKC", text)
+    return "unclear" if asked and any(w in c for c in clauses for w in _CONFIRM) else "agree"

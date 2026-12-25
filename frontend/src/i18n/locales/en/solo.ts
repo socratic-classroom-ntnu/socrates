@@ -90,8 +90,8 @@ export default {
     title: 'I tried to sum up your whole line of thought. Is this right?', subtitle: 'Socrates wrote this from the views you confirmed; you decide whether it is right',
     points: 'Summary', trajectory: 'Line of thought', step: 'Scenario {{number}}', shift: 'Why it changed: {{reason}}',
     position: 'Your final position', style: 'What you often judge by', question: 'A question to explore further', quote: 'You said: “{{quote}}”',
-    // O12: both confirm the summary; 再聊聊 also opens the box to talk on after it (O10).
-    confirm: 'Continue', talkMore: 'Talk more', revise: 'Is this summary off?',
+    // Two questions: first whether the summary is right (revise, confirm); once confirmed, whether to talk on (O10).
+    revise: 'Not quite', confirm: 'Yes, confirm', talkAsk: 'Want to talk some more?', talkMore: 'Talk more',
     download: 'Download conversation and summary', downloadFailed: 'The download failed. Please try again.',
     reviseLabel: 'What is off? One sentence is enough', revisePlaceholder: 'For example: I am not that sure, actually', reviseSend: 'Ask Socrates to rewrite it', reviseCancel: 'Cancel',
     lastChance: 'After this the activity ends, and this summary is marked “not confirmed”.', reviseEnd: 'Send and finish',

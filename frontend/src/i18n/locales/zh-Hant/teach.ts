@@ -238,6 +238,7 @@ export default {
     },
     banner: {
       completed: '本次對話已完成 · 內容已保留 · 不再自動更新',
+      completedOpen: '本次對話已完成 · 內容已保留 · 學生若繼續聊會自動更新',
       unconfirmed: '最終整理未確認 · 不再自動更新',
       capped: '已達訊息數上限 · 對話已停止 · 等待學生確認目前摘要',
       ended: '活動已結束 · 不再自動更新',

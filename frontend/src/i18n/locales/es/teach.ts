@@ -238,6 +238,7 @@ const teach: Shape<typeof zhHant> = {
     },
     banner: {
       completed: 'Esta conversación está completa · el contenido se conserva · sin más actualizaciones automáticas',
+      completedOpen: 'Esta conversación está completa · el contenido se conserva · se actualiza sola si el estudiante sigue hablando',
       unconfirmed: 'El resumen final no se confirmó · sin más actualizaciones automáticas',
       capped: 'Se alcanzó el límite de mensajes · la conversación se detuvo · esperando que el estudiante confirme el resumen actual',
       ended: 'La actividad terminó · sin más actualizaciones automáticas',

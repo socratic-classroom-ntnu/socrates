@@ -8,7 +8,7 @@
 .transcript-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 318px; grid-template-rows: minmax(0, 1fr); gap: 20px; }
 
 .transcript-banner { margin: 0; padding: 12px 16px; border-radius: 12px; font-size: 13px; }
-.transcript-banner--completed { background: var(--ui-color-primary-soft); color: var(--ui-color-primary); }
+.transcript-banner--completed, .transcript-banner--afterSummary { background: var(--ui-color-primary-soft); color: var(--ui-color-primary); }
 .transcript-banner--ended { background: var(--ui-color-neutral-soft); color: var(--ui-color-ink-soft); }
 .transcript-banner--unconfirmed, .transcript-banner--capped { background: var(--ui-color-warn-soft); color: var(--ui-color-warn-ink); }
 

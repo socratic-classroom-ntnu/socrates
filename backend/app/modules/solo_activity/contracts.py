@@ -279,6 +279,9 @@ class SoloAttemptView(View):
     final_status: FinalStatus | None
     # One 不太對 was already given: the next one ends the attempt as 未確認.
     final_revised: bool
+    # Every message after the confirmed final summary is used. No action is offered once the
+    # activity has ended either, so available_actions alone cannot tell the two apart.
+    after_summary_capped: bool
     available_actions: list[SoloAction]
     voice_available: bool
 

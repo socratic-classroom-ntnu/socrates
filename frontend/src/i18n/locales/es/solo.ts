@@ -90,8 +90,8 @@ export default {
     title: 'Intenté resumir todo tu razonamiento. ¿Es así?', subtitle: 'Sócrates lo escribió a partir de las posturas que confirmaste; tú decides si es correcto',
     points: 'Resumen', trajectory: 'Razonamiento', step: 'Escenario {{number}}', shift: 'Por qué cambió: {{reason}}',
     position: 'Tu postura final', style: 'En qué te basas a menudo para juzgar', question: 'Una pregunta para seguir explorando', quote: 'Dijiste: «{{quote}}»',
-    // O12: both confirm the summary; 再聊聊 also opens the box to talk on after it (O10).
-    confirm: 'Continuar', talkMore: 'Seguir hablando', revise: '¿El resumen no encaja?',
+    // Two questions: first whether the summary is right (revise, confirm); once confirmed, whether to talk on (O10).
+    revise: 'No del todo', confirm: 'Sí, confirmar', talkAsk: '¿Quieres seguir hablando?', talkMore: 'Seguir hablando',
     download: 'Descargar conversación y resumen', downloadFailed: 'La descarga falló. Inténtalo de nuevo.',
     reviseLabel: '¿Qué no encaja? Basta con una frase', revisePlaceholder: 'Por ejemplo: en realidad no estoy tan seguro', reviseSend: 'Pedir a Sócrates que lo reescriba', reviseCancel: 'Cancelar',
     lastChance: 'Después de esto la actividad termina y este resumen queda marcado como «no confirmado».', reviseEnd: 'Enviar y terminar',

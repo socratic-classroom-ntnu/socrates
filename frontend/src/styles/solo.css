@@ -212,7 +212,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-viewpoint__actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .solo-secondary { min-height: 46px; padding: 10px 20px; border: 1px solid #8f8678; border-radius: 10px; background: #fffdf8; color: #3a362f; font-weight: 700; }
 .solo-secondary:disabled { opacity: .45; }
-/* O12：「不太對」留成卡片裡的小連結，排在「再聊聊／繼續」上方 */
+/* O12：情境卡的「不太對」留成卡片裡的小連結，排在「再聊聊／繼續」上方 */
 .solo-viewpoint__wrong { margin: 14px 0 0; text-align: right; }
 .solo-link { padding: 4px 0; border: 0; background: none; color: var(--ui-color-ink-soft); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .solo-link:disabled { opacity: .45; cursor: default; }
@@ -271,6 +271,15 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-conversation:has(> .solo-viewpoint):has(> .solo-composer--voice) { padding-bottom: 0; }
 }
 .solo-conversation > .solo-final { flex: none; }
+/* 確認之後的第二個問題，放在動作區裡、「再聊聊」上方：手機的動作區貼在底部，放外面會被蓋住 */
+.solo-final__ask { margin: 0; font-weight: 700; }
+@media not all and (max-width: 767px) {
+  .solo-final__actions { display: grid; grid-template-columns: minmax(max-content, 1fr) auto auto; }
+  .solo-final__ask { grid-column: 1 / -1; text-align: right; }
+  .solo-final__actions .solo-download { justify-self: start; }
+  /* 試答沒有「回到活動」：最後一顆仍靠右 */
+  .solo-final__talk:last-child { grid-column: 2 / -1; }
+}
 .solo-final__trajectory { margin: 0; padding-left: 20px; }
 .solo-final__trajectory li + li { margin-top: 8px; }
 .solo-final__trajectory p { margin: 2px 0 0; color: var(--ui-color-muted); }
@@ -405,6 +414,9 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-viewpoint dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .solo-viewpoint__actions { position: sticky; bottom: 0; flex-direction: column; margin: 16px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--solo-line); border-radius: 0 0 16px 16px; background: var(--solo-paper); }
   .solo-viewpoint__actions > * { width: 100%; }
+  /* 按鈕直排時，「再聊聊」緊接在它的問題下面 */
+  .solo-final__ask { order: -2; }
+  .solo-final__talk { order: -1; }
   .solo-review { margin: 0 12px 14px; padding: 16px; }
   .solo-review p { font-size: 18px; }
   .solo-ended { margin: 10px 12px; }

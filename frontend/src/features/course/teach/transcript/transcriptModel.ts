@@ -156,16 +156,27 @@ export function stageOf(attempt: Attempt): Stage {
   return { kind: 'cell', status: cell?.status ?? 'answering', turns: cell?.turns ?? null }
 }
 
+/**
+ * Whether the student has talked on after the confirmed summary (O10). Confirming it already puts the
+ * attempt in one of AFTER_SUMMARY_STATES, so the state alone does not say so: a message since does.
+ */
+export function isTalkingOn(attempt: Attempt): boolean {
+  return AFTER_SUMMARY_STATES.includes(attempt.state) && attempt.messages.some(message => message.after_summary)
+}
+
 /** The same two stops as the live page: the attempt is completed, or the activity is over. */
 export function isStopped(transcript: Transcript): boolean {
   return transcript.attempt?.state === 'completed' || transcript.activity.status === 'ended'
 }
 
-/** How the page footer says it stopped. */
+/** How the page says the conversation stopped. A confirmed summary with nothing said since reads as
+ * completed, though the page keeps refreshing (isStopped) in case the student talks on. */
 export function stopKind(transcript: Transcript): 'unconfirmed' | 'completed' | 'ended' | null {
   const attempt = transcript.attempt
-  if (attempt?.state === 'completed') return attempt.final_status === 'unconfirmed' ? 'unconfirmed' : 'completed'
-  return transcript.activity.status === 'ended' ? 'ended' : null
+  const done = attempt?.final_status === 'unconfirmed' ? 'unconfirmed' : 'completed'
+  if (attempt?.state === 'completed') return done
+  if (transcript.activity.status === 'ended') return 'ended'
+  return attempt && AFTER_SUMMARY_STATES.includes(attempt.state) && !isTalkingOn(attempt) ? done : null
 }
 
 /** The student's own sentences on a final summary they turned down, oldest first (08). */

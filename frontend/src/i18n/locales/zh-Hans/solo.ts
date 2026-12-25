@@ -90,8 +90,8 @@ export default {
     title: '我试着整理你整个思路，这样说对吗？', subtitle: '苏格拉底依你确认过的想法整理，是否正确由你决定',
     points: '统整', trajectory: '思路', step: '情境 {{number}}', shift: '转变的原因：{{reason}}',
     position: '最后的主张', style: '你判断时常依据', question: '还可以衍生的问题', quote: '你说过：“{{quote}}”',
-    // O12: both confirm the summary; 再聊聊 also opens the box to talk on after it (O10).
-    confirm: '继续', talkMore: '再聊聊', revise: '这份统整不太对？',
+    // Two questions: first whether the summary is right (revise, confirm); once confirmed, whether to talk on (O10).
+    revise: '不太对', confirm: '对，确认', talkAsk: '还想再聊聊吗？', talkMore: '再聊聊',
     download: '下载对话与统整', downloadFailed: '下载失败，请再试一次。',
     reviseLabel: '哪里不对？写一句就好', revisePlaceholder: '例如：我其实没有那么确定', reviseSend: '请苏格拉底重写', reviseCancel: '取消',
     lastChance: '这次之后就会结束，这份统整会标成“未确认”。', reviseEnd: '送出并结束',

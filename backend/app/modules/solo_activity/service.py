@@ -339,6 +339,7 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
         "final_digest": final.digest if a.state == "reflecting" else None,
         "final_status": final.status if is_done(a.state) else None,
         "final_revised": final.rejections > 0,
+        "after_summary_capped": machine.after_summary_capped(a),
         "available_actions": machine.actions_for(a, at, activity_ended=_ended(activity, at)),
         "voice_available": voice_selection.for_attempt(db, row).config is not None,
     }

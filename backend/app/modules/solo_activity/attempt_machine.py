@@ -189,6 +189,12 @@ def _can_still_talk(current: ScenarioProgress) -> bool:
     return current.turn_index + 1 < MESSAGE_LIMIT
 
 
+def after_summary_capped(a: AttemptState) -> bool:
+    """Every student message after the confirmed final summary is used, whether or not the
+    activity has ended since."""
+    return a.final.talks >= AFTER_SUMMARY_LIMIT
+
+
 def actions_for(a: AttemptState, now: float, activity_ended: bool = False) -> list[SoloAction]:
     """What the student may do now. Once the activity has ended nothing is offered, whatever
     state the attempt was left in: the student may only read what they wrote."""
@@ -200,7 +206,7 @@ def actions_for(a: AttemptState, now: float, activity_ended: bool = False) -> li
             "retry_reflection_prompt" if a.state == "awaiting_reflection_prompt" else "retry"
         )
         return [retry_action] if stale else []
-    if a.state == "talking_after_summary" and a.final.talks >= AFTER_SUMMARY_LIMIT:
+    if a.state == "talking_after_summary" and after_summary_capped(a):
         return []
     if a.state == "confirming" and not _can_still_talk(a.current):
         # 不太對 leads back to a dialogue with no message left in it: only confirming is offered.
@@ -558,7 +564,7 @@ def final_failed(a: AttemptState, key: str, notice: SoloNotice) -> AttemptState 
 
 
 def submit_reflection(a: AttemptState, digest: str) -> AttemptState:
-    """繼續 or 再聊聊 on the final summary: only the summary currently shown may be confirmed. The
+    """對，確認 on the final summary: only the summary currently shown may be confirmed. The
     attempt is done (is_done), and the student may talk on after it (O10)."""
     _require(a, "submit_reflection")
     if digest != a.final.digest:

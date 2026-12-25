@@ -90,8 +90,8 @@ export default {
     title: '我試著整理你整個思路，這樣說對嗎？', subtitle: '蘇格拉底依你確認過的想法整理，是否正確由你決定',
     points: '統整', trajectory: '思路', step: '情境 {{number}}', shift: '轉變的原因：{{reason}}',
     position: '最後的主張', style: '你判斷時常依據', question: '還可以衍生的問題', quote: '你說過：「{{quote}}」',
-    // O12: both confirm the summary; 再聊聊 also opens the box to talk on after it (O10).
-    confirm: '繼續', talkMore: '再聊聊', revise: '這份統整不太對？',
+    // Two questions: first whether the summary is right (revise, confirm); once confirmed, whether to talk on (O10).
+    revise: '不太對', confirm: '對，確認', talkAsk: '還想再聊聊嗎？', talkMore: '再聊聊',
     download: '下載對話與統整', downloadFailed: '下載失敗，請再試一次。',
     reviseLabel: '哪裡不對？寫一句就好', revisePlaceholder: '例如：我其實沒有那麼確定', reviseSend: '請蘇格拉底重寫', reviseCancel: '取消',
     lastChance: '這次之後就會結束，這份統整會標成「未確認」。', reviseEnd: '送出並結束',

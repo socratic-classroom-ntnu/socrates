@@ -37,16 +37,14 @@ export function useShowTitle(key: string) {
 }
 
 /** The review after the last scenario (O6): the final summary is written, then the student says
- * 繼續 or 再聊聊 (both confirm it, O12), or behind a small link 不太對 with one sentence; a second
- * 不太對 ends it as 未確認. Once confirmed the student may talk on (O10). Every button comes from
+ * whether it is right: 對，確認, or 不太對 with one sentence; a second 不太對 ends it as 未確認. Only once
+ * it is confirmed is the student asked whether to talk on (O10). Every button comes from
  * available_actions; the state only picks which part of the review is on screen. */
 export function FinalReview({ view, pending, perform, finished }: Props) {
   const summary = view.final_summary
-  // 再聊聊 opens the box to talk on; it stays open across the confirmation it sends.
-  const [talking, setTalking] = useState(false)
-  if (view.state === 'reflecting' && summary) return <FinalCheck view={view} summary={summary} pending={pending} perform={perform} onTalk={() => setTalking(true)} />
+  if (view.state === 'reflecting' && summary) return <FinalCheck view={view} summary={summary} pending={pending} perform={perform} />
   if (view.state === 'completed' || AFTER_SUMMARY_STATES.includes(view.state)) {
-    return <FinalDone view={view} finished={finished} pending={pending} perform={perform} talking={talking} onTalk={() => setTalking(true)} />
+    return <FinalDone view={view} finished={finished} pending={pending} perform={perform} />
   }
   return <FinalBar view={view} pending={pending} perform={perform} />
 }
@@ -75,16 +73,12 @@ function FinalBar({ view, pending, perform }: Props) {
   </section>
 }
 
-function FinalCheck({ view, summary, pending, perform, onTalk }: Props & { summary: FinalSummary; onTalk(): void }) {
+function FinalCheck({ view, summary, pending, perform }: Props & { summary: FinalSummary }) {
   const { t } = useT('solo')
   const [revising, setRevising] = useState(false)
   const [text, setText] = useState('')
   const sentence = text.trim()
   const cardRef = useShowTitle(`check|${view.final_digest ?? ''}`)
-
-  async function confirmAndTalk() {
-    if (await perform('submit_reflection', { summary_digest: view.final_digest })) onTalk()
-  }
 
   async function sendRevision() {
     if (!sentence) return
@@ -123,33 +117,27 @@ function FinalCheck({ view, summary, pending, perform, onTalk }: Props & { summa
           </button>
         </div>
       </form>
-      : <>
-        {/* O12: both confirm the summary; 再聊聊 also opens the box to talk on after it (O10). */}
-        {can(view, 'continue_reflection') && <p className="solo-viewpoint__wrong">
-          <button className="solo-link" type="button" disabled={pending} onClick={() => setRevising(true)}>
-            {t('final.revise')}
-          </button>
-        </p>}
-        <div className="solo-viewpoint__actions">
-          {can(view, 'submit_reflection') && <button className="solo-secondary" type="button" disabled={pending || !view.final_digest} onClick={() => { void confirmAndTalk() }}>
-            {t('final.talkMore')}
-          </button>}
-          {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void perform('submit_reflection', { summary_digest: view.final_digest }) }}>
-            {t('final.confirm')}
-          </button>}
-        </div>
-      </>}
+      : <div className="solo-viewpoint__actions">
+        {can(view, 'continue_reflection') && <button className="solo-secondary" type="button" disabled={pending} onClick={() => setRevising(true)}>
+          {t('final.revise')}
+        </button>}
+        {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void perform('submit_reflection', { summary_digest: view.final_digest }) }}>
+          {t('final.confirm')}
+        </button>}
+      </div>}
   </section>
 }
 
-function FinalDone({ view, finished, pending, perform, talking, onTalk }: Props & { talking: boolean; onTalk(): void }) {
+function FinalDone({ view, finished, pending, perform }: Props) {
   const { t } = useT('solo')
   const summary = view.final_summary
   const cardRef = useShowTitle('done')
+  const [talking, setTalking] = useState(false)
   const talk = view.messages.filter(message => message.after_summary)
   // The box shows once the student asked to talk on, or has already: the button is offered only
   // by the backend (talk_after_summary), this only says whether it was pressed yet.
   const open = talking || talk.length > 0
+  const askToTalk = can(view, 'talk_after_summary') && !open
   return <>
     <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
     <header>
@@ -163,9 +151,11 @@ function FinalDone({ view, finished, pending, perform, talking, onTalk }: Props 
     </header>
     <Feedback view={view} />
     {summary && <SummaryBody summary={summary} />}
-    <div className="solo-viewpoint__actions">
+    {/* The question sits with the buttons: on a phone they stick to the bottom and would cover it. */}
+    <div className={`solo-viewpoint__actions${askToTalk ? ' solo-final__actions' : ''}`}>
+      {askToTalk && <p className="solo-final__ask">{t('final.talkAsk')}</p>}
       <DownloadButton view={view} />
-      {can(view, 'talk_after_summary') && !open && <button className="solo-secondary" type="button" disabled={pending} onClick={onTalk}>
+      {askToTalk && <button className="solo-secondary solo-final__talk" type="button" disabled={pending} onClick={() => setTalking(true)}>
         {t('final.talkMore')}
       </button>}
       {!finished && <ButtonLink variant="outline" to={`/learn/activities/${view.activity_id}`}>{t('final.back')}</ButtonLink>}
@@ -251,7 +241,7 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
         <button className="solo-primary" type="submit" disabled={pending || !sentence}>{t('after.send')}</button>
       </div>
     </form>}
-    {view.state === 'talking_after_summary' && !can(view, 'talk_after_summary') && talk.length > 0 && <p className="solo-after__intro" role="status">{t('after.stopped')}</p>}
+    {view.state === 'talking_after_summary' && view.after_summary_capped && <p className="solo-after__intro" role="status">{t('after.stopped')}</p>}
   </section>
 }
 

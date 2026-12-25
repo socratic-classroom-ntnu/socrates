@@ -5,7 +5,7 @@ import { AuthProvider } from '../auth/AuthContext'
 import { applyLocale } from '../../i18n'
 import { mockApi, signedIn } from '../../testing/pageHarness'
 
-// O12：「再聊聊」「繼續」取代「對／不太對」，「不太對」留成小連結；O10：確認統整後可以接著聊；
+// O12：情境整理卡用「再聊聊」「繼續」，「不太對」留成小連結；O10：最終統整先問對不對，確認後才問要不要再聊；
 // 學生下載自己的對話與統整。按鈕一律只看後端給的 available_actions。
 jest.mock('../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
@@ -37,7 +37,7 @@ const confirming = {
   messages: [message('m-1', 'student', '不拉'), message('m-2', 'tutor', '為什麼？')],
   candidate_summary: summary, summary_digest: 'digest-1', principle_hint: null,
   revising: false, rejected_summary: null, notice: null, voice_available: false,
-  final_summary: null, final_digest: null, final_status: null, final_revised: false,
+  final_summary: null, final_digest: null, final_status: null, final_revised: false, after_summary_capped: false,
   available_actions: ['confirm_viewpoint', 'talk_more', 'revise_viewpoint'],
 }
 const finalSummary = {
@@ -107,31 +107,50 @@ describe('O12: a scenario summary offers 再聊聊 and 繼續', () => {
 })
 
 describe('O10: talking on after the confirmed final summary', () => {
-  test('再聊聊 on the final summary confirms it and opens the box', async () => {
+  test('first it only asks whether the summary is right', async () => {
+    renderPage({ 'GET /solo/attempts/attempt-1': reflecting })
+    const card = (await screen.findByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' })).closest('section')!
+    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['不太對', '對，確認'])
+    expect(screen.queryByText('還想再聊聊嗎？')).toBeNull()
+    expect(screen.queryByRole('button', { name: '再聊聊' })).toBeNull()
+  })
+
+  test('對，確認 confirms it, then asks whether to talk on; only 再聊聊 opens the box', async () => {
     const calls = renderPage({
       'GET /solo/attempts/attempt-1': reflecting,
       'POST /solo/attempts/attempt-1/submit_reflection': talking,
     })
-    expect(await screen.findByRole('button', { name: '這份統整不太對？' })).toHaveClass('solo-link')
-    fireEvent.click(screen.getByRole('button', { name: '再聊聊' }))
+    fireEvent.click(await screen.findByRole('button', { name: '對，確認' }))
     await waitFor(() => expect(calls).toContainEqual({
       key: 'POST /solo/attempts/attempt-1/submit_reflection', body: { summary_digest: 'final-digest' },
     }))
     expect(await screen.findByText('已確認')).toBeInTheDocument()
-    const box = await screen.findByLabelText('你還想聊什麼？')
-    expect(box).toHaveFocus()
+    // Among the buttons, which stick to the bottom on a phone and would cover it otherwise.
+    expect(screen.getByText('還想再聊聊嗎？').parentElement).toBe(screen.getByRole('button', { name: '再聊聊' }).parentElement)
+    expect(screen.getByRole('button', { name: '下載對話與統整' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '回到活動' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '不太對' })).toBeNull()
+    expect(screen.queryByLabelText('你還想聊什麼？')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '再聊聊' }))
+    expect(await screen.findByLabelText('你還想聊什麼？')).toHaveFocus()
+    // Answered: the question and its button are gone.
+    expect(screen.queryByText('還想再聊聊嗎？')).toBeNull()
+    expect(screen.queryByRole('button', { name: '再聊聊' })).toBeNull()
   })
 
-  test('繼續 confirms it and only offers 再聊聊 to open the box', async () => {
+  test.each([
+    ['ended as 未確認', 'open', { state: 'completed', final_status: 'unconfirmed' }],
+    ['confirmed, but the activity has ended', 'ended', {}],
+  ])('%s: it does not ask whether to talk on', async (_, status, over) => {
     renderPage({
-      'GET /solo/attempts/attempt-1': reflecting,
-      'POST /solo/attempts/attempt-1/submit_reflection': talking,
+      'GET /solo/activities/a-1': { ...activity, status },
+      'GET /solo/attempts/attempt-1': { ...talking, ...over, available_actions: [] },
     })
-    fireEvent.click(await screen.findByRole('button', { name: '繼續' }))
-    expect(await screen.findByText('已確認')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '你的思路統整' })).toBeInTheDocument()
+    expect(screen.queryByText('還想再聊聊嗎？')).toBeNull()
+    expect(screen.queryByRole('button', { name: '再聊聊' })).toBeNull()
     expect(screen.queryByLabelText('你還想聊什麼？')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '再聊聊' }))
-    expect(await screen.findByLabelText('你還想聊什麼？')).toBeInTheDocument()
   })
 
   test('a message goes out as talk_after_summary and shows below the summary, not in the scenario', async () => {
@@ -212,6 +231,20 @@ describe('O10: talking on after the confirmed final summary', () => {
     expect(await screen.findByText('還想說')).toBeInTheDocument()
     expect(screen.queryByLabelText('你還想聊什麼？')).toBeNull()
     expect(screen.queryByRole('button', { name: '再聊聊' })).toBeNull()
+    // Nothing offered is not the same as out of messages.
+    expect(screen.queryByText('這段續聊的訊息已達上限。')).toBeNull()
+  })
+
+  test.each(['open', 'ended'])('out of messages, it says so (activity %s)', async status => {
+    renderPage({
+      'GET /solo/activities/a-1': { ...activity, status },
+      'GET /solo/attempts/attempt-1': {
+        ...talking, available_actions: [], after_summary_capped: true,
+        messages: [...talking.messages, message('m-3', 'student', '還想說', { after_summary: true })],
+      },
+    })
+    expect(await screen.findByText('這段續聊的訊息已達上限。')).toBeInTheDocument()
+    expect(screen.queryByLabelText('你還想聊什麼？')).toBeNull()
   })
 })
 

@@ -2,7 +2,7 @@
 
 - 再聊聊 on a scenario's summary (``talk_more``) goes back to the dialogue without counting as
   不太對: nothing turned down, no hint to pick, and the same hold before the next summary.
-- 繼續 or 再聊聊 on the final summary confirm it (``submit_reflection``); the attempt is then done
+- 對，確認 on the final summary confirms it (``submit_reflection``); the attempt is then done
   (作答完成) and the student may talk on (``talk_after_summary``). Talking on never changes the
   confirmed summary or stance, is counted in no teacher's rate, but its marks (危險傾向／惡意離題)
   still reach the teacher. Once the activity has ended it stops like everything else.
@@ -175,9 +175,11 @@ def test_a_failed_reply_can_be_asked_for_again_under_a_new_key():
 def test_talking_on_has_a_message_limit():
     a = talking()
     for _ in range(sm.AFTER_SUMMARY_LIMIT):
+        assert not sm.after_summary_capped(a)
         a, pending = sm.talk_after_summary(a, T0)
         a = sm.apply_after_summary_reply(a, pending.key)
     assert a.state == "talking_after_summary"
+    assert sm.after_summary_capped(a)
     assert sm.actions_for(a, T0) == []
 
 
@@ -396,6 +398,24 @@ def test_ending_the_activity_stops_talking_on(client, tutor):
     with storage.transaction() as db:
         said = db.scalars(select(SoloMessage.text).where(SoloMessage.attempt_id == attempt_id))
         assert "還想說" not in list(said)
+
+
+def test_only_the_limit_reads_as_capped_not_an_ended_activity(client, tutor, monkeypatch):
+    # No action is offered in either case, so the student's page needs to be told which it is.
+    _, replies = tutor
+    s, attempt_id, done = to_talking(client, tutor)
+    assert done["after_summary_capped"] is False
+    replies.append(TALK)
+    assert talk(client, attempt_id, "還想說")["after_summary_capped"] is False
+    switch(client, s["teacher"])
+    assert act(client, s["activity_id"], "end_now").status_code == 200
+    switch(client, s["student"])
+    view = ok(client.get(f"/api/v2/solo/attempts/{attempt_id}"))
+    assert (view["available_actions"], view["after_summary_capped"]) == ([], False)
+    # Out of messages stays true once the activity has ended too.
+    monkeypatch.setattr(sm, "AFTER_SUMMARY_LIMIT", 1)
+    view = ok(client.get(f"/api/v2/solo/attempts/{attempt_id}"))
+    assert (view["available_actions"], view["after_summary_capped"]) == ([], True)
 
 
 # ---- downloading one's own conversation -----------------------------------------------------

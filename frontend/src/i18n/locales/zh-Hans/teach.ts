@@ -227,6 +227,7 @@ const teach: Shape<typeof zhHant> = {
     },
     banner: {
       completed: '本次对话已完成 · 内容已保留 · 不再自动更新',
+      completedOpen: '本次对话已完成 · 内容已保留 · 学生若继续聊会自动更新',
       unconfirmed: '最终整理未确认 · 不再自动更新',
       capped: '已达消息数上限 · 对话已停止 · 等待学生确认目前摘要',
       ended: '活动已结束 · 不再自动更新',

@@ -1,5 +1,5 @@
-import { attempt, completed, confirming, message, scenario, summary, T0, talking, transcript, unconfirmed } from './transcriptFixtures'
-import { buildChat, buildTrack, finalFeedback, isStopped, messageIds, scenarioName, stageOf, stopKind } from './transcriptModel'
+import { afterSummary, attempt, completed, confirming, message, scenario, summary, T0, talking, transcript, unconfirmed } from './transcriptFixtures'
+import { buildChat, buildTrack, finalFeedback, isStopped, isTalkingOn, messageIds, scenarioName, stageOf, stopKind } from './transcriptModel'
 
 const kinds = (items: ReturnType<typeof buildChat>) => items.map(item => item.kind)
 
@@ -223,5 +223,20 @@ describe('talking on after the confirmed summary (O10)', () => {
     expect(isStopped(view)).toBe(false)
     expect(stopKind(view)).toBeNull()
     expect(isStopped(transcript({ attempt: talkingOn(), status: 'ended' }))).toBe(true)
+  })
+
+  test('confirmed and nothing said since: completed, but still refreshing', () => {
+    const quiet = transcript({ attempt: afterSummary() })
+    expect(isTalkingOn(afterSummary())).toBe(false)
+    expect(stopKind(quiet)).toBe('completed')
+    expect(isStopped(quiet)).toBe(false)
+    expect(stopKind(transcript({ attempt: { ...afterSummary(), final_status: 'unconfirmed' } }))).toBe('unconfirmed')
+  })
+
+  test('one message is enough to be talking on; an ended activity says ended either way', () => {
+    expect(isTalkingOn(afterSummary(1))).toBe(true)
+    expect(stopKind(transcript({ attempt: afterSummary(1) }))).toBeNull()
+    expect(stopKind(transcript({ attempt: afterSummary(1), status: 'ended' }))).toBe('ended')
+    expect(stopKind(transcript({ attempt: afterSummary(), status: 'ended' }))).toBe('ended')
   })
 })

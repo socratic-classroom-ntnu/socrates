@@ -251,6 +251,7 @@ const teach: Shape<typeof zhHant> = {
     },
     banner: {
       completed: 'This conversation is complete · content is kept · no more automatic updates',
+      completedOpen: 'This conversation is complete · content is kept · updates automatically if the student talks on',
       unconfirmed: 'The final summary was not confirmed · no more automatic updates',
       capped: 'Message limit reached · the conversation has stopped · waiting for the student to confirm the current summary',
       ended: 'The activity has ended · no more automatic updates',

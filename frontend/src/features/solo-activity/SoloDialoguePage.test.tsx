@@ -2064,7 +2064,7 @@ test('the final summary is shown and 對 sends its digest', async () => {
   expect(screen.getByText('你說過：「不行動」')).toBeInTheDocument()
   expect(screen.getByText('你最後選擇不拉下拉桿。')).toBeInTheDocument()
   expect(screen.getByText('不行動是否也算一種選擇？', { selector: 'dd' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: '繼續' }))
+  fireEvent.click(screen.getByRole('button', { name: '對，確認' }))
   await waitFor(() => expect(calls).toContainEqual({
     key: 'POST /solo/attempts/attempt-1/submit_reflection',
     body: { summary_digest: 'final-digest' },
@@ -2082,7 +2082,7 @@ test('不太對 asks for one sentence before the summary is written again', asyn
     },
   })
 
-  fireEvent.click(await screen.findByRole('button', { name: '這份統整不太對？' }))
+  fireEvent.click(await screen.findByRole('button', { name: '不太對' }))
   const send = screen.getByRole('button', { name: '請蘇格拉底重寫' })
   expect(send).toBeDisabled()
   expect(calls.some(call => call.key === 'POST /solo/attempts/attempt-1/continue_reflection')).toBe(false)
@@ -2092,7 +2092,7 @@ test('不太對 asks for one sentence before the summary is written again', asyn
     key: 'POST /solo/attempts/attempt-1/continue_reflection',
     body: { text: '我其實有猶豫' },
   }))
-  expect(await screen.findByRole('button', { name: '繼續' })).toBeEnabled()
+  expect(await screen.findByRole('button', { name: '對，確認' })).toBeEnabled()
 })
 
 // #282 修改：電腦版統整卡片接在對話後面、整欄一起捲；卡片出現或重寫時停在卡片標題，不拉到最底。
@@ -2144,7 +2144,7 @@ describe('the final review card on desktop', () => {
       },
     })
 
-    fireEvent.click(await screen.findByRole('button', { name: '這份統整不太對？' }))
+    fireEvent.click(await screen.findByRole('button', { name: '不太對' }))
     fireEvent.change(screen.getByLabelText('哪裡不對？寫一句就好'), { target: { value: '我其實有猶豫' } })
     shown.length = 0
     fireEvent.click(screen.getByRole('button', { name: '請蘇格拉底重寫' }))
@@ -2222,7 +2222,7 @@ test('after one 不太對 the student is told the next one ends it', async () =>
     'GET /solo/attempts/attempt-1': { ...reflectingAttempt, final_revised: true },
   })
 
-  fireEvent.click(await screen.findByRole('button', { name: '這份統整不太對？' }))
+  fireEvent.click(await screen.findByRole('button', { name: '不太對' }))
   expect(screen.getByText('這次之後就會結束，這份統整會標成「未確認」。')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '送出並結束' })).toBeInTheDocument()
 })
@@ -2237,7 +2237,7 @@ test('a summary turned down twice is kept and marked 未確認', async () => {
 
   expect(await screen.findByText('未確認')).toBeInTheDocument()
   expect(screen.getByText('你最後選擇不拉下拉桿。')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: '繼續' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '對，確認' })).toBeNull()
 })
 
 test('the sentence on the final summary sits in the review, not in the scenario dialogue', async () => {

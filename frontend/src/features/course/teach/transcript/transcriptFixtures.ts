@@ -86,6 +86,16 @@ export function completed(): Attempt {
   })
 }
 
+/** The final summary confirmed (O10), and `said` messages since: none means the student has not talked on. */
+export function afterSummary(said = 0): Attempt {
+  const done = completed()
+  return {
+    ...done, state: 'talking_after_summary',
+    messages: [...done.messages, ...Array.from({ length: said }, (_, index) =>
+      message(`later-${index + 1}`, index % 2 ? 'tutor' : 'student', index % 2 ? '想聊哪一點？' : '我還想聊', T0 + 9_000 + index * 60, { scenario_index: 1, after_summary: true }))],
+  }
+}
+
 /** 08: the student turned the final summary down twice. */
 export function unconfirmed(): Attempt {
   return {

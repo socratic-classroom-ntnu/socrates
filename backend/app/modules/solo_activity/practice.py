@@ -66,7 +66,7 @@ def practice_list(db: Session, account: Account, at: float) -> dict:
                 "title": courses.practice_display_title(item, activity.title),
                 "body": activity.draft["scenario"],
                 "category": item.category if item is not None else None,
-                "status": "completed" if attempt.state == "completed" else "in_progress",
+                "status": "completed" if service.is_done(attempt.state) else "in_progress",
                 "created_at": first_times[attempt.id],
                 "updated_at": attempt.updated_at,
                 "conclusion": concluded,
@@ -138,7 +138,7 @@ def _ongoing(db: Session, account: Account, bank_item_id: str) -> SoloAttempt | 
         .where(
             SoloAttempt.account_id == account.id,
             SoloAttempt.activity_id.in_(ids),
-            SoloAttempt.state != "completed",
+            SoloAttempt.state.not_in(service.DONE_STATES),
         )
         .order_by(has_student_message.desc(), SoloAttempt.updated_at.desc())
         .limit(1)

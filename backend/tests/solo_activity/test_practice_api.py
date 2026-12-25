@@ -392,7 +392,8 @@ def test_the_ongoing_check_runs_again_after_locking_the_private_course(client, s
         tables = {t.name for t in statement.get_final_froms()}
         if "courses" in tables and statement._for_update_arg is not None:
             seen.append("lock")
-        elif "solo_attempts" in tables and "solo_attempts.state !=" in str(statement):
+        # The look for an unfinished dialogue: its state is not one of the done ones (is_done).
+        elif "solo_attempts" in tables and "solo_attempts.state NOT IN" in str(statement):
             seen.append("ongoing")
 
     event.listen(Session, "do_orm_execute", record)

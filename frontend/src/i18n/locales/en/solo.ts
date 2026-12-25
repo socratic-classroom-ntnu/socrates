@@ -72,7 +72,8 @@ export default {
     blank: '(Not explained yet)',
     position: 'Stance', reason: 'Reason', conditions: 'Conditions',
     principle: 'Related idea: {{principle}}', principleNote: 'This is a reference, not a label for you.',
-    confirm: 'Yes, that is what I think', revise: 'Not quite, I want to explain more',
+    // O12: 繼續 and 再聊聊; 不太對 stays, as a small link.
+    confirm: 'Continue', talkMore: 'Talk more', revise: 'Is this summary off? Explain more',
     cappedTitle: 'You reached the message limit. Here is where things stand. This scenario will not be marked as confirmed.', cappedConfirm: 'OK, got it',
     principles: { consequentialism: 'Consequentialism', deontology: 'Deontology', mixed: 'Mixed approach' },
   },
@@ -89,10 +90,17 @@ export default {
     title: 'I tried to sum up your whole line of thought. Is this right?', subtitle: 'Socrates wrote this from the views you confirmed; you decide whether it is right',
     points: 'Summary', trajectory: 'Line of thought', step: 'Scenario {{number}}', shift: 'Why it changed: {{reason}}',
     position: 'Your final position', style: 'What you often judge by', question: 'A question to explore further', quote: 'You said: “{{quote}}”',
-    confirm: 'Yes, this is my thinking', revise: 'Not quite',
+    // Two questions: first whether the summary is right (revise, confirm); once confirmed, whether to talk on (O10).
+    revise: 'Not quite', confirm: 'Yes, confirm', talkAsk: 'Want to talk some more?', talkMore: 'Talk more',
+    download: 'Download conversation and summary', downloadFailed: 'The download failed. Please try again.',
     reviseLabel: 'What is off? One sentence is enough', revisePlaceholder: 'For example: I am not that sure, actually', reviseSend: 'Ask Socrates to rewrite it', reviseCancel: 'Cancel',
     lastChance: 'After this the activity ends, and this summary is marked “not confirmed”.', reviseEnd: 'Send and finish',
     doneTitle: 'Your line of thought', confirmed: 'Confirmed', unconfirmed: 'Not confirmed', doneNoSummary: 'This activity is complete', back: 'Back to the activity',
+  },
+  // O10: talking on after the confirmed final summary.
+  after: {
+    title: 'Talk more', intro: 'Your summary is confirmed; nothing you say now will change it. Tell Socrates whatever is still on your mind.',
+    label: 'What else would you like to talk about?', placeholder: 'For example: I still can’t let go of that one person', send: 'Send', stopped: 'You have reached the message limit for this follow-up conversation.',
   },
   errors: {
     ACTIVITY_ENDED: 'This activity has ended; you can no longer answer.',

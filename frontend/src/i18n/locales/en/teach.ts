@@ -239,6 +239,7 @@ const teach: Shape<typeof zhHant> = {
       rejectReason: '{{name}} pressed "Not quite" ({{reason}})',
       confirm: 'Asking {{name}} to confirm the viewpoint',
       budget: '{{name}} has used up the message limit',
+      afterSummary: '{{name}} confirmed the summary and kept talking',
     },
     reason: { stance: 'stance not quite right', reason: 'reason not quite right', condition: 'condition not quite right', changedMind: 'I actually changed my mind' },
     newContent: '↓ {{count}} new',
@@ -250,9 +251,11 @@ const teach: Shape<typeof zhHant> = {
     },
     banner: {
       completed: 'This conversation is complete · content is kept · no more automatic updates',
+      completedOpen: 'This conversation is complete · content is kept · updates automatically if the student talks on',
       unconfirmed: 'The final summary was not confirmed · no more automatic updates',
       capped: 'Message limit reached · the conversation has stopped · waiting for the student to confirm the current summary',
       ended: 'The activity has ended · no more automatic updates',
+      afterSummary: 'Summary confirmed · The student is still talking · Updates every 10 seconds',
     },
     summary: {
       title: 'Current viewpoint summary', pending: 'Waiting for the student', caption: 'Only summarises the current view in scenario {{number}}; the student has not confirmed it.',

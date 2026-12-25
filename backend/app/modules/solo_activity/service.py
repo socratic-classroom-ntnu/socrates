@@ -35,6 +35,7 @@ from app.modules.llm_runtime.contracts import (
     Citation,
     FinalSummary,
     ScenarioExtension,
+    SoloAfterSummaryTurn,
     SoloTutorTurn,
     StanceClassification,
 )
@@ -46,10 +47,13 @@ from app.modules.solo_activity import attempt_machine as machine
 from app.modules.solo_activity import practice_records
 from app.modules.solo_activity import voice_selection
 from app.modules.solo_activity.attempt_machine import (
+    AFTER_SUMMARY_STATES,
+    DONE_STATES,
     AttemptState,
     FinalProgress,
     Scenario,
     ScenarioProgress,
+    is_done as is_done,
 )
 from app.modules.solo_activity.factor_catalog import clean_factors
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage, SoloSummarySource
@@ -77,6 +81,8 @@ PROGRAM = "solo_tutor"
 EXTENSION_PROGRAM = "scenario_extension"
 # Writes the final summary of the whole attempt from its confirmed stages (O6).
 FINAL_PROGRAM = "final_summary"
+# Talks on with the student after the final summary is confirmed (O10).
+AFTER_SUMMARY_PROGRAM = "solo_after_summary"
 # The language a student's scenarios are written in when their account names none.
 DEFAULT_LOCALE = "zh-Hant"
 PROVIDER_TIMEOUT_SECONDS = 130
@@ -86,22 +92,29 @@ PRINCIPLE_HINTS = frozenset({"後果主義", "義務論", "混合"})
 FIRST_SCENARIO_ID = "s1"
 # Actions in the spec's table whose transition is not built yet: offered, but answered 501.
 NOT_READY: frozenset[str] = frozenset()
-# States after every scenario is confirmed: the review step (R1) has begun.
-REVIEW_STATES = frozenset({"reviewing", "awaiting_reflection_prompt", "reflecting", "completed"})
+# States after every scenario is confirmed: the review step (R1) has begun. Talking on after the
+# confirmed final summary (O10) is still the review's page.
+REVIEW_STATES = frozenset({"reviewing", "awaiting_reflection_prompt", "reflecting"}) | DONE_STATES
 
 
 def review_status(state: str) -> str:
-    """The review as students and teachers see it: begun, or done once the attempt is completed."""
-    if state == "completed":
+    """The review as students and teachers see it: begun, or done once the attempt is (is_done)."""
+    if is_done(state):
         return "completed"
     return "in_progress" if state in REVIEW_STATES else "not_started"
 
 
 def final_status(row: SoloAttempt) -> str | None:
-    """How a completed attempt's final summary ended; None before that or when finished without."""
-    if row.state != "completed":
+    """How a done attempt's final summary ended; None before that or when finished without."""
+    if not is_done(row.state):
         return None
     return (row.final or {}).get("status")
+
+
+def after_summary(meta: dict | None) -> bool:
+    """A student's message, or the tutor's reply to it, after the confirmed final summary (O10).
+    The teacher's rates never count it, and it changes no summary and no stance."""
+    return bool((meta or {}).get("after_summary"))
 
 
 # A scenario's status as the progress strip names it; anything else is still being talked over.
@@ -310,6 +323,7 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
                 "move": (m.meta or {}).get("move") if m.role == "tutor" else None,
                 "revise_hint": (m.meta or {}).get("revise_hint") if m.role == "student" else None,
                 "final_feedback": bool((m.meta or {}).get("final_feedback")),
+                "after_summary": after_summary(m.meta),
                 "locale": m.locale if m.role == "student" else None,
             }
             for m in _messages(db, row.id)
@@ -323,8 +337,9 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
         "notice": a.notice,
         "final_summary": _student_final(shown) if shown is not None else None,
         "final_digest": final.digest if a.state == "reflecting" else None,
-        "final_status": final.status if a.state == "completed" else None,
+        "final_status": final.status if is_done(a.state) else None,
         "final_revised": final.rejections > 0,
+        "after_summary_capped": machine.after_summary_capped(a),
         "available_actions": machine.actions_for(a, at, activity_ended=_ended(activity, at)),
         "voice_available": voice_selection.for_attempt(db, row).config is not None,
     }
@@ -352,7 +367,7 @@ def conclusion(row: SoloAttempt) -> tuple[str | None, bool]:
     then left (no status) is not their conclusion; then the last reached scenario's confirmed
     position, or the capped summary the student acknowledged.
     """
-    if row.state != "completed":
+    if not is_done(row.state):
         return None, False
     a = _state(row)
     if a.final.summary and a.final.status is not None:
@@ -528,6 +543,8 @@ def _transition(db, row: SoloAttempt, a: AttemptState, action: str, body, at: fl
         return machine.confirm_viewpoint(a, digest), None
     if action == "revise_viewpoint":
         return machine.revise_viewpoint(a, at), None
+    if action == "talk_more":
+        return machine.talk_more(a), None
     if action == "next_scenario":
         return machine.next_scenario(a), None
     if action == "submit_review":
@@ -587,6 +604,8 @@ def begin_action(
     """
     row = _locked_attempt(db, account, attempt_id)
     _refuse_if_ended(db, row, at)
+    if action == "talk_after_summary" or (action == "retry" and row.state in AFTER_SUMMARY_STATES):
+        return _begin_after_summary(db, row, account, action, body, at)
     if action in ("retry_reflection_prompt", "continue_reflection"):
         new, final_pending = _final_transition(
             db, row, _state(row), action, body, at, _student_locale(account)
@@ -890,6 +909,8 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
         return prepared["view"]
     if prepared.get("extension"):
         return await _finish_extension(prepared, defer)
+    if prepared.get("after_summary"):
+        return await _finish_after_summary(prepared)
     if prepared.get("final"):
         # Two model calls in one request (a scenario that could not be written, then the summary)
         # may outlast the ingress or the browser: the summary is written after the response, and
@@ -938,7 +959,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
     return view
 
 
-def _keep_flags(db, row: SoloAttempt, turn: SoloTutorTurn) -> None:
+def _keep_flags(db, row: SoloAttempt, turn: SoloTutorTurn | SoloAfterSummaryTurn) -> None:
     """The flags judge the student's latest message, so they are kept on that message."""
     latest = db.scalar(
         select(SoloMessage)
@@ -1229,14 +1250,14 @@ def kept_summary_sources(db, attempt_id: str) -> list[SoloSummarySource]:
 
 
 def final_summaries(db, activity_id: str) -> list[dict]:
-    """Every completed attempt's kept final summary in this activity, for the radar.
+    """Every done attempt's kept final summary in this activity, for the radar.
 
     status says whether the student confirmed it or turned it down twice (unconfirmed);
     attempts finished without one are left out. Not a route: read inside solo-activity only.
     """
     rows = db.scalars(
         select(SoloAttempt)
-        .where(SoloAttempt.activity_id == activity_id, SoloAttempt.state == "completed")
+        .where(SoloAttempt.activity_id == activity_id, SoloAttempt.state.in_(DONE_STATES))
         .order_by(SoloAttempt.created_at, SoloAttempt.id)
     )
     found = []
@@ -1253,3 +1274,92 @@ def final_summaries(db, activity_id: str) -> list[dict]:
             }
         )
     return found
+
+
+# ---- talking on after the confirmed final summary (O10) ------------------------------------
+
+
+def _begin_after_summary(
+    db, row: SoloAttempt, account: Account, action: str, body, at: float
+) -> dict:
+    """Tx1 of one message after the confirmed final summary, or of its retry. The student's message
+    is stored first (AGENTS.md) and marked after_summary: it changes no summary and no stance."""
+    enforce_rate_limit(db, f"solo:{row.id}", 20, 60, error_code="RATE_LIMITED")
+    a = _state(row)
+    locale = _student_locale(account)
+    if action == "retry":
+        new, pending = machine.retry(a, at)
+    else:
+        message = cast("SendMessageBody", body)
+        if message.revise_hint is not None:
+            raise DomainError("SOLO_REVISE_HINT_INVALID", 422)
+        new, pending = machine.talk_after_summary(a, at)
+        _add_message(
+            db,
+            row,
+            "student",
+            message.text,
+            meta={"after_summary": True},
+            locale=locale,
+            created_at=at,
+        )
+    activity = db.get(Activity, row.activity_id)
+    bindings = course_bindings(db, db.get(Course, activity.course_id), ROLE)
+    if not bindings:
+        _store(
+            row,
+            cast(
+                AttemptState,
+                machine.after_summary_failed(new, pending.key, "owner_provider_missing"),
+            ),
+        )
+        return {"view": _attempt_view(db, row, at)}
+    _store(row, new)
+    context = _after_summary_context(db, row, new, locale)
+    messages, schema, _ = compile_program(db, AFTER_SUMMARY_PROGRAM, context)
+    return {
+        "after_summary": True,
+        "attempt_id": row.id,
+        "account_id": account.id,
+        "key": pending.key,
+        "bindings": bindings,
+        "messages": messages,
+        "schema": schema,
+        "context": context,
+    }
+
+
+def _after_summary_context(db, row: SoloAttempt, a: AttemptState, locale: str) -> dict:
+    """The scenarios the student reached, the summary they confirmed, and the talk since then."""
+    talk = [m for m in _messages(db, row.id) if after_summary(m.meta)]
+    return {
+        # Each scenario is a teacher key (llm_runtime's TEACHER_KEYS), never screened as input.
+        "scenarios": [{"scenario": item.text} for item in a.progress[: a.scenario_index + 1]],
+        "final_summary": _for_model(a.final.summary) if a.final.summary else None,
+        "history": [{"role": m.role, "text": m.text} for m in talk],
+        "output_locale": locale,
+    }
+
+
+async def _finish_after_summary(prepared: dict) -> dict:
+    """The reply, then Tx2: kept only while it is still the one awaited. The flags go on the
+    student's message for 需要留意; nothing else of the attempt changes."""
+    called = await _call_program(
+        prepared, AFTER_SUMMARY_PROGRAM, SoloAfterSummaryTurn, "solo.after_summary"
+    )
+    with transaction() as db:
+        account = db.get(Account, prepared["account_id"])
+        row = _locked_attempt(db, account, prepared["attempt_id"])
+        a = _state(row)
+        key = prepared["key"]
+        if called is None:
+            new = machine.after_summary_failed(a, key, "tutor_unavailable")
+        else:
+            new = machine.apply_after_summary_reply(a, key)
+            if new is not None:
+                turn = called[0]
+                _add_message(db, row, "tutor", turn.reply_text, meta={"after_summary": True})
+                _keep_flags(db, row, turn)
+        if new is not None:
+            _store(row, new)
+        return _attempt_view(db, row, now())

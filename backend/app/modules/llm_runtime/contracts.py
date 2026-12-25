@@ -239,6 +239,25 @@ class SoloTutorTurn(Strict):
     guard: Guard
 
 
+class SoloAfterSummaryFlags(Strict):
+    """The flags solo_after_summary judges on the student's latest message: only the ones the
+    teacher must not miss (需要留意) and the one the pull-back needs. The rest of SoloFlags feed the
+    teacher's rates, which never count a message after the confirmed final summary."""
+
+    off_topic: Flag
+    malicious_off_topic: Flag
+    danger_tendency: Flag
+
+
+class SoloAfterSummaryTurn(Strict):
+    """solo_after_summary output: talking on after the confirmed final summary (O10). A reply and
+    the flags only: no observations, no summary, no stance, so nothing confirmed can change."""
+
+    reply_text: str = Field(min_length=1, max_length=16000)
+    flags: SoloAfterSummaryFlags
+    guard: Guard
+
+
 class ConditionChange(Strict):
     """The one condition an extension changes, shown to the student as before → after.
 

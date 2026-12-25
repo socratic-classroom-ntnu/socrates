@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '../../i18n/useT'
 import type { VoiceSaid } from './voice/useSoloVoice'
-import { can, currentScenario, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
+import { AFTER_SUMMARY_STATES, can, currentScenario, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
 import { SummaryRows } from './SummaryRows'
 
 type Message = SoloAttemptView['messages'][number]
@@ -86,7 +86,8 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
   const awaitingReply = view.state === 'awaiting_tutor' || view.state === 'tutor_unavailable'
   const savedId = awaitingReply ? messages.filter(message => message.role === 'student').at(-1)?.id : undefined
   // X2, or a reply that never came (stale wait): retry in the conversation instead of thinking.
-  const offerRetry = can(view, 'retry') && !retrying
+  // After the confirmed summary (O10) a retry answers the talk below it, so FinalReview offers it there.
+  const offerRetry = can(view, 'retry') && !retrying && !AFTER_SUMMARY_STATES.includes(view.state)
   // Voice mode: the student's first line in a scenario with no stored answer yet is its first answer.
   const replyBegun = pendingVoice.some(item => item.role === 'tutor')
   const firstVoiceAnswer = messages.some(message => message.role === 'student') ? -1 : pendingVoice.findIndex(item => item.role === 'student')
@@ -126,7 +127,7 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
     })
   }
   function earlierPart(item: SoloScenario) {
-    const all = view.messages.filter(message => message.scenario_index === item.index && !message.final_feedback)
+    const all = view.messages.filter(message => message.scenario_index === item.index && !message.final_feedback && !message.after_summary)
     // As it read when the scenario closed: the tutor's reply to the confirming turn was left out then too.
     const said = all.at(-1)?.role === 'tutor' ? all.slice(0, -1) : all
     const opened = openEarlier.has(item.index)
@@ -241,7 +242,8 @@ const SETTLED: ReadonlyArray<SoloAttemptView['state']> = ['confirming', 'between
  * things at once (the designs put the summary right after the student's last message). */
 function withoutConfirmingFollowUp(view: SoloAttemptView) {
   // 對最終統整說「不太對」的那句屬於回顧，不是這個情境的對話
-  const messages = view.messages.filter(message => message.scenario_index === view.scenario_index && !message.final_feedback)
+  // Talking on after the confirmed summary (O10) is the review's too: FinalReview shows it.
+  const messages = view.messages.filter(message => message.scenario_index === view.scenario_index && !message.final_feedback && !message.after_summary)
   const last = messages[messages.length - 1]
   if ((SETTLED.includes(view.state) || view.revising) && last?.role === 'tutor') return messages.slice(0, -1)
   return messages

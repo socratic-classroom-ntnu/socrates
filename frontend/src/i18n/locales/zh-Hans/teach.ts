@@ -215,6 +215,7 @@ const teach: Shape<typeof zhHant> = {
       rejectReason: '{{name}}按“不太对”（{{reason}}）',
       confirm: '请{{name}}确认观点',
       budget: '{{name}}的消息额度用完了',
+      afterSummary: '{{name}}确认统整后，继续聊',
     },
     reason: { stance: '立场不太对', reason: '理由不太对', condition: '条件不太对', changedMind: '我其实改变想法了' },
     newContent: '↓ 有 {{count}} 条新内容',
@@ -226,9 +227,11 @@ const teach: Shape<typeof zhHant> = {
     },
     banner: {
       completed: '本次对话已完成 · 内容已保留 · 不再自动更新',
+      completedOpen: '本次对话已完成 · 内容已保留 · 学生若继续聊会自动更新',
       unconfirmed: '最终整理未确认 · 不再自动更新',
       capped: '已达消息数上限 · 对话已停止 · 等待学生确认目前摘要',
       ended: '活动已结束 · 不再自动更新',
+      afterSummary: '已确认统整 · 学生正在继续聊 · 每 10 秒更新',
     },
     summary: {
       title: '目前的观点摘要', pending: '待学生确认', caption: '仅整理情境 {{number}} 的目前观点，尚未经学生确认。',

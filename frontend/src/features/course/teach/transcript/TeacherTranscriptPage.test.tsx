@@ -3,7 +3,7 @@ import { ApiError, api } from '../../../../contract/classroomClient'
 import { applyLocale } from '../../../../i18n'
 import { mockApi, renderAt, signedInTeacher } from '../../../../testing/pageHarness'
 import { TeacherTranscriptPage } from './TeacherTranscriptPage'
-import { attempt, completed, confirming, longContent, message, scenario, summary, T0, talking, transcript, unconfirmed } from './transcriptFixtures'
+import { afterSummary, attempt, completed, confirming, longContent, message, scenario, summary, T0, talking, transcript, unconfirmed } from './transcriptFixtures'
 import type { Transcript } from './transcriptModel'
 
 jest.mock('../../../../contract/classroomClient', () => {
@@ -537,6 +537,27 @@ describe('refreshing', () => {
     expect(reads(calls)).toBe(1)
     expect((await chat()).querySelector('.transcript-chat__foot')).toHaveTextContent(/活動已結束$/)
     expect(await screen.findByRole('status')).toHaveTextContent('活動已結束 · 不再自動更新')
+  })
+
+  test('a confirmed summary with nothing said since reads as completed, until the student talks on', async () => {
+    jest.useFakeTimers()
+    let current: Transcript = transcript({ attempt: afterSummary() })
+    const calls = open(() => current)
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    // Not "no more updates": the page still watches for the student to talk on.
+    expect(await screen.findByRole('status')).toHaveTextContent('本次對話已完成 · 內容已保留 · 學生若繼續聊會自動更新')
+    expect((await chat()).querySelector('.transcript-chat__foot')).toHaveTextContent(/已完成$/)
+    current = transcript({ attempt: afterSummary(1) })
+    await act(async () => { jest.advanceTimersByTime(10_000); await Promise.resolve(); await Promise.resolve() })
+    expect(reads(calls)).toBe(2)
+    expect(screen.getByRole('status')).toHaveTextContent('已確認統整 · 學生正在繼續聊 · 每 10 秒更新')
+    expect((await chat()).querySelector('.transcript-chat__foot')).toHaveTextContent(/每 10 秒更新$/)
+  })
+
+  test.each([0, 1])('the activity ended after the confirmed summary with %i messages since: ended', async said => {
+    open(transcript({ attempt: afterSummary(said), status: 'ended' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('活動已結束 · 不再自動更新')
+    expect((await chat()).querySelector('.transcript-chat__foot')).toHaveTextContent(/活動已結束$/)
   })
 
   test('a student who has not started is still watched, and appears when they begin', async () => {

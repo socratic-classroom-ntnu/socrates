@@ -31,6 +31,7 @@ from app.modules.platform.storage import transaction
 from app.modules.solo_activity import (
     analysis,
     decision_factors,
+    own_transcript,
     practice,
     progress,
     radar,
@@ -52,6 +53,7 @@ from app.modules.solo_activity.contracts import (
     SoloActivityAnalysisView,
     SoloActivityProgressView,
     SoloActivityView,
+    SoloAttemptExportView,
     SoloAttemptView,
     SoloAction,
     PracticeList,
@@ -144,6 +146,14 @@ def get_attempt(attempt_id: str, request: Request):
     with transaction() as db:
         current, _ = account(db, request, allow_guest=True)
         return service.attempt_view(db, current, attempt_id, service.now())
+
+
+@router.get("/attempts/{attempt_id}/export", response_model=SoloAttemptExportView)
+def export_attempt(attempt_id: str, request: Request):
+    """The student's own conversation and summaries as Markdown; nobody else's, teacher included."""
+    with transaction() as db:
+        current, _ = account(db, request, allow_guest=True)
+        return own_transcript.export(db, current, attempt_id, service.now())
 
 
 @router.post("/attempts/{attempt_id}/{action}", response_model=SoloAttemptView)

@@ -119,9 +119,10 @@ def test_a_reply_for_another_key_changes_nothing():
 def test_confirming_the_shown_summary_completes_it_as_confirmed():
     a = reflecting()
     done = sm.submit_reflection(a, a.final.digest or "")
-    assert done.state == "completed"
+    # O10: done (作答完成) as completed is, and the student may talk on after it.
+    assert done.state == "talking_after_summary" and sm.is_done(done.state)
     assert (done.final.status, done.final.summary) == ("confirmed", SUMMARY)
-    assert sm.actions_for(done, T0) == []
+    assert sm.actions_for(done, T0) == ["talk_after_summary"]
 
 
 def test_only_the_summary_currently_shown_can_be_confirmed():
@@ -218,10 +219,11 @@ def test_the_last_confirmation_leads_straight_to_the_final_summary(client, tutor
 def test_confirming_the_final_summary_completes_the_attempt(client, tutor):
     _, attempt_id, view = to_reflecting(client, tutor)
     done = ok(do(client, attempt_id, "submit_reflection", {"summary_digest": view["final_digest"]}))
+    # O10: the attempt is done, and the student may talk on after the confirmed summary.
     assert (done["state"], done["final_status"], done["available_actions"]) == (
-        "completed",
+        "talking_after_summary",
         "confirmed",
-        [],
+        ["talk_after_summary"],
     )
     assert done["final_summary"]["final_position"] == FINAL["final_position"]
 

@@ -1170,8 +1170,8 @@ test('confirming shows summary and both choices', async () => {
   expect(screen.getByText('如果軌道上的人是我認識的人，我可能會改變選擇。')).toBeInTheDocument()
   expect(screen.queryByText('不行動是否也算一種選擇？')).toBeNull()
   expect(screen.getByText('接近的想法：義務論')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '對，這就是我的想法' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '不太對，我想再說清楚' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '繼續' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '這段整理不太對？說清楚一點' })).toBeInTheDocument()
 })
 
 const blankSummary = { ...confirmingAttempt.candidate_summary, current_position: '', reason_summary: '' }
@@ -1187,8 +1187,8 @@ test('a summary whose reason is still blank says so in grey and can still be ans
   expect(blank).toHaveClass('solo-viewpoint__blank')
   // The blank fixture has no 立場 either, so that row says so too.
   expect(within(card).getAllByText('（還沒說明）')).toHaveLength(2)
-  expect(screen.getByRole('button', { name: '對，這就是我的想法' })).toBeEnabled()
-  expect(screen.getByRole('button', { name: '不太對，我想再說清楚' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: '繼續' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: '這段整理不太對？說清楚一點' })).toBeEnabled()
 })
 
 test('a capped scenario with nothing written yet shows the same grey words and keeps its one action', async () => {
@@ -1245,8 +1245,8 @@ test('a capped scenario says the limit was reached and is not agreed to as "my v
   expect(card).not.toHaveTextContent('已達上限')
   expect(screen.getByText('主動介入會讓我直接承擔另一個人的死亡。')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '好，我知道了' })).toBeEnabled()
-  expect(screen.queryByRole('button', { name: '對，這就是我的想法' })).toBeNull()
-  expect(screen.queryByRole('button', { name: '不太對，我想再說清楚' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '繼續' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '這段整理不太對？說清楚一點' })).toBeNull()
 })
 
 test('a capped scenario still posts confirm_viewpoint with the digest', async () => {
@@ -1334,7 +1334,7 @@ test('confirm sends the current digest', async () => {
     <AuthProvider><AppRoutes /></AuthProvider>
   </MemoryRouter>)
 
-  fireEvent.click(await screen.findByRole('button', { name: '對，這就是我的想法' }))
+  fireEvent.click(await screen.findByRole('button', { name: '繼續' }))
   await waitFor(() => expect(calls).toContainEqual({
     key: 'POST /solo/attempts/attempt-1/confirm_viewpoint',
     body: { summary_digest: 'digest-current' },
@@ -1348,7 +1348,7 @@ test('revise returns to the composer', async () => {
     'POST /solo/attempts/attempt-1/revise_viewpoint': dialogueAttempt,
   })
 
-  fireEvent.click(await screen.findByRole('button', { name: '不太對，我想再說清楚' }))
+  fireEvent.click(await screen.findByRole('button', { name: '這段整理不太對？說清楚一點' }))
   expect(await screen.findByLabelText('回答蘇格拉底')).toBeEnabled()
 })
 
@@ -1480,7 +1480,7 @@ test('a later revision starts with no quick option carried over', async () => {
   fireEvent.click(await screen.findByRole('button', { name: '我其實改變想法了' }))
   fireEvent.change(screen.getByLabelText('說說哪裡不對'), { target: { value: '我發現不行動也是選擇。' } })
   fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
-  fireEvent.click(await screen.findByRole('button', { name: '不太對，我想再說清楚' }))
+  fireEvent.click(await screen.findByRole('button', { name: '這段整理不太對？說清楚一點' }))
 
   const changedMind = await screen.findByRole('button', { name: '我其實改變想法了' })
   expect(changedMind).toHaveAttribute('aria-pressed', 'false')
@@ -1704,7 +1704,7 @@ test('confirming the last scenario goes straight into the written one: no next_s
     'POST /solo/attempts/attempt-1/confirm_viewpoint': openedAttempt,
   })
 
-  fireEvent.click(await screen.findByRole('button', { name: '對，這就是我的想法' }))
+  fireEvent.click(await screen.findByRole('button', { name: '繼續' }))
   await screen.findByText(opening)
   expect(calls.map(call => call.key)).not.toContain('POST /solo/attempts/attempt-1/next_scenario')
   expect(screen.queryByRole('button', { name: /下一個情境/ })).toBeNull()
@@ -1721,10 +1721,10 @@ test('after 對 the buttons go and Socrates says he is preparing, until what fol
     'POST /solo/attempts/attempt-1/confirm_viewpoint': () => pending,
   })
 
-  fireEvent.click(await screen.findByRole('button', { name: '對，這就是我的想法' }))
+  fireEvent.click(await screen.findByRole('button', { name: '繼續' }))
   // Pressed: nothing is left to press on the card (Fizzy 12/08).
-  expect(screen.queryByRole('button', { name: '對，這就是我的想法' })).toBeNull()
-  expect(screen.queryByRole('button', { name: '不太對，我想再說清楚' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '繼續' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '這段整理不太對？說清楚一點' })).toBeNull()
   const note = screen.getByText('正在準備接下來的討論…').closest('article')!
   expect(note).toHaveClass('solo-message', 'solo-message--tutor')
   expect(note).toHaveAttribute('role', 'status')
@@ -1760,8 +1760,8 @@ test('when 對 fails, the note goes and the buttons come back', async () => {
     'POST /solo/attempts/attempt-1/confirm_viewpoint': () => { throw new ApiError(429, 'RATE_LIMITED') },
   })
 
-  fireEvent.click(await screen.findByRole('button', { name: '對，這就是我的想法' }))
-  expect(await screen.findByRole('button', { name: '對，這就是我的想法' })).toBeEnabled()
+  fireEvent.click(await screen.findByRole('button', { name: '繼續' }))
+  expect(await screen.findByRole('button', { name: '繼續' })).toBeEnabled()
   expect(screen.queryByText('正在準備接下來的討論…')).toBeNull()
 })
 
@@ -1772,7 +1772,7 @@ test('不太對 does not wait for anything: no preparing note', async () => {
     'POST /solo/attempts/attempt-1/revise_viewpoint': () => new Promise(() => undefined),
   })
 
-  fireEvent.click(await screen.findByRole('button', { name: '不太對，我想再說清楚' }))
+  fireEvent.click(await screen.findByRole('button', { name: '這段整理不太對？說清楚一點' }))
   expect(screen.queryByText('正在準備接下來的討論…')).toBeNull()
 })
 
@@ -2064,7 +2064,7 @@ test('the final summary is shown and 對 sends its digest', async () => {
   expect(screen.getByText('你說過：「不行動」')).toBeInTheDocument()
   expect(screen.getByText('你最後選擇不拉下拉桿。')).toBeInTheDocument()
   expect(screen.getByText('不行動是否也算一種選擇？', { selector: 'dd' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: '對，這就是我的思路' }))
+  fireEvent.click(screen.getByRole('button', { name: '對，確認' }))
   await waitFor(() => expect(calls).toContainEqual({
     key: 'POST /solo/attempts/attempt-1/submit_reflection',
     body: { summary_digest: 'final-digest' },
@@ -2092,7 +2092,7 @@ test('不太對 asks for one sentence before the summary is written again', asyn
     key: 'POST /solo/attempts/attempt-1/continue_reflection',
     body: { text: '我其實有猶豫' },
   }))
-  expect(await screen.findByRole('button', { name: '對，這就是我的思路' })).toBeEnabled()
+  expect(await screen.findByRole('button', { name: '對，確認' })).toBeEnabled()
 })
 
 // #282 修改：電腦版統整卡片接在對話後面、整欄一起捲；卡片出現或重寫時停在卡片標題，不拉到最底。
@@ -2237,7 +2237,7 @@ test('a summary turned down twice is kept and marked 未確認', async () => {
 
   expect(await screen.findByText('未確認')).toBeInTheDocument()
   expect(screen.getByText('你最後選擇不拉下拉桿。')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: '對，這就是我的思路' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '對，確認' })).toBeNull()
 })
 
 test('the sentence on the final summary sits in the review, not in the scenario dialogue', async () => {

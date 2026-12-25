@@ -212,6 +212,19 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-viewpoint__actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .solo-secondary { min-height: 46px; padding: 10px 20px; border: 1px solid #8f8678; border-radius: 10px; background: #fffdf8; color: #3a362f; font-weight: 700; }
 .solo-secondary:disabled { opacity: .45; }
+/* O12：情境卡的「不太對」留成卡片裡的小連結，排在「再聊聊／繼續」上方 */
+.solo-viewpoint__wrong { margin: 14px 0 0; text-align: right; }
+.solo-link { padding: 4px 0; border: 0; background: none; color: var(--ui-color-ink-soft); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.solo-link:disabled { opacity: .45; cursor: default; }
+.solo-download { margin-right: auto; }
+/* O10：確認統整之後再聊聊 */
+.solo-after { display: flex; flex-direction: column; gap: 12px; margin: 0 14px 18px; padding: 22px 24px; border: 1px solid var(--solo-line); border-radius: 16px; background: var(--solo-paper); }
+.solo-after h2 { margin: 0; font-size: 18px; }
+.solo-after__intro { margin: 0; color: var(--ui-color-muted); }
+.solo-after__form { display: flex; flex-direction: column; gap: 8px; }
+.solo-after__form label { font-weight: 700; }
+.solo-after__form textarea { min-height: 84px; padding: 10px 12px; border: 1px solid var(--ui-color-border); border-radius: 10px; font: inherit; resize: vertical; }
+.solo-after__actions { display: flex; justify-content: flex-end; }
 /* 題目確認後，對話紀錄裡的觀點卡 */
 .solo-confirmed { align-self: stretch; padding: 16px 20px; border: 1px solid #ddd5c6; border-radius: 14px; background: #fffdf8; }
 .solo-confirmed strong { color: #2f4a3f; font-size: 15px; }
@@ -258,6 +271,15 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-conversation:has(> .solo-viewpoint):has(> .solo-composer--voice) { padding-bottom: 0; }
 }
 .solo-conversation > .solo-final { flex: none; }
+/* 確認之後的第二個問題，放在動作區裡、「再聊聊」上方：手機的動作區貼在底部，放外面會被蓋住 */
+.solo-final__ask { margin: 0; font-weight: 700; }
+@media not all and (max-width: 767px) {
+  .solo-final__actions { display: grid; grid-template-columns: minmax(max-content, 1fr) auto auto; }
+  .solo-final__ask { grid-column: 1 / -1; text-align: right; }
+  .solo-final__actions .solo-download { justify-self: start; }
+  /* 試答沒有「回到活動」：最後一顆仍靠右 */
+  .solo-final__talk:last-child { grid-column: 2 / -1; }
+}
 .solo-final__trajectory { margin: 0; padding-left: 20px; }
 .solo-final__trajectory li + li { margin-top: 8px; }
 .solo-final__trajectory p { margin: 2px 0 0; color: var(--ui-color-muted); }
@@ -385,12 +407,16 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   /* A2m：卡片跟著對話捲動，按鈕貼在畫面底部 */
   .solo-viewpoint__ask { margin: 0 12px 14px; }
   .solo-viewpoint { margin: 0 12px; padding: 18px 16px 0; }
+  .solo-after { margin: 14px 12px 18px; padding: 18px 16px; }
   /* 按鈕收起來後（按下「對」），卡片底部改由自己留白 */
   .solo-viewpoint:not(:has(> .solo-viewpoint__actions)) { padding-bottom: 18px; }
   .solo-viewpoint__preparing { margin: 14px 12px 0; }
   .solo-viewpoint dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .solo-viewpoint__actions { position: sticky; bottom: 0; flex-direction: column; margin: 16px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--solo-line); border-radius: 0 0 16px 16px; background: var(--solo-paper); }
   .solo-viewpoint__actions > * { width: 100%; }
+  /* 按鈕直排時，「再聊聊」緊接在它的問題下面 */
+  .solo-final__ask { order: -2; }
+  .solo-final__talk { order: -1; }
   .solo-review { margin: 0 12px 14px; padding: 16px; }
   .solo-review p { font-size: 18px; }
   .solo-ended { margin: 10px 12px; }

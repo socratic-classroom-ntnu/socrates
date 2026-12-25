@@ -298,6 +298,18 @@ def _output_budget(max_output_tokens: int | None) -> int:
     return max_output_tokens or env_int("CLASSROOM_MAX_OUTPUT_TOKENS", 2048)
 
 
+def _anthropic_budgets(max_output_tokens: int | None) -> tuple[int, int]:
+    """(answer, thinking) token reserves; the API gets only their sum, as max_tokens.
+
+    Claude's thinking counts against max_tokens and current models think by default, so an answer
+    budget alone lets the thinking cut the JSON off. The split is ours: the thinking number is room
+    set aside, not a cap, and longer thinking can still eat into the answer."""
+    return (
+        _output_budget(max_output_tokens),
+        env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192),
+    )
+
+
 def _last_user_index(messages) -> int:
     for index in range(len(messages) - 1, -1, -1):
         if messages[index].get("role") == "user":
@@ -419,13 +431,16 @@ async def _anthropic_generate(binding, messages, schema, media=None, max_output_
         path="/v1/messages",
         payload={
             "model": binding["model"],
-            "max_tokens": _output_budget(max_output_tokens),
+            "max_tokens": sum(_anthropic_budgets(max_output_tokens)),
             "system": system + _schema_instruction(schema),
             "messages": ordinary,
         },
         timeout=120,
     )
     body = _provider_json(response)
+    # Cut off at the token cap: the JSON is incomplete, which is not a schema mismatch.
+    if body.get("stop_reason") == "max_tokens":
+        raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
     content = body.get("content", [])
     if not isinstance(content, list):
         raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30)
@@ -735,7 +750,7 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
             path="/v1/messages",
             payload={
                 "model": binding["model"],
-                "max_tokens": _output_budget(max_output_tokens),
+                "max_tokens": sum(_anthropic_budgets(max_output_tokens)),
                 "system": system,
                 "messages": conversation,
                 "tools": [tool],
@@ -986,13 +1001,13 @@ async def generate(
         else:
             raise ProviderWait("PROVIDER_ADAPTER_REQUIRED", 60)
     except ProviderSchemaMismatch as exc:
-        exc.audit = _audit(binding, exc.usage, None, started)
+        exc.audit = _audit(binding, exc.usage, None, started, max_output_tokens)
         raise
 
     visible = result.get("reply_text") or result.get("text") or ""
     if visible:
         await on_delta(visible)
-    audit = _audit(binding, usage, actual_model, started)
+    audit = _audit(binding, usage, actual_model, started, max_output_tokens)
     # Successful calls only: a failed one records no cost (需求，維持現狀).
     cost = _reported_cost(adapter, usage)
     if cost is not None:
@@ -1000,8 +1015,20 @@ async def generate(
     return result, audit
 
 
-def _audit(binding, usage: dict, actual_model, started: float) -> dict:
+def _audit(
+    binding, usage: dict, actual_model, started: float, max_output_tokens: int | None = None
+) -> dict:
     adapter = binding["adapter"]
+    output_budget = env_int("CLASSROOM_MAX_OUTPUT_TOKENS", 2048)
+    reasoning_budget = (
+        env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192)
+        if _reasoning_by_effort(binding)
+        else env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
+        if adapter in {"openrouter", "gemini"}
+        else None
+    )
+    if adapter == "anthropic":
+        output_budget, reasoning_budget = _anthropic_budgets(max_output_tokens)
     reasoning_tokens, visible_output_tokens = _token_breakdown(usage)
     return {
         "provider": adapter,
@@ -1014,14 +1041,8 @@ def _audit(binding, usage: dict, actual_model, started: float) -> dict:
         "token_usage": usage,
         "reasoning_tokens": reasoning_tokens,
         "visible_output_tokens": visible_output_tokens,
-        "output_budget_tokens": env_int("CLASSROOM_MAX_OUTPUT_TOKENS", 2048),
-        "reasoning_budget_tokens": (
-            env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192)
-            if _reasoning_by_effort(binding)
-            else env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
-            if adapter in {"openrouter", "gemini"}
-            else None
-        ),
+        "output_budget_tokens": output_budget,
+        "reasoning_budget_tokens": reasoning_budget,
         "estimated_cost": _estimated_cost(binding, usage),
         "fallback_used": False,
     }

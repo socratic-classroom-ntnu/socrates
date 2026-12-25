@@ -122,8 +122,9 @@ def test_gemini_grounding_sources_are_the_chunks_the_answer_rests_on(sent):
     ]
 
 
-def test_anthropic_search_uses_the_basic_tool_and_its_citations(sent):
+def test_anthropic_search_uses_the_basic_tool_and_its_citations(sent, monkeypatch):
     requests, bodies = sent
+    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", "4000")
     bodies += [
         {
             "stop_reason": "pause_turn",
@@ -162,7 +163,7 @@ def test_anthropic_search_uses_the_basic_tool_and_its_citations(sent):
     }
     # The paused turn is continued with what the model had so far.
     assert requests[1]["payload"]["messages"][-1]["role"] == "assistant"
-    assert requests[0]["payload"]["max_tokens"] == 8192
+    assert requests[0]["payload"]["max_tokens"] == 8192 + 4000
     assert result["text"] == "報導指出……反方認為……"
     assert result["sources"] == [
         {"url": "https://www.twreporter.org/a/x", "title": "報導者的報導", "quote": "原文一段"}
@@ -376,8 +377,9 @@ def draft(adapter: str, **options):
     )
 
 
-def test_images_ride_on_the_last_user_message_in_each_format(sent):
+def test_images_ride_on_the_last_user_message_in_each_format(sent, monkeypatch):
     requests, bodies = sent
+    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", "4000")
     bodies += [
         {"choices": [{"message": {"content": DRAFT}}], "usage": {}},
         {"content": [{"type": "text", "text": DRAFT}], "usage": {}},
@@ -398,18 +400,41 @@ def test_images_ride_on_the_last_user_message_in_each_format(sent):
         "source": {"type": "base64", "media_type": "image/jpeg", "data": "QUJD"},
     }
     assert anthropic_user[1] == {"type": "text", "text": "materials"}
-    assert requests[1]["payload"]["max_tokens"] == 8192
+    assert requests[1]["payload"]["max_tokens"] == 8192 + 4000
     gemini_parts = requests[2]["payload"]["contents"][0]["parts"]
     assert gemini_parts[1] == {"inline_data": {"mime_type": "image/jpeg", "data": "QUJD"}}
+
+
+def test_anthropic_search_leaves_room_for_thinking_on_every_request(sent, monkeypatch):
+    requests, bodies = sent
+    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", "4000")
+    bodies += [
+        {"stop_reason": "pause_turn", "content": [], "usage": {}},
+        {"stop_reason": "end_turn", "content": [{"type": "text", "text": "答"}], "usage": {}},
+    ]
+    _, audit = search("anthropic")
+    assert [r["payload"]["max_tokens"] for r in requests] == [8192 + 4000] * 2
+    assert audit["output_budget_tokens"] == 8192
+    assert audit["reasoning_budget_tokens"] == 4000
+
+
+def test_anthropic_search_cut_off_at_the_token_cap_is_truncated(sent):
+    _, bodies = sent
+    bodies.append(
+        {"stop_reason": "max_tokens", "content": [{"type": "text", "text": "只"}], "usage": {}}
+    )
+    with pytest.raises(ProviderWait, match="PROVIDER_OUTPUT_TRUNCATED"):
+        search("anthropic")
 
 
 def test_without_options_the_call_is_unchanged(sent, monkeypatch):
     requests, bodies = sent
     monkeypatch.setenv("CLASSROOM_MAX_OUTPUT_TOKENS", "2048")
+    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", "4000")
     bodies.append({"content": [{"type": "text", "text": DRAFT}], "usage": {}})
     draft("anthropic")
     assert requests[0]["payload"]["messages"] == [{"role": "user", "content": "materials"}]
-    assert requests[0]["payload"]["max_tokens"] == 2048
+    assert requests[0]["payload"]["max_tokens"] == 2048 + 4000  # the answer's room + thinking's
     assert "tools" not in requests[0]["payload"]
 
 

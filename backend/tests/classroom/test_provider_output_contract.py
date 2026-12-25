@@ -341,6 +341,69 @@ def test_gemini_cut_off_at_the_token_cap_is_truncated_not_a_schema_mismatch(monk
         )
 
 
+def anthropic_body(text, stop_reason="end_turn"):
+    return {
+        "content": [{"type": "text", "text": text}],
+        "stop_reason": stop_reason,
+        "usage": {"output_tokens": 30},
+        "model": "claude-fixture",
+    }
+
+
+@pytest.mark.parametrize(("asked", "answer_budget"), [(None, 200), (900, 900)])
+def test_claude_thinking_has_its_own_budget_and_the_audit_records_what_was_sent(
+    monkeypatch, asked, answer_budget
+):
+    """Claude's thinking counts against max_tokens: on a lone answer budget the summary turn's
+    JSON was cut off. The audit has the same two numbers, a caller's own answer budget too."""
+    monkeypatch.setenv("CLASSROOM_MAX_OUTPUT_TOKENS", "200")
+    monkeypatch.setenv("CLASSROOM_REASONING_MAX_TOKENS", "50")
+    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", "4000")
+    captured = {}
+
+    async def request(*_, **kwargs):
+        captured.update(kwargs["payload"])
+        return FakeResponse(anthropic_body(json.dumps({"suggestion_text": "新的角度"})))
+
+    async def no_delta(_):
+        return None
+
+    monkeypatch.setattr(gateway, "_bounded_request", request)
+    result, audit = asyncio.run(
+        gateway.generate(
+            binding("anthropic"),
+            [{"role": "user", "content": "test"}],
+            OtherSuggestionResult,
+            no_delta,
+            max_output_tokens=asked,
+        )
+    )
+    assert result == {"suggestion_text": "新的角度"}
+    assert captured["max_tokens"] == answer_budget + 4000
+    assert audit["output_budget_tokens"] == answer_budget
+    assert audit["reasoning_budget_tokens"] == 4000
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        [{"type": "text", "text": '{"suggestion_text": "新的'}],
+        [{"type": "thinking", "thinking": "", "signature": "x"}],  # no room left for any answer
+    ],
+)
+def test_claude_cut_off_at_the_token_cap_is_truncated_not_a_schema_mismatch(monkeypatch, content):
+    async def request(*_, **__):
+        return FakeResponse({**anthropic_body(""), "content": content, "stop_reason": "max_tokens"})
+
+    monkeypatch.setattr(gateway, "_bounded_request", request)
+    with pytest.raises(ProviderWait, match="PROVIDER_OUTPUT_TRUNCATED"):
+        asyncio.run(
+            gateway._anthropic_generate(
+                binding("anthropic"), [{"role": "user", "content": "test"}], OtherSuggestionResult
+            )
+        )
+
+
 def test_openrouter_model_capabilities_are_exposed(monkeypatch):
     async def request(*_, **__):
         return FakeResponse(

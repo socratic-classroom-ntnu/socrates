@@ -27,6 +27,8 @@ type Props = {
   /** AI 出題 is bringing its PDFs and links in, or could not bring some */
   importing?: boolean
   importFailed?: number
+  /** Names of materials the server no longer has: not in the list, the teacher is told */
+  lost?: string[]
   /** The editor is still reading the activity's list: nothing can be added or taken out yet */
   loading?: boolean
   /** The editor is saving: the list it sends must not change under it */
@@ -37,13 +39,14 @@ type Props = {
 
 /**
  * 給學生看的資料 (V1-15): upload a PDF or paste a link; the server says how students will see it.
- * Everything in the list is for students; × takes one out (復原 for UNDO_MS). Nothing here is
- * saved to the activity until the editor's save button sends the whole list, and the materials
- * are deleted when the activity ends.
+ * Each one has a 給學生看 tick, ticked when it is added (AI 出題's PDFs and links too): untick
+ * one students should not open (a handout with the answers) and AI 出題 can still have read it.
+ * × takes one out (復原 for UNDO_MS). Nothing here is saved to the activity until the editor's save
+ * button sends the whole list, and the materials are deleted when the activity ends.
  */
 export function MaterialsCard({
   courseId, items, onChange, readOnly = false, onRemoved, onRestored, removed = false, copiedFromEnded = false,
-  importing = false, importFailed = 0, loading = false, blocked = false, onWork,
+  importing = false, importFailed = 0, lost = [], loading = false, blocked = false, onWork,
 }: Props) {
   const { t } = useT('materials')
   const [undo, setUndo] = useState<{ item: ActivityMaterial; index: number } | null>(null)
@@ -120,6 +123,10 @@ export function MaterialsCard({
       : t('teacher.pdfMeta', { count: item.page_count ?? 0 })
   }
 
+  function show(item: ActivityMaterial, visible: boolean) {
+    onChange(latest.current.map(other => other.id === item.id ? { ...other, visible } : other))
+  }
+
   function remove(item: ActivityMaterial) {
     const index = items.findIndex(other => other.id === item.id)
     onChange(items.filter(other => other.id !== item.id))
@@ -154,6 +161,7 @@ export function MaterialsCard({
     </header>
     <div className="editor-card__body">
       {copiedFromEnded && <p className={styles.removed} role="note"><InfoIcon />{t('teacher.copiedFromEnded')}</p>}
+      {lost.length > 0 && <p className={styles.removed} role="status"><InfoIcon />{t('teacher.lost', { titles: lost.join(' · ') })}</p>}
       {!readOnly && <>
         <form className={styles.add} onSubmit={event => { const work = addLink(event); onWork?.(work); void work }}>
           <label htmlFor="material-url" className={styles.srOnly}>{t('teacher.urlLabel')}</label>
@@ -178,6 +186,11 @@ export function MaterialsCard({
               {meta(item) && <span className={styles.meta}>{meta(item)}</span>}
               {status(item) && <span className={styles.statusReader}><LockIcon />{status(item)}</span>}
             </span>
+            <label className={styles.visible}>
+              <input type="checkbox" checked={item.visible} disabled={readOnly || Boolean(busy) || locked}
+                onChange={event => show(item, event.target.checked)} />
+              {t('teacher.visible')}
+            </label>
             {!readOnly && <IconButton tone="quiet" className={styles.remove} label={t('teacher.remove', { title: item.title })}
               disabled={Boolean(busy) || locked} onClick={() => remove(item)}><CloseIcon size={16} /></IconButton>}
           </li>)}

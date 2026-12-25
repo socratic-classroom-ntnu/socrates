@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const materials: Shape<typeof zhHant> = {
   teacher: {
     title: '给学生看的资料',
-    intro: '清单里的资料都会出现在学生的“老师的资料”分页；活动结束时会一并删除。',
+    intro: '勾选“给学生看”的资料会出现在学生的“老师的资料”分页；活动结束时会一并删除。',
     urlLabel: '粘贴网址',
     urlPlaceholder: '粘贴网址（网页或 YouTube）',
     addLink: '加链接',
@@ -16,6 +16,7 @@ const materials: Shape<typeof zhHant> = {
     pdfLinkMeta: 'PDF · {{count}} 页 · {{source}}',
     showReader: '网站不允许嵌入，将以阅读模式显示',
     showUnreadable: '网站不允许嵌入，也读不到正文：学生只能打开原网页',
+    visible: '给学生看',
     remove: '移除“{{title}}”',
     tooMany: '每个活动最多 {{count}} 份资料。',
     removedOne: '已移除“{{title}}”',
@@ -24,6 +25,7 @@ const materials: Shape<typeof zhHant> = {
     copiedFromEnded: '原活动的资料已在结束时移除，需要的话请重新上传。',
     importing: '正在把 AI 出题用的 PDF 和链接带进来…',
     importFailed: '有 {{count}} 份 AI 出题用的资料没办法给学生看，没有带入。',
+    lost: '这些资料已经不在了，没有放进清单：{{titles}}。还没存进活动的资料只保留 2 天，需要的话请重新加入。',
     loadFailed: '读不到这个活动的资料清单。',
   },
   tabs: { label: '情境与资料', scenario: '情境', materials: '老师的资料', count: '{{count}} 份', search: '查一查', searchClosed: '活动已结束，查一查已关闭', shortcut: '快捷键 Alt K' },

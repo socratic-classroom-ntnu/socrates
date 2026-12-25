@@ -13,6 +13,9 @@
 .text strong { font-size: 15px; overflow-wrap: anywhere; }
 .meta { color: var(--ui-color-muted); font-size: 12px; overflow-wrap: anywhere; }
 .statusReader { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-color-warn-ink); font-size: 12px; font-weight: 700; }
+.visible { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 44px; color: var(--ui-color-ink); font-size: 14px; cursor: pointer; }
+.visible input { width: 18px; height: 18px; margin: 0; accent-color: var(--ui-color-primary); cursor: inherit; }
+.visible:has(input:disabled) { color: var(--ui-color-muted); cursor: default; }
 .remove { flex: none; }
 .undo { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 14px; border: 1px solid var(--ui-color-line); border-radius: 10px; background: var(--ui-color-primary-soft); color: var(--ui-color-ink); font-size: 14px; }
 .undoText { flex: 1; min-width: 0; overflow-wrap: anywhere; }

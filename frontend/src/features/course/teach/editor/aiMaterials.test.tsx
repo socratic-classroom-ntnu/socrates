@@ -217,6 +217,54 @@ test('saving sends every listed material for students, the ones taken out not at
   expect(put?.body).toEqual({ items: [{ id: 'm-1', visible: true }] })
 })
 
+/** pickEnd with queries that match a label or text instead of computing every element's role and
+ * name: this page is large, and on a busy machine those role queries alone took this test past
+ * Jest's 5 s. */
+function pickEndByLabel() {
+  const later = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 24)
+  fireEvent.click(screen.getByLabelText(/^結束時間/))
+  const picker = screen.getByLabelText('選擇日期')
+  fireEvent.click(within(picker).getByLabelText('下個月'))
+  fireEvent.click(within(picker).getByLabelText(`${later.getFullYear()}年${later.getMonth() + 1}月24日`))
+  fireEvent.click(within(within(picker).getByLabelText('時')).getByText('23'))
+  fireEvent.click(within(within(picker).getByLabelText('分')).getByText('59'))
+  fireEvent.click(within(picker).getByText('確認'))
+}
+
+test('AI 出題\'s PDFs and links come in ticked 給學生看, and an unticked one is saved hidden', async () => {
+  const created = { id: 'a-9', course_id: 'c-1', status: 'draft', locked: false, has_unpublished_changes: false, revision: null,
+    draft: { ...RESULT, starts_at: null, ends_at: 4102444800 }, starts_at: null, ends_at: 4102444800, available_actions: ['update'] }
+  const calls = mockApi({
+    'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] },
+    'POST /courses/c-1/activities': created, 'GET /activities/a-9': created, 'GET /activities/a-9/materials': { items: [] },
+    'PUT /activities/a-9/materials': { items: [] },
+  })
+  renderAt('/teach/courses/c-1/activities/new', '/__none', null, <>
+    <Route path="/teach/courses/:courseId/activities/new" element={<ActivityEditorPage />} />
+    <Route path="/teach/activities/:activityId/edit" element={<ActivityEditorPage />} />
+  </>)
+  // Label and text queries throughout (see pickEndByLabel).
+  const tab = (await screen.findByText('AI 出題', { selector: '[role="tab"], [role="tab"] *' })).closest('[role="tab"]') as HTMLElement
+  fireEvent.click(tab)
+  const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '') as HTMLElement
+  // The panel says where they go and how to keep one from students.
+  expect(within(panel).getByText(/PDF 和連結會一併加進「給學生看的資料」並勾選「給學生看」/)).toBeInTheDocument()
+  // They come in when dropped, without generating; the question is typed instead (the generate
+  // path is in the 先試一次 test below).
+  fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf'), pdf('解答.pdf')] } })
+  await settle()
+  const ticks = screen.getAllByLabelText('給學生看') as HTMLInputElement[]
+  expect(ticks.map(tick => tick.closest('li')?.querySelector('strong')?.textContent)).toEqual(['講義.pdf', '解答.pdf'])
+  expect(ticks.map(tick => tick.checked)).toEqual([true, true])
+  fireEvent.click(ticks[1])
+  fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: RESULT.title } })
+  fireEvent.change(screen.getByLabelText(/^情境描述/), { target: { value: RESULT.scenario } })
+  pickEndByLabel()
+  await act(async () => { fireEvent.click(screen.getByText('儲存至活動列表')) })
+  const put = calls.find(call => call.key === 'PUT /activities/a-9/materials')
+  expect(put?.body).toEqual({ items: [{ id: 'm-1', visible: true }, { id: 'm-2', visible: false }] })
+})
+
 test('先試一次 takes the list along as the trial\'s 老師的資料', async () => {
   mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] } })
   jest.mocked(typedApi).mockResolvedValue({ trial_id: 't-1' } as never)
@@ -229,6 +277,24 @@ test('先試一次 takes the list along as the trial\'s 老師的資料', async 
   expect(typedApi).toHaveBeenCalledWith('/solo/trials', 'POST', { body: { title: RESULT.title, scenario: RESULT.scenario, material_ids: ['m-1'] } })
   // The list waits in this tab for the way back (先試一次 leaves the page).
   expect(sessionStorage.length).toBe(1)
+})
+
+test('先試一次 leaves out a material not ticked 給學生看; after generating, AI 出題\'s PDFs are still ticked', async () => {
+  mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] } })
+  jest.mocked(typedApi).mockReset().mockResolvedValue({ trial_id: 't-1' } as never)
+  renderAt('/teach/courses/c-1/activities/new', '/__none', null,
+    <Route path="/teach/courses/:courseId/activities/new" element={<ActivityEditorPage />} />)
+  const panel = await aiTab()
+  fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf'), pdf('解答.pdf')] } })
+  await generateNow(panel)
+  // Generating fills the question and leaves AI 出題's PDFs in the list ticked 給學生看.
+  expect(screen.getByLabelText(/^活動名稱/)).toHaveValue(RESULT.title)
+  const ticks = screen.getAllByLabelText('給學生看') as HTMLInputElement[]
+  expect(ticks.map(tick => tick.closest('li')?.querySelector('strong')?.textContent)).toEqual(['講義.pdf', '解答.pdf'])
+  expect(ticks.map(tick => tick.checked)).toEqual([true, true])
+  fireEvent.click(ticks[1])
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /先試一次/ })) })
+  expect(typedApi).toHaveBeenCalledWith('/solo/trials', 'POST', { body: { title: RESULT.title, scenario: RESULT.scenario, material_ids: ['m-1'] } })
 })
 
 test('materialKey treats the same link written two ways as one', () => {

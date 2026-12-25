@@ -61,7 +61,9 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
     if (phone) setDrawer(current => current ?? 'half')
   }, [ended, phone])
   // On a phone an opened PDF, video or page takes the whole sheet (V1-14c, V1-14e).
-  useEffect(() => { if (opened && drawer) setDrawer('full') }, [opened, drawer])
+  // Only when it opens, not on every change of height: the student may lower it again.
+  const sheetOpen = drawer !== null
+  useEffect(() => { if (opened && sheetOpen) setDrawer('full') }, [opened, sheetOpen])
   useEffect(() => { if (!phone) setDrawer(null) }, [phone])
   useEffect(() => {
     if (!focusSearch || tab !== 'search') return
@@ -115,6 +117,8 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
   const showMaterials = (id: string | null) => {
     setOpened(id)
     setTab('materials')
+    // Also when it is the one already open behind the 查一查 tab, with the sheet lowered since.
+    if (id) setDrawer(current => current === null ? null : 'full')
   }
 
   const body = <div role="tabpanel" id={`solo-side-panel-${tab}`} aria-labelledby={`solo-side-tab-${tab}`} className={tab === 'search' ? `${styles.panel} ${styles.panelFlow}` : styles.panel}>

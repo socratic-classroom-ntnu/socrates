@@ -143,7 +143,8 @@ class SoloSearch(Base):
     the student typed. outcome is results, empty (nothing found), declined (the student asked for
     the answer) or off_topic (nothing to do with the scenario); only results count toward the
     search limit (per activity; in 我的練習 per topic, over every start of it). result holds what the page
-    shows (the summary, the sources, the teacher's material that matched, other ways to search).
+    shows (the summary, the sources, other ways to search) and the id of the teacher's material
+    that matched: its passage is found again on each read.
     Pending searches reserve a counted slot until completion or timeout recovery.
     A search that failed is not kept.
     """

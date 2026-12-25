@@ -53,7 +53,8 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
     }
   }
 
-  useEffect(showLatest, [contentKey])
+  // cardBelow too: the final summary arrives without a new message, and its buttons must be on screen.
+  useEffect(showLatest, [contentKey, cardBelow])
 
   // The composer below changes height (waiting hint, X2 notice), and fonts load after the
   // first render; either shortens the timeline, so stay on the latest message when it does.

@@ -124,18 +124,18 @@ const teach: Shape<typeof zhHant> = {
     },
     endDialog: {
       title: 'Terminar la actividad antes',
-      body: '¿Terminar «{{title}}» ahora? Después los estudiantes no podrán empezarla.',
+      body: '¿Terminar «{{title}}» ahora? Después los estudiantes no podrán empezarla. Los PDF y enlaces que haya en «Materiales para el alumnado» se eliminan de forma permanente y no se pueden recuperar.',
       confirm: 'Terminar actividad',
     },
     cancelDialog: {
       title: 'Cancelar programación',
-      body: '¿Cancelar la programación de «{{title}}»? La actividad termina enseguida y los estudiantes no podrán entrar.',
+      body: '¿Cancelar la programación de «{{title}}»? La actividad termina enseguida y los estudiantes no podrán entrar. Los PDF y enlaces que haya en «Materiales para el alumnado» se eliminan de forma permanente y no se pueden recuperar.',
       confirm: 'Cancelar programación',
     },
     deleteDialog: {
       title: 'Eliminar actividad',
       question: '¿Eliminar la actividad «{{title}}»?',
-      body: 'Una vez eliminada, esta actividad deja de mostrarse y los estudiantes no pueden entrar. Por ahora no se puede restaurar desde la interfaz.',
+      body: 'Una vez eliminada, esta actividad deja de mostrarse y los estudiantes no pueden entrar. Por ahora no se puede restaurar desde la interfaz. Los PDF y enlaces que haya en «Materiales para el alumnado» se eliminan de forma permanente y no se pueden recuperar.',
       confirm: 'Eliminar',
     },
     cancel: 'Cancelar',
@@ -329,7 +329,7 @@ const teach: Shape<typeof zhHant> = {
     privacy: 'Pulsa el icono del ojo en «Ver» para leer la conversación completa de este estudiante (solo lectura)',
     endDialog: {
       title: 'Terminar la actividad antes',
-      body: '¿Terminar «{{title}}» ahora? Después los estudiantes no podrán empezarla.',
+      body: '¿Terminar «{{title}}» ahora? Después los estudiantes no podrán empezarla. Los PDF y enlaces que haya en «Materiales para el alumnado» se eliminan de forma permanente y no se pueden recuperar.',
       confirm: 'Terminar actividad',
       cancel: 'Cancelar',
     },

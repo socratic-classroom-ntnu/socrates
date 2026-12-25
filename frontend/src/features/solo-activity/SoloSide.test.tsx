@@ -326,6 +326,80 @@ test('a matched passage of the teacher’s materials opens it', async () => {
   expect(screen.getByTitle('YouTube 影片：Justice: Episode 01')).toBeInTheDocument()
 })
 
+test('reopening a search asks the server again: a material the teacher took away since is not pointed at', async () => {
+  const matched = { material_id: 'm-2', title: 'Justice: Episode 01', excerpt: '做與允許' }
+  let listed: unknown = NO_SEARCHES
+  jest.mocked(api).mockImplementation(async (path: string) => {
+    if (path === '/activities/a-1/materials') return { items }
+    if (path === '/solo/activities/a-1/searches') return listed
+    throw new Error('unexpected ' + path)
+  })
+  jest.mocked(typedApi).mockResolvedValue(found({ query: '做與允許', material: matched }) as never)
+  show()
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /名詞解釋/ }))
+  expect(await screen.findByText('老師的資料〈Justice: Episode 01〉有相關段落')).toBeInTheDocument()
+  // The teacher removes it (or unticks 給學生看): the server's reading no longer points at it.
+  listed = { limit: 10, used: 1, items: [found({ query: '做與允許', material: null })] }
+  fireEvent.click(screen.getByRole('button', { name: '回到查一查' }))
+  fireEvent.click(await screen.findByRole('button', { name: /做與允許/ }))
+  expect(await screen.findByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
+  expect(screen.queryByText(/有相關段落/)).not.toBeInTheDocument()
+  expect(screen.queryByText('做與允許', { selector: 'blockquote, q, p' })).not.toBeInTheDocument()
+})
+
+test('reopening a search shows the passage the server still points at, and none while the read fails', async () => {
+  const matched = { material_id: 'm-2', title: 'Justice: Episode 01', excerpt: '做與允許' }
+  let listed: unknown = { limit: 10, used: 1, items: [found({ query: '做與允許', material: matched })] }
+  jest.mocked(api).mockImplementation(async (path: string) => {
+    if (path === '/activities/a-1/materials') return { items }
+    if (path === '/solo/activities/a-1/searches') {
+      if (listed instanceof Error) throw listed
+      return listed
+    }
+    throw new Error('unexpected ' + path)
+  })
+  show()
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /做與允許/ }))
+  expect(await screen.findByText('老師的資料〈Justice: Episode 01〉有相關段落')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '回到查一查' }))
+  listed = new Error('offline')
+  fireEvent.click(await screen.findByRole('button', { name: /做與允許/ }))
+  expect(await screen.findByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
+  await act(async () => { await Promise.resolve() })
+  expect(screen.queryByText(/有相關段落/)).not.toBeInTheDocument()
+})
+
+test('reopening the same search twice: the first, slower read cannot bring back a passage the second found gone', async () => {
+  const matched = { material_id: 'm-2', title: 'Justice: Episode 01', excerpt: '做與允許' }
+  const pointing = { limit: 10, used: 1, items: [found({ query: '做與允許', material: matched })] }
+  const gone = { limit: 10, used: 1, items: [found({ query: '做與允許', material: null })] }
+  // The first read is the page's own list; each reopening's read waits until the test answers it.
+  const reads: Array<(list: unknown) => void> = []
+  let opened = false
+  jest.mocked(api).mockImplementation(async (path: string) => {
+    if (path === '/activities/a-1/materials') return { items }
+    if (path === '/solo/activities/a-1/searches') {
+      return !opened ? pointing : new Promise(resolve => { reads.push(resolve) })
+    }
+    throw new Error('unexpected ' + path)
+  })
+  show()
+  searchTab()
+  const entry = await screen.findByRole('button', { name: /做與允許/ })
+  opened = true
+  fireEvent.click(entry) // r1
+  fireEvent.click(screen.getByRole('button', { name: '回到查一查' }))
+  fireEvent.click(screen.getByRole('button', { name: /做與允許/ })) // r2
+  expect(reads).toHaveLength(2)
+  await act(async () => { reads[1](gone) })
+  expect(screen.getByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
+  await act(async () => { reads[0](pointing) })
+  expect(screen.getByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
+  expect(screen.queryByText(/有相關段落/)).not.toBeInTheDocument()
+})
+
 const DIGEST = {
   lead: '你想的「主動造成傷害」跟「袖手不作為」有沒有差別，剛好有兩個真實狀況可以參考。',
   points: [
@@ -542,6 +616,41 @@ test('on a phone two buttons above the answer box open the tabs in a sheet', asy
     fireEvent.keyDown(sheet, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(open).toHaveFocus()
+  } finally {
+    restore()
+  }
+})
+
+test('on a phone the sheet can be lowered with a material open, and opening one raises it again', async () => {
+  const restore = onPhone()
+  try {
+    routes({ '/activities/a-1/materials': { items } })
+    jest.mocked(typedApi).mockResolvedValue(found({ material: { material_id: 'm-2', title: 'Justice: Episode 01', excerpt: '做與允許' } }) as never)
+    const { dock } = showOnPhone()
+    await within(dock).findByLabelText('4 份')
+    fireEvent.click(within(dock).getByRole('button', { name: /老師的資料/ }))
+    const sheet = screen.getByRole('dialog')
+    const lower = () => within(sheet).queryByRole('button', { name: '縮回半高' })
+    fireEvent.click(within(sheet).getByRole('button', { name: /Justice: Episode 01/ }))
+    fireEvent.click(lower() as HTMLElement)
+    expect(within(sheet).getByRole('button', { name: '拉高到全螢幕' })).toBeInTheDocument()
+    expect(within(sheet).getByTitle('YouTube 影片：Justice: Episode 01')).toBeInTheDocument()
+
+    // Another one opened from the list takes the whole sheet, as before.
+    fireEvent.click(within(sheet).getByRole('button', { name: '老師的資料' }))
+    expect(lower()).not.toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: /Doing vs\. Allowing Harm/ }))
+    expect(lower()).toBeInTheDocument()
+
+    // So does 打開 on a passage 查一查 found, even in the material already open behind that tab.
+    fireEvent.click(within(sheet).getByRole('button', { name: '老師的資料' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: /Justice: Episode 01/ }))
+    fireEvent.click(lower() as HTMLElement)
+    fireEvent.click(within(sheet).getByRole('tab', { name: /查一查/ }))
+    fireEvent.change(within(sheet).getByRole('searchbox'), { target: { value: '做與允許' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: '查' }))
+    fireEvent.click(await within(sheet).findByRole('button', { name: '打開' }))
+    expect(lower()).toBeInTheDocument()
   } finally {
     restore()
   }

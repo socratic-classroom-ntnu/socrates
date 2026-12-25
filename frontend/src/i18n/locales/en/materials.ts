@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const materials: Shape<typeof zhHant> = {
   teacher: {
     title: 'Materials for students',
-    intro: 'Everything in this list appears in the students’ “Teacher’s materials” tab, and is deleted when the activity ends.',
+    intro: 'Materials ticked “Show students” appear in the students’ “Teacher’s materials” tab, and are deleted when the activity ends.',
     urlLabel: 'Paste a link',
     urlPlaceholder: 'Paste a link (web page or YouTube)',
     addLink: 'Add link',
@@ -20,6 +20,7 @@ const materials: Shape<typeof zhHant> = {
     pdfLinkMeta_other: 'PDF · {{count}} pages · {{source}}',
     showReader: 'The site does not allow embedding; shown in reading mode',
     showUnreadable: 'The site does not allow embedding and its text could not be read: students can only open the original',
+    visible: 'Show students',
     remove: 'Remove “{{title}}”',
     tooMany: 'The limit is {{count}} per activity.',
     removedOne: 'Removed “{{title}}”',
@@ -30,6 +31,7 @@ const materials: Shape<typeof zhHant> = {
     importFailed: '{{count}} item used for AI questions cannot be shown to students and was not added.',
     importFailed_one: '{{count}} item used for AI questions cannot be shown to students and was not added.',
     importFailed_other: '{{count}} items used for AI questions cannot be shown to students and were not added.',
+    lost: 'These materials no longer exist and are not in the list: {{titles}}. Materials not yet saved to an activity are kept for only 2 days. Add them again if you need them.',
     loadFailed: 'Could not read this activity’s materials.',
   },
   tabs: { label: 'Scenario and materials', scenario: 'Scenario', materials: 'Teacher’s materials', count: '{{count}} items', count_one: '{{count}} item', count_other: '{{count}} items', search: 'Look it up', searchClosed: 'The activity has ended; Look it up is closed', shortcut: 'Shortcut Alt K' },

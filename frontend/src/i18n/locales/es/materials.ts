@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const materials: Shape<typeof zhHant> = {
   teacher: {
     title: 'Materiales para el alumnado',
-    intro: 'Todo lo de esta lista aparece en la pestaña «Materiales del docente» de los estudiantes y se borra cuando termina la actividad.',
+    intro: 'Los materiales marcados con «Mostrar al alumnado» aparecen en la pestaña «Materiales del docente» de los estudiantes y se borran cuando termina la actividad.',
     urlLabel: 'Pega un enlace',
     urlPlaceholder: 'Pega un enlace (página web o YouTube)',
     addLink: 'Añadir enlace',
@@ -20,6 +20,7 @@ const materials: Shape<typeof zhHant> = {
     pdfLinkMeta_other: 'PDF · {{count}} páginas · {{source}}',
     showReader: 'El sitio no permite incrustarlo; se mostrará en modo lectura',
     showUnreadable: 'El sitio no permite incrustarlo ni se pudo leer su texto: el alumnado solo podrá abrir el original',
+    visible: 'Mostrar al alumnado',
     remove: 'Quitar «{{title}}»',
     tooMany: 'El límite es {{count}} por actividad.',
     removedOne: 'Se quitó «{{title}}»',
@@ -30,6 +31,7 @@ const materials: Shape<typeof zhHant> = {
     importFailed: '{{count}} material usado para las preguntas con IA no se puede mostrar a los estudiantes y no se agregó.',
     importFailed_one: '{{count}} material usado para las preguntas con IA no se puede mostrar a los estudiantes y no se agregó.',
     importFailed_other: '{{count}} materiales usados para las preguntas con IA no se pueden mostrar a los estudiantes y no se agregaron.',
+    lost: 'Estos materiales ya no existen y no están en la lista: {{titles}}. Los materiales que aún no se guardan en una actividad se conservan solo 2 días. Agrégalos de nuevo si los necesitas.',
     loadFailed: 'No se pudieron leer los materiales de esta actividad.',
   },
   tabs: { label: 'Situación y materiales', scenario: 'Situación', materials: 'Materiales del docente', count: '{{count}} materiales', count_one: '{{count}} material', count_other: '{{count}} materiales', search: 'Buscar', searchClosed: 'La actividad terminó; Buscar está cerrado', shortcut: 'Atajo Alt K' },

@@ -13,7 +13,8 @@ deadline plus a minute for cleanup, so a crashed worker cannot consume quota per
    and an extension of the issue the scenario does not mention is on topic. It otherwise picks
    the search terms, and shorter ones for when nothing is found.
 2. The teacher's visible materials are matched against those words on the server (no AI), so the
-   page can point at a passage of 老師的資料.
+   page can point at a passage of 老師的資料. Only the material's id is kept; the passage is found
+   again on each read, and only while the material is still there and shown to students.
 3. student_research searches the web with the provider's own search, on the first of the course's
    connections that can, then the next one when a search fails. The sources are the pages the
    provider cites, never links the model wrote. The same call writes the 重點卡 (a lead, up to
@@ -84,6 +85,10 @@ REQUEST_SECONDS = 120
 SCREEN_SECONDS = 30
 RESEARCH_SECONDS = 80
 TRANSLATION_SECONDS = 20
+# What was found is never lost to a slow rewrite or translation: each gets at most what is left
+# before the last KEEP_SECONDS, and is skipped with under POLISH_MIN_SECONDS to run in.
+KEEP_SECONDS = 5
+POLISH_MIN_SECONDS = 3
 OUTPUT_TOKENS = 4096
 SEARCH_USES = 4
 # Anthropic's web_search only, as in AI 出題: sources that do not refuse its crawler.
@@ -327,6 +332,18 @@ def _audit(
         reason_code=reason,
         latency_ms=round((time.monotonic() - started) * 1000),
     )
+
+
+def _left(prepared: dict[str, Any]) -> float:
+    """Seconds until this search must be done (REQUEST_SECONDS after it started)."""
+    now = time.monotonic()
+    return float(prepared.get("deadline", now + REQUEST_SECONDS)) - now
+
+
+def _polish_seconds(prepared: dict[str, Any]) -> float | None:
+    """How long a rewrite or translation of what was found may run now; None: not at all."""
+    seconds = min(TRANSLATION_SECONDS, _left(prepared) - KEEP_SECONDS)
+    return seconds if seconds >= POLISH_MIN_SECONDS else None
 
 
 async def _screen(prepared: dict[str, Any]) -> ResearchScreen:
@@ -584,10 +601,6 @@ async def _refill(
     that ran is the one try). (glossary item, its source) when the answer explains that term on a
     page this search returned; None otherwise. Not counted: it is part of the student's one
     search."""
-    left = prepared.get("deadline", time.monotonic() + REQUEST_SECONDS) - time.monotonic()
-    seconds = min(RESEARCH_SECONDS, left - REFILL_RESERVE_SECONDS)
-    if seconds < REFILL_MIN_SECONDS:
-        return None
     topic = prepared.get("title", "")
     context = {
         **prepared["context"],
@@ -597,6 +610,10 @@ async def _refill(
     }
     context.pop("student_query", None)
     for binding in prepared["searchers"]:
+        # Read again for each connection: a first one that timed out used up some of it.
+        seconds = min(RESEARCH_SECONDS, _left(prepared) - REFILL_RESERVE_SECONDS)
+        if seconds < REFILL_MIN_SECONDS:
+            return None
         search: dict[str, Any] = {"max_uses": SEARCH_USES}
         if binding.get("adapter") == "anthropic":
             search["allowed_domains"] = list(ANTHROPIC_DOMAINS)
@@ -682,7 +699,7 @@ async def _rewrite(
 ) -> dict[int, str] | None:
     """One term_rewrite call on the first connection that answers: index -> the meaning said
     again (plain text, not yet held to the limit). previous carries a try that ran over the limit,
-    so the model is told to go shorter. None when no connection answered."""
+    so the model is told to go shorter. None when no connection answered in the time left."""
     wanted = list(indices)
     if not wanted:
         return {}
@@ -698,8 +715,11 @@ async def _rewrite(
         terms.append(entry)
     context = {"terms": terms, "output_locale": prepared["locale"]}
     for binding in prepared["bindings"]:
+        seconds = _polish_seconds(prepared)
+        if seconds is None:
+            break
         try:
-            raw = await _call(prepared, binding, REWRITE, context, TRANSLATION_SECONDS)
+            raw = await _call(prepared, binding, REWRITE, context, seconds)
             rewritten = TermRewrite.model_validate(raw)
         except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
             continue
@@ -716,8 +736,8 @@ async def _translated(
     prepared: dict[str, Any], sources: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """Sources still in another language, put in the student's by source_translation on the
-    first connection that answers. One that does not come back in the student's language is
-    shown as cited, without 譯自: never marked translated when it is not."""
+    first connection that answers in the time left. One that does not come back in the student's
+    language is shown as cited, without 譯自: never marked translated when it is not."""
     locale = prepared["locale"]
     foreign = [
         index
@@ -735,8 +755,11 @@ async def _translated(
         "output_locale": locale,
     }
     for binding in prepared["bindings"]:
+        seconds = _polish_seconds(prepared)
+        if seconds is None:
+            break
         try:
-            raw = await _call(prepared, binding, TRANSLATION, context, TRANSLATION_SECONDS)
+            raw = await _call(prepared, binding, TRANSLATION, context, seconds)
             translated = SourceTranslation.model_validate(raw)
         except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
             continue
@@ -987,7 +1010,10 @@ async def _look_up(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         return "declined", _result()
     # An empty screen and an empty box (a 相關新聞 chip pressed alone): the activity's title.
     terms = screened.query.strip() or prepared["query"].strip() or prepared.get("title", "")
-    material = match_material(prepared["materials"], terms, prepared["query"])
+    # Kept as the material's id only: the passage is found again on every read (_material_view),
+    # so a material the teacher removes or hides takes its words with it.
+    matched = match_material(prepared["materials"], terms, prepared["query"])
+    material = {"material_id": matched["material_id"]} if matched else None
     if prepared["kind"] == "terms":
 
         async def take(
@@ -1040,7 +1066,7 @@ def _keep(
         row.result = result
         row.created_at = at
         db.flush()
-        shown = view(row, prepared["locale"])
+        shown = view(row, prepared["locale"], _visible_materials(db, activity.id))
         if service._ended(activity, at):
             # Sent while open, back after the end: kept and counted, but 老師的資料 went with the
             # end, so this answer points at it no more than the list (searches) does.
@@ -1051,10 +1077,27 @@ def _keep(
 # ---- reading -----------------------------------------------------------------------------
 
 
-def view(row: SoloSearch, locale: str) -> dict[str, Any]:
+def _visible_materials(db: Session, activity_id: str) -> dict[str, dict[str, str]]:
+    """The activity's materials a student may see now, by id."""
+    return {m["id"]: m for m in course_service.visible_material_texts(db, activity_id)}
+
+
+def _material_view(row: SoloSearch, materials: dict[str, dict[str, str]]) -> dict[str, str] | None:
+    """The passage of 老師的資料 this search matched, found again in the material as it is now:
+    none once the teacher removed it or no longer shows it to students. Only the id is read from
+    what was kept; searches kept before carry the passage itself, and those words are not shown."""
+    result = row.result or {}
+    kept = result.get("material")
+    material = materials.get(kept.get("material_id", "")) if isinstance(kept, dict) else None
+    if material is None:
+        return None
+    return match_material([material], result.get("search_terms", ""), row.query)
+
+
+def view(row: SoloSearch, locale: str, materials: dict[str, dict[str, str]]) -> dict[str, Any]:
     """A kept search as the page shows it; its texts were written in the student's language, and
     pages' own titles are shown in the student's script (research_digest.in_script), also on
-    searches kept before that."""
+    searches kept before that. ``materials``: the activity's visible ones (_visible_materials)."""
     result = row.result or {}
     return {
         "id": row.id,
@@ -1077,7 +1120,7 @@ def view(row: SoloSearch, locale: str) -> dict[str, Any]:
             }
             for source in result.get("sources", [])
         ],
-        "material": result.get("material"),
+        "material": _material_view(row, materials),
         "suggestions": result.get("suggestions", []),
         "experts": [
             {
@@ -1129,7 +1172,8 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
         .order_by(SoloSearch.created_at.desc(), SoloSearch.id)
     )
     locale = service._student_locale(account)
-    items = [view(row, locale) for row in rows]
+    materials = _visible_materials(db, activity.id)
+    items = [view(row, locale, materials) for row in rows]
     if service._ended(activity, at):
         # 老師的資料 is deleted when the activity ends: no passage of it is pointed at any more.
         for item in items:

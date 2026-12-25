@@ -6,6 +6,7 @@ import { useT } from '../../../i18n/useT'
 import { Button, Chip, ChipGroup, FormError } from '../../../ui'
 import type { MyBank, Topic } from './BankPage'
 import { BankListPreview } from './BankListPreview'
+import { CoursePickerDialog } from './CoursePickerDialog'
 import { BookmarkIcon } from './icons'
 import { matchesSearch, sameQuestion } from './sameQuestion'
 import { useSelectedItem } from './selection'
@@ -19,8 +20,7 @@ const CATEGORIES = ['life', 'honesty', 'self', 'tech'] as const
 
 /**
  * 題庫頁的「題庫商店」分頁（題庫 1/3〈題庫商店〉；Figma 1721-10791）：蘇格拉底教室整理好的全部題目
- * （學生「我的對話」那份），分類＋搜尋＋預覽；「收進我的題目」存一份副本。
- * 這裡不直接出成活動：老師一律從課程頁的「新增活動」走（再「從題庫挑選」），底部說明指過去。
+ * （學生「我的對話」那份），分類＋搜尋＋預覽；「收進我的題目」存一份副本，「使用這題」開選課視窗。
  * 已經在「我的題目」裡的（sameQuestion，去掉頭尾空白後相同）列表上標「✓ 已收進」，按鈕也換成已收進。
  */
 export function StorePanel({ store, bank, query }: {
@@ -33,6 +33,8 @@ export function StorePanel({ store, bank, query }: {
   const [category, setCategory] = useState<string | null>(null)
   const [saving, setSaving] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<{ id: string; error: unknown } | null>(null)
+  // 「使用這題」開的選課視窗（不換網址）
+  const [using, setUsing] = useState<StoreItem | null>(null)
 
   const all = useMemo<StoreItem[]>(() => (store.data ?? []).map(topic => ({
     id: topic.id, title: topic.title, scenario: topic.body, category: topic.category,
@@ -95,8 +97,14 @@ export function StorePanel({ store, bank, query }: {
           <Button variant="outline" className={styles.iconButton} disabled={done || bank.items === null || saving !== null} onClick={() => void save(item)}>
             {done ? t('store.saved') : <><BookmarkIcon />{t('store.save')}</>}
           </Button>
+          <Button variant="dark" onClick={() => { setSaveError(null); setUsing(item) }}>{t('use')}</Button>
         </>
       }}
+    />}
+    {using && <CoursePickerDialog
+      source={{ kind: 'topic', id: using.id, title: using.title }}
+      save={{ saved: isSaved(using), busy: bank.items === null || saving !== null, error: saveError?.id === using.id ? saveError.error : null, onSave: () => void save(using) }}
+      onClose={() => setUsing(null)}
     />}
   </>
 }

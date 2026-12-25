@@ -53,8 +53,8 @@ test('lists my questions with the first scenario line and previews the first one
   expect(first).toHaveTextContent('有些學校規定一進教室就把手機放進講台的盒子。')
   expect(first).not.toHaveTextContent('第二行')
   const preview = screen.getByRole('region', { name: '上課該不該把手機交出去？' })
-  expect(preview).toHaveTextContent('要出成活動，到課程頁按「新增活動」，在右邊的題庫推薦或「查看所有題目」裡挑。')
-  expect(within(preview).queryByRole('button', { name: '使用這題' })).not.toBeInTheDocument()
+  expect(preview).toHaveTextContent('放進課程後會變成新的活動，原本的活動不受影響。')
+  expect(within(preview).getByRole('button', { name: '使用這題' })).toBeEnabled()
   await waitFor(() => expect(where()).toBe('/teach/bank/mine?item=phone'))
 })
 
@@ -167,6 +167,8 @@ describe('AI 出題 in 建立題目', () => {
   test('the create dialog has the AI panel beside the fields; edit does not', async () => {
     const { panel } = await openCreate()
     expect(within(panel).getByRole('button', { name: /生成題目/ })).toBeDisabled()
+    // 個人題庫沒有「給學生看的資料」：不說會帶過去
+    expect(within(panel).queryByText(/給學生看的資料/)).not.toBeInTheDocument()
     expect(panel).toHaveTextContent('放進講義、文章或連結，AI 幫你寫好左邊兩欄；看過、改好再存。')
     fireEvent.click(within(dialog()).getByRole('button', { name: '取消' }))
     await openMenu('上課該不該把手機交出去？')

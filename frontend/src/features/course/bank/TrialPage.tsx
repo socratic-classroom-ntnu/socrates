@@ -40,13 +40,11 @@ export function TrialPage() {
         <strong>{t('trial.label')} · {view.activity_title}</strong>
         <b className={styles.tag}>{t(record ? 'trial.recordTag' : 'trial.running')}</b>
       </div>
-      <p className={styles.subtitle}>{t('trial.subtitle')}</p>
     </>,
     exit,
     boardNote: <p className={styles.boardNote}><LockIcon />{t('trial.boardNote')}</p>,
     aside: <section className={styles.explain} aria-labelledby="trial-explain-title">
       <h2 id="trial-explain-title">{t('trial.explainTitle')}</h2>
-      <p>{t('trial.explainMethod')}</p>
       <p>{t('trial.explainPrivate')}</p>
     </section>,
     missing: <>
@@ -54,6 +52,8 @@ export function TrialPage() {
       <Button variant="outline" onClick={leave}>{t('trial.back')}</Button>
     </>,
     finished: { noSummaryTitle: t('trial.doneNoSummary') },
+    // 看試答紀錄只是回顧那場對話：不再查一查，也不開資料
+    side: !record,
   }
   // 換一場試答（或切換唯讀）就是另一份資料：重新掛上，不沿用上一場的畫面狀態
   return <SoloDialoguePage key={frame.path} frame={frame} />

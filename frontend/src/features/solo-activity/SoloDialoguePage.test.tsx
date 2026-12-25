@@ -224,7 +224,8 @@ test('the first answer is written in the same composer, in the student’s own w
   const input = await screen.findByLabelText('你的回答')
   expect(input).toBeEnabled()
   expect(screen.getByPlaceholderText('用你自己的話說說，你會怎麼做、為什麼…')).toBe(input)
-  expect(screen.getByText('用自己的話回答就好，不用選立場，也沒有標準答案。草稿會自動保存。')).toBeInTheDocument()
+  // 第一次回答時輸入框下面也沒有常駐小字
+  expect(document.querySelector('.solo-composer__hint')).toBeNull()
   expect(screen.queryByRole('button', { name: /拉下拉桿|不拉/ })).toBeNull()
   expect(screen.queryByRole('group', { name: '我的立場' })).toBeNull()
 })
@@ -236,7 +237,9 @@ test('composer uses the A1 copy', async () => {
   })
 
   expect(await screen.findByPlaceholderText('說說你的理由，或者你在猶豫什麼…')).toBeEnabled()
-  expect(screen.getByText('不限回覆次數，慢慢想就好。訊息會先存下來，網路斷了也不會不見。')).toBeInTheDocument()
+  // 輸入框下面沒有常駐小字，頁首也只有標題那一列
+  expect(document.querySelector('.solo-composer__hint')).toBeNull()
+  expect(screen.queryByText('和蘇格拉底談談你的想法')).toBeNull()
   expect(screen.getByRole('button', { name: '送出回答' })).toBeInTheDocument()
 })
 
@@ -907,7 +910,9 @@ test('a send is marked saved once the server has it, before the reply', async ()
   const timeline = screen.getByRole('region', { name: '對話紀錄' })
   const latest = within(timeline).getByText('我覺得沒有行動也算一種選擇。').closest('article') as HTMLElement
   expect(within(latest).getByText('已保存')).toBeInTheDocument()
-  expect(screen.getByText('你的訊息已經存好了。蘇格拉底回覆後，輸入框會重新打開。')).toBeInTheDocument()
+  // No note under the box: the locked box and Socrates thinking in the conversation say it is waiting.
+  expect(document.querySelector('.solo-composer__hint')).toBeNull()
+  expect(screen.getByPlaceholderText('蘇格拉底回覆後，就可以接著寫')).toBeDisabled()
   expect(screen.getByRole('status')).toHaveTextContent('正在想你說的話…')
 })
 
@@ -1399,9 +1404,12 @@ test('quick option is single-select, cancellable, and sends revise_hint', async 
   </MemoryRouter>)
 
   const reasonHint = await screen.findByRole('button', { name: '理由不太對' })
+  // 修改整理時輸入框下面平常沒有小字；選了快速選項才回饋一句
+  expect(document.querySelector('.solo-composer__hint')).toBeNull()
   fireEvent.click(reasonHint)
   const input = screen.getByLabelText('說說哪裡不對') as HTMLTextAreaElement
   expect(reasonHint).toHaveAttribute('aria-pressed', 'true')
+  expect(document.querySelector('.solo-composer__hint')).toHaveTextContent('已選「理由不太對」')
   expect(input).toHaveValue('')
   await waitFor(() => expect(document.activeElement).toBe(input))
 
@@ -1964,6 +1972,21 @@ test('a private practice dialogue goes back to my dialogues', async () => {
   expect(screen.queryByText('我的對話 ·')).not.toBeInTheDocument()
 })
 
+// 我的練習 has 查一查 too (on the 系統 AI), but no 老師的資料: a private practice has no teacher.
+test('a private practice dialogue has 情境 and 查一查 on the left, without 老師的資料', async () => {
+  const calls = renderPageWithCalls({
+    'GET /solo/activities/a-1': { ...activity, title: '電車難題', practice: true },
+    'GET /solo/attempts/attempt-1': { ...attempt, activity_title: '電車難題', course_name: '我的對話' },
+    'GET /solo/activities/a-1/searches': { limit: 20, used: 0, available: false, items: [] },
+  })
+  const tabs = await screen.findAllByRole('tab')
+  expect(tabs.map(tab => tab.textContent)).toEqual(['情境', '查一查Alt K'])
+  fireEvent.click(tabs[1])
+  expect(await screen.findByRole('alert')).toHaveTextContent('查一查暫時不能用')
+  expect(screen.queryByText(/老師的資料/)).not.toBeInTheDocument()
+  expect(calls.some(call => call.key.includes('/materials'))).toBe(false)
+})
+
 test('the top bar has a 回到課程 link to the course page (fb001)', async () => {
   renderPage({
     'GET /solo/activities/a-1': activity,
@@ -2172,6 +2195,24 @@ describe('the final review card on desktop', () => {
     await screen.findByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' })
     await waitFor(() => expect(scrolledTo).toContain(document.querySelector('.solo-conversation')))
     expect(shown).toHaveLength(0)
+  })
+
+  test('on a phone the summary written after 整理我的思路 is scrolled to its buttons, with no new message', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {} }),
+    })
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': reviewAttempt,
+      'POST /solo/attempts/attempt-1/retry_reflection_prompt': reflectingAttempt,
+    })
+
+    const write = await screen.findByRole('button', { name: /整理我的思路/ })
+    scrolledTo.length = 0
+    fireEvent.click(write)
+    await screen.findByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' })
+    await waitFor(() => expect(scrolledTo).toContain(document.querySelector('.solo-conversation')))
   })
 })
 
@@ -3127,5 +3168,51 @@ describe('the attempt id carried over from the activity page', () => {
     await act(async () => { releaseActivity() })
     expect(await screen.findByText(/小華，先讀一讀黑板上的情境/)).toBeInTheDocument()
     expect(screen.getByTestId('where')).toHaveTextContent('/learn/activities/a-1/dialogue')
+  })
+})
+
+// On a phone 老師的資料／查一查 sit in the answer box; where there is no answer box (確認想法, 回顧,
+// 最後反思) they stand on their own below the conversation, never gone. Not inside it: the card's
+// buttons stick to the bottom of that scrolling area, and 不太對 was covered by a second row there.
+describe('on a phone the 老師的資料／查一查 buttons are there in every stage', () => {
+  afterEach(() => { Reflect.deleteProperty(window, 'matchMedia') })
+
+  test.each([
+    ['answering', () => dialogueAttempt, true],
+    ['確認想法', () => confirmingAttempt, false],
+    ['回顧', () => reviewAttempt, false],
+    ['最後反思', () => reflectingAttempt, false],
+  ])('%s', async (_, view, inComposer) => {
+    onPhone()
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': view(),
+      'GET /activities/a-1/materials': { items: [] },
+      'GET /solo/activities/a-1/searches': { limit: 20, used: 0, available: true, items: [] },
+    })
+    const docks = await screen.findAllByRole('group', { name: '老師的資料與查一查' })
+    expect(docks).toHaveLength(1)
+    expect(within(docks[0]).getByRole('button', { name: /老師的資料/ })).toBeInTheDocument()
+    expect(within(docks[0]).getByRole('button', { name: '查一查' })).toBeInTheDocument()
+    const slot = docks[0].parentElement!
+    expect(slot).toHaveClass('solo-dock-slot')
+    expect(slot.parentElement!.classList.contains('solo-composer')).toBe(inComposer)
+    if (!inComposer) {
+      expect(slot.closest('.solo-conversation')).toBeNull()
+      expect(slot.closest('.solo-dialogue__columns')).not.toBeNull()
+    }
+  })
+
+  test('opening it in 確認想法 brings up the sheet', async () => {
+    onPhone()
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': confirmingAttempt,
+      'GET /activities/a-1/materials': { items: [] },
+      'GET /solo/activities/a-1/searches': { limit: 20, used: 0, available: true, items: [] },
+    })
+    const dock = await screen.findByRole('group', { name: '老師的資料與查一查' })
+    fireEvent.click(within(dock).getByRole('button', { name: /老師的資料/ }))
+    expect(await screen.findByRole('dialog', { name: '老師的資料與查一查' })).toBeInTheDocument()
   })
 })

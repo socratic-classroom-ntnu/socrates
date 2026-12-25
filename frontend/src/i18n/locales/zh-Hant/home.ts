@@ -4,7 +4,7 @@ export default {
     afternoon: '午安，{{name}}',
     evening: '晚安，{{name}}',
   },
-  learn: { title: '我學的課', count: '{{count}} 門' },
+  learn: { title: '我學的課' },
   join: {
     label: '課程代碼',
     placeholder: '輸入 8 碼課程代碼',
@@ -73,7 +73,7 @@ export default {
       activity: { title: '新增活動', body: '寫下情境，學生和蘇格拉底對話後，你會看到全班的想法。' },
     },
   },
-  teach: { title: '我的課程', count: '{{count}} 門' },
+  teach: { title: '我的課程' },
   teacherPhone: {
     title: '老師的功能請用電腦開啟',
     body: '建立課程、出題和查看學生的想法，目前只能在電腦上使用。請用電腦登入同一個帳號。',

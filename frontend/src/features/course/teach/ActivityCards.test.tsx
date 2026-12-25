@@ -2,6 +2,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { ApiError } from '../../../contract/classroomClient'
 import { formatDateTime } from '../../../i18n/format'
+import type hantTeach from '../../../i18n/locales/zh-Hant/teach'
+import { resources } from '../../../i18n/resources'
 import { mockApi, renderAt } from '../../../testing/pageHarness'
 import { ActivityCards } from './ActivityCards'
 
@@ -122,6 +124,26 @@ test('delete asks for confirmation then removes the card', async () => {
   await waitFor(() => expect(screen.queryByText('活動a')).toBeNull())
 })
 
+const MATERIALS_GONE = '如果放了「給學生看的資料」，裡面的 PDF 和連結會永久刪除，無法復原。'
+
+test.each([
+  ['提早結束', '提早結束活動', card('a', 'open')],
+  ['取消排程', '取消排程', card('a', 'scheduled')],
+  ['刪除活動', '刪除活動', card('a', 'draft')],
+])('%s says the materials for students are deleted for good', async (entry, title, item) => {
+  open([item])
+  fireEvent.click(within(await menuOf('活動a')).getByRole('menuitem', { name: entry }))
+  expect(screen.getByRole('dialog', { name: title })).toHaveTextContent(MATERIALS_GONE)
+})
+
+test('every language says so in each dialog that ends or deletes an activity', () => {
+  const said = { 'zh-Hant': /永久刪除/, 'zh-Hans': /永久删除/, en: /permanently deleted/, es: /eliminan de forma permanente/ }
+  for (const [locale, words] of Object.entries(said) as [keyof typeof resources, RegExp][]) {
+    const { cards, live } = resources[locale].teach as typeof hantTeach
+    for (const dialog of [cards.endDialog, cards.cancelDialog, cards.deleteDialog, live.endDialog]) expect(dialog.body).toMatch(words)
+  }
+})
+
 test('copy opens editor of the new draft', async () => {
   open([card('a', 'ended')], { 'POST /activities/a/copy': { id: 'a-2' } })
   const menu = await menuOf('活動a')
@@ -157,8 +179,7 @@ test('filter chips count and filter', async () => {
   expect(screen.getByText('活動draft')).toBeInTheDocument()
   expect(screen.queryByText('活動open')).toBeNull()
   expect(screen.queryByText('活動ended')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '新增活動' }))
-  expect(screen.getByRole('menuitem', { name: /^空白活動/ })).toHaveAttribute('href', '/teach/courses/c-1/activities/new')
+  expect(screen.getByRole('link', { name: '新增活動' })).toHaveAttribute('href', '/teach/courses/c-1/activities/new')
 })
 
 test('card click opens activity page but menu click does not', async () => {

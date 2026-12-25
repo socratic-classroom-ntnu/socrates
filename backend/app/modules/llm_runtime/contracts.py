@@ -420,12 +420,60 @@ class ActivityDraftOutput(Strict):
     source_ids: list[str] = Field(max_length=12)
 
 
+class ResearchScreen(Strict):
+    """student_research_screen output: before a student's 查一查 is searched, whether it asks
+    for the answer to the activity's question, and the search terms to use.
+
+    own_thinking=1: the student asks what to think or which side is right — nothing is searched,
+    the page sends them back to the tutor. off_topic=1: the question has nothing to do with the
+    scenario or its issue (a game, a celebrity, another subject's homework) — nothing is searched
+    either; an extension of the issue that the scenario does not mention is on topic.
+    query: short search terms (empty when own_thinking or off_topic is 1).
+    suggestions: other, shorter ways to search for the same thing, shown when nothing is found.
+    """
+
+    # 0/1 rather than bool, as in the solo activity's contracts (Gemini's responseSchema).
+    own_thinking: int = Field(ge=0, le=1)
+    off_topic: int = Field(ge=0, le=1)
+    query: str = Field(max_length=120)
+    suggestions: list[str] = Field(max_length=3)
+
+
 class WebSource(Strict):
     """A page the provider's web search attached to its answer (not a link the model wrote)."""
 
     url: str = Field(min_length=1, max_length=2000)
     title: str = Field(max_length=300)
     quote: str = Field(max_length=1500)
+
+
+class PlainMeaning(Strict):
+    index: int = Field(ge=0, le=9)
+    meaning: str = Field(max_length=200)
+
+
+class TermRewrite(Strict):
+    """term_rewrite output: 名詞解釋 meanings that ran over the limit, each said again in plain,
+    spoken words within it; index is the term's place in the input."""
+
+    terms: list[PlainMeaning] = Field(max_length=10)
+
+
+class TranslatedPage(Strict):
+    """One page of source_translation: index is the page's place in the input; language is the
+    page's own (BCP 47); title and excerpt are in output_locale."""
+
+    index: int = Field(ge=0, le=9)
+    language: str = Field(min_length=2, max_length=20)
+    title: str = Field(max_length=300)
+    excerpt: str = Field(max_length=600)
+
+
+class SourceTranslation(Strict):
+    """source_translation output: 查一查's cited pages that were left in another language,
+    each page's title and excerpt put in the student's language."""
+
+    pages: list[TranslatedPage] = Field(max_length=10)
 
 
 class WebResearch(Strict):

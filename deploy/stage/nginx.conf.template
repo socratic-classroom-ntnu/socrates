@@ -5,6 +5,12 @@ server {
   root /usr/share/nginx/html;
   client_max_body_size 2m;
 
+  # nginx's mime.types has no .mjs, so pdf.js's worker (pdf.worker.min-*.mjs) went out as
+  # application/octet-stream and browsers refused to run it: no PDF opened. A types block here
+  # replaces the inherited one, so mime.types is included again first.
+  include /etc/nginx/mime.types;
+  types { application/javascript mjs; }
+
   location = /__bh__/current.json {
     proxy_pass http://${BACKEND_HOST}:8000/api/v2/meta/revision;
     proxy_set_header Host $host;
@@ -32,6 +38,12 @@ server {
       proxy_pass http://${BACKEND_HOST}:8000;
       client_max_body_size 64m;
       proxy_read_timeout 300s;
+    }
+    # 給學生看的資料's PDF upload: one file up to 20 MB (backend PDF_LIMIT in
+    # course_management/materials.py; the app takes UPLOAD_REQUEST_LIMIT on this path).
+    location ~ ^/api/v2/courses/[^/]+/activity-materials/upload$ {
+      proxy_pass http://${BACKEND_HOST}:8000;
+      client_max_body_size 21m;
     }
   }
 

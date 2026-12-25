@@ -1,9 +1,6 @@
 export default {
   "title": "Notificaciones",
   "all": "Todas las notificaciones",
-  "count": "{{count}} notificaciones",
-  "count_one": "{{count}} notificación",
-  "count_other": "{{count}} notificaciones",
   "empty": "Todavía no hay notificaciones",
   "loading": "Cargando notificaciones…",
   "loadFailed": "No se pudieron cargar las notificaciones.",

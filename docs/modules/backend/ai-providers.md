@@ -10,6 +10,7 @@
 - `CLASSROOM_REASONING_EFFORT` 設強度：`low`、`medium`、`high`，預設 `low`，其他值都當 `low`。
 - Gemini 3 仍用 `thinkingBudget`（3072／1024 實測穩定）。
 - OpenRouter 回 `finish_reason: length`、Gemini 回 `finishReason: MAX_TOKENS` 時丟 `PROVIDER_OUTPUT_TRUNCATED`（422），和 `PROVIDER_SCHEMA_MISMATCH`（格式不合）分開。
+- 網路搜尋的回答是 JSON（沒有逐段引用）時，來源只取搜尋服務真的回傳、且網址被回答寫出來的網頁。Gemini 的 groundingChunks 是 Google 的跳轉連結、標題只有網站名稱，所以先讀出跳轉指向的原文章網址（只問 `vertexaisearch.cloud.google.com`，不跟隨、8 秒內），再以完整網址比對；同一個網站的另一篇文章不算，讀不出跳轉的 chunk 只比對它自己的連結。
 
 ## 本地 embedding（雷達的向量路線）
 

@@ -40,15 +40,16 @@ async function fetchQuestion(source: QuestionSource): Promise<Question> {
 
 /**
  * Reads the question the URL names once and hands it to `onFilled` (only the two fields, cut to
- * the activity limits). `done` runs after a definite answer (filled or not found) so the page can
- * take the parameters out of the URL; a failed read keeps them and can be retried.
+ * the activity limits). The page takes the parameters out of the URL as soon as it has read them,
+ * so a reload or a return from 先試一次 never reads the question again over what the teacher wrote;
+ * a failed read can still be retried here.
  */
-export function useQuestionPrefill(source: QuestionSource | null, onFilled: (question: Question) => void, done: () => void) {
+export function useQuestionPrefill(source: QuestionSource | null, onFilled: (question: Question) => void) {
   const [status, setStatus] = useState<PrefillStatus>(source ? 'loading' : 'none')
   const [error, setError] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
-  const callbacks = useRef({ onFilled, done })
-  callbacks.current = { onFilled, done }
+  const callbacks = useRef({ onFilled })
+  callbacks.current = { onFilled }
 
   useEffect(() => {
     if (!source) return
@@ -60,13 +61,11 @@ export function useQuestionPrefill(source: QuestionSource | null, onFilled: (que
         if (!live) return
         callbacks.current.onFilled(clipQuestion(question))
         setStatus('filled')
-        callbacks.current.done()
       },
       failure => {
         if (!live) return
         if (failure instanceof NotFound) {
           setStatus('notFound')
-          callbacks.current.done()
         } else {
           setStatus('failed')
           setError(failure)
@@ -77,7 +76,8 @@ export function useQuestionPrefill(source: QuestionSource | null, onFilled: (que
   }, [source, attempt])
 
   const retry = useCallback(() => setAttempt(current => current + 1), [])
-  /** Another question was filled in by hand (題庫 2/3): the "not found" notice no longer applies. */
-  const dismiss = useCallback(() => setStatus(current => current === 'notFound' ? 'none' : current), [])
-  return { status, error, retry, dismiss }
+  /** The teacher wrote, restored or picked the question themselves: the notice and its retry go,
+   * so nothing read later can land over what they have. (Nothing can be edited while it loads.) */
+  const abandon = useCallback(() => setStatus(current => current === 'notFound' || current === 'failed' ? 'none' : current), [])
+  return { status, error, retry, abandon }
 }

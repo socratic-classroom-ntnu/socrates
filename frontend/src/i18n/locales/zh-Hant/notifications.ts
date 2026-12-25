@@ -1,7 +1,6 @@
 export default {
   "title": "通知中心",
   "all": "所有通知",
-  "count": "{{count}} 則",
   "empty": "目前沒有通知",
   "loading": "正在載入通知…",
   "loadFailed": "無法載入通知。",

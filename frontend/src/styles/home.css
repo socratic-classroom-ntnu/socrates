@@ -94,7 +94,6 @@
 
 /* 老師首頁（H1t／H2t）：「我的課程 N 門」＋建立課程；沒課時是建立第一門課＋三個步驟 */
 .home__title { margin: 0; font-size: 18px; font-weight: 700; }
-.home__count { color: var(--ui-color-muted); font-size: 14px; font-weight: 400; }
 .home__empty h3 { margin: 12px 0 0; font-size: 18px; }
 .home__empty--teach p { max-width: 440px; line-height: 1.7; }
 /* 大按鈕（畫布 H2t：高 52、字 17）；加父層提高優先序，蓋過共用 Button 的尺寸 */

@@ -54,6 +54,7 @@ def test_every_provider_call_goes_through_the_iron_rules():
         "modules/course_management/activity_draft.py",
         "modules/course_management/expansion.py",
         "modules/group_dialogue/service.py",
+        "modules/solo_activity/research.py",
         "modules/solo_activity/service.py",
     }
 

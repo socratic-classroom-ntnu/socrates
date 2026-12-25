@@ -10,7 +10,7 @@ import os
 import re
 import socket
 import time
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, unquote, urljoin, urlparse
 
 import httpx
 from pydantic import ValidationError
@@ -573,6 +573,15 @@ def _source(sources: dict[str, dict], url, title, quote) -> None:
         entry["quote"] = joined[:QUOTE_LIMIT]
 
 
+def _passage(said: str) -> str:
+    """A cited span as a page's passage: none when it is a link or a piece of JSON (an answer
+    written as a JSON object, as 查一查's is, gets its citations on its keys and addresses)."""
+    said = said.strip()
+    if "://" in said or '":' in said or said[:1] in {"{", "[", "(", '"'}:
+        return ""
+    return said
+
+
 def _search_result(text: str, sources: dict[str, dict], schema) -> dict:
     if not text.strip():
         raise ProviderWait("PROVIDER_EMPTY_CONTENT", 30)
@@ -626,13 +635,87 @@ async def _gemini_search(binding, messages, schema, web_search, media, max_outpu
     sources: dict[str, dict] = {}
     for index, chunk in enumerate(chunks):
         if index in backed:  # only pages the answer actually rests on
-            _source(sources, chunk.get("uri"), chunk.get("title"), " ".join(backed[index]))
+            said = " ".join(p for p in map(_passage, backed[index]) if p)
+            _source(sources, chunk.get("uri"), chunk.get("title"), said)
+    if not sources:
+        # No supports (a JSON answer): the chunks whose article the answer names.
+        for url, chunk in await _named_chunks(text, chunks):
+            _source(sources, url, chunk.get("title"), "")
     return _search_result(text, sources, schema), body.get("usageMetadata", {}), binding["model"]
+
+
+# Gemini's chunks link to the article through Google's redirect; their title is only the site.
+GROUNDING_REDIRECT_HOST = "vertexaisearch.cloud.google.com"
+GROUNDING_REDIRECT_SECONDS = 8
+
+
+async def _grounding_target(uri: str) -> str | None:
+    """Where one of Google's grounding redirect links points (its Location, not followed); None
+    when it cannot be read. Only Google's own redirect host is asked: a chunk link elsewhere is
+    the article itself."""
+    if (urlparse(uri).hostname or "").casefold() != GROUNDING_REDIRECT_HOST:
+        return uri
+    try:
+        async with httpx.AsyncClient(timeout=5, follow_redirects=False) as client:
+            response = await client.get(uri)
+    except httpx.HTTPError:
+        return None
+    location = response.headers.get("location") or ""
+    if response.is_redirect and location.startswith(("https://", "http://")):
+        return location
+    return None
+
+
+async def _grounding_targets(uris: list[str]) -> list[str | None]:
+    """_grounding_target of every link at once, within GROUNDING_REDIRECT_SECONDS: a link not read
+    by then is None."""
+    tasks = [asyncio.ensure_future(_grounding_target(uri)) for uri in uris]
+    if not tasks:
+        return []
+    try:
+        await asyncio.wait(tasks, timeout=GROUNDING_REDIRECT_SECONDS)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    return [
+        task.result() if not task.cancelled() and task.exception() is None else None
+        for task in tasks
+    ]
+
+
+async def _named_chunks(answer: str, chunks: list[dict]) -> list[tuple[str, dict]]:
+    """Grounding chunks whose article the answer names, in the answer's order, each with that
+    article's own address. A chunk is matched by the whole address (its redirect resolved first),
+    never by its site alone: two articles of one site are two pages, and a chunk whose redirect
+    cannot be read matches only its own link. Every chunk is one the search returned."""
+    addresses = [match.rstrip(".,;") for match in _NAMED_URL.findall(answer)]
+    if not addresses:
+        return []
+    uris = [str(chunk.get("uri") or "") for chunk in chunks]
+    targets = await _grounding_targets(uris)
+    named: list[tuple[str, dict]] = []
+    taken: set[int] = set()
+    for address in addresses:
+        key = _url_key(address)
+        for index, (chunk, uri, target) in enumerate(zip(chunks, uris, targets, strict=True)):
+            if index in taken or not uri:
+                continue
+            if (target and _url_key(target) == key) or _url_key(uri) == key:
+                taken.add(index)
+                named.append((target or uri, chunk))
+                break
+    return named
 
 
 async def _anthropic_search(binding, messages, schema, web_search, media, max_output_tokens):
     """The basic web_search tool (20250305): its text blocks carry web_search_result_location
-    citations. A long search pauses the turn (pause_turn); it is continued a few times."""
+    citations. A long search pauses the turn (pause_turn); it is continued a few times, and each
+    response carries only what came after the pause.
+
+    An answer written as a JSON object (查一查) gets no citations: Claude cites prose only. The
+    sources are then the pages of the tool's own results whose address the answer names, so they
+    are still pages the service returned, never a link the model made up."""
     system, ordinary = _anthropic_messages(messages, media)
     tool: dict = {
         "type": "web_search_20250305",
@@ -644,6 +727,7 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
     conversation = list(ordinary)
     usage: dict = {}
     body: dict = {}
+    replies: list[dict] = []
     for _ in range(4):
         response = await _bounded_request(
             binding,
@@ -659,6 +743,8 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
             timeout=180,
         )
         body = _provider_json(response)
+        if isinstance(body, dict):
+            replies.append(body)
         for key, value in (body.get("usage") or {}).items():
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 usage[key] = usage.get(key, 0) + value
@@ -667,19 +753,76 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
         conversation = [*conversation, {"role": "assistant", "content": body.get("content", [])}]
     if body.get("stop_reason") == "max_tokens":
         raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
-    content = body.get("content")
-    if not isinstance(content, list):
+    if not isinstance(body.get("content"), list):
         raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30)
     text: list[str] = []
     sources: dict[str, dict] = {}
-    for block in content:
-        if not isinstance(block, dict) or block.get("type") != "text":
-            continue
-        text.append(str(block.get("text") or ""))
-        for cite in block.get("citations") or []:
-            if isinstance(cite, dict) and cite.get("type") == "web_search_result_location":
-                _source(sources, cite.get("url"), cite.get("title"), cite.get("cited_text"))
-    return _search_result("".join(text), sources, schema), usage, body.get("model")
+    results: dict[str, str] = {}
+    searched = failed = 0
+    for reply in replies:
+        for block in reply.get("content") or []:
+            if not isinstance(block, dict):
+                continue
+            found = block.get("content")
+            if block.get("type") == "web_search_tool_result":
+                searched += 1
+                failed += not isinstance(found, list)
+            if block.get("type") == "web_search_tool_result" and isinstance(found, list):
+                for item in found:
+                    if isinstance(item, dict) and isinstance(item.get("url"), str):
+                        results.setdefault(item["url"], str(item.get("title") or ""))
+            if block.get("type") != "text":
+                continue
+            text.append(str(block.get("text") or ""))
+            for cite in block.get("citations") or []:
+                if isinstance(cite, dict) and cite.get("type") == "web_search_result_location":
+                    _source(sources, cite.get("url"), cite.get("title"), cite.get("cited_text"))
+    if searched and failed == searched:
+        # Every search came back as web_search_tool_result_error (a refused domain, the service
+        # down): the answer is written without the web, so it is a failure, not "nothing found".
+        raise ProviderWait("PROVIDER_AVAILABILITY", 30)
+    answer = "".join(text)
+    if not sources:
+        for url in _named_results(answer, results):
+            _source(sources, url, results[url], "")
+    return _search_result(answer, sources, schema), usage, body.get("model")
+
+
+_NAMED_URL = re.compile(r"https?://[^\s\"'<>)\]}，。、」]+")
+
+
+# Wikipedia serves one article under its script variants (/zh-tw/, /zh-hant/, /wiki/ …).
+_WIKI_VARIANT = re.compile(r"(wikipedia\.org)/(?:wiki|zh(?:-[a-z]+)?)/")
+
+
+_TRACKING_PARAM = re.compile(r"^(utm_[a-z]+|fbclid|gclid)=", re.IGNORECASE)
+
+
+def _url_key(url: str) -> str:
+    """One article's address however it was written: scheme, www./m., a fragment, tracking
+    parameters and a trailing slash aside. The host and the whole path still count: another
+    article of the same site is another key."""
+    parts = urlparse(unquote(url).strip())
+    host = (parts.hostname or "").casefold()
+    for prefix in ("www.", "m."):
+        if host.startswith(prefix):
+            host = host[len(prefix) :]
+    query = "&".join(
+        item for item in parts.query.split("&") if item and not _TRACKING_PARAM.match(item)
+    )
+    key = f"{host}{parts.path}".rstrip("/").casefold() + (f"?{query}" if query else "")
+    return _WIKI_VARIANT.sub(r"\1/wiki/", key)
+
+
+def _named_results(answer: str, results: dict[str, str]) -> list[str]:
+    """The search results whose address the answer names, in the answer's order."""
+    by_key = {_url_key(url): url for url in results}
+    named: list[str] = []
+    for match in _NAMED_URL.findall(answer):
+        url = by_key.get(_url_key(match.rstrip(".,;")))
+        if url is not None and url not in named:
+            named.append(url)
+    return named
 
 
 def _annotated_sources(text: str, annotations) -> dict[str, dict]:
@@ -691,12 +834,15 @@ def _annotated_sources(text: str, annotations) -> dict[str, dict]:
         cite: dict = nested if isinstance(nested, dict) else note
         start, end = cite.get("start_index"), cite.get("end_index")
         said = text[start:end] if isinstance(start, int) and isinstance(end, int) else ""
-        _source(sources, cite.get("url"), cite.get("title"), cite.get("content") or said)
+        _source(sources, cite.get("url"), cite.get("title"), cite.get("content") or _passage(said))
     return sources
 
 
 async def _openai_search(binding, messages, schema, web_search, media, max_output_tokens):
-    """OpenAI's Responses API with its web_search tool; citations are url_citation annotations."""
+    """OpenAI's Responses API with its web_search tool; citations are url_citation annotations.
+
+    The search's own result list (web_search_call.action.sources, asked for with include) stands
+    in when the answer is not annotated (a JSON answer): the listed pages the answer names."""
     chat = _openai_messages(messages, None)
     inputs: list[dict] = []
     for item in chat:
@@ -719,6 +865,7 @@ async def _openai_search(binding, messages, schema, web_search, media, max_outpu
             "model": binding["model"],
             "input": inputs,
             "tools": [{"type": "web_search"}],
+            "include": ["web_search_call.action.sources"],
             "max_output_tokens": _output_budget(max_output_tokens)
             + env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192),
         },
@@ -729,8 +876,18 @@ async def _openai_search(binding, messages, schema, web_search, media, max_outpu
         raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
     text = ""
     sources: dict[str, dict] = {}
+    results: dict[str, str] = {}
     for item in body.get("output") or []:
-        if not isinstance(item, dict) or item.get("type") != "message":
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") == "web_search_call":
+            action = item.get("action")
+            listed = action.get("sources") if isinstance(action, dict) else None
+            for found in listed if isinstance(listed, list) else []:
+                if isinstance(found, dict) and isinstance(found.get("url"), str):
+                    results.setdefault(found["url"], str(found.get("title") or ""))
+            continue
+        if item.get("type") != "message":
             continue
         for part in item.get("content") or []:
             if isinstance(part, dict) and part.get("type") == "output_text":
@@ -738,11 +895,17 @@ async def _openai_search(binding, messages, schema, web_search, media, max_outpu
                 for url, entry in _annotated_sources(said, part.get("annotations")).items():
                     sources.setdefault(url, entry)
                 text += said
+    if not sources:
+        for url in _named_results(text, results):
+            _source(sources, url, results[url], "")
     return _search_result(text, sources, schema), body.get("usage", {}), body.get("model")
 
 
 async def _openrouter_search(binding, messages, schema, web_search, media, max_output_tokens):
-    """OpenRouter's web plugin on Chat Completions; citations come back as message annotations."""
+    """OpenRouter's web plugin on Chat Completions; citations come back as message annotations.
+
+    The annotations are the only pages the service vouches for (there is no separate result
+    list): an answer without them has no source, whatever addresses it writes."""
     response = await _bounded_request(
         binding,
         method="POST",

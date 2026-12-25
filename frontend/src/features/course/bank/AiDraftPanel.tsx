@@ -57,6 +57,36 @@ export function normalizeUrl(value: string): string | null {
 
 const isEmpty = (form: QuestionText) => pyStrip(form.title) === '' && pyStrip(form.scenario) === ''
 
+/**
+ * What AI 出題 hands to 新增活動's 給學生看的資料 as soon as the teacher adds it: the PDFs and links
+ * (students can open those; Word, PowerPoint, pictures and pasted text are for the AI only).
+ * ``key`` says when two are the same one (materialKey).
+ */
+export type AiMaterial = { key: string; kind: 'pdf'; file: File } | { key: string; kind: 'url'; url: string }
+
+/** The same link (scheme, www., a trailing slash and #fragment aside) or the same PDF file
+ * (name and size): AI 出題 never brings one in twice. */
+export function materialKey(source: { kind: 'pdf'; name: string; size: number } | { kind: 'url'; url: string }): string {
+  if (source.kind === 'pdf') return `pdf:${source.name}:${source.size}`
+  try {
+    const url = new URL(source.url)
+    const host = url.hostname.toLowerCase().replace(/^www\./, '')
+    const path = url.pathname.replace(/\/+$/, '')
+    return `url:${host}${url.port ? `:${url.port}` : ''}${path}${url.search}`
+  } catch {
+    return `url:${source.url.trim()}`
+  }
+}
+
+/** A row students could open too (PDF or link), brought into 給學生看的資料 when it is added. */
+function toMaterial(item: Item): AiMaterial | null {
+  if (item.kind === 'url' && item.url) return { key: materialKey({ kind: 'url', url: item.url }), kind: 'url', url: item.url }
+  if (item.kind === 'file' && item.file && extensionOf(item.name) === 'pdf') {
+    return { key: materialKey({ kind: 'pdf', name: item.name, size: item.file.size }), kind: 'pdf', file: item.file }
+  }
+  return null
+}
+
 type Props = {
   /** 新增活動頁送去哪門課（只有這門課的老師能用）；null 是個人題庫的建立題目，不綁課程 */
   courseId: string | null
@@ -68,6 +98,11 @@ type Props = {
   onApply(question: QuestionText): void
   /** 開始／結束生成時通知外面（新增活動頁生成中不能「先試一次」：離開頁面會丟掉這裡的資料和結果） */
   onGeneratingChange?(generating: boolean): void
+  /** 新增活動頁：PDF 和連結一加入就交給「給學生看的資料」，不等生成（其他種類只給 AI 讀）。
+   * 個人題庫沒有：資料只給 AI 讀，不保存。 */
+  onMaterials?(materials: AiMaterial[]): void
+  /** 新增活動頁：在這裡按 × 拿掉一份帶進去的 PDF 或連結，「給學生看的資料」裡它帶進去的那份也一起拿掉 */
+  onMaterialRemoved?(key: string): void
 }
 
 /**
@@ -75,7 +110,7 @@ type Props = {
  * 拖放或選檔、貼上文字、加入連結，全部列在同一張清單；「生成題目」交給後端讀資料、出題，
  * 結果只填進左邊兩欄，不存檔（按「建立活動」／「存到個人題庫」才存）。左邊有字時先問要不要覆蓋。
  */
-export function AiDraftPanel({ courseId, current, blocked, onApply, onGeneratingChange }: Props) {
+export function AiDraftPanel({ courseId, current, blocked, onApply, onGeneratingChange, onMaterials, onMaterialRemoved }: Props) {
   const { t } = useT('teacherBank')
   const idBase = useId()
   const nextId = useRef(0)
@@ -97,8 +132,8 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
   const [confirm, setConfirm] = useState<QuestionText | null>(null)
   const [showSources, setShowSources] = useState(false)
   // 生成要等一陣子：回來時看的是「現在」左邊的內容和能不能填，不是按下生成那一刻的
-  const latest = useRef({ current, blocked, onApply })
-  useEffect(() => { latest.current = { current, blocked, onApply } })
+  const latest = useRef({ current, blocked, onApply, onMaterials, onMaterialRemoved })
+  useEffect(() => { latest.current = { current, blocked, onApply, onMaterials, onMaterialRemoved } })
 
   useEffect(() => () => aborter.current?.abort(), [])
   useEffect(() => {
@@ -121,9 +156,17 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
     if (phase !== 'generating') setPhase('idle')
   }
 
+  /** 新加入的列裡學生也能開的（PDF、連結），馬上交給「給學生看的資料」；生成成不成功都不影響 */
+  function bringIn(added: Item[]) {
+    const materials = added.map(toMaterial).filter((found): found is AiMaterial => found !== null)
+    if (materials.length) latest.current.onMaterials?.(materials)
+  }
+
   function add(item: Omit<Item, 'id'>) {
     nextId.current += 1
-    changed([...items, { ...item, id: `${idBase}-${nextId.current}` }])
+    const added = { ...item, id: `${idBase}-${nextId.current}` }
+    changed([...items, added])
+    bringIn([added])
   }
 
   /** 拖進來或選的檔案：格式、大小、數量不對的不加，提示一句。 */
@@ -147,12 +190,20 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
       }
     }
     setDropError(problem)
-    if (accepted.length) changed([...items, ...accepted])
+    if (accepted.length) {
+      changed([...items, ...accepted])
+      bringIn(accepted)
+    }
   }
 
   function remove(id: string) {
-    changed(items.filter(item => item.id !== id))
+    const rest = items.filter(item => item.id !== id)
+    changed(rest)
     setDropError(null)
+    // 同一份在清單裡加過兩次：還留著一列就不從學生那邊拿掉
+    const gone = items.find(item => item.id === id)
+    const key = gone ? toMaterial(gone)?.key : undefined
+    if (key && !rest.some(item => toMaterial(item)?.key === key)) latest.current.onMaterialRemoved?.(key)
   }
 
   function openComposer(kind: 'text' | 'url') {
@@ -309,6 +360,9 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
           <span className={styles.adderSub}>{t(`ai.${kind}.sub`)}</span>
         </button>)}
       </div>
+
+      {/* 新增活動頁才會帶進「給學生看的資料」（個人題庫沒有那張卡） */}
+      {onMaterials && <p className={styles.toStudents}>{t('ai.toStudents')}</p>}
 
       {composer && <div ref={composerRef} id={`${idBase}-composer`} className={styles.composer}>
         {composer === 'text'

@@ -7,7 +7,7 @@ const home: Shape<typeof zhHant> = {
     afternoon: 'Buenas tardes, {{name}}',
     evening: 'Buenas noches, {{name}}',
   },
-  learn: { title: 'Mis cursos', count: '{{count}}' },
+  learn: { title: 'Mis cursos' },
   join: {
     label: 'Código del curso',
     placeholder: 'Código de 8 caracteres',
@@ -76,7 +76,7 @@ const home: Shape<typeof zhHant> = {
       activity: { title: 'Agrega una actividad', body: 'Escribe una situación. Después de conversar con Sócrates, verás lo que piensa la clase.' },
     },
   },
-  teach: { title: 'Mis cursos', count: '{{count}}' },
+  teach: { title: 'Mis cursos' },
   teacherPhone: {
     title: 'Las funciones de docente requieren una computadora',
     body: 'Crear cursos, escribir preguntas y ver lo que piensan tus estudiantes solo funciona en una computadora por ahora. Inicia sesión allí con la misma cuenta.',

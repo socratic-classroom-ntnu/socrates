@@ -1,40 +1,36 @@
 import { useMemo, useState } from 'react'
 import { typedApi } from '../../../contract/classroomClient'
-import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
+import type { Resource } from '../../../contract/useResource'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, Chip, ChipGroup, FormError } from '../../../ui'
+import type { MyBank, Topic } from './BankPage'
 import { BankListPreview } from './BankListPreview'
 import { CoursePickerDialog } from './CoursePickerDialog'
 import { BookmarkIcon } from './icons'
 import { matchesSearch, sameQuestion } from './sameQuestion'
 import { useSelectedItem } from './selection'
 import { TrialAction, trialNote, useTrialRecords } from './Trial'
-import { SearchBox } from './SearchBox'
 import styles from './BankPage.module.css'
 
-type Topic = components['schemas']['PracticeTopic']
-type BankItem = components['schemas']['TeacherBankItemView']
-type BankList = components['schemas']['TeacherBankItemList']
 type StoreItem = { id: string; title: string; scenario: string; category: Topic['category'] }
 
 // 分類 chip 的順序（學生端 practice.ts 的 category 也是這個順序）
 const CATEGORIES = ['life', 'honesty', 'self', 'tech'] as const
 
 /**
- * 題庫商店（題庫 1/3〈題庫商店〉；Figma 1721-10791）：蘇格拉底教室整理好的全部題目（學生「我的對話」那份），
- * 分類＋搜尋＋預覽；「存到個人題庫」存一份副本，「使用這題」開選課視窗。
+ * 題庫頁的「題庫商店」分頁（題庫 1/3〈題庫商店〉；Figma 1721-10791）：蘇格拉底教室整理好的全部題目
+ * （學生「我的對話」那份），分類＋搜尋＋預覽；「收進我的題目」存一份副本，「使用這題」開選課視窗。
+ * 已經在「我的題目」裡的（sameQuestion，去掉頭尾空白後相同）列表上標「✓ 已收進」，按鈕也換成已收進。
  */
-export function StorePage() {
+export function StorePanel({ store, bank, query }: {
+  store: Resource<Topic[]>
+  bank: MyBank
+  query: string
+}) {
   const { t } = useT('teacherBank')
-  const store = useResource<Topic[]>('/solo/practice/bank')
-  const mine = useResource<BankList>('/teacher-bank/items')
   const records = useTrialRecords()
-  const [query, setQuery] = useState('')
   const [category, setCategory] = useState<string | null>(null)
-  // 這次存過的題目：存完當下按鈕就變，不用等個人題庫重新讀
-  const [saved, setSaved] = useState<BankItem[]>([])
   const [saving, setSaving] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<{ id: string; error: unknown } | null>(null)
   // 「使用這題」開的選課視窗（不換網址）
@@ -46,8 +42,7 @@ export function StorePage() {
   const shown = useMemo(() => all.filter(item => (category === null || item.category === category) && matchesSearch(item, query)), [all, category, query])
   const [selectedId, select] = useSelectedItem(shown)
 
-  const bankItems = mine.data ? [...mine.data.items, ...saved] : null
-  const isSaved = (item: StoreItem) => bankItems?.some(entry => sameQuestion(entry, item)) ?? false
+  const isSaved = (item: StoreItem) => bank.items?.some(entry => sameQuestion(entry, item)) ?? false
 
   async function save(item: StoreItem) {
     if (saving) return
@@ -55,7 +50,8 @@ export function StorePage() {
     setSaveError(null)
     try {
       const result = await typedApi('/teacher-bank/items', 'POST', { body: { title: item.title, scenario: item.scenario } })
-      setSaved(previous => [...previous, result.item])
+      // 存完當下就放進「我的題目」的列表：按鈕馬上變，不用重新讀
+      bank.putOnTop(result.item)
     } catch (error) {
       setSaveError({ id: item.id, error })
     } finally {
@@ -66,20 +62,13 @@ export function StorePage() {
   const loading = store.loading && !store.data
   const emptyText = loading ? t('loading') : t('noMatch')
 
-  return <main className={styles.page}>
-    <header className={styles.header}>
-      <h1 className={styles.title}>{t('store.title')}</h1>
-      <p className={styles.lead}>{t('store.lead')}</p>
-    </header>
-    <div className={styles.toolbar}>
-      <SearchBox value={query} onChange={setQuery} />
-      <ChipGroup label={t('store.categories')}>
-        <Chip pressed={category === null} disabled={loading} onClick={() => setCategory(null)}>{t('store.all', { count: all.length })}</Chip>
-        {CATEGORIES.map(key => <Chip key={key} pressed={category === key} disabled={loading} onClick={() => setCategory(key)}>
-          {t('store.category', { name: t(`practice:category.${key}`), count: all.filter(item => item.category === key).length })}
-        </Chip>)}
-      </ChipGroup>
-    </div>
+  return <>
+    <ChipGroup label={t('store.categories')} className={styles.chips}>
+      <Chip pressed={category === null} disabled={loading} onClick={() => setCategory(null)}>{t('store.all')}</Chip>
+      {CATEGORIES.map(key => <Chip key={key} pressed={category === key} disabled={loading} onClick={() => setCategory(key)}>
+        {t(`practice:category.${key}`)}
+      </Chip>)}
+    </ChipGroup>
     {store.error && <div className={styles.loadError}>
       <FormError role="alert">{t('loadFailed')}</FormError>
       <Button variant="outline" onClick={() => void store.reload()}>{t('retry')}</Button>
@@ -92,7 +81,11 @@ export function StorePage() {
       onSelect={select}
       fieldLabel={t('title')}
       emptyText={emptyText}
-      rowDetail={item => t(`practice:category.${item.category}`)}
+      rowDetail={item => <>
+        {t(`practice:category.${item.category}`)}
+        {isSaved(item) && <span className={styles.savedBadge}>{t('store.savedBadge')}</span>}
+      </>}
+      sourceTag={{ label: t('tabs.store'), tone: 'store' }}
       tag={item => t(`practice:category.${item.category}`)}
       headerActions={item => <TrialAction source={{ kind: 'topic', id: item.id }} />}
       note={item => trialNote(records.data, item)}
@@ -101,7 +94,7 @@ export function StorePage() {
         const done = isSaved(item)
         return <>
           {saveError?.id === item.id && <FormError role="alert" className={styles.actionError}>{errorMessage(t, saveError.error)}</FormError>}
-          <Button variant="outline" className={styles.iconButton} disabled={done || bankItems === null || saving !== null} onClick={() => void save(item)}>
+          <Button variant="outline" className={styles.iconButton} disabled={done || bank.items === null || saving !== null} onClick={() => void save(item)}>
             {done ? t('store.saved') : <><BookmarkIcon />{t('store.save')}</>}
           </Button>
           <Button variant="dark" onClick={() => { setSaveError(null); setUsing(item) }}>{t('use')}</Button>
@@ -110,8 +103,8 @@ export function StorePage() {
     />}
     {using && <CoursePickerDialog
       source={{ kind: 'topic', id: using.id, title: using.title }}
-      save={{ saved: isSaved(using), busy: bankItems === null || saving !== null, error: saveError?.id === using.id ? saveError.error : null, onSave: () => void save(using) }}
+      save={{ saved: isSaved(using), busy: bank.items === null || saving !== null, error: saveError?.id === using.id ? saveError.error : null, onSave: () => void save(using) }}
       onClose={() => setUsing(null)}
     />}
-  </main>
+  </>
 }

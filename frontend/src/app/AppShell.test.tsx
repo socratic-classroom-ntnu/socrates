@@ -88,8 +88,8 @@ afterEach(() => {
 
 test('marks current nav item', async () => {
   open('/teach/bank/store')
-  const store = await screen.findByRole('link', { name: '題庫商店' })
-  expect(store).toHaveAttribute('aria-current', 'page')
+  const bank = await screen.findByRole('link', { name: '題庫' })
+  expect(bank).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('link', { name: '首頁' })).not.toHaveAttribute('aria-current')
 })
 
@@ -99,8 +99,7 @@ test('a teacher sidebar lists notifications after AI settings', async () => {
   const nav = await screen.findByRole('navigation', { name: '主選單' })
   expect(within(within(nav).getByRole('list')).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
     ['首頁', '/'],
-    ['個人題庫', '/teach/bank/mine'],
-    ['題庫商店', '/teach/bank/store'],
+    ['題庫', '/teach/bank'],
     ['AI 連線設定', '/teach/ai-settings'],
     ['通知中心', '/notifications'],
   ])
@@ -151,8 +150,8 @@ test.each([
 // 新路由器掛的頁面在路由器內切換：整頁重載會先露出深色底與載入畫面，看起來像黑屏閃一下
 test.each([
   ['/teach/courses/c-1', '首頁', '/'],
-  ['/teach/courses/c-1', '題庫商店', '/teach/bank/store'],
-  ['/teach/bank/store', '個人題庫', '/teach/bank/mine'],
+  ['/teach/courses/c-1', '題庫', '/teach/bank'],
+  ['/teach/bank/store', '首頁', '/'],
 ])('sidebar %s → %s switches without a page load', async (url, label, target) => {
   open(url)
   // 先在 act 外等到連結出現：act 裡面等不到 /auth/me 回來後的老師側欄
@@ -172,9 +171,12 @@ test.each([
   ['/', '首頁'],
   ['/learn/courses/c-1', '首頁'],
   ['/teach/activities/a-1/edit', '首頁'],
-  ['/teach/bank/mine', '個人題庫'],
-  ['/teach/bank/store/', '題庫商店'],
-  ['/teach/bank/mine?item=b-1', '個人題庫'],
+  // 題庫只有一個入口：兩個分頁、/teach/bank 本身都標它
+  ['/teach/bank', '題庫'],
+  ['/teach/bank/mine', '題庫'],
+  ['/teach/bank/store/', '題庫'],
+  ['/teach/bank/mine?item=b-1', '題庫'],
+  ['/teach/bank/store?item=trolley', '題庫'],
   ['/teacher/home?view=settings', 'AI 連線設定'],
   ['/teach/ai-settings', 'AI 連線設定'],
 ])('%s highlights %s', async (url, label) => {
@@ -201,7 +203,7 @@ test('the sidebar account menu opens to the right of the sidebar', async () => {
 test('account menu switches language', async () => {
   open('/teacher/home')
   await chooseLanguage('English')
-  expect(await screen.findByRole('link', { name: 'Question store' })).toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: 'Question bank' })).toBeInTheDocument()
   await waitFor(() => expect(api).toHaveBeenCalledWith('/account/locale', 'PUT', { locale: 'en' }))
   await waitFor(() => expect(auth.account.locale).toBe('en'))
   const menu = await openAccountMenu('Account menu')
@@ -216,7 +218,7 @@ test('changing language saves it to the account', async () => {
   fireEvent.change(await screen.findByLabelText('語言'), { target: { value: 'en' } })
   await waitFor(() => expect(api).toHaveBeenCalledWith('/account/locale', 'PUT', { locale: 'en' }))
   expect(await screen.findByRole('navigation', { name: 'Main menu' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Question store' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Question bank' })).toBeInTheDocument()
   await waitFor(() => expect(auth.account.locale).toBe('en'))
 })
 
@@ -233,7 +235,7 @@ test('failed account locale update restores the server locale and explains the f
   expect(await screen.findByRole('alert')).toHaveTextContent('伺服器暫時無法處理，請稍後再試。')
   expect(document.documentElement.lang).toBe('zh-Hant')
   expect(localStorage.getItem('socrates.locale')).toBe('zh-Hant')
-  expect(screen.getByRole('link', { name: '題庫商店' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '題庫' })).toBeInTheDocument()
   expect(auth.account.locale).toBe('zh-Hant')
 })
 
@@ -243,7 +245,7 @@ test('refresh after switching does not revert locale', async () => {
   await waitFor(() => expect(auth.account.locale).toBe('en'))
   await act(async () => { await auth.refresh() })
   expect(document.documentElement.lang).toBe('en')
-  expect(screen.getByRole('link', { name: 'Question store' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Question bank' })).toBeInTheDocument()
 })
 
 test('account menu closes on Escape and returns focus', async () => {
@@ -278,8 +280,8 @@ test('collapse is remembered', async () => {
 
   open('/')
   expect(await screen.findByRole('button', { name: '展開側邊欄' })).toBeInTheDocument()
-  const store = screen.getByRole('link', { name: '題庫商店' })
-  expect(store).toHaveAttribute('title', '題庫商店')
+  const bank = screen.getByRole('link', { name: '題庫' })
+  expect(bank).toHaveAttribute('title', '題庫')
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '展開側邊欄' })) })
   expect(localStorage.getItem('socrates.shell.collapsed')).toBe('false')
 })
@@ -300,8 +302,7 @@ test('with group mode on a teacher sidebar has group classes under home', async 
   expect(within(within(nav).getByRole('list')).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
     ['首頁', '/'],
     ['分組課', '/groups'],
-    ['個人題庫', '/teach/bank/mine'],
-    ['題庫商店', '/teach/bank/store'],
+    ['題庫', '/teach/bank'],
     ['AI 連線設定', '/teach/ai-settings'],
     ['通知中心', '/notifications'],
   ])

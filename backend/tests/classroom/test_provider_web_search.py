@@ -170,6 +170,96 @@ def test_anthropic_search_uses_the_basic_tool_and_its_citations(sent):
     assert audit["token_usage"]["input_tokens"] == 12
 
 
+def test_an_uncited_json_answer_takes_the_results_it_names(sent):
+    """Claude cites prose only: a JSON answer (查一查) comes back without citations. Its sources
+    are then the tool's own results whose address it names; a link no search returned is not."""
+    requests, bodies = sent
+    answer = (
+        '```json\n{"summary": "賀建奎事件……", "sources": ['
+        '{"url": "https://zh.wikipedia.org/wiki/%E8%B3%80%E5%BB%BA%E5%A5%8E", "language": "zh-Hant"},'
+        '{"url": "https://www.cna.com.tw/news/1/", "language": "zh-Hant"},'
+        '{"url": "https://made-up.example.com/x", "language": "en"}]}\n```'
+    )
+    bodies += [
+        {
+            "stop_reason": "pause_turn",
+            "content": [
+                {"type": "server_tool_use", "name": "web_search"},
+                {
+                    "type": "web_search_tool_result",
+                    "content": [
+                        {
+                            "type": "web_search_result",
+                            "url": "https://www.cna.com.tw/news/1",
+                            "title": "中央社報導",
+                        },
+                        {
+                            "type": "web_search_result",
+                            "url": "https://www.pts.org.tw/unused",
+                            "title": "沒用到",
+                        },
+                    ],
+                },
+            ],
+            "usage": {},
+        },
+        {
+            "stop_reason": "end_turn",
+            "content": [
+                {
+                    "type": "web_search_tool_result",
+                    "content": [
+                        {
+                            "type": "web_search_result",
+                            "url": "https://zh.wikipedia.org/wiki/賀建奎",
+                            "title": "賀建奎 - 維基百科",
+                        },
+                    ],
+                },
+                {"type": "text", "text": answer},
+            ],
+            "usage": {},
+        },
+    ]
+    result, _ = search("anthropic")
+    assert result["sources"] == [
+        {"url": "https://zh.wikipedia.org/wiki/賀建奎", "title": "賀建奎 - 維基百科", "quote": ""},
+        {"url": "https://www.cna.com.tw/news/1", "title": "中央社報導", "quote": ""},
+    ]
+
+
+def test_cited_prose_keeps_only_its_citations(sent):
+    requests, bodies = sent
+    bodies.append(
+        {
+            "stop_reason": "end_turn",
+            "content": [
+                {
+                    "type": "web_search_tool_result",
+                    "content": [
+                        {"type": "web_search_result", "url": "https://b.example.org/", "title": "B"}
+                    ],
+                },
+                {
+                    "type": "text",
+                    "text": "見 https://b.example.org/ 的說法",
+                    "citations": [
+                        {
+                            "type": "web_search_result_location",
+                            "url": "https://a.example.org/",
+                            "title": "A",
+                            "cited_text": "一段",
+                        }
+                    ],
+                },
+            ],
+            "usage": {},
+        }
+    )
+    result, _ = search("anthropic")
+    assert [s["url"] for s in result["sources"]] == ["https://a.example.org/"]
+
+
 def test_openai_search_reads_url_citation_annotations(sent):
     requests, bodies = sent
     bodies.append(
@@ -321,3 +411,285 @@ def test_without_options_the_call_is_unchanged(sent, monkeypatch):
     assert requests[0]["payload"]["messages"] == [{"role": "user", "content": "materials"}]
     assert requests[0]["payload"]["max_tokens"] == 2048
     assert "tools" not in requests[0]["payload"]
+
+
+# ---- 查一查's answer is a JSON object: citations are missing, or sit on its keys and links ----
+
+CNA = "https://www.cna.com.tw/news/1"
+JSON_ANSWER = (
+    '{"summary": "賀建奎事件……", "sources": ['
+    f'{{"url": "{CNA}", "language": "zh-Hant"}}, '
+    '{"url": "https://made-up.example.com/x", "language": "en"}]}'
+)
+LINKED_ANSWER = JSON_ANSWER.replace("賀建奎事件……", f"賀建奎事件……([cna.com.tw]({CNA}))")
+
+
+def span(text: str, part: str) -> dict:
+    start = text.index(part)
+    return {"start_index": start, "end_index": start + len(part), "url": CNA, "title": "中央社"}
+
+
+def openai_body(text: str, annotations: list, listed: list | None = None) -> dict:
+    action: dict = {"type": "search", "query": "基因編輯"}
+    if listed is not None:
+        action["sources"] = [{"type": "url", "url": url} for url in listed]
+    return {
+        "status": "completed",
+        "model": "gpt-test",
+        "usage": {},
+        "output": [
+            {"type": "web_search_call", "id": "ws_1", "status": "completed", "action": action},
+            {
+                "type": "message",
+                "content": [{"type": "output_text", "text": text, "annotations": annotations}],
+            },
+        ],
+    }
+
+
+def test_openai_asks_for_the_result_list_and_takes_the_listed_pages_a_json_answer_names(sent):
+    requests, bodies = sent
+    bodies.append(openai_body(JSON_ANSWER, [], listed=[CNA, "https://www.pts.org.tw/unused"]))
+    result, _ = search("openai")
+    assert requests[0]["payload"]["include"] == ["web_search_call.action.sources"]
+    # The made-up address is not in the list, the unused page is not named.
+    assert result["sources"] == [{"url": CNA, "title": "", "quote": ""}]
+
+
+def test_openai_without_annotations_or_a_list_has_no_source(sent):
+    _, bodies = sent
+    bodies.append(openai_body(JSON_ANSWER, []))
+    result, _ = search("openai")
+    assert result["sources"] == []
+
+
+@pytest.mark.parametrize(
+    ("text", "part"),
+    [(LINKED_ANSWER, f"([cna.com.tw]({CNA}))"), (JSON_ANSWER, f'"url": "{CNA}"')],
+)
+def test_a_citation_on_a_link_or_a_json_piece_is_no_passage(sent, text, part):
+    _, bodies = sent
+    bodies.append(openai_body(text, [{"type": "url_citation", **span(text, part)}]))
+    result, _ = search("openai")
+    assert result["sources"] == [{"url": CNA, "title": "中央社", "quote": ""}]
+
+
+def openrouter_body(text: str, annotations: list) -> dict:
+    return {
+        "model": "router-test",
+        "usage": {},
+        "choices": [
+            {
+                "finish_reason": "stop",
+                "message": {"role": "assistant", "content": text, "annotations": annotations},
+            }
+        ],
+    }
+
+
+def test_openrouter_keeps_its_annotations_even_inside_a_json_answer(sent):
+    _, bodies = sent
+    note = {**span(LINKED_ANSWER, f"([cna.com.tw]({CNA}))"), "content": "中央社報導的原文。"}
+    bodies.append(openrouter_body(LINKED_ANSWER, [{"type": "url_citation", "url_citation": note}]))
+    result, _ = search("openrouter")
+    assert result["sources"] == [{"url": CNA, "title": "中央社", "quote": "中央社報導的原文。"}]
+
+
+def test_openrouter_without_annotations_trusts_no_address_the_answer_writes(sent):
+    _, bodies = sent
+    bodies.append(openrouter_body(JSON_ANSWER, []))
+    result, _ = search("openrouter")
+    assert result["sources"] == []
+
+
+def gemini_body(text: str, supports: list) -> dict:
+    chunks = [
+        {"web": {"uri": "https://vertexaisearch.cloud.google.com/r/1", "title": "cna.com.tw"}},
+        {"web": {"uri": "https://vertexaisearch.cloud.google.com/r/2", "title": "pts.org.tw"}},
+    ]
+    return {
+        "usageMetadata": {},
+        "candidates": [
+            {
+                "content": {"parts": [{"text": text}]},
+                "groundingMetadata": {"groundingChunks": chunks, "groundingSupports": supports},
+            }
+        ],
+    }
+
+
+def test_gemini_without_supports_takes_the_chunks_whose_article_the_answer_names(sent, monkeypatch):
+    targets = {
+        "https://vertexaisearch.cloud.google.com/r/1": CNA,
+        "https://vertexaisearch.cloud.google.com/r/2": "https://news.pts.org.tw/article/1",
+    }
+
+    async def target(uri):
+        return targets.get(uri)
+
+    monkeypatch.setattr(gateway, "_grounding_target", target, raising=False)
+    _, bodies = sent
+    bodies.append(gemini_body(JSON_ANSWER, []))
+    result, _ = search("gemini")
+    # The article's own address, not Google's redirect: the answer named that address.
+    assert result["sources"] == [{"url": CNA, "title": "cna.com.tw", "quote": ""}]
+
+
+CNA_OTHER = "https://www.cna.com.tw/news/2"
+REDIRECTS = {
+    "https://vertexaisearch.cloud.google.com/r/1": CNA_OTHER,
+    "https://vertexaisearch.cloud.google.com/r/2": CNA,
+}
+
+
+def two_cna_articles(text: str) -> dict:
+    """Two articles of one site among the chunks; the answer names the second."""
+    body = gemini_body(text, [])
+    chunks = body["candidates"][0]["groundingMetadata"]["groundingChunks"]
+    chunks[1]["web"]["title"] = "cna.com.tw"
+    return body
+
+
+@pytest.fixture
+def redirects(monkeypatch):
+    """Google's redirect links, each pointing at its article; what was looked up is kept."""
+    looked_up: list[str] = []
+
+    async def target(uri):
+        looked_up.append(uri)
+        return REDIRECTS.get(uri)
+
+    monkeypatch.setattr(gateway, "_grounding_target", target, raising=False)
+    return looked_up
+
+
+def test_gemini_without_supports_takes_the_article_the_answer_names_not_its_site(sent, redirects):
+    _, bodies = sent
+    bodies.append(two_cna_articles(JSON_ANSWER))
+    result, _ = search("gemini")
+    # The second chunk is the article the answer names; the first is another of the same site.
+    assert result["sources"] == [{"url": CNA, "title": "cna.com.tw", "quote": ""}]
+
+
+def test_gemini_without_supports_names_nothing_when_no_article_is_the_one_named(
+    sent, redirects, monkeypatch
+):
+    _, bodies = sent
+    bodies.append(two_cna_articles(JSON_ANSWER.replace("/news/1", "/news/3")))
+    result, _ = search("gemini")
+    # Same site, another article: not a page the search returned.
+    assert result["sources"] == []
+
+
+def test_gemini_redirects_that_cannot_be_read_name_nothing(sent, monkeypatch):
+    async def unreadable(uri):
+        return None
+
+    monkeypatch.setattr(gateway, "_grounding_target", unreadable, raising=False)
+    _, bodies = sent
+    bodies.append(two_cna_articles(JSON_ANSWER))
+    result, _ = search("gemini")
+    assert result["sources"] == []
+
+
+def test_gemini_redirects_are_looked_up_only_without_supports(sent, redirects):
+    _, bodies = sent
+    supports = [{"segment": {"text": "賀建奎事件"}, "groundingChunkIndices": [1]}]
+    bodies.append(gemini_body(JSON_ANSWER, supports))
+    search("gemini")
+    assert redirects == []
+
+
+def test_gemini_support_on_a_json_piece_keeps_the_page_without_the_piece(sent):
+    _, bodies = sent
+    supports = [
+        {"segment": {"text": '"summary": "賀建奎事件……",'}, "groundingChunkIndices": [1]},
+    ]
+    bodies.append(gemini_body(JSON_ANSWER, supports))
+    result, _ = search("gemini")
+    assert result["sources"] == [
+        {"url": "https://vertexaisearch.cloud.google.com/r/2", "title": "pts.org.tw", "quote": ""}
+    ]
+
+
+def search_error(code: str) -> dict:
+    return {
+        "type": "web_search_tool_result",
+        "content": {"type": "web_search_tool_result_error", "error_code": code},
+    }
+
+
+def test_an_anthropic_answer_written_after_every_search_failed_is_a_failure(sent):
+    _, bodies = sent
+    bodies.append(
+        {
+            "stop_reason": "end_turn",
+            "usage": {},
+            "content": [
+                search_error("invalid_tool_input"),
+                search_error("max_uses_exceeded"),
+                {"type": "text", "text": "我目前無法進行網路搜尋。"},
+            ],
+        }
+    )
+    with pytest.raises(ProviderWait, match="PROVIDER_AVAILABILITY"):
+        search("anthropic")
+
+
+def test_one_failed_search_beside_results_is_still_an_answer(sent):
+    _, bodies = sent
+    bodies.append(
+        {
+            "stop_reason": "end_turn",
+            "usage": {},
+            "content": [
+                search_error("max_uses_exceeded"),
+                {
+                    "type": "web_search_tool_result",
+                    "content": [{"type": "web_search_result", "url": CNA, "title": "中央社"}],
+                },
+                {"type": "text", "text": f'{{"summary": "…", "sources": [{{"url": "{CNA}"}}]}}'},
+            ],
+        }
+    )
+    result, _ = search("anthropic")
+    assert [s["url"] for s in result["sources"]] == [CNA]
+
+
+def test_a_wikipedia_article_named_under_another_script_variant_is_the_same_result(sent):
+    _, bodies = sent
+    returned = "https://zh.wikipedia.org/zh-hant/%E6%95%88%E7%9B%8A%E4%B8%BB%E7%BE%A9"
+    bodies.append(
+        {
+            "stop_reason": "end_turn",
+            "usage": {},
+            "content": [
+                {
+                    "type": "web_search_tool_result",
+                    "content": [
+                        {"type": "web_search_result", "url": returned, "title": "效益主義"}
+                    ],
+                },
+                {
+                    "type": "text",
+                    "text": '{"sources": [{"url": "https://zh.wikipedia.org/zh-tw/效益主義"}]}',
+                },
+            ],
+        }
+    )
+    result, _ = search("anthropic")
+    assert [s["url"] for s in result["sources"]] == [returned]
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("https://www.cna.com.tw/news/1", "http://cna.com.tw/news/1/", True),
+        ("https://www.cna.com.tw/news/1?utm_source=x#top", "https://cna.com.tw/news/1", True),
+        ("https://www.cna.com.tw/news/1", "https://www.cna.com.tw/news/2", False),
+        ("https://www.cna.com.tw/news?id=1", "https://www.cna.com.tw/news?id=2", False),
+        ("https://cna.com.tw/news/1", "https://pts.org.tw/news/1", False),
+    ],
+)
+def test_url_key_tells_articles_apart_not_spellings(one, other, same):
+    assert (gateway._url_key(one) == gateway._url_key(other)) is same

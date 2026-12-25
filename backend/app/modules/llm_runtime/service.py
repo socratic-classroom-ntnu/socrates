@@ -5,6 +5,7 @@ from app.modules.llm_runtime.contracts import Citation, LocatedCitation, Observa
 # Public surface for other modules (they import from service, not from these files).
 from app.modules.llm_runtime.iron_rules import (  # noqa: E402
     IronRuleCheckFailed as IronRuleCheckFailed,
+    IronRuleViolation as IronRuleViolation,
     check as check,
     fallback_text as fallback_text,
     guarded_generate as guarded_generate,

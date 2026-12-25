@@ -33,7 +33,7 @@ import zipfile
 import zlib
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Literal
@@ -533,6 +533,8 @@ class Fetched:
     content_type: str
     body: bytes
     location: str | None = None
+    # The headers that say whether another site may show the page in a frame (給學生看的資料)
+    frame_headers: dict[str, str] = field(default_factory=dict)
 
 
 async def _get_pinned(client: httpx.AsyncClient, url: str, limit: int) -> Fetched:
@@ -576,7 +578,14 @@ async def _get_pinned(client: httpx.AsyncClient, url: str, limit: int) -> Fetche
                 decoder.feed(chunk, body, limit)
             if len(body) > limit:
                 raise LinkRefused("too_large")
-        return Fetched(target, response.headers.get("content-type", ""), bytes(body))
+        framing = {
+            name: response.headers[name]
+            for name in ("x-frame-options", "content-security-policy")
+            if name in response.headers
+        }
+        return Fetched(
+            target, response.headers.get("content-type", ""), bytes(body), frame_headers=framing
+        )
     finally:
         await response.aclose()
 

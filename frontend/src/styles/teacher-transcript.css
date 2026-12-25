@@ -1,6 +1,7 @@
 /* 教師看學生完整對話：左邊唯讀聊天室、右邊立場軌跡；顏色全部走 tokens.css 的 --ui-classroom-*，不寫死色碼 */
-/* 整頁不捲動：頁面就是一個視窗高，兩欄各自捲（外框會隨內容長高，所以這裡用視窗高而不是 100%） */
-.transcript-page { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; gap: 16px; }
+/* 整頁不捲動：頁面就是一個視窗高，兩欄各自捲（外框會隨內容長高，所以這裡用視窗高而不是 100%）；
+   扣掉外框底部替意見回饋圓鈕留的空間（app-shell.css 的 --app-floating-clearance），不然整頁又會多捲一段 */
+.transcript-page { height: 100vh; height: calc(100dvh - var(--app-floating-clearance, 0px)); min-height: 0; overflow: hidden; gap: 16px; }
 .transcript-head { align-items: flex-start; }
 .transcript-head h1 { margin: 0; font-size: 28px; line-height: 1.2; }
 .transcript-head__meta { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--ui-color-muted); font-size: 13px; }

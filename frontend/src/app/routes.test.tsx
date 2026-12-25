@@ -38,8 +38,13 @@ jest.mock('../features/course/join/JoinActivityPage', () => {
   const { useParams } = jest.requireActual('react-router-dom')
   return { JoinActivityPage: () => { const { activityId } = useParams(); return <p>join-activity-page:{activityId}</p> } }
 })
-jest.mock('../features/course/bank/MinePage', () => ({ MinePage: () => <p>bank-mine-page</p> }))
-jest.mock('../features/course/bank/StorePage', () => ({ StorePage: () => <p>bank-store-page</p> }))
+jest.mock('../features/course/bank/BankPage', () => {
+  const { useParams } = jest.requireActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    BankIndexRedirect: () => <p>bank-index-page</p>,
+    BankPage: () => <p>bank-{useParams().tab}-page</p>,
+  }
+})
 jest.mock('../features/course/scan/ScanPage', () => ({ ScanPage: () => <p>scan-page</p> }))
 jest.mock('../features/course/learn/StudentCoursePage', () => {
   const { useParams } = jest.requireActual('react-router-dom')
@@ -212,6 +217,7 @@ test.each([
 })
 
 test.each([
+  ['/teach/bank', 'bank-index-page'],
   ['/teach/bank/mine', 'bank-mine-page'],
   ['/teach/bank/store', 'bank-store-page'],
 ])('renders the bank page %s', async (url, marker) => {
@@ -367,6 +373,7 @@ describe('teacher pages on a phone', () => {
     '/teach/activities/a1/students/e9',
     '/teach/courses/c1/projector',
     '/teach/create-course',
+    '/teach/bank',
     '/teach/bank/mine',
     '/teach/bank/store',
     '/teacher/courses/c1',
@@ -451,6 +458,7 @@ describe('pages of the other role', () => {
   test.each([
     ['/teach/courses/c1', false],
     ['/teach/activities/a1/projector', false],
+    ['/teach/bank', false],
     ['/teach/bank/mine', false],
     ['/teach/bank/store', true],
     ['/teacher/courses/c1', false],

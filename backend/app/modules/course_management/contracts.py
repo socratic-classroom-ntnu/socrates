@@ -388,3 +388,65 @@ class TeacherBankSaveResult(Strict):
 
     item: TeacherBankItemView
     created: bool
+
+
+# ---- 給學生看的資料 -----------------------------------------------------------------------
+
+# pdf: a file the teacher uploaded (or a link to one, stored the same way); youtube: a video shown
+# with YouTube's own player; link: any other web page.
+MaterialKind = Literal["pdf", "youtube", "link"]
+# How a student opens it: pdf (on-site viewer), youtube (embed), embed (the page in a frame; the
+# site allows it) or reader (its main text read by the server; the site does not allow framing).
+MaterialDisplay = Literal["pdf", "youtube", "embed", "reader"]
+MATERIALS_PER_ACTIVITY = 12
+
+
+class ActivityMaterialUpload(Strict):
+    """給學生看的資料's upload (multipart/form-data): one PDF."""
+
+    file: UploadFile
+
+
+class ActivityMaterialLink(Strict):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+class ActivityMaterialView(Strict):
+    id: str
+    kind: MaterialKind
+    display: MaterialDisplay
+    title: str
+    # Under the title: the site's name or host, or the video's channel
+    source: str
+    # The page or video address (開原網頁); None for an uploaded PDF
+    url: str | None
+    video_id: str | None
+    page_count: int | None
+    visible: bool
+    # reader only: whether the server could read the page's main text
+    readable: bool
+
+
+class ActivityMaterialList(Strict):
+    items: list[ActivityMaterialView]
+
+
+class ActivityMaterialChoice(Strict):
+    id: str = Field(min_length=1, max_length=36)
+    visible: bool
+
+
+class ActivityMaterialSelection(Strict):
+    """The whole list as the editor shows it, in order: materials not named are removed."""
+
+    items: list[ActivityMaterialChoice] = Field(max_length=MATERIALS_PER_ACTIVITY)
+
+
+class ActivityMaterialReader(Strict):
+    """A reader material's main text, as the server read it when the teacher added the link."""
+
+    id: str
+    title: str
+    url: str | None
+    fetched_at: float | None
+    paragraphs: list[str]

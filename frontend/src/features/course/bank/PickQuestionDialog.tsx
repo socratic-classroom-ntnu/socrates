@@ -69,7 +69,6 @@ export function PickQuestionDialog({ onClose, onUse, current, disabled = false }
 
   return <Dialog
     title={t('pick.title')}
-    description={<p>{t('pick.lead')}</p>}
     size="wide"
     onClose={onClose}
     footer={<>

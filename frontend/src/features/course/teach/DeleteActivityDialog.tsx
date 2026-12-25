@@ -7,7 +7,8 @@ import { Button, FormError } from '../../../ui'
 
 type Props = { title: string; activityId: string; onCancel(): void; onDeleted(): void }
 
-/** T4b. Deleting is a soft delete, so the copy never promises the data is gone for good. */
+/** T4b. The activity itself is only hidden (a soft delete), so the copy does not say it is gone for
+ * good; its 給學生看的資料 are really deleted with it, and the copy says so. */
 export function DeleteActivityDialog({ title, activityId, onCancel, onDeleted }: Props) {
   const { t } = useT('teach')
   const [busy, setBusy] = useState(false)

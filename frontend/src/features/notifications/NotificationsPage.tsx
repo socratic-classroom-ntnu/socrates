@@ -42,15 +42,13 @@ export function NotificationsPage() {
   const [selected, setSelected] = useState<Notification | null>(null)
   if (!notifications) return null
   const { list, reload, markRead } = notifications
-  const count = list.status === 'ready' ? t('count', { count: list.items.length }) : null
   return <main className={styles.page}>
     <header className={styles.pageHeading}>
       <h1>{t('title')}</h1>
-      {count && <span className={styles.mobileCount}>{count}</span>}
     </header>
     <section className={styles.panel} aria-label={t('all')}>
       <div className={styles.panelHeading}>
-        <h2>{t('all')}</h2>{count && <span>{count}</span>}
+        <h2>{t('all')}</h2>
       </div>
       {(list.status === 'idle' || list.status === 'loading') && <p role="status" className={styles.empty}>{t('loading')}</p>}
       {list.status === 'failed' && <div className={styles.loadError}>

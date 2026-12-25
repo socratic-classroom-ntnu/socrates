@@ -9,12 +9,17 @@ guest_expires_at is expired already, before the daily job marks it.
 
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.modules.course_management.repositories import Enrollment
 from app.modules.identity_access.repositories import Account
-from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage, SoloSummarySource
+from app.modules.solo_activity.repositories import (
+    SoloAttempt,
+    SoloMessage,
+    SoloSearch,
+    SoloSummarySource,
+)
 
 
 def student_kinds(db: Session, enrolled: list[Enrollment], at: float) -> dict[str, dict[str, Any]]:
@@ -41,8 +46,8 @@ def student_kinds(db: Session, enrolled: list[Enrollment], at: float) -> dict[st
 
 class SoloGuestRecords:
     def reassign(self, db: Session, guest_id: str, account_id: str) -> None:
-        """Move the guest's attempts, messages with them; in an activity both have answered,
-        the account's attempt stays and the guest's is deleted."""
+        """Move the guest's attempts, messages with them, and searches; in an activity both have
+        answered, the account's attempt stays and the guest's is deleted."""
         taken = set(
             db.scalars(select(SoloAttempt.activity_id).where(SoloAttempt.account_id == account_id))
         )
@@ -53,6 +58,12 @@ class SoloGuestRecords:
                 db.delete(row)
             else:
                 row.account_id = account_id
+        # 查一查 searches move with them (only the student reads them).
+        db.execute(
+            update(SoloSearch)
+            .where(SoloSearch.account_id == guest_id)
+            .values(account_id=account_id)
+        )
         db.flush()
 
     def forget_name(self, db: Session, guest_id: str) -> None:

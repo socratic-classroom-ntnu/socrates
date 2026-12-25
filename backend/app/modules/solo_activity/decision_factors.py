@@ -1,6 +1,7 @@
 """Read the teacher's decision factors without re-running a model or changing an attempt."""
 
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import select, tuple_
@@ -16,13 +17,25 @@ from app.modules.solo_activity.contracts import (
     DecisionFactorsView,
     DecisionFactorView,
     DecisionSourceView,
+    FactorOptionView,
     FactorScenarioView,
+    FactorStanceOptionView,
     FactorStanceView,
     FactorStudentView,
 )
 from app.modules.solo_activity.factor_catalog import CATALOG, VERSION, legacy_factors
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from app.modules.solo_activity.teacher_attempt import _owned_course
+
+
+def _label(key: str, reasons: dict[str, str] | None) -> str | None:
+    return None if reasons is None else reasons[key]
+
+
+def _order(reasons: dict[str, str] | None) -> Callable[[str], tuple[int, str]]:
+    """The catalog's reasons by id; an activity's own as the list has them, 「其他」 last."""
+    place = {key: index for index, key in enumerate(reasons or {})}
+    return lambda key: (place.get(key, 0), key)
 
 
 def scenario_view(
@@ -32,8 +45,14 @@ def scenario_view(
     messages: dict[str, str],
     *,
     since_shift: set[str] | None = None,
+    reasons: dict[str, str] | None = None,
 ) -> FactorScenarioView:
-    """Messages must belong to this student and this scenario. Recheck the exact substring."""
+    """Messages must belong to this student and this scenario. Recheck the exact substring.
+
+    ``reasons`` is the activity's own list, id to name. With one, only its ids count and the
+    rules for historical quotes do not run: they know the catalog's reasons only.
+    """
+    known = CATALOG if reasons is None else reasons
     summary = entry["confirmed_summary"]
     placements = entry.get("stances") or []
     stance = placements[-1]["stance_id"] if placements else None
@@ -59,11 +78,13 @@ def scenario_view(
             continue
         verified = True
         ids = tags[i] if i < len(tags) else None
+        if ids is None and reasons is not None:
+            continue
         evidence = DecisionSourceView(
             **located.model_dump(), method="rule" if ids is None else "tutor"
         )
         for key in legacy_factors(quote, messages[mid]) if ids is None else ids:
-            if key in CATALOG and evidence not in by_factor[key]:
+            if key in known and evidence not in by_factor[key]:
                 by_factor[key].append(evidence)
     return FactorScenarioView(
         scenario_index=index,
@@ -75,12 +96,18 @@ def scenario_view(
         else "unclassified"
         if verified
         else "no_verified_quote",
-        factors=[DecisionFactorView(factor_id=k, sources=by_factor[k]) for k in sorted(by_factor)],
+        factors=[
+            DecisionFactorView(factor_id=k, factor_label=_label(k, reasons), sources=by_factor[k])
+            for k in sorted(by_factor, key=_order(reasons))
+        ],
     )
 
 
-def class_counts(students: list[FactorStudentView]) -> list[FactorStanceView]:
+def class_counts(
+    students: list[FactorStudentView], reasons: dict[str, str] | None = None
+) -> list[FactorStanceView]:
     """Only the shared problem is comparable. Count each enrollee once per factor."""
+    order = _order(reasons)
     groups: dict[str | None, dict[str, FactorScenarioView]] = defaultdict(dict)
     for student in students:
         for scenario in student.scenarios:
@@ -107,8 +134,10 @@ def class_counts(students: list[FactorStudentView]) -> list[FactorStanceView]:
                 student_count=len(rows),
                 classified_count=classified,
                 factors=[
-                    DecisionFactorCountView(factor_id=k, student_count=counts[k])
-                    for k in sorted(counts, key=lambda k: (-counts[k], k))
+                    DecisionFactorCountView(
+                        factor_id=k, factor_label=_label(k, reasons), student_count=counts[k]
+                    )
+                    for k in sorted(counts, key=lambda k: (-counts[k], order(k)))
                 ],
             )
         )
@@ -153,13 +182,27 @@ def report(db: Session, account: Account, activity_id: str) -> DecisionFactorsVi
     view = DecisionFactorsView(
         activity_id=activity.id,
         revision_id=revision.id if revision else None,
+        taxonomy_source="catalog",
         taxonomy_version=VERSION,
+        factors=[],
+        stance_space=[],
         stances=[],
         students=[],
     )
     if revision is None:
         return view
-    labels = {s["id"]: s["label"] for s in (revision.content or {}).get("stance_space") or []}
+    content = revision.content or {}
+    labels = {s["id"]: s["label"] for s in content.get("stance_space") or []}
+    reasons = {r["id"]: r["label"] for r in content.get("reason_space") or []} or None
+    if reasons is not None:
+        view.taxonomy_source = "activity"
+        view.taxonomy_version = revision.id
+    view.factors = [
+        FactorOptionView(factor_id=k, factor_label=_label(k, reasons)) for k in reasons or CATALOG
+    ]
+    view.stance_space = [
+        FactorStanceOptionView(stance_id=k, stance_label=label) for k, label in labels.items()
+    ]
     rows = db.execute(
         select(Enrollment, SoloAttempt)
         .join(SoloAttempt, SoloAttempt.account_id == Enrollment.account_id)
@@ -210,9 +253,14 @@ def report(db: Session, account: Account, activity_id: str) -> DecisionFactorsVi
             )
         students[student.id].scenarios.append(
             scenario_view(
-                i, entry, labels, texts[attempt.id, i], since_shift=eligible.get((attempt.id, i))
+                i,
+                entry,
+                labels,
+                texts[attempt.id, i],
+                since_shift=eligible.get((attempt.id, i)),
+                reasons=reasons,
             )
         )
     view.students = list(students.values())
-    view.stances = class_counts(view.students)
+    view.stances = class_counts(view.students, reasons)
     return view

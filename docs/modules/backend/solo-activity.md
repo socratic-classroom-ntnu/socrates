@@ -34,6 +34,12 @@
   - 沒有任何留存統整、老師沒有可用的 AI 連線、或模型兩條路都失敗：409 `RADAR_NOT_READY`。
 - `PATCH /solo/activities/{id}/radar/dimensions/{index}`：老師改軸名；還沒有雷達時 409 `RADAR_NOT_READY`，index 超出時 404 `RADAR_DIMENSION_NOT_FOUND`。
 
+## 決策因素
+
+- `GET /solo/activities/{id}/decision-factors`（課程擁有者）：只回活動**目前版本**的作答，用較早版本作答的學生不列入，也不會合併。理由清單、立場與統計都以那一版為準。
+- 版本有 `reason_space` 時（`taxonomy_source` 是 `activity`）只認清單裡的理由，`factor_label` 由後端填；沒有時（`catalog`）用 `factor_catalog.py` 的 22 類，`factor_label` 是 null，由前端翻譯。「其他」的 id 固定是 `other`，前端依 id 翻譯。
+- `factors` 與 `stance_space` 列出全部理由與立場，包含沒有人用到的；還沒發布的活動兩者都是空的。
+
 ## 活動結束後（C7）
 
 - 活動一結束（`ends_at` 到了，或老師按「立即結束」）就一刀切：還沒開始的人不能開始（409 `ACTIVITY_NOT_OPEN`），已經開始的人也停在原地。

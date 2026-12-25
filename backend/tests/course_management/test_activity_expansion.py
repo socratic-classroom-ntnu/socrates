@@ -499,8 +499,10 @@ def test_students_never_receive_the_reasons(client, tutor):
     # The teacher's own routes refuse a student.
     assert client.get(f"/api/v2/activities/{activity_id}").status_code == 404
     assert edit(client, activity_id, WRITTEN).status_code == 404
-    # The tutor is not told either until it can mark them.
-    assert REASONS[0]["description"] not in json.dumps(calls, ensure_ascii=False, default=str)
+    # The tutor reads them to mark quotations, as the teacher's list and nowhere else.
+    context = json.loads(calls[0]["messages"][1]["content"])
+    assert context.pop("reason_options") == KEPT["reasons"]
+    assert REASONS[0]["description"] not in json.dumps(context, ensure_ascii=False)
 
 
 def test_only_the_teachers_activity_routes_can_answer_with_reasons():

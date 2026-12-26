@@ -14,6 +14,7 @@ const editor: Shape<typeof zhHant> = {
     back: '返回',
     copy: '复制为新活动',
     toCourse: '回到课程页',
+    preparing: '准备中…',
   },
   autosave: {
     idle: '内容会自动暂存在这台设备',

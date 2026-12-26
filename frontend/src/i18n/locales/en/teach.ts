@@ -107,6 +107,7 @@ const teach: Shape<typeof zhHant> = {
     back: 'Back to home',
   },
   cards: {
+    preparing: 'Preparing…',
     filterLabel: 'Filter activities',
     filters: {
       all: 'All',

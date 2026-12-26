@@ -11,6 +11,7 @@ export default {
     back: '返回',
     copy: '複製成新活動',
     toCourse: '回到課程頁',
+    preparing: '準備中…',
   },
   autosave: {
     idle: '內容會自動暫存在這台裝置',

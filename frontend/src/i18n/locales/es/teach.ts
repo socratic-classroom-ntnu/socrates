@@ -94,6 +94,7 @@ const teach: Shape<typeof zhHant> = {
     back: 'Volver al inicio',
   },
   cards: {
+    preparing: 'Preparando…',
     filterLabel: 'Filtrar actividades',
     filters: {
       all: 'Todas',

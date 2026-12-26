@@ -12,6 +12,7 @@ import { Button, ButtonLink, Chip, ChipGroup, FormError, iconButtonClass, Status
 import { ActivityCardStats } from './ActivityCardStats'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
 import { InviteDialog } from './InviteDialog'
+import { prepareExpansion } from './prepareActivity'
 
 type Card = components['schemas']['ActivityTeacherCard']
 type List = components['schemas']['ActivityTeacherList']
@@ -49,8 +50,10 @@ export function ActivityCards({
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [inviting, setInviting] = useState<Card | null>(null)
   // 一張卡同時只送一個動作：連點「開始活動」不會送兩次（ref 擋同一個 tick 內的第二下）
-  const [working, setWorking] = useState<string | null>(null)
-  const workingRef = useRef<string | null>(null)
+  // 每張卡片各自忙：一張在等 AI 寫理由時，其他卡片照常能用
+  const [working, setWorking] = useState<ReadonlySet<string>>(new Set())
+  const workingRef = useRef(new Set<string>())
+  const [preparing, setPreparing] = useState<ReadonlySet<string>>(new Set())
 
   if (list.loading && !list.data) return <div aria-busy="true" />
   if (!list.data) return <FormError role="alert">{errorMessage(t, list.error)}</FormError>
@@ -61,7 +64,7 @@ export function ActivityCards({
 
   async function failed(error: unknown) {
     const code = errorCode(error)
-    if ((error instanceof ApiError && error.status === 404) || code === 'ACTIVITY_ACTION_UNAVAILABLE') {
+    if ((error instanceof ApiError && error.status === 404) || code === 'ACTIVITY_ACTION_UNAVAILABLE' || code === 'EXPANSION_LOCKED' || code === 'EXPANSION_STALE') {
       await list.reload()
       setNotice(t('cards.stale'))
     } else if (code === 'ACTIVITY_TIME_INVALID') {
@@ -72,24 +75,39 @@ export function ActivityCards({
   }
 
   async function busyWith(card: Card, work: () => Promise<void>) {
-    if (workingRef.current) return
-    workingRef.current = card.id
-    setWorking(card.id)
+    if (workingRef.current.has(card.id)) return
+    workingRef.current.add(card.id)
+    setWorking(new Set(workingRef.current))
     setNotice(null)
     try {
       await work()
     } catch (error) {
       await failed(error)
     } finally {
-      workingRef.current = null
-      setWorking(null)
+      workingRef.current.delete(card.id)
+      setWorking(new Set(workingRef.current))
     }
   }
 
-  function transition(card: Card, action: 'start_now' | 'publish' | 'end_now') {
+  function transition(card: Card, action: 'start_now' | 'end_now') {
     return busyWith(card, async () => {
       await api(`/activities/${card.id}/${action}`, 'POST')
       await list.reload()
+    })
+  }
+
+  /** 發布和編輯頁一樣：還沒有立場和理由就先請 AI 寫，寫不出來照樣發布。 */
+  function publish(card: Card) {
+    return busyWith(card, async () => {
+      const view: components['schemas']['ActivityTeacherView'] = await api(`/activities/${card.id}`)
+      setPreparing(current => new Set(current).add(card.id))
+      try {
+        if (!view.expansion) await prepareExpansion(card.id)
+        await api(`/activities/${card.id}/publish`, 'POST')
+        await list.reload()
+      } finally {
+        setPreparing(current => new Set([...current].filter(id => id !== card.id)))
+      }
     })
   }
 
@@ -112,7 +130,7 @@ export function ActivityCards({
     const byStatus: Record<Card['status'], MenuItem[]> = {
       open: [...qr, ...analysis, ...edit, ...duplicate, ...entry('endEarly', can('end_now'), () => setConfirm({ kind: 'end', card }))],
       scheduled: [...qr, ...edit, ...entry('cancelSchedule', can('end_now'), () => setConfirm({ kind: 'cancel', card })), ...duplicate],
-      draft: [...edit, ...entry('publish', can('publish'), () => void transition(card, 'publish')), ...duplicate],
+      draft: [...edit, ...entry('publish', can('publish'), () => void publish(card)), ...duplicate],
       ended: [...analysis, ...duplicate],
     }
     const remove = can('delete') ? [{ key: 'delete', label: t('cards.menu.delete'), danger: true, dividerBefore: true, onSelect: () => setConfirm({ kind: 'delete', card }) }] : []
@@ -155,14 +173,18 @@ export function ActivityCards({
         </div>
         <div className="activity-card__actions">
           {card.status === 'scheduled' && card.available_actions.includes('start_now') &&
-            <Button variant="dark" disabled={working === card.id} onClick={() => void transition(card, 'start_now')}>{t('cards.start')}</Button>}
+            <Button variant="dark" disabled={working.has(card.id)} onClick={() => void transition(card, 'start_now')}>{t('cards.start')}</Button>}
+          {preparing.has(card.id) && <span className="activity-card__preparing" role="status">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9" /></svg>
+            {t('cards.preparing')}
+          </span>}
           <Menu
             label={t('cards.more', { title: card.title })}
             trigger={<span aria-hidden="true">⋮</span>}
             items={menuItems(card)}
             align="end"
             triggerClassName={iconButtonClass('quiet')}
-            disabled={working === card.id}
+            disabled={working.has(card.id)}
           />
         </div>
       </article>)}

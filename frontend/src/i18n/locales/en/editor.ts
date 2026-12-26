@@ -14,6 +14,7 @@ const editor: Shape<typeof zhHant> = {
     back: 'Back',
     copy: 'Copy as new activity',
     toCourse: 'Back to the course',
+    preparing: 'Preparing…',
   },
   autosave: {
     idle: 'Your work is kept on this device automatically',

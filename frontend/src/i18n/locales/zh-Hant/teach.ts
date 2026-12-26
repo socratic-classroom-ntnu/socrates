@@ -102,6 +102,7 @@ export default {
     back: '回首頁',
   },
   cards: {
+    preparing: '準備中…',
     filterLabel: '篩選活動',
     filters: {
       all: '全部',

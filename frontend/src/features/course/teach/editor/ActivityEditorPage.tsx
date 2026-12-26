@@ -17,6 +17,7 @@ import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type TrialSource } from '../../bank/Trial'
 import { clipQuestion, pyStrip } from '../../bank/sameQuestion'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
+import { prepareExpansion } from '../prepareActivity'
 import { activityDraftKey, type DraftMaterials, type LostMaterial } from './draftStorage'
 import {
   type ActivityForm, emptyForm, fromDraft, fromEpochSeconds, LIMITS, type Problem, problemsFrom422, toDraft,
@@ -103,6 +104,18 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const [failure, setFailure] = useState<unknown>(navState?.publishError && navState.publishError !== 'ACTIVITY_TIME_INVALID'
     ? new ApiError(navState.publishStatus ?? 0, navState.publishError) : null)
   const [busy, setBusy] = useState(false)
+  // 同一批點擊在畫面停用按鈕前就到了，也只做一次
+  const running = useRef(false)
+  // 發布前等 AI 寫立場和理由：建立鍵轉圈，表單與其他按鈕不能動
+  const [preparing, setPreparing] = useState(false)
+  const columns = useRef<HTMLDivElement>(null)
+  useEffect(() => { columns.current?.toggleAttribute('inert', preparing) }, [preparing])
+  // 等待中離開了這一頁：照樣發布，但不把老師拉回來
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => { here.current = false }
+  }, [])
   const [closed, setClosed] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [focusField, setFocusField] = useState<string | null>(null)
@@ -461,7 +474,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       reveal(fields)
     } else if (error instanceof ApiError && error.status === 404) {
       setGone(true)
-    } else if (code === 'ACTIVITY_LOCKED' || code === 'ACTIVITY_ACTION_UNAVAILABLE') {
+    } else if (code === 'ACTIVITY_LOCKED' || code === 'ACTIVITY_ACTION_UNAVAILABLE' || code === 'EXPANSION_LOCKED' || code === 'EXPANSION_STALE') {
       // 別人（或第一位學生）先改了狀態：重新載入，模式依新的狀態重算，表單內容保留
       await reload()
       setNotice(t('notices.stale'))
@@ -471,8 +484,19 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   }
 
   async function run(work: () => Promise<void>) {
+    if (running.current) return
+    running.current = true
     setBusy(true)
-    try { await work() } catch (error) { await rejected(error) } finally { setBusy(false) }
+    try { await work() } catch (error) { await rejected(error) } finally { running.current = false; setBusy(false) }
+  }
+
+  /** 立場和理由跟著情境走：存檔後還在就沿用（情境改了後端會清掉），沒有才請 AI 寫。 */
+  async function publishActivity(saved: View) {
+    if (!saved.expansion) {
+      setPreparing(true)
+      try { await prepareExpansion(saved.id) } finally { setPreparing(false) }
+    }
+    await api(`/activities/${saved.id}/publish`, 'POST')
   }
 
   /** The server has what was sent; only clear the local draft when nothing changed since. */
@@ -513,10 +537,10 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       await saved(sent)
       if (!publish) return navigate(editPath, { replace: true, state: { notice: 'savedToList' } })
       try {
-        await api(`/activities/${created.id}/publish`, 'POST')
-        navigate(coursePath)
+        await publishActivity(created)
+        if (here.current) navigate(coursePath)
       } catch (error) {
-        navigate(`/teach/activities/${created.id}/edit`, { replace: true, state: { publishError: errorCode(error) ?? 'UNKNOWN', publishStatus: error instanceof ApiError ? error.status : 0 } })
+        if (here.current) navigate(`/teach/activities/${created.id}/edit`, { replace: true, state: { publishError: errorCode(error) ?? 'UNKNOWN', publishStatus: error instanceof ApiError ? error.status : 0 } })
       }
     })
   }
@@ -526,7 +550,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     await run(async () => {
       await materialsSettled()
       const sent = edits.current
-      await api(`/activities/${view.id}`, 'PUT', draftBody())
+      const updated: View = await api(`/activities/${view.id}`, 'PUT', draftBody())
       // 資料清單存好才清掉本機暫存：清單沒存成時，重新整理還找得回來
       await saveMaterials(view.id)
       setUnsaved(null)
@@ -544,9 +568,10 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
         return
       }
       try {
-        await api(`/activities/${view.id}/publish`, 'POST')
-        navigate(coursePath)
+        await publishActivity(updated)
+        if (here.current) navigate(coursePath)
       } catch (error) {
+        if (!here.current) return
         if (mode === 'published') {
           setPublishFailed(true)
           void reload()
@@ -600,21 +625,25 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const readonlyAll = mode === 'readonly'
   // 讀網址帶的題目時表單先不能編輯
   const frozen = readonlyAll || prefilling
+  /** 發布鍵上的字：等 AI 時換成轉圈和「準備中…」。 */
+  const publishLabel = (label: string) => preparing
+    ? <><svg className="editor-head__spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9" /></svg>{t('actions.preparing')}</>
+    : label
 
   const buttons: ReactNode = {
     new: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
       <Button variant="outline" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveNew(false)}>{t('actions.saveToList')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveNew(true)}>{t('actions.create')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveNew(true)}>{publishLabel(t('actions.create'))}</Button>
     </>,
     draft: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
       <Button variant="outline" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(false)}>{t('actions.saveChanges')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(true)}>{t('actions.create')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(true)}>{publishLabel(t('actions.create'))}</Button>
     </>,
     published: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
-      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(true)}>{t('actions.saveChanges')}</Button>
+      <Button variant="primary" className="editor-head__button" disabled={busy || prefilling} onClick={() => void saveExisting(true)}>{publishLabel(t('actions.saveChanges'))}</Button>
     </>,
     locked: <>
       <Button variant="quiet" className="editor-head__button" disabled={busy} onClick={() => void cancel()}>{t('actions.cancel')}</Button>
@@ -648,6 +677,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       <div className="editor-head__actions">
         {canDelete && <button type="button" className="editor-link editor-link--danger" disabled={busy} onClick={() => setDeleting(true)}>{t('actions.delete')}</button>}
         {buttons}
+        <span className="editor-head__status" role="status">{preparing ? t('actions.preparing') : ''}</span>
       </div>
     </header>
 
@@ -669,7 +699,7 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
     </FormError>}
     {gone && <FormError role="alert">{t('notices.notFound')} <Link to={coursePath}>{t('actions.toCourse')}</Link></FormError>}
 
-    <div className="editor-columns">
+    <div className="editor-columns" ref={columns}>
       <div className="editor-main">
         <section className="editor-card" aria-labelledby="editor-basics">
           <header className="editor-card__head">

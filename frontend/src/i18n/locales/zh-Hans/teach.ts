@@ -91,6 +91,7 @@ const teach: Shape<typeof zhHant> = {
     back: '回首页',
   },
   cards: {
+    preparing: '准备中…',
     filterLabel: '筛选活动',
     filters: {
       all: '全部',

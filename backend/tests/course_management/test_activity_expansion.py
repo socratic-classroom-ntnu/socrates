@@ -242,6 +242,23 @@ def test_editing_after_publish_waits_for_the_next_publish(client):
     assert revision_content(activity["id"])["stance_space"] == EDITED["stances"]
 
 
+def test_a_stance_space_that_arrives_after_publishing_shows_as_unpublished(client, tutor):
+    """The page stops waiting and publishes; the call still finishes on the server. Students keep
+    the published version, and publishing again takes the late stance space in."""
+    _, replies = tutor
+    _, _, activity = teacher_activity(client)
+    assert act(client, activity["id"], "publish").status_code == 200
+    replies.append(WRITTEN)
+    late = expand(client, activity["id"])
+    assert late.status_code == 200, late.text
+    assert late.json()["has_unpublished_changes"] is True
+    assert "stance_space" not in revision_content(activity["id"])
+    assert act(client, activity["id"], "publish").status_code == 200
+    assert revision_content(activity["id"])["stance_space"] == EXPANSION["stances"]
+    view = client.get(f"/api/v2/activities/{activity['id']}").json()
+    assert view["has_unpublished_changes"] is False
+
+
 def test_a_started_attempt_keeps_its_narrative_and_stance_space(client, tutor):
     teacher, course, activity = teacher_activity(client)
     edit(client, activity["id"], EXPANSION)

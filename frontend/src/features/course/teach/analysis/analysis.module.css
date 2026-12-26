@@ -143,6 +143,7 @@
 .stance p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 100%; margin: 0; font-size: 14px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .stance .stanceToggle { min-height: 28px; padding: 2px 8px; font-size: 12px; }
 .ring .stance { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; min-width: 96px; max-width: min(260px, 60%); }
+.earlier { margin-top: 8px; }
 .stanceFull { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--ui-color-line); border-radius: 8px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .factor { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 150px; padding: 8px 10px; border: 1.5px solid var(--ui-color-border); border-radius: 8px; background: var(--ui-color-panel); color: var(--ui-color-ink); font: inherit; font-size: 14px; text-align: center; cursor: pointer; }
 .ring .factor { position: absolute; transform: translate(-50%, -50%); width: min(150px, 30%); box-sizing: border-box; }

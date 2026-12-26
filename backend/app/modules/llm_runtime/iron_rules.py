@@ -219,13 +219,18 @@ def leaks(text: str) -> bool:
     )
 
 
+# What makes a letter beside a code part of a longer word: Latin letters with their accents, composed
+# (í) or as a combining mark after the letter (i + U+0301), so "oír 1" is a verb. Not Chinese ones.
+_JOINS = r"a-z0-9\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u0300-\u036f\u1e00-\u1eff"
+
+
 def _code_spans(text: str, code: str) -> list[tuple[int, int]]:
     """Where ``code`` stands in ``text`` as a whole word, spaced out or not (r1, r 1, Ｒ　１).
     Chinese letters beside it do not join."""
     # One character for one, so the positions found are positions in ``text``.
     folded = "".join(f if len(f := unicodedata.normalize("NFKC", c)) == 1 else c for c in text)
     spaced = r"\s*".join(map(re.escape, code))
-    pattern = rf"(?<![a-z0-9]){spaced}(?![a-z0-9])"
+    pattern = rf"(?<![{_JOINS}]){spaced}(?![{_JOINS}])"
     return [m.span() for m in re.finditer(pattern, folded, re.I)]
 
 

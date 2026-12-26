@@ -279,23 +279,53 @@ def test_a_code_in_what_the_student_reads_is_written_again_then_pulled_back(
     replies.append(NOT_MET)
     exchange("不能主動害人")
     leaking = with_text("你在意的是R2這一項。", field)
-    before = len(calls)
+    before = len(tutor_contexts(calls))
     replies.extend([leaking, leaking])
     view, say = exchange("因為是我親手造成的")
-    assert len(calls) == before + 2
-    assert "LEAKED_REASON_ID" in calls[-1]["messages"][0]["content"]
-    # As for any reply that fails twice: the pull-back sentence (or what was heard), no summary.
-    assert view["state"] == "in_dialogue" and view["candidate_summary"] is None and say is None
-    last = [m["text"] for m in view["messages"] if m["role"] == "tutor"][-1]
-    assert last == (HEARD if spoken else iron_rules.fallback_text("solo_tutor"))
-    assert stored_factors(aid) == []
-
-    # Written again without the code, it goes through as usual.
-    replies.extend([leaking, tagged(source(["r2"]))])
-    view, say = exchange("我還是這樣想")
-    assert view["state"] == "confirming"
+    # Counted by the tutor's calls: a kept card also has the position placed.
+    assert len(tutor_contexts(calls)) == before + 2
+    assert any("LEAKED_REASON_ID" in c["messages"][0]["content"] for c in calls)
+    # Written with the code twice: the code is cut out and the card still reaches the student.
+    assert view["state"] == "confirming" and view["candidate_summary"] is not None
     assert stored_factors(aid) == [["r2"]]
     assert "r2" not in json.dumps([view["messages"], view["candidate_summary"], say]).lower()
+    last = [m["text"] for m in view["messages"] if m["role"] == "tutor"][-1]
+    if spoken:
+        assert last == HEARD
+    elif field == "reply_text":  # a sentence with a hole in it is not shown
+        assert last == iron_rules.fallback_text("solo_tutor")
+    else:
+        assert last == leaking["reply_text"]
+
+
+def test_a_code_written_again_only_once_leaves_the_reply_as_written(client, tutor):
+    calls, replies = tutor
+    s = published(client, WITH_REASONS)
+    join(client, s["course"], "student")
+    aid = ok(start(client, s["activity_id"]))["id"]
+    replies.append(NOT_MET)
+    answer(client, aid)
+    replies.extend([with_text("你在意 r 2。", "reason_summary"), tagged(source(["r2"]))])
+    view = answer(client, aid, "因為是我親手造成的")
+    assert view["state"] == "confirming"
+    assert view["candidate_summary"]["reason_summary"] == MET["summary"]["reason_summary"]
+
+
+@pytest.mark.parametrize(
+    ("written", "shown"),
+    [
+        ("你在意R2這一項", "你在意這一項"),
+        ("你在意 r\u3000２ 這一項", "你在意  這一項"),
+        ("救 5 個人（ｒ２），不是 co2。", "救 5 個人（），不是 co2。"),
+    ],
+)
+def test_only_the_code_is_cut_from_the_card(written, shown):
+    turn = with_text(written, "reason_summary")
+    cut = iron_rules.without_reason_ids(turn, LIST_CONTEXT)
+    assert cut["summary"]["reason_summary"] == shown
+    # Fields that hold codes and quotes are left as they were.
+    assert cut["summary"]["sources"] == turn["summary"]["sources"]
+    assert cut["reply_text"] == turn["reply_text"]
 
 
 CODES = [*LISTED, {"id": "r12", "label": "十二", "description": "十二。"}]
@@ -308,6 +338,15 @@ LIST_CONTEXT = {"reason_options": CODES, "student_messages": [], "output_locale"
         ("你選的是r12嗎？", "LEAKED_REASON_ID"),
         ("你選的是（Ｒ２）嗎？", "LEAKED_REASON_ID"),
         ("你在意 r1、r3 嗎？", "LEAKED_REASON_ID"),
+        ("你在意 r 1 嗎？", "LEAKED_REASON_ID"),
+        ("你在意 Ｒ\u3000１ 嗎？", "LEAKED_REASON_ID"),
+        ("你在意 r\t1\u00a02 嗎？", "LEAKED_REASON_ID"),
+        # A letter and a digit that only stand near each other.
+        ("What would you do for 1 person?", ""),
+        ("Is number 2 the same to you?", ""),
+        ("A bar 2 metres away", ""),
+        ("你說的 r 22 是什麼？", ""),
+        ("r 個工人和 1 個人", ""),
         # Part of a longer word, a code not on the list, a plain word, and a reason's own name.
         ("你說的 xr2 是什麼？", ""),
         ("你說的 r22 是什麼？", ""),
@@ -351,6 +390,17 @@ def test_plain_words_and_numbers_used_as_ids_do_not_block_a_reply():
     turn = {**OPENING, "reply_text": "救 5 個人的 fairness 是什麼？"}
     context = {**LIST_CONTEXT, "reason_options": reasons}
     assert iron_rules.check("solo_tutor", turn, context=context) == ""
+
+
+@pytest.mark.parametrize("word", ["co2", "b2", "a1", "r2d2"])
+def test_a_custom_id_that_is_not_shaped_like_a_code_blocks_nothing(word):
+    reasons = [{**REASONS[0], "id": word}, *REASONS[1:]]
+    turn = {**OPENING, "reply_text": f"你提到的 {word} 排放，對你重要嗎？"}
+    context = {**LIST_CONTEXT, "reason_options": reasons}
+    assert iron_rules.check("solo_tutor", turn, context=context) == ""
+    # The codes beside it are still caught.
+    turn = {**OPENING, "reply_text": "r2 對你重要嗎？"}
+    assert iron_rules.check("solo_tutor", turn, context=context) == "LEAKED_REASON_ID"
 
 
 def test_the_students_own_word_and_a_reasons_name_pass_in_the_dialogue(client, tutor):

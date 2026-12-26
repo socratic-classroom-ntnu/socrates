@@ -98,10 +98,10 @@ test('save to activity list posts the complete draft and stays in the editor', a
 })
 
 test('create activity posts then publishes then returns to course', async () => {
-  const calls = openNew({ 'POST /courses/c-1/activities': created, 'POST /activities/a-9/publish': view({ id: 'a-9', status: 'open' }) })
+  const calls = openNew({ 'POST /courses/c-1/activities': created, 'GET /activities/a-9': created, 'POST /activities/a-9/expansion': created, 'POST /activities/a-9/publish': view({ id: 'a-9', status: 'open' }) })
   await fillNew()
   await click('建立活動')
-  expect(calls.map(call => call.key).filter(key => key.startsWith('POST'))).toEqual(['POST /courses/c-1/activities', 'POST /activities/a-9/publish'])
+  expect(calls.map(call => call.key).filter(key => key.startsWith('POST'))).toEqual(['POST /courses/c-1/activities', 'POST /activities/a-9/expansion', 'POST /activities/a-9/publish'])
   await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
 })
 
@@ -182,6 +182,7 @@ test('invalid submit reopens a collapsed section and focuses the first missing f
 test('publish failure after create keeps the draft and flags end time', async () => {
   openNew({
     'POST /courses/c-1/activities': created,
+    'POST /activities/a-9/expansion': created,
     'POST /activities/a-9/publish': () => { throw new ApiError(422, 'ACTIVITY_TIME_INVALID') },
     'GET /activities/a-9': created,
   })

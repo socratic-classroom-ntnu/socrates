@@ -61,6 +61,7 @@ test('建立活動 while a PDF is still uploading waits for it and attaches it b
     'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] },
     'POST /courses/c-1/activities': view({ id: 'a-9' }),
     'PUT /activities/a-9/materials': { items: [pdf('pdf-one', '講義.pdf')] },
+    'GET /activities/a-9': view({ id: 'a-9' }), 'GET /activities/a-9/materials': { items: [] },
     'POST /activities/a-9/publish': view({ id: 'a-9', status: 'open' }),
   })
   renderAt('/teach/courses/c-1/activities/new', '/__none', null, editorRoutes)

@@ -14,6 +14,7 @@ const editor: Shape<typeof zhHant> = {
     back: 'Volver',
     copy: 'Copiar como nueva actividad',
     toCourse: 'Volver al curso',
+    preparing: 'Preparando…',
   },
   autosave: {
     idle: 'Tu trabajo se guarda automáticamente en este dispositivo',
@@ -36,6 +37,8 @@ const editor: Shape<typeof zhHant> = {
     publishFailed: 'Tus cambios se guardaron pero no se publicaron; los estudiantes siguen viendo la versión anterior',
     pending: 'Cambios sin publicar: los estudiantes siguen viendo la versión anterior. Pulsa «Guardar cambios» para volver a publicar.',
     stale: 'La actividad cambió mientras tanto, así que se volvió a cargar',
+    noReasons: 'Publicada, pero esta vez no se generaron posturas ni razones.',
+    draftChanged: 'No se publicó: el contenido cambió durante la espera. Este es el último borrador; revísalo y vuelve a publicarlo.',
     notFound: 'Esta actividad ya no existe',
   },
   prefill: {

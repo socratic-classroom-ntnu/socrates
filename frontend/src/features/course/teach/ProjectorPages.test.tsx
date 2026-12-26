@@ -22,7 +22,7 @@ const course: Course = {
 
 function activity(status: Activity['status'] = 'open'): Activity {
   return {
-    id: 'a-1', course_id: 'c-1', status, locked: true, has_unpublished_changes: false, revision: 1,
+    id: 'a-1', course_id: 'c-1', draft_version: 'v1', status, locked: true, has_unpublished_changes: false, revision: 1,
     draft: { title: '第三週倫理討論', scenario: '一輛失控的電車正駛向五名工人。', ends_at: 1_800_000_000 },
     expansion: null, starts_at: null, ends_at: 1_800_000_000, available_actions: [],
   }

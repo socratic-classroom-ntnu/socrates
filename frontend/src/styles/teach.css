@@ -101,4 +101,7 @@
 .activity-card .activity-card__status { font-size: 12px; padding: 2px 9px; }
 /* 選單展開時蓋過下面卡片的按鈕 */
 .activity-card__actions:focus-within { z-index: 3; }
+.activity-card__preparing { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ui-color-ink-soft); white-space: nowrap; }
+.activity-card__preparing svg { animation: activity-card-spin 0.9s linear infinite; }
+@keyframes activity-card-spin { to { transform: rotate(360deg); } }
 .activity-cards__none { margin: 24px 0; text-align: center; color: var(--ui-color-muted); }

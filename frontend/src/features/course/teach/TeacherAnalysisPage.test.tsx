@@ -70,7 +70,7 @@ const factors: S['DecisionFactorsView'] = {
 
 const STANCES = [['s1', '拉桿'], ['s2', '不拉'], ['s3', '看情況']].map(([id, label]) => ({ id, label, description: label }))
 const activity = (stances: typeof STANCES | null = STANCES, actions: S['ActivityTeacherView']['available_actions'] = ['end_now']): S['ActivityTeacherView'] => ({
-  id: 'a-1', course_id: 'c-1', status: 'open', locked: true, has_unpublished_changes: false, revision: 1,
+  id: 'a-1', course_id: 'c-1', draft_version: 'v1', status: 'open', locked: true, has_unpublished_changes: false, revision: 1,
   draft: { title: progress.title, scenario: '一輛失控的電車正駛向五名工人。', ends_at: T0 + 3600 },
   expansion: stances && { stances, tutor_goal: '分辨', probe_hints: ['為什麼？'], reasons: [] }, starts_at: T0 - 60, ends_at: T0 + 3600, available_actions: actions,
 })

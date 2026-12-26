@@ -6,6 +6,7 @@ import type hantTeach from '../../../i18n/locales/zh-Hant/teach'
 import { resources } from '../../../i18n/resources'
 import { mockApi, renderAt } from '../../../testing/pageHarness'
 import { ActivityCards } from './ActivityCards'
+import { publishActivity } from './publishActivity'
 
 jest.mock('../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
@@ -52,6 +53,8 @@ async function menuOf(title: string) {
   await act(async () => { fireEvent.click(trigger) })
   return screen.getByRole('menu', { name: `「${title}」的更多動作` })
 }
+
+const saved = (extra: Record<string, unknown> = {}) => ({ id: 'a', course_id: 'c-1', status: 'draft', draft: { title: '活動a' }, draft_version: 'v1', expansion: null, ...extra })
 
 const names = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map(item => item.textContent)
 
@@ -154,6 +157,7 @@ test('copy opens editor of the new draft', async () => {
 
 test('publish error shows translated message', async () => {
   open([card('a', 'draft')], {
+    'GET /activities/a': saved({ expansion: {} }),
     'POST /activities/a/publish': () => { throw new ApiError(422, 'ACTIVITY_TIME_INVALID') },
   })
   const menu = await menuOf('活動a')
@@ -296,6 +300,112 @@ test('double click posts start_now once', async () => {
   expect(screen.getByRole('button', { name: '「活動a」的更多動作' })).toBeDisabled()
   await act(async () => { finish({}) })
   expect(calls.filter(call => call.key === 'POST /activities/a/start_now')).toHaveLength(1)
+})
+
+const published = 'POST /activities/a/publish'
+const expanded = 'POST /activities/a/expansion'
+const posts = (calls: { key: string }[]) => calls.map(call => call.key).filter(key => key.startsWith('POST'))
+
+async function publishFromMenu(title = '活動a') {
+  const item = within(await menuOf(title)).getByRole('menuitem', { name: '發布' })
+  await act(async () => { fireEvent.click(item) })
+}
+
+test('publish from the menu writes the reasons first, showing it on that card only', async () => {
+  let finish: (value: unknown) => void = () => {}
+  const calls = open([card('a', 'draft'), card('b', 'draft')], {
+    'GET /activities/a': saved(), [expanded]: () => new Promise(resolve => { finish = resolve }), [published]: {},
+  })
+  await publishFromMenu()
+  const status = screen.getByRole('status')
+  expect(status).toHaveTextContent(/^準備中…$/)
+  expect(status.querySelector('svg')).not.toBeNull()
+  // 在 ⋮ 的左邊，只有這一張
+  expect(status.nextElementSibling).toContainElement(screen.getByRole('button', { name: '「活動a」的更多動作' }))
+  expect(screen.getByRole('button', { name: '「活動a」的更多動作' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '「活動b」的更多動作' })).toBeEnabled()
+  expect(posts(calls)).toEqual([expanded])
+  await act(async () => { finish({}) })
+  expect(posts(calls)).toEqual([expanded, published])
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.getByRole('button', { name: '「活動a」的更多動作' })).toBeEnabled()
+})
+
+test.each([
+  ['no AI connection', new ApiError(424, 'EXPANSION_UNAVAILABLE')],
+  ['gateway timeout', new ApiError(504, 'timeout')],
+])('publish from the menu goes on when the reasons cannot be written: %s', async (_, failure) => {
+  const calls = open([card('a', 'draft')], { 'GET /activities/a': saved(), [expanded]: () => { throw failure }, [published]: {} })
+  await publishFromMenu()
+  expect(posts(calls)).toEqual([expanded, published])
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^「活動a」已發布，但這次沒有產生立場與理由。$/)
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test.each([
+  ['the draft was saved again while the AI failed', new ApiError(424, 'EXPANSION_UNAVAILABLE'), new ApiError(409, 'ACTIVITY_DRAFT_CHANGED'), [expanded, published]],
+  ['the reasons came back for an older narrative', new ApiError(409, 'EXPANSION_STALE'), null, [expanded]],
+])('publish from the menu says it did not publish: %s', async (_, writing, publishing, sent) => {
+  const calls = open([card('a', 'draft')], { 'GET /activities/a': saved(), [expanded]: () => { throw writing }, [published]: () => { throw publishing } })
+  await publishFromMenu()
+  expect(posts(calls)).toEqual(sent)
+  expect(await screen.findByRole('alert')).toHaveTextContent('「活動a」沒有發布：等待期間內容又改過了，請確認後再發布一次。')
+  expect(calls.filter(call => call.key === listKey)).toHaveLength(2)
+})
+
+test('publish names the draft that was there when it was pressed', async () => {
+  const calls = open([card('a', 'draft')], { 'GET /activities/a': saved(), [expanded]: {}, [published]: {} })
+  await publishFromMenu()
+  expect(calls.find(call => call.key === published)?.body).toEqual({ draft_version: 'v1' })
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('publish from the menu does not write the reasons again', async () => {
+  const calls = open([card('a', 'draft')], { 'GET /activities/a': saved({ expansion: { stances: [] } }), [published]: {} })
+  await publishFromMenu()
+  expect(posts(calls)).toEqual([published])
+})
+
+test.each(['EXPANSION_LOCKED', 'ACTIVITY_ACTION_UNAVAILABLE'])('publish from the menu stops on 409 %s and refreshes', async code => {
+  const calls = open([card('a', 'draft')], { 'GET /activities/a': saved(), [expanded]: () => { throw new ApiError(409, code) } })
+  await publishFromMenu()
+  expect(posts(calls)).toEqual([expanded])
+  expect(await screen.findByRole('alert')).toHaveTextContent('「活動a」沒有發布。活動狀態已經改變，已重新整理')
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('a publish that fails takes the waiting label away', async () => {
+  open([card('a', 'draft')], { 'GET /activities/a': saved({ expansion: {} }), [published]: () => { throw new ApiError(422, 'ACTIVITY_TIME_INVALID') } })
+  await publishFromMenu()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+})
+
+test('a scheduled activity still publishing from the editor cannot be started or changed here', async () => {
+  let finish: (value: unknown) => void = () => {}
+  open([card('a', 'scheduled')], { [published]: {}, [expanded]: () => new Promise(resolve => { finish = resolve }) })
+  const start = await screen.findByRole('button', { name: '開始活動' })
+  await act(async () => { void publishActivity(saved({ status: 'scheduled' }) as never) })
+  expect(start).toBeDisabled()
+  expect(screen.getByText('準備中…')).toBeInTheDocument()
+  await act(async () => { finish({}) })
+  expect(start).toBeEnabled()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('copying shows no waiting label', async () => {
+  let finish: (value: unknown) => void = () => {}
+  open([card('a', 'draft')], { 'POST /activities/a/copy': () => new Promise(resolve => { finish = resolve }) })
+  const item = within(await menuOf('活動a')).getByRole('menuitem', { name: '複製成新活動' })
+  await act(async () => { fireEvent.click(item) })
+  expect(screen.queryByRole('status')).toBeNull()
+  await act(async () => { finish({ id: 'a-2' }) })
+})
+
+test('every language has the waiting label', () => {
+  for (const [locale, label] of [['zh-Hant', '準備中…'], ['zh-Hans', '准备中…'], ['en', 'Preparing…'], ['es', 'Preparando…']] as const) {
+    expect((resources[locale].teach as typeof hantTeach).cards.preparing).toBe(label)
+  }
 })
 
 test('empty filter explains itself', async () => {

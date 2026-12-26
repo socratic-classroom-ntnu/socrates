@@ -94,6 +94,7 @@ const teach: Shape<typeof zhHant> = {
     back: 'Volver al inicio',
   },
   cards: {
+    preparing: 'Preparando…',
     filterLabel: 'Filtrar actividades',
     filters: {
       all: 'Todas',
@@ -111,6 +112,9 @@ const teach: Shape<typeof zhHant> = {
     start: 'Iniciar actividad',
     pending: 'Cambios sin publicar',
     stale: 'La actividad cambió mientras tanto, así que la lista se actualizó',
+    noReasons: '«{{title}}» está publicada, pero esta vez no se generaron posturas ni razones.',
+    draftChanged: '«{{title}}» no se publicó: el contenido cambió durante la espera. Revísalo y vuelve a publicarla.',
+    notPublished: '«{{title}}» no se publicó. {{reason}}',
     timeInvalid: 'La hora de cierre ya pasó. Edita la actividad primero',
     menu: {
       qr: 'Mostrar QR de la actividad',

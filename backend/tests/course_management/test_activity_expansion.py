@@ -242,6 +242,95 @@ def test_editing_after_publish_waits_for_the_next_publish(client):
     assert revision_content(activity["id"])["stance_space"] == EDITED["stances"]
 
 
+def test_a_stance_space_that_arrives_after_publishing_shows_as_unpublished(client, tutor):
+    """The page stops waiting and publishes; the call still finishes on the server. Students keep
+    the published version, and publishing again takes the late stance space in."""
+    _, replies = tutor
+    _, _, activity = teacher_activity(client)
+    assert act(client, activity["id"], "publish").status_code == 200
+    replies.append(WRITTEN)
+    late = expand(client, activity["id"])
+    assert late.status_code == 200, late.text
+    assert late.json()["has_unpublished_changes"] is True
+    assert "stance_space" not in revision_content(activity["id"])
+    assert act(client, activity["id"], "publish").status_code == 200
+    assert revision_content(activity["id"])["stance_space"] == EXPANSION["stances"]
+    view = client.get(f"/api/v2/activities/{activity['id']}").json()
+    assert view["has_unpublished_changes"] is False
+
+
+def publish_version(client, activity_id, version):
+    return client.post(f"/api/v2/activities/{activity_id}/publish", json={"draft_version": version})
+
+
+@pytest.mark.parametrize(
+    "change", [{"scenario": "只想存草稿的新情境。"}, {"title": "改過的標題"}, {"ends_at": 4e9}]
+)
+def test_publish_refuses_a_draft_the_teacher_has_changed_since(client, change):
+    """The page waits up to two minutes for the reasons before it publishes. A draft saved
+    meanwhile (another tab) was never meant for the students."""
+    _, _, activity = teacher_activity(client, ai=False)
+    url = f"/api/v2/activities/{activity['id']}"
+    pressed = client.get(url).json()["draft_version"]
+    assert client.put(url, json=draft(**change)).status_code == 200
+    refused = publish_version(client, activity["id"], pressed)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "ACTIVITY_DRAFT_CHANGED"
+    view = client.get(url).json()
+    assert (view["status"], view["revision"]) == ("draft", None)
+    assert publish_version(client, activity["id"], view["draft_version"]).status_code == 200
+
+
+def test_the_draft_version_follows_the_draft_only(client):
+    _, _, activity = teacher_activity(client, ai=False)
+    version = activity["draft_version"]
+    assert edit(client, activity["id"], EXPANSION).json()["draft_version"] == version
+    published = publish_version(client, activity["id"], version)
+    assert published.status_code == 200, published.text
+    # Publishing again with the reasons written since goes on: the draft is the same one.
+    assert published.json()["draft_version"] == version
+    assert publish_version(client, activity["id"], version).status_code == 200
+
+
+def test_a_late_stance_space_is_no_lost_change_once_a_student_has_started(client, tutor):
+    """The edit went live before the reasons were written. If a student starts before they are
+    published too, they can never go in; nothing the teacher typed is waiting."""
+    teacher, course, activity = teacher_activity(client)
+    act(client, activity["id"], "publish")
+    tutor[1].append(WRITTEN)
+    assert expand(client, activity["id"]).json()["has_unpublished_changes"] is True
+    join(client, course, "student")
+    assert client.post(f"/api/v2/solo/activities/{activity['id']}/attempt").status_code == 200
+    switch(client, teacher)
+    view = client.get(f"/api/v2/activities/{activity['id']}").json()
+    assert view["locked"] is True
+    assert view["has_unpublished_changes"] is False
+
+
+@pytest.mark.parametrize("ids", [["a1", "reason1", "life"], ["r3", "r1", "r2"], ["r1", "r01", "7"]])
+def test_reason_ids_are_renumbered_before_they_are_kept(client, tutor, ids):
+    """The filter that keeps codes out of a reply only knows r1, r2, …; a model may write others."""
+    written = [{**r, "id": i} for r, i in zip(REASONS[:3], ids, strict=True)]
+    _, _, activity = teacher_activity(client)
+    tutor[1].append({**WRITTEN, "reasons": [*written, OTHER, *REASONS[3:]]})
+    kept = expand(client, activity["id"])
+    assert kept.json()["expansion"]["reasons"] == KEPT["reasons"]
+    saved = edit(client, activity["id"], {**EXPANSION, "reasons": written})
+    assert saved.json()["expansion"]["reasons"] == [*REASONS[:3], OTHER]
+
+
+def test_a_list_kept_before_renumbering_still_publishes_as_it_was(client):
+    old = {**EXPANSION, "reasons": [{**REASONS[0], "id": "a1"}, {**REASONS[1], "id": "b2"}, OTHER]}
+    _, _, activity = teacher_activity(client, ai=False)
+    with storage.transaction() as db:
+        db.get(Activity, activity["id"]).expansion = old
+    act(client, activity["id"], "publish")
+    assert revision_content(activity["id"])["reason_space"] == old["reasons"]
+    view = client.get(f"/api/v2/activities/{activity['id']}").json()
+    assert view["expansion"] == old
+    assert view["has_unpublished_changes"] is False
+
+
 def test_a_started_attempt_keeps_its_narrative_and_stance_space(client, tutor):
     teacher, course, activity = teacher_activity(client)
     edit(client, activity["id"], EXPANSION)

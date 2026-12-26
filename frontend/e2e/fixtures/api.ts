@@ -80,7 +80,7 @@ const studentCourse = {
 
 const activityView = (card: S['ActivityTeacherCard']) => ({
   id: card.id, course_id: 'c-1', status: card.status, locked: card.locked, revision: card.status === 'draft' ? null : 1,
-  has_unpublished_changes: false, starts_at: card.starts_at, ends_at: card.ends_at, available_actions: card.available_actions,
+  has_unpublished_changes: false, draft_version: 'v1', starts_at: card.starts_at, ends_at: card.ends_at, available_actions: card.available_actions,
   draft: { title: card.title, scenario: '一輛失控的電車正駛向五名工人。', starts_at: card.starts_at, ends_at: card.ends_at ?? now + 3 * DAY },
   expansion: null,
 }) satisfies S['ActivityTeacherView']
@@ -159,7 +159,7 @@ const decisionFactors = {
 } satisfies S['DecisionFactorsView']
 
 const endedActivity = {
-  id: 'a-ended', course_id: 'c-1', status: 'ended', locked: true, has_unpublished_changes: false, revision: 1,
+  id: 'a-ended', course_id: 'c-1', status: 'ended', locked: true, has_unpublished_changes: false, revision: 1, draft_version: 'v1',
   draft: { title: '第二週：說謊可以嗎', scenario: '朋友問你一件會讓他難過的事。你會說實話嗎？', ends_at: now - HOUR },
   expansion: {
     stances: [{ id: 's1', label: '可以', description: '善意的謊可以接受。' }, { id: 's2', label: '不可以', description: '說謊破壞信任。' }, { id: 's3', label: '看情況', description: '看後果。' }],

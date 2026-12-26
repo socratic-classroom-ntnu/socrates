@@ -364,7 +364,7 @@ issue #19 已沿目前整合契約收束：至少 1 個來回、三項證據成�
 | `stances` | `array<Stance>` | 是 | — | `min_length=2`、`max_length=6` | 立場空間。 |
 | `tutor_goal` | `string` | 是 | — | `min_length=1`、`max_length=2000` | 這個活動要讓學生照見的原則。 |
 | `probe_hints` | `array<string>` | 是 | — | `min_length=1`、`max_length=6` | 導師可以直接使用的追問。 |
-| `reasons` | `array<Reason>` | 否 | `[]` | `max_length=13` | 這一題的理由清單，全題共用、不綁立場；12 個加後端補的「其他」。舊活動是空的。 |
+| `reasons` | `array<Reason>` | 否 | `[]` | `max_length=13` | 這一題的理由清單，全題共用、不綁立場；12 個加後端補的「其他」。存檔時後端依順序重編成 `r1`…`rN`。舊活動是空的。 |
 
 ```json
 {

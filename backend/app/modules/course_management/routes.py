@@ -33,6 +33,7 @@ from app.modules.course_management.contracts import (
     ActivityStudentList,
     ActivityTeacherList,
     ActivityTeacherView,
+    ActivityTransition,
     CourseCreate,
     CourseJoin,
     CourseLists,
@@ -575,6 +576,7 @@ def transition_activity(
     activity_id: str,
     action: Literal["publish", "start_now", "end_now"],
     request: Request,
+    body: ActivityTransition | None = None,
 ):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
@@ -582,7 +584,8 @@ def transition_activity(
         at = activity_service.now()
         activity_service.require_action(db, activity, action, at)
         if action == "publish":
-            activity_service.publish(db, activity, at)
+            version = body.draft_version if body else None
+            activity_service.publish(db, activity, at, draft_version=version)
         elif action == "start_now":
             activity = activity_service.start_now(db, activity, at)
         else:

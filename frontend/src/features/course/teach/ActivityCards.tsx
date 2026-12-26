@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -12,6 +12,7 @@ import { Button, ButtonLink, Chip, ChipGroup, FormError, iconButtonClass, Status
 import { ActivityCardStats } from './ActivityCardStats'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
 import { InviteDialog } from './InviteDialog'
+import { dismissPublishing, isRunning, publishActivity, type Publishing, usePublishing } from './publishActivity'
 
 type Card = components['schemas']['ActivityTeacherCard']
 type List = components['schemas']['ActivityTeacherList']
@@ -49,8 +50,34 @@ export function ActivityCards({
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [inviting, setInviting] = useState<Card | null>(null)
   // 一張卡同時只送一個動作：連點「開始活動」不會送兩次（ref 擋同一個 tick 內的第二下）
-  const [working, setWorking] = useState<string | null>(null)
-  const workingRef = useRef<string | null>(null)
+  // 每張卡片各自忙：一張在等 AI 寫理由時，其他卡片照常能用
+  const [working, setWorking] = useState<ReadonlySet<string>>(new Set())
+  const workingRef = useRef(new Set<string>())
+  const publishing = usePublishing()
+  const busy = (card: Card) => working.has(card.id) || isRunning(publishing.get(card.id))
+  // 發布的結果，不管從這裡還是編輯頁按的：說一次，並換成新的狀態
+  useEffect(() => {
+    const done = [...publishing].filter(([, item]) => item.courseId === courseId && !isRunning(item))
+    if (!done.length) return
+    done.forEach(([id]) => dismissPublishing(id))
+    void list.reload()
+    const told = done.map(([, item]) => outcome(item)).filter(Boolean)
+    if (told.length) setNotice(told.join(' '))
+  }, [publishing, courseId])
+
+  function outcome(item: Publishing): string | null {
+    if (item.step === 'noReasons' || item.step === 'draftChanged') return t(`cards.${item.step}`, { title: item.title })
+    return item.step === 'failed' ? t('cards.notPublished', { title: item.title, reason: reasonFor(item.error) }) : null
+  }
+
+  function isStale(error: unknown) {
+    return (error instanceof ApiError && error.status === 404) || ['ACTIVITY_ACTION_UNAVAILABLE', 'ACTIVITY_LOCKED', 'EXPANSION_LOCKED'].includes(errorCode(error) ?? '')
+  }
+
+  function reasonFor(error: unknown) {
+    if (isStale(error)) return t('cards.stale')
+    return errorCode(error) === 'ACTIVITY_TIME_INVALID' ? t('cards.timeInvalid') : errorMessage(t, error)
+  }
 
   if (list.loading && !list.data) return <div aria-busy="true" />
   if (!list.data) return <FormError role="alert">{errorMessage(t, list.error)}</FormError>
@@ -60,36 +87,36 @@ export function ActivityCards({
   const when = (seconds: number | null, style: Parameters<typeof formatDateTime>[2]) => seconds === null ? '' : formatDateTime(seconds, locale, style)
 
   async function failed(error: unknown) {
-    const code = errorCode(error)
-    if ((error instanceof ApiError && error.status === 404) || code === 'ACTIVITY_ACTION_UNAVAILABLE') {
-      await list.reload()
-      setNotice(t('cards.stale'))
-    } else if (code === 'ACTIVITY_TIME_INVALID') {
-      setNotice(t('cards.timeInvalid'))
-    } else {
-      setNotice(errorMessage(t, error))
-    }
+    if (isStale(error)) await list.reload()
+    setNotice(reasonFor(error))
   }
 
   async function busyWith(card: Card, work: () => Promise<void>) {
-    if (workingRef.current) return
-    workingRef.current = card.id
-    setWorking(card.id)
+    if (workingRef.current.has(card.id)) return
+    workingRef.current.add(card.id)
+    setWorking(new Set(workingRef.current))
     setNotice(null)
     try {
       await work()
     } catch (error) {
       await failed(error)
     } finally {
-      workingRef.current = null
-      setWorking(null)
+      workingRef.current.delete(card.id)
+      setWorking(new Set(workingRef.current))
     }
   }
 
-  function transition(card: Card, action: 'start_now' | 'publish' | 'end_now') {
+  function transition(card: Card, action: 'start_now' | 'end_now') {
     return busyWith(card, async () => {
       await api(`/activities/${card.id}/${action}`, 'POST')
       await list.reload()
+    })
+  }
+
+  /** 發布和編輯頁一樣：還沒有立場和理由就先請 AI 寫，寫不出來照樣發布。 */
+  function publish(card: Card) {
+    return busyWith(card, async () => {
+      await publishActivity(await api(`/activities/${card.id}`))
     })
   }
 
@@ -112,7 +139,7 @@ export function ActivityCards({
     const byStatus: Record<Card['status'], MenuItem[]> = {
       open: [...qr, ...analysis, ...edit, ...duplicate, ...entry('endEarly', can('end_now'), () => setConfirm({ kind: 'end', card }))],
       scheduled: [...qr, ...edit, ...entry('cancelSchedule', can('end_now'), () => setConfirm({ kind: 'cancel', card })), ...duplicate],
-      draft: [...edit, ...entry('publish', can('publish'), () => void transition(card, 'publish')), ...duplicate],
+      draft: [...edit, ...entry('publish', can('publish'), () => void publish(card)), ...duplicate],
       ended: [...analysis, ...duplicate],
     }
     const remove = can('delete') ? [{ key: 'delete', label: t('cards.menu.delete'), danger: true, dividerBefore: true, onSelect: () => setConfirm({ kind: 'delete', card }) }] : []
@@ -155,14 +182,18 @@ export function ActivityCards({
         </div>
         <div className="activity-card__actions">
           {card.status === 'scheduled' && card.available_actions.includes('start_now') &&
-            <Button variant="dark" disabled={working === card.id} onClick={() => void transition(card, 'start_now')}>{t('cards.start')}</Button>}
+            <Button variant="dark" disabled={busy(card)} onClick={() => void transition(card, 'start_now')}>{t('cards.start')}</Button>}
+          {publishing.get(card.id)?.step === 'writing' && <span className="activity-card__preparing" role="status">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9" /></svg>
+            {t('cards.preparing')}
+          </span>}
           <Menu
             label={t('cards.more', { title: card.title })}
             trigger={<span aria-hidden="true">⋮</span>}
             items={menuItems(card)}
             align="end"
             triggerClassName={iconButtonClass('quiet')}
-            disabled={working === card.id}
+            disabled={busy(card)}
           />
         </div>
       </article>)}

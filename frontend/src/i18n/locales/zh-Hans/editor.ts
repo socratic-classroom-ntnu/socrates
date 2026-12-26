@@ -14,6 +14,7 @@ const editor: Shape<typeof zhHant> = {
     back: '返回',
     copy: '复制为新活动',
     toCourse: '回到课程页',
+    preparing: '准备中…',
   },
   autosave: {
     idle: '内容会自动暂存在这台设备',
@@ -36,6 +37,8 @@ const editor: Shape<typeof zhHant> = {
     publishFailed: '更改已保留，但尚未发布；学生仍看到上一个版本',
     pending: '有未发布的更改：学生仍看到上一个版本。按「保存更改」重新发布。',
     stale: '活动状态已经改变，已重新整理',
+    noReasons: '已发布，但这次没有产生立场与理由。',
+    draftChanged: '没有发布：等待期间内容又改过了。这里是最新的草稿，请确认后再发布一次。',
     notFound: '找不到这个活动',
   },
   prefill: {

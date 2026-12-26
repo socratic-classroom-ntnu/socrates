@@ -107,6 +107,7 @@ const teach: Shape<typeof zhHant> = {
     back: 'Back to home',
   },
   cards: {
+    preparing: 'Preparing…',
     filterLabel: 'Filter activities',
     filters: {
       all: 'All',
@@ -124,6 +125,9 @@ const teach: Shape<typeof zhHant> = {
     start: 'Start activity',
     pending: 'Unpublished changes',
     stale: 'The activity changed in the meantime, so the list was refreshed',
+    noReasons: '“{{title}}” is published, but no stances and reasons were written this time.',
+    draftChanged: '“{{title}}” was not published: its content changed while you were waiting. Check it and publish again.',
+    notPublished: '“{{title}}” was not published. {{reason}}',
     timeInvalid: 'The end time has already passed. Edit the activity first',
     menu: {
       qr: 'Show activity QR',

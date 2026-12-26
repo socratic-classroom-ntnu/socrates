@@ -271,6 +271,12 @@ class ActivityDetailsUpdate(Strict):
         return self
 
 
+class ActivityTransition(Strict):
+    """Only publish reads it: with a ``draft_version``, a draft changed since is not published."""
+
+    draft_version: str | None = Field(default=None, max_length=64)
+
+
 class ActivityTeacherView(Strict):
     id: str
     course_id: str
@@ -279,6 +285,8 @@ class ActivityTeacherView(Strict):
     has_unpublished_changes: bool
     revision: int | None
     draft: ActivityDraft
+    # Names this draft's content; publish takes it back, so only the draft the teacher saw goes out.
+    draft_version: str
     # The stance space for the narrative; it goes into the revision on the next publish.
     expansion: ActivityExpansion | None
     starts_at: float | None

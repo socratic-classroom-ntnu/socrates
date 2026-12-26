@@ -24,7 +24,7 @@
 }
 
 .panel {
-  position: absolute; right: 0; bottom: 160px; width: 288px; box-sizing: border-box; padding: 14px 16px 16px;
+  position: absolute; right: 0; width: 288px; overflow-y: auto; box-sizing: border-box; padding: 14px 16px 16px;
   border: 1px solid var(--ui-color-line); border-radius: 12px; background: var(--ui-color-panel); color: var(--ui-color-ink);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2); pointer-events: auto;
 }
@@ -40,12 +40,10 @@
 .heartOn { color: var(--ui-color-danger); }
 .score { margin-left: 6px; white-space: nowrap; font-size: 12px; color: var(--ui-color-muted); font-weight: 400; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.actionsRow { margin-top: 8px; }
 .action { flex: 1 1 auto; min-height: 34px; height: 34px; padding: 0 10px; font-size: 14px; white-space: nowrap; }
 .gain { min-height: 18px; margin: 8px 0 0; color: var(--ui-color-danger); font-size: 13px; font-weight: 700; }
 .hide { width: 100%; min-height: 32px; height: 32px; margin-top: 6px; font-size: 13px; }
 
 .bubbleToRight { right: auto; left: 136px; }
-/* 位置修飾要放在 .panel／.bubble 之後，同權重時才蓋得過 */
-.panelBelow { bottom: auto; top: 160px; }
+/* 位置修飾要放在 .panel／.bubble 之後，同權重時才蓋得過；角色表上下位置由元件用 inline style 的 top／maxHeight 算 */
 .panelToRight { right: auto; left: 0; }

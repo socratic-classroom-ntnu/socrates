@@ -99,12 +99,12 @@ const shell: Shape<typeof zhHant> = {
     },
     pet: {
       title: 'Mascota de escritorio',
-      description: 'Un personaje se queda en la parte inferior de la pantalla, por defecto a la derecha. Haz clic para abrir su ficha (afecto, bailar, interactuar, minijuegos) o arrástrala donde quieras. Solo en ordenador; se guarda en este navegador.',
+      description: 'Un personaje se queda en la parte inferior de la pantalla, por defecto abajo a la izquierda. Haz clic para abrir su ficha (afecto, bailar, interactuar, minijuegos) o arrástrala donde quieras. Solo en ordenador; se guarda en este navegador.',
       toggle: 'Mostrar mascota de escritorio',
       mascotLabel: 'Mascota de escritorio (clic para abrir su ficha, arrastra para mover)',
       gained: 'Afecto +1',
       maxed: 'Afecto al máximo',
-      panel: { name: 'Personaje', affection: 'Afecto', action: 'Acción', dance: 'Bailar', stop: 'Parar', interact: 'Interactuar', close: 'Cerrar', game: 'Juego', stage: 'Escenario', hide: 'Guardar la mascota' },
+      panel: { name: 'Personaje', affection: 'Afecto', action: 'Acción', dance: 'Bailar', stop: 'Parar', interact: 'Interactuar', close: 'Cerrar', game: 'Juego', hide: 'Guardar la mascota' },
       stage: { title: 'El escenario de Mr.Ji', hint: 'Ya tenéis confianza, así que Mr.Ji ha preparado un espectáculo para ti.', close: 'Cerrar el escenario' },
       replies: { day: '¿Qué tal tu día?', opinion: '¿Qué piensas tú?', more: '¿Me cuentas un poco más?', together: 'Pensémoslo juntos.', idea: 'Es una idea interesante.', cheer: '¡Ánimo, tú puedes!' },
       games: {

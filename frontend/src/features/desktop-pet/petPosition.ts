@@ -1,9 +1,13 @@
 export const PET_WIDTH = 128
 export const PET_HEIGHT = 150
-/** 角色表的寬度與（含間隙的）高度，用來判斷往哪個方向展開才不會超出視窗。 */
+/** 角色表的寬度，用來判斷往左還是往右展開。 */
 const PANEL_WIDTH = 288
-const PANEL_ROOM = 270
 const BUBBLE_ROOM = 232
+/** 還沒量到角色表真正高度時的估計值（英文、中文約 295 px，西班牙文 333 px）。 */
+export const PANEL_HEIGHT_ESTIMATE = 300
+/** 角色表跟小人之間的空隙、跟視窗邊緣至少留的距離。 */
+const PANEL_GAP = 10
+const VIEWPORT_MARGIN = 8
 
 /** 小人右下角離視窗右下角的距離（px）。 */
 export type PetPosition = { right: number; bottom: number }
@@ -43,19 +47,34 @@ export function savePosition(position: PetPosition): void {
 }
 
 export type Placement = {
-  /** 小人太靠上，角色表改往下展開 */
-  panelBelow: boolean
+  /** 角色表的上緣離小人頭頂的距離（px，負的代表在小人上方）：用角色表實際高度算，上下放得下的那邊優先，都放不下就夾在視窗內 */
+  panelTop: number
+  /** 角色表最高多少 px：視窗再矮也不超出畫面，超過的部分在表內捲動 */
+  panelMaxHeight: number
   /** 小人太靠左，角色表改往右展開 */
   panelToRight: boolean
   /** 小人左邊放不下泡泡，改放右邊 */
   bubbleToRight: boolean
 }
 
-export function placementFor(position: PetPosition, viewportWidth: number, viewportHeight: number): Placement {
-  const top = viewportHeight - position.bottom - PET_HEIGHT
+/**
+ * 角色表放在小人上方；上方放不下改放下方；兩邊都放不下（矮視窗）就選空間大的那邊，再整個夾進視窗，
+ * 角色表比視窗還高時用 panelMaxHeight 限制高度、表內捲動，保證每個按鈕都按得到。
+ */
+export function placementFor(position: PetPosition, viewportWidth: number, viewportHeight: number, panelHeight = PANEL_HEIGHT_ESTIMATE): Placement {
+  const panelMaxHeight = Math.max(0, viewportHeight - VIEWPORT_MARGIN * 2)
+  const height = Math.min(panelHeight, panelMaxHeight)
+  const figureTop = viewportHeight - position.bottom - PET_HEIGHT
+  const figureBottom = viewportHeight - position.bottom
+  const roomAbove = figureTop - PANEL_GAP - VIEWPORT_MARGIN
+  const roomBelow = viewportHeight - figureBottom - PANEL_GAP - VIEWPORT_MARGIN
+  const above = roomAbove >= height || (roomBelow < height && roomAbove >= roomBelow)
+  const wanted = above ? figureTop - PANEL_GAP - height : figureBottom + PANEL_GAP
+  const absoluteTop = Math.min(Math.max(wanted, VIEWPORT_MARGIN), Math.max(VIEWPORT_MARGIN, viewportHeight - VIEWPORT_MARGIN - height))
   const left = viewportWidth - position.right - PET_WIDTH
   return {
-    panelBelow: top < PANEL_ROOM,
+    panelTop: Math.round(absoluteTop - figureTop),
+    panelMaxHeight,
     panelToRight: left + PET_WIDTH < PANEL_WIDTH + 8,
     bubbleToRight: left < BUBBLE_ROOM,
   }

@@ -66,7 +66,7 @@ DB_TOGGLES: dict[str, ToggleDef] = {
     # 電腦版的 Mr.Ji 桌寵：只有前端讀（/public-config），沒有 API 被它擋住，所以沒有 disabled_reason。
     "desktop_pet": ToggleDef(
         name="桌寵",
-        description="電腦版右下角的 Mr.Ji 桌寵（好感度、小遊戲、舞台）。關掉後所有人都看不到，個人設定裡的桌寵開關也會一起隱藏。",
+        description="電腦版左下角的 Mr.Ji 桌寵（好感度、小遊戲，好感度升到 5、10 會自動開舞台放影片）。關掉後所有人都看不到，個人設定裡的桌寵開關也會一起隱藏。",
         default=False,
     ),
 }

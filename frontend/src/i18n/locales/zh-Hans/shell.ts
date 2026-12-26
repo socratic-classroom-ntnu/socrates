@@ -104,7 +104,7 @@ const shell: Shape<typeof zhHant> = {
       mascotLabel: '桌宠（点一下打开角色表，可拖动）',
       gained: '好感度 +1',
       maxed: '好感度已满',
-      panel: { name: '角色', affection: '好感度', action: '动作', dance: '跳舞', stop: '停止', interact: '互动', close: '关闭', game: '游戏', stage: '舞台', hide: '收起桌宠' },
+      panel: { name: '角色', affection: '好感度', action: '动作', dance: '跳舞', stop: '停止', interact: '互动', close: '关闭', game: '游戏', hide: '收起桌宠' },
       stage: { title: 'Mr.Ji 的舞台', hint: '好感度到了，Mr.Ji 为你开了一场秀。', close: '关闭舞台' },
       replies: { day: '今天过得好吗？', opinion: '你怎么想呢？', more: '再多说一点？', together: '一起慢慢想吧。', idea: '你的想法很有意思。', cheer: '加油，你可以的！' },
       games: {

@@ -101,7 +101,7 @@ export default {
       mascotLabel: '桌寵（點一下打開角色表，可拖曳）',
       gained: '好感度 +1',
       maxed: '好感度已滿',
-      panel: { name: '角色', affection: '好感度', action: '動作', dance: '跳舞', stop: '停止', interact: '互動', close: '關閉', game: '遊戲', stage: '舞台', hide: '收起桌寵' },
+      panel: { name: '角色', affection: '好感度', action: '動作', dance: '跳舞', stop: '停止', interact: '互動', close: '關閉', game: '遊戲', hide: '收起桌寵' },
       stage: { title: 'Mr.Ji 的舞台', hint: '好感度到了，Mr.Ji 為你開了一場秀。', close: '關閉舞台' },
       replies: { day: '今天過得好嗎？', opinion: '你怎麼想呢？', more: '再多說一點？', together: '一起慢慢想吧。', idea: '你的想法很有意思。', cheer: '加油，你可以的！' },
       games: {

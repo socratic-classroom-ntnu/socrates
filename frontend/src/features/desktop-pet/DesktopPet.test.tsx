@@ -346,27 +346,128 @@ describe('the game button', () => {
 })
 
 describe('the stage', () => {
-  beforeEach(() => setPetEnabled(ME, true))
+  beforeEach(() => {
+    setPetEnabled(ME, true)
+    jest.spyOn(Math, 'random').mockReturnValue(0) // 擲骰一律中：互動一次就 +1
+  })
   const setAffection = (value: number) => localStorage.setItem('socrates.desktopPet.affection:account-1', String(value))
+  const interact = () => { clickMascot(); fireEvent.click(screen.getByRole('button', { name: '互動' })) }
 
-  test('is locked below affection 5', () => {
-    setAffection(4)
+  test('has no stage button: it opens by itself when the hearts get there', () => {
+    setAffection(9)
     render(<DesktopPet accountId={ME} />)
     clickMascot()
     expect(screen.queryByRole('button', { name: '舞台' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  test('opens at affection 5 with Mr.Ji dancing under the lights, and closes again', () => {
-    setAffection(5)
+  test('opens by itself and plays the video when the affection reaches 5, then closes again', () => {
+    setAffection(4)
     const { container } = render(<DesktopPet accountId={ME} />)
-    clickMascot()
-    fireEvent.click(screen.getByRole('button', { name: '舞台' }))
+    interact()
     const dialog = screen.getByRole('dialog', { name: 'Mr.Ji 的舞台' })
     expect(container.querySelector('.pet')?.contains(dialog)).toBe(false) // 同遊戲視窗：不能放在 pointer-events: none 裡
+    const clips = dialog.querySelectorAll('video')
+    expect(clips).toHaveLength(1) // 去背的 Mr.Ji 直接在台上跳，沒有別的背景影片
+    expect(clips[0]).toHaveAttribute('src')
+    expect(clips[0].muted).toBe(false) // 影片有聲音（音樂）
+    expect(clips[0].loop).toBe(false) // 只播一次
     expect(play).toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: '關閉舞台' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('table')).toBeInTheDocument()
+  })
+
+  const screenClip = () => screen.getByRole('dialog').querySelector('video') as HTMLVideoElement
+
+  test('closes itself when the video has played once', () => {
+    setAffection(4)
+    render(<DesktopPet accountId={ME} />)
+    interact()
+    expect(screen.getByRole('dialog', { name: 'Mr.Ji 的舞台' })).toBeInTheDocument()
+    fireEvent.ended(screenClip())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('keeps the sound when play() was only interrupted by our own pause()', async () => {
+    setAffection(4)
+    play.mockImplementation(() => Promise.reject(new DOMException('interrupted', 'AbortError')))
+    render(<DesktopPet accountId={ME} />)
+    interact()
+    await act(async () => { await Promise.resolve() })
+    expect(screenClip().muted).toBe(false)
+  })
+
+  test('plays without sound when the browser refuses sound', async () => {
+    setAffection(4)
+    play.mockImplementation(() => Promise.reject(new DOMException('no gesture', 'NotAllowedError')))
+    render(<DesktopPet accountId={ME} />)
+    interact()
+    await act(async () => { await Promise.resolve() })
+    expect(screenClip().muted).toBe(true)
+  })
+
+  test('opens again at 10, and not at the levels in between or when the pet starts out above 5', () => {
+    setAffection(6)
+    render(<DesktopPet accountId={ME} />)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument() // 一開始就在 6，不補演
+    interact() // 7
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    act(() => { rollAffection(ME, () => 0); rollAffection(ME, () => 0) }) // 8、9
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    act(() => { rollAffection(ME, () => 0) }) // 10
+    expect(screen.getByRole('dialog', { name: 'Mr.Ji 的舞台' })).toBeInTheDocument()
+  })
+
+  test('puts the table away and stops the dance when the stage opens', () => {
+    setAffection(4)
+    render(<DesktopPet accountId={ME} />)
+    interact()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(mascot()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('waits for a running game to be closed instead of stacking on top of it', () => {
+    setAffection(4)
+    render(<DesktopPet accountId={ME} />)
+    clickMascot()
+    fireEvent.click(screen.getByRole('button', { name: '遊戲' }))
+    act(() => { rollAffection(ME, () => 0) }) // 玩遊戲加到 5
+    expect(screen.queryByRole('dialog', { name: 'Mr.Ji 的舞台' })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '貪吃蛇' })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' }) // 關掉遊戲
+    expect(screen.getByRole('dialog', { name: 'Mr.Ji 的舞台' })).toBeInTheDocument()
+  })
+})
+
+describe('where the table opens', () => {
+  beforeEach(() => setPetEnabled(ME, true))
+  const section = () => screen.getByRole('region', { name: 'Mr.Ji' }) as HTMLElement
+  const originalHeight = window.innerHeight
+  afterEach(() => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight })
+    delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight
+  })
+
+  function open(viewportHeight: number, panelHeight?: number) {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: viewportHeight })
+    if (panelHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() { return (this as HTMLElement).tagName === 'SECTION' ? panelHeight : 0 } })
+    localStorage.removeItem('socrates.desktopPet.position')
+    render(<DesktopPet accountId={ME} />)
+    clickMascot()
+  }
+
+  test('a short window (laptop at 125% zoom) still shows the whole table', () => {
+    open(614, 333) // 西班牙文的高度：333 px
+    const top = parseInt(section().style.top, 10)
+    const figureTop = 614 - 112 - 150
+    expect(figureTop + top).toBeGreaterThanOrEqual(8)
+    expect(figureTop + top + 333).toBeLessThanOrEqual(614 - 8)
+  })
+
+  test('a very short window caps the table and lets it scroll, so every button stays reachable', () => {
+    open(300, 333)
+    expect(section().style.maxHeight).toBe('284px')
+    expect(parseInt(section().style.top, 10) + (300 - 112 - 150)).toBe(8)
   })
 })
 
@@ -385,6 +486,7 @@ describe('accounts and closing the table', () => {
     clickMascot()
     expect(affection()).toBe('1')
     view.rerender(<DesktopPet accountId="account-1" />)
+    clickMascot() // 換帳號會重新來過，角色表是收起來的
     expect(affection()).toBe('2')
   })
 

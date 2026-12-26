@@ -99,12 +99,12 @@ const shell: Shape<typeof zhHant> = {
     },
     pet: {
       title: 'Desktop pet',
-      description: 'A little character stands at the bottom of the screen, bottom-right by default. Click it to open its profile (affection, dance, interact, mini games), or drag it wherever you like. Desktop only; saved in this browser.',
+      description: 'A little character stands at the bottom of the screen, in the lower left by default. Click it to open its profile (affection, dance, interact, mini games), or drag it wherever you like. Desktop only; saved in this browser.',
       toggle: 'Show desktop pet',
       mascotLabel: 'Desktop pet (click to open profile, drag to move)',
       gained: 'Affection +1',
       maxed: 'Affection is full',
-      panel: { name: 'Character', affection: 'Affection', action: 'Action', dance: 'Dance', stop: 'Stop', interact: 'Interact', close: 'Close', game: 'Game', stage: 'Stage', hide: 'Put the pet away' },
+      panel: { name: 'Character', affection: 'Affection', action: 'Action', dance: 'Dance', stop: 'Stop', interact: 'Interact', close: 'Close', game: 'Game', hide: 'Put the pet away' },
       stage: { title: "Mr.Ji's stage", hint: "You've grown close, so Mr.Ji is putting on a show for you.", close: 'Close the stage' },
       replies: { day: 'How was your day?', opinion: 'What do you think?', more: 'Tell me a little more?', together: 'Let\'s think it through together.', idea: 'That\'s an interesting thought.', cheer: 'Keep going, you can do it!' },
       games: {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useT } from '../../i18n/useT'
 import { Button, IconButton } from '../../ui'
 import petClip from './assets/pet.webm'
@@ -6,11 +6,11 @@ import styles from './DesktopPet.module.css'
 import { AFFECTION_MAX, rollAffection, useAffection } from './petAffection'
 import { GameDialog } from './games/GameDialog'
 import { StageDialog } from './StageDialog'
-import { STAGE_AFFECTION } from './stage'
+import { STAGE_VIDEOS, stageReached } from './stage'
 import { pickGame } from './games/registry'
 import type { GameId } from './games/types'
 import { setPetEnabled, usePetEnabled, usePetSupported } from './petPreference'
-import { clampPosition, defaultPosition, placementFor, readPosition, savePosition, type PetPosition } from './petPosition'
+import { clampPosition, defaultPosition, PANEL_HEIGHT_ESTIMATE, placementFor, readPosition, savePosition, type PetPosition } from './petPosition'
 
 export const PET_NAME = 'Mr.Ji'
 
@@ -20,12 +20,13 @@ const NUDGE = 16
 
 const REPLIES = ['day', 'opinion', 'more', 'together', 'idea', 'cheer'] as const
 
-/** 站在視窗底部的桌寵，預設在右下角，可以拖曳到喜歡的位置（位置記在這台瀏覽器）。點小人只會打開／收起角色表；表裡有「跳舞」（影片的聲音）、「互動」（隨機回一句話）、「遊戲」（隨機抽一款小遊戲）三個按鈕，每個動作有機率 +1 好感度（遊戲要達到一定分數才擲）。只在電腦版、且使用者開啟時出現。 */
+/** 站在視窗底部的桌寵，預設在左下側欄的空白處，可以拖曳到喜歡的位置（位置記在這台瀏覽器）。點小人只會打開／收起角色表；表裡有「跳舞」（影片的聲音）、「互動」（隨機回一句話）、「遊戲」（隨機抽一款小遊戲）三個按鈕，每個動作有機率 +1 好感度（遊戲要達到一定分數才擲），升到 5、10 時自動打開舞台播影片。只在電腦版、且使用者開啟時出現。 */
 export function DesktopPet({ accountId }: { accountId: string }) {
   const enabled = usePetEnabled(accountId)
   const supported = usePetSupported()
   if (!enabled || !supported) return null
-  return <Mascot accountId={accountId} />
+  // 換帳號就整個重來：好感度、舞台進度、位置都不會從上一個人接下去
+  return <Mascot key={accountId} accountId={accountId} />
 }
 
 function Mascot({ accountId }: { accountId: string }) {
@@ -38,7 +39,12 @@ function Mascot({ accountId }: { accountId: string }) {
   const [hopping, setHopping] = useState(false)
   const [line, setLine] = useState<string | null>(null)
   const [gained, setGained] = useState(false)
-  const [stageOpen, setStageOpen] = useState(false)
+  const [stageLevel, setStageLevel] = useState<number | null>(null)
+  // 好感度剛升到舞台等級、但小遊戲還開著：等遊戲關掉再開舞台，不疊在一起
+  const [stagePending, setStagePending] = useState<number | null>(null)
+  const lastAffection = useRef(affection)
+  const panel = useRef<HTMLElement>(null)
+  const [panelHeight, setPanelHeight] = useState(PANEL_HEIGHT_ESTIMATE)
   const [play, setPlay] = useState<{ id: GameId; attempt: number } | null>(null)
   const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }))
   // 使用者拖曳後想要的位置（null＝還沒拖過，用預設）；畫面上的位置每次都從它重新算，視窗縮小再放大才會回到原位
@@ -68,6 +74,38 @@ function Mascot({ accountId }: { accountId: string }) {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
+
+  // 好感度升到舞台等級（5、10）：自動開舞台。不管是跳舞、互動或小遊戲加的，只看數字從哪升到哪
+  useEffect(() => {
+    const reached = stageReached(lastAffection.current, affection)
+    lastAffection.current = affection
+    if (reached !== null) setStagePending(reached)
+  }, [affection])
+
+  useEffect(() => {
+    if (stagePending === null || play) return
+    clearTimeout(bubbleTimer.current)
+    setLine(null)
+    setHopping(false)
+    const clip = video.current
+    if (clip) { clip.pause(); clip.muted = true; clip.currentTime = 0 }
+    setDancing(false)
+    setPanelOpen(false)
+    setStageLevel(stagePending)
+    setStagePending(null)
+  }, [stagePending, play])
+
+  // 量角色表真正的高度（語言不同高度不同），位置才放得準；jsdom 量不到（0）就用估計值
+  useLayoutEffect(() => {
+    const element = panel.current
+    if (!panelOpen || !element) return
+    const measure = () => { if (element.offsetHeight > 0) setPanelHeight(element.offsetHeight) }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [panelOpen])
 
   // 角色表開著時按 Esc 收起來（遊戲、舞台視窗開著時它們自己吃掉 Esc）
   useEffect(() => {
@@ -117,12 +155,6 @@ function Mascot({ accountId }: { accountId: string }) {
     if (dancing) { rest(); return }
     dance()
     roll()
-  }
-
-  function onStage() {
-    setGained(false)
-    rest()
-    setStageOpen(true)
   }
 
   function onGame() {
@@ -184,14 +216,14 @@ function Mascot({ accountId }: { accountId: string }) {
     roll()
   }
 
-  const placement = placementFor(position, viewport.width, viewport.height)
+  const placement = placementFor(position, viewport.width, viewport.height, panelHeight)
 
   return (
     <>
     <div className={styles.pet} style={{ right: position.right, bottom: position.bottom }}>
       <div className={styles.stage}>
         {panelOpen && (
-          <section className={[styles.panel, placement.panelBelow ? styles.panelBelow : '', placement.panelToRight ? styles.panelToRight : ''].join(' ').trim()} aria-label={PET_NAME}>
+          <section ref={panel} className={placement.panelToRight ? `${styles.panel} ${styles.panelToRight}` : styles.panel} style={{ top: placement.panelTop, maxHeight: placement.panelMaxHeight }} aria-label={PET_NAME}>
             <div className={styles.panelHeader}>
               <strong>{PET_NAME}</strong>
               <IconButton tone="quiet" className={styles.close} label={t('accountSettings.pet.panel.close')} onClick={() => setPanelOpen(false)}><span aria-hidden="true">×</span></IconButton>
@@ -228,13 +260,6 @@ function Mascot({ accountId }: { accountId: string }) {
                         {t('accountSettings.pet.panel.game')}
                       </Button>
                     </div>
-                    {affection >= STAGE_AFFECTION && (
-                      <div className={`${styles.actions} ${styles.actionsRow}`}>
-                        <Button variant="outline" className={styles.action} onClick={onStage}>
-                          {t('accountSettings.pet.panel.stage')}
-                        </Button>
-                      </div>
-                    )}
                   </td>
                 </tr>
               </tbody>
@@ -274,7 +299,7 @@ function Mascot({ accountId }: { accountId: string }) {
       </div>
     </div>
     {/* 視窗不能放在 .pet 裡面：那層設了 pointer-events: none，裡面的按鈕會點不到 */}
-    {stageOpen && <StageDialog onClose={() => setStageOpen(false)} />}
+    {stageLevel !== null && <StageDialog video={STAGE_VIDEOS[stageLevel]} onClose={() => setStageLevel(null)} />}
     {play && <GameDialog key={play.attempt} accountId={accountId} id={play.id} onAgain={onGame} onClose={() => setPlay(null)} />}
     </>
   )

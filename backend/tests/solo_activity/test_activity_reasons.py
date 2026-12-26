@@ -317,6 +317,8 @@ def test_a_code_written_again_only_once_leaves_the_reply_as_written(client, tuto
         ("你在意R2這一項", "你在意這一項"),
         ("你在意 r\u3000２ 這一項", "你在意  這一項"),
         ("救 5 個人（ｒ２），不是 co2。", "救 5 個人（），不是 co2。"),
+        ("Quieres oír 2 razones: r2.", "Quieres oír 2 razones: ."),
+        ("Quieres oi\u0301r 2 razones: r2.", "Quieres oi\u0301r 2 razones: ."),
     ],
 )
 def test_only_the_code_is_cut_from_the_card(written, shown):
@@ -347,6 +349,16 @@ LIST_CONTEXT = {"reason_options": CODES, "student_messages": [], "output_locale"
         ("A bar 2 metres away", ""),
         ("你說的 r 22 是什麼？", ""),
         ("r 個工人和 1 個人", ""),
+        # An accented letter is part of the word, composed or not; a Chinese one is not.
+        ("¿Quieres oír 1 razón más?", ""),
+        ("¿Quieres oi\u0301r 1 razón más?", ""),
+        ("¿Vas a REÍR 2 veces?", ""),
+        ("Hablas de r1ñ.", ""),
+        ("Hablas de r1n\u0303.", ""),
+        ("Eso es r 1, ¿verdad?", "LEAKED_REASON_ID"),
+        ("Aquí r1 está.", "LEAKED_REASON_ID"),
+        ("3×r1", "LEAKED_REASON_ID"),
+        ("你在意r1嗎？", "LEAKED_REASON_ID"),
         # Part of a longer word, a code not on the list, a plain word, and a reason's own name.
         ("你說的 xr2 是什麼？", ""),
         ("你說的 r22 是什麼？", ""),

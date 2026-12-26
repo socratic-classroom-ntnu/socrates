@@ -201,9 +201,13 @@ function FactorsTab({ attempt, scenarios, factorName, onQuote }: { factorName(fa
 
   const current = rows.find(row => row.id === picked) ?? rows[0]
   const inScenarios = (row: FactorRow) => t('analysis.student.scenario', { number: [...new Set(row.sources.map(source => source.scenario + 1))].join(t('analysis.comma')) })
-  // 有最後總結就用最後立場，否則用最近一個確認過的情境；兩者都是學生的自由文字
-  const final = attempt.final_summary
-  const stance = final?.final_position ?? [...attempt.scenarios].reverse().find(item => item.confirmed_summary)?.confirmed_summary?.current_position ?? ''
+  // 學生確認過最後總結才用最後立場，否則用最近一個確認過的情境；兩者都是學生的自由文字
+  const final = attempt.final_status === 'confirmed' ? attempt.final_summary : null
+  const latest = [...attempt.scenarios].reverse().find(item => item.confirmed_summary)
+  const stance = final?.final_position ?? latest?.confirmed_summary?.current_position ?? ''
+  // 最後一次改變立場的情境；更早的理由也連著最後立場，要說明是改變前說的
+  const turn = final ? Math.max(...attempt.scenarios.map((_, index) => nodeKind(attempt, index) === 'turn' ? index : 0)) : 0
+  const earlier = rows.some(row => row.sources.some(source => source.scenario < turn))
   const ring = rows.length <= RING
   const spots = ring ? ringSpots(rows.length) : []
   // 量到高度前（和測試環境）先照百分比放
@@ -214,7 +218,7 @@ function FactorsTab({ attempt, scenarios, factorName, onQuote }: { factorName(fa
     <div ref={ringRef} className={ring ? styles.ring : styles.ringList} style={ring && layout ? { height: layout.height } : undefined}>
       {ring && <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{spots.map((spot, index) =>
         <line key={index} x1={50} y1={layout ? percent(layout.center) : 50} x2={spot.x} y2={layout ? percent(layout.factors[index]) : spot.y} />)}</svg>}
-      <StanceBlock label={t(`analysis.student.factors.${final ? 'finalStance' : 'currentStance'}`)} text={stance} count={rows.length} top={ring && layout ? layout.center : undefined}
+      <StanceBlock label={final ? t('analysis.student.factors.finalStance') : t('analysis.student.factors.currentStance', { number: (latest?.index ?? 0) + 1 })} text={stance} count={rows.length} top={ring && layout ? layout.center : undefined}
         fullId={fullId} open={opened === stance} onToggle={() => setOpened(opened === stance ? null : stance)} />
       {rows.map((row, index) => <button key={row.id} type="button" aria-pressed={row.id === current.id} className={styles.factor}
         data-above={ring ? spots[index].above : undefined} style={ring ? { left: `${spots[index].x}%`, top: top(index) } : undefined} onClick={() => setPicked(row.id)}>
@@ -222,6 +226,7 @@ function FactorsTab({ attempt, scenarios, factorName, onQuote }: { factorName(fa
         <span>{inScenarios(row)}</span>
       </button>)}
     </div>
+    {earlier && <p className={classNames(styles.muted, styles.earlier)}>{t('analysis.student.factors.earlierReasons', { number: turn + 1 })}</p>}
     {/* 全文放在圖外面，才不會和因素疊在一起 */}
     <p id={fullId} className={styles.stanceFull} hidden={opened !== stance}>{opened === stance && stance}</p>
     </div>

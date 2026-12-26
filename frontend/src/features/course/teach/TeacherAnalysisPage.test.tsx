@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { components } from '../../../contract/classroomTypes'
 import { ApiError, api } from '../../../contract/classroomClient'
 import { applyLocale } from '../../../i18n'
@@ -530,7 +530,7 @@ describe('decision factors: the student’s own position in the middle', () => {
     const view = await panel()
     expect(await within(view).findByText('最後立場')).toBeInTheDocument()
     expect(within(view).getByText(FINAL, { selector: 'div p' })).toBeInTheDocument()
-    expect(within(view).queryByText('目前立場')).toBeNull()
+    expect(within(view).queryByText(/^目前立場/)).toBeNull()
     expect(within(view).queryByText('拉桿')).toBeNull()
     expect(within(view).queryByRole('button', { name: '看全文' })).toBeNull()
   })
@@ -538,10 +538,47 @@ describe('decision factors: the student’s own position in the middle', () => {
   test('without one it is the position of the latest confirmed scenario, after a change of mind', async () => {
     open({ url, attempt: changed() })
     const view = await panel()
-    expect(await within(view).findByText('目前立場')).toBeInTheDocument()
+    expect(await within(view).findByText('目前立場（情境 2 確認）')).toBeInTheDocument()
     expect(within(view).getByText('不推陌生人', { selector: 'div p' })).toBeInTheDocument()
     expect(within(view).queryByText('拉桿')).toBeNull()
     expect(within(view).queryByText('最後立場')).toBeNull()
+  })
+
+  test('a change of mind the student has not confirmed yet: the position says which scenario it is from', async () => {
+    const attempt = changed()
+    attempt.scenarios[1] = { ...attempt.scenarios[1], status: 'in_progress', confirmed_summary: null }
+    open({ url, attempt })
+    const view = await panel()
+    expect(await within(view).findByText('目前立場（情境 1 確認）')).toBeInTheDocument()
+    expect(within(view).getByText('拉桿', { selector: 'div p' })).toBeInTheDocument()
+    expect(within(view).queryByText(/改變了立場/)).toBeNull()
+  })
+
+  test('a final summary still waiting for the student is not the final position', async () => {
+    open({ url, attempt: { ...talked(), state: 'reflecting', final_status: null } })
+    const view = await panel()
+    expect(await within(view).findByText('目前立場（情境 2 確認）')).toBeInTheDocument()
+    expect(within(view).getByText('不推陌生人', { selector: 'div p' })).toBeInTheDocument()
+    expect(within(view).queryByText('最後立場')).toBeNull()
+    expect(within(view).queryByText(FINAL)).toBeNull()
+    expect(within(view).queryByText(/改變了立場/)).toBeNull()
+  })
+
+  test('reasons from before a change of mind are said to be so, only when there are any', async () => {
+    const note = '情境 2 時改變了立場，更早的理由是改變前說的。'
+    open({ url })
+    expect(await within(await panel()).findByText(note)).toBeInTheDocument()
+    cleanup()
+    const steady = talked()
+    steady.final_summary!.trajectory[1].shift_reason = ''
+    open({ url, attempt: steady })
+    expect(await within(await panel()).findByText('最後立場')).toBeInTheDocument()
+    expect(screen.queryByText(note)).toBeNull()
+    cleanup()
+    const later = { ...factors, students: [{ ...factors.students[0], scenarios: factors.students[0].scenarios.slice(1) }] }
+    open({ url, routes: { 'GET /solo/activities/a-1/decision-factors': later } })
+    expect(await within(await panel()).findByText('最後立場')).toBeInTheDocument()
+    expect(screen.queryByText(note)).toBeNull()
   })
 
   test('more reasons than the ring holds: the position is still shown, above them', async () => {
@@ -577,10 +614,16 @@ describe('decision factors: the student’s own position in the middle', () => {
     client.mockRestore()
   })
 
-  test.each([['zh-Hant', '最後立場', '目前立場'], ['zh-Hans', '最后立场', '目前立场'], ['en', 'Final position', 'Current position'], ['es', 'Postura final', 'Postura actual']] as const)(
-    'both labels in every language: %s', async (locale, final, current) => {
+  test.each([
+    ['zh-Hant', '最後立場', '目前立場（情境 2 確認）', '情境 2 時改變了立場，更早的理由是改變前說的。'],
+    ['zh-Hans', '最后立场', '目前立场（情境 2 确认）', '情境 2 时改变了立场，更早的理由是改变前说的。'],
+    ['en', 'Final position', 'Current position (confirmed in scenario 2)', 'The student changed position in scenario 2; earlier reasons come from before that.'],
+    ['es', 'Postura final', 'Postura actual (confirmada en el escenario 2)', 'Cambió de postura en el escenario 2; las razones anteriores son de antes del cambio.'],
+  ] as const)(
+    'both labels and the note in every language: %s', async (locale, final, current, note) => {
       open({ url, locale })
       expect(await screen.findByText(final)).toBeInTheDocument()
+      expect(screen.getByText(note)).toBeInTheDocument()
       open({ url, locale, attempt: changed() })
       expect(await screen.findByText(current)).toBeInTheDocument()
     })

@@ -822,7 +822,7 @@
       },
       "ActivityExpansion": {
         "additionalProperties": false,
-        "description": "activity_expansion output: the teacher's narrative → a stance space and probe directions.\n\nThe teacher reviews and edits this before it is locked into the ActivityRevision.",
+        "description": "activity_expansion output: the teacher's narrative → a stance space, the reasons students\nmay give, and probe directions.\n\nThe teacher reviews and edits this before it is locked into the ActivityRevision.",
         "properties": {
           "probe_hints": {
             "items": {
@@ -831,6 +831,15 @@
             "maxItems": 6,
             "minItems": 1,
             "title": "Probe Hints",
+            "type": "array"
+          },
+          "reasons": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "maxItems": 13,
+            "title": "Reasons",
             "type": "array"
           },
           "stances": {
@@ -3631,6 +3640,17 @@
             "title": "Factor Id",
             "type": "string"
           },
+          "factor_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Label"
+          },
           "student_count": {
             "title": "Student Count",
             "type": "integer"
@@ -3638,6 +3658,7 @@
         },
         "required": [
           "factor_id",
+          "factor_label",
           "student_count"
         ],
         "title": "DecisionFactorCountView",
@@ -3650,6 +3671,17 @@
             "title": "Factor Id",
             "type": "string"
           },
+          "factor_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Label"
+          },
           "sources": {
             "items": {
               "$ref": "#/components/schemas/DecisionSourceView"
@@ -3660,6 +3692,7 @@
         },
         "required": [
           "factor_id",
+          "factor_label",
           "sources"
         ],
         "title": "DecisionFactorView",
@@ -3667,11 +3700,18 @@
       },
       "DecisionFactorsView": {
         "additionalProperties": false,
-        "description": "Class counts cover the shared opening scenario only. Later questions are individual.",
+        "description": "Class counts cover the shared opening scenario only. Later questions are individual.\n\ntaxonomy_source: ``activity`` when this revision has its own reason list, else ``catalog``.\ntaxonomy_version: the catalog's version, or the revision that holds the list.\nfactors, stance_space: every reason and every stance on offer, those nobody used included.",
         "properties": {
           "activity_id": {
             "title": "Activity Id",
             "type": "string"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/FactorOptionView"
+            },
+            "title": "Factors",
+            "type": "array"
           },
           "revision_id": {
             "anyOf": [
@@ -3683,6 +3723,13 @@
               }
             ],
             "title": "Revision Id"
+          },
+          "stance_space": {
+            "items": {
+              "$ref": "#/components/schemas/FactorStanceOptionView"
+            },
+            "title": "Stance Space",
+            "type": "array"
           },
           "stances": {
             "items": {
@@ -3698,6 +3745,14 @@
             "title": "Students",
             "type": "array"
           },
+          "taxonomy_source": {
+            "enum": [
+              "catalog",
+              "activity"
+            ],
+            "title": "Taxonomy Source",
+            "type": "string"
+          },
           "taxonomy_version": {
             "title": "Taxonomy Version",
             "type": "string"
@@ -3706,7 +3761,10 @@
         "required": [
           "activity_id",
           "revision_id",
+          "taxonomy_source",
           "taxonomy_version",
+          "factors",
+          "stance_space",
           "stances",
           "students"
         ],
@@ -4129,6 +4187,33 @@
         "title": "EvalReportView",
         "type": "object"
       },
+      "FactorOptionView": {
+        "additionalProperties": false,
+        "description": "One reason the tutor could mark. factor_label comes from the activity's own list; it is\nnull for the catalog, whose names the page translates.",
+        "properties": {
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "factor_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Label"
+          }
+        },
+        "required": [
+          "factor_id",
+          "factor_label"
+        ],
+        "title": "FactorOptionView",
+        "type": "object"
+      },
       "FactorScenarioView": {
         "additionalProperties": false,
         "properties": {
@@ -4188,6 +4273,25 @@
           "factors"
         ],
         "title": "FactorScenarioView",
+        "type": "object"
+      },
+      "FactorStanceOptionView": {
+        "additionalProperties": false,
+        "properties": {
+          "stance_id": {
+            "title": "Stance Id",
+            "type": "string"
+          },
+          "stance_label": {
+            "title": "Stance Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stance_id",
+          "stance_label"
+        ],
+        "title": "FactorStanceOptionView",
         "type": "object"
       },
       "FactorStanceView": {
@@ -7428,6 +7532,37 @@
           "runtime"
         ],
         "title": "ReadinessView",
+        "type": "object"
+      },
+      "Reason": {
+        "additionalProperties": false,
+        "description": "One thing a student may care about in this narrative. It says what matters, not which side\nit supports, so it belongs to no stance: students on different stances can share a reason.",
+        "properties": {
+          "description": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "description"
+        ],
+        "title": "Reason",
         "type": "object"
       },
       "Register": {

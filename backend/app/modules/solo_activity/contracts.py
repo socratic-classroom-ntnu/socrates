@@ -712,8 +712,20 @@ class DecisionSourceView(CitationSourceView):
     method: Literal["tutor", "rule"]
 
 
-class DecisionFactorView(View):
+class FactorOptionView(View):
+    """One reason the tutor could mark. factor_label comes from the activity's own list; it is
+    null for the catalog, whose names the page translates."""
+
     factor_id: str
+    factor_label: str | None
+
+
+class FactorStanceOptionView(View):
+    stance_id: str
+    stance_label: str
+
+
+class DecisionFactorView(FactorOptionView):
     sources: list[DecisionSourceView]
 
 
@@ -732,8 +744,7 @@ class FactorStudentView(View):
     scenarios: list[FactorScenarioView]
 
 
-class DecisionFactorCountView(View):
-    factor_id: str
+class DecisionFactorCountView(FactorOptionView):
     student_count: int
 
 
@@ -746,11 +757,19 @@ class FactorStanceView(View):
 
 
 class DecisionFactorsView(View):
-    """Class counts cover the shared opening scenario only. Later questions are individual."""
+    """Class counts cover the shared opening scenario only. Later questions are individual.
+
+    taxonomy_source: ``activity`` when this revision has its own reason list, else ``catalog``.
+    taxonomy_version: the catalog's version, or the revision that holds the list.
+    factors, stance_space: every reason and every stance on offer, those nobody used included.
+    """
 
     activity_id: str
     revision_id: str | None
+    taxonomy_source: Literal["catalog", "activity"]
     taxonomy_version: str
+    factors: list[FactorOptionView]
+    stance_space: list[FactorStanceOptionView]
     stances: list[FactorStanceView]
     students: list[FactorStudentView]
 

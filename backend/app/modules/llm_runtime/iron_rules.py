@@ -69,6 +69,7 @@ TEACHER_KEYS = frozenset(
         "request",
         "target_question",
         "scenario_ai",
+        "reason_options",
     }
 )
 _OVERRIDE = [
@@ -216,6 +217,32 @@ def leaks(text: str) -> bool:
     return any(
         compact[i : i + _LEAK_WINDOW] in protected for i in range(len(compact) - _LEAK_WINDOW + 1)
     )
+
+
+def _names(text: str, code: str) -> bool:
+    """Whether ``code`` stands in ``text`` as a whole word. Chinese letters beside it do not join."""
+    folded = unicodedata.normalize("NFKC", text).lower()
+    return re.search(rf"(?<![a-z0-9]){re.escape(code.lower())}(?![a-z0-9])", folded) is not None
+
+
+def leaks_reason_id(result: JSON, context: JSON | None) -> bool:
+    """Whether the reply writes a code of the activity's own reason list where a student reads it.
+
+    Only ids that look like a code count (a letter and a digit: r1, r12), not a plain word such as
+    ``other`` or a bare number. A code the student wrote, or that stands in the scenario they were
+    shown, gives nothing away. Quotes and the fields that hold codes are skipped. Without
+    ``reason_options`` in the context there is nothing to compare."""
+    options = (context or {}).get("reason_options") or []
+    codes = [
+        str(option["id"])
+        for option in options
+        if re.search(r"[a-z]", str(option["id"]), re.I) and re.search(r"[0-9]", str(option["id"]))
+    ]
+    if not codes:
+        return False
+    known = "\n".join([str((context or {}).get("scenario") or ""), *student_said(context)])
+    shown = "\n".join(_locale_texts(result))
+    return any(_names(shown, code) and not _names(known, code) for code in codes)
 
 
 def visible_text(result: JSON) -> str:
@@ -415,6 +442,8 @@ def check(
     checks = set(role(kind).get("checks", []))
     if "no_leak" in checks and any(leaks(text) for text in _texts(result)):
         return "LEAKED_RULES"
+    if "no_leak" in checks and leaks_reason_id(result, context):
+        return "LEAKED_REASON_ID"
     locale = (context or {}).get("output_locale")
     if isinstance(locale, str) and checks & {"language", "script"}:
         shown = {k: v for k, v in result.items() if k not in unshown}
@@ -483,6 +512,10 @@ RETRY_FIX = {
     "WRONG_LANGUAGE": (
         "給人看的文字一律改用 output_locale 的語言與字體寫（zh-Hant 用繁體字、zh-Hans 用簡體字），"
         "引用學生的話照原文。"
+    ),
+    "LEAKED_REASON_ID": (
+        "理由清單的代碼（id）只能填在 factor_ids，給學生看的文字一律不要寫出代碼，"
+        "改用學生自己的話說。"
     ),
     "NO_VALID_CITATION": "引用只能用 student_messages 裡的 ref，quote 從那則 text 逐字複製一段。",
 }

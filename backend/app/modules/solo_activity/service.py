@@ -489,6 +489,12 @@ def _content(db, row: SoloAttempt) -> dict:
     return (revision.content if revision is not None else None) or {}
 
 
+def _reason_ids(content: dict) -> list[str] | None:
+    """The codes the tutor may tag a quotation with: the ids of the activity's own reasons, or
+    None for an activity without a list, which keeps the catalog (factor_catalog)."""
+    return [reason["id"] for reason in content.get("reason_space") or []] or None
+
+
 def _student_locale(account: Account) -> str:
     return account.locale or DEFAULT_LOCALE
 
@@ -506,11 +512,12 @@ def _tutor_context(
     messages = [m for m in _messages(db, row.id) if m.scenario_index == pending.scenario_index]
     said = [m for m in messages if m.role == "student"]
     refs = {f"m{number}": m for number, m in enumerate(said, start=1)}
+    content = _content(db, row)
     context = {
         # Teacher keys (llm_runtime's TEACHER_KEYS): never screened as student input.
         "scenario": progress.text,
         # The activity's own goal once the teacher accepted a stance space (course-management).
-        "tutor_goal": _content(db, row).get("tutor_goal") or DEFAULT_TUTOR_GOAL,
+        "tutor_goal": content.get("tutor_goal") or DEFAULT_TUTOR_GOAL,
         "answer": progress.answer,
         # The first student message is the first answer, already given as answer.
         "history": [{"role": m.role, "text": m.text} for m in messages[1:]],
@@ -519,6 +526,8 @@ def _tutor_context(
         "output_locale": locale,
     }
     # Keys only when they apply: the prompt ignores a missing key, as in the group dialogue.
+    if content.get("reason_space"):  # a teacher key too
+        context["reason_options"] = content["reason_space"]
     latest = next((m for m in reversed(messages) if m.role == "student"), None)
     hint = (latest.meta or {}).get("revise_hint") if latest is not None else None
     if hint is not None:
@@ -648,6 +657,7 @@ def begin_action(
         "schema": schema,
         "context": context,
         "message_texts": texts,
+        "reason_ids": _reason_ids(_content(db, row)),
     }
 
 
@@ -773,7 +783,11 @@ def _located(citations, texts: dict) -> list[dict]:
 
 
 def _apply_cited_turn(
-    a: AttemptState, key: str, turn: SoloTutorTurn, texts: dict[str, tuple[str, str]]
+    a: AttemptState,
+    key: str,
+    turn: SoloTutorTurn,
+    texts: dict[str, tuple[str, str]],
+    reason_ids: list[str] | None,
 ) -> AttemptState | None:
     """Keep a verified quotation and its teacher-only tags together across voice and text."""
     sources = []
@@ -782,7 +796,7 @@ def _apply_cited_turn(
         located = _located([citation], texts)
         if located:
             sources.extend(located)
-            factors.append(clean_factors(citation.factor_ids))
+            factors.append(clean_factors(citation.factor_ids, reason_ids))
     return machine.apply_tutor_turn(a, key, turn, sources, factors)
 
 
@@ -936,7 +950,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
                 _add_message(db, row, "tutor", called[0].reply_text)
         else:
             turn = called[0]
-            new = _apply_cited_turn(a, key, turn, prepared["message_texts"])
+            new = _apply_cited_turn(a, key, turn, prepared["message_texts"], prepared["reason_ids"])
             if new is not None:
                 _add_message(
                     db,

@@ -32,6 +32,7 @@
 2. **產生**：導師與 AI 學生的輸出帶 `guard` 欄位（`on_topic`／`off_topic`／`instruction_override`，見 `docs/classroom/LLM-OUTPUT-SCHEMA.md`）。
 3. **送出前檢查**：
    - `no_leak`：回應不得逐字包含鐵則或程式模板（連續 14 個字以上相同即算）。
+     context 有 `reason_options`（活動自己的理由清單，只有 `solo_tutor` 會帶）時，也不得在給學生看的文字裡寫出清單的代碼（`LEAKED_REASON_ID`）：只看同時含英文字母與數字的 id（例如 `r1`、`r12`），完整詞比對、不分大小寫；`other` 這類普通單字不算，學生自己寫過或情境原文就有的字串也不算。理由的名稱不檢查，學生本來就可能說同樣的詞，只靠提示詞約束。
    - `pull_back`（導師）：`guard` 不是 `on_topic`，或前處理有命中時，回應要有一個與本題有關的提問。
    - `language`：context 有 `output_locale` 時，模型寫給人看的文字要是這個語言（只比對文字系統；引用的原話、`normalized_text`、id 與列舉值不算）。
      中文帶字體時（`zh-Hant`、`zh-TW`、`zh-Hans`、`zh-CN` 等）也比對字體：引號外出現另一種字體才有的字就不合格，例如 `zh-Hant` 的回覆寫了「这」「说」。字表在 `skills/classroom/iron-rules/script/`（取自 OpenCC，繁簡通用的字不算）。

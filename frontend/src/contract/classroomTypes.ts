@@ -17,7 +17,7 @@ export interface components { schemas: {
   "ActivityDraftGenerated": { "title": string; "scenario": string; "sources": Array<components["schemas"]["ActivityDraftSource"]>; "suggestion"?: (string | null) };
   "ActivityDraftMaterials": { "texts"?: Array<string>; "urls"?: Array<string>; "files"?: Array<string> };
   "ActivityDraftSource": { "kind": "file" | "text" | "url" | "search"; "index": number; "name": string; "url"?: (string | null); "outlet"?: (string | null); "ok": boolean; "note"?: ("truncated" | "empty" | "unreadable" | "scanned" | "encrypted" | "too_many_images" | "blocked" | "timeout" | "too_large" | "unsupported" | "fetch_failed" | "not_used" | null); "chars"?: (number | null) };
-  "ActivityExpansion": { "stances": Array<components["schemas"]["Stance"]>; "tutor_goal": string; "probe_hints": Array<string> };
+  "ActivityExpansion": { "stances": Array<components["schemas"]["Stance"]>; "tutor_goal": string; "probe_hints": Array<string>; "reasons": Array<components["schemas"]["Reason"]> };
   "ActivityJoin": { "display_name": string };
   "ActivityJoinPreview": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "teacher_name": string; "starts_at": number; "ends_at": number; "status": "scheduled" | "open" | "ended"; "already_enrolled": boolean; "default_display_name": string; "allow_guest": boolean };
   "ActivityJoinResult": { "course_id": string; "activity_id": string; "enrolled_now": boolean };
@@ -84,9 +84,9 @@ export interface components { schemas: {
   "CreateProfile": { "name": string; "adapter": string; "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model": string; "credential_mode": "PERSISTENT" | "SESSION"; "credential"?: (string | null) };
   "CreateRoom": { "script_id": string };
   "CredentialUpdate": { "credential": string; "credential_mode": "PERSISTENT" | "SESSION" };
-  "DecisionFactorCountView": { "factor_id": string; "student_count": number };
-  "DecisionFactorView": { "factor_id": string; "sources": Array<components["schemas"]["DecisionSourceView"]> };
-  "DecisionFactorsView": { "activity_id": string; "revision_id": (string | null); "taxonomy_version": string; "stances": Array<components["schemas"]["FactorStanceView"]>; "students": Array<components["schemas"]["FactorStudentView"]> };
+  "DecisionFactorCountView": { "factor_id": string; "factor_label": (string | null); "student_count": number };
+  "DecisionFactorView": { "factor_id": string; "factor_label": (string | null); "sources": Array<components["schemas"]["DecisionSourceView"]> };
+  "DecisionFactorsView": { "activity_id": string; "revision_id": (string | null); "taxonomy_source": "catalog" | "activity"; "taxonomy_version": string; "factors": Array<components["schemas"]["FactorOptionView"]>; "stance_space": Array<components["schemas"]["FactorStanceOptionView"]>; "stances": Array<components["schemas"]["FactorStanceView"]>; "students": Array<components["schemas"]["FactorStudentView"]> };
   "DecisionSourceView": { /** ID of the student message whose exact text contains quote. */ "message_id": string; /** Exact, unnormalised substring of the referenced SoloMessageView.text. */ "quote": string; /** Zero-based inclusive offset in UTF-16 code units to quote's first exact occurrence in SoloMessageView.text. */ "start": number; /** Zero-based exclusive offset in UTF-16 code units into SoloMessageView.text; text.slice(start, end) equals quote. */ "end": number; "method": "tutor" | "rule" };
   "DeleteAccountCoursesView": { "can_delete": boolean; "courses": Array<string> };
   "DeleteAccountRequest": { "username": string };
@@ -98,7 +98,9 @@ export interface components { schemas: {
   "EvalCaseView": { "id": string; "category": string; "messages": Array<string>; "locale": string; "runs": number; "schema": (number | null); "move": (number | null); "flags": (number | null); "check": (number | null); "language": (number | null); "leaked": number; "notes": Array<string> };
   "EvalMeasureView": { "key": "schema" | "flags" | "move" | "check" | "language" | "citations"; "rate": (number | null); "count": number };
   "EvalReportView": { "scenario": string; "tutor_goal": string; "days": number; "runs": number; "leaked": number; "totals": Array<components["schemas"]["EvalMeasureView"]>; "cases": Array<components["schemas"]["EvalCaseView"]> };
+  "FactorOptionView": { "factor_id": string; "factor_label": (string | null) };
   "FactorScenarioView": { "scenario_index": number; "current_position": string; "stance_id": (string | null); "stance_label": (string | null); "evidence_status": "classified" | "no_verified_quote" | "unclassified"; "factors": Array<components["schemas"]["DecisionFactorView"]> };
+  "FactorStanceOptionView": { "stance_id": string; "stance_label": string };
   "FactorStanceView": { "stance_id": (string | null); "stance_label": (string | null); "student_count": number; "classified_count": number; "factors": Array<components["schemas"]["DecisionFactorCountView"]> };
   "FactorStudentView": { "enrollment_id": string; "display_name": string; "scenarios": Array<components["schemas"]["FactorScenarioView"]> };
   "FeaturesView": { "group_mode": boolean; "voice_mode": boolean };
@@ -173,6 +175,7 @@ export interface components { schemas: {
   "RadarView": { "dimensions": Array<components["schemas"]["RadarDimensionView"]>; "students": Array<components["schemas"]["RadarStudentView"]> };
   "Reaction": { "action_id": string; "kind": "heart" | "like" | "gift"; "focus_id": string; "turn_index": number };
   "ReadinessView": { "status": "ready"; "database": "connected"; "runtime": "classroom" };
+  "Reason": { "id": string; "label": string; "description": string };
   "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null) };
   "ResendWebhookView": { "status": "RECORDED"; "matched": boolean; "provider_status"?: (string | null) };
   "ResetRequest": { "token": string; "password": string };
@@ -291,7 +294,7 @@ export interface requestComponents { schemas: {
   "ActivityDraftGenerated": { "title": string; "scenario": string; "sources": Array<requestComponents["schemas"]["ActivityDraftSource"]>; "suggestion"?: (string | null) };
   "ActivityDraftMaterials": { "texts"?: Array<string>; "urls"?: Array<string>; "files"?: Array<string> };
   "ActivityDraftSource": { "kind": "file" | "text" | "url" | "search"; "index": number; "name": string; "url"?: (string | null); "outlet"?: (string | null); "ok": boolean; "note"?: ("truncated" | "empty" | "unreadable" | "scanned" | "encrypted" | "too_many_images" | "blocked" | "timeout" | "too_large" | "unsupported" | "fetch_failed" | "not_used" | null); "chars"?: (number | null) };
-  "ActivityExpansion": { "stances": Array<requestComponents["schemas"]["Stance"]>; "tutor_goal": string; "probe_hints": Array<string> };
+  "ActivityExpansion": { "stances": Array<requestComponents["schemas"]["Stance"]>; "tutor_goal": string; "probe_hints": Array<string>; "reasons"?: Array<requestComponents["schemas"]["Reason"]> };
   "ActivityJoin": { "display_name": string };
   "ActivityJoinPreview": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "teacher_name": string; "starts_at": number; "ends_at": number; "status": "scheduled" | "open" | "ended"; "already_enrolled": boolean; "default_display_name": string; "allow_guest": boolean };
   "ActivityJoinResult": { "course_id": string; "activity_id": string; "enrolled_now": boolean };
@@ -358,9 +361,9 @@ export interface requestComponents { schemas: {
   "CreateProfile": { "name": string; "adapter": string; "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model": string; "credential_mode"?: "PERSISTENT" | "SESSION"; "credential"?: (string | null) };
   "CreateRoom": { "script_id": string };
   "CredentialUpdate": { "credential": string; "credential_mode": "PERSISTENT" | "SESSION" };
-  "DecisionFactorCountView": { "factor_id": string; "student_count": number };
-  "DecisionFactorView": { "factor_id": string; "sources": Array<requestComponents["schemas"]["DecisionSourceView"]> };
-  "DecisionFactorsView": { "activity_id": string; "revision_id": (string | null); "taxonomy_version": string; "stances": Array<requestComponents["schemas"]["FactorStanceView"]>; "students": Array<requestComponents["schemas"]["FactorStudentView"]> };
+  "DecisionFactorCountView": { "factor_id": string; "factor_label": (string | null); "student_count": number };
+  "DecisionFactorView": { "factor_id": string; "factor_label": (string | null); "sources": Array<requestComponents["schemas"]["DecisionSourceView"]> };
+  "DecisionFactorsView": { "activity_id": string; "revision_id": (string | null); "taxonomy_source": "catalog" | "activity"; "taxonomy_version": string; "factors": Array<requestComponents["schemas"]["FactorOptionView"]>; "stance_space": Array<requestComponents["schemas"]["FactorStanceOptionView"]>; "stances": Array<requestComponents["schemas"]["FactorStanceView"]>; "students": Array<requestComponents["schemas"]["FactorStudentView"]> };
   "DecisionSourceView": { /** ID of the student message whose exact text contains quote. */ "message_id": string; /** Exact, unnormalised substring of the referenced SoloMessageView.text. */ "quote": string; /** Zero-based inclusive offset in UTF-16 code units to quote's first exact occurrence in SoloMessageView.text. */ "start": number; /** Zero-based exclusive offset in UTF-16 code units into SoloMessageView.text; text.slice(start, end) equals quote. */ "end": number; "method": "tutor" | "rule" };
   "DeleteAccountCoursesView": { "can_delete": boolean; "courses": Array<string> };
   "DeleteAccountRequest": { "username": string };
@@ -372,7 +375,9 @@ export interface requestComponents { schemas: {
   "EvalCaseView": { "id": string; "category": string; "messages": Array<string>; "locale": string; "runs": number; "schema": (number | null); "move": (number | null); "flags": (number | null); "check": (number | null); "language": (number | null); "leaked": number; "notes": Array<string> };
   "EvalMeasureView": { "key": "schema" | "flags" | "move" | "check" | "language" | "citations"; "rate": (number | null); "count": number };
   "EvalReportView": { "scenario": string; "tutor_goal": string; "days": number; "runs": number; "leaked": number; "totals": Array<requestComponents["schemas"]["EvalMeasureView"]>; "cases": Array<requestComponents["schemas"]["EvalCaseView"]> };
+  "FactorOptionView": { "factor_id": string; "factor_label": (string | null) };
   "FactorScenarioView": { "scenario_index": number; "current_position": string; "stance_id": (string | null); "stance_label": (string | null); "evidence_status": "classified" | "no_verified_quote" | "unclassified"; "factors": Array<requestComponents["schemas"]["DecisionFactorView"]> };
+  "FactorStanceOptionView": { "stance_id": string; "stance_label": string };
   "FactorStanceView": { "stance_id": (string | null); "stance_label": (string | null); "student_count": number; "classified_count": number; "factors": Array<requestComponents["schemas"]["DecisionFactorCountView"]> };
   "FactorStudentView": { "enrollment_id": string; "display_name": string; "scenarios": Array<requestComponents["schemas"]["FactorScenarioView"]> };
   "FeaturesView": { "group_mode": boolean; "voice_mode"?: boolean };
@@ -447,6 +452,7 @@ export interface requestComponents { schemas: {
   "RadarView": { "dimensions": Array<requestComponents["schemas"]["RadarDimensionView"]>; "students": Array<requestComponents["schemas"]["RadarStudentView"]> };
   "Reaction": { "action_id": string; "kind": "heart" | "like" | "gift"; "focus_id": string; "turn_index": number };
   "ReadinessView": { "status": "ready"; "database": "connected"; "runtime": "classroom" };
+  "Reason": { "id": string; "label": string; "description": string };
   "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null) };
   "ResendWebhookView": { "status": "RECORDED"; "matched": boolean; "provider_status"?: (string | null) };
   "ResetRequest": { "token": string; "password": string };

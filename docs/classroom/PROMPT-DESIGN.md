@@ -17,7 +17,7 @@
 | other_suggestion | 其他觀點的建議 | 保留 | OtherSuggestionResult | content-authoring |
 | 舊的單人 ladder 對話 | 舊的單人對話 | 隨 solo-dialogue 模組一起刪除 | — | — |
 | solo_tutor | 單人活動的導師 | **改寫**：依敘述對話、輸出 flags、確認統整帶引用、output_locale | SoloTutorTurn | solo-activity |
-| activity_expansion | 敘述 → 立場空間＋追問方向 | **新增** | ActivityExpansion | course-management |
+| activity_expansion | 敘述 → 立場空間＋這一題的理由清單＋追問方向 | **新增** | ActivityExpansion | course-management |
 | stance_classify | 學生的自由文字 → 歸到立場空間的哪一個 | **新增** | StanceClassification | solo-activity |
 | scenario_extension | 學生確認過的立場與理由 → 只改一個條件的下一個情境（第一個情境是老師原文，不經 LLM） | **新增** | ScenarioExtension | solo-activity |
 | final_summary | 多次確認統整 → 思想脈絡 | **新增** | FinalSummary | solo-activity |

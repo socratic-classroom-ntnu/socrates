@@ -219,30 +219,61 @@ def leaks(text: str) -> bool:
     )
 
 
-def _names(text: str, code: str) -> bool:
-    """Whether ``code`` stands in ``text`` as a whole word. Chinese letters beside it do not join."""
-    folded = unicodedata.normalize("NFKC", text).lower()
-    return re.search(rf"(?<![a-z0-9]){re.escape(code.lower())}(?![a-z0-9])", folded) is not None
+def _code_spans(text: str, code: str) -> list[tuple[int, int]]:
+    """Where ``code`` stands in ``text`` as a whole word, spaced out or not (r1, r 1, Ｒ　１).
+    Chinese letters beside it do not join."""
+    # One character for one, so the positions found are positions in ``text``.
+    folded = "".join(f if len(f := unicodedata.normalize("NFKC", c)) == 1 else c for c in text)
+    spaced = r"\s*".join(map(re.escape, code))
+    pattern = rf"(?<![a-z0-9]){spaced}(?![a-z0-9])"
+    return [m.span() for m in re.finditer(pattern, folded, re.I)]
+
+
+def _leaked_codes(result: JSON, context: JSON | None) -> list[str]:
+    """The codes of the activity's own reason list the reply writes where a student reads them.
+
+    Only the ids the backend asks the model for count (r1, r12, …): an id a teacher set to
+    something else, such as co2 or b2, is an ordinary word in a reply. A code the student wrote,
+    or that stands in the scenario they were shown, gives nothing away. Quotes and the fields
+    that hold codes are skipped. Without ``reason_options`` in the context there is nothing to
+    compare."""
+    options = (context or {}).get("reason_options") or []
+    codes = [str(o["id"]) for o in options if re.fullmatch(r"r[0-9]+", str(o["id"]), re.IGNORECASE)]
+    if not codes:
+        return []
+    known = [str((context or {}).get("scenario") or ""), *student_said(context)]
+    shown = list(_locale_texts(result))
+    return [
+        code
+        for code in codes
+        if any(_code_spans(text, code) for text in shown)
+        and not any(_code_spans(text, code) for text in known)
+    ]
 
 
 def leaks_reason_id(result: JSON, context: JSON | None) -> bool:
-    """Whether the reply writes a code of the activity's own reason list where a student reads it.
+    return bool(_leaked_codes(result, context))
 
-    Only ids that look like a code count (a letter and a digit: r1, r12), not a plain word such as
-    ``other`` or a bare number. A code the student wrote, or that stands in the scenario they were
-    shown, gives nothing away. Quotes and the fields that hold codes are skipped. Without
-    ``reason_options`` in the context there is nothing to compare."""
-    options = (context or {}).get("reason_options") or []
-    codes = [
-        str(option["id"])
-        for option in options
-        if re.search(r"[a-z]", str(option["id"]), re.I) and re.search(r"[0-9]", str(option["id"]))
-    ]
-    if not codes:
-        return False
-    known = "\n".join([str((context or {}).get("scenario") or ""), *student_said(context)])
-    shown = "\n".join(_locale_texts(result))
-    return any(_names(shown, code) and not _names(known, code) for code in codes)
+
+def without_reason_ids(result: JSON, context: JSON | None) -> JSON:
+    """``result`` with the leaked codes cut out of what the student reads; the rest as it was."""
+    codes = _leaked_codes(result, context)
+
+    def cut(value: object, key: str | None = None) -> object:
+        if key in NOT_IN_LOCALE:
+            return value
+        if isinstance(value, str):
+            for code in codes:
+                for start, end in reversed(_code_spans(value, code)):
+                    value = value[:start] + value[end:]
+            return value
+        if isinstance(value, dict):
+            return {k: cut(item, str(k)) for k, item in value.items()}
+        if isinstance(value, list):
+            return [cut(item, key) for item in value]
+        return value
+
+    return cast(JSON, cut(result))
 
 
 def visible_text(result: JSON) -> str:
@@ -655,6 +686,7 @@ async def _guarded_call(
     if hint:
         prompt = _note(prompt, OVERRIDE_NOTE)
     reasons: list[str] = []
+    cut_codes = False
     short: list[tuple[str, str]] = []
     if before_call is not None:
         await before_call()
@@ -689,10 +721,22 @@ async def _guarded_call(
             raise IronRuleCheckFailed(kind, reason, sample)
         if reason:
             reasons.append(reason)
-            result = replace_visible(kind, result)
+            # A code alone does not cost the student the summary card: cut it and check the
+            # rest. A reply that had one is not shown with a hole in it.
+            cleaned = without_reason_ids(result, context) if reason == "LEAKED_REASON_ID" else None
+            if cleaned is not None and not check(kind, cleaned, hint, context, unshown):
+                cut_codes = True
+                if visible_text(cleaned) != visible_text(result):
+                    cleaned = replace_visible(kind, cleaned)
+                result = cleaned
+            else:
+                result = replace_visible(kind, result)
     if "citations" in checks:
         result = cast(JSON, _drop_invalid(result, student_texts_by_ref(context)))
-    outcome = "fallback" if len(reasons) == 2 else "regenerated" if reasons else "pass"
+    if cut_codes:
+        outcome = "codes_cut"
+    else:
+        outcome = "fallback" if len(reasons) == 2 else "regenerated" if reasons else "pass"
     audit = {
         **audit,
         "iron_rules": {

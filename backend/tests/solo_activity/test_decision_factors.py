@@ -74,10 +74,13 @@ def test_tags_follow_valid_sources_only_and_only_after_confirmation(client, tuto
     (scenario,) = student["scenarios"]
     assert scenario["stance_id"] is None and scenario["stance_label"] is None
     assert result["stances"][0]["stance_label"] is None
-    assert result["stances"][0]["factors"] == [{"factor_id": "consent", "student_count": 1}]
+    assert result["stances"][0]["factors"] == [
+        {"factor_id": "consent", "factor_label": None, "student_count": 1}
+    ]
     (factor,) = scenario["factors"]
     assert factor == {
         "factor_id": "consent",
+        "factor_label": None,
         "sources": [
             {
                 "message_id": view["messages"][-2]["id"],

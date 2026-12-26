@@ -8853,6 +8853,16 @@
             ],
             "title": "Final Status"
           },
+          "final_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinalSummaryView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "guest_number": {
             "anyOf": [
               {
@@ -8873,6 +8883,24 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "mark_message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mark Message Ids",
+            "type": "array"
+          },
+          "marks": {
+            "items": {
+              "enum": [
+                "danger_tendency",
+                "malicious_off_topic"
+              ],
+              "type": "string"
+            },
+            "title": "Marks",
+            "type": "array"
           },
           "reason_summary": {
             "title": "Reason Summary",
@@ -8895,7 +8923,10 @@
           "current_position",
           "reason_summary",
           "relevant_conditions",
-          "final_status"
+          "final_status",
+          "marks",
+          "mark_message_ids",
+          "final_summary"
         ],
         "title": "SoloAnalysisStudentView",
         "type": "object"
@@ -11095,6 +11126,33 @@
         "title": "TeacherBankSaveResult",
         "type": "object"
       },
+      "TeacherMarkedMessageView": {
+        "additionalProperties": false,
+        "description": "A student message the tutor marked (危險傾向／惡意離題); only the teacher's views carry it.",
+        "properties": {
+          "marks": {
+            "items": {
+              "enum": [
+                "danger_tendency",
+                "malicious_off_topic"
+              ],
+              "type": "string"
+            },
+            "title": "Marks",
+            "type": "array"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "marks"
+        ],
+        "title": "TeacherMarkedMessageView",
+        "type": "object"
+      },
       "TeacherScenarioView": {
         "additionalProperties": false,
         "properties": {
@@ -11159,6 +11217,13 @@
             ],
             "title": "Lead"
           },
+          "marked_messages": {
+            "items": {
+              "$ref": "#/components/schemas/TeacherMarkedMessageView"
+            },
+            "title": "Marked Messages",
+            "type": "array"
+          },
           "rejected_at": {
             "items": {
               "type": "number"
@@ -11197,7 +11262,8 @@
           "confirmed_summary",
           "rejected_at",
           "first_message_id",
-          "stances"
+          "stances",
+          "marked_messages"
         ],
         "title": "TeacherScenarioView",
         "type": "object"

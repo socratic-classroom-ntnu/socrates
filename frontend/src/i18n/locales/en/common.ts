@@ -59,12 +59,6 @@ const common: Shape<typeof zhHant> = {
     title: 'Coming soon',
     body: 'This feature is still being built and will open later.',
     back: 'Back to home',
-    account: 'Personal settings will live here. You can switch the language from the account menu.',
-    activity: 'The activity page is still being built. Your conversation with Socrates will start here.',
-    live: 'Live progress will live here: where each student is on each question.',
-    analysis: 'Class analysis will live here: stance distribution, completions, and how many changed their stance.',
-    aiAnalysis: 'AI analysis is still being built. It will later organize class-level patterns from confirmed viewpoints.',
-    toCourse: 'Back to the course',
   },
   dateTime: {
     chooseDate: 'Choose a date',

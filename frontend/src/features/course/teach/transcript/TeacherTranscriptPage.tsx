@@ -13,6 +13,7 @@ import { TranscriptState } from './TranscriptStates'
 import { TranscriptTrack } from './TranscriptTrack'
 import { isStopped, isTalkingOn, stopKind, type Stop, type Transcript } from './transcriptModel'
 import { studentName, type T } from './transcriptText'
+import { markedMessages } from '../analysis/types'
 
 const REFRESH_MS = 10_000
 
@@ -62,8 +63,8 @@ export function TeacherTranscriptPage() {
     body = <>
       {banner && <p className={`transcript-banner transcript-banner--${banner}`} role="status">{t(`transcript.banner.${banner === 'completed' && !stopped ? 'completedOpen' : banner}`)}</p>}
       <div className="transcript-body">
-        <TranscriptChat ref={chat} attempt={attempt} studentName={name} footer={footer} onViewing={setViewing} />
-        <TranscriptTrack attempt={attempt} name={name} viewing={viewing ?? own} onJump={target => chat.current?.jumpTo(target)} />
+        <TranscriptChat ref={chat} attempt={attempt} studentName={name} footer={footer} onViewing={setViewing} marked={markedMessages(attempt)} />
+        <TranscriptTrack attempt={attempt} name={name} viewing={viewing ?? own} onJump={target => chat.current?.jumpTo(target)} onJumpMessage={id => chat.current?.jumpToMessage(id)} />
       </div>
     </>
   }

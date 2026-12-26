@@ -3,25 +3,51 @@
 .teacher-live__title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .teacher-live__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
-.live-summaries { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
-.live-summary-card {
-  min-width: 0; padding: 16px 18px; border: 1px solid #DDE4E0; border-radius: 12px; background: var(--ui-color-panel);
+/* 全班比例條：點色段只看那一群，再點一次回到全部 */
+.live-share { display: flex; flex-direction: column; gap: 16px; padding: 20px 24px; border: 1px solid var(--ui-color-line); border-radius: 12px; background: var(--ui-color-panel); }
+.live-share__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.live-share__head h2 { margin: 0; font-size: 17px; }
+.live-share__started { color: var(--ui-color-muted); font-size: 13px; }
+.live-bar { display: flex; gap: 3px; height: 44px; }
+.live-bar__seg { position: relative; display: flex; align-items: center; gap: 10px; min-width: 44px; padding: 0 12px; border-radius: 4px; font-size: 14px; font-weight: 700; transition: opacity 0.15s; }
+.live-bar__seg:first-child { border-radius: 10px 4px 4px 10px; }
+.live-bar__seg:last-child { border-radius: 4px 10px 10px 4px; }
+.live-bar__seg:only-child { border-radius: 10px; }
+.live-bar__seg[data-dimmed='true'] { opacity: 0.35; }
+.live-bar__seg--done { background: var(--ui-color-primary); color: var(--ui-color-on-dark); }
+.live-bar__seg--inProgress { background: color-mix(in srgb, var(--ui-color-info) 55%, var(--ui-color-panel)); color: var(--ui-color-ink); }
+.live-bar__seg--notStarted { background: var(--ui-color-border); color: var(--ui-color-ink-soft); }
+/* 整段都是按鈕（蓋在下面），字只負責顯示；段內的需要留意小膠囊浮在上面，是另一顆按鈕 */
+.live-bar__hit { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none; color: inherit; cursor: pointer; }
+.live-bar__hit:focus-visible { outline: 2px solid var(--ui-color-ink); outline-offset: 2px; }
+.live-bar__hit[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--ui-color-panel), 0 0 0 4px var(--ui-color-ink); }
+.live-bar__hit::after {
+  content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; z-index: 3; transform: translateX(-50%); padding: 6px 10px; border-radius: 8px;
+  background: var(--ui-color-ink); color: var(--ui-color-on-dark); font-size: 12px; font-weight: 400; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.12s;
 }
-.live-summary-card h2 { margin: 0 0 8px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
-.live-summary-card p { margin: 0; color: var(--ui-color-muted); font-size: 13px; line-height: 1.5; }
-.live-summary-card--attention { display: flex; align-items: center; gap: 12px; border-color: #E8D5A9; background: #FFF9E9; }
-.live-summary-card--attention > span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #F1DDA9; color: #6E5034; font-weight: 800; }
-.live-summary-card--attention p { color: #5A432D; font-weight: 700; }
+.live-bar__hit:hover::after, .live-bar__hit:focus-visible::after { opacity: 1; }
+.live-bar__label { white-space: nowrap; pointer-events: none; }
+.live-bar__flagged, .live-share__flagged-title { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.live-bar__flagged::before, .live-share__flagged-title::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--ui-color-danger); }
+.live-bar__flagged { position: relative; z-index: 1; padding: 3px 10px; border: 0; border-radius: 999px; background: var(--ui-color-panel); color: var(--ui-color-danger); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.live-bar__flagged[aria-pressed='true'], .live-share__person[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--ui-color-danger); }
+.live-share__flagged { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 14px; border-top: 1px solid var(--ui-color-line); font-size: 14px; }
+.live-share__flagged-title { margin-right: 4px; color: var(--ui-color-danger); font-weight: 700; }
+.live-share__person { min-height: 32px; padding: 4px 12px; border: 0; border-radius: 999px; background: var(--ui-color-danger-soft); color: var(--ui-color-error-ink); font: inherit; font-size: 14px; cursor: pointer; }
+.live-roster__shown { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--ui-color-ink-soft); font-size: 14px; }
+.live-roster__clear { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 5px 4px 14px; border: 1px solid var(--ui-color-border); border-radius: 999px; background: var(--ui-color-panel); color: var(--ui-color-ink); font: inherit; font-size: 14px; cursor: pointer; }
+.live-roster__clear-action { padding: 4px 12px; border-radius: 999px; background: var(--ui-color-dark); color: var(--ui-color-on-dark); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .live-bar__seg, .live-bar__hit::after { transition: none; } }
 
-.live-roster { display: flex; flex-direction: column; gap: 14px; }
-.live-roster__filters { display: flex; flex-wrap: wrap; gap: 8px; }
-.live-table-wrap { overflow-x: auto; border: 1px solid var(--ui-color-line); border-radius: 12px; background: var(--ui-color-panel); }
+.live-roster { display: flex; flex-direction: column; border: 1px solid var(--ui-color-line); border-radius: 12px; background: var(--ui-color-panel); overflow: hidden; }
+.live-roster__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px; }
+.live-roster__head h2 { margin: 0; font-size: 17px; }
+.live-table-wrap { overflow-x: auto; border-top: 1px solid var(--ui-color-line); }
 .live-table { width: 100%; min-width: 780px; border-collapse: collapse; font-size: 14px; }
 .live-table th, .live-table td { padding: 14px 16px; border-bottom: 1px solid #ECECE8; text-align: left; vertical-align: top; }
 .live-table thead th { background: #F7F6F2; color: var(--ui-color-ink-soft); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .live-table tbody th { color: var(--ui-color-ink); font-weight: 700; white-space: nowrap; }
 .live-table tbody tr:last-child > * { border-bottom: 0; }
-.live-table__attention { background: #FFFCF3; }
 .live-table__empty { padding: 36px 16px !important; color: var(--ui-color-muted); text-align: center !important; }
 .live-cell { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border-radius: 999px; background: #F0F1EF; color: #4B514D; font-size: 12px; white-space: nowrap; }
 .live-cell--confirmed { background: #E5F0EA; color: #285344; }
@@ -29,9 +55,7 @@
 .live-cell--answering { background: #F4F0E9; color: #594C3B; }
 .live-cell--confirming { background: #FFF1CF; color: #6E5034; }
 .live-cell--review { background: #F4F0E9; color: #594C3B; }
-.live-time { display: flex; flex-direction: column; gap: 4px; color: var(--ui-color-muted); white-space: nowrap; }
-.live-time__attention { color: #8A572E; font-size: 12px; font-weight: 700; }
-.teacher-live__footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding-top: 2px; color: #6A706C; font-size: 12px; }
+.live-time { color: var(--ui-color-muted); white-space: nowrap; }
 
 /* 檢視欄：只有眼睛可以點；hover 或鍵盤聚焦時在下方顯示小提示（Figma 884-15846） */
 .live-table .live-table__view { width: 64px; text-align: center; }
@@ -54,3 +78,11 @@ a.live-view:hover, a.live-view:focus-visible { background: var(--ui-color-panel-
 /* 訪客的名字後面接一個小標籤；過期訪客的名字已由後端清掉，改顯示「過期訪客 N」 */
 .student-name { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .student-name__guest { padding: 1px 7px; border-radius: 999px; background: var(--ui-color-neutral-soft); color: var(--ui-color-ink-soft); font-size: 12px; font-weight: 600; line-height: 1.5; }
+
+/* 需要留意：AI 標記危險傾向／惡意離題的學生，整列標色並寫出標記種類；標記的樣子即時頁、逐字稿與分析頁共用 */
+.live-table__attention { background: color-mix(in srgb, var(--ui-color-danger-soft) 45%, var(--ui-color-panel)); }
+.live-table__attention > th:first-child { box-shadow: inset 4px 0 0 var(--ui-color-danger); }
+.tc-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tc-mark { display: inline-flex; align-items: center; min-height: 22px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.tc-mark--danger_tendency { background: var(--ui-color-danger-soft); color: var(--ui-color-error-ink); }
+.tc-mark--malicious_off_topic { background: var(--ui-color-warn-soft); color: var(--ui-color-warn-ink); }

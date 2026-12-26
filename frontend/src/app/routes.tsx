@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 // 分組課的頁面先 import：它們帶進的全域樣式要排在外框與課程頁的 CSS 前面，後者才蓋得過。
 // 下面課程頁的 import 照搬來之前的順序排，課程與外框的樣式表之間才會照原本的順序疊。順序由 app/styleOrder.test.ts 守住。
 import {
@@ -7,12 +7,9 @@ import {
   LegacyTeacherCourseRoute,
   LegacyTeacherRoute,
 } from './legacyRoutes'
-import type { components } from '../contract/classroomTypes'
-import { useResource } from '../contract/useResource'
-import { useT } from '../i18n/useT'
 // 元件庫的樣式（CSS Modules，還沒進 @layer，D20）在所有課程頁之前載入一次，頁面傳進去的 className 才蓋得過；順序由 styleOrder.test.ts 守住
 import '../ui'
-import { ComingSoonPage, NotFoundPage } from '../components/ComingSoonPage'
+import { NotFoundPage } from '../components/ComingSoonPage'
 import { HomePage } from '../features/course/home/HomePage'
 import { JoinActivityPage } from '../features/course/join/JoinActivityPage'
 import { JoinCoursePage } from '../features/course/join/JoinCoursePage'
@@ -124,22 +121,6 @@ function legacyRedirect(pathname: string, search: string): string | null {
   return null
 }
 
-type PlaceholderKind = 'account' | 'activity' | 'live' | 'analysis' | 'aiAnalysis'
-
-
-// 教師端的佔位頁回到所屬課程；活動頁要先查活動才知道課程，查不到就回「我的授課」
-function TeachPlaceholder({ kind }: { kind: PlaceholderKind }) {
-  const { t } = useT('common')
-  const { courseId, activityId } = useParams()
-  const activity = useResource<components['schemas']['ActivityTeacherView']>(activityId ? `/activities/${activityId}` : null)
-  const owner = courseId ?? activity.data?.course_id
-  return <ComingSoonPage
-    body={t(`comingSoon.${kind}`)}
-    backTo={owner ? `/teach/courses/${owner}` : '/?tab=teach'}
-    backLabel={t('comingSoon.toCourse')}
-  />
-}
-
 export function AppRoutes() {
   const { pathname, search } = useLocation()
   const redirect = legacyRedirect(pathname, search)
@@ -225,7 +206,6 @@ export function AppRoutes() {
           <Route path="/teach/activities/:activityId" element={<TeacherLivePage />} />
           <Route path="/teach/activities/:activityId/students/:enrollmentId" element={<TeacherTranscriptPage />} />
           <Route path="/teach/activities/:activityId/analysis" element={<TeacherAnalysisPage />} />
-          <Route path="/teach/activities/:activityId/analysis/ai" element={<TeachPlaceholder kind="aiAnalysis" />} />
           <Route path="/teach/ai-settings" element={<AIConnectionPage />} />
           {/* 題庫一頁兩個分頁（mine、store）；/teach/bank 照「有自己的題目先開我的題目，沒有先開商店」轉過去 */}
           <Route path="/teach/bank" element={<BankIndexRedirect />} />

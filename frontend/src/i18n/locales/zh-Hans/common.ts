@@ -59,12 +59,6 @@ const common: Shape<typeof zhHant> = {
     title: '功能开发中',
     body: '这个功能还在建设中，之后会开放。',
     back: '返回首页',
-    account: '个人设置之后会放在这里。语言可以从账号菜单切换。',
-    activity: '活动页还在建设中，之后会从这里开始和苏格拉底对话。',
-    live: '实时状况之后会放在这里：每位学生每一题的进度。',
-    analysis: '统计分析之后会放在这里：立场分布、完成人数和改变立场的人数。',
-    aiAnalysis: 'AI 分析还在开发中，之后会从已确认的想法整理班级层级的脉络。',
-    toCourse: '回到课程',
   },
   dateTime: {
     chooseDate: '选择日期',

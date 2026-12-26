@@ -20,7 +20,7 @@ const progress: Progress = {
   status: 'open', ends_at: generatedAt + 3600, generated_at: generatedAt,
   summary: { enrolled: 4, started: 3, done: 1, attention: 1 },
   students: [
-    { metrics: null, marks: [], mark_message_ids: [], enrollment_id: 'e-1', display_name: '小安', kind: 'registered', guest_number: null, final_status: null, overall: 'in_progress', cells: [{ status: 'confirmed', turns: 4 }, { status: 'in_dialogue', turns: 3 }], review_status: 'not_started', last_activity_at: generatedAt - 120, attention: true },
+    { metrics: null, marks: ['danger_tendency'], mark_message_ids: ['m-1'], enrollment_id: 'e-1', display_name: '小安', kind: 'registered', guest_number: null, final_status: null, overall: 'in_progress', cells: [{ status: 'confirmed', turns: 4 }, { status: 'in_dialogue', turns: 3 }], review_status: 'not_started', last_activity_at: generatedAt - 120, attention: true },
     { metrics: null, marks: [], mark_message_ids: [], enrollment_id: 'e-2', display_name: '小博', kind: 'registered', guest_number: null, final_status: null, overall: 'done', cells: [{ status: 'confirmed', turns: 3 }, { status: 'confirmed', turns: 5 }], review_status: 'in_progress', last_activity_at: generatedAt - 20, attention: false },
     { metrics: null, marks: [], mark_message_ids: [], enrollment_id: 'e-3', display_name: '小慈', kind: 'registered', guest_number: null, final_status: null, overall: 'not_started', cells: [], review_status: 'not_started', last_activity_at: null, attention: false },
     { metrics: null, marks: [], mark_message_ids: [], enrollment_id: 'e-4', display_name: '小德', kind: 'registered', guest_number: null, final_status: null, overall: 'in_progress', cells: [{ status: 'confirming', turns: 2 }], review_status: 'not_started', last_activity_at: generatedAt - 30, attention: false },
@@ -67,7 +67,7 @@ afterEach(() => {
   applyLocale('zh-Hant')
 })
 
-test('renders the live header, summary cards, progress table, timestamps and privacy footer', async () => {
+test('renders the live header, the class status bar, progress table and timestamps', async () => {
   open()
   const page = await screen.findByTestId('teacher-live-page')
 
@@ -87,24 +87,25 @@ test('renders the live header, summary cards, progress table, timestamps and pri
   expect(screen.getByRole('dialog', { name: '邀請學生參加「科技與選擇」' })).toBeInTheDocument()
   expect(within(page).getByRole('link', { name: '統計分析' })).toHaveAttribute('href', '/teach/activities/a-1/analysis')
 
-  expect(within(page).getByText('已開始 3 ／ 4')).toBeInTheDocument()
-  expect(within(page).getByText('完成 1 人')).toBeInTheDocument()
-  expect(within(page).getByText('需要留意 1 人（超過 5 分鐘沒有動作）')).toBeInTheDocument()
+  expect(within(page).getByRole('heading', { name: '全班 4 人的狀態' })).toBeInTheDocument()
+  expect(within(page).getByText('3 ／ 4 人已開始')).toBeInTheDocument()
+  expect(within(page).getByText('需要留意 1 人')).toBeInTheDocument()
 
   const table = within(page).getByRole('table')
-  for (const heading of ['學生', '情境 1', '情境 2', '回顧與反思', '最後動作', '檢視']) {
+  for (const heading of ['學生', '情境 1', '情境 2', '回顧與反思', '需要留意', '最後動作', '檢視']) {
     expect(within(table).getByRole('columnheader', { name: heading })).toBeInTheDocument()
   }
   expect(within(table).getAllByText('已確認').length).toBeGreaterThan(0)
-  expect(within(table).getByText('對話中 · 3 輪')).toBeInTheDocument()
+  expect(within(table).getByText('對話中 · 4 輪')).toBeInTheDocument()
   expect(within(table).getByText('確認觀點中')).toBeInTheDocument()
   expect(within(table).getAllByText('未開始').length).toBeGreaterThan(0)
   expect(within(table).getAllByText('剛剛')).toHaveLength(2)
   expect(within(table).getByText('2 分鐘前')).toBeInTheDocument()
   // 到了回顧只代表回顧開始了，回顧與反思欄跟著 review_status，不因 overall=done 就寫已完成
   expect(within(within(table).getByRole('row', { name: /小博/ })).getByText('進行中')).toBeInTheDocument()
-  expect(within(table).getByText('⏸ 2 分鐘沒有動作')).toBeInTheDocument()
-  expect(within(page).getByText('點「檢視」的眼睛圖示，可以看這位學生的完整對話（唯讀）')).toBeInTheDocument()
+  // 需要留意只看 AI 標記：寫出標記種類，不寫閒置多久、也不寫幾句
+  expect(within(within(table).getByRole('row', { name: /小安/ })).getByText('危險傾向')).toBeInTheDocument()
+  expect(page).not.toHaveTextContent(/沒有動作|5 分鐘|\d 句/)
 })
 
 test.each([
@@ -117,6 +118,17 @@ test.each([
   const table = within(await screen.findByTestId('teacher-live-page')).getByRole('table')
   expect(within(table).getByText(label)).toHaveClass('live-cell--answering')
   expect(within(table).queryByText(/0 (輪|turns?|turnos?)/)).toBeNull()
+})
+
+test.each([
+  ['zh-Hant' as const, '對話中 · 1 輪', '對話中'],
+  ['en' as const, 'In dialogue · 1 turn', 'In dialogue'],
+])('%s: after the first answer (turn 0) it says 1 turn; without a number it shows none', async (locale, one, none) => {
+  const cell = (id: string, turns: number | null) => ({ ...progress.students[0], enrollment_id: id, display_name: id, cells: [{ status: 'in_dialogue', turns }] }) as Progress['students'][number]
+  open({ locale, view: { ...progress, students: [cell('first', 0), cell('unknown', null)] } })
+  const table = within(await screen.findByTestId('teacher-live-page')).getByRole('table')
+  expect(within(within(table).getByRole('row', { name: /first/ })).getByText(one)).toBeInTheDocument()
+  expect(within(within(table).getByRole('row', { name: /unknown/ })).getByText(none)).toBeInTheDocument()
 })
 
 test('a completed review says so, and whether its final summary was confirmed', async () => {
@@ -160,21 +172,40 @@ test('the table has one column per scenario the furthest student reached, and at
   expect(await screen.findByRole('columnheader', { name: '情境 3' })).toBeInTheDocument()
 })
 
-test('filters students and shows a count on every filter', async () => {
-  open()
-  const page = await screen.findByTestId('teacher-live-page')
-  const group = within(page).getByRole('group', { name: '篩選學生' })
-  for (const label of ['全部 4', '對話中 2', '需要留意 1', '已完成 1', '還沒開始 1']) {
-    expect(within(group).getByRole('button', { name: label })).toBeInTheDocument()
-  }
+describe('the class status bar', () => {
+  const names = (page: HTMLElement) => within(page).getAllByRole('rowheader').map(cell => cell.textContent)
+  const bar = async () => within(within(await screen.findByTestId('teacher-live-page')).getByRole('group', { name: '依狀態篩選學生，寬度代表人數佔比' }))
 
-  fireEvent.click(within(group).getByRole('button', { name: '需要留意 1' }))
-  expect(within(page).getByRole('row', { name: /小安/ })).toBeInTheDocument()
-  expect(within(page).queryByRole('row', { name: /小博/ })).toBeNull()
+  test('each segment is as wide as its number of students and shows only them; again shows everyone', async () => {
+    open()
+    const page = await screen.findByTestId('teacher-live-page')
+    const segment = (await bar()).getByRole('button', { name: '對話中 2 人 · 50%，點一下只看這群' })
+    expect(segment.parentElement).toHaveStyle({ flexGrow: 2 })
+    expect(within(page).getByText('顯示 4 ／ 4 人')).toBeInTheDocument()
+    fireEvent.click(segment)
+    expect(segment).toHaveAttribute('aria-pressed', 'true')
+    expect(names(page)).toEqual(['小安', '小德'])
+    expect(within(page).getByText('顯示 2 ／ 4 人')).toBeInTheDocument()
+    fireEvent.click(segment)
+    expect(names(page)).toHaveLength(4)
+  })
 
-  fireEvent.click(within(group).getByRole('button', { name: '還沒開始 1' }))
-  expect(within(page).getByRole('row', { name: /小慈/ })).toBeInTheDocument()
-  expect(within(page).queryByRole('row', { name: /小安/ })).toBeNull()
+  test('the flagged students are named and filter the table; showing all clears it', async () => {
+    open()
+    const page = await screen.findByTestId('teacher-live-page')
+    fireEvent.click(within(page).getByRole('button', { name: '小安 · 危險傾向' }))
+    expect(names(page)).toEqual(['小安'])
+    expect((await bar()).getByRole('button', { name: '1 需要留意' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(page).getByRole('button', { name: /目前只看：需要留意/ }))
+    expect(names(page)).toHaveLength(4)
+  })
+
+  test('an empty state has no segment, and nobody flagged leaves no flagged row', async () => {
+    open({ view: { ...progress, students: [progress.students[2]] } })
+    const page = await screen.findByTestId('teacher-live-page')
+    expect((await bar()).getAllByRole('button')).toHaveLength(1)
+    expect(page.querySelector('.live-share__flagged')).toBeNull()
+  })
 })
 
 test('reloads progress every ten seconds', async () => {
@@ -281,17 +312,16 @@ describe('the 檢視 column', () => {
     const table = within(await screen.findByTestId('teacher-live-page')).getByRole('table')
     const empty = within(table).getByText('目前沒有學生')
     expect(empty).toHaveAttribute('colspan', String(within(table).getAllByRole('columnheader').length))
-    expect(within(table).getAllByRole('columnheader')).toHaveLength(5)
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(6)
   })
 
   test.each([
-    ['en' as const, 'View', 'View Ana’s conversation', 'Click the eye icon under "View" to read this student’s full conversation (read only)'],
-    ['es' as const, 'Ver', 'Ver la conversación de Ana', 'Pulsa el icono del ojo en «Ver» para leer la conversación completa de este estudiante (solo lectura)'],
-  ])('%s: the column, the link and the footer are in that language', async (locale, heading, label, footer) => {
+    ['en' as const, 'View', 'View Ana’s conversation'],
+    ['es' as const, 'Ver', 'Ver la conversación de Ana'],
+  ])('%s: the column and the link are in that language', async (locale, heading, label) => {
     open({ locale, view: { ...progress, students: [{ ...progress.students[0], display_name: 'Ana' }] } })
     const page = await screen.findByTestId('teacher-live-page')
     expect(within(page).getByRole('columnheader', { name: heading })).toBeInTheDocument()
     expect(within(page).getByRole('link', { name: label })).toBeInTheDocument()
-    expect(within(page).getByText(footer)).toBeInTheDocument()
   })
 })

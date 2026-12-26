@@ -8,9 +8,8 @@ export type Metric = components['schemas']['SoloMetricView']
 export type DecisionFactors = components['schemas']['DecisionFactorsView']
 export type FactorScenario = components['schemas']['FactorScenarioView']
 export type FactorSource = components['schemas']['DecisionSourceView']
-export type Activity = components['schemas']['ActivityTeacherView']
-/** The stances the teacher set for the activity, in the teacher's order. */
-export type Stance = Pick<NonNullable<Activity['expansion']>['stances'][number], 'id' | 'label'>
+/** A stance of the version students answer, in the teacher's order. */
+export type Stance = { id: string; label: string }
 export type Mark = ProgressStudent['marks'][number]
 
 /** Student messages the tutor marked (危險傾向／惡意離題), by message id: the transcript outlines them. */

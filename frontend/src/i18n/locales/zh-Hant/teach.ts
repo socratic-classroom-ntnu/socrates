@@ -150,6 +150,15 @@ export default {
     noMatch: '沒有符合的活動',
   },
   analysis: {
+    viewpoints: {
+      title: '學生確認過的想法',
+      count: '{{count}} 人有確認過的想法',
+      confirmedScenarios: '已確認 {{count}} 個情境',
+      conditions: '條件：{{conditions}}',
+      blank: '（還沒說明）',
+      showAll: '看全部 {{count}} 人',
+      empty: '還沒有人確認過想法',
+    },
     views: { label: '分析範圍', class: '全班', students: '個別學生' },
     people: '{{count}} 人',
     quote: '「{{text}}」',
@@ -161,6 +170,7 @@ export default {
       precedent: '先例與長期影響', volunteer: '自願承擔犧牲', fairness: '公平與一致標準', conscience: '良心與自責',
       empathy: '對他人遭遇的感受', safety: '安全與風險分配', privacy: '個人隱私', trust: '誠信與承諾',
       welfare: '生活品質與福祉', rights: '保障個人權利',
+      other: '其他',
     },
     stances: {
       splitLabel: '已歸立場 {{placed}} 人，未納入 {{notIn}} 人',
@@ -189,6 +199,7 @@ export default {
       empty: '第一個情境還沒有導師標記的決策因素。',
       noStances: '這個活動沒有設定立場，所以沒有全班的論點分佈。可以到「個別學生」看每個人的想法。',
       notice: '決策因素是所有題目共用的通用分類，不是學生的原話。人數只算第一個情境，而且只算導師有標記的原話；之後的情境每人題目不同，不合計。',
+      noticeCounts: '人數只算第一個情境，而且只算導師有標記的原話；之後的情境每人題目不同，不合計。',
       sideLabel: '論點細節',
       pickTitle: '點一個論點或立場',
       pickHint: '點論點，看提到它的學生和原話；點立場，看這群人提到的理由。',
@@ -255,6 +266,10 @@ export default {
         method: { tutor: '導師標記', rule: '關鍵字比對' },
         unclassified: '學生的原話沒有對應到任何決策因素',
         noQuote: '學生的總結沒有能對回原話的句子，所以沒有決策因素',
+        finalStance: '最後立場',
+        currentStance: '目前立場',
+        fullStance: '看全文',
+        hideStance: '收起',
       },
     },
     engagement: {

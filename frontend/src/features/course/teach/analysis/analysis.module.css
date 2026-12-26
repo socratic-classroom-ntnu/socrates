@@ -133,15 +133,29 @@
 .change span { color: var(--ui-color-muted); }
 
 .factors { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: center; }
+.factorMap { container-type: inline-size; min-width: 0; }
 .ring { position: relative; height: 320px; }
 .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ring line { stroke: var(--ui-color-border); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.ringCenter { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; min-width: 84px; max-width: 150px; padding: 14px 12px; border: 2px solid var(--ui-color-primary); border-radius: 999px; background: var(--ui-color-primary-soft); font-size: 14px; font-weight: 800; line-height: 1.3; text-align: center; overflow-wrap: anywhere; }
+/* 中間（或方塊列最上面）的立場：學生自己的話，最多三行 */
+.stance { box-sizing: border-box; flex-basis: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 12px; border: 2px solid var(--ui-color-primary); border-radius: 24px; background: var(--ui-color-primary-soft); text-align: center; }
+.stance small { color: var(--ui-color-ink-soft); font-size: 12px; }
+.stance p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 100%; margin: 0; font-size: 14px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.stance .stanceToggle { min-height: 28px; padding: 2px 8px; font-size: 12px; }
+.ring .stance { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; min-width: 96px; max-width: min(260px, 60%); }
+.stanceFull { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--ui-color-line); border-radius: 8px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .factor { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 150px; padding: 8px 10px; border: 1.5px solid var(--ui-color-border); border-radius: 8px; background: var(--ui-color-panel); color: var(--ui-color-ink); font: inherit; font-size: 14px; text-align: center; cursor: pointer; }
-.ring .factor { position: absolute; transform: translate(-50%, -50%); }
+.ring .factor { position: absolute; transform: translate(-50%, -50%); width: min(150px, 30%); box-sizing: border-box; }
 .factor span { color: var(--ui-color-muted); font-size: 12px; }
 .factor[aria-pressed="true"] { border-color: var(--ui-color-primary); background: var(--ui-color-primary-soft); }
 .ringList { align-self: start; display: flex; flex-wrap: wrap; gap: 10px; }
+/* 太窄排不下一圈（手機）：立場放最上面，因素排成方塊 */
+@container (max-width: 399px) {
+  .ring { display: flex; flex-wrap: wrap; gap: 10px; height: auto !important; }
+  .ring svg { display: none; }
+  .ring .stance { position: static; transform: none; width: auto; max-width: none; }
+  .ring .factor { position: static; transform: none; width: 150px; }
+}
 
 .dialogue { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 20px; }
 .chat { height: 640px; display: flex; }
@@ -171,3 +185,12 @@
   .mapBody, .factors, .dialogue { grid-template-columns: minmax(0, 1fr); }
   .side { max-height: none; }
 }
+
+/* 沒有立場的活動：學生確認過的想法 */
+.viewpoints { display: flex; flex-direction: column; }
+.viewpoints header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 8px; }
+.viewpoints h3 { margin: 0; font-size: 16px; }
+.viewpoint { padding: 13px 0; border-top: 1px solid var(--ui-color-line); }
+.viewpoint div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.viewpoint p { margin: 6px 0 0; color: var(--ui-color-ink-soft); font-size: 14px; line-height: 1.6; }
+.viewpoint .viewpointPosition { color: var(--ui-color-ink); font-size: 15px; font-weight: 700; }

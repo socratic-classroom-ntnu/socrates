@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useResource } from '../../../../contract/useResource'
 import { errorMessage } from '../../../../i18n/errors'
 import { useT } from '../../../../i18n/useT'
-import { FormError } from '../../../../ui'
+import { Button, FormError } from '../../../../ui'
 import { classNames } from '../../../../ui/classNames'
 import { TranscriptChat, type ChatHandle } from '../transcript/TranscriptChat'
 import { MarkTags } from '../transcript/MarkTags'
 import { Written } from '../transcript/TranscriptCards'
 import { scenarioName, type Attempt, type Transcript } from '../transcript/transcriptModel'
-import { factorName } from './analysisText'
 import { EngagementPanel } from './EngagementPanel'
 import { nodeKind, stepsByScenario } from './journey'
 import { JumpLink, Quote } from './Quote'
+import { ringLayout, ringSpots, type RingLayout } from './ringLayout'
 import { markedMessages, type FactorScenario, type FactorSource, type Focus, type ProgressStudent } from './types'
 import styles from './analysis.module.css'
 
@@ -20,8 +20,8 @@ const TABS = ['result', 'journey', 'factors', 'dialogue', 'engagement'] as const
 export type StudentTab = typeof TABS[number]
 
 /** 個別學生：思考結果、思考脈絡、決策因素、對話歷程、思考投入。hasStances 是 false 時沒有決策因素。 */
-export function StudentAnalysisView({ activityId, student, name, scenarios, hasStances, tab: asked, onTab }: {
-  activityId: string; student: ProgressStudent; name: string; scenarios: FactorScenario[]; hasStances: boolean
+export function StudentAnalysisView({ activityId, student, name, scenarios, factorName, hasStances, tab: asked, onTab }: {
+  activityId: string; student: ProgressStudent; name: string; scenarios: FactorScenario[]; factorName(factorId: string): string; hasStances: boolean
   tab: string | null; onTab(tab: StudentTab): void
 }) {
   const { t } = useT('teach')
@@ -66,9 +66,9 @@ export function StudentAnalysisView({ activityId, student, name, scenarios, hasS
     <div role="tabpanel" aria-label={t(`analysis.student.tabs.${tab}`)}>
       {!started ? <p className={styles.empty}>{t('analysis.student.notStarted')}</p>
         : !attempt ? (transcript.error ? <FormError role="alert">{errorMessage(t, transcript.error)}</FormError> : <div aria-busy="true" />)
-        : tab === 'result' ? <ResultTab attempt={attempt} scenarios={mine} onQuote={show} />
+        : tab === 'result' ? <ResultTab factorName={factorName} attempt={attempt} scenarios={mine} onQuote={show} />
         : tab === 'journey' ? <JourneyTab attempt={attempt} onQuote={show} />
-        : tab === 'factors' ? <FactorsTab attempt={attempt} scenarios={mine} onQuote={show} />
+        : tab === 'factors' ? <FactorsTab factorName={factorName} attempt={attempt} scenarios={mine} onQuote={show} />
         : tab === 'engagement' ? <EngagementPanel metrics={student.metrics} attempt={attempt} onQuote={show} />
         : <div className={styles.dialogue}>
           <div className={styles.chat}><TranscriptChat ref={chat} attempt={attempt} studentName={name} footer="" marked={markedMessages(attempt)} focus={focus} startAtTop /></div>
@@ -87,7 +87,7 @@ export function StudentAnalysisView({ activityId, student, name, scenarios, hasS
 }
 
 /** 思考結果：目前立場與核心理由，下面三張卡是判斷條件、思考轉變、尚未釐清。 */
-function ResultTab({ attempt, scenarios, onQuote }: { attempt: Attempt; scenarios: FactorScenario[]; onQuote(focus: Focus): void }) {
+function ResultTab({ attempt, scenarios, factorName, onQuote }: { factorName(factorId: string): string; attempt: Attempt; scenarios: FactorScenario[]; onQuote(focus: Focus): void }) {
   const { t } = useT('teach')
   const final = attempt.final_summary
   const last = [...attempt.scenarios].reverse().find(scenario => scenario.confirmed_summary) ?? null
@@ -105,7 +105,7 @@ function ResultTab({ attempt, scenarios, onQuote }: { attempt: Attempt; scenario
       <h3>{t('analysis.student.result.position')}</h3>
       <p className={styles.heroPosition}><Written text={final?.final_position ?? summary?.current_position ?? ''} /></p>
       <h3>{t('analysis.student.result.reason')}</h3>
-      {factors.length > 0 && <ul className={styles.heroTags}>{factors.map(factor => <li key={factor.factor_id}>{factorName(t, factor.factor_id)}</li>)}</ul>}
+      {factors.length > 0 && <ul className={styles.heroTags}>{factors.map(factor => <li key={factor.factor_id}>{factorName(factor.factor_id)}</li>)}</ul>}
       <p><Written text={final?.reasoning_style ?? summary?.reason_summary ?? ''} /></p>
     </article>
     <div className={styles.cards}>
@@ -188,36 +188,45 @@ function factorRows(scenarios: FactorScenario[]): FactorRow[] {
 // 圍成一圈放得下的因素數；更多就改成一排排的方塊
 const RING = 6
 
-/** 決策因素：立場在中間，因素圍一圈，點一個看原句。 */
-function FactorsTab({ attempt, scenarios, onQuote }: { attempt: Attempt; scenarios: FactorScenario[]; onQuote(focus: Focus): void }) {
+/** 決策因素：學生的立場在中間，因素圍一圈，點一個看原句。 */
+function FactorsTab({ attempt, scenarios, factorName, onQuote }: { factorName(factorId: string): string; attempt: Attempt; scenarios: FactorScenario[]; onQuote(focus: Focus): void }) {
   const { t } = useT('teach')
   const rows = factorRows(scenarios)
   const [picked, setPicked] = useState<string | null>(null)
+  const [ringRef, layout] = useRingLayout()
+  const [opened, setOpened] = useState<string | null>(null)
+  const fullId = useId()
   if (scenarios.length === 0) return <p className={styles.empty}>{t('analysis.student.result.none')}</p>
   if (rows.length === 0) return <p className={styles.empty}>{t(scenarios.some(item => item.evidence_status === 'unclassified') ? 'analysis.student.factors.unclassified' : 'analysis.student.factors.noQuote')}</p>
 
   const current = rows.find(row => row.id === picked) ?? rows[0]
   const inScenarios = (row: FactorRow) => t('analysis.student.scenario', { number: [...new Set(row.sources.map(source => source.scenario + 1))].join(t('analysis.comma')) })
-  const center = scenarios.find(item => item.scenario_index === 0)?.stance_label ?? t('analysis.arguments.unplaced')
+  // 有最後總結就用最後立場，否則用最近一個確認過的情境；兩者都是學生的自由文字
+  const final = attempt.final_summary
+  const stance = final?.final_position ?? [...attempt.scenarios].reverse().find(item => item.confirmed_summary)?.confirmed_summary?.current_position ?? ''
   const ring = rows.length <= RING
-  const spots = rows.map((_, index) => {
-    const angle = -Math.PI / 2 + ((index + (rows.length % 2 === 0 ? 0.5 : 0)) / rows.length) * Math.PI * 2
-    return { left: 50 + Math.cos(angle) * 35, top: 50 + Math.sin(angle) * 37 }
-  })
+  const spots = ring ? ringSpots(rows.length) : []
+  // 量到高度前（和測試環境）先照百分比放
+  const top = (index: number) => layout ? `${layout.factors[index]}px` : `${spots[index].y}%`
+  const percent = (y: number) => y / layout!.height * 100
   return <div className={styles.factors}>
-    <div className={ring ? styles.ring : styles.ringList}>
-      {ring && <>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{spots.map((spot, index) => <line key={index} x1={50} y1={50} x2={spot.left} y2={spot.top} />)}</svg>
-        <span className={styles.ringCenter}>{center}</span>
-      </>}
+    <div className={styles.factorMap}>
+    <div ref={ringRef} className={ring ? styles.ring : styles.ringList} style={ring && layout ? { height: layout.height } : undefined}>
+      {ring && <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{spots.map((spot, index) =>
+        <line key={index} x1={50} y1={layout ? percent(layout.center) : 50} x2={spot.x} y2={layout ? percent(layout.factors[index]) : spot.y} />)}</svg>}
+      <StanceBlock label={t(`analysis.student.factors.${final ? 'finalStance' : 'currentStance'}`)} text={stance} count={rows.length} top={ring && layout ? layout.center : undefined}
+        fullId={fullId} open={opened === stance} onToggle={() => setOpened(opened === stance ? null : stance)} />
       {rows.map((row, index) => <button key={row.id} type="button" aria-pressed={row.id === current.id} className={styles.factor}
-        style={ring ? { left: `${spots[index].left}%`, top: `${spots[index].top}%` } : undefined} onClick={() => setPicked(row.id)}>
-        <strong>{factorName(t, row.id)}</strong>
+        data-above={ring ? spots[index].above : undefined} style={ring ? { left: `${spots[index].x}%`, top: top(index) } : undefined} onClick={() => setPicked(row.id)}>
+        <strong>{factorName(row.id)}</strong>
         <span>{inScenarios(row)}</span>
       </button>)}
     </div>
+    {/* 全文放在圖外面，才不會和因素疊在一起 */}
+    <p id={fullId} className={styles.stanceFull} hidden={opened !== stance}>{opened === stance && stance}</p>
+    </div>
     <article className={styles.box}>
-      <h3>{factorName(t, current.id)}</h3>
+      <h3>{factorName(current.id)}</h3>
       <p className={styles.muted}>{t('analysis.student.factors.quotesTitle')}</p>
       {current.sources.map(source => <div key={`${source.scenario}-${source.message_id}-${source.start}`} className={styles.point}>
         <Quote source={source} onQuote={onQuote} />
@@ -226,5 +235,52 @@ function FactorsTab({ attempt, scenarios, onQuote }: { attempt: Attempt; scenari
         })}</p>
       </div>)}
     </article>
+  </div>
+}
+
+/** 中間框和因素方塊的高度會隨字數、語言、寬度、按鈕改變，所以量了再排；手機版的方塊列和超過一圈的清單不用排。 */
+function useRingLayout() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [layout, setLayout] = useState<RingLayout | null>(null)
+  useLayoutEffect(() => {
+    const ring = ref.current
+    const center = ring?.querySelector<HTMLElement>(':scope > [data-count]')
+    if (!ring || !center) return
+    const factors = [...ring.querySelectorAll<HTMLElement>(':scope > button')]
+    const measure = () => {
+      const absolute = getComputedStyle(center).position === 'absolute'
+      const next = absolute ? ringLayout(ringSpots(factors.length), center.offsetHeight, factors.map(factor => factor.offsetHeight)) : null
+      setLayout(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    for (const element of [ring.parentElement!, center, ...factors]) observer.observe(element)
+    return () => observer.disconnect()
+  })
+  return [ref, layout] as const
+}
+
+/** 立場最多三行；放不下時可以展開，全文排在圖的下面，不蓋到因素。 */
+function StanceBlock({ label, text, count, top, fullId, open, onToggle }: { label: string; text: string; count: number; top?: number; fullId: string; open: boolean; onToggle(): void }) {
+  const { t } = useT('teach')
+  const body = useRef<HTMLParagraphElement>(null)
+  const [clipped, setClipped] = useState(false)
+  useLayoutEffect(() => {
+    const element = body.current
+    if (!element) return
+    const measure = () => setClipped(element.scrollHeight > element.clientHeight + 1)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [text, count])
+  return <div className={styles.stance} data-count={count} style={top === undefined ? undefined : { top }}>
+    <small>{label}</small>
+    <p ref={body}><Written text={text} /></p>
+    {(clipped || open) && <Button variant="quiet" className={styles.stanceToggle} aria-expanded={open} aria-controls={fullId} onClick={onToggle}>
+      {t(open ? 'analysis.student.factors.hideStance' : 'analysis.student.factors.fullStance')}
+    </Button>}
   </div>
 }

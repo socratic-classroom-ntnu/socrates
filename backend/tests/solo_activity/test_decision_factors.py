@@ -349,3 +349,33 @@ def test_every_factor_code_can_travel_with_a_quote_without_blocking_the_reply():
     for key in CATALOG:
         turn = tagged({"message_ref": "m1", "quote": "我自己來", "factor_ids": [key]})
         assert check("solo_tutor", turn, context=context) == "", key
+
+
+def test_the_stances_are_those_of_the_version_students_answer(client, tutor):
+    """Publish, save another narrative without publishing (the draft loses its stance space),
+    then a student answers: the statistics still carry the published stances."""
+    s = setup(client)
+    switch(client, s["teacher"])
+    path = f"/api/v2/activities/{s['activity_id']}"
+    space = {
+        "stances": [
+            {"id": "s1", "label": "拉桿", "description": "救五個人"},
+            {"id": "s2", "label": "不拉", "description": "不能主動害人"},
+        ],
+        "tutor_goal": "分辨",
+        "probe_hints": ["為什麼？"],
+    }
+    ok(client.put(f"{path}/expansion", json=space))
+    ok(client.post(f"{path}/publish"))
+    draft = ok(client.get(path))["draft"]
+    saved = ok(client.put(path, json={**draft, "scenario": "另一段敘述"}))
+    assert saved["expansion"] is None
+    expected = [
+        {"stance_id": "s1", "stance_label": "拉桿"},
+        {"stance_id": "s2", "stance_label": "不拉"},
+    ]
+    assert ok(read(client, s))["stance_space"] == expected
+    switch(client, s["student"])
+    start_and_answer(client, s["activity_id"], tutor)
+    switch(client, s["teacher"])
+    assert ok(read(client, s))["stance_space"] == expected

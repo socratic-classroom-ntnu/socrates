@@ -47,19 +47,20 @@ const progress: S['SoloActivityProgressView'] = {
 
 const placed = (stance_id: string | null, stance_label: string | null, ids: string[], message_id = 'a1'): S['FactorScenarioView'] => ({
   scenario_index: 0, current_position: '', stance_id, stance_label, evidence_status: ids.length ? 'classified' : 'unclassified',
-  factors: ids.map(factor_id => ({ factor_id, sources: [source(message_id, factor_id === 'lives' ? SAID : '每個人的命都一樣重')] })),
+  factors: ids.map(factor_id => ({ factor_id, factor_label: null, sources: [source(message_id, factor_id === 'lives' ? SAID : '每個人的命都一樣重')] })),
 })
 const factors: S['DecisionFactorsView'] = {
-  activity_id: 'a-1', revision_id: 'r-1', taxonomy_version: '2',
+  activity_id: 'a-1', revision_id: 'r-1', taxonomy_source: 'catalog', taxonomy_version: '2', factors: [],
+  stance_space: [['s1', '拉桿'], ['s2', '不拉'], ['s3', '看情況']].map(([stance_id, stance_label]) => ({ stance_id, stance_label })),
   stances: [
-    { stance_id: 's1', stance_label: '拉桿', student_count: 2, classified_count: 1, factors: [{ factor_id: 'lives', student_count: 1 }, { factor_id: 'fairness', student_count: 1 }] },
-    { stance_id: 's2', stance_label: '不拉', student_count: 1, classified_count: 1, factors: [{ factor_id: 'lives', student_count: 1 }] },
+    { stance_id: 's1', stance_label: '拉桿', student_count: 2, classified_count: 1, factors: [{ factor_id: 'lives', factor_label: null, student_count: 1 }, { factor_id: 'fairness', factor_label: null, student_count: 1 }] },
+    { stance_id: 's2', stance_label: '不拉', student_count: 1, classified_count: 1, factors: [{ factor_id: 'lives', factor_label: null, student_count: 1 }] },
     { stance_id: null, stance_label: null, student_count: 1, classified_count: 0, factors: [] },
   ],
   students: [
     { enrollment_id: 'e-1', display_name: '學生1', scenarios: [
       placed('s1', '拉桿', ['lives', 'fairness']),
-      { ...placed(null, null, []), scenario_index: 1, evidence_status: 'classified', factors: [{ factor_id: 'lives', sources: [source('b1', '我不會推', 'rule')] }] },
+      { ...placed(null, null, []), scenario_index: 1, evidence_status: 'classified', factors: [{ factor_id: 'lives', factor_label: null, sources: [source('b1', '我不會推', 'rule')] }] },
     ] },
     { enrollment_id: 'e-2', display_name: '學生2', scenarios: [placed('s1', '拉桿', [])] },
     { enrollment_id: 'e-3', display_name: '學生3', scenarios: [placed(null, null, [])] },
@@ -71,7 +72,7 @@ const STANCES = [['s1', '拉桿'], ['s2', '不拉'], ['s3', '看情況']].map(([
 const activity = (stances: typeof STANCES | null = STANCES, actions: S['ActivityTeacherView']['available_actions'] = ['end_now']): S['ActivityTeacherView'] => ({
   id: 'a-1', course_id: 'c-1', status: 'open', locked: true, has_unpublished_changes: false, revision: 1,
   draft: { title: progress.title, scenario: '一輛失控的電車正駛向五名工人。', ends_at: T0 + 3600 },
-  expansion: stances && { stances, tutor_goal: '分辨', probe_hints: ['為什麼？'] }, starts_at: T0 - 60, ends_at: T0 + 3600, available_actions: actions,
+  expansion: stances && { stances, tutor_goal: '分辨', probe_hints: ['為什麼？'], reasons: [] }, starts_at: T0 - 60, ends_at: T0 + 3600, available_actions: actions,
 })
 
 const talked = (): Attempt => ({
@@ -83,12 +84,22 @@ const talked = (): Attempt => ({
   messages: [message('a1', 'student', `${SAID}我會拉。`, T0), message('b1', 'student', '我不會推。', T0 + 100, { scenario_index: 1 })],
 })
 
+const viewpoints = (count = 6): S['SoloActivityAnalysisView'] => ({
+  activity_id: 'a-1', title: progress.title, course_id: 'c-1', course_name: '科技倫理', status: 'open', ends_at: T0 + 3600, generated_at: T0, revision_id: 'r-1',
+  summary: { enrolled: 8, started: 7, done: 1, in_progress: 6 },
+  students: students.slice(0, count + 1).map((item, index) => ({
+    enrollment_id: item.enrollment_id, display_name: item.display_name, kind: item.kind, guest_number: item.guest_number, final_status: null,
+    marks: [], mark_message_ids: [], final_summary: null, confirmed_scenarios: index === count ? 0 : index === 0 ? 2 : 1,
+    current_position: `想法${index + 1}`, reason_summary: index === 1 ? '' : `理由${index + 1}`, relevant_conditions: index === 0 ? ['不波及別人', '沒有別的辦法'] : [],
+  })),
+})
 type Options = { url?: string; locale?: 'zh-Hant' | 'zh-Hans' | 'en' | 'es'; stances?: typeof STANCES | null; attempt?: Attempt; routes?: Record<string, unknown> }
 function open({ url = '', locale = 'zh-Hant', stances = STANCES, attempt: given = talked(), routes = {} }: Options = {}) {
   const calls = mockApi({
     'GET /auth/me': { ...signedInTeacher, locale },
     'GET /solo/activities/a-1/progress': progress,
-    'GET /solo/activities/a-1/decision-factors': factors,
+    'GET /solo/activities/a-1/decision-factors': stances ? factors : { ...factors, stance_space: [] },
+    'GET /solo/activities/a-1/analysis': viewpoints(),
     'GET /activities/a-1': activity(stances),
     ...Object.fromEntries(students.map(item => [`GET /solo/activities/a-1/students/${item.enrollment_id}/attempt`, transcript({ attempt: given })])),
     ...routes,
@@ -170,11 +181,11 @@ describe('the whole class: one page of arguments', () => {
   const said = (id: number, stance_id: string | null, ids: string[]): S['FactorStudentView'] => ({
     enrollment_id: `e-${id}`, display_name: `學生${id}`,
     scenarios: [{ ...placed(stance_id, STANCES.find(item => item.id === stance_id)?.label ?? null, []), evidence_status: 'classified',
-      factors: ids.map(factor_id => ({ factor_id, sources: [source('a1', `${factor_id}原話${id}`)] })) },
+      factors: ids.map(factor_id => ({ factor_id, factor_label: null, sources: [source('a1', `${factor_id}原話${id}`)] })) },
     // 後面情境同時提到的不算
-    { ...placed(null, null, []), scenario_index: 1, evidence_status: 'classified', factors: ['law', 'lives'].map(factor_id => ({ factor_id, sources: [source('b1', '後來說的')] })) }],
+    { ...placed(null, null, []), scenario_index: 1, evidence_status: 'classified', factors: ['law', 'lives'].map(factor_id => ({ factor_id, factor_label: null, sources: [source('b1', '後來說的')] })) }],
   })
-  const count = (factor_id: string, student_count: number) => ({ factor_id, student_count })
+  const count = (factor_id: string, student_count: number) => ({ factor_id, factor_label: null, student_count })
   const group: S['DecisionFactorsView'] = {
     ...factors,
     stances: [
@@ -382,4 +393,195 @@ describe('one student', () => {
     fireEvent.click(screen.getByRole('button', { name: '尚未開始' }))
     expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['學生7尚未開始'])
   })
+})
+
+describe('reasons written for this question', () => {
+  const own = (id: string) => ({ lives: '能救幾個人', fairness: '對每個人一視同仁', other: '其他' }[id] as string)
+  const relabel = <T extends { factor_id: string }>(factor: T) => ({ ...factor, factor_label: own(factor.factor_id) })
+  const reasons: S['DecisionFactorsView'] = {
+    ...factors, taxonomy_source: 'activity', taxonomy_version: 'r-1',
+    factors: ['lives', 'fairness', 'other'].map(id => ({ factor_id: id, factor_label: own(id) })),
+    stance_space: [...STANCES, { id: 's4', label: '版本裡才有' }].map(item => ({ stance_id: item.id, stance_label: item.label })),
+    stances: factors.stances.map((row, index) => ({
+      ...row, factors: [...row.factors.map(relabel), ...(index === 1 ? [{ factor_id: 'other', factor_label: '其他', student_count: 1 }] : [])],
+    })),
+    students: factors.students.map(item => ({ ...item, scenarios: item.scenarios.map(one => ({ ...one, factors: one.factors.map(relabel) })) })),
+  }
+  const routes = { 'GET /solo/activities/a-1/decision-factors': reasons }
+  const COUNTS = '人數只算第一個情境，而且只算導師有標記的原話；之後的情境每人題目不同，不合計。'
+
+  test('the map and the list use the list’s names, every stance of that version, and keep only the counting note', async () => {
+    open({ routes })
+    const view = await page()
+    expect(within(view).getByRole('button', { name: /^能救幾個人，/ })).toBeInTheDocument()
+    expect(within(side()).getByText('能救幾個人')).toBeInTheDocument()
+    expect(within(view).queryByText('減少總傷亡')).toBeNull()
+    // 0 人的角：看情況、以及只在那一版裡的立場
+    for (const name of ['看情況 0 人', '版本裡才有 0 人']) expect(within(view).getByRole('button', { name })).toBeInTheDocument()
+    expect(within(view).getByText(COUNTS)).toBeInTheDocument()
+    expect(within(view).queryByText(/通用分類/)).toBeNull()
+  })
+
+  test.each([['zh-Hant', '其他'], ['zh-Hans', '其他'], ['en', 'Other'], ['es', 'Otro']] as const)('「其他」 is translated: %s', async (locale, name) => {
+    open({ locale, routes })
+    const view = await page()
+    await waitFor(() => expect(within(view).getByRole('button', { name: new RegExp(`^${name}[，,]`) })).toBeInTheDocument())
+  })
+
+  test('a student’s factors and result use the list’s names', async () => {
+    open({ url: '?view=students&student=e-1&tab=factors', routes })
+    const view = await page()
+    expect(await within(view).findByRole('heading', { name: '能救幾個人' })).toBeInTheDocument()
+    expect(within(view).queryByText('減少總傷亡')).toBeNull()
+    fireEvent.click(within(view).getByRole('tab', { name: '思考結果' }))
+    expect(within(view).getAllByRole('listitem').map(item => item.textContent)).toContain('能救幾個人')
+  })
+
+  test('a name of 40 characters is cut on the map and whole in the list and the detail', async () => {
+    const long = '能多救幾個人是最重要的考量，即使代價是必須有另一個人因此受害也一樣要這樣選才對喔'
+    expect(long).toHaveLength(40)
+    const rename = <T extends { factor_id: string; factor_label: string | null }>(item: T) => (item.factor_id === 'lives' ? { ...item, factor_label: long } : item)
+    open({ routes: { 'GET /solo/activities/a-1/decision-factors': {
+      ...reasons, factors: reasons.factors.map(rename),
+      stances: reasons.stances.map(row => ({ ...row, factors: row.factors.map(rename) })),
+    } } })
+    const view = await page()
+    const node = within(view).getByRole('button', { name: new RegExp(`^${long}，`) })
+    expect(node.querySelector('title')).toHaveTextContent(long)
+    const drawn = node.querySelector('text:last-child')!.textContent!
+    expect(drawn.endsWith('…')).toBe(true)
+    expect(long.startsWith(drawn.slice(0, -1))).toBe(true)
+    expect(within(side()).getByText(long)).toBeInTheDocument()
+    fireEvent.click(node)
+    expect(within(side()).getByRole('heading', { name: long })).toBeInTheDocument()
+  })
+
+  test('the shared catalog keeps its names and the whole note', async () => {
+    open()
+    const view = await page()
+    expect(within(view).getByRole('button', { name: /^減少總傷亡，/ })).toBeInTheDocument()
+    expect(within(view).getByText(`決策因素是所有題目共用的通用分類，不是學生的原話。${COUNTS}`)).toBeInTheDocument()
+    expect(within(view).queryByRole('button', { name: '版本裡才有 0 人' })).toBeNull()
+  })
+})
+
+test('a draft that lost its stances still shows those of the version students answer', async () => {
+  open({ routes: { 'GET /activities/a-1': activity(null) } })
+  const view = await page()
+  expect(within(view).queryByText(/這個活動沒有設定立場/)).toBeNull()
+  expect(within(view).getByRole('button', { name: '看情況 0 人' })).toBeInTheDocument()
+  fireEvent.click(within(view).getByRole('tab', { name: '個別學生' }))
+  expect(await within(view).findByRole('tab', { name: '決策因素' })).toBeInTheDocument()
+})
+
+describe('class without stances: what each student confirmed', () => {
+  const list = () => screen.findByRole('region', { name: '學生確認過的想法' })
+
+  test('name, position, reason and conditions under the note; the first four until asked for all', async () => {
+    open({ stances: null })
+    const view = await list()
+    expect(screen.getByText(/這個活動沒有設定立場/)).toBeInTheDocument()
+    expect(within(view).getByText('6 人有確認過的想法')).toBeInTheDocument()
+    expect(within(view).getByText('想法1')).toBeInTheDocument()
+    expect(within(view).getByText('理由1')).toBeInTheDocument()
+    expect(within(view).getByText('條件：不波及別人；沒有別的辦法')).toBeInTheDocument()
+    expect(within(view).getByText('已確認 2 個情境')).toBeInTheDocument()
+    expect(within(view).getByText('（還沒說明）')).toBeInTheDocument()
+    expect(within(view).queryByText('想法5')).toBeNull()
+    fireEvent.click(within(view).getByRole('button', { name: '看全部 6 人' }))
+    expect(within(view).getByText('想法6')).toBeInTheDocument()
+    expect(within(view).queryByText('想法7')).toBeNull()
+    expect(screen.queryByText(/示意資料|完成概況|AI 分析/)).toBeNull()
+    expect(screen.queryByRole('link', { name: /AI/ })).toBeNull()
+  })
+
+  test('a name opens that student', async () => {
+    open({ stances: null })
+    fireEvent.click(within(await list()).getByRole('button', { name: '學生1' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('view=students&student=e-1')
+  })
+
+  test('says so when nobody has confirmed anything', async () => {
+    open({ stances: null, routes: { 'GET /solo/activities/a-1/analysis': viewpoints(0) } })
+    expect(await screen.findByText('還沒有人確認過想法')).toBeInTheDocument()
+  })
+
+  test.each([['zh-Hans', '学生确认过的想法'], ['en', null], ['es', null]] as const)('every language has the list: %s', async (locale, title) => {
+    open({ locale, stances: null })
+    const view = await page()
+    await waitFor(() => expect(view.querySelector('h3')).not.toBeNull())
+    if (title) expect(view.querySelector('h3')).toHaveTextContent(title)
+    expect(view.textContent).not.toMatch(/analysis\./)
+  })
+})
+
+describe('decision factors: the student’s own position in the middle', () => {
+  const url = '?view=students&student=e-1&tab=factors'
+  const FINAL = '我不願主動讓一個人死亡，來換取更多人的生命。'
+  /** 中途改變立場、還沒有最後總結：情境 1 拉桿，情境 2 改了。 */
+  const changed = (): Attempt => ({ ...talked(), final_summary: null, final_status: null })
+  const panel = () => screen.findByRole('tabpanel', { name: '決策因素' })
+  const manyFactors = (count: number): S['DecisionFactorsView'] => ({
+    ...factors, students: [{ enrollment_id: 'e-1', display_name: '學生1', scenarios: [placed('s1', '拉桿', ['lives', 'fairness', 'duty', 'rights', 'intent', 'consent', 'rules'].slice(0, count))] }],
+  })
+
+  test('with a final summary it is the final position, not the first scenario’s stance', async () => {
+    open({ url })
+    const view = await panel()
+    expect(await within(view).findByText('最後立場')).toBeInTheDocument()
+    expect(within(view).getByText(FINAL, { selector: 'div p' })).toBeInTheDocument()
+    expect(within(view).queryByText('目前立場')).toBeNull()
+    expect(within(view).queryByText('拉桿')).toBeNull()
+    expect(within(view).queryByRole('button', { name: '看全文' })).toBeNull()
+  })
+
+  test('without one it is the position of the latest confirmed scenario, after a change of mind', async () => {
+    open({ url, attempt: changed() })
+    const view = await panel()
+    expect(await within(view).findByText('目前立場')).toBeInTheDocument()
+    expect(within(view).getByText('不推陌生人', { selector: 'div p' })).toBeInTheDocument()
+    expect(within(view).queryByText('拉桿')).toBeNull()
+    expect(within(view).queryByText('最後立場')).toBeNull()
+  })
+
+  test('more reasons than the ring holds: the position is still shown, above them', async () => {
+    open({ url, attempt: changed(), routes: { 'GET /solo/activities/a-1/decision-factors': manyFactors(7) } })
+    const view = await panel()
+    const stance = await within(view).findByText('不推陌生人', { selector: 'div p' })
+    const first = within(view).getByRole('button', { name: /^減少總傷亡/ })
+    expect(stance.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(view.querySelector('svg')).toBeNull()
+  })
+
+  test('a position that does not fit can be opened in full, and closed again', async () => {
+    const scroll = jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200)
+    const client = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(57)
+    const long = `${'我覺得要看那個人有沒有自己選擇的機會，'.repeat(40)}所以不能一概而論。`
+    const attempt = talked()
+    attempt.final_summary!.final_position = long
+    open({ url, attempt })
+    const view = await panel()
+    const button = await within(view).findByRole('button', { name: '看全文' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    const full = document.getElementById(button.getAttribute('aria-controls') as string) as HTMLElement
+    expect(full).not.toBeVisible()
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(full).toBeVisible()
+    expect(full).toHaveTextContent(long)
+    // 全文在圖外面
+    expect(button.closest('[data-count]')!.parentElement).not.toContainElement(full)
+    fireEvent.click(within(view).getByRole('button', { name: '收起' }))
+    expect(full).not.toBeVisible()
+    scroll.mockRestore()
+    client.mockRestore()
+  })
+
+  test.each([['zh-Hant', '最後立場', '目前立場'], ['zh-Hans', '最后立场', '目前立场'], ['en', 'Final position', 'Current position'], ['es', 'Postura final', 'Postura actual']] as const)(
+    'both labels in every language: %s', async (locale, final, current) => {
+      open({ url, locale })
+      expect(await screen.findByText(final)).toBeInTheDocument()
+      open({ url, locale, attempt: changed() })
+      expect(await screen.findByText(current)).toBeInTheDocument()
+    })
 })

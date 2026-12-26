@@ -3,12 +3,14 @@ import { useT } from '../../../../i18n/useT'
 import { Button } from '../../../../ui'
 import { classNames } from '../../../../ui/classNames'
 import type { DecisionFactors, Stance } from './types'
-import { buildArgumentMap, HEIGHT, LABEL_BASELINE, WIDTH, type ArgumentEdge, type ArgumentNode, type Corner, type StanceCount, textWidth } from './argumentMap'
+import { buildArgumentMap, HEIGHT, LABEL_BASELINE, WIDTH, type ArgumentEdge, type ArgumentNode, type Corner, type StanceCount, textWidth, shorten } from './argumentLayout'
 import { StanceMark, toneClass } from './StanceMark'
-import { factorName } from './analysisText'
+import { factorNamer } from './analysisText'
 import styles from './analysis.module.css'
 
 const RANKED = 6
+/** 本題清單的理由名稱最長 40 字，圖上只放得下這麼寬；完整名稱在提示、右側清單和細節裡。 */
+const NODE_LABEL_MAX = 140
 const LABEL_SIZE = 13
 /** 展開理由時先列出的學生數，其餘按了才列。 */
 const FIRST_PEOPLE = 2
@@ -61,10 +63,16 @@ export function ArgumentMap({ factors, stances, nameOf, summary, onOpenStudent }
   const { t } = useT('teach')
   // 每十秒重讀一次；內容沒變就不重排，點不會動，也不花時間
   const content = JSON.stringify(factors)
-  const model = useMemo(() => buildArgumentMap(JSON.parse(content) as DecisionFactors, stances, {
-    factorWidth: id => textWidth(factorName(t, id), LABEL_SIZE) + 6,
-    corner: (label, count) => t('analysis.arguments.corner', { label, count }),
-  }), [content, stances, t])
+  const { model, name, short } = useMemo(() => {
+    const data = JSON.parse(content) as DecisionFactors
+    const name = factorNamer(t, data)
+    // 通用分類的名字都短，照原樣
+    const short = data.taxonomy_source === 'activity' ? (id: string) => shorten(name(id), NODE_LABEL_MAX, LABEL_SIZE) : name
+    return { name, short, model: buildArgumentMap(data, stances, {
+      factorWidth: id => textWidth(short(id), LABEL_SIZE) + 6,
+      corner: (label, count) => t('analysis.arguments.corner', { label, count }),
+    }) }
+  }, [content, stances, t])
   const [selection, setSelection] = useState<Selection>(null)
   const byId = useMemo(() => new Map(model.nodes.map(node => [node.id, node])), [model])
   const current = selection?.kind === 'factor' ? byId.get(selection.id) ?? null : null
@@ -130,23 +138,24 @@ export function ArgumentMap({ factors, stances, nameOf, summary, onOpenStudent }
               const selected = node.id === current?.id
               return <g key={node.id} className={classNames(styles.node, lit !== null && !lit.has(node.id) && styles.nodeDim, selected && styles.nodeSelected)}
                 role="button" tabIndex={0} aria-pressed={selected}
-                aria-label={t('analysis.arguments.nodeLabel', { name: factorName(t, node.id), count: node.count, stances: node.byStance.map(part => `${stanceLabel(part.stanceId)} ${part.count}`).join(t('analysis.comma')) })}
+                aria-label={t('analysis.arguments.nodeLabel', { name: name(node.id), count: node.count, stances: node.byStance.map(part => `${stanceLabel(part.stanceId)} ${part.count}`).join(t('analysis.comma')) })}
                 onClick={() => pickFactor(node.id)} onKeyDown={onActivate(() => pickFactor(node.id))}>
+                {short(node.id) !== name(node.id) && <title>{name(node.id)}</title>}
                 <circle className={styles.halo} cx={node.x} cy={node.y} r={node.r + (selected ? 5 : 2)} />
                 <Pie x={node.x} y={node.y} r={node.r} parts={node.byStance} />
                 <text className={styles.nodeCount} x={node.x} y={node.y + 4.5}>{node.count}</text>
-                <text className={styles.nodeLabel} x={node.x} y={node.y + node.r + LABEL_BASELINE}>{factorName(t, node.id)}</text>
+                <text className={styles.nodeLabel} x={node.x} y={node.y + node.r + LABEL_BASELINE}>{short(node.id)}</text>
               </g>
             })}
           </svg>}
-        <p className={styles.notice}>{t('analysis.arguments.notice')}</p>
+        <p className={styles.notice}>{t(factors.taxonomy_source === 'activity' ? 'analysis.arguments.noticeCounts' : 'analysis.arguments.notice')}</p>
       </div>
 
       <aside className={styles.side} aria-label={t('analysis.arguments.sideLabel')}>
-        {current ? <FactorDetail node={current} linked={linked} total={model.confirmed} stanceLabel={stanceLabel} nameOf={nameOf} onPick={pickFactor} onClear={clear} onOpenStudent={onOpenStudent} />
-          : group && selection?.kind === 'stance' ? <GroupDetail key={group.stanceId ?? 'none'} group={group} nodes={model.nodes} placed={model.corners.reduce((sum, item) => sum + item.count, 0)}
+        {current ? <FactorDetail name={name} node={current} linked={linked} total={model.confirmed} stanceLabel={stanceLabel} nameOf={nameOf} onPick={pickFactor} onClear={clear} onOpenStudent={onOpenStudent} />
+          : group && selection?.kind === 'stance' ? <GroupDetail name={name} key={group.stanceId ?? 'none'} group={group} nodes={model.nodes} placed={model.corners.reduce((sum, item) => sum + item.count, 0)}
             open={selection.open} onToggle={toggle} nameOf={nameOf} onClear={clear} onOpenStudent={onOpenStudent} />
-          : pairs ? <PairsDetail edges={model.edges} byId={byId} open={pairs.open} onToggle={toggle} nameOf={nameOf} onClear={clear} onOpenStudent={onOpenStudent} />
+          : pairs ? <PairsDetail name={name} edges={model.edges} byId={byId} open={pairs.open} onToggle={toggle} nameOf={nameOf} onClear={clear} onOpenStudent={onOpenStudent} />
           : <>
             <h3>{t('analysis.arguments.pickTitle')}</h3>
             <p className={styles.muted}>{t('analysis.arguments.pickHint')}</p>
@@ -162,7 +171,7 @@ export function ArgumentMap({ factors, stances, nameOf, summary, onOpenStudent }
               <h4>{t('analysis.arguments.rankTitle')}</h4>
               <ol className={styles.rows}>
                 {model.nodes.slice(0, RANKED).map(node => <li key={node.id}><button type="button" className={styles.row} onClick={() => pickFactor(node.id)}>
-                  <span>{factorName(t, node.id)}</span>
+                  <span>{name(node.id)}</span>
                   <strong>{t('analysis.people', { count: node.count })}</strong>
                   <Split parts={node.byStance} />
                 </button></li>)}
@@ -174,7 +183,7 @@ export function ArgumentMap({ factors, stances, nameOf, summary, onOpenStudent }
   </section>
 }
 
-/** 立場的角：立場名＋人數，可以點。位置由 argumentMap 決定，點和名字會避開它。 */
+/** 立場的角：立場名＋人數，可以點。位置由 argumentLayout 決定，點和名字會避開它。 */
 function CornerButton({ corner, selected, dim, onPick }: { corner: Corner; selected: boolean; dim: boolean; onPick(): void }) {
   const { t } = useT('teach')
   const { x, y, width, height } = corner.pill
@@ -187,10 +196,11 @@ function CornerButton({ corner, selected, dim, onPick }: { corner: Corner; selec
   </g>
 }
 
-type DetailProps = { open: string | null; onToggle(id: string): void; nameOf(enrollmentId: string): string; onClear(): void; onOpenStudent(enrollmentId: string): void }
+type Name = (factorId: string) => string
+type DetailProps = { name: Name; open: string | null; onToggle(id: string): void; nameOf(enrollmentId: string): string; onClear(): void; onOpenStudent(enrollmentId: string): void }
 
 /** 點了一群人：他們提到的理由依人數排序，點理由在原地展開；底部是有標記人數／這群人的總人數。 */
-function GroupDetail({ group, nodes, placed, open, onToggle, nameOf, onClear, onOpenStudent }: DetailProps & { group: Group; nodes: ArgumentNode[]; placed: number }) {
+function GroupDetail({ name, group, nodes, placed, open, onToggle, nameOf, onClear, onOpenStudent }: DetailProps & { group: Group; nodes: ArgumentNode[]; placed: number }) {
   const { t } = useT('teach')
   const reasons = reasonsOf(nodes, group.stanceId)
   return <>
@@ -199,7 +209,7 @@ function GroupDetail({ group, nodes, placed, open, onToggle, nameOf, onClear, on
       : t('analysis.arguments.stanceShare', { count: group.count, pct: Math.round(group.count / Math.max(1, placed) * 100) })}</p>
     <h4>{t('analysis.arguments.reasonsTitle')}</h4>
     {reasons.length === 0 ? <p className={styles.muted}>{t('analysis.arguments.noReasons')}</p> : <ol className={styles.rows}>
-      {reasons.map(({ node, count }) => <ExpandRow key={node.id} name={factorName(t, node.id)} count={count} share={count / Math.max(1, group.count)} tone={group.tone}
+      {reasons.map(({ node, count }) => <ExpandRow key={node.id} name={name(node.id)} count={count} share={count / Math.max(1, group.count)} tone={group.tone}
         open={open === node.id} onToggle={() => onToggle(node.id)} nameOf={nameOf} onOpenStudent={onOpenStudent}
         people={node.quotes.filter(quote => quote.stanceId === group.stanceId).map(quote => ({ id: quote.enrollmentId, quotes: quote.quotes }))} />)}
     </ol>}
@@ -212,7 +222,7 @@ function GroupDetail({ group, nodes, placed, open, onToggle, nameOf, onClear, on
 }
 
 /** 點了連線的圖例：同一位學生同時提到的兩個理由，和圖上的線是同一份資料。 */
-function PairsDetail({ edges, byId, open, onToggle, nameOf, onClear, onOpenStudent }: DetailProps & { edges: ArgumentEdge[]; byId: Map<string, ArgumentNode> }) {
+function PairsDetail({ name, edges, byId, open, onToggle, nameOf, onClear, onOpenStudent }: DetailProps & { edges: ArgumentEdge[]; byId: Map<string, ArgumentNode> }) {
   const { t } = useT('teach')
   const sorted = [...edges].sort((x, y) => y.count - x.count || pairKey(x).localeCompare(pairKey(y)))
   const most = Math.max(1, ...edges.map(edge => edge.count))
@@ -221,7 +231,7 @@ function PairsDetail({ edges, byId, open, onToggle, nameOf, onClear, onOpenStude
     <h3>{t('analysis.arguments.pairsTitle')}</h3>
     <p className={styles.muted}>{t('analysis.arguments.pairsHint')}</p>
     <ol className={styles.rows}>
-      {sorted.map(edge => <ExpandRow key={pairKey(edge)} name={t('analysis.arguments.pair', { a: factorName(t, edge.a), b: factorName(t, edge.b) })} count={edge.count} share={edge.count / most} tone={null}
+      {sorted.map(edge => <ExpandRow key={pairKey(edge)} name={t('analysis.arguments.pair', { a: name(edge.a), b: name(edge.b) })} count={edge.count} share={edge.count / most} tone={null}
         open={open === pairKey(edge)} onToggle={() => onToggle(pairKey(edge))} nameOf={nameOf} onOpenStudent={onOpenStudent}
         people={edge.students.map(id => ({ id, quotes: [...new Set([...said(edge.a, id), ...said(edge.b, id)])] }))} />)}
     </ol>
@@ -264,20 +274,20 @@ function Split({ parts }: { parts: StanceCount[] }) {
   return <span className={styles.split} aria-hidden="true">{parts.map(part => <span key={part.stanceId ?? 'none'} className={toneClass(part.tone)} style={{ flexGrow: part.count }} />)}</span>
 }
 
-function FactorDetail({ node, linked, total, stanceLabel, nameOf, onPick, onClear, onOpenStudent }: {
-  node: ArgumentNode; linked: { a: string; b: string; count: number }[]; total: number
+function FactorDetail({ name, node, linked, total, stanceLabel, nameOf, onPick, onClear, onOpenStudent }: {
+  name: Name; node: ArgumentNode; linked: { a: string; b: string; count: number }[]; total: number
   stanceLabel(id: string | null): string; nameOf(enrollmentId: string): string
   onPick(id: string): void; onClear(): void; onOpenStudent(enrollmentId: string): void
 }) {
   const { t } = useT('teach')
   return <>
-    <h3>{factorName(t, node.id)}</h3>
+    <h3>{name(node.id)}</h3>
     <p className={styles.muted}>{t('analysis.arguments.share', { count: node.count, pct: Math.round(node.count / Math.max(1, total) * 100), total })}</p>
     <Split parts={node.byStance} />
     {linked.length > 0 && <div className={styles.together}><span>{t('analysis.arguments.together')}</span>
       {[...linked].sort((x, y) => y.count - x.count).map(edge => {
         const other = edge.a === node.id ? edge.b : edge.a
-        return <button key={other} type="button" className={styles.tag} onClick={() => onPick(other)}>{t('analysis.arguments.togetherItem', { name: factorName(t, other), count: edge.count })}</button>
+        return <button key={other} type="button" className={styles.tag} onClick={() => onPick(other)}>{t('analysis.arguments.togetherItem', { name: name(other), count: edge.count })}</button>
       })}</div>}
     {node.byStance.map(part => {
       const people = node.quotes.filter(quote => quote.stanceId === part.stanceId)

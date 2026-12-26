@@ -1,0 +1,50 @@
+import { useEffect, useState } from 'react'
+import type { components } from '../../../../contract/classroomTypes'
+import { useResource } from '../../../../contract/useResource'
+import { errorMessage } from '../../../../i18n/errors'
+import { useT } from '../../../../i18n/useT'
+import { FormError } from '../../../../ui'
+import { StudentName } from '../StudentName'
+import styles from './analysis.module.css'
+
+type Analysis = components['schemas']['SoloActivityAnalysisView']
+
+const FIRST_SHOWN = 4
+const REFRESH_MS = 10_000
+
+/** 學生確認過的想法：沒有立場可以分類時，老師照樣看得到每個人怎麼想；點姓名看這位學生。 */
+export function ConfirmedViewpoints({ activityId, onOpenStudent }: { activityId: string; onOpenStudent(enrollmentId: string): void }) {
+  const { t } = useT('teach')
+  const analysis = useResource<Analysis>(`/solo/activities/${activityId}/analysis`)
+  const [showAll, setShowAll] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => { void analysis.reload() }, REFRESH_MS)
+    return () => window.clearInterval(timer)
+  }, [analysis.reload])
+
+  if (!analysis.data) return analysis.error ? <FormError role="alert">{errorMessage(t, analysis.error)}</FormError> : <div aria-busy="true" />
+  // Only viewpoints a student has confirmed are shown; someone still on their first answer has none yet.
+  const confirmed = analysis.data.students.filter(student => student.confirmed_scenarios > 0)
+  const visible = showAll ? confirmed : confirmed.slice(0, FIRST_SHOWN)
+  // A field the student has not written yet (some models leave it empty): grey words in its place.
+  const written = (text: string) => text.trim() ? text : <span className={styles.muted}>{t('analysis.viewpoints.blank')}</span>
+
+  return <section className={styles.viewpoints} aria-labelledby="viewpoints-title">
+    <header>
+      <h3 id="viewpoints-title">{t('analysis.viewpoints.title')}</h3>
+      <span className={styles.muted}>{t('analysis.viewpoints.count', { count: confirmed.length })}</span>
+    </header>
+    {visible.map(student => <article key={student.enrollment_id} className={styles.viewpoint}>
+      <div>
+        <button type="button" className={styles.link} onClick={() => onOpenStudent(student.enrollment_id)}><StudentName student={student} /></button>
+        <span className={styles.status}>{t('analysis.viewpoints.confirmedScenarios', { count: student.confirmed_scenarios })}</span>
+      </div>
+      <p className={styles.viewpointPosition}>{written(student.current_position)}</p>
+      <p>{written(student.reason_summary)}</p>
+      {student.relevant_conditions.length > 0 && <p className={styles.muted}>{t('analysis.viewpoints.conditions', { conditions: student.relevant_conditions.join('；') })}</p>}
+    </article>)}
+    {confirmed.length === 0 && <p className={styles.muted}>{t('analysis.viewpoints.empty')}</p>}
+    {!showAll && confirmed.length > FIRST_SHOWN && <button type="button" className={styles.link} onClick={() => setShowAll(true)}>{t('analysis.viewpoints.showAll', { count: confirmed.length })}</button>}
+  </section>
+}

@@ -1,7 +1,7 @@
 import { LOCALES } from '../../../../i18n/locale'
 import type zhHant from '../../../../i18n/locales/zh-Hant/teach'
 import { resources } from '../../../../i18n/resources'
-import { buildArgumentMap, HEIGHT, overlap, shorten, textWidth, touches, WIDTH } from './argumentMap'
+import { buildArgumentMap, HEIGHT, overlap, shorten, textWidth, touches, WIDTH } from './argumentLayout'
 import type { DecisionFactors, Stance } from './types'
 
 const STANCES: Stance[] = [{ id: 's1', label: '拉桿' }, { id: 's2', label: '不拉' }, { id: 's3', label: '看情況' }, { id: 's4', label: '交給別人' }, { id: 's5', label: '不知道' }, { id: 's6', label: '都可以' }]
@@ -14,7 +14,7 @@ function view(rows: [string | null, ...string[]][]): DecisionFactors {
     enrollment_id: `e-${index}`, display_name: `學生${index}`,
     scenarios: [{
       scenario_index: 0, current_position: '', stance_id: stance, stance_label: STANCES.find(item => item.id === stance)?.label ?? null, evidence_status: 'classified' as const,
-      factors: ids.map(id => ({ factor_id: id, sources: [{ message_id: `m-${index}`, quote: `${id} 的原話`, start: 0, end: 3, method: 'tutor' as const }] })),
+      factors: ids.map(id => ({ factor_id: id, factor_label: null, sources: [{ message_id: `m-${index}`, quote: `${id} 的原話`, start: 0, end: 3, method: 'tutor' as const }] })),
     }],
   }))
   const stances = [...new Set(rows.map(([stance]) => stance))].map(stance => {
@@ -23,10 +23,10 @@ function view(rows: [string | null, ...string[]][]): DecisionFactors {
     return {
       stance_id: stance, stance_label: STANCES.find(item => item.id === stance)?.label ?? null, student_count: mine.length,
       classified_count: mine.filter(row => row.length > 1).length,
-      factors: ids.map(id => ({ factor_id: id, student_count: mine.filter(row => row.includes(id)).length })),
+      factors: ids.map(id => ({ factor_id: id, factor_label: null, student_count: mine.filter(row => row.includes(id)).length })),
     }
   })
-  return { activity_id: 'a-1', revision_id: 'r-1', taxonomy_version: '2', stances, students }
+  return { activity_id: 'a-1', revision_id: 'r-1', taxonomy_source: 'catalog', taxonomy_version: '2', factors: [], stance_space: [], stances, students }
 }
 
 const crowded = (stances: number) => view(Array.from({ length: 30 }, (_, i) =>
@@ -109,7 +109,7 @@ test('counts come from the class counts; lines join factors one student mentione
 
 test('quotes matched by keyword only are in neither the counts nor the lines', () => {
   const factors = view([['s1', 'lives']])
-  factors.students[0].scenarios[0].factors.push({ factor_id: 'law', sources: [{ message_id: 'm-0', quote: '法律', start: 0, end: 2, method: 'rule' }] })
+  factors.students[0].scenarios[0].factors.push({ factor_id: 'law', factor_label: null, sources: [{ message_id: 'm-0', quote: '法律', start: 0, end: 2, method: 'rule' }] })
   const map = buildArgumentMap(factors, STANCES.slice(0, 3), text)
   expect(map.nodes.map(node => node.id)).toEqual(['lives'])
   expect(map.edges).toEqual([])

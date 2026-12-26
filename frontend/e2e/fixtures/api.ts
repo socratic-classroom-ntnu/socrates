@@ -143,16 +143,18 @@ const progress = {
 } satisfies S['SoloActivityProgressView']
 
 const decisionFactors = {
-  activity_id: 'a-ended', revision_id: 'rev-1', taxonomy_version: '2',
+  activity_id: 'a-ended', revision_id: 'rev-1', taxonomy_source: 'catalog', taxonomy_version: '2',
+  factors: [{ factor_id: 'welfare', factor_label: null }, { factor_id: 'trust', factor_label: null }],
+  stance_space: [{ stance_id: 's1', stance_label: '可以' }, { stance_id: 's2', stance_label: '不可以' }, { stance_id: 's3', stance_label: '看情況' }],
   stances: [
-    { stance_id: 's1', stance_label: '可以', student_count: 1, classified_count: 1, factors: [{ factor_id: 'welfare', student_count: 1 }] },
-    { stance_id: 's2', stance_label: '不可以', student_count: 1, classified_count: 1, factors: [{ factor_id: 'trust', student_count: 1 }] },
+    { stance_id: 's1', stance_label: '可以', student_count: 1, classified_count: 1, factors: [{ factor_id: 'welfare', factor_label: null, student_count: 1 }] },
+    { stance_id: 's2', stance_label: '不可以', student_count: 1, classified_count: 1, factors: [{ factor_id: 'trust', factor_label: null, student_count: 1 }] },
   ],
   students: [
     { enrollment_id: 'e-1', display_name: '小華', scenarios: [{ scenario_index: 0, current_position: '可以說善意的謊', stance_id: 's1', stance_label: '可以', evidence_status: 'classified',
-      factors: [{ factor_id: 'welfare', sources: [{ message_id: 'm-1', quote: '讓他好過一點比較重要', start: 0, end: 10, method: 'tutor' }] }] }] },
+      factors: [{ factor_id: 'welfare', factor_label: null, sources: [{ message_id: 'm-1', quote: '讓他好過一點比較重要', start: 0, end: 10, method: 'tutor' }] }] }] },
     { enrollment_id: 'e-3', display_name: '佳穎', scenarios: [{ scenario_index: 0, current_position: '不可以說謊', stance_id: 's2', stance_label: '不可以', evidence_status: 'classified',
-      factors: [{ factor_id: 'trust', sources: [{ message_id: 'm-3', quote: '答應過就不能說謊', start: 0, end: 8, method: 'tutor' }] }] }] },
+      factors: [{ factor_id: 'trust', factor_label: null, sources: [{ message_id: 'm-3', quote: '答應過就不能說謊', start: 0, end: 8, method: 'tutor' }] }] }] },
   ],
 } satisfies S['DecisionFactorsView']
 
@@ -161,7 +163,7 @@ const endedActivity = {
   draft: { title: '第二週：說謊可以嗎', scenario: '朋友問你一件會讓他難過的事。你會說實話嗎？', ends_at: now - HOUR },
   expansion: {
     stances: [{ id: 's1', label: '可以', description: '善意的謊可以接受。' }, { id: 's2', label: '不可以', description: '說謊破壞信任。' }, { id: 's3', label: '看情況', description: '看後果。' }],
-    tutor_goal: '分辨善意與誠實。', probe_hints: ['如果他之後發現了呢？'],
+    tutor_goal: '分辨善意與誠實。', probe_hints: ['如果他之後發現了呢？'], reasons: [],
   },
   starts_at: now - 7 * DAY, ends_at: now - HOUR, available_actions: ['copy', 'delete'],
 } satisfies S['ActivityTeacherView']

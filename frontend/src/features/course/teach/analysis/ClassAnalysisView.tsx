@@ -1,10 +1,11 @@
 import { useT } from '../../../../i18n/useT'
 import { ArgumentMap } from './ArgumentMap'
+import { ConfirmedViewpoints } from './ConfirmedViewpoints'
 import { WAITING, waitingKind, type Waiting } from './studentStatus'
 import type { DecisionFactors, Progress, Stance } from './types'
 import styles from './analysis.module.css'
 
-/** 全班：只有一頁「論點分佈」。沒有設定立場的活動沒有角可以放，也就不列通用的決策因素。 */
+/** 全班：只有一頁「論點分佈」。沒有設定立場的活動沒有角可以放，改列每位學生確認過的想法。 */
 export function ClassAnalysisView({ factors, progress, stances, nameOf, onOpenStudent }: {
   factors: DecisionFactors; progress: Progress; stances: Stance[]; nameOf(enrollmentId: string): string; onOpenStudent(enrollmentId: string): void
 }) {
@@ -12,6 +13,7 @@ export function ClassAnalysisView({ factors, progress, stances, nameOf, onOpenSt
   if (stances.length === 0) return <section className={styles.card} aria-labelledby="argument-map-title">
     <h2 id="argument-map-title">{t('analysis.arguments.title')}</h2>
     <p className={styles.empty}>{t('analysis.arguments.noStances')}</p>
+    <ConfirmedViewpoints activityId={progress.activity_id} onOpenStudent={onOpenStudent} />
   </section>
   return <ArgumentMap factors={factors} stances={stances} nameOf={nameOf} onOpenStudent={onOpenStudent} summary={<ClassSummary factors={factors} progress={progress} />} />
 }

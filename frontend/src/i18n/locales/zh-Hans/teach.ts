@@ -139,6 +139,15 @@ const teach: Shape<typeof zhHant> = {
     noMatch: '没有符合的活动',
   },
   analysis: {
+    viewpoints: {
+      title: '学生确认过的想法',
+      count: '{{count}} 人有确认过的想法',
+      confirmedScenarios: '已确认 {{count}} 个情境',
+      conditions: '条件：{{conditions}}',
+      blank: '（还没说明）',
+      showAll: '查看全部 {{count}} 人',
+      empty: '还没有人确认过想法',
+    },
     views: { label: '分析范围', class: '全班', students: '个别学生' },
     people: '{{count}} 人',
     quote: '“{{text}}”',
@@ -150,6 +159,7 @@ const teach: Shape<typeof zhHant> = {
       precedent: '先例与长期影响', volunteer: '自愿承担牺牲', fairness: '公平与一致标准', conscience: '良心与自责',
       empathy: '对他人遭遇的感受', safety: '安全与风险分配', privacy: '个人隐私', trust: '诚信与承诺',
       welfare: '生活品质与福祉', rights: '保障个人权利',
+      other: '其他',
     },
     stances: {
       splitLabel: '已归立场 {{placed}} 人，未纳入 {{notIn}} 人',
@@ -178,6 +188,7 @@ const teach: Shape<typeof zhHant> = {
       empty: '第一个情境还没有导师标记的决策因素。',
       noStances: '这个活动没有设置立场，所以没有全班的论点分布。可以到“个别学生”看每个人的想法。',
       notice: '决策因素是所有题目共用的通用分类，不是学生的原话。人数只算第一个情境，而且只算导师有标记的原话；之后的情境每人题目不同，不合计。',
+      noticeCounts: '人数只算第一个情境，而且只算导师有标记的原话；之后的情境每人题目不同，不合计。',
       sideLabel: '论点细节',
       pickTitle: '点一个论点或立场',
       pickHint: '点论点，看提到它的学生和原话；点立场，看这群人提到的理由。',
@@ -244,6 +255,10 @@ const teach: Shape<typeof zhHant> = {
         method: { tutor: '导师标记', rule: '关键词比对' },
         unclassified: '学生的原话没有对应到任何决策因素',
         noQuote: '学生的总结没有能对回原话的句子，所以没有决策因素',
+        finalStance: '最后立场',
+        currentStance: '目前立场',
+        fullStance: '看全文',
+        hideStance: '收起',
       },
     },
     engagement: {

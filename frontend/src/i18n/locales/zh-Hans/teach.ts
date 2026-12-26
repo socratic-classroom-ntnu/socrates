@@ -109,6 +109,9 @@ const teach: Shape<typeof zhHant> = {
     start: '开始活动',
     pending: '有未发布的更改',
     stale: '活动状态已经改变，已重新整理',
+    noReasons: '「{{title}}」已发布，但这次没有产生立场与理由。',
+    draftChanged: '「{{title}}」没有发布：等待期间内容又改过了，请确认后再发布一次。',
+    notPublished: '「{{title}}」没有发布。{{reason}}',
     timeInvalid: '结束时间已经过了，请先编辑活动',
     menu: {
       qr: '投影活动二维码',

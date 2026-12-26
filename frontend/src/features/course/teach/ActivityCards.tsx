@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -12,7 +12,7 @@ import { Button, ButtonLink, Chip, ChipGroup, FormError, iconButtonClass, Status
 import { ActivityCardStats } from './ActivityCardStats'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
 import { InviteDialog } from './InviteDialog'
-import { prepareExpansion } from './prepareActivity'
+import { dismissPublishing, isRunning, publishActivity, type Publishing, usePublishing } from './publishActivity'
 
 type Card = components['schemas']['ActivityTeacherCard']
 type List = components['schemas']['ActivityTeacherList']
@@ -53,7 +53,31 @@ export function ActivityCards({
   // 每張卡片各自忙：一張在等 AI 寫理由時，其他卡片照常能用
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set())
   const workingRef = useRef(new Set<string>())
-  const [preparing, setPreparing] = useState<ReadonlySet<string>>(new Set())
+  const publishing = usePublishing()
+  const busy = (card: Card) => working.has(card.id) || isRunning(publishing.get(card.id))
+  // 發布的結果，不管從這裡還是編輯頁按的：說一次，並換成新的狀態
+  useEffect(() => {
+    const done = [...publishing].filter(([, item]) => item.courseId === courseId && !isRunning(item))
+    if (!done.length) return
+    done.forEach(([id]) => dismissPublishing(id))
+    void list.reload()
+    const told = done.map(([, item]) => outcome(item)).filter(Boolean)
+    if (told.length) setNotice(told.join(' '))
+  }, [publishing, courseId])
+
+  function outcome(item: Publishing): string | null {
+    if (item.step === 'noReasons' || item.step === 'draftChanged') return t(`cards.${item.step}`, { title: item.title })
+    return item.step === 'failed' ? t('cards.notPublished', { title: item.title, reason: reasonFor(item.error) }) : null
+  }
+
+  function isStale(error: unknown) {
+    return (error instanceof ApiError && error.status === 404) || ['ACTIVITY_ACTION_UNAVAILABLE', 'ACTIVITY_LOCKED', 'EXPANSION_LOCKED'].includes(errorCode(error) ?? '')
+  }
+
+  function reasonFor(error: unknown) {
+    if (isStale(error)) return t('cards.stale')
+    return errorCode(error) === 'ACTIVITY_TIME_INVALID' ? t('cards.timeInvalid') : errorMessage(t, error)
+  }
 
   if (list.loading && !list.data) return <div aria-busy="true" />
   if (!list.data) return <FormError role="alert">{errorMessage(t, list.error)}</FormError>
@@ -63,15 +87,8 @@ export function ActivityCards({
   const when = (seconds: number | null, style: Parameters<typeof formatDateTime>[2]) => seconds === null ? '' : formatDateTime(seconds, locale, style)
 
   async function failed(error: unknown) {
-    const code = errorCode(error)
-    if ((error instanceof ApiError && error.status === 404) || code === 'ACTIVITY_ACTION_UNAVAILABLE' || code === 'EXPANSION_LOCKED' || code === 'EXPANSION_STALE') {
-      await list.reload()
-      setNotice(t('cards.stale'))
-    } else if (code === 'ACTIVITY_TIME_INVALID') {
-      setNotice(t('cards.timeInvalid'))
-    } else {
-      setNotice(errorMessage(t, error))
-    }
+    if (isStale(error)) await list.reload()
+    setNotice(reasonFor(error))
   }
 
   async function busyWith(card: Card, work: () => Promise<void>) {
@@ -99,15 +116,7 @@ export function ActivityCards({
   /** 發布和編輯頁一樣：還沒有立場和理由就先請 AI 寫，寫不出來照樣發布。 */
   function publish(card: Card) {
     return busyWith(card, async () => {
-      const view: components['schemas']['ActivityTeacherView'] = await api(`/activities/${card.id}`)
-      setPreparing(current => new Set(current).add(card.id))
-      try {
-        if (!view.expansion) await prepareExpansion(card.id)
-        await api(`/activities/${card.id}/publish`, 'POST')
-        await list.reload()
-      } finally {
-        setPreparing(current => new Set([...current].filter(id => id !== card.id)))
-      }
+      await publishActivity(await api(`/activities/${card.id}`))
     })
   }
 
@@ -173,8 +182,8 @@ export function ActivityCards({
         </div>
         <div className="activity-card__actions">
           {card.status === 'scheduled' && card.available_actions.includes('start_now') &&
-            <Button variant="dark" disabled={working.has(card.id)} onClick={() => void transition(card, 'start_now')}>{t('cards.start')}</Button>}
-          {preparing.has(card.id) && <span className="activity-card__preparing" role="status">
+            <Button variant="dark" disabled={busy(card)} onClick={() => void transition(card, 'start_now')}>{t('cards.start')}</Button>}
+          {publishing.get(card.id)?.step === 'writing' && <span className="activity-card__preparing" role="status">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9" /></svg>
             {t('cards.preparing')}
           </span>}
@@ -184,7 +193,7 @@ export function ActivityCards({
             items={menuItems(card)}
             align="end"
             triggerClassName={iconButtonClass('quiet')}
-            disabled={working.has(card.id)}
+            disabled={busy(card)}
           />
         </div>
       </article>)}

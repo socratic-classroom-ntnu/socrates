@@ -120,6 +120,9 @@ export default {
     start: '開始活動',
     pending: '有未發布的變更',
     stale: '活動狀態已經改變，已重新整理',
+    noReasons: '「{{title}}」已發布，但這次沒有產生立場與理由。',
+    draftChanged: '「{{title}}」沒有發布：等待期間內容又改過了，請確認後再發布一次。',
+    notPublished: '「{{title}}」沒有發布。{{reason}}',
     timeInvalid: '結束時間已經過了，請先編輯活動',
     menu: {
       qr: '投影活動 QR',

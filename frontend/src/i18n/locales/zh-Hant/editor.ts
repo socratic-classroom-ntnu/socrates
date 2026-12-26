@@ -34,6 +34,8 @@ export default {
     publishFailed: '變更已保留，但尚未發布；學生仍看到上一個版本',
     pending: '有未發布的變更：學生仍看到上一個版本。按「儲存變更」重新發布。',
     stale: '活動狀態已經改變，已重新整理',
+    noReasons: '已發布，但這次沒有產生立場與理由。',
+    draftChanged: '沒有發布：等待期間內容又改過了。這裡是最新的草稿，請確認後再發布一次。',
     notFound: '找不到這個活動',
   },
   prefill: {

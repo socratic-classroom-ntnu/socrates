@@ -1,9 +1,11 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route } from 'react-router-dom'
 import { ApiError } from '../../../../contract/classroomClient'
 import { applyLocale } from '../../../../i18n'
+import { resources } from '../../../../i18n/resources'
 import { mockApi, renderAt, signedIn } from '../../../../testing/pageHarness'
-import { EXPANSION_WAIT_MS } from '../prepareActivity'
+import { ActivityCards } from '../ActivityCards'
+import { dismissPublishing, EXPANSION_WAIT_MS } from '../publishActivity'
 import { ActivityEditorPage } from './ActivityEditorPage'
 import { memoryKV, setDraftBackend } from './draftStorage'
 
@@ -14,7 +16,7 @@ jest.mock('../../../../contract/classroomClient', () => {
 
 beforeEach(() => setDraftBackend(memoryKV()))
 afterAll(() => setDraftBackend(null))
-afterEach(() => { jest.useRealTimers(); void applyLocale('zh-Hant') })
+afterEach(() => { ['a-1', 'a-9'].forEach(dismissPublishing); jest.useRealTimers(); void applyLocale('zh-Hant') })
 
 const now = Math.floor(Date.now() / 1000)
 const course = {
@@ -24,17 +26,22 @@ const course = {
 const draft = { title: '第三週倫理討論', scenario: '一輛失控的電車正駛向五名工人。', starts_at: null, ends_at: now + 86400 }
 const expansion = { stances: [{ id: 's1', label: '拉桿', description: '救五人' }], tutor_goal: '分辨', probe_hints: ['為什麼？'], reasons: [] }
 const view = (extra: Record<string, unknown> = {}) => ({
-  id: 'a-1', course_id: 'c-1', status: 'draft', locked: false, has_unpublished_changes: false, revision: null, expansion: null,
+  id: 'a-1', course_id: 'c-1', status: 'draft', locked: false, has_unpublished_changes: false, revision: null, expansion: null, draft_version: 'v1',
   draft, starts_at: null, ends_at: draft.ends_at, available_actions: ['update', 'publish', 'copy', 'delete'], ...extra,
 })
+const listed = { id: 'a-1', title: draft.title, status: 'draft', locked: false, has_unpublished_changes: false, starts_at: null, ends_at: draft.ends_at, available_actions: ['update', 'publish'] }
 const published = view({ status: 'open', revision: 1, expansion, starts_at: now - 600, available_actions: ['update', 'update_details', 'publish', 'end_now', 'copy', 'delete'] })
 
 function open(v: ReturnType<typeof view>, routes: Record<string, unknown> = {}) {
   const calls = mockApi({
     'GET /activities/a-1': v, 'GET /activities/a-1/materials': { items: [] }, 'GET /courses/c-1?role=teacher': course,
+    'GET /courses/c-1/activities?role=teacher': { items: [listed] },
     'PUT /activities/a-1': v, 'POST /activities/a-1/publish': view({ status: 'open' }), ...routes,
   })
-  renderAt('/teach/activities/a-1/edit', '/__none', null, <Route path="/teach/activities/:activityId/edit" element={<ActivityEditorPage />} />)
+  renderAt('/teach/activities/a-1/edit', '/__none', null, <>
+    <Route path="/teach/activities/:activityId/edit" element={<ActivityEditorPage />} />
+    <Route path="/teach/courses/:courseId" element={<ActivityCards courseId="c-1" canCreate />} />
+  </>)
   return calls
 }
 const posts = (calls: { key: string }[]) => calls.map(call => call.key).filter(key => key.startsWith('POST'))
@@ -75,8 +82,8 @@ test.each([
   const calls = open(view(), { 'POST /activities/a-1/expansion': () => { throw failure } })
   await press('建立活動')
   expect(posts(calls)).toEqual(BOTH)
-  expect(screen.queryByRole('alert')).toBeNull()
   await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('「第三週倫理討論」已發布，但這次沒有產生立場與理由。')
 })
 
 test('publishes after 135 seconds without an answer, and a late answer does nothing more', async () => {
@@ -108,12 +115,14 @@ test('does not write again while the saved activity still has them', async () =>
   expect(posts(calls)).toEqual(['POST /activities/a-1/publish'])
 })
 
-test('a published activity whose narrative changed is written again before it is published', async () => {
+test('a published activity whose narrative changed goes live first, then again with the reasons', async () => {
   // 後端在情境改變時清掉 expansion，PUT 回來就是 null
   const calls = open(published, { 'PUT /activities/a-1': { ...published, expansion: null }, 'POST /activities/a-1/expansion': published })
   fireEvent.change(await screen.findByLabelText(/^情境描述/), { target: { value: '換了一個情境。' } })
   await press('儲存變更')
-  expect(posts(calls)).toEqual(BOTH)
+  expect(posts(calls)).toEqual([BOTH[1], ...BOTH])
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('saving a draft does not call the AI', async () => {
@@ -133,7 +142,7 @@ test('a double press writes and publishes once', async () => {
   expect(posts(calls)).toEqual(BOTH)
 })
 
-test.each(['EXPANSION_LOCKED', 'EXPANSION_STALE', 'ACTIVITY_ACTION_UNAVAILABLE'])('409 %s does not publish and reloads', async code => {
+test.each(['EXPANSION_LOCKED', 'ACTIVITY_ACTION_UNAVAILABLE'])('409 %s does not publish and reloads', async code => {
   const calls = open(view(), { 'POST /activities/a-1/expansion': () => { throw new ApiError(409, code) } })
   await press('建立活動')
   expect(posts(calls)).toEqual(['POST /activities/a-1/expansion'])
@@ -161,4 +170,98 @@ test.each([
   await press(create)
   expect(screen.getByRole('button', { name: label })).toBeDisabled()
   await act(async () => { gate.finish(view({ expansion })) })
+})
+
+const changed = { ...draft, scenario: '只想存草稿的新情境。' }
+
+test.each([
+  ['the AI failed', new ApiError(424, 'EXPANSION_UNAVAILABLE'), BOTH],
+  ['the reasons came back for the older one', new ApiError(409, 'EXPANSION_STALE'), BOTH.slice(0, 1)],
+])('a draft saved in another tab meanwhile is not published, and the page opens it: %s', async (_, failure, sent) => {
+  let server = view()
+  const calls = open(server, {
+    'GET /activities/a-1': () => server,
+    'POST /activities/a-1/expansion': () => { server = view({ draft: changed, draft_version: 'v2' }); throw failure },
+    'POST /activities/a-1/publish': body => { if ((body as { draft_version: string }).draft_version !== server.draft_version) throw new ApiError(409, 'ACTIVITY_DRAFT_CHANGED'); return server },
+  } as Record<string, unknown>)
+  await press('建立活動')
+  expect(posts(calls)).toEqual(sent)
+  expect(await screen.findByText('沒有發布：等待期間內容又改過了。這裡是最新的草稿，請確認後再發布一次。')).toBeInTheDocument()
+  expect(await screen.findByLabelText(/^情境描述/)).toHaveValue(changed.scenario)
+  expect(where()).toBe('/teach/activities/a-1/edit')
+  expect(button('建立活動')).toBeEnabled()
+})
+
+test('a student who starts while the reasons are written costs only the reasons, never the edit', async () => {
+  const live = { ...published, draft: changed, expansion: null }
+  const calls = open(published, { 'PUT /activities/a-1': live, 'POST /activities/a-1/expansion': () => { throw new ApiError(409, 'EXPANSION_LOCKED') } })
+  fireEvent.change(await screen.findByLabelText(/^情境描述/), { target: { value: changed.scenario } })
+  await press('儲存變更')
+  expect(posts(calls)).toEqual([BOTH[1], BOTH[0]])
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('已發布，但這次沒有產生立場與理由。')
+  expect(screen.queryByText(/尚未發布|上一個版本/)).toBeNull()
+})
+
+test('a published activity that cannot go live does not ask the AI and keeps the old message', async () => {
+  const calls = open(published, { 'PUT /activities/a-1': { ...published, expansion: null }, 'POST /activities/a-1/publish': () => { throw new ApiError(409, 'ACTIVITY_LOCKED') } })
+  await press('儲存變更')
+  expect(posts(calls)).toEqual([BOTH[1]])
+  expect(await screen.findByText('變更已保留，但尚未發布；學生仍看到上一個版本')).toBeInTheDocument()
+})
+
+test('coming back while it is still publishing shows that, and the result stays on this page', async () => {
+  const { gate, route } = held()
+  let server = view()
+  const calls = open(server, { 'GET /activities/a-1': () => server, 'POST /activities/a-1/expansion': route, 'POST /activities/a-1/publish': () => { server = view({ status: 'open', revision: 1 }); return server } })
+  await press('建立活動')
+  await act(async () => { fireEvent.click(screen.getByRole('link', { name: '科技倫理' })) })
+  expect(await screen.findByText('準備中…')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /更多動作/ })).toBeDisabled()
+  cleanup()
+  renderAt('/teach/activities/a-1/edit', '/teach/activities/:activityId/edit', <ActivityEditorPage />)
+  expect(await screen.findByRole('button', { name: '準備中…' })).toBeDisabled()
+  expect(button('儲存變更')).toBeDisabled()
+  await act(async () => { gate.finish(Promise.reject(new ApiError(424, 'EXPANSION_UNAVAILABLE'))) })
+  expect(await screen.findByText('已發布，但這次沒有產生立場與理由。')).toBeInTheDocument()
+  expect(where()).toBe('/teach/activities/a-1/edit')
+  expect(posts(calls)).toEqual(BOTH)
+})
+
+test('a new activity moves to its edit page before the wait, so a refresh cannot make a second one', async () => {
+  const { gate, route } = held()
+  const later = Math.floor(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 24, 23, 59).getTime() / 1000)
+  const made = view({ id: 'a-9', draft: { ...draft, ends_at: later } })
+  const calls = mockApi({
+    'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] },
+    'GET /courses/c-1/activities?role=teacher': { items: [] },
+    'POST /courses/c-1/activities': made, 'GET /activities/a-9': made, 'GET /activities/a-9/materials': { items: [] },
+    'POST /activities/a-9/expansion': route, 'POST /activities/a-9/publish': made,
+  })
+  renderAt('/teach/courses/c-1/activities/new', '/__none', null, <>
+    <Route path="/teach/courses/:courseId/activities/new" element={<ActivityEditorPage />} />
+    <Route path="/teach/activities/:activityId/edit" element={<ActivityEditorPage />} />
+    <Route path="/teach/courses/:courseId" element={<ActivityCards courseId="c-1" canCreate />} />
+  </>)
+  fireEvent.change(await screen.findByLabelText(/^活動名稱/), { target: { value: draft.title } })
+  fireEvent.change(screen.getByLabelText(/^情境描述/), { target: { value: draft.scenario } })
+  fireEvent.click(button(/^結束時間/))
+  fireEvent.click(button('下個月'))
+  fireEvent.click(screen.getByRole('button', { name: /月24日$/ }))
+  fireEvent.click(button('確認'))
+  await press('建立活動')
+  await waitFor(() => expect(where()).toBe('/teach/activities/a-9/edit'))
+  expect(await screen.findByRole('button', { name: '準備中…' })).toBeDisabled()
+  expect(screen.getByLabelText(/^活動名稱/)).toHaveValue(draft.title)
+  expect(posts(calls)).toEqual(['POST /courses/c-1/activities', 'POST /activities/a-9/expansion'])
+  await act(async () => { gate.finish(made) })
+  expect(posts(calls)).toEqual(['POST /courses/c-1/activities', 'POST /activities/a-9/expansion', 'POST /activities/a-9/publish'])
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
+})
+
+test('every language has the new notices', () => {
+  for (const locale of ['zh-Hant', 'zh-Hans', 'en', 'es'] as const) {
+    const { editor, teach } = resources[locale] as unknown as { editor: { notices: Record<string, string> }; teach: { cards: Record<string, string> } }
+    for (const text of [editor.notices.noReasons, editor.notices.draftChanged, teach.cards.noReasons, teach.cards.draftChanged, teach.cards.notPublished]) expect(text).toBeTruthy()
+  }
 })

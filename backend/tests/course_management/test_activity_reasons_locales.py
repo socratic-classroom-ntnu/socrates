@@ -176,11 +176,13 @@ def test_the_teacher_edits_the_reasons_in_their_language(
     body = expand(client, activity["id"]).json()["expansion"]
     first, second, *rest = body["reasons"]
     body["reasons"] = [{**first, "label": second["label"]}, *rest]
+    left = [{**first, "label": second["label"]}, *rest[:-1]]
+    kept_ids = [{**r, "id": f"r{n}"} for n, r in enumerate(left, start=1)]
     for _ in range(2):  # saved twice, still one 「其他」, always last
         saved = edit(client, activity["id"], body)
         assert saved.status_code == 200, saved.text
         body = saved.json()["expansion"]
-        assert body["reasons"] == [{**first, "label": second["label"]}, *rest]
+        assert body["reasons"] == [*kept_ids, rest[-1]]
         assert [r["id"] for r in body["reasons"]].count("other") == 1
         assert body["reasons"][-1]["id"] == "other"
 

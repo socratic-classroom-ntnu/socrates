@@ -17,7 +17,7 @@ import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type TrialSource } from '../../bank/Trial'
 import { clipQuestion, pyStrip } from '../../bank/sameQuestion'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
-import { prepareExpansion } from '../prepareActivity'
+import { dismissPublishing, isRunning, publishActivity, usePublishing } from '../publishActivity'
 import { activityDraftKey, type DraftMaterials, type LostMaterial } from './draftStorage'
 import {
   type ActivityForm, emptyForm, fromDraft, fromEpochSeconds, LIMITS, type Problem, problemsFrom422, toDraft,
@@ -36,7 +36,7 @@ type Course = components['schemas']['CourseTeacherView']
 type Mode = 'new' | 'draft' | 'published' | 'locked' | 'readonly'
 /** 剛建立的活動還有沒存好的：kept 會從本機暫存放回來，lost 連暫存都沒寫成 */
 type Unsaved = 'kept' | 'lost'
-type NavState = { copiedFrom?: string; copiedFromEnded?: boolean; notice?: 'savedToList'; publishError?: string; publishStatus?: number; fromTrial?: boolean; adoptDraft?: boolean; unsaved?: Unsaved; lostMaterials?: LostMaterial[] } | null
+type NavState = { copiedFrom?: string; copiedFromEnded?: boolean; notice?: 'savedToList' | 'draftChanged'; publishError?: string; publishStatus?: number; fromTrial?: boolean; adoptDraft?: boolean; unsaved?: Unsaved; lostMaterials?: LostMaterial[]; publishing?: boolean } | null
 
 function modeOf(view: View | null): Mode {
   if (!view) return 'new'
@@ -58,6 +58,8 @@ export function ActivityEditorPage() {
   const location = useLocation()
   const activity = useResource<View>(activityId ? `/activities/${activityId}` : null)
   const cid = courseId ?? activity.data?.course_id ?? null
+  // 等待發布時草稿在別處改過：用最新的草稿重開這一頁，老師確認的才是下次會發布的內容
+  const [reopened, setReopened] = useState<{ id: string; round: number } | null>(null)
   const course = useResource<Course>(cid ? `/courses/${cid}?role=teacher` : null)
 
   // 只拿這個網址自己的活動初始化表單（複製後換網址時，不能用上一個活動的內容）
@@ -70,16 +72,21 @@ export function ActivityEditorPage() {
       <ButtonLink variant="outline" to="/?tab=teach">{t('crumb')}</ButtonLink>
     </main>
   }
+  const again = own && reopened?.id === own.id ? reopened : null
   return <Editor
-    key={activityId ?? 'new:' + courseId}
+    key={(activityId ?? 'new:' + courseId) + ':' + (again?.round ?? 0)}
     course={course.data}
     view={own}
     reload={activity.reload}
-    navState={location.state as NavState}
+    reopen={async () => {
+      await activity.reload()
+      if (own) setReopened({ id: own.id, round: (again?.round ?? 0) + 1 })
+    }}
+    navState={again ? { notice: 'draftChanged' } : location.state as NavState}
   />
 }
 
-function Editor({ course, view, reload, navState }: { course: Course; view: View | null; reload(): Promise<void>; navState: NavState }) {
+function Editor({ course, view, reload, reopen, navState }: { course: Course; view: View | null; reload(): Promise<void>; reopen(): Promise<void>; navState: NavState }) {
   const { t, locale } = useT('editor')
   const { account } = useAuth()
   const navigate = useNavigate()
@@ -97,25 +104,23 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   const [serverProblems, setServerProblems] = useState<Problem[]>(navState?.publishError === 'ACTIVITY_TIME_INVALID' ? [{ field: 'end', kind: 'endPast' }] : [])
   const problems = [...clientProblems, ...serverProblems.filter(p => !clientProblems.some(c => c.field === p.field))]
   const [gone, setGone] = useState(false)
-  const [notice, setNotice] = useState<string | null>(navState?.notice === 'savedToList' ? t('notices.savedToList') : null)
+  const [notice, setNotice] = useState<string | null>(navState?.notice ? t(`notices.${navState.notice}`) : null)
   const [publishFailed, setPublishFailed] = useState(false)
   const [unsaved, setUnsaved] = useState(navState?.unsaved ?? null)
   // 建立後發布失敗、而且不是時間問題：到了編輯頁要說明原因
   const [failure, setFailure] = useState<unknown>(navState?.publishError && navState.publishError !== 'ACTIVITY_TIME_INVALID'
     ? new ApiError(navState.publishStatus ?? 0, navState.publishError) : null)
-  const [busy, setBusy] = useState(false)
+  const [working, setWorking] = useState(false)
   // 同一批點擊在畫面停用按鈕前就到了，也只做一次
   const running = useRef(false)
-  // 發布前等 AI 寫立場和理由：建立鍵轉圈，表單與其他按鈕不能動
-  const [preparing, setPreparing] = useState(false)
+  // 這個活動正在發布（從這一頁、離開後又回來，或剛從新增頁換過來）：表單與按鈕不能動，等 AI 時建立鍵轉圈
+  const publishing = usePublishing().get(view?.id ?? '')
+  const busy = working || isRunning(publishing)
+  const preparing = publishing?.step === 'writing'
+  // 在這裡按的發布，成功後回課程頁；離開過又回來的留在這一頁說結果
+  const follow = useRef(navState?.publishing === true)
   const columns = useRef<HTMLDivElement>(null)
   useEffect(() => { columns.current?.toggleAttribute('inert', preparing) }, [preparing])
-  // 等待中離開了這一頁：照樣發布，但不把老師拉回來
-  const here = useRef(true)
-  useEffect(() => {
-    here.current = true
-    return () => { here.current = false }
-  }, [])
   const [closed, setClosed] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [focusField, setFocusField] = useState<string | null>(null)
@@ -467,14 +472,14 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
 
   async function rejected(error: unknown) {
     const code = errorCode(error)
-    const fields = error instanceof ApiError && error.status === 422 ? problemsFrom422(error.detail)
-      : code === 'ACTIVITY_TIME_INVALID' ? [{ field: 'end', kind: 'endPast' } as Problem] : []
+    const fields = code === 'ACTIVITY_TIME_INVALID' ? [{ field: 'end', kind: 'endPast' } as Problem]
+      : error instanceof ApiError && error.status === 422 ? problemsFrom422(error.detail) : []
     if (fields.length) {
       setServerProblems(fields)
       reveal(fields)
     } else if (error instanceof ApiError && error.status === 404) {
       setGone(true)
-    } else if (code === 'ACTIVITY_LOCKED' || code === 'ACTIVITY_ACTION_UNAVAILABLE' || code === 'EXPANSION_LOCKED' || code === 'EXPANSION_STALE') {
+    } else if (code === 'ACTIVITY_LOCKED' || code === 'ACTIVITY_ACTION_UNAVAILABLE' || code === 'EXPANSION_LOCKED') {
       // 別人（或第一位學生）先改了狀態：重新載入，模式依新的狀態重算，表單內容保留
       await reload()
       setNotice(t('notices.stale'))
@@ -486,18 +491,22 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
   async function run(work: () => Promise<void>) {
     if (running.current) return
     running.current = true
-    setBusy(true)
-    try { await work() } catch (error) { await rejected(error) } finally { running.current = false; setBusy(false) }
+    setWorking(true)
+    try { await work() } catch (error) { await rejected(error) } finally { running.current = false; setWorking(false) }
   }
 
-  /** 立場和理由跟著情境走：存檔後還在就沿用（情境改了後端會清掉），沒有才請 AI 寫。 */
-  async function publishActivity(saved: View) {
-    if (!saved.expansion) {
-      setPreparing(true)
-      try { await prepareExpansion(saved.id) } finally { setPreparing(false) }
-    }
-    await api(`/activities/${saved.id}/publish`, 'POST')
-  }
+  useEffect(() => {
+    if (!view || !publishing || isRunning(publishing)) return
+    const done = publishing.step === 'published' || publishing.step === 'noReasons'
+    if (done && follow.current) return navigate(coursePath) // 課程頁會說結果
+    dismissPublishing(view.id)
+    if (publishing.step === 'draftChanged') void reopen()
+    else if (done || mode === 'published') {
+      if (publishing.step === 'noReasons') setNotice(t('notices.noReasons'))
+      setPublishFailed(!done)
+      void reload()
+    } else void rejected(publishing.error)
+  }, [publishing])
 
   /** The server has what was sent; only clear the local draft when nothing changed since. */
   async function saved(sent: number): Promise<boolean> {
@@ -536,12 +545,9 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
       }
       await saved(sent)
       if (!publish) return navigate(editPath, { replace: true, state: { notice: 'savedToList' } })
-      try {
-        await publishActivity(created)
-        if (here.current) navigate(coursePath)
-      } catch (error) {
-        if (here.current) navigate(`/teach/activities/${created.id}/edit`, { replace: true, state: { publishError: errorCode(error) ?? 'UNKNOWN', publishStatus: error instanceof ApiError ? error.status : 0 } })
-      }
+      // 網址先換成編輯頁再等：重新整理會看到這份草稿，不會是空白表單
+      void publishActivity(created)
+      navigate(editPath, { replace: true, state: { publishing: true } })
     })
   }
 
@@ -567,16 +573,8 @@ function Editor({ course, view, reload, navState }: { course: Course; view: View
         setNotice(t('notices.saved'))
         return
       }
-      try {
-        await publishActivity(updated)
-        if (here.current) navigate(coursePath)
-      } catch (error) {
-        if (!here.current) return
-        if (mode === 'published') {
-          setPublishFailed(true)
-          void reload()
-        } else await rejected(error)
-      }
+      follow.current = true
+      await publishActivity(updated)
     })
   }
 

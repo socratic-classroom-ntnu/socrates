@@ -1458,6 +1458,10 @@
           "draft": {
             "$ref": "#/components/schemas/ActivityDraft"
           },
+          "draft_version": {
+            "title": "Draft Version",
+            "type": "string"
+          },
           "ends_at": {
             "anyOf": [
               {
@@ -1532,12 +1536,33 @@
           "has_unpublished_changes",
           "revision",
           "draft",
+          "draft_version",
           "expansion",
           "starts_at",
           "ends_at",
           "available_actions"
         ],
         "title": "ActivityTeacherView",
+        "type": "object"
+      },
+      "ActivityTransition": {
+        "additionalProperties": false,
+        "description": "Only publish reads it: with a ``draft_version``, a draft changed since is not published.",
+        "properties": {
+          "draft_version": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Version"
+          }
+        },
+        "title": "ActivityTransition",
         "type": "object"
       },
       "AddAIStudents": {
@@ -13492,6 +13517,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ActivityTransition"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

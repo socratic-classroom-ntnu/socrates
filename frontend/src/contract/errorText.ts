@@ -42,6 +42,7 @@ const CODES: Record<string, string> = {
   ALREADY_SIGNED_IN: '這個裝置已經登入了，會用目前的身分繼續加入。',
   ACTION_SCOPE_REQUIRED: '這個操作不適用於目前的對象。',
   ACTIVITY_ACTION_UNAVAILABLE: '活動狀態已更新，請重新整理後再試。',
+  ACTIVITY_DRAFT_CHANGED: '活動內容在發布前又改過，請確認後再發布一次。',
   ACTIVITY_ENDED: '這個活動已經結束。',
   ACTIVITY_LOCKED: '已有學生開始作答，題目內容不能再修改。',
   ACTIVITY_NOT_FOUND: '找不到這個活動。',

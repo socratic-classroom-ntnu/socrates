@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 # Fields a teacher may change without a new revision, and the course snapshot publish adds.
 _OPERATIONAL = ("title", "starts_at", "ends_at")
 _COURSE_SNAPSHOT = ("course_intro", "course_goals")
+_EXPANSION_CONTENT = ("stance_space", "tutor_goal", "probe_hints", "reason_space")
 
 # Closes every reason list, so a reason outside the list still has a place. The id is fixed.
 _OTHER_REASON = {
@@ -179,10 +180,16 @@ def _expansion_content(expansion: dict | None) -> dict:
 
 
 def _stored_expansion(expansion: ActivityExpansion) -> dict:
-    """The expansion as kept on the activity: 「其他」 closes a non-empty reason list exactly once,
-    however often it is saved. Without reasons the key is left out, as in older rows."""
+    """The expansion as kept on the activity: the reasons numbered r1…rN in their order, whatever
+    ids the model or the caller wrote, because the filter that keeps codes out of a reply knows
+    only those; then 「其他」 closes a non-empty list exactly once, however often it is saved.
+    Nothing else in an expansion refers to a reason's id. Without reasons the key is left out, as
+    in older rows."""
     stored = expansion.model_dump(exclude={"reasons"})
-    reasons = [reason.model_dump() for reason in expansion.written_reasons()]
+    reasons = [
+        {**reason.model_dump(), "id": f"r{number}"}
+        for number, reason in enumerate(expansion.written_reasons(), start=1)
+    ]
     if reasons:
         stored["reasons"] = [*reasons, dict(_OTHER_REASON)]
     return stored
@@ -224,10 +231,22 @@ def set_expansion(
     return row
 
 
-def publish(db, activity: Activity, at: float) -> ActivityRevision:
+def _draft_version(activity: Activity) -> str:
+    """Names the draft's content; it changes with the draft and never with the stance space."""
+    return _content_hash(activity.draft)
+
+
+def publish(
+    db, activity: Activity, at: float, *, draft_version: str | None = None
+) -> ActivityRevision:
+    """``draft_version`` is the draft the teacher pressed publish on. Writing the reasons first
+    takes up to two minutes; a draft saved meanwhile was never meant for the students, so it is
+    refused here, under the lock (ACTIVITY_DRAFT_CHANGED)."""
     row = _lock_row(db, activity.id)
     if is_locked(db, row):
         raise DomainError("ACTIVITY_LOCKED", 409)
+    if draft_version is not None and draft_version != _draft_version(row):
+        raise DomainError("ACTIVITY_DRAFT_CHANGED", 409)
     draft = row.draft
     starts_at = draft["starts_at"] if draft["starts_at"] is not None else at
     ends_at = draft["ends_at"]
@@ -326,8 +345,13 @@ def _has_unpublished_changes_for(activity: Activity, revision: ActivityRevision 
     if (draft["title"], starts_at, draft["ends_at"]) != live:
         return True
     planned = {k: v for k, v in draft.items() if k not in _OPERATIONAL}
-    planned.update(_expansion_content(activity.expansion))
-    served = {k: v for k, v in revision.content.items() if k not in _OPERATIONAL + _COURSE_SNAPSHOT}
+    ignored: tuple[str, ...] = _OPERATIONAL + _COURSE_SNAPSHOT
+    if _is_locked_revision(revision):
+        # A stance space written too late can no longer go in, and the teacher changed nothing.
+        ignored += _EXPANSION_CONTENT
+    else:
+        planned.update(_expansion_content(activity.expansion))
+    served = {k: v for k, v in revision.content.items() if k not in ignored}
     return _content_hash(planned) != _content_hash(served)
 
 
@@ -380,6 +404,7 @@ def _teacher_view_with_revision(
         "has_unpublished_changes": _has_unpublished_changes_for(activity, revision),
         "revision": revision.number if revision else None,
         "draft": activity.draft,
+        "draft_version": _draft_version(activity),
         "expansion": activity.expansion,
         "starts_at": activity.starts_at if published else activity.draft["starts_at"],
         "ends_at": activity.ends_at if published else activity.draft["ends_at"],

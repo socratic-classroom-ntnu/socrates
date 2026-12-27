@@ -257,7 +257,7 @@ export interface components { schemas: {
   "TrialStarted": { "trial_id": string };
   "TrialView": { "title": string; "attempt": components["schemas"]["SoloAttemptView"] };
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
-  "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string };
+  "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
   "VerificationDelivery": { "mail_id": string; "delivery_state": string; "expires_at": number };
   "VerificationMailView": { "status": "REQUEST_RECORDED" | "ALREADY_VERIFIED"; "message": string; "delivery"?: (components["schemas"]["VerificationDelivery"] | null) };
   "VerificationStatusDelivery": { "state": string; "provider"?: (string | null); "provider_message_id"?: (string | null); "provider_status"?: (string | null); "attempts"?: (number | null); "created_at"?: (number | null); "updated_at"?: (number | null); "sent_at"?: (number | null); "delivered_at"?: (number | null); "last_error"?: (string | null); "preview_url"?: (string | null) };
@@ -535,7 +535,7 @@ export interface requestComponents { schemas: {
   "TrialStarted": { "trial_id": string };
   "TrialView": { "title": string; "attempt": requestComponents["schemas"]["SoloAttemptView"] };
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
-  "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string };
+  "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
   "VerificationDelivery": { "mail_id": string; "delivery_state": string; "expires_at": number };
   "VerificationMailView": { "status": "REQUEST_RECORDED" | "ALREADY_VERIFIED"; "message": string; "delivery"?: (requestComponents["schemas"]["VerificationDelivery"] | null) };
   "VerificationStatusDelivery": { "state": string; "provider"?: (string | null); "provider_message_id"?: (string | null); "provider_status"?: (string | null); "attempts"?: (number | null); "created_at"?: (number | null); "updated_at"?: (number | null); "sent_at"?: (number | null); "delivered_at"?: (number | null); "last_error"?: (string | null); "preview_url"?: (string | null) };
@@ -788,12 +788,12 @@ export interface paths {
     "post": { body: requestComponents["schemas"]["CourseJoin"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["CourseStudentView"]; responseMedia: "application/json"; path: never; query: never };
   };
   "/courses/{course_id}": {
-    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: (components["schemas"]["CourseTeacherView"] | components["schemas"]["CourseStudentView"]); responseMedia: "application/json"; path: { "course_id": string }; query: { "role"?: ("student" | "teacher" | null) } };
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: (components["schemas"]["CourseTeacherView"] | components["schemas"]["CourseStudentView"]); responseMedia: "application/json"; path: { "course_id": string }; query: { "role"?: ("teacher" | "student" | null) } };
     "patch": { body: requestComponents["schemas"]["CourseUpdate"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["CourseTeacherView"]; responseMedia: "application/json"; path: { "course_id": string }; query: never };
     "delete": { body: never; bodyRequired: false; requestMedia: "none"; response: null; responseMedia: "none"; path: { "course_id": string }; query: never };
   };
   "/courses/{course_id}/activities": {
-    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: (components["schemas"]["ActivityTeacherList"] | components["schemas"]["ActivityStudentList"]); responseMedia: "application/json"; path: { "course_id": string }; query: { "role"?: ("student" | "teacher" | null) } };
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: (components["schemas"]["ActivityTeacherList"] | components["schemas"]["ActivityStudentList"]); responseMedia: "application/json"; path: { "course_id": string }; query: { "role"?: ("teacher" | "student" | null) } };
     "post": { body: requestComponents["schemas"]["ActivityDraft"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["ActivityTeacherView"]; responseMedia: "application/json"; path: { "course_id": string }; query: never };
   };
   "/courses/{course_id}/activity-drafts/generate": {

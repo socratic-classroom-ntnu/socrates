@@ -134,6 +134,14 @@ def test_a_malformed_body_does_not_echo_the_key(client, teacher, caplog, body):
         assert "sk-leak-me-0001" not in response.text and "sk-leak-me-0001" not in caplog.text
 
 
+def test_a_malformed_host_does_not_make_the_422_echo_the_key(client, teacher):
+    """Older Starlette rebuilt request.url from the Host, so `x?` hid that this is a key form."""
+    body = {"adapter": "openai", "api_key": "sk-leak-me-0001"}
+    response = client.put(PATH, json=body, headers={"host": "x?"})
+    assert response.status_code == 422
+    assert "sk-leak-me-0001" not in response.text
+
+
 def test_a_bad_key_from_the_real_provider_never_comes_back(client, teacher, monkeypatch, caplog):
     """No fake probe here: the real one, through the iron rules, against a provider saying 401."""
     real = httpx.AsyncClient

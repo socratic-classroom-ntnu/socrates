@@ -855,6 +855,37 @@ describe('translating the dialogue', () => {
     expect(within(c).getByText('目前沒有可用的 AI 連線，無法翻譯。')).toBeInTheDocument()
   })
 
+  test('the stance track reuses the summary cards’ translations, hides them with the rest, and names scenarios in the teacher’s words', async () => {
+    const data = confirming()
+    data.scenarios[0] = { ...data.scenarios[0], text: 'Un tranvía sin frenos.', original_text: '失控的電車。', text_lang: 'es', original_lang: 'zh-Hant' }
+    data.candidate_summary = { ...data.candidate_summary!, current_position: 'No empujar' }
+    const calls = open({
+      ...transcript({ attempt: data }),
+      translations: { candidate: { status: 'ready', parts: { current_position: '不推人' } } },
+      translation: state({ untranslated_count: 0 }),
+    })
+    const t = await track()
+    expect(within(t).getByText('失控的電車')).toHaveAttribute('lang', 'zh-Hant')
+    expect(within(t).queryByText('Un tranvía sin frenos')).toBeNull()
+    expect(within(t).getByText('不推人')).toHaveAttribute('lang', 'zh-Hant')
+    expect(within(t).getByText('不推人').parentElement).toHaveTextContent('機器翻譯')
+    // The confirmed scenario has no card translation (no summary:0 item): its stance stays as written.
+    expect(within(t).getAllByText('機器翻譯')).toHaveLength(1)
+    fireEvent.click(within(await chat()).getByRole('button', { name: '隱藏譯文' }))
+    expect(within(t).queryByText('不推人')).toBeNull()
+    expect(within(t).queryByText('機器翻譯')).toBeNull()
+    expect(calls.filter(call => call.key === POST)).toHaveLength(0)
+  })
+
+  test('a confirmed stance on the track takes the translation of its own summary card', async () => {
+    open({
+      ...transcript({ attempt: confirming() }),
+      translations: { 'summary:0': { status: 'ready', parts: { current_position: 'Do not pull' } } },
+      translation: state({ untranslated_count: 0 }),
+    })
+    expect(within(await track()).getByText('Do not pull').closest('.tt-row__stance')).not.toBeNull()
+  })
+
   test('switched off: no button; a scenario read in translation shows its original too', async () => {
     open({
       ...transcript({ attempt: attempt({ scenarios: [scenario(0, { text: 'Un tranvía.', original_text: '一輛電車。' })] }) }),

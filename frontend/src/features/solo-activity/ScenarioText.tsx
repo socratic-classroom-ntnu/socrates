@@ -11,7 +11,7 @@ export function ScenarioText({ scenario, id, className }: { scenario: SoloScenar
   return <>
     <p id={id} className={className} lang={(original && translated ? scenario.original_lang : scenario.text_lang) ?? undefined}>{original && translated ? scenario.original_text : scenario.text}</p>
     {translated && <p className={styles.source}>
-      <span>{t(scenario.translation_origin === 'teacher' ? 'translation.edited' : 'translation.ai')}</span>
+      <span>{t(original ? 'translation.original' : scenario.translation_origin === 'teacher' ? 'translation.edited' : 'translation.ai')}</span>
       <button type="button" onClick={() => setOriginal(value => !value)}>
         {t(original ? 'translation.showTranslation' : 'translation.showOriginal')}
       </button>

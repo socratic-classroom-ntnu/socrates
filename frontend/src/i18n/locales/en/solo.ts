@@ -22,7 +22,7 @@ export default {
   dialogue: { resize: 'Resize the scenario column', resizeHint: 'Drag to resize, double-click to reset', back: 'Back to activity', backToCourse: 'Back to course', backToPractice: 'Back to My practice', logo: 'S', count: 'Scenario {{current}}', ended: 'This activity has ended, so you can no longer answer. Everything you wrote is still here to look back on.', resumed: 'You’re back in your unfinished practice on this topic. Finish it to start another.' },
   scenarioTitle: 'Scenario {{number}}',
   board: { expand: 'Show the scenario', collapse: 'Hide the scenario' },
-  translation: { ai: 'Machine translation', edited: 'Translation', showOriginal: 'Show original', showTranslation: 'Show translation' },
+  translation: { original: 'Original', ai: 'Machine translation', edited: 'Translation', showOriginal: 'Show original', showTranslation: 'Show translation' },
   myAnswer: 'My answer',
   timeline: {
     finishing: 'Finishing the reply…',

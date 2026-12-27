@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { formatDateTime } from '../../../../i18n/format'
 import { useT } from '../../../../i18n/useT'
 import { classNames } from '../../../../ui/classNames'
@@ -7,6 +7,8 @@ import { PendingSummary, ReviewSection } from './TranscriptCards'
 import { buildChat, messageIds, stageOf, type Attempt, type ChatItem, type Message, type Stop } from './transcriptModel'
 import { firstChar, stageLabel, type T } from './transcriptText'
 import type { Focus, Mark } from '../analysis/types'
+import { Translated } from './translation'
+import translationStyles from './translation.module.css'
 
 // As the student's own timeline does (SoloTimeline): within this far of the bottom the reader is "at the bottom".
 const FOLLOW_LATEST_THRESHOLD = 96
@@ -51,9 +53,11 @@ type Props = {
   focus?: Focus | null
   /** Open at the first scenario instead of the latest message. */
   startAtTop?: boolean
+  /** Under the header: what acts on the whole conversation. */
+  toolbar?: ReactNode
 }
 
-export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptChat({ attempt, studentName, footer, onViewing, marked = {}, focus = null, startAtTop = false }, ref) {
+export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptChat({ attempt, studentName, footer, onViewing, marked = {}, focus = null, startAtTop = false, toolbar }, ref) {
   const { t, locale } = useT('teach')
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(!startAtTop && focus === null)
@@ -145,11 +149,11 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
   const time = (message: Message) => formatDateTime(message.created_at, locale, 'time')
   const system = (text: string, key: string) => <p key={key} className="tc-system"><strong>{t('transcript.system')}</strong>{text}</p>
 
-  const tutorRow = (key: string, text: string) => <div key={key} className="tc-row tc-row--tutor">
+  const tutorRow = (key: string, text: string, translationKey: string) => <div key={key} className="tc-row tc-row--tutor">
     <span className="tc-avatar tc-avatar--tutor" aria-hidden="true">{t('transcript.socratesMark')}</span>
     <div className="tc-tutor">
       <span className="tc-tutor__name">{t('transcript.socrates')}</span>
-      <p className="tc-bubble tc-bubble--tutor">{text}</p>
+      <p className="tc-bubble tc-bubble--tutor">{text}<Translated of={translationKey} /></p>
     </div>
   </div>
 
@@ -162,8 +166,11 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
           <span className="tc-label">{item.name ? t('transcript.scenarioNamed', { number: item.index + 1, name: item.name }) : t('transcript.scenarioLabel', { number: item.index + 1 })}</span>
           <section className="tc-board" aria-label={t(first ? 'transcript.boardFirst' : 'transcript.boardNext')}>
             <p className="tc-board__title">{t(first ? 'transcript.boardFirst' : 'transcript.boardNext')}</p>
-            <p>{item.text}</p>
-            {scenario?.change && <p className="tc-board__change">{t('transcript.boardChange', { condition: scenario.change.condition, before: scenario.change.before, after: scenario.change.after })}</p>}
+            <p><span lang={scenario?.text_lang ?? undefined}>{item.text}</span><Translated of={`text:${item.index}`} /></p>
+            {scenario?.original_text && <p className={translationStyles.original} lang={scenario.original_lang ?? undefined}>{t('transcript.translation.original', { text: scenario.original_text })}</p>}
+            {scenario?.change && <p className="tc-board__change">{t('transcript.boardChange', { condition: scenario.change.condition, before: scenario.change.before, after: scenario.change.after })}
+              <Translated of={`change:${item.index}`} part="condition" /><Translated of={`change:${item.index}`} part="before" /><Translated of={`change:${item.index}`} part="after" />
+            </p>}
           </section>
         </div>
       }
@@ -179,15 +186,15 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
                 {marks.length > 0 && <MarkTags marks={marks} />}
                 <p className={classNames('tc-bubble tc-bubble--student', marks.length > 0 && 'tc-bubble--marked')}>{focused && focus.start !== undefined && focus.end !== undefined
                   ? <>{message.text.slice(0, focus.start)}<mark className="tc-quote">{message.text.slice(focus.start, focus.end)}</mark>{message.text.slice(focus.end)}</>
-                  : message.text}</p>
+                  : message.text}<Translated of={`message:${message.id}`} /></p>
               </div>
             </div>
             <span className="tc-avatar tc-avatar--student" aria-hidden="true">{firstChar(studentName)}</span>
           </div>
         }
-        return tutorRow(item.key, message.text)
+        return tutorRow(item.key, message.text, `message:${message.id}`)
       }
-      case 'lead': return tutorRow(item.key, item.text)
+      case 'lead': return tutorRow(item.key, item.text, `lead:${item.scenario}`)
       case 'reject':
         return system(item.reason
           ? t('transcript.sys.rejectReason', { name: studentName, reason: t(`transcript.reason.${item.reason}`) })
@@ -207,6 +214,7 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
       <h2>{t('transcript.chatTitle', { name: studentName })}</h2>
       <span className={stage.className}>{stage.label}</span>
     </header>
+    {toolbar}
     <div className="transcript-chat__body">
       <div ref={scroller} className="transcript-chat__scroll" data-testid="transcript-scroll" onScroll={onScroll}>
         {items.map(render)}

@@ -200,3 +200,36 @@ class ActivityMaterialFile(Base):
     content_type: Mapped[str] = mapped_column(String(64))
     size: Mapped[int] = mapped_column(Integer)
     data: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class ContentTranslation(Base):
+    """One field of an activity or course in one language, for one version of the original
+    (source_hash): the original edited gives a new hash, so an old translation is never shown for
+    it and comes back when the original does. Kept outside the revision: content_hash, the lock
+    and the draft never see it. status: pending (being written), ready, failed, same (the
+    original already is in that language). origin: ai, teacher or bank. in_use: a student started
+    with this text, so it no longer changes."""
+
+    __tablename__ = "content_translations"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_kind",
+            "owner_id",
+            "field",
+            "locale",
+            "source_hash",
+            name="uq_content_translations_source",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    owner_kind: Mapped[str] = mapped_column(String(16))
+    owner_id: Mapped[str] = mapped_column(String(36))
+    field: Mapped[str] = mapped_column(String(16))
+    locale: Mapped[str] = mapped_column(String(16))
+    source_hash: Mapped[str] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16))
+    origin: Mapped[str] = mapped_column(String(16))
+    in_use: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    updated_at: Mapped[float] = mapped_column(Float, default=time.time)

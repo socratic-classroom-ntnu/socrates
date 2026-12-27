@@ -3256,6 +3256,17 @@
             "title": "Name",
             "type": "string"
           },
+          "original_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Name"
+          },
           "role": {
             "const": "student",
             "title": "Role",
@@ -10084,6 +10095,28 @@
             ],
             "title": "Lead"
           },
+          "original_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Lang"
+          },
+          "original_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Text"
+          },
           "status": {
             "enum": [
               "in_progress",
@@ -10096,6 +10129,33 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "text_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Lang"
+          },
+          "translation_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "teacher",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Origin"
           }
         },
         "required": [
@@ -11250,6 +11310,28 @@
             "title": "Marked Messages",
             "type": "array"
           },
+          "original_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Lang"
+          },
+          "original_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Text"
+          },
           "rejected_at": {
             "items": {
               "type": "number"
@@ -11276,6 +11358,33 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "text_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Lang"
+          },
+          "translation_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "teacher",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Origin"
           }
         },
         "required": [
@@ -11405,6 +11514,23 @@
           },
           "student": {
             "$ref": "#/components/schemas/TeacherStudentView"
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranscriptTranslationState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "translations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TranscriptTranslationItem"
+            },
+            "title": "Translations",
+            "type": "object"
           }
         },
         "required": [
@@ -11522,6 +11648,335 @@
           "token"
         ],
         "title": "TokenRequest",
+        "type": "object"
+      },
+      "TranscriptTranslate": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "retry": {
+            "default": true,
+            "title": "Retry",
+            "type": "boolean"
+          }
+        },
+        "title": "TranscriptTranslate",
+        "type": "object"
+      },
+      "TranscriptTranslationItem": {
+        "additionalProperties": false,
+        "properties": {
+          "parts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "parts"
+        ],
+        "title": "TranscriptTranslationItem",
+        "type": "object"
+      },
+      "TranscriptTranslationState": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "locale": {
+            "title": "Locale",
+            "type": "string"
+          },
+          "untranslated_count": {
+            "title": "Untranslated Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "locale",
+          "enabled",
+          "connected",
+          "available",
+          "untranslated_count",
+          "failed_count"
+        ],
+        "title": "TranscriptTranslationState",
+        "type": "object"
+      },
+      "TranscriptTranslationView": {
+        "additionalProperties": false,
+        "properties": {
+          "remaining_batches": {
+            "title": "Remaining Batches",
+            "type": "integer"
+          },
+          "translation": {
+            "$ref": "#/components/schemas/TranscriptTranslationState"
+          },
+          "translations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TranscriptTranslationItem"
+            },
+            "title": "Translations",
+            "type": "object"
+          }
+        },
+        "required": [
+          "translations",
+          "translation",
+          "remaining_batches"
+        ],
+        "title": "TranscriptTranslationView",
+        "type": "object"
+      },
+      "TranslationEdit": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "enum": [
+              "title",
+              "scenario",
+              "name",
+              "intro"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "source_hash": {
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Source Hash",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "text",
+          "source_hash"
+        ],
+        "title": "TranslationEdit",
+        "type": "object"
+      },
+      "TranslationFieldView": {
+        "additionalProperties": false,
+        "properties": {
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "field": {
+            "enum": [
+              "title",
+              "scenario",
+              "name",
+              "intro"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "max_length": {
+            "title": "Max Length",
+            "type": "integer"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "teacher",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "over_limit": {
+            "title": "Over Limit",
+            "type": "boolean"
+          },
+          "previous_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Text"
+          },
+          "source_hash": {
+            "title": "Source Hash",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "missing",
+              "stale",
+              "pending",
+              "ready",
+              "failed",
+              "same"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "status",
+          "origin",
+          "text",
+          "source_hash",
+          "previous_text",
+          "over_limit",
+          "max_length",
+          "editable"
+        ],
+        "title": "TranslationFieldView",
+        "type": "object"
+      },
+      "TranslationGenerate": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          }
+        },
+        "title": "TranslationGenerate",
+        "type": "object"
+      },
+      "TranslationLocaleView": {
+        "additionalProperties": false,
+        "properties": {
+          "available_actions": {
+            "items": {
+              "enum": [
+                "generate",
+                "regenerate",
+                "edit"
+              ],
+              "type": "string"
+            },
+            "title": "Available Actions",
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationFieldView"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "locale": {
+            "enum": [
+              "zh-Hant",
+              "zh-Hans",
+              "en",
+              "es"
+            ],
+            "title": "Locale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "locale",
+          "fields",
+          "available_actions"
+        ],
+        "title": "TranslationLocaleView",
+        "type": "object"
+      },
+      "TranslationSave": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationEdit"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "title": "TranslationSave",
+        "type": "object"
+      },
+      "TranslationsView": {
+        "additionalProperties": false,
+        "properties": {
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "locales": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationLocaleView"
+            },
+            "title": "Locales",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "connected",
+          "locales"
+        ],
+        "title": "TranslationsView",
         "type": "object"
       },
       "TrialRecord": {
@@ -13467,6 +13922,28 @@
               "title": "Activity Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh-Hant",
+                    "zh-Hans",
+                    "en",
+                    "es"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locale"
+            }
           }
         ],
         "responses": {
@@ -13494,6 +13971,187 @@
         "summary": "Activity Public Preview",
         "tags": [
           "activities"
+        ]
+      }
+    },
+    "/api/v2/activities/{activity_id}/translations": {
+      "get": {
+        "operationId": "activity_translations_api_v2_activities__activity_id__translations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activity Translations",
+        "tags": [
+          "translations"
+        ]
+      }
+    },
+    "/api/v2/activities/{activity_id}/translations/{locale}": {
+      "post": {
+        "operationId": "generate_activity_translation_api_v2_activities__activity_id__translations__locale__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "enum": [
+                "zh-Hant",
+                "zh-Hans",
+                "en",
+                "es"
+              ],
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TranslationGenerate"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Activity Translation",
+        "tags": [
+          "translations"
+        ]
+      },
+      "put": {
+        "operationId": "save_activity_translation_api_v2_activities__activity_id__translations__locale__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "enum": [
+                "zh-Hant",
+                "zh-Hans",
+                "en",
+                "es"
+              ],
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Activity Translation",
+        "tags": [
+          "translations"
         ]
       }
     },
@@ -15956,6 +16614,28 @@
               "title": "Code",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh-Hant",
+                    "zh-Hans",
+                    "en",
+                    "es"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locale"
+            }
           }
         ],
         "responses": {
@@ -16561,6 +17241,187 @@
         "summary": "Remove Student",
         "tags": [
           "courses"
+        ]
+      }
+    },
+    "/api/v2/courses/{course_id}/translations": {
+      "get": {
+        "operationId": "course_translations_api_v2_courses__course_id__translations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Course Translations",
+        "tags": [
+          "translations"
+        ]
+      }
+    },
+    "/api/v2/courses/{course_id}/translations/{locale}": {
+      "post": {
+        "operationId": "generate_course_translation_api_v2_courses__course_id__translations__locale__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "enum": [
+                "zh-Hant",
+                "zh-Hans",
+                "en",
+                "es"
+              ],
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TranslationGenerate"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Course Translation",
+        "tags": [
+          "translations"
+        ]
+      },
+      "put": {
+        "operationId": "save_course_translation_api_v2_courses__course_id__translations__locale__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "enum": [
+                "zh-Hant",
+                "zh-Hans",
+                "en",
+                "es"
+              ],
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Course Translation",
+        "tags": [
+          "translations"
         ]
       }
     },
@@ -18609,6 +19470,68 @@
           }
         },
         "summary": "Get Student Attempt",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/students/{enrollment_id}/attempt/translations": {
+      "post": {
+        "description": "Translate the next part of this dialogue into the course owner's language.",
+        "operationId": "translate_student_attempt_api_v2_solo_activities__activity_id__students__enrollment_id__attempt_translations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "enrollment_id",
+            "required": true,
+            "schema": {
+              "title": "Enrollment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptTranslate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptTranslationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Translate Student Attempt",
         "tags": [
           "solo"
         ]

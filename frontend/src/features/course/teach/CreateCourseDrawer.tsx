@@ -7,6 +7,7 @@ import { Dialog } from '../../../components/Dialog'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, Field as FormField, FieldError, FieldHint, FormError } from '../../../ui'
+import { translateMissing } from '../translations/translationApi'
 import { type FieldProblem, fieldProblemsFrom422 } from './fieldErrors'
 import type { QuestionSource } from './editor/useQuestionPrefill'
 import '../../../styles/teach.css'
@@ -47,6 +48,8 @@ export function CreateCourseDrawer({ onClose, question }: { onClose(): void; que
     try {
       const body: components['schemas']['CourseCreate'] = values
       const created: components['schemas']['CourseTeacherView'] = await api('/courses', 'POST', body)
+      // 名稱與簡介的譯文在背景寫：建課不等它，翻不成學生看原文
+      void translateMissing('courses', created.id).catch(() => 0)
       // 先把 create=1 換掉，上一頁回首頁時抽屜不會再打開
       navigate('/?tab=teach', { replace: true })
       const course = '/teach/courses/' + created.id

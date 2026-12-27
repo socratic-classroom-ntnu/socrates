@@ -15,6 +15,7 @@ from app.modules.solo_activity.repositories import (
     SoloMessage,
     SoloSearch,
     SoloSummarySource,
+    SoloTranslation,
 )
 
 
@@ -37,6 +38,7 @@ class SoloEnrollmentRecords:
         )
         if not ids:
             return
+        db.execute(delete(SoloTranslation).where(SoloTranslation.attempt_id.in_(ids)))
         db.execute(delete(SoloSummarySource).where(SoloSummarySource.attempt_id.in_(ids)))
         db.execute(delete(SoloMessage).where(SoloMessage.attempt_id.in_(ids)))
         db.execute(delete(SoloAttempt).where(SoloAttempt.id.in_(ids)))

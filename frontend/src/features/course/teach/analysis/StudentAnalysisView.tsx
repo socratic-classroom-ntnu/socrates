@@ -236,7 +236,7 @@ function FactorsTab({ attempt, scenarios, factorName, onQuote }: { factorName(fa
       {current.sources.map(source => <div key={`${source.scenario}-${source.message_id}-${source.start}`} className={styles.point}>
         <Quote source={source} onQuote={onQuote} />
         <p className={styles.muted}>{t('analysis.student.factors.from', {
-          number: source.scenario + 1, name: scenarioName(attempt.scenarios[source.scenario]?.text ?? ''), method: t(`analysis.student.factors.method.${source.method}`),
+          number: source.scenario + 1, name: scenarioName(attempt.scenarios[source.scenario]?.original_text ?? attempt.scenarios[source.scenario]?.text ?? ''), method: t(`analysis.student.factors.method.${source.method}`),
         })}</p>
       </div>)}
     </article>

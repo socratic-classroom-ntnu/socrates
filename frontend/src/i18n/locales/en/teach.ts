@@ -131,6 +131,10 @@ const teach: Shape<typeof zhHant> = {
     back: 'Back to home',
   },
   cards: {
+    translation: {
+      unfinished: 'Translation has not finished; students who start before it does will see the original. Check “Other languages” in the activity.',
+      unknown: 'Could not confirm whether translation finished; students without a translation will see the original. Check “Other languages” in the activity.',
+    },
     preparing: 'Preparing…',
     filterLabel: 'Filter activities',
     filters: {
@@ -149,6 +153,9 @@ const teach: Shape<typeof zhHant> = {
     start: 'Start activity',
     pending: 'Unpublished changes',
     stale: 'The activity changed in the meantime, so the list was refreshed',
+    untranslated: '{{count}} languages could not be translated; those students will see the original.',
+    untranslated_one: '{{count}} language could not be translated; those students will see the original.',
+    untranslated_other: '{{count}} languages could not be translated; those students will see the original.',
     noReasons: '“{{title}}” is published, but no stances and reasons were written this time.',
     draftChanged: '“{{title}}” was not published: its content changed while you were waiting. Check it and publish again.',
     notPublished: '“{{title}}” was not published. {{reason}}',
@@ -385,6 +392,21 @@ const teach: Shape<typeof zhHant> = {
     deleted: 'Deleted account',
   },
   transcript: {
+    translation: {
+      translate: 'Translate into {{language}}',
+      rest: 'Translate the rest',
+      translating: 'Translating…',
+      progress: 'Translating (batch {{done}} of {{total}})',
+      hide: 'Hide translations',
+      show: 'Show translations',
+      untranslated: '{{count}} not translated yet',
+      offline: 'No AI connection is available, so this cannot be translated.',
+      more: 'More translation options',
+      force: 'Translate anyway',
+      machine: 'Machine translation',
+      failed: 'Translation failed',
+      original: 'Original: {{text}}',
+    },
     blank: '(Not explained yet)',
     title: 'Full conversation',
     crumbLabel: 'Page path',

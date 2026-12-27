@@ -22,6 +22,7 @@ export default {
   dialogue: { resize: '調整情境欄寬度', resizeHint: '拖曳調整左右寬度，按兩下還原', back: '回到活動頁', backToCourse: '回到課程', backToPractice: '回到我的練習', logo: '問', count: '情境 {{current}}', ended: '這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。', resumed: '這題還有一段未完成的練習，已帶你回到那一段。完成後可以再開一段。' },
   scenarioTitle: '情境 {{number}}',
   board: { expand: '展開情境', collapse: '收起情境' },
+  translation: { original: '原文', ai: '機器翻譯', edited: '翻譯', showOriginal: '看原文', showTranslation: '看譯文' },
   myAnswer: '我的回答',
   timeline: {
     finishing: '正在完成回覆…',

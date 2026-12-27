@@ -613,6 +613,26 @@ Generate = Callable[
 ]
 
 
+def _code_only(error: BaseException) -> BaseException:
+    """The same failure as a bare code, so nothing it carried can reach a record."""
+    return RecordedFailure(failure_code(error))
+
+
+class RecordedFailure(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def failure_code(error: BaseException) -> str:
+    """A reason code safe to log: the error's own when it looks like a code, else its type."""
+    for name in ("reason", "code"):
+        value = getattr(error, name, None)
+        if isinstance(value, str) and re.fullmatch(r"[A-Z0-9_]{1,80}", value):
+            return value
+    return type(error).__name__
+
+
 async def guarded_generate(
     binding: JSON,
     messages: list[JSON],
@@ -625,11 +645,13 @@ async def guarded_generate(
     about: list[str] | None = None,
     unshown: tuple[str, ...] = (),
     before_call: Callable[[], Awaitable[None]] | None = None,
+    record_content: bool = True,
 ) -> tuple[JSON, JSON]:
     """以鐵則包住一次 provider 呼叫，並把這次呼叫與完整回覆側錄進後台「分析紀錄」。
 
     紀錄交給寫紀錄的執行緒，回覆不等它寫完。``about``：送進去的內容裡有誰的話（帳號 id），
-    讓那人的紀錄刪除時這筆也跟著刪。``unshown``：學生看不到的頂層欄位，語言與字體檢查略過（見 check）。"""
+    讓那人的紀錄刪除時這筆也跟著刪。``unshown``：學生看不到的頂層欄位，語言與字體檢查略過（見 check）。
+    ``record_content=False``（翻譯）：只記模型、結果、token 與耗時，不記送進去的內容與回覆。"""
     started = time.monotonic()
     try:
         result, audit = await _guarded_call(
@@ -647,15 +669,20 @@ async def guarded_generate(
         # A caller's asyncio.wait_for that times out cancels this call with CancelledError, a
         # BaseException: record that too, once, then let the cancellation go on (review of #257).
         interaction_log.record_model_later(
-            kind=kind, binding=binding, context=context, started=started, error=error, about=about
+            kind=kind,
+            binding=binding,
+            context=context if record_content else None,
+            started=started,
+            error=error if record_content else _code_only(error),
+            about=about,
         )
         raise
     interaction_log.record_model_later(
         kind=kind,
         binding=binding,
-        context=context,
+        context=context if record_content else None,
         started=started,
-        result=result,
+        result=result if record_content else None,
         audit=audit,
         about=about,
     )

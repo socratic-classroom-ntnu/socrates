@@ -118,6 +118,10 @@ const teach: Shape<typeof zhHant> = {
     back: 'Volver al inicio',
   },
   cards: {
+    translation: {
+      unfinished: 'La traducción aún no ha terminado; quienes empiecen antes verán el original. Revisa «Otros idiomas» en la actividad.',
+      unknown: 'No se pudo confirmar si la traducción terminó; quienes no tengan traducción verán el original. Revisa «Otros idiomas» en la actividad.',
+    },
     preparing: 'Preparando…',
     filterLabel: 'Filtrar actividades',
     filters: {
@@ -136,6 +140,9 @@ const teach: Shape<typeof zhHant> = {
     start: 'Iniciar actividad',
     pending: 'Cambios sin publicar',
     stale: 'La actividad cambió mientras tanto, así que la lista se actualizó',
+    untranslated: 'No se pudieron traducir {{count}} idiomas; esos estudiantes verán el original.',
+    untranslated_one: 'No se pudo traducir {{count}} idioma; esos estudiantes verán el original.',
+    untranslated_other: 'No se pudieron traducir {{count}} idiomas; esos estudiantes verán el original.',
     noReasons: '«{{title}}» está publicada, pero esta vez no se generaron posturas ni razones.',
     draftChanged: '«{{title}}» no se publicó: el contenido cambió durante la espera. Revísalo y vuelve a publicarla.',
     notPublished: '«{{title}}» no se publicó. {{reason}}',
@@ -372,6 +379,21 @@ const teach: Shape<typeof zhHant> = {
     deleted: 'Cuenta eliminada',
   },
   transcript: {
+    translation: {
+      translate: 'Traducir a {{language}}',
+      rest: 'Traducir lo que falta',
+      translating: 'Traduciendo…',
+      progress: 'Traduciendo (lote {{done}} de {{total}})',
+      hide: 'Ocultar traducciones',
+      show: 'Mostrar traducciones',
+      untranslated: 'Sin traducir: {{count}}',
+      offline: 'No hay ninguna conexión de IA disponible para traducir.',
+      more: 'Más opciones de traducción',
+      force: 'Traducir de todos modos',
+      machine: 'Traducción automática',
+      failed: 'La traducción falló',
+      original: 'Original: {{text}}',
+    },
     blank: '(Aún sin explicar)',
     title: 'Conversación completa',
     crumbLabel: 'Ruta de la página',

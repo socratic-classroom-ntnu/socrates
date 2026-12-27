@@ -122,6 +122,10 @@ export default {
     back: '回首頁',
   },
   cards: {
+    translation: {
+      unfinished: '翻譯還沒完成，在完成前開始作答的學生會看到原文。請到活動的「多語版本」確認。',
+      unknown: '無法確認翻譯是否完成，沒有譯文的學生會看到原文。請到活動的「多語版本」確認。',
+    },
     preparing: '準備中…',
     filterLabel: '篩選活動',
     filters: {
@@ -140,6 +144,7 @@ export default {
     start: '開始活動',
     pending: '有未發布的變更',
     stale: '活動狀態已經改變，已重新整理',
+    untranslated: '有 {{count}} 種語言沒翻成，學生會看到原文。',
     noReasons: '「{{title}}」已發布，但這次沒有產生立場與理由。',
     draftChanged: '「{{title}}」沒有發布：等待期間內容又改過了，請確認後再發布一次。',
     notPublished: '「{{title}}」沒有發布。{{reason}}',
@@ -364,6 +369,21 @@ export default {
     deleted: '已刪除的帳號',
   },
   transcript: {
+    translation: {
+      translate: '翻譯成{{language}}',
+      rest: '翻譯剩下的',
+      translating: '翻譯中…',
+      progress: '翻譯中（第 {{done}}／{{total}} 批）',
+      hide: '隱藏譯文',
+      show: '顯示譯文',
+      untranslated: '還有 {{count}} 段沒翻譯',
+      offline: '目前沒有可用的 AI 連線，無法翻譯。',
+      more: '更多翻譯選項',
+      force: '仍要翻譯',
+      machine: '機器翻譯',
+      failed: '翻譯失敗',
+      original: '原文：{{text}}',
+    },
     blank: '（還沒說明）',
     title: '完整對話',
     crumbLabel: '頁面路徑',

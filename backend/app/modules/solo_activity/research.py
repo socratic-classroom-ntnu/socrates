@@ -253,7 +253,15 @@ def prepare(
         "activity_id": activity.id,
         "kind": body.kind,
         "query": body.query,
-        "title": activity.title,
+        # As the student reads it, like the scenario beside it.
+        "title": course_service.translated(
+            db,
+            course_service.TRANSLATION_ACTIVITY,
+            activity.id,
+            "title",
+            activity.title,
+            account.locale,
+        ),
         # The course's connections, in order: any of them screens; only searchers search.
         "bindings": bindings,
         "searchers": searchers,

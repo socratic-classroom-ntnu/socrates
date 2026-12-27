@@ -5,6 +5,7 @@ import type { components } from '../../../contract/classroomTypes'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, describedBy, Field as FormField, FieldError, FieldHint, FormError } from '../../../ui'
+import { TranslationsCard } from '../translations/TranslationsCard'
 import { DeleteCourseDialog, type CourseDeleted } from './DeleteCourseDialog'
 import { fieldProblemsFrom422, type FieldProblem } from './fieldErrors'
 import styles from './CourseSettingsPanel.module.css'
@@ -33,6 +34,8 @@ export function CourseSettingsPanel({ course, onChanged }: { course: Course; onC
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  // 名稱或簡介存了新的就加一：多語版本區塊接著補翻
+  const [translationRound, setTranslationRound] = useState(0)
   const canUpdate = course.available_actions.includes('update')
   const changed = FIELDS.filter(field => values[field] !== stored[field])
 
@@ -59,6 +62,7 @@ export function CourseSettingsPanel({ course, onChanged }: { course: Course; onC
       setStored(next)
       setValues(next)
       setSaved(true)
+      if (body.name !== undefined || body.intro !== undefined) setTranslationRound(round => round + 1)
       onChanged()
     } catch (error) {
       const fields = error instanceof ApiError && error.status === 422 ? fieldProblemsFrom422(error.detail, FIELDS) : {}
@@ -107,6 +111,8 @@ export function CourseSettingsPanel({ course, onChanged }: { course: Course; onC
         <p className={styles.saved} role="status">{saved ? t('settings.saved') : ''}</p>
       </div>}
     </form>
+    {canUpdate && <TranslationsCard kind="courses" id={course.id} round={translationRound} version={`${stored.name}\n${stored.intro}`}
+      dirty={values.name !== stored.name || values.intro !== stored.intro} busy={busy} />}
     {course.available_actions.includes('delete') && <section className={`${styles.card} ${styles.danger}`} aria-labelledby="course-delete-title">
       <h2 id="course-delete-title">{t('settings.delete.title')}</h2>
       <p>{t('settings.delete.body')}</p>

@@ -38,6 +38,7 @@ from app.modules.solo_activity import (
     research,
     roster,
     teacher_attempt,
+    translating,
     trials,
 )
 from app.modules.solo_activity import service as service
@@ -65,6 +66,8 @@ from app.modules.solo_activity.contracts import (
     SoloSearchList,
     SoloSearchView,
     TeacherTranscriptView,
+    TranscriptTranslate,
+    TranscriptTranslationView,
     TrialRecord,
     TrialStart,
     TrialStarted,
@@ -268,6 +271,41 @@ def get_student_attempt(
         current, _ = account(db, request)
         return teacher_attempt.transcript_view(
             db, current, activity_id, enrollment_id, teacher_attempt.now(), after
+        )
+
+
+@router.post(
+    "/activities/{activity_id}/students/{enrollment_id}/attempt/translations",
+    response_model=TranscriptTranslationView,
+)
+async def translate_student_attempt(
+    activity_id: str, enrollment_id: str, body: TranscriptTranslate, request: Request
+):
+    """Translate the next part of this dialogue into the course owner's language."""
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        claimed = teacher_attempt.start_translation(
+            db,
+            current,
+            activity_id,
+            enrollment_id,
+            force=body.force,
+            retry=body.retry,
+        )
+    prepared = claimed["prepared"]
+    results: list = []
+    try:
+        if prepared.batches:
+            results = await translating.write(
+                prepared, claimed["bindings"], actor_id=claimed["actor_id"]
+            )
+    finally:
+        with transaction() as db:
+            translating.finish(db, prepared, results)
+    with transaction() as db:
+        current, _ = account(db, request)
+        return teacher_attempt.translation_result(
+            db, current, activity_id, enrollment_id, force=body.force
         )
 
 

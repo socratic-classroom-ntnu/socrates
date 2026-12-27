@@ -78,6 +78,8 @@ class Scenario(NamedTuple):
 
     scenario_id: str
     text: str
+    # Set when the text is a translation of the teacher's: who wrote it (ai, teacher, bank).
+    translation_origin: str | None = None
 
 
 @dataclass(frozen=True)
@@ -122,6 +124,8 @@ class ScenarioProgress:
     # mind adds one and the earlier ones stay. {stance_id, confidence, message_id, at}; only the
     # teacher's transcript reads it.
     stances: list[dict[str, Any]] = field(default_factory=list)
+    # Scenario.translation_origin, for the page's 機器翻譯／翻譯 label.
+    translation_origin: str | None = None
 
 
 @dataclass(frozen=True)
@@ -175,7 +179,12 @@ def new_attempt(attempt_id: str, scenarios: list[Scenario]) -> AttemptState:
         attempt_id=attempt_id,
         state="answering",
         scenario_index=0,
-        progress=tuple(ScenarioProgress(item.scenario_id, item.text) for item in scenarios),
+        progress=tuple(
+            ScenarioProgress(
+                item.scenario_id, item.text, translation_origin=item.translation_origin
+            )
+            for item in scenarios
+        ),
     )
 
 

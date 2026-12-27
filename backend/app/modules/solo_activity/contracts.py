@@ -209,6 +209,12 @@ class SoloScenarioView(View):
     # A written scenario: what Socrates says to open it, shown after its text. None for the
     # teacher's scenario and for one written before openings existed.
     lead: str | None = None
+    # The teacher's scenario read in translation: the original, and who translated it.
+    original_text: str | None = None
+    translation_origin: Literal["ai", "teacher", "bank"] | None = None
+    # The languages of the two texts, for the page's lang attributes.
+    text_lang: str | None = None
+    original_lang: str | None = None
 
 
 class FinalSummaryPointView(View):
@@ -493,6 +499,12 @@ class TeacherScenarioView(View):
     first_message_id: str | None
     # What Socrates said to open a written scenario, as the student read it; None otherwise.
     lead: str | None = None
+    # The student read the teacher's scenario translated: the original beside it.
+    original_text: str | None = None
+    translation_origin: Literal["ai", "teacher", "bank"] | None = None
+    # The languages of the two texts, for the page's lang attributes.
+    text_lang: str | None = None
+    original_lang: str | None = None
     # Where the student's stated position sits in the activity's stance space, oldest first: a
     # change of mind adds one and the earlier ones stay. Empty without a stance space.
     stances: list[TeacherStanceView]
@@ -521,10 +533,43 @@ class TeacherAttemptView(View):
     cells: list[SoloProgressCellView]
 
 
+class TranscriptTranslate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Also the texts that already seem to be in the teacher's language.
+    force: bool = False
+    # Also those that failed before; the page's follow-up requests leave them.
+    retry: bool = True
+
+
+class TranscriptTranslationItem(View):
+    status: Literal["pending", "ready", "failed"]
+    # part → translated words ("text" for a plain one; a summary card has several); only when ready
+    parts: dict[str, str]
+
+
+class TranscriptTranslationState(View):
+    locale: str  # the teacher's own language
+    enabled: bool
+    connected: bool  # a usable AI connection exists
+    available: bool  # something is, or can be, translated
+    untranslated_count: int  # texts in another language with no translation yet
+    failed_count: int
+
+
+class TranscriptTranslationView(View):
+    translations: dict[str, TranscriptTranslationItem]
+    translation: TranscriptTranslationState
+    remaining_batches: int
+
+
 class TeacherTranscriptView(View):
     activity: TeacherActivityView
     student: TeacherStudentView
     attempt: TeacherAttemptView | None  # None until the student starts
+    # By item key (message:<id>, text:<i>, lead:<i>, change:<i>, summary:<i>, candidate, final).
+    translations: dict[str, TranscriptTranslationItem] = Field(default_factory=dict)
+    translation: TranscriptTranslationState | None = None
 
 
 # ---- the course roster (the 學生 tab): who is in the course, and how far each has come -------

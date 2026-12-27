@@ -15,7 +15,7 @@ from app.modules.course_management import courses as service
 from app.modules.course_management import enrollment
 from app.modules.course_management import expansion as expansion_service
 from app.modules.course_management import materials as material_service
-from app.modules.course_management import teacher_bank
+from app.modules.course_management import teacher_bank, translations
 from app.modules.course_management.contracts import (
     ActivityDetailsUpdate,
     ActivityDraft,
@@ -52,6 +52,7 @@ from app.modules.course_management.contracts import (
     TeacherBankSaveResult,
 )
 from app.modules.course_management.course_rows import CourseLock
+from app.modules.identity_access.contracts import Locale
 from app.modules.llm_runtime.contracts import ActivityExpansion
 from app.modules.identity_access.service import (
     COOKIE,
@@ -124,7 +125,7 @@ def join_course(body: CourseJoin, request: Request):
         service.require_account_role(current, "student")
         course = enrollment.find_by_code(db, body.code, joining=True)
         row, _ = enrollment.enroll(db, current, course, body.display_name)
-        return service.student_view(course, row)
+        return service.student_view(db, course, row, current.locale)
 
 
 @preview_router.get("/preview", response_model=JoinPreview)
@@ -135,21 +136,24 @@ def preview_join(code: str, request: Request):
         course = enrollment.find_by_code(db, code)
         return {
             "course_id": course.id,
-            "name": course.name,
+            "name": service.localized_name(db, course, current.locale),
             "teacher_name": course.teacher_name,
             "already_enrolled": enrollment.existing(db, current, course) is not None,
             "default_display_name": display_name(current),
-            "open_activity_title": service.open_activity_title(db, course, activity_service.now()),
+            "open_activity_title": service.open_activity_title(
+                db, course, activity_service.now(), current.locale
+            ),
             "allow_guest": course.allow_guest,
         }
 
 
 @preview_router.get("/public-preview", response_model=PublicJoinPreview)
-def public_preview_join(code: str, request: Request):
+def public_preview_join(code: str, request: Request, locale: Locale | None = None):
     enrollment.public_preview_limit(request.client.host if request.client else "unknown")
     with transaction() as db:
         course = enrollment.find_by_code(db, code)
-        return {"course_name": course.name, "allow_guest": course.allow_guest}
+        name = course.name if locale is None else service.localized_name(db, course, locale)
+        return {"course_name": name, "allow_guest": course.allow_guest}
 
 
 @preview_router.post("/guest", response_model=GuestJoinResult)
@@ -187,7 +191,7 @@ def get_course(
         if selected == "teacher":
             return service.teacher_view(db, access.course)
         assert access.enrollment is not None
-        return service.student_view(access.course, access.enrollment)
+        return service.student_view(db, access.course, access.enrollment, current.locale)
 
 
 @router.patch("/{course_id}", response_model=CourseTeacherView)
@@ -329,7 +333,8 @@ def list_activities(
                 "role": "teacher",
                 "items": activity_service.teacher_cards(db, access.course, at),
             }
-        return {"role": "student", "items": activity_service.student_cards(db, access.course, at)}
+        cards = activity_service.student_cards(db, access.course, at, current.locale)
+        return {"role": "student", "items": cards}
 
 
 @router.delete("/{course_id}/students/{enrollment_id}", status_code=204, response_class=Response)
@@ -383,10 +388,10 @@ def activity_join_preview(activity_id: str, request: Request):
 
 
 @activities_router.get("/{activity_id}/public-preview", response_model=PublicActivityPreview)
-def activity_public_preview(activity_id: str, request: Request):
+def activity_public_preview(activity_id: str, request: Request, locale: Locale | None = None):
     enrollment.public_preview_limit(request.client.host if request.client else "unknown")
     with transaction() as db:
-        return activity_service.public_preview(db, activity_id, activity_service.now())
+        return activity_service.public_preview(db, activity_id, activity_service.now(), locale)
 
 
 @activities_router.post("/{activity_id}/guest-join", response_model=GuestJoinResult)
@@ -601,6 +606,9 @@ def transition_activity(
         if action == "publish":
             version = body.draft_version if body else None
             activity_service.publish(db, activity, at, draft_version=version)
+            translations.fill_from_bank(
+                db, activity.id, activity.draft["title"], activity.draft["scenario"]
+            )
         elif action == "start_now":
             activity = activity_service.start_now(db, activity, at)
         else:

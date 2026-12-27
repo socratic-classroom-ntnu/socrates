@@ -4,6 +4,7 @@ import { buildTrack, stageOf } from './transcriptModel'
 import { stageLabel, type T } from './transcriptText'
 import { MarkTags } from './MarkTags'
 import { Written } from './TranscriptCards'
+import { Translated } from './translation'
 
 /**
  * The right column: one stop per scenario the student has reached, then the review once it begins (Figma 03–12).
@@ -31,14 +32,14 @@ export function TranscriptTrack({ attempt, name, viewing, onJump, onJumpMessage 
               <strong>{t('transcript.scenarioLabel', { number: row.index + 1 })}</strong>
               <span className={label.className}>{label.label}</span>
             </span>
-            <span className="tt-row__name">{row.name}</span>
-            {row.status === 'confirmed' && row.stance !== null && <span className="tt-row__stance"><Written text={row.stance} /></span>}
+            <span className="tt-row__name" lang={row.nameLang ?? undefined}>{row.name}</span>
+            {row.status === 'confirmed' && row.stance !== null && <span className="tt-row__stance"><Written text={row.stance} /><Translated of={row.stanceKey} part="current_position" /></span>}
             {row.status === 'confirming' && <>
               {row.cappedConfirming && <span className="tt-row__tag">{t('transcript.track.cappedEnd')}</span>}
               <span className="tt-row__stance">{row.cappedConfirming ? t('transcript.summary.title') : t('transcript.track.awaiting', { name })}</span>
               {row.cappedConfirming
                 ? <span className="tt-row__note">{t('transcript.track.cappedWait', { name })}</span>
-                : row.stance !== null && <span className="tt-row__note">{t('transcript.track.discussing', { stance: row.stance.trim() === '' ? t('transcript.blank') : row.stance })}</span>}
+                : row.stance !== null && <span className="tt-row__note">{t('transcript.track.discussing', { stance: row.stance.trim() === '' ? t('transcript.blank') : row.stance })}<Translated of={row.stanceKey} part="current_position" /></span>}
             </>}
             {(row.status === 'in_dialogue' || row.status === 'answering') && <span className="tt-row__note">{t('transcript.track.noStance')}</span>}
             {row.rejections > 0 && <span className="tt-row__warn">{t('transcript.track.rejected', { count: row.rejections })}</span>}

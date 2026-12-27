@@ -58,7 +58,7 @@ export function buildChat(attempt: Attempt): ChatItem[] {
   const talk = attempt.messages.filter(message => !message.final_feedback && !message.after_summary)
 
   for (const scenario of attempt.scenarios) {
-    items.push({ kind: 'scenario', key: `scenario-${scenario.index}`, index: scenario.index, name: scenarioName(scenario.text), text: scenario.text })
+    items.push({ kind: 'scenario', key: `scenario-${scenario.index}`, index: scenario.index, name: scenarioName(scenario.original_text ?? scenario.text), text: scenario.text })
     if (scenario.lead) items.push({ kind: 'lead', key: `lead-${scenario.index}`, scenario: scenario.index, text: scenario.lead })
     const mine = talk.filter(message => message.scenario_index === scenario.index)
     const presses = [...scenario.rejected_at].sort((a, b) => a - b)
@@ -109,11 +109,15 @@ export function messageIds(items: ChatItem[]): string[] {
 export type TrackRow = {
   index: number
   name: string
+  /** The language of the name: the teacher's original where the student read a translation. */
+  nameLang: string | null
   /** The live page's cell status for this scenario. */
   status: 'answering' | 'in_dialogue' | 'confirming' | 'confirmed' | 'capped'
   turns: number | null
   /** A confirmed stance, or the one being discussed while the student is confirming. */
   stance: string | null
+  /** The transcript item whose translation covers that stance (translating.items_of). */
+  stanceKey: string
   /** The summary exists (confirmed or waiting) but its position has no words yet. */
   stanceBlank: boolean
   /** Waiting for the student's 對／不太對 on a summary that came from running out of messages. */
@@ -130,11 +134,14 @@ export function buildTrack(attempt: Attempt): TrackRow[] {
     const summary = scenario.confirmed_summary ?? (confirming ? attempt.candidate_summary : null)
     return {
       index: scenario.index,
-      name: scenarioName(scenario.text),
+      name: scenarioName(scenario.original_text ?? scenario.text),
+      nameLang: (scenario.original_text ? scenario.original_lang : scenario.text_lang) ?? null,
       status: cell?.status ?? 'in_dialogue',
       turns: cell?.turns ?? null,
       // A scenario that ran out of messages shows no stance, whatever the student was shown.
       stance: scenario.status === 'capped' && !confirming ? null : summary ? summary.current_position : null,
+      // The summary card's translation where the page has that card, else the stance's own item.
+      stanceKey: !scenario.confirmed_summary ? 'candidate' : `${attempt.final_status === 'unconfirmed' ? 'summary' : 'stance'}:${scenario.index}`,
       stanceBlank: !!summary && !(scenario.status === 'capped' && !confirming) && summary.current_position.trim() === '',
       cappedConfirming: confirming && scenario.status === 'capped',
       rejections: scenario.rejected_at.length,

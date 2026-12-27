@@ -153,3 +153,26 @@ test('es locale renders without Chinese', async () => {
   expect(screen.getByRole('dialog')).toHaveTextContent('Ethics')
   expect(readableText(document.body)).not.toMatch(/[㐀-鿿]/)
 })
+
+test('saving a new description asks for its translations; saving only the goals does not', async () => {
+  const cell = { field: 'intro', status: 'missing', origin: null, text: '', source_hash: 'a'.repeat(64), previous_text: null, over_limit: false, max_length: 8000, editable: true }
+  let written = false
+  const view = () => ({ enabled: true, connected: true, locales: [{ locale: 'en',
+    fields: [written ? { ...cell, status: 'ready', origin: 'ai', text: 'About the course' } : cell],
+    available_actions: written ? ['edit'] : ['generate', 'edit'] }] })
+  let stored: Record<string, unknown> = course
+  const calls = await open({
+    'GET /courses/c-1?role=teacher': () => stored,
+    'PATCH /courses/c-1': (body: Record<string, unknown>) => { stored = { ...stored, ...body }; return stored },
+    'GET /courses/c-1/translations': view,
+    'POST /courses/c-1/translations/en': () => { written = true; return view() },
+  })
+  const asked = () => calls.filter(call => call.key === 'POST /courses/c-1/translations/en').length
+  type(/教學目標/, '新的目標')
+  await press('儲存')
+  expect(asked()).toBe(0)
+  fireEvent.change(document.getElementById('course-settings-intro') as HTMLElement, { target: { value: '新的介紹' } })
+  await press('儲存')
+  await waitFor(() => expect(asked()).toBe(1))
+  expect(await screen.findByDisplayValue('About the course')).toBeInTheDocument()
+})

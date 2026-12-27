@@ -8,6 +8,7 @@ import { SearchPanel } from './materials/SearchPanel'
 import { SideDrawer, type DrawerHeight } from './materials/SideDrawer'
 import { usePhone } from './materials/usePhone'
 import { useSoloSearch } from './materials/useSoloSearch'
+import { ScenarioText } from './ScenarioText'
 import type { SoloScenario } from './soloView'
 import styles from './materials/Materials.module.css'
 
@@ -171,7 +172,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
           {tab === 'scenario'
             ? <div role="tabpanel" id="solo-side-panel-scenario" aria-labelledby="solo-side-tab-scenario">
               <p className={styles.small}>{t('solo:scenarioTitle', { number: scenario.index + 1 })}</p>
-              <p className={styles.drawerScenario}>{scenario.text}</p>
+              <ScenarioText key={scenario.id} scenario={scenario} className={styles.drawerScenario} />
             </div>
             : body}
         </div>

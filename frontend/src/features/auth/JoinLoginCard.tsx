@@ -17,13 +17,16 @@ export function usePublicCourseName(target: JoinTarget | null): string | null {
  * only the first of those: the preview was read and the course does not take guests (G06). */
 export function usePublicPreview(target: JoinTarget | null): PublicPreview {
   const [preview, setPreview] = useState<PublicPreview>({ courseName: null, guestAllowed: false, restricted: false })
-  const key = target ? (target.kind === 'course' ? 'c:' + target.code : 'a:' + target.activityId) : null
+  const { locale } = useT('join')
+  const key = target ? (target.kind === 'course' ? 'c:' + target.code : 'a:' + target.activityId) + ':' + locale : null
   useEffect(() => {
     if (!target) return
     let live = true
+    // 沒登入時伺服器不知道讀的人用哪種語言；繁中是預設，不用帶
+    const language = locale === 'zh-Hant' ? '' : `locale=${locale}`
     const path = target.kind === 'course'
-      ? '/course-join/public-preview?code=' + encodeURIComponent(target.code)
-      : `/activities/${encodeURIComponent(target.activityId)}/public-preview`
+      ? '/course-join/public-preview?code=' + encodeURIComponent(target.code) + (language && '&' + language)
+      : `/activities/${encodeURIComponent(target.activityId)}/public-preview` + (language && '?' + language)
     api(path).then(
       (found: components['schemas']['PublicActivityPreview'] | components['schemas']['PublicJoinPreview']) => {
         if (!live) return

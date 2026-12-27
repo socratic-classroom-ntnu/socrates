@@ -111,6 +111,10 @@ const teach: Shape<typeof zhHant> = {
     back: '回首页',
   },
   cards: {
+    translation: {
+      unfinished: '翻译还没完成，在完成前开始作答的学生会看到原文。请到活动的「多语版本」确认。',
+      unknown: '无法确认翻译是否完成，没有译文的学生会看到原文。请到活动的「多语版本」确认。',
+    },
     preparing: '准备中…',
     filterLabel: '筛选活动',
     filters: {
@@ -129,6 +133,7 @@ const teach: Shape<typeof zhHant> = {
     start: '开始活动',
     pending: '有未发布的更改',
     stale: '活动状态已经改变，已重新整理',
+    untranslated: '有 {{count}} 种语言没有翻译成功，学生会看到原文。',
     noReasons: '「{{title}}」已发布，但这次没有产生立场与理由。',
     draftChanged: '「{{title}}」没有发布：等待期间内容又改过了，请确认后再发布一次。',
     notPublished: '「{{title}}」没有发布。{{reason}}',
@@ -353,6 +358,21 @@ const teach: Shape<typeof zhHant> = {
     deleted: '已删除的账号',
   },
   transcript: {
+    translation: {
+      translate: '翻译成{{language}}',
+      rest: '翻译剩下的',
+      translating: '翻译中…',
+      progress: '翻译中（第 {{done}}／{{total}} 批）',
+      hide: '隐藏译文',
+      show: '显示译文',
+      untranslated: '还有 {{count}} 段没翻译',
+      offline: '目前没有可用的 AI 连接，无法翻译。',
+      more: '更多翻译选项',
+      force: '仍要翻译',
+      machine: '机器翻译',
+      failed: '翻译失败',
+      original: '原文：{{text}}',
+    },
     blank: '（还没说明）',
     title: '完整对话',
     crumbLabel: '页面路径',

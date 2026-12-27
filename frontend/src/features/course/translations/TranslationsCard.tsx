@@ -75,9 +75,10 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
     clear(locale)
     void run([locale], () => api(`${translationsPath(kind, id)}/${locale}`, 'POST', { force }))
   }
+  // A draft of a field a student has since started with can no longer be sent.
+  const draftsOf = (entry: TranslationLocale) => entry.fields.filter(field => field.editable && edits[`${entry.locale}.${field.field}`] !== undefined)
   const save = (entry: TranslationLocale) => {
-    const fields = entry.fields
-      .filter(field => edits[`${entry.locale}.${field.field}`] !== undefined)
+    const fields = draftsOf(entry)
       .map(field => {
         const draft = edits[`${entry.locale}.${field.field}`]
         return { field: field.field, text: draft.text, source_hash: draft.hash }
@@ -103,8 +104,7 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
     {data.locales.map(entry => {
       const translating = working.has(entry.locale) || entry.fields.some(field => field.status === 'pending')
       const failed = entry.fields.some(field => field.status === 'failed')
-      // A draft of a field a student has since started with can no longer be sent.
-      const edited = entry.fields.filter(field => field.editable && edits[`${entry.locale}.${field.field}`] !== undefined)
+      const edited = draftsOf(entry)
       const changed = edited.length > 0 && edited.every(field => edits[`${entry.locale}.${field.field}`].text.trim() !== '')
       return <section key={entry.locale} className={styles.locale} aria-label={LANGUAGE_NAMES[entry.locale]} aria-busy={translating || undefined}>
         <div className={styles.localeHead}>

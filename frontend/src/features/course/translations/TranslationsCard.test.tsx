@@ -140,3 +140,28 @@ test('a draft of a language a student has since started with gives way to the wo
   expect(within(english).getByRole('textbox')).not.toHaveAttribute('readonly')
   expect(within(english).getByRole('button', { name: '重新翻譯' })).toBeEnabled()
 })
+
+test('a title typed beside a scenario that has since been locked can still be saved', async () => {
+  let started = false
+  const cell = (extra: Record<string, unknown>) => field({ status: 'ready', origin: 'ai', ...extra })
+  const calls = mockApi({
+    [`GET ${PATH}`]: () => view([{ locale: 'es', available_actions: ['regenerate', 'edit'], fields: [
+      cell({ text: 'El tranvía' }),
+      cell({ field: 'scenario', text: 'Sin frenos', max_length: 3000, editable: !started }),
+    ] }]),
+    [`PUT ${PATH}/es`]: () => {
+      if (started) return view([])
+      started = true
+      throw new ApiError(409, 'TRANSLATION_LOCKED')
+    },
+  })
+  show()
+  const [title, scenario] = await screen.findAllByRole('textbox')
+  fireEvent.change(title, { target: { value: 'El dilema' } })
+  fireEvent.change(scenario, { target: { value: 'No tiene frenos' } })
+  await press('儲存譯文')
+  expect(title).toHaveValue('El dilema')
+  expect(scenario).toHaveValue('Sin frenos')
+  await press('儲存譯文')
+  expect(calls.filter(call => call.key === `PUT ${PATH}/es`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'El dilema', source_hash: HASH }] })
+})

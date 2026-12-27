@@ -3,7 +3,7 @@ import { Dialog } from '../../../components/Dialog'
 import { api } from '../../../contract/classroomClient'
 import { useResource } from '../../../contract/useResource'
 import { errorMessage } from '../../../i18n/errors'
-import { LANGUAGE_NAMES } from '../../../i18n/locale'
+import { LANGUAGE_NAMES, LOCALES } from '../../../i18n/locale'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
 import styles from './TranslationsCard.module.css'
@@ -18,13 +18,15 @@ type Props = {
   dirty?: boolean
   /** Something else is writing (publishing): nothing here can be pressed meanwhile. */
   busy?: boolean
+  /** Raised by the page after it saved new text: the card asks for the missing languages itself. */
+  round?: number
 }
 
 const POLL_MS = 3000
 const LONG_FIELDS = ['scenario', 'intro']
 
 /** 多語版本：what students reading another interface language will see, field by field. */
-export function TranslationsCard({ kind, id, version, dirty = false, busy = false }: Props) {
+export function TranslationsCard({ kind, id, version, dirty = false, busy = false, round = 0 }: Props) {
   const { t } = useT('editor')
   const view = useResource<Translations>(translationsPath(kind, id))
   const [edits, setEdits] = useState<Record<string, string>>({})
@@ -42,12 +44,6 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
     return () => clearInterval(timer)
   }, [pending, reload])
 
-  // 讀不到不擋編輯：說一聲、可以再讀一次，不搶表單自己的錯誤提示
-  if (!data) return view.error ? <section className={styles.card} aria-labelledby="translations-title">
-    <h2 id="translations-title" className={styles.title}>{t('translations.title')}</h2>
-    <p className={styles.note}>{errorMessage(t, view.error)} <Button variant="quiet" onClick={() => void reload()}>{t('translations.retry')}</Button></p>
-  </section> : null
-
   async function run(locales: string[], work: () => Promise<unknown>) {
     setFailure(null)
     setWorking(current => new Set([...current, ...locales]))
@@ -60,6 +56,16 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
       setWorking(current => new Set([...current].filter(locale => !locales.includes(locale))))
     }
   }
+
+  useEffect(() => {
+    if (round) void run([...LOCALES], () => translateMissing(kind, id))
+  }, [round])
+
+  // 讀不到不擋編輯：說一聲、可以再讀一次，不搶表單自己的錯誤提示
+  if (!data) return view.error ? <section className={styles.card} aria-labelledby="translations-title">
+    <h2 id="translations-title" className={styles.title}>{t('translations.title')}</h2>
+    <p className={styles.note}>{errorMessage(t, view.error)} <Button variant="quiet" onClick={() => void reload()}>{t('translations.retry')}</Button></p>
+  </section> : null
 
   const can = (entry: TranslationLocale, action: string) => entry.available_actions.includes(action as TranslationLocale['available_actions'][number])
   const clear = (locale: string) => setEdits(current => Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith(locale + '.'))))

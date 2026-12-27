@@ -344,6 +344,8 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-question__toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
   .solo-question__scenario { margin-top: 8px; font-size: 17px; }
   .solo-question__scenario--folded { display: none; }
+  /* 手機收起情境時，「看原文」跟著收起 */
+  .solo-question__scenario--folded + p { display: none; }
 
   .solo-conversation { flex: 1; min-height: 0; max-height: none; overflow-y: auto; padding: 0; }
   /* 對話不滿一頁時也把輸入區推到底部 */

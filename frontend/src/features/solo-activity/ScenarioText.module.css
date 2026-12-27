@@ -1,7 +1,2 @@
 .source { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 8px 0 0; font-size: 12px; line-height: 1.5; opacity: 0.85; }
 .source button { min-height: 32px; padding: 0 4px; border: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
-
-/* 手機收起情境時，「看原文」跟著收起 */
-@media (max-width: 767px) {
-  :global(.solo-question__scenario--folded) + .source { display: none; }
-}

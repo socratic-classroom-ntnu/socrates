@@ -172,3 +172,17 @@ test('the phone top bar goes back to home', async () => {
   const back = await within(await screen.findByRole('banner')).findByRole('link', { name: '首頁' })
   expect(back).toHaveAttribute('href', '/')
 })
+
+test('shows the description, and the original name under a translated one', async () => {
+  open({ name: 'Introducción a la filosofía', original_name: '哲學導論', intro: 'Leemos dilemas\ny discutimos.' })
+  expect(await screen.findByRole('heading', { level: 1, name: 'Introducción a la filosofía' })).toBeInTheDocument()
+  expect(screen.getByText('原名：哲學導論')).toBeInTheDocument()
+  expect(screen.getByText(/Leemos dilemas/)).toHaveClass('learn-intro')
+})
+
+test('an empty description and an untranslated name add nothing', async () => {
+  open({ intro: '  ', original_name: null })
+  await screen.findByRole('heading', { level: 1, name: '哲學導論' })
+  expect(screen.queryByText(/^原名/)).toBeNull()
+  expect(document.querySelector('.learn-intro')).toBeNull()
+})

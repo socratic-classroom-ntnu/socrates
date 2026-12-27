@@ -75,6 +75,8 @@ export function StudentCoursePage() {
           <Link to="/?tab=learn">{t('breadcrumb')}</Link> <span aria-hidden="true">/</span>
         </nav>}
         <h1>{data.name}</h1>
+        {/* 老師口頭講的、課表上寫的是原名 */}
+        {data.original_name && <span className="learn-head__meta">{t('originalName', { name: data.original_name })}</span>}
         <span className="learn-head__meta">{t('teacher', { name: data.teacher_name })}</span>
       </div>
       {/* 手機稿沒有代碼框 */}
@@ -83,6 +85,7 @@ export function StudentCoursePage() {
         <CopyButton text={data.code} label={t('copyCode')} iconOnly tone="quiet" />
       </div>}
     </header>
+    {data.intro.trim() && <p className="learn-intro">{data.intro}</p>}
     {items.length === 0 ? <p className="learn-empty">{t('nothing')}</p> : <>
       <ChipGroup label={t('filterLabel')} className="learn-chips">
         {(['all', ...SECTIONS] as Filter[]).map(key => <Chip key={key} className="learn-chip" pressed={filter === key}

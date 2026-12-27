@@ -178,6 +178,84 @@ def test_a_pdf_stream_that_inflates_past_the_limit_is_unreadable(monkeypatch):
     assert dm.pdf_text(b"%PDF-1.4") == ("", "unreadable")
 
 
+def _pdf_with(content: bytes, *, flate: bool = False, to_unicode: bytes | None = None) -> bytes:
+    """A one-page PDF with this content stream, written by pypdf itself. With ``to_unicode`` its
+    font is a composite one whose codes mean something only through that CMap."""
+    from pypdf import PdfWriter
+    from pypdf.generic import (
+        ArrayObject,
+        DictionaryObject,
+        EncodedStreamObject,
+        NameObject,
+        StreamObject,
+    )
+
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    if flate:
+        stream: StreamObject = EncodedStreamObject()
+        stream[NameObject("/Filter")] = NameObject("/FlateDecode")
+        stream._data = zlib.compress(content)
+    else:
+        stream = StreamObject()
+        stream._data = content
+    names = {"/Type": "/Font", "/Subtype": "/Type1", "/BaseFont": "/Helvetica"}
+    if to_unicode is not None:
+        names = {"/Type": "/Font", "/Subtype": "/Type0", "/BaseFont": "/Song"}
+        names["/Encoding"] = "/Identity-H"
+    font = DictionaryObject({NameObject(k): NameObject(v) for k, v in names.items()})
+    if to_unicode is not None:
+        cmap = StreamObject()
+        cmap._data = to_unicode
+        inner = {"/Type": "/Font", "/Subtype": "/CIDFontType2", "/BaseFont": "/Song"}
+        descendant = DictionaryObject({NameObject(k): NameObject(v) for k, v in inner.items()})
+        font[NameObject("/ToUnicode")] = writer._add_object(cmap)
+        font[NameObject("/DescendantFonts")] = ArrayObject([writer._add_object(descendant)])
+    fonts = DictionaryObject({NameObject("/F1"): writer._add_object(font)})
+    page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): fonts})
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_a_small_pdf_that_really_inflates_too_far_is_unreadable():
+    # pypdf's own limit, not a stand-in for it: an upgrade that raised or dropped it fails here.
+    text = b"BT /F1 9 Tf 72 700 Td (hidden) Tj ET"
+    assert dm.pdf_text(_pdf_with(text, flate=True)) == ("hidden", None)
+    bomb = _pdf_with(b" " * (80 * 1024 * 1024) + text, flate=True)
+    assert len(bomb) < 200 * 1024
+    assert dm.pdf_text(bomb) == ("", "unreadable")
+
+
+def test_chinese_pdf_text_is_read_through_the_fonts_cmap():
+    title = "電車難題：該不該扳動轉轍器？"
+    pairs = "\n".join(f"<{n:04X}> <{ord(c):04X}>" for n, c in enumerate(title, start=1))
+    cmap = (
+        "begincmap\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"
+        f"{len(title)} beginbfchar\n{pairs}\nendbfchar\nendcmap"
+    )
+    codes = "".join(f"{n:04X}" for n in range(1, len(title) + 1))
+    content = f"BT /F1 18 Tf 72 700 Td <{codes}> Tj ET".encode()
+    assert dm.pdf_text(_pdf_with(content, to_unicode=cmap.encode())) == (title, None)
+
+
+@pytest.mark.parametrize("algorithm", ["RC4-128", "AES-256"])
+def test_only_a_pdf_that_needs_a_password_is_refused_as_encrypted(algorithm):
+    from pypdf import PdfWriter
+
+    def locked(password: str) -> bytes:
+        writer = PdfWriter(clone_from=io.BytesIO(minimal_pdf(["Page one"])))
+        writer.encrypt(password, "owner", algorithm=algorithm)
+        out = io.BytesIO()
+        writer.write(out)
+        return out.getvalue()
+
+    # Printing or copying locked, but it opens without a password.
+    assert dm.pdf_text(locked("")) == ("Page one", None)
+    assert dm.pdf_text(locked("secret")) == ("", "encrypted")
+
+
 def test_a_deck_of_many_tiny_slides_opens_the_archive_once_and_stops(monkeypatch):
     deck = office({f"ppt/slides/slide{n}.xml": slide([f"第{n}張"]) for n in range(1, 41)})
     opened = []

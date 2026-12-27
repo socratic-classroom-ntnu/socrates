@@ -89,7 +89,7 @@ export function TranslationBar({ path, state, translated, hidden, onToggle, relo
 
   return <div className={styles.bar}>
     {(waiting > 0 || running) && <Button variant="outline" disabled={running || !state.connected} onClick={() => void translate(false)}>{label}</Button>}
-    {translated && <Button variant="quiet" aria-pressed={hidden} onClick={onToggle}>{t(hidden ? 'transcript.translation.show' : 'transcript.translation.hide')}</Button>}
+    {translated && <Button variant="quiet" onClick={onToggle}>{t(hidden ? 'transcript.translation.show' : 'transcript.translation.hide')}</Button>}
     {translated && !running && state.untranslated_count > 0 && <span role="status">{t('transcript.translation.untranslated', { count: state.untranslated_count })}</span>}
     {waiting > 0 && !state.connected && <span>{t('transcript.translation.offline')}</span>}
     {state.connected && !running && <details className={styles.more}>

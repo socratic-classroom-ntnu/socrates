@@ -10095,6 +10095,17 @@
             ],
             "title": "Lead"
           },
+          "original_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Lang"
+          },
           "original_text": {
             "anyOf": [
               {
@@ -10118,6 +10129,17 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "text_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Lang"
           },
           "translation_origin": {
             "anyOf": [
@@ -11288,6 +11310,17 @@
             "title": "Marked Messages",
             "type": "array"
           },
+          "original_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Lang"
+          },
           "original_text": {
             "anyOf": [
               {
@@ -11325,6 +11358,17 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "text_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Lang"
           },
           "translation_origin": {
             "anyOf": [

@@ -107,11 +107,23 @@ def items_of(attempt: dict[str, Any], target: str) -> list[Item]:
     return out
 
 
-def _differs(item: Item, target: str) -> bool:
-    """Whether this text is in another language than the teacher's, as far as can be told."""
+def _mixed(items: list[Item], target: str) -> bool:
+    """Whether the student wrote in another language than the teacher's."""
+    return any(
+        item.written_in in translation.LOCALES and item.written_in != target for item in items
+    )
+
+
+def _differs(item: Item, target: str, mixed: bool) -> bool:
+    """Whether this text is in another language than the teacher's, as far as can be told.
+
+    The tutor's words and the summaries follow the student's language, and English and Spanish
+    look alike from their letters: in a mixed dialogue they are all asked, and the model says
+    which are already in the teacher's language.
+    """
     if item.written_in in translation.LOCALES:
         return item.written_in != target
-    return not all(translation.reads_as(value, target) for value in item.parts.values())
+    return mixed or not all(translation.reads_as(value, target) for value in item.parts.values())
 
 
 def _rows(db: Session, attempt_id: str, locale: str) -> dict[tuple[str, str], SoloTranslation]:
@@ -137,6 +149,7 @@ def view(
     items = items_of(attempt, target) if enabled else []
     rows = _rows(db, attempt_id, target) if enabled else {}
     at = time.time()
+    mixed = _mixed(items, target)
     shown: dict[str, dict[str, Any]] = {}
     untranslated = failed = 0
     for item in items:
@@ -147,7 +160,7 @@ def view(
             shown[item.key] = {"status": status, "parts": parts}
         if status == "failed":
             failed += 1
-        elif status is None and _differs(item, target):
+        elif status is None and _differs(item, target, mixed):
             untranslated += 1
     return {
         "translations": shown,
@@ -174,10 +187,12 @@ def _wanted(
     rows = _rows(db, attempt_id, target)
     at = time.time()
     out = []
-    for item in items_of(attempt, target):
+    items = items_of(attempt, target)
+    mixed = _mixed(items, target)
+    for item in items:
         row = rows.get((item.key, item.source_hash))
         if row is None:
-            if force or _differs(item, target):
+            if force or _differs(item, target, mixed):
                 out.append(item)
         elif _status(row, at) == "failed" and retry:
             out.append(item)

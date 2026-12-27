@@ -9,10 +9,10 @@ export function ScenarioText({ scenario, id, className }: { scenario: SoloScenar
   const [original, setOriginal] = useState(false)
   const translated = Boolean(scenario.original_text)
   return <>
-    <p id={id} className={className}>{original && translated ? scenario.original_text : scenario.text}</p>
+    <p id={id} className={className} lang={(original && translated ? scenario.original_lang : scenario.text_lang) ?? undefined}>{original && translated ? scenario.original_text : scenario.text}</p>
     {translated && <p className={styles.source}>
       <span>{t(scenario.translation_origin === 'teacher' ? 'translation.edited' : 'translation.ai')}</span>
-      <button type="button" aria-pressed={original} onClick={() => setOriginal(value => !value)}>
+      <button type="button" onClick={() => setOriginal(value => !value)}>
         {t(original ? 'translation.showTranslation' : 'translation.showOriginal')}
       </button>
     </p>}

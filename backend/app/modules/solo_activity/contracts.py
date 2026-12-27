@@ -212,6 +212,9 @@ class SoloScenarioView(View):
     # The teacher's scenario read in translation: the original, and who translated it.
     original_text: str | None = None
     translation_origin: Literal["ai", "teacher", "bank"] | None = None
+    # The languages of the two texts, for the page's lang attributes.
+    text_lang: str | None = None
+    original_lang: str | None = None
 
 
 class FinalSummaryPointView(View):
@@ -499,6 +502,9 @@ class TeacherScenarioView(View):
     # The student read the teacher's scenario translated: the original beside it.
     original_text: str | None = None
     translation_origin: Literal["ai", "teacher", "bank"] | None = None
+    # The languages of the two texts, for the page's lang attributes.
+    text_lang: str | None = None
+    original_lang: str | None = None
     # Where the student's stated position sits in the activity's stance space, oldest first: a
     # change of mind adds one and the earlier ones stay. Empty without a stance space.
     stances: list[TeacherStanceView]

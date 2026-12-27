@@ -45,6 +45,8 @@ const editor: Shape<typeof zhHant> = {
     notFound: 'This activity no longer exists',
   },
   translations: {
+    draftOutdated: 'The original changed after you started typing. Check it against the new original before saving.',
+    draftKeep: 'I checked it; keep my text',
     title: 'Other languages',
     intro: 'Students using another interface language read this text. Without a translation they read the original.',
     generate: 'Translate',

@@ -242,6 +242,8 @@ def test_the_attempt_lists_its_fields_and_no_more(client, tutor):
         "lead",
         "original_text",
         "translation_origin",
+        "text_lang",
+        "original_lang",
     }
     assert set(seen["messages"][0]) == {
         "id",

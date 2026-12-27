@@ -79,6 +79,26 @@ def reads_as(text: str, locale: str) -> bool:
     return iron_rules.in_locale(own if any(c.isalpha() for c in own) else text, locale)
 
 
+_WORD = re.compile(r"[A-Za-z0-9\u00c0-\u024f][A-Za-z0-9\u00c0-\u024f'’.+#/-]*")
+
+
+def _reads_beside_names(text: str, original: str, locale: str) -> bool:
+    """``reads_as``, where a course code or a name kept from the original ("PHIL101", "Python")
+    does not count against a Chinese text. A word counts as one when it has a capital or a digit;
+    between the two Chinese scripts, every Latin word of the original does. A text with nothing
+    but such words is judged whole."""
+    if reads_as(text, locale):
+        return True
+    if not locale.startswith("zh"):
+        return False
+    words = _WORD.findall(original)
+    # A Chinese original: at least as many Han characters as words in Latin letters.
+    chinese = sum("\u3400" <= c <= "\u9fff" for c in original) >= max(1, len(words))
+    names = {w for w in words if chinese or any(c.isupper() or c.isdigit() for c in w)}
+    rest = _WORD.sub(lambda m: " " if m[0] in names else m[0], text)
+    return any(c.isalpha() for c in rest) and reads_as(rest, locale)
+
+
 def _han_locale(text: str) -> str:
     hans = not iron_rules.in_locale(text, "zh-Hant") and iron_rules.in_locale(text, "zh-Hans")
     return "zh-Hans" if hans else "zh-Hant"
@@ -113,7 +133,7 @@ def source_locale(reported: str, text: str) -> str:
 
 def judge(target: str, original: str, reported: str, translated: str) -> Translated:
     source = source_locale(reported, original)
-    if source == target and reads_as(original, target):
+    if source == target and _reads_beside_names(original, original, target):
         return Translated("same")
     text = translated.strip()
     unchanged = (
@@ -121,7 +141,10 @@ def judge(target: str, original: str, reported: str, translated: str) -> Transla
         and len(text) > UNCHANGED_LIMIT
         and not (source.startswith("zh") and target.startswith("zh"))
     )
-    if not text or unchanged or not reads_as(text, target):
+    # One short word sent back as it was ("ok", "Python"): there is nothing to translate.
+    if text == original.strip() and len(text) <= 20 and _WORD.fullmatch(text):
+        return Translated("same")
+    if not text or unchanged or not _reads_beside_names(text, original, target):
         return Translated("failed")
     return Translated("ready", text)
 

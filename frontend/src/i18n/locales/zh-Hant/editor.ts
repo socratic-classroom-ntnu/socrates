@@ -40,6 +40,8 @@ export default {
     notFound: '找不到這個活動',
   },
   translations: {
+    draftOutdated: '你打字之後原文改過了。請對照新的原文再儲存。',
+    draftKeep: '已對照，保留我的文字',
     title: '多語版本',
     intro: '學生用其他介面語言時看到這裡的文字；沒有譯文就看原文。',
     generate: '產生翻譯',

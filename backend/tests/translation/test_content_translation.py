@@ -176,3 +176,31 @@ def test_no_record_or_log_keeps_the_texts(fake, recording, caplog, answer):
     for secret in (SECRET, "秘密原文", "SAMPLE", "Traducido", rendered(SECRET, "es")):
         assert secret not in kept, secret
     assert audits and audits[-1]["endpoint"] == "translation.test"
+
+
+@pytest.mark.parametrize(
+    ("original", "reported", "answer", "target", "status"),
+    [
+        ("PHIL101 倫理學", "zh-Hant", "PHIL101 伦理学", "zh-Hans", "ready"),
+        ("Python 程式設計", "zh-Hant", "Python 程序设计", "zh-Hans", "ready"),
+        ("PHIL101 倫理學", "zh-Hant", "PHIL101 倫理學", "zh-Hant", "same"),
+        ("ok", "en", "ok", "zh-Hant", "same"),
+        ("I think it should turn", "en", "我覺得 it should turn", "zh-Hant", "failed"),
+        ("The Car Should Turn", "en", "The Car Should Turn", "zh-Hant", "failed"),
+        ("No, I disagree.", "en", "No, I disagree.", "zh-Hant", "failed"),
+        ("我不同意", "zh-Hant", "我不同意", "en", "failed"),
+        (
+            "我覺得 Peter Singer 的 utilitarianism 有道理",
+            "zh-Hant",
+            "我觉得 Peter Singer 的 utilitarianism 有道理",
+            "zh-Hans",
+            "ready",
+        ),
+        ("I think 電車 should turn now", "en", "I think 電車 should turn now", "zh-Hant", "failed"),
+        ("The car should turn.", "en", "The car should turn.", "zh-Hant", "failed"),
+    ],
+)
+def test_names_and_short_words_do_not_fail_and_untranslated_text_still_does(
+    original, reported, answer, target, status
+):
+    assert translation.judge(target, original, reported, answer).status == status

@@ -39,7 +39,12 @@ from app.modules.llm_runtime.contracts import (
     SoloTutorTurn,
     StanceClassification,
 )
-from app.modules.llm_runtime.service import compile_program, guarded_generate, locate_citation
+from app.modules.llm_runtime.service import (
+    compile_program,
+    guarded_generate,
+    locate_citation,
+    translation,
+)
 from app.modules.platform.errors import DomainError
 from app.modules.platform.rate_limit import enforce_rate_limit
 from app.modules.platform.storage import transaction
@@ -319,11 +324,15 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
                 "lead": progress.lead,
                 "original_text": None,
                 "translation_origin": None,
+                "text_lang": None,
+                "original_lang": None,
             }
         )
         if index == 0 and original is not None and progress.text != original:
             reached[0]["original_text"] = original
             reached[0]["translation_origin"] = progress.translation_origin or "ai"
+            reached[0]["text_lang"] = translation.guess_locale(progress.text)
+            reached[0]["original_lang"] = translation.guess_locale(original)
     confirming = a.state == "confirming"
     label = a.current.principle_label
     final = a.final

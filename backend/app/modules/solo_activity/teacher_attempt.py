@@ -50,6 +50,8 @@ _SCENARIO_FIELDS = (
     "lead",
     "original_text",
     "translation_origin",
+    "text_lang",
+    "original_lang",
 )
 
 

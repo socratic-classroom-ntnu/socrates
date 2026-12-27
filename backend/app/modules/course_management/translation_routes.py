@@ -97,7 +97,7 @@ async def generate_activity_translation(
             force=force,
             locked_fields=locked,
         )
-    await _run(prepared)
+    await _run(prepared, activity_id)
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
         activity, course, sources, locked = _activity(db, current, activity_id)
@@ -177,7 +177,15 @@ def save_course_translation(
         return _view(db, course, translations.COURSE, course.id, sources)
 
 
-async def _run(prepared: dict[str, Any] | None) -> None:
+def _locked_now(db, activity_id: str) -> frozenset[str]:
+    """Held until the write is committed, so a first attempt cannot lock in between."""
+    activity = db.get(Activity, activity_id, with_for_update=True, populate_existing=True)
+    revision = None if activity is None else activity_service.current_revision(db, activity)
+    locked = revision is not None and revision.locked_at is not None
+    return frozenset({"scenario"}) if locked else frozenset()
+
+
+async def _run(prepared: dict[str, Any] | None, activity_id: str | None = None) -> None:
     """The call, and what it gave kept on the claimed rows; a request cut short releases them."""
     if prepared is None:
         return
@@ -186,4 +194,5 @@ async def _run(prepared: dict[str, Any] | None) -> None:
         results = await translating.write(prepared)
     finally:
         with transaction() as db:
-            translations.finish(db, prepared["claims"], results)
+            locked = _locked_now(db, activity_id) if activity_id else frozenset()
+            translations.finish(db, prepared["claims"], results, locked_fields=locked)

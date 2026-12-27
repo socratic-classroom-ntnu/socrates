@@ -150,9 +150,12 @@ def view(
         if row.field in sources and row.source_hash == hashes[row.field]
     }
     previous: dict[tuple[str, str], ContentTranslation] = {}
+    corrected: dict[tuple[str, str], ContentTranslation] = {}  # the teacher's own, kept in sight
     for row in rows:  # oldest first, so the latest wins
         if row.field in sources and row.source_hash != hashes[row.field] and row.text:
             previous[(row.field, row.locale)] = row
+            if row.origin == "teacher":
+                corrected[(row.field, row.locale)] = row
     # The languages that need no translation: what the model reported, else a guess.
     originals = {
         locale
@@ -183,6 +186,13 @@ def view(
                 if status == "pending" and not _fresh_pending(shown, at):
                     status = "ready" if text else "failed"
             locked = field in locked_fields and bool(text)
+            kept = corrected.get((field, locale))
+            if text and (shown is None or shown.origin == "teacher"):
+                earlier = None
+            elif kept is not None:
+                earlier = kept.text
+            else:
+                earlier = old.text if old is not None and not text else None
             fields.append(
                 {
                     "field": field,
@@ -190,7 +200,7 @@ def view(
                     "origin": shown.origin if shown is not None and text else None,
                     "text": text,
                     "source_hash": hashes[field],
-                    "previous_text": old.text if old is not None and not text else None,
+                    "previous_text": earlier,
                     "over_limit": bool(text) and over_usual(field, text),
                     "max_length": MAX_LENGTH[field],
                     "editable": not locked and status not in ("pending", "same"),
@@ -260,16 +270,25 @@ def claim(
     return claims
 
 
-def finish(db: Session, claims: list[Claim], results: dict[str, translation.Translated]) -> None:
+def finish(
+    db: Session,
+    claims: list[Claim],
+    results: dict[str, translation.Translated],
+    *,
+    locked_fields: frozenset[str] = frozenset(),
+) -> None:
     """Keep what came back, only on rows nobody has touched since they were claimed: a teacher's
-    correction made meanwhile stays. A failure leaves an earlier text as it was."""
+    correction made meanwhile stays. A failure leaves an earlier text as it was, and so does a
+    lock taken while the call was running (``locked_fields`` as they are now)."""
     for item in claims:
         result = results.get(item.field, translation.Translated("failed"))
         row = db.get(ContentTranslation, item.row_id, with_for_update=True, populate_existing=True)
         if row is None or row.status != "pending" or row.updated_at != item.token:
             continue
         values: dict[str, Any]
-        if result.status == "ready" and len(result.text) <= MAX_LENGTH[item.field]:
+        if item.field in locked_fields and row.text:
+            values = {"status": "ready"}
+        elif result.status == "ready" and len(result.text) <= MAX_LENGTH[item.field]:
             values = {"status": "ready", "text": result.text, "origin": "ai"}
         elif result.status == "same":
             values = {"status": "same", "text": "", "origin": "ai"}

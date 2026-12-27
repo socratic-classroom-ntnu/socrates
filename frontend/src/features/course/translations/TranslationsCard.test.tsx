@@ -94,3 +94,24 @@ test('with no connection there is nothing to report', async () => {
   mockApi({ [`GET ${PATH}`]: view([locale('en', field(), ['edit'])], { connected: false }) })
   await expect(translateMissing('activities', 'a-1')).resolves.toBe(0)
 })
+
+test('a draft typed before the original changed is kept, flagged and sent with what it was read against', async () => {
+  const NEW = 'b'.repeat(64)
+  let hash = HASH
+  const calls = mockApi({
+    [`GET ${PATH}`]: () => view([locale('en', field({ status: 'ready', origin: 'ai', text: 'Trolly', source_hash: hash }), ['regenerate', 'edit'])]),
+    [`PUT ${PATH}/en`]: () => { throw new ApiError(409, 'TRANSLATION_SOURCE_CHANGED') },
+  })
+  const { rerender } = show()
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Trolley' } })
+  hash = NEW
+  await act(async () => { rerender(<TranslationsCard kind="activities" id="a-1" version="v2" />) })
+  expect(screen.getByRole('textbox')).toHaveValue('Trolley')
+  expect(screen.getByText(/你打字之後原文改過了/)).toBeInTheDocument()
+  await press('儲存譯文')
+  expect(calls.filter(call => call.key === `PUT ${PATH}/en`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'Trolley', source_hash: HASH }] })
+  expect(screen.getByRole('textbox')).toHaveValue('Trolley')
+  await press('已對照，保留我的文字')
+  await press('儲存譯文')
+  expect(calls.filter(call => call.key === `PUT ${PATH}/en`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'Trolley', source_hash: NEW }] })
+})

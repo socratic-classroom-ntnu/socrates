@@ -283,7 +283,7 @@ async def translate_student_attempt(
 ):
     """Translate the next part of this dialogue into the course owner's language."""
     with transaction() as db:
-        current, _ = account(db, request)
+        current, _ = account(db, request, mutation=True)
         claimed = teacher_attempt.start_translation(
             db,
             current,

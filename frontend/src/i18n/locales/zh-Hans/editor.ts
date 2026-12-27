@@ -43,6 +43,8 @@ const editor: Shape<typeof zhHant> = {
     notFound: '找不到这个活动',
   },
   translations: {
+    draftOutdated: '你输入之后原文改过了。请对照新的原文再保存。',
+    draftKeep: '已对照，保留我的文字',
     title: '多语版本',
     intro: '学生使用其他界面语言时看到这里的文字；没有译文就看原文。',
     generate: '生成翻译',

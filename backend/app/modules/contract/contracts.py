@@ -197,7 +197,7 @@ REASON_CODES: dict[str, tuple[str, ...]] = {
     "TRANSLATION_LOCKED": ("course_management",),
     "TRANSLATION_SOURCE_CHANGED": ("course_management",),
     "TRANSLATION_TOO_LONG": ("course_management",),
-    "TRANSLATION_UNAVAILABLE": ("course_management",),
+    "TRANSLATION_UNAVAILABLE": ("course_management", "solo_activity"),
     "TRIAL_UNAVAILABLE": ("solo_activity",),
     "TYPED_STATEMENT_AND_PARENT_IDS_REQUIRED": ("group_dialogue",),
 }

@@ -29,7 +29,9 @@ const LONG_FIELDS = ['scenario', 'intro']
 export function TranslationsCard({ kind, id, version, dirty = false, busy = false, round = 0 }: Props) {
   const { t } = useT('editor')
   const view = useResource<Translations>(translationsPath(kind, id))
-  const [edits, setEdits] = useState<Record<string, string>>({})
+  // Each draft keeps the hash of the original it was typed against: saving it after the original
+  // changed is refused by the server, not taken as a correction of the new one.
+  const [edits, setEdits] = useState<Record<string, { text: string; hash: string }>>({})
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set())
   const [failure, setFailure] = useState<unknown>(null)
   const [redo, setRedo] = useState<TranslationLocale | null>(null)
@@ -76,7 +78,10 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
   const save = (entry: TranslationLocale) => {
     const fields = entry.fields
       .filter(field => edits[`${entry.locale}.${field.field}`] !== undefined)
-      .map(field => ({ field: field.field, text: edits[`${entry.locale}.${field.field}`], source_hash: field.source_hash }))
+      .map(field => {
+        const draft = edits[`${entry.locale}.${field.field}`]
+        return { field: field.field, text: draft.text, source_hash: draft.hash }
+      })
     void run([entry.locale], async () => {
       await api(`${translationsPath(kind, id)}/${entry.locale}`, 'PUT', { fields })
       clear(entry.locale)
@@ -99,7 +104,7 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
       const translating = working.has(entry.locale) || entry.fields.some(field => field.status === 'pending')
       const failed = entry.fields.some(field => field.status === 'failed')
       const edited = entry.fields.filter(field => edits[`${entry.locale}.${field.field}`] !== undefined)
-      const changed = edited.length > 0 && edited.every(field => edits[`${entry.locale}.${field.field}`].trim() !== '')
+      const changed = edited.length > 0 && edited.every(field => edits[`${entry.locale}.${field.field}`].text.trim() !== '')
       return <section key={entry.locale} className={styles.locale} aria-label={LANGUAGE_NAMES[entry.locale]} aria-busy={translating || undefined}>
         <div className={styles.localeHead}>
           <h3 lang={entry.locale}>{LANGUAGE_NAMES[entry.locale]}</h3>
@@ -116,7 +121,8 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
         {entry.fields.filter(field => field.status !== 'same').map(field => {
           const key = `${entry.locale}.${field.field}`
           const inputId = `translation-${key}`
-          const value = edits[key] ?? field.text
+          const draft = edits[key]
+          const value = draft?.text ?? field.text
           const status = field.status === 'ready' ? field.origin : field.status === 'pending' ? null : field.status
           const common = {
             id: inputId, lang: entry.locale, value, maxLength: field.max_length,
@@ -126,7 +132,7 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
               setEdits(current => {
                 const rest = { ...current }
                 delete rest[key]
-                return next === field.text ? rest : { ...rest, [key]: next }
+                return next === field.text ? rest : { ...rest, [key]: { text: next, hash: current[key]?.hash ?? field.source_hash } }
               })
             },
           }
@@ -136,6 +142,10 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
               {!translating && status && <span className={`${styles.status} ${styles[status] ?? ''}`}>{t(`translations.${status}`)}</span>}
             </div>
             {LONG_FIELDS.includes(field.field) ? <textarea {...common} rows={4} /> : <input {...common} />}
+            {draft && draft.hash !== field.source_hash && <p className={styles.warn}>
+              {t('translations.draftOutdated')} <Button variant="quiet" disabled={busy || translating}
+                onClick={() => setEdits(current => ({ ...current, [key]: { text: draft.text, hash: field.source_hash } }))}>{t('translations.draftKeep')}</Button>
+            </p>}
             {field.over_limit && <p className={styles.warn}>{t('translations.overLimit')}</p>}
             {!field.editable && field.status === 'ready' && <p className={styles.note}>{t('translations.locked')}</p>}
             {field.previous_text && <div className={styles.previous}>

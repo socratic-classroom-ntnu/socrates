@@ -5,11 +5,13 @@ import type { SoloScenario } from './soloView'
 const scenario = (extra: Partial<SoloScenario>) => ({ id: 's', index: 0, text: 'Un tranvía', ...extra }) as SoloScenario
 
 test('a translated scenario is labelled and can show the original and back', () => {
-  render(<ScenarioText scenario={scenario({ original_text: '一輛電車', translation_origin: 'ai' })} />)
+  render(<ScenarioText scenario={scenario({ original_text: '一輛電車', translation_origin: 'ai', text_lang: 'es', original_lang: 'zh-Hant' })} />)
   expect(screen.getByText('機器翻譯')).toBeInTheDocument()
+  expect(screen.getByText('Un tranvía')).toHaveAttribute('lang', 'es')
   fireEvent.click(screen.getByRole('button', { name: '看原文' }))
-  expect(screen.getByText('一輛電車')).toBeInTheDocument()
+  expect(screen.getByText('一輛電車')).toHaveAttribute('lang', 'zh-Hant')
   expect(screen.queryByText('Un tranvía')).toBeNull()
+  expect(screen.getByRole('button', { name: '看譯文' })).not.toHaveAttribute('aria-pressed')
   fireEvent.click(screen.getByRole('button', { name: '看譯文' }))
   expect(screen.getByText('Un tranvía')).toBeInTheDocument()
 })

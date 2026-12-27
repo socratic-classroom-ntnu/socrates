@@ -166,8 +166,8 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
           <span className="tc-label">{item.name ? t('transcript.scenarioNamed', { number: item.index + 1, name: item.name }) : t('transcript.scenarioLabel', { number: item.index + 1 })}</span>
           <section className="tc-board" aria-label={t(first ? 'transcript.boardFirst' : 'transcript.boardNext')}>
             <p className="tc-board__title">{t(first ? 'transcript.boardFirst' : 'transcript.boardNext')}</p>
-            <p>{item.text}<Translated of={`text:${item.index}`} /></p>
-            {scenario?.original_text && <p className={translationStyles.original}>{t('transcript.translation.original', { text: scenario.original_text })}</p>}
+            <p><span lang={scenario?.text_lang ?? undefined}>{item.text}</span><Translated of={`text:${item.index}`} /></p>
+            {scenario?.original_text && <p className={translationStyles.original} lang={scenario.original_lang ?? undefined}>{t('transcript.translation.original', { text: scenario.original_text })}</p>}
             {scenario?.change && <p className="tc-board__change">{t('transcript.boardChange', { condition: scenario.change.condition, before: scenario.change.before, after: scenario.change.after })}
               <Translated of={`change:${item.index}`} part="condition" /><Translated of={`change:${item.index}`} part="before" /><Translated of={`change:${item.index}`} part="after" />
             </p>}

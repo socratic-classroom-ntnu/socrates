@@ -3,6 +3,7 @@
 import json
 import logging
 
+import pytest
 from sqlalchemy import select
 
 from app.modules.ai_providers.service import ProviderWait
@@ -18,14 +19,15 @@ SAID = "No quiero matar a nadie porque está mal."
 REPLY = "Entiendo. ¿Qué pasaría si no haces nada?"
 
 
-def spanish_dialogue(client, ai):
-    """A Spanish student has answered once; the teacher (zh-Hant) is signed in."""
+def spanish_dialogue(client, ai, teacher="zh-Hant", student="es", said=SAID, reply=REPLY):
+    """A student (Spanish unless told) has answered once; the teacher is signed in."""
     s = setup(client)
-    set_locale("student", "es")
+    set_locale(s["teacher"]["username"], teacher)
+    set_locale("student", student)
     switch(client, s["student"])
     attempt = ok(start(client, s["activity_id"]))
-    ai.replies.append({**NOT_MET, "reply_text": REPLY})
-    ok(do(client, attempt["id"], "send_message", {"text": SAID}))
+    ai.replies.append({**NOT_MET, "reply_text": reply})
+    ok(do(client, attempt["id"], "send_message", {"text": said}))
     switch(client, s["teacher"])
     roster = ok(client.get(f"/api/v2/solo/activities/{s['activity_id']}/progress"))
     [student] = roster["students"]
@@ -203,3 +205,44 @@ def test_records_and_logs_keep_none_of_the_dialogue(client, ai, recording, caplo
     logged = "\n".join(r.getMessage() for r in caplog.records if "translat" in r.name)
     for secret in (SAID, rendered(SAID, "zh-Hant"), REPLY, "Secreto dos."):
         assert secret not in kept + logged
+
+
+@pytest.mark.parametrize(
+    ("teacher", "student", "said", "reply"),
+    [
+        ("en", "es", SAID, REPLY),
+        ("es", "en", "I will not kill anyone.", "I see. What happens if you do nothing?"),
+    ],
+)
+def test_the_tutor_is_translated_between_latin_languages(client, ai, teacher, student, said, reply):
+    s = spanish_dialogue(client, ai, teacher, student, said, reply)
+    before = ok(client.get(s["path"]))
+    tutor = [m for m in before["attempt"]["messages"] if m["role"] == "tutor"][-1]
+    assert tutor["text"] == reply and before["translation"]["untranslated_count"] >= 2
+
+    after = ok(press(client, s))
+    assert after["translation"]["untranslated_count"] == 0
+    assert after["translations"][f"message:{tutor['id']}"] == {
+        "status": "ready",
+        "parts": {"text": rendered(reply, teacher)},
+    }
+    calls = len(ai.calls)
+    ok(press(client, s))
+    assert len(ai.calls) == calls
+
+
+def test_a_tutor_in_the_teachers_own_language_is_not_asked(client, ai):
+    s = spanish_dialogue(client, ai, teacher="es")
+    ok(press(client, s))
+    assert REPLY not in [text for items, _, _ in ai.calls for text in items.values()]
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{"X-CSRF-Token": ""}, {"Origin": "https://evil.example"}],
+)
+def test_pressing_needs_the_token_and_the_origin(client, ai, headers):
+    s = spanish_dialogue(client, ai)
+    refused = client.post(s["path"] + "/translations", json={}, headers=headers)
+    assert refused.status_code == 403, refused.text
+    assert not ai.calls and stored(s["attempt_id"]) == []

@@ -365,3 +365,42 @@ def test_stances_are_still_read_against_the_original(client, ai):
         assert content["scenario"] == SCENARIO
     seen = ok(client.get(f"/api/v2/solo/attempts/{attempt['id']}"))
     assert len(seen["scenarios"]) == 1
+
+
+def test_a_correction_to_the_old_original_stays_in_sight_after_the_ai_writes_the_new_one(
+    client, ai
+):
+    s = setup(client)
+    switch(client, s["teacher"])
+    aid = s["activity_id"]
+    seen = cell(ok(translate(client, "activities", aid, "en")), "en", "title")["source_hash"]
+    ok(edit(client, "activities", aid, "en", "title", "My careful wording", seen))
+    ok(client.patch(f"/api/v2/activities/{aid}", json={"title": "新的標題"}))
+    after = cell(ok(translate(client, "activities", aid, "en")), "en", "title")
+    assert after["origin"] == "ai" and after["previous_text"] == "My careful wording"
+    mine = ok(edit(client, "activities", aid, "en", "title", "New wording", after["source_hash"]))
+    assert cell(mine, "en", "title")["previous_text"] is None
+
+
+def test_a_first_attempt_during_a_redo_keeps_the_locked_scenario(client, ai):
+    s = setup(client)
+    switch(client, s["teacher"])
+    aid = s["activity_id"]
+    first = cell(ok(translate(client, "activities", aid, "en")), "en", "scenario")["text"]
+
+    def lock_then_answer(items, target):
+        with storage.transaction() as db:
+            row = db.get(Activity, aid)
+            db.get(ActivityRevision, row.current_revision_id).locked_at = time.time()
+        return {
+            "items": [
+                {"id": key, "source_language": "zh-Hant", "text": "Another wording " + key}
+                for key in items
+            ]
+        }
+
+    ai.answers.append(lock_then_answer)
+    view = ok(translate(client, "activities", aid, "en", force=True))
+    scenario = cell(view, "en", "scenario")
+    assert scenario["text"] == first and scenario["status"] == "ready" and not scenario["editable"]
+    assert cell(view, "en", "title")["text"].startswith("Another wording")

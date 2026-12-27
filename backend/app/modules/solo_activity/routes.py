@@ -78,8 +78,8 @@ router = APIRouter(prefix="/solo", tags=["solo"])
 def get_practice_bank(request: Request):
     """The main-flow bank; guests may read it (their 我的對話 page shows the topics locked)."""
     with transaction() as db:
-        account(db, request, allow_guest=True)
-        return practice.bank_view()
+        current, _ = account(db, request, allow_guest=True)
+        return practice.bank_view(current)
 
 
 @router.get("/practice", response_model=PracticeList)

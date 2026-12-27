@@ -1,11 +1,14 @@
 """學生「我的對話」的 API（spec §10 M10–M16）：從題庫開對話、列表、每日上限、身分阻擋。"""
 
+import json
+
 import pytest
 from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
 from app.modules.course_management import practice as course_practice
 from app.modules.course_management.repositories import Activity, Course, Enrollment
+from app.modules.identity_access.repositories import Account
 from app.modules.platform import storage
 from app.modules.solo_activity import service
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
@@ -574,9 +577,80 @@ def test_editing_a_topic_does_not_rewrite_what_was_discussed(client, student, at
     assert row["title"] == "電車難題"
 
 
-def test_display_title_cuts_at_twenty_characters():
-    assert course_practice.display_title(None, "字" * 20) == "字" * 20
-    assert course_practice.display_title(None, "字" * 21) == "字" * 20 + "…"
+def test_an_old_activity_named_by_its_scenario_shows_the_topic_or_a_cut():
+    trolley = course_practice.bank_item("trolley")
+    assert course_practice.display_title(trolley, "字" * 21, "字" * 21) == "電車難題"
+    assert course_practice.display_title(None, "字" * 20, "字" * 20) == "字" * 20
+    assert course_practice.display_title(None, "字" * 21, "字" * 21) == "字" * 20 + "…"
+    assert course_practice.display_title(None, "T" * 40, "body") == "T" * 40
+
+
+# ---- 題目的語言 ----
+
+LOCALES = ["zh-Hant", "zh-Hans", "en", "es"]
+
+
+def speaks(client, locale):
+    assert client.put("/api/v2/account/locale", json={"locale": locale}).status_code == 200
+
+
+def attempt_of(client, started):
+    return client.get(f"/api/v2/solo/attempts/{started['attempt_id']}").json()
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+def test_the_bank_the_opening_and_the_tutor_share_one_text(client, student, at, tutor, locale):
+    speaks(client, locale)
+    text = course_practice.bank_item("forced-evacuation").text(locale)
+    shown = {t["id"]: t for t in client.get("/api/v2/solo/practice/bank").json()}
+    assert (shown["forced-evacuation"]["title"], shown["forced-evacuation"]["body"]) == (
+        text.title,
+        text.body,
+    )
+    opened = start(client, "forced-evacuation").json()
+    attempt = attempt_of(client, opened)
+    assert tutor[0] == []  # 開場白不經 LLM
+    assert (attempt["activity_title"], attempt["scenarios"][0]["text"]) == (text.title, text.body)
+    speak(client, tutor, opened)
+    sent = "".join(m["content"] for m in tutor[0][0]["messages"])
+    assert json.dumps(text.body, ensure_ascii=False)[1:-1] in sent or text.body in sent
+    (row,) = listing(client)["dialogues"]
+    assert (row["title"], row["body"]) == (text.title, text.body)
+
+
+def test_an_unset_or_unknown_language_reads_zh_hant(client, student):
+    for locale in (None, "fr"):
+        with storage.transaction() as db:
+            db.get(Account, student["id"]).locale = locale
+        bank = client.get("/api/v2/solo/practice/bank").json()
+        assert bank[1]["title"] == "電車難題"
+
+
+def test_a_started_dialogue_keeps_its_text_and_resumes_in_another_language(
+    client, student, at, tutor
+):
+    first = start(client).json()
+    speak(client, tutor, first)
+    speaks(client, "en")
+    again = start(client)
+    assert again.json() == {**first, "resumed": True}
+    assert count(Activity) == 1
+    attempt = attempt_of(client, first)
+    assert attempt["activity_title"] == "電車難題"
+    assert attempt["scenarios"][0]["text"].startswith("一輛失控的電車")
+    assert [row["title"] for row in listing(client)["dialogues"]] == ["電車難題"]
+
+
+def test_an_unanswered_dialogue_is_replaced_in_the_new_language(client, student, at):
+    first = start(client).json()
+    speaks(client, "es")
+    second = start(client).json()
+    assert second["attempt_id"] != first["attempt_id"]
+    assert attempt_of(client, second)["activity_title"] == "El dilema del tranvía"
+    assert start(client).json() == second
+    with storage.transaction() as db:
+        kept = db.scalars(select(Activity.id).where(Activity.deleted.is_(False))).all()
+    assert kept == [second["activity_id"]]
 
 
 # ---- 誰能用 ----

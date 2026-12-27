@@ -11,6 +11,7 @@ import { Button, ButtonLink, FormError, iconButtonClass } from '../../../ui'
 import { Dialog } from '../../../components/Dialog'
 import { Menu } from '../../../components/Menu'
 import { useAuth } from '../../auth/AuthContext'
+import { useBankTopics } from '../bank/useLocalized'
 import { JoinCodeForm } from '../home/JoinCodeForm'
 import { TopicPicker } from './TopicPicker'
 import styles from './MyDialogues.module.css'
@@ -48,7 +49,7 @@ export function MyDialoguesPage() {
   const phone = useIsPhone()
   const navigate = useNavigate()
   const guest = account?.kind === 'guest'
-  const bank = useResource<Topic[]>('/solo/practice/bank')
+  const bank = useBankTopics()
   const list = useResource<PracticeList>(guest ? null : '/solo/practice')
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)

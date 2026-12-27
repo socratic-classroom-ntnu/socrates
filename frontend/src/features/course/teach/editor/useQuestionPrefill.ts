@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
-import { clipQuestion } from '../../bank/sameQuestion'
 
 type Topic = components['schemas']['PracticeTopic']
 type BankItem = components['schemas']['TeacherBankItemView']
@@ -39,8 +38,7 @@ async function fetchQuestion(source: QuestionSource): Promise<Question> {
 }
 
 /**
- * Reads the question the URL names once and hands it to `onFilled` (only the two fields, cut to
- * the activity limits). The page takes the parameters out of the URL as soon as it has read them,
+ * Reads the question the URL names once and hands it to `onFilled` (only the two fields, whole). The page takes the parameters out of the URL as soon as it has read them,
  * so a reload or a return from 先試一次 never reads the question again over what the teacher wrote;
  * a failed read can still be retried here.
  */
@@ -59,7 +57,7 @@ export function useQuestionPrefill(source: QuestionSource | null, onFilled: (que
     fetchQuestion(source).then(
       question => {
         if (!live) return
-        callbacks.current.onFilled(clipQuestion(question))
+        callbacks.current.onFilled(question)
         setStatus('filled')
       },
       failure => {

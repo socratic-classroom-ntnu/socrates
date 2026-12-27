@@ -12,6 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.modules.course_management.contracts import Scenario
 from app.modules.platform.model_base import TrimmedModel
 
 SoloState = Literal[
@@ -671,7 +672,7 @@ class TrialStart(TrimmedModel):
     topic_id: str | None = Field(default=None, min_length=1, max_length=40)
     bank_item_id: str | None = Field(default=None, min_length=1, max_length=36)
     title: str | None = Field(default=None, min_length=1, max_length=40)
-    scenario: str | None = Field(default=None, min_length=1, max_length=300)
+    scenario: Scenario | None = None
     # 新增活動's 給學生看的資料, in order: the trial's 老師的資料 (only with the typed fields)
     material_ids: list[str] = Field(default_factory=list, max_length=12)
 

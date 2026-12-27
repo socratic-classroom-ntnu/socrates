@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.course_management import activities
 from app.modules.course_management.codes import new_code
-from app.modules.course_management.contracts import ActivityDraft
+from app.modules.course_management.contracts import ActivityDraft, Scenario
 from app.modules.course_management.repositories import Activity, Course, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.env import env_int, env_str
@@ -30,14 +30,48 @@ BANK_PATH = Path(__file__).with_name("practice_bank.yaml")
 Category = Literal["life", "honesty", "self", "tech"]
 
 
+class BankText(BaseModel):
+    """One topic in one language, with the same limits as a teacher's question."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True, strict=True)
+
+    title: str = Field(min_length=1, max_length=40)
+    body: Scenario
+
+
+class BankTranslations(BaseModel):
+    """Every language but zh-Hant, which is the item's own title and body. All are required."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    zh_hans: BankText = Field(alias="zh-Hans")
+    en: BankText
+    es: BankText
+
+
 class BankItem(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True, strict=True)
 
     id: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
     title: str = Field(min_length=1, max_length=40)
-    body: str = Field(min_length=1, max_length=300)
+    body: Scenario
     category: Category
     recommended: bool
+    translations: BankTranslations
+
+    def text(self, locale: str | None) -> BankText:
+        """The topic in the account's language; zh-Hant for no or an unknown language."""
+        translated = {
+            "zh-Hans": self.translations.zh_hans,
+            "en": self.translations.en,
+            "es": self.translations.es,
+        }
+        return translated.get(locale or "") or BankText(title=self.title, body=self.body)
+
+    def bodies(self) -> set[str]:
+        """The scenario in every language."""
+        t = self.translations
+        return {self.body, t.zh_hans.body, t.en.body, t.es.body}
 
 
 _bank: tuple[BankItem, ...] = ()
@@ -221,9 +255,13 @@ def lock_practice_course(db: Session, course: Course) -> None:
     db.scalar(select(Course).where(Course.id == course.id).with_for_update())
 
 
-def create_practice_activity(db: Session, course: Course, item: BankItem, at: float) -> Activity:
-    """Create and publish one activity within the caller's private course lock."""
-    return create_private_activity(db, course, item.title, item.body, at, bank_item_id=item.id)
+def create_practice_activity(
+    db: Session, course: Course, item: BankItem, locale: str | None, at: float
+) -> Activity:
+    """Create and publish one activity within the caller's private course lock, in the language
+    the student reads now. It keeps that text when the student changes language later."""
+    text = item.text(locale)
+    return create_private_activity(db, course, text.title, text.body, at, bank_item_id=item.id)
 
 
 def create_private_activity(
@@ -254,11 +292,14 @@ def practice_activities(db: Session, course: Course | None) -> list[Activity]:
     )
 
 
-def display_title(item: BankItem | None, stored_text: str) -> str:
-    """The topic's short title; for a topic since removed from the bank, the first 20 characters
-    of what the activity stored."""
+def display_title(item: BankItem | None, stored_title: str, scenario: str) -> str:
+    """The title the dialogue was started with, in its language. Older activities stored the whole
+    scenario as their title: those show the topic's short title or, for a topic since removed from
+    the bank, the first 20 characters."""
+    if stored_title != scenario:
+        return stored_title
     if item is not None:
         return item.title
-    if len(stored_text) <= FALLBACK_TITLE_LENGTH:
-        return stored_text
-    return stored_text[:FALLBACK_TITLE_LENGTH] + "…"
+    if len(stored_title) <= FALLBACK_TITLE_LENGTH:
+        return stored_title
+    return stored_title[:FALLBACK_TITLE_LENGTH] + "…"

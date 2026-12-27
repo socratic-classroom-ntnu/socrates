@@ -8,6 +8,7 @@ import { BankListPreview } from './BankListPreview'
 import { TrialAction, trialNote, useTrialRecords } from './Trial'
 import { CheckIcon } from './icons'
 import { isApplied, type QuestionText } from './sameQuestion'
+import { useBankTopics } from './useLocalized'
 import { tabPanel, Tabs } from './Tabs'
 import styles from './PickQuestionDialog.module.css'
 
@@ -40,7 +41,7 @@ const firstLine = (text: string) => text.split('\n').find(line => line.trim()) ?
 export function PickQuestionDialog({ onClose, onUse, current, disabled = false }: Props) {
   const { t } = useT('teacherBank')
   const idBase = useId()
-  const store = useResource<Topic[]>('/solo/practice/bank')
+  const store = useBankTopics()
   const mine = useResource<BankList>('/teacher-bank/items')
   const records = useTrialRecords()
   const [tab, setTab] = useState<Tab>('store')

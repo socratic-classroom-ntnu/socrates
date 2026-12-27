@@ -2,13 +2,13 @@ import { createContext, useContext, useEffect, useRef, useState, type MouseEvent
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError, typedApi } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
 import { TrialIcon } from './icons'
 import { sameQuestion, type QuestionText } from './sameQuestion'
+import { useLocalizedResource } from './useLocalized'
 import styles from './Trial.module.css'
 
 type TrialRecord = components['schemas']['TrialRecord']
@@ -141,7 +141,7 @@ export function TrialAction({ source }: { source: TrialSource }) {
 
 /** 這位老師從題庫試過的題目。每次打開頁面重新讀，從試答回來次數就是新的。 */
 export function useTrialRecords() {
-  return useResource<TrialRecord[]>('/solo/trials/records')
+  return useLocalizedResource<TrialRecord[]>('/solo/trials/records')
 }
 
 /** 這一題的試答紀錄（題目名稱＋情境描述完全相同就算同一題）；沒試過是 null。 */

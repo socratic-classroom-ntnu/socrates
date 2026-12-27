@@ -126,6 +126,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
+/** The language saved on the account: what the server writes and picks text in. Changes once a
+ * switch is saved, so reading again then gets the new language. null while signed out. */
+export function useAccountLocale(): Account['locale'] | null {
+  return useContext(AuthContext)?.account?.locale ?? null
+}
+
 export function useAuth(): Auth {
   const auth = useContext(AuthContext)
   if (!auth) throw new Error('useAuth must be used inside <AuthProvider>')

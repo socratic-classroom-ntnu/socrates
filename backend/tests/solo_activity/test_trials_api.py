@@ -4,6 +4,8 @@
 擁有者（老師）的連線，沒有就照後台「沒金鑰改用系統 AI」開關。試答只有老師自己看得到，也不算進「我的對話」的每日上限。
 """
 
+import json
+
 import pytest
 from sqlalchemy import func, select
 
@@ -99,6 +101,24 @@ def test_a_store_topic_opens_a_trial_on_its_own_text(client):
     # The first scenario is the scenario text word for word, the same as for a student.
     assert attempt["scenarios"][0]["text"] == topic.body
     assert "send_message" in attempt["available_actions"]
+
+
+@pytest.mark.parametrize("locale", ["zh-Hans", "en", "es"])
+def test_a_store_topic_is_tried_in_the_teachers_language(client, tutor, locale):
+    """The opening, the tutor's scenario and the record are the same translation, whole."""
+    teacher(client)
+    assert client.put("/api/v2/account/locale", json={"locale": locale}).status_code == 200
+    text = store_topic("forced-evacuation").text(locale)
+    trial_id = started(client, topic_id="forced-evacuation")
+    view = trial(client, trial_id).json()
+    assert (view["title"], view["attempt"]["scenarios"][0]["text"]) == (text.title, text.body)
+    reply(client, trial_id, tutor)
+    sent = "".join(m["content"] for m in tutor[0][0]["messages"])
+    assert text.body in sent or json.dumps(text.body, ensure_ascii=False)[1:-1] in sent
+    (row,) = records(client)
+    assert (row["title"], row["scenario"]) == (text.title, text.body)
+    # 收進我的題目、再拿來建立活動都是整題，不截斷
+    assert bank_item(client, text.title, text.body)
 
 
 def test_a_bank_item_opens_a_trial_on_its_title_and_scenario(client):

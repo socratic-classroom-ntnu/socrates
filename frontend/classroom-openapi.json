@@ -622,7 +622,7 @@
             "type": "number"
           },
           "scenario": {
-            "maxLength": 300,
+            "maxLength": 1500,
             "minLength": 1,
             "title": "Scenario",
             "type": "string"
@@ -11073,7 +11073,7 @@
         "description": "題目名稱＋情境描述, with the same limits as an activity. Both are sent on every write.",
         "properties": {
           "scenario": {
-            "maxLength": 300,
+            "maxLength": 1500,
             "minLength": 1,
             "title": "Scenario",
             "type": "string"
@@ -11587,7 +11587,7 @@
           "scenario": {
             "anyOf": [
               {
-                "maxLength": 300,
+                "maxLength": 1500,
                 "minLength": 1,
                 "type": "string"
               },

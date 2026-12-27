@@ -8,6 +8,7 @@ import { AiDraftPanel, type AiMaterial } from './AiDraftPanel'
 import { BookIcon, CheckIcon, ChevronRightIcon } from './icons'
 import { PickQuestionDialog } from './PickQuestionDialog'
 import { isApplied, pyStrip, type QuestionText, sameQuestion } from './sameQuestion'
+import { useBankTopics } from './useLocalized'
 import { tabPanel, Tabs } from './Tabs'
 import styles from './QuestionSidebar.module.css'
 
@@ -63,7 +64,7 @@ const isEmpty = (form: QuestionText) => pyStrip(form.title) === '' && pyStrip(fo
 export function QuestionSidebar({ courseId, current, blocked, onApply, onGeneratingChange, onMaterials, onMaterialRemoved }: Props) {
   const { t } = useT('teacherBank')
   const idBase = useId()
-  const store = useResource<Topic[]>('/solo/practice/bank')
+  const store = useBankTopics()
   // 讀不到就當沒有，只列商店推薦（不擋住商店的題目，也不另外報錯）
   const mine = useResource<BankList>('/teacher-bank/items')
   const [tab, setTab] = useState<Tab>('recommended')

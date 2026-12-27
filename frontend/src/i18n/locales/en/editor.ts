@@ -58,6 +58,7 @@ const editor: Shape<typeof zhHant> = {
     expand: 'Expand "{{name}}"',
   },
   fields: {
+    count: '{{count}}/{{max}} characters',
     required: '(required)',
     title: 'Activity name',
     scenario: 'Scenario',
@@ -81,6 +82,7 @@ const editor: Shape<typeof zhHant> = {
     missing: 'is not filled in',
     beforeStart: 'must be after the start',
     past: 'has already passed',
+    tooLong: 'Over the limit. Shorten it before saving.',
   },
 };
 export default editor;

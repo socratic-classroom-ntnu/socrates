@@ -77,7 +77,7 @@ export interface components { schemas: {
   "CourseLearningCard": { "id": string; "name": string; "teacher_name": string; "open_activity_count": number; "highlight": (components["schemas"]["ActivityStudentCard"] | null) };
   "CourseLists": { "teaching": Array<components["schemas"]["CourseTeachingCard"]>; "learning": Array<components["schemas"]["CourseLearningCard"]> };
   "CourseStudentView": { "role": "student"; "id": string; "name": string; "teacher_name": string; "intro": string; "code": (string | null); "display_name": string };
-  "CourseTeacherView": { "role": "teacher"; "id": string; "name": string; "teacher_name": string; "intro": string; "goals": string; "code": string; "code_enabled": boolean; "allow_guest": boolean; "student_count": number; "activity_count": number; "available_actions": Array<"update" | "rotate_code" | "disable_code" | "enable_code" | "create_activity"> };
+  "CourseTeacherView": { "role": "teacher"; "id": string; "name": string; "teacher_name": string; "intro": string; "goals": string; "code": string; "code_enabled": boolean; "allow_guest": boolean; "student_count": number; "activity_count": number; "available_actions": Array<"update" | "rotate_code" | "disable_code" | "enable_code" | "create_activity" | "delete"> };
   "CourseTeachingCard": { "id": string; "name": string; "teacher_name": string; "code": string; "code_enabled": boolean; "student_count": number; "activity_count": number; "open_activity_count": number; "last_activity_created_at": (number | null) };
   "CourseUpdate": { "name"?: (string | null); "teacher_name"?: (string | null); "intro"?: (string | null); "goals"?: (string | null); "allow_guest"?: (boolean | null) };
   "CreateBatch": { "action_id": string; "script_id": string };
@@ -355,7 +355,7 @@ export interface requestComponents { schemas: {
   "CourseLearningCard": { "id": string; "name": string; "teacher_name": string; "open_activity_count": number; "highlight": (requestComponents["schemas"]["ActivityStudentCard"] | null) };
   "CourseLists": { "teaching": Array<requestComponents["schemas"]["CourseTeachingCard"]>; "learning": Array<requestComponents["schemas"]["CourseLearningCard"]> };
   "CourseStudentView": { "role": "student"; "id": string; "name": string; "teacher_name": string; "intro": string; "code": (string | null); "display_name": string };
-  "CourseTeacherView": { "role": "teacher"; "id": string; "name": string; "teacher_name": string; "intro": string; "goals": string; "code": string; "code_enabled": boolean; "allow_guest": boolean; "student_count": number; "activity_count": number; "available_actions": Array<"update" | "rotate_code" | "disable_code" | "enable_code" | "create_activity"> };
+  "CourseTeacherView": { "role": "teacher"; "id": string; "name": string; "teacher_name": string; "intro": string; "goals": string; "code": string; "code_enabled": boolean; "allow_guest": boolean; "student_count": number; "activity_count": number; "available_actions": Array<"update" | "rotate_code" | "disable_code" | "enable_code" | "create_activity" | "delete"> };
   "CourseTeachingCard": { "id": string; "name": string; "teacher_name": string; "code": string; "code_enabled": boolean; "student_count": number; "activity_count": number; "open_activity_count": number; "last_activity_created_at": (number | null) };
   "CourseUpdate": { "name"?: (string | null); "teacher_name"?: (string | null); "intro"?: (string | null); "goals"?: (string | null); "allow_guest"?: (boolean | null) };
   "CreateBatch": { "action_id": string; "script_id": string };
@@ -790,6 +790,7 @@ export interface paths {
   "/courses/{course_id}": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: (components["schemas"]["CourseTeacherView"] | components["schemas"]["CourseStudentView"]); responseMedia: "application/json"; path: { "course_id": string }; query: { "role"?: ("student" | "teacher" | null) } };
     "patch": { body: requestComponents["schemas"]["CourseUpdate"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["CourseTeacherView"]; responseMedia: "application/json"; path: { "course_id": string }; query: never };
+    "delete": { body: never; bodyRequired: false; requestMedia: "none"; response: null; responseMedia: "none"; path: { "course_id": string }; query: never };
   };
   "/courses/{course_id}/activities": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: (components["schemas"]["ActivityTeacherList"] | components["schemas"]["ActivityStudentList"]); responseMedia: "application/json"; path: { "course_id": string }; query: { "role"?: ("student" | "teacher" | null) } };

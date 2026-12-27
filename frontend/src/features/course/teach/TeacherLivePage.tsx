@@ -7,6 +7,7 @@ import { useT } from '../../../i18n/useT'
 import { FormError } from '../../../ui'
 import '../../../styles/teach.css'
 import '../../../styles/teacher-live.css'
+import { ActivityGone, isNotFound } from './ActivityGone'
 import { ActivityPageHeader } from './ActivityPageHeader'
 import { StudentName } from './StudentName'
 import { MarkTags } from './transcript/MarkTags'
@@ -43,6 +44,8 @@ export function TeacherLivePage() {
     return () => window.clearInterval(timer)
   }, [progress.reload])
 
+  // 頁面開著時被刪掉也一樣：重讀得到 404 就不再顯示舊資料
+  if (isNotFound(progress.error)) return <ActivityGone />
   if (progress.loading && !progress.data) return <div aria-busy="true" />
   if (!progress.data) return <main className="teach-page teach-page--message"><FormError role="alert">{errorMessage(t, progress.error)}</FormError></main>
 

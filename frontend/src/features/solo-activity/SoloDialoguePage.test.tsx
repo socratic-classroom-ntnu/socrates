@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { ApiError } from '../../contract/classroomClient'
+import { ApiError, openSoloVoiceSocket } from '../../contract/classroomClient'
 import { AppRoutes } from '../../app/routes'
 import { AuthProvider } from '../auth/AuthContext'
 import { applyLocale } from '../../i18n'
@@ -12,7 +12,7 @@ import { PublicConfigProvider } from '../../shared/publicConfig'
 
 jest.mock('../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
-  return { ApiError: actual.ApiError, api: jest.fn(), command: jest.fn(), setCSRF: jest.fn() }
+  return { ApiError: actual.ApiError, api: jest.fn(), command: jest.fn(), setCSRF: jest.fn(), openSoloVoiceSocket: jest.fn() }
 })
 jest.mock('../../app/legacyRoutes', () => ({
   LegacyClassroomRoute: () => null,
@@ -466,6 +466,7 @@ test('an attempt that is gone sends the student home', async () => {
   })
 
   await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/))
+  expect(await screen.findByText('這段對話已經不能使用，可能是老師刪除了課程或活動。')).toBeInTheDocument()
 })
 
 test('an action on an attempt removed meanwhile sends the student home', async () => {
@@ -478,6 +479,36 @@ test('an action on an attempt removed meanwhile sends the student home', async (
   fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
 
   await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/))
+  expect(await screen.findByText('這段對話已經不能使用，可能是老師刪除了課程或活動。')).toBeInTheDocument()
+})
+
+test('voice stopped because the dialogue is gone sends the student home with the reason', async () => {
+  const socket = { readyState: 1, send: jest.fn(), close: jest.fn(), onmessage: null as ((event: MessageEvent) => void) | null }
+  jest.mocked(openSoloVoiceSocket).mockReturnValue(socket as unknown as WebSocket)
+  const node = () => ({ connect: () => undefined, fftSize: 2048, getFloatTimeDomainData: () => undefined })
+  Object.assign(window, { AudioContext: class {
+    sampleRate = 48000
+    currentTime = 0
+    destination = {}
+    resume() { return Promise.resolve() }
+    close() { return Promise.resolve() }
+    createMediaStreamSource() { return node() }
+    createAnalyser() { return node() }
+    createScriptProcessor() { return node() }
+  } })
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => undefined }] }) } })
+  let gone = false
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': () => { if (gone) throw new ApiError(404, 'SOLO_ATTEMPT_NOT_FOUND'); return dialogueAttempt },
+  })
+  const [start] = await screen.findAllByRole('button', { name: '開始語音模式' })
+  await act(async () => { fireEvent.click(start) })
+  await waitFor(() => expect(socket.onmessage).toBeInstanceOf(Function))
+  gone = true
+  await act(async () => { socket.onmessage?.({ data: JSON.stringify({ type: 'to_typing', reason: 'unavailable', text: '' }) } as MessageEvent) })
+  expect(await screen.findByText('這段對話已經不能使用，可能是老師刪除了課程或活動。')).toBeInTheDocument()
+  expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
 })
 
 test('another not-found on an action stays on the page with an error', async () => {
@@ -3082,7 +3113,7 @@ describe('the scenario viewpoint card on desktop', () => {
       </PublicConfigProvider>
     </MemoryRouter>)
 
-    const start = await screen.findByRole('button', { name: '開始語音模式' })
+    const [start] = await screen.findAllByRole('button', { name: '開始語音模式' })
     expect(start.closest('.solo-question')).not.toBeNull()
     expect(document.querySelector('.solo-composer__voice-mode')).toBeNull()
     await act(async () => { fireEvent.click(start) })

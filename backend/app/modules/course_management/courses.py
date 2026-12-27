@@ -10,7 +10,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.modules.course_management import activities as activity_service
+from app.modules.course_management import materials
 from app.modules.course_management.codes import new_code
+from app.modules.course_management.course_rows import CourseLock, live
 from app.modules.course_management.repositories import Activity, Course, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
@@ -47,8 +49,10 @@ def create(db, owner: Account, data: CourseCreate) -> Course:
     raise DomainError("COURSE_CODE_EXHAUSTED", 503)
 
 
-def access_for(db, account: Account, course_id: str) -> CourseAccess:
-    course = db.get(Course, course_id)
+def access_for(
+    db, account: Account, course_id: str, lock: CourseLock | None = None
+) -> CourseAccess:
+    course = live(db, course_id, lock)
     # 學生的私人課程（我的對話）不是一般課程：課程頁、活動列表、老師端都找不到它
     if course is None or course.practice_account_id is not None:
         raise DomainError("COURSE_NOT_FOUND", 404)
@@ -92,7 +96,7 @@ def select_role(
 
 def _available_actions(course: Course) -> list[str]:
     code_action = "disable_code" if course.code_enabled else "enable_code"
-    return ["update", "rotate_code", code_action, "create_activity"]
+    return ["update", "rotate_code", code_action, "create_activity", "delete"]
 
 
 def teacher_view(db, course: Course) -> dict:
@@ -145,13 +149,21 @@ def lists(db, account: Account) -> dict:
     at = activity_service.now()
     teaching = db.scalars(
         select(Course)
-        .where(Course.owner_id == account.id, Course.practice_account_id.is_(None))
+        .where(
+            Course.owner_id == account.id,
+            Course.practice_account_id.is_(None),
+            Course.deleted.is_(False),
+        )
         .order_by(Course.created_at, Course.id)
     ).all()
     learning = db.scalars(
         select(Course)
         .join(Enrollment, Enrollment.course_id == Course.id)
-        .where(Enrollment.account_id == account.id, Course.practice_account_id.is_(None))
+        .where(
+            Enrollment.account_id == account.id,
+            Course.practice_account_id.is_(None),
+            Course.deleted.is_(False),
+        )
         .order_by(Enrollment.created_at, Course.id)
     ).all()
     summaries = activity_service.course_summaries(
@@ -215,6 +227,15 @@ def update(course: Course, data: CourseUpdate) -> Course:
         setattr(course, field, value)
     course.updated_at = time.time()
     return course
+
+
+def delete(db, course: Course) -> None:
+    """Soft delete: nobody finds the course any more, by its page, code or activity links. Its
+    activities, enrollments and dialogues stay in the database; every material uploaded for it,
+    attached to an activity or not, is removed now. The caller holds the ``delete`` lock."""
+    course.deleted = True
+    course.updated_at = time.time()
+    materials.purge_course(db, course.id)
 
 
 def rotate_code(db, course: Course) -> Course:

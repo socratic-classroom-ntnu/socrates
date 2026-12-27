@@ -1055,7 +1055,9 @@ def _keep(
         account = db.get(Account, prepared["account_id"])
         # Deleted meanwhile: a missing activity, as on every other read; nothing is kept.
         activity, _ = service._published_activity(db, prepared["activity_id"])
-        course = db.get(Course, activity.course_id)
+        course = course_service.live_course(db, activity.course_id, "use")
+        if course is None:  # deleted while this waited for the lock
+            raise DomainError("ACTIVITY_NOT_FOUND", 404)
         # Removed from the course meanwhile: nothing is kept.
         service._enrollment(db, account, course, "ACTIVITY_NOT_FOUND", lock=True)
         row = db.get(SoloSearch, prepared["reservation_id"])

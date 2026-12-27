@@ -5,6 +5,8 @@ export default {
     evening: '晚安，{{name}}',
   },
   learn: { title: '我學的課' },
+  courseDeleted: '已刪除課程「{{name}}」。',
+  dialogueGone: '這段對話已經不能使用，可能是老師刪除了課程或活動。',
   join: {
     label: '課程代碼',
     placeholder: '輸入 8 碼課程代碼',

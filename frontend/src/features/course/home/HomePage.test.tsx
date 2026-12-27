@@ -437,3 +437,21 @@ test('back after creating does not reopen the drawer', async () => {
   await waitFor(() => expect(where()).toBe('/?tab=teach'))
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+test('the teacher is told once which course was deleted', async () => {
+  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /courses': { teaching: [], learning: [] } })
+  renderAt({ pathname: '/', search: '?tab=teach', state: { deletedCourse: '科技倫理' } }, '/', <HomePage />)
+  expect(await screen.findByText('已刪除課程「科技倫理」。')).toHaveAttribute('role', 'status')
+  // 重新整理或上一頁不會再說一次
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveAttribute('data-state', ''))
+  expect(where()).toBe('/?tab=teach')
+  expect(screen.getByText('已刪除課程「科技倫理」。')).toBeInTheDocument()
+})
+
+test('a student sent back from a dialogue that is gone is told why, once', async () => {
+  mockApi({ 'GET /courses': { teaching: [], learning: [] } })
+  renderAt({ pathname: '/', state: { dialogueGone: true } }, '/', <HomePage />)
+  expect(await screen.findByText('這段對話已經不能使用，可能是老師刪除了課程或活動。')).toHaveAttribute('role', 'status')
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveAttribute('data-state', ''))
+  expect(screen.getByText('這段對話已經不能使用，可能是老師刪除了課程或活動。')).toBeInTheDocument()
+})

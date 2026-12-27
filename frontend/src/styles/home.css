@@ -93,6 +93,7 @@
 
 
 /* 老師首頁（H1t／H2t）：「我的課程 N 門」＋建立課程；沒課時是建立第一門課＋三個步驟 */
+.home__notice { margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--ui-color-primary-soft); color: var(--ui-color-primary); font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .home__title { margin: 0; font-size: 18px; font-weight: 700; }
 .home__empty h3 { margin: 12px 0 0; font-size: 18px; }
 .home__empty--teach p { max-width: 440px; line-height: 1.7; }

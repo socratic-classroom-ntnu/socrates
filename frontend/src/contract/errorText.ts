@@ -4,7 +4,7 @@
 const CODES: Record<string, string> = {
   ACCOUNT_DATA_TAKEN: '帳號資料已經有人使用，請前往登入或重設密碼。',
   ACCOUNT_DELETE_UNAVAILABLE: '這個帳號不能刪除。',
-  ACCOUNT_HAS_COURSES: '你還有課程，目前無法自行刪除帳號。需要刪除請用「意見回饋」聯絡我們。',
+  ACCOUNT_HAS_COURSES: '你還有課程，要先到「課程設定」刪除課程，才能刪除帳號。',
   ACCOUNT_USERNAME_MISMATCH: '輸入的使用者帳號不正確。',
   ACTION_ID_PAYLOAD_CONFLICT: '這個操作已經用不同內容送出過，請重新整理後再試。',
   ACCOUNT_PENDING_VERIFICATION: '這個使用者名稱或 Email 已註冊，正在等待 Email 驗證。如果是你的帳號，請直接登入並重新寄送驗證信；如果不是，等驗證連結過期（最後一次寄出後 24 小時）就會釋出，屆時可以再註冊。',

@@ -88,7 +88,9 @@ test.each([
 
 test('activity not found shows a translated not found state', async () => {
   openActivity(() => { throw new ApiError(404, 'not found') })
-  expect(await screen.findByRole('heading', { name: '找不到活動' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: '找不到這個活動，可能已經被刪除。' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '回到首頁' })).toHaveAttribute('href', '/')
+  expect(screen.queryByRole('button', { name: '重新載入' })).toBeNull()
 })
 
 test('generic load failure can be retried', async () => {

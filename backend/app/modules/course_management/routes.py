@@ -51,6 +51,7 @@ from app.modules.course_management.contracts import (
     TeacherBankItemView,
     TeacherBankSaveResult,
 )
+from app.modules.course_management.course_rows import CourseLock
 from app.modules.llm_runtime.contracts import ActivityExpansion
 from app.modules.identity_access.service import (
     COOKIE,
@@ -93,8 +94,8 @@ def _refuse_signed_in(db, request: Request) -> None:
     raise DomainError("ALREADY_SIGNED_IN", 409)
 
 
-def _teacher_course(db, current, course_id: str):
-    access = service.access_for(db, current, course_id)
+def _teacher_course(db, current, course_id: str, lock: CourseLock | None = None):
+    access = service.access_for(db, current, course_id, lock)
     service.select_role(access, "teacher")
     return access.course
 
@@ -121,7 +122,7 @@ def join_course(body: CourseJoin, request: Request):
     with transaction() as db:
         current, _ = account(db, request, mutation=True, allow_guest=True)
         service.require_account_role(current, "student")
-        course = enrollment.find_by_code(db, body.code)
+        course = enrollment.find_by_code(db, body.code, joining=True)
         row, _ = enrollment.enroll(db, current, course, body.display_name)
         return service.student_view(course, row)
 
@@ -157,7 +158,7 @@ def guest_join_course(body: GuestCourseJoin, request: Request, response: Respons
     auth_limit(request, "guest")
     with transaction() as db:
         _refuse_signed_in(db, request)
-        course = enrollment.find_by_code(db, body.code)
+        course = enrollment.find_by_code(db, body.code, joining=True)
         token, view = enrollment.join_as_new_guest(db, course, body.nickname, body.locale)
         result = {
             "account": view,
@@ -193,9 +194,18 @@ def get_course(
 def update_course(course_id: str, body: CourseUpdate, request: Request):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        course = _teacher_course(db, current, course_id)
+        course = _teacher_course(db, current, course_id, "change")
         service.update(course, body)
         return service.teacher_view(db, course)
+
+
+@router.delete("/{course_id}", status_code=204, response_class=Response)
+def delete_course(course_id: str, request: Request):
+    """Delete the course for everyone; there is no undo. Anyone but its teacher finds no course."""
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        service.delete(db, _teacher_course(db, current, course_id, "delete"))
+    return Response(status_code=204)
 
 
 @router.post(
@@ -206,7 +216,7 @@ def update_course(course_id: str, body: CourseUpdate, request: Request):
 def create_activity(course_id: str, body: ActivityDraft, request: Request):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        course = _teacher_course(db, current, course_id)
+        course = _teacher_course(db, current, course_id, "use")
         activity = activity_service.create_draft(db, course, body)
         # Here, not in create_draft: 我的對話 also calls create_draft for the system account.
         teacher_bank.bank_activity(db, current.id, activity.draft)
@@ -221,9 +231,14 @@ async def generate_activity_draft(
 ):
     """AI 出題 on 新增活動: the course's teacher sends files, pasted texts and links, and gets a
     title and scenario for the form. Nothing is stored; the AI is the teacher's own connection."""
-    return await _generate_draft(
+    draft = await _generate_draft(
         request, body, lambda db, current: _teacher_course(db, current, course_id)
     )
+    # The AI takes a while: a draft for a course deleted meanwhile is not shown.
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        _teacher_course(db, current, course_id)
+    return draft
 
 
 async def _generate_draft(
@@ -262,7 +277,7 @@ async def upload_activity_material(
 ):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        _teacher_course(db, current, course_id)
+        _teacher_course(db, current, course_id, "use")
         _material_limit(db, current)
     data = await body.file.read(material_service.PDF_LIMIT + 1)
     if len(data) > material_service.PDF_LIMIT:
@@ -271,7 +286,7 @@ async def upload_activity_material(
     fields = material_service.pdf_fields(body.file.filename or "", pages, text)
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        course = _teacher_course(db, current, course_id)
+        course = _teacher_course(db, current, course_id, "use")
         row = material_service.create(db, course, current.id, fields, data)
         return material_service.view(row)
 
@@ -285,12 +300,12 @@ async def add_activity_material_link(course_id: str, body: ActivityMaterialLink,
     """The server reads the link now: YouTube, a PDF, a page that may be framed, or reader text."""
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        _teacher_course(db, current, course_id)
+        _teacher_course(db, current, course_id, "use")
         _material_limit(db, current)
     fields, data = await material_service.read_link(body.url)
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        course = _teacher_course(db, current, course_id)
+        course = _teacher_course(db, current, course_id, "use")
         row = material_service.create(db, course, current.id, fields, data)
         return material_service.view(row)
 
@@ -322,7 +337,7 @@ def remove_student(course_id: str, enrollment_id: str, request: Request):
     """Remove a student from the course with every answer of theirs in it; there is no undo."""
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        course = _teacher_course(db, current, course_id)
+        course = _teacher_course(db, current, course_id, "use")
         enrollment.remove_student(db, course, enrollment_id)
     return Response(status_code=204)
 
@@ -338,7 +353,7 @@ def transition_course(
 ):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        course = _teacher_course(db, current, course_id)
+        course = _teacher_course(db, current, course_id, "change")
         if action == "rotate_code":
             service.rotate_code(db, course)
         elif action == "disable_code":
@@ -352,9 +367,9 @@ def transition_course(
         return service.teacher_view(db, course)
 
 
-def _teacher_activity(db, current, activity_id: str):
+def _teacher_activity(db, current, activity_id: str, lock: CourseLock | None = None):
     activity = activity_service.get_activity(db, activity_id)
-    access = service.access_for(db, current, activity.course_id)
+    access = service.access_for(db, current, activity.course_id, lock)
     service.select_role(access, "teacher")
     return activity
 
@@ -405,7 +420,7 @@ def join_activity(activity_id: str, body: ActivityJoin, request: Request):
 def copy_activity(activity_id: str, request: Request):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        activity = _teacher_activity(db, current, activity_id)
+        activity = _teacher_activity(db, current, activity_id, "use")
         at = activity_service.now()
         activity_service.require_action(db, activity, "copy", at)
         duplicate = activity_service.copy(db, activity)
@@ -419,12 +434,12 @@ async def write_expansion(activity_id: str, request: Request):
     """Write a stance space from the draft's narrative with the teacher's AI connection."""
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        activity = _teacher_activity(db, current, activity_id)
+        activity = _teacher_activity(db, current, activity_id, "use")
         prepared = expansion_service.prepare(db, current, activity, activity_service.now())
     written = await expansion_service.write(prepared)
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        activity = _teacher_activity(db, current, activity_id)
+        activity = _teacher_activity(db, current, activity_id, "use")
         at = activity_service.now()
         activity = activity_service.set_expansion(
             db, activity, written, at, written_from=prepared["context"]["narrative"]
@@ -437,7 +452,7 @@ def update_expansion(activity_id: str, body: ActivityExpansion, request: Request
     """The teacher's own edit of the stance space; it goes into the revision on publish."""
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        activity = _teacher_activity(db, current, activity_id)
+        activity = _teacher_activity(db, current, activity_id, "use")
         at = activity_service.now()
         activity = activity_service.set_expansion(db, activity, body, at)
         return activity_service.teacher_view(db, activity, at)
@@ -475,7 +490,7 @@ def choose_activity_materials(activity_id: str, body: ActivityMaterialSelection,
     after the questions lock, as long as the activity can still be edited at all."""
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        activity = _teacher_activity(db, current, activity_id)
+        activity = _teacher_activity(db, current, activity_id, "use")
         actions = activity_service.actions_for(db, activity, activity_service.now())
         if "update" not in actions and "update_details" not in actions:
             raise DomainError("ACTIVITY_ACTION_UNAVAILABLE", 409)
@@ -543,7 +558,7 @@ def get_activity(activity_id: str, request: Request):
 def update_activity(activity_id: str, body: ActivityDraft, request: Request):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        activity = _teacher_activity(db, current, activity_id)
+        activity = _teacher_activity(db, current, activity_id, "use")
         at = activity_service.now()
         activity_service.require_action(db, activity, "update", at)
         activity = activity_service.update_draft(db, activity, body)
@@ -554,7 +569,7 @@ def update_activity(activity_id: str, body: ActivityDraft, request: Request):
 def update_activity_details(activity_id: str, body: ActivityDetailsUpdate, request: Request):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        activity = _teacher_activity(db, current, activity_id)
+        activity = _teacher_activity(db, current, activity_id, "use")
         at = activity_service.now()
         activity_service.require_action(db, activity, "update_details", at)
         activity = activity_service.update_details(db, activity, body, at)
@@ -565,7 +580,7 @@ def update_activity_details(activity_id: str, body: ActivityDetailsUpdate, reque
 def delete_activity(activity_id: str, request: Request):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        activity = _teacher_activity(db, current, activity_id)
+        activity = _teacher_activity(db, current, activity_id, "use")
         activity_service.require_action(db, activity, "delete", activity_service.now())
         activity_service.delete(db, activity)
     return Response(status_code=204)
@@ -580,7 +595,7 @@ def transition_activity(
 ):
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        activity = _teacher_activity(db, current, activity_id)
+        activity = _teacher_activity(db, current, activity_id, "use")
         at = activity_service.now()
         activity_service.require_action(db, activity, action, at)
         if action == "publish":

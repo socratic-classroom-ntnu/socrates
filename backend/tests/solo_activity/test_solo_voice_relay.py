@@ -462,9 +462,9 @@ def test_switching_voice_mode_off_ends_it_after_the_current_reply(client, tutor,
         with storage.transaction() as db:
             toggles.set_toggle(db, "voice_mode", False, "admin", 0.0)
         await play(h, vr.LiveEvent("output_text", REPLY), vr.LiveEvent("turn_complete"))
+        assert (await ended(h))["reason"] == "disabled"
 
     asyncio.run(with_relay(h, script))
-    assert h.json[-1]["reason"] == "disabled"
 
 
 def test_a_voice_connection_dropped_mid_session_ends_it_after_the_current_reply(
@@ -478,9 +478,9 @@ def test_a_voice_connection_dropped_mid_session_ends_it_after_the_current_reply(
         await play(h, *student_says("不能主動害人"), vr.LiveEvent("audio", b"\x01"))
         drop_voice()
         await play(h, vr.LiveEvent("output_text", REPLY), vr.LiveEvent("turn_complete"))
+        assert (await ended(h))["reason"] == "disabled"
 
     asyncio.run(with_relay(h, script))
-    assert h.json[-1]["reason"] == "disabled"
 
 
 def test_voice_cannot_join_when_switched_off_or_out_of_time(client, tutor, voice_on, monkeypatch):

@@ -52,6 +52,11 @@ class Course(Base):
     )
     # 私人課程是哪一種：dialogue（我的對話）或 trial（試答）；每個帳號每種最多一門。一般課程是 None。
     practice_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Soft delete: hidden from everyone (course_rows.live), rows and dialogues kept; the uploaded
+    # materials are removed for good. Private courses are never deleted.
+    deleted: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
 
 class Enrollment(Base):

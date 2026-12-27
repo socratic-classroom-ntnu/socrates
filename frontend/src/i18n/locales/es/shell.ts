@@ -125,7 +125,7 @@ const shell: Shape<typeof zhHant> = {
       confirmHint: 'Escribe exactamente el nombre de usuario para eliminar la cuenta.',
       usernameMismatch: 'El nombre de usuario no coincide. Revísalo e inténtalo de nuevo.',
       cancel: 'Cancelar',
-      blocked: 'Todavía tienes los cursos siguientes, así que no puedes eliminar la cuenta tú mismo. Para eliminarla, contáctanos desde Comentarios.',
+      blocked: 'Todavía tienes los cursos siguientes. Elimínalos antes de eliminar tu cuenta: abre cada curso, ve a Ajustes del curso y elige Eliminar curso al final.',
       understood: 'Entendido',
     }
   },

@@ -10,8 +10,9 @@ from typing import Any, cast
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.modules.course_management import service as courses
 from app.modules.course_management.contracts import ActivityTimes, status
-from app.modules.course_management.repositories import Activity, Course, Enrollment
+from app.modules.course_management.repositories import Activity, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity.attempt_machine import is_done
@@ -28,7 +29,7 @@ def _sort_key(student: dict[str, Any]) -> tuple[bool, float, float, str]:
 
 
 def roster_view(db: Session, account: Account, course_id: str, at: float) -> dict[str, Any]:
-    course = db.get(Course, course_id)
+    course = courses.live_course(db, course_id)
     # Students, other teachers and strangers alike: the course does not exist for them.
     # A private course (我的對話, 試答) has no teacher view, even for a teacher who owns their 試答.
     if course is None or course.owner_id != account.id or course.practice_account_id is not None:

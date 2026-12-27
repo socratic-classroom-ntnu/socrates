@@ -7,6 +7,7 @@ import { FormError } from '../../../ui'
 import '../../../styles/teach.css'
 import '../../../styles/teacher-live.css'
 import '../../../styles/teacher-analysis.css'
+import { ActivityGone, isNotFound } from './ActivityGone'
 import { ActivityPageHeader } from './ActivityPageHeader'
 import { factorNamer } from './analysis/analysisText'
 import { ClassAnalysisView } from './analysis/ClassAnalysisView'
@@ -36,6 +37,8 @@ export function TeacherAnalysisPage() {
   const space = JSON.stringify(factors.data?.stance_space ?? [])
   const stances = useMemo(() => (JSON.parse(space) as DecisionFactors['stance_space']).map(item => ({ id: item.stance_id, label: item.stance_label })), [space])
 
+  // 頁面開著時被刪掉也一樣：重讀得到 404 就不再顯示舊資料
+  if (isNotFound(progress.error) || isNotFound(factors.error)) return <ActivityGone />
   const failed = [progress, factors].find(resource => !resource.data && resource.error)
   if (failed) return <main className="teach-page teach-page--message"><FormError role="alert">{errorMessage(t, failed.error)}</FormError></main>
   if (!progress.data || !factors.data) return <div aria-busy="true" />

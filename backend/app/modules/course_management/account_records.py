@@ -1,7 +1,7 @@
 """Course-management's account record hook (identity_access.contracts.AccountRecordHook).
 
-A teacher who owns a course cannot delete the account: there is no way to delete a course yet.
-A student's own 我的對話 course does not count. Enrollments stay when an account is deleted; the
+A teacher who still has a course cannot delete the account; once every course is deleted (課程設定)
+they can. The private courses (我的對話, 試答) do not count. Enrollments stay when an account is deleted; the
 guest record hook's forget_name clears the names.
 """
 
@@ -17,7 +17,11 @@ class CourseAccountRecords:
         return list(
             db.scalars(
                 select(Course.name)
-                .where(Course.owner_id == account_id, Course.practice_account_id.is_(None))
+                .where(
+                    Course.owner_id == account_id,
+                    Course.practice_account_id.is_(None),
+                    Course.deleted.is_(False),
+                )
                 .order_by(Course.created_at, Course.id)
             )
         )

@@ -135,6 +135,13 @@ describe('the page', () => {
     expect(screen.queryByTestId('teacher-analysis-page')).toBeNull()
   })
 
+  test('a deleted activity says so with the way home, not to try again', async () => {
+    open({ routes: { 'GET /solo/activities/a-1/decision-factors': () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') } } })
+    expect(await screen.findByRole('heading', { name: '找不到這個活動，可能已經被刪除。' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '回到首頁' })).toHaveAttribute('href', '/')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   test('reads the numbers again every ten seconds and keeps what was picked', async () => {
     jest.useFakeTimers()
     const calls = open()

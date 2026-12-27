@@ -87,6 +87,7 @@ def opened_activities(
         .where(
             Enrollment.account_id == account_id,
             Course.practice_account_id.is_(None),
+            Course.deleted.is_(False),
             Activity.published_at.is_not(None),
             Activity.deleted.is_(False),
             Activity.starts_at <= now,

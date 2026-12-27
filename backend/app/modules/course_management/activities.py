@@ -24,6 +24,7 @@ from app.modules.course_management.contracts import (
     teacher_actions,
 )
 from app.modules.course_management import enrollment, materials
+from app.modules.course_management.course_rows import live
 from app.modules.course_management.repositories import Activity, ActivityRevision, Course
 from app.modules.identity_access import service as identity
 from app.modules.identity_access.repositories import Account
@@ -67,11 +68,22 @@ def has_ended(activity: Activity, at: float) -> bool:
     return _status(activity, at) == "ended"
 
 
-def get_activity(db, activity_id: str) -> Activity:
-    """A soft-deleted activity is indistinguishable from a missing one."""
-    activity = db.scalar(
-        select(Activity).where(Activity.id == activity_id, Activity.deleted.is_(False))
+def _found(activity_id: str):
+    """The activity, unless it or its course was deleted."""
+    return (
+        select(Activity)
+        .join(Course, Course.id == Activity.course_id)
+        .where(
+            Activity.id == activity_id,
+            Activity.deleted.is_(False),
+            Course.deleted.is_(False),
+        )
     )
+
+
+def get_activity(db, activity_id: str) -> Activity:
+    """A soft-deleted activity, or one in a deleted course, is indistinguishable from a missing one."""
+    activity = db.scalar(_found(activity_id))
     if activity is None:
         raise DomainError("ACTIVITY_NOT_FOUND", 404)
     return activity
@@ -80,10 +92,7 @@ def get_activity(db, activity_id: str) -> Activity:
 def _lock_row(db, activity_id: str) -> Activity:
     """Row lock shared by update, publish and lock, so a first attempt and a republish serialize."""
     activity = db.scalar(
-        select(Activity)
-        .where(Activity.id == activity_id, Activity.deleted.is_(False))
-        .with_for_update()
-        .execution_options(populate_existing=True)
+        _found(activity_id).with_for_update(of=Activity).execution_options(populate_existing=True)
     )
     if activity is None:
         raise DomainError("ACTIVITY_NOT_FOUND", 404)
@@ -555,10 +564,11 @@ def course_summaries(db, course_ids: list[str], at: float) -> dict[str, dict]:
     return summaries
 
 
-def _joinable_course(db, activity: Activity) -> Course:
-    """The course behind a join link; a private course's activity (我的對話) is not found."""
-    course = db.get(Course, activity.course_id)
-    if course.practice_account_id is not None:
+def _joinable_course(db, activity: Activity, *, joining: bool = False) -> Course:
+    """The course behind a join link; a private course's activity (我的對話) is not found.
+    joining holds the course until the enrollment is committed."""
+    course = live(db, activity.course_id, "use" if joining else None)
+    if course is None or course.practice_account_id is not None:
         raise DomainError("ACTIVITY_NOT_FOUND", 404)
     return course
 
@@ -598,7 +608,7 @@ def join_as_new_guest(
 ) -> tuple[str, dict]:
     """A new guest from an activity link joins its course; nothing is left when it cannot."""
     _published(db, activity)
-    course = _joinable_course(db, activity)
+    course = _joinable_course(db, activity, joining=True)
     current: ActivityStatus = _status(activity, at)
     if current == "ended":
         raise DomainError("ACTIVITY_ENDED", 409)
@@ -615,7 +625,7 @@ def join_by_activity(
     db, account: Account, activity: Activity, display_name: str, at: float
 ) -> dict:
     _published(db, activity)
-    course = _joinable_course(db, activity)
+    course = _joinable_course(db, activity, joining=True)
     current: ActivityStatus = _status(activity, at)
     if current == "ended":
         raise DomainError("ACTIVITY_ENDED", 409)

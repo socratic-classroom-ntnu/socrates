@@ -16,6 +16,7 @@ import type { AiMaterial } from '../../bank/AiDraftPanel'
 import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type TrialSource } from '../../bank/Trial'
 import { clipQuestion, pyStrip } from '../../bank/sameQuestion'
+import { ActivityGone, isNotFound } from '../ActivityGone'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
 import { dismissPublishing, isRunning, publishActivity, usePublishing } from '../publishActivity'
 import { activityDraftKey, type DraftMaterials, type LostMaterial } from './draftStorage'
@@ -67,8 +68,9 @@ export function ActivityEditorPage() {
   if ((activityId && !own) || !course.data) {
     const error = activity.error ?? course.error
     if (!error) return <main className="editor-page" aria-busy="true" />
+    if (activityId && isNotFound(error)) return <ActivityGone />
     return <main className="editor-page editor-page--message">
-      <h1>{error instanceof ApiError && error.status === 404 ? t('loadFailed') : errorMessage(t, error)}</h1>
+      <h1>{isNotFound(error) ? t('teach:course.notFound.title') : errorMessage(t, error)}</h1>
       <ButtonLink variant="outline" to="/?tab=teach">{t('crumb')}</ButtonLink>
     </main>
   }

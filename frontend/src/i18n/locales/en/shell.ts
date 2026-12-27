@@ -125,7 +125,7 @@ const shell: Shape<typeof zhHant> = {
       confirmHint: 'Type the exact username to delete for good.',
       usernameMismatch: 'The username does not match. Check it and try again.',
       cancel: 'Cancel',
-      blocked: 'You still have the courses below, so you cannot delete your account yourself. To delete it, contact us through Feedback.',
+      blocked: 'You still have the courses below. Delete them before you delete your account: open each course, go to Course settings, and choose Delete course at the bottom.',
       understood: 'Got it',
     }
   },

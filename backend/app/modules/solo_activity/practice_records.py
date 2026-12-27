@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.course_management import service as courses
@@ -68,9 +68,24 @@ def private_course_for_attempt(db: Session, account_id: str, attempt_id: str) ->
 
 
 def lock_for_attempt(db: Session, account: Account, attempt_id: str) -> None:
+    """Before the attempt's own lock: the private course alone, or an ordinary course held so that
+    its teacher cannot delete it until this transaction ends (ensure_visible then checks it)."""
     course = private_course_for_attempt(db, account.id, attempt_id)
     if course is not None:
         courses.lock_practice_course(db, course)
+        return
+    course_id = db.scalar(
+        select(Course.id)
+        .join(Activity, Activity.course_id == Course.id)
+        .join(SoloAttempt, SoloAttempt.activity_id == Activity.id)
+        .where(
+            SoloAttempt.id == attempt_id,
+            SoloAttempt.account_id == account.id,
+            Course.practice_account_id.is_(None),
+        )
+    )
+    if course_id is not None:
+        courses.live_course(db, course_id, "use")
 
 
 def is_deleted_for_owner(db: Session, account_id: str, activity_id: str) -> bool:
@@ -115,11 +130,19 @@ def ensure_first_message_allowed(
 
 
 def ensure_visible(db: Session, row: SoloAttempt) -> None:
-    # Read the column directly; an Activity in this session's identity map can predate deletion.
-    deleted = db.scalar(
-        select(Activity.deleted)
+    """SOLO_ATTEMPT_NOT_FOUND once the student deleted this private dialogue, or the teacher
+    deleted the course. Every read and every step of a dialogue, typed or spoken, comes here."""
+    # Ask the database; rows in this session's identity map can predate the deletion.
+    gone = db.scalar(
+        select(Activity.id)
         .join(Course, Course.id == Activity.course_id)
-        .where(Activity.id == row.activity_id, Course.practice_account_id.is_not(None))
+        .where(
+            Activity.id == row.activity_id,
+            or_(
+                Course.deleted.is_(True),
+                and_(Activity.deleted.is_(True), Course.practice_account_id.is_not(None)),
+            ),
+        )
     )
-    if deleted:
+    if gone is not None:
         raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)

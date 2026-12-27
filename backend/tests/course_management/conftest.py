@@ -18,11 +18,14 @@ PASSWORD = "Socratic-123456"
 
 @pytest.fixture
 def client():
-    storage.configure(env_str("CLASSROOM_TEST_DATABASE_URL", "sqlite://"), create=True)
+    engine = storage.configure(env_str("CLASSROOM_TEST_DATABASE_URL", "sqlite://"), create=True)
     storage.Base.metadata.drop_all(storage.engine())
     storage.Base.metadata.create_all(storage.engine())
     with TestClient(create_app(background=False)) as test_client:
         yield test_client
+    # Every test makes its own engine: give its idle connections back now, not at some later
+    # garbage collection, or a run with several workers fills PostgreSQL's 100.
+    engine.dispose()
 
 
 def user(client: TestClient, name: str = "teacher", account_role: str = "student") -> dict:

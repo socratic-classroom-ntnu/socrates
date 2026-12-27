@@ -82,6 +82,5 @@ const editor: Shape<typeof zhHant> = {
     beforeStart: 'debe ser posterior al inicio',
     past: 'ya pasó',
   },
-  loadFailed: 'No se pudo cargar la actividad.',
 };
 export default editor;

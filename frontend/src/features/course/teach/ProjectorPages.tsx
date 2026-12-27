@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ApiError } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
 import { useResource } from '../../../contract/useResource'
-import { Button, QrCode } from '../../../ui'
+import { Button, ButtonLink, QrCode } from '../../../ui'
 import { useT } from '../../../i18n/useT'
+import { isNotFound } from './ActivityGone'
 import styles from './projector.module.css'
 
 type Course = components['schemas']['CourseTeacherView']
@@ -55,14 +55,16 @@ function StatusScreen({
   title,
   description,
   action,
+  home,
   icon = '!',
   busy = false,
 }: {
   eyebrow: string
   title: string
-  description: string
+  description?: string
   icon?: string
   action?: { label: string; onClick(): void; disabled?: boolean }
+  home?: string
   busy?: boolean
 }) {
   return <main className={cx('page', 'statusPage')} aria-busy={busy}>
@@ -70,7 +72,8 @@ function StatusScreen({
       <div className={cx('statusIcon')} aria-hidden="true">{icon}</div>
       <div className={cx('eyebrow')}>{eyebrow}</div>
       <h1>{title}</h1>
-      <p>{description}</p>
+      {description && <p>{description}</p>}
+      {home && <ButtonLink className={cx('retry')} to="/">{home}</ButtonLink>}
       {action && <Button className={cx('retry')} onClick={action.onClick} disabled={action.disabled}>{action.label}</Button>}
     </section>
     <EscapeHint />
@@ -87,17 +90,23 @@ function LoadError({
   reload(): Promise<void>
 }) {
   const { t } = useT('teach')
-  const notFound = error instanceof ApiError && error.status === 404
   const resourceName = t(`projectorPage.resources.${resource}`)
   const [retrying, setRetrying] = useState(false)
   const retry = () => {
     setRetrying(true)
     void reload().finally(() => setRetrying(false))
   }
+  // 找不到就不叫人再試，只給回首頁
+  if (isNotFound(error)) return <StatusScreen
+    eyebrow={t('projectorPage.loadError')}
+    title={resource === 'course' ? t('projectorPage.notFoundTitle', { resource: resourceName }) : t('activityGone')}
+    description={resource === 'course' ? t('projectorPage.notFoundDescription', { resource: resourceName }) : undefined}
+    home={t('course.notFound.back')}
+  />
   return <StatusScreen
     eyebrow={t('projectorPage.loadError')}
-    title={notFound ? t('projectorPage.notFoundTitle', { resource: resourceName }) : t('projectorPage.loadErrorTitle')}
-    description={notFound ? t('projectorPage.notFoundDescription', { resource: resourceName }) : t('projectorPage.loadErrorDescription')}
+    title={t('projectorPage.loadErrorTitle')}
+    description={t('projectorPage.loadErrorDescription')}
     action={{ label: retrying ? t('projectorPage.retrying') : t('projectorPage.retry'), onClick: retry, disabled: retrying }}
     busy={retrying}
   />

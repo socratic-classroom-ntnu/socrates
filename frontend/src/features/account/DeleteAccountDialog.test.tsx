@@ -60,7 +60,7 @@ test('blocks deletion and lists owned courses', async () => {
   jest.mocked(checkAccountDeletion).mockResolvedValue({ can_delete: false, courses: ['Ethics'] })
   setup()
   expect(await screen.findByText('Ethics')).toBeInTheDocument()
-  expect(screen.getByText('你還有以下課程，目前無法自行刪除帳號。需要刪除請用「意見回饋」聯絡我們。')).toBeInTheDocument()
+  expect(screen.getByText('你還有以下課程，要先刪除課程才能刪除帳號。請到每門課的「課程設定」，最下面有「刪除課程」。')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '我知道了' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '繼續刪除' })).not.toBeInTheDocument()
   expect(deleteAccount).not.toHaveBeenCalled()

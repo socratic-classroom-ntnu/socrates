@@ -1,4 +1,5 @@
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Avatar } from '../../../components/Avatar'
 import { DesktopOnlyIllustration } from '../../../components/DesktopOnlyIllustration'
 import type { components } from '../../../contract/classroomTypes'
@@ -12,6 +13,7 @@ import { greetingKey } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, FormError } from '../../../ui'
 import { CreateCourseDrawer } from '../teach/CreateCourseDrawer'
+import type { CourseDeleted } from '../teach/DeleteCourseDialog'
 import { questionSource } from '../teach/editor/useQuestionPrefill'
 import { LearningCard, TeachingCard } from './CourseCards'
 import { JoinCodeForm } from './JoinCodeForm'
@@ -42,6 +44,7 @@ function StudentHome({ phone }: { phone: boolean }) {
   const { t } = useT('home')
   const { account } = useAuth()
   const lists = useResource<Lists>('/courses')
+  const dialogueGone = useTold()?.dialogueGone
   const data = lists.data
   return <main className={'home' + (phone ? ' home--phone' : '')}>
     {/* 畫布 M2m：手機的掃描＋代碼列排在問候語下面；電腦版的加入課程在面板標題列右邊（Fizzy 11/16） */}
@@ -49,6 +52,7 @@ function StudentHome({ phone }: { phone: boolean }) {
       <Greeting />
       {phone && <JoinCodeForm variant="phone" />}
     </div>
+    {dialogueGone && <p className="home__notice" role="status">{t('dialogueGone')}</p>}
     <GuestHomeNotices account={account} />
     <section className="home__panel" aria-labelledby="home-learning-title">
       <div className="home__bar">
@@ -75,8 +79,28 @@ function StudentHome({ phone }: { phone: boolean }) {
   </main>
 }
 
+type Told = Partial<CourseDeleted> & { dialogueGone?: boolean }
+
+/** What the page before left to say here (a deleted course, a dialogue that is gone), said once: a
+ * reload or 上一頁 does not say it again. */
+function useTold(): Told | null {
+  const { state, pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const left = state as Told | null
+  const deletedCourse = typeof left?.deletedCourse === 'string' ? left.deletedCourse : undefined
+  const dialogueGone = left?.dialogueGone === true
+  const [told, setTold] = useState<Told | null>(null)
+  useEffect(() => {
+    if (deletedCourse === undefined && !dialogueGone) return
+    setTold({ deletedCourse, dialogueGone })
+    navigate(pathname + search, { replace: true, state: null })
+  }, [deletedCourse, dialogueGone, navigate, pathname, search])
+  return told
+}
+
 function TeacherHome() {
   const { t } = useT('home')
+  const deletedCourse = useTold()?.deletedCourse
   const lists = useResource<Lists>('/courses')
   const [params, setParams] = useSearchParams()
   const creating = params.get('create') === '1'
@@ -97,6 +121,7 @@ function TeacherHome() {
   const empty = data !== null && data.teaching.length === 0
   return <main className="home">
     <Greeting />
+    {deletedCourse !== undefined && <p className="home__notice" role="status">{t('courseDeleted', { name: deletedCourse })}</p>}
     <section className="home__panel" aria-labelledby="home-teaching-title">
       <div className="home__bar">
         <h2 id="home-teaching-title" className="home__title">

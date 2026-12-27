@@ -130,7 +130,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         <ButtonLink variant="outline" to="/my-dialogues">{t('dialogue.backToPractice')}</ButtonLink>
       </main>
     }
-    if (missingAttempt) return <Navigate to="/" replace />
+    // 課程被刪或被移出課程，後端都只說找不到：首頁說一次為什麼回來了
+    if (missingAttempt) return <Navigate to="/" replace state={{ dialogueGone: true }} />
     if (activity.loading && !activity.data) return <main className="solo-dialogue" aria-busy="true" />
     if (!activity.data) {
       const notFound = activity.error instanceof ApiError && activity.error.status === 404
@@ -309,6 +310,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               onView={setView}
               onSaid={setVoiceSaid}
               onLeft={attempt.reload}
+              practice={practice}
               slot={voiceSlot}
               barSlot={barSlot}
               dock={inComposer ? dock : null}

@@ -8,6 +8,8 @@ type View = components['schemas']['ActivityTeacherView']
 
 /** 發布前最多等 AI 寫立場和理由多久，到了就不等。比後端一條連線的上限（130 秒）長一點；用真的 AI 量過再調。 */
 export const EXPANSION_WAIT_MS = 135_000
+/** 發布前最多等翻譯多久；和立場理由各算各的。翻譯到時候還沒完就照樣發布。 */
+export const TRANSLATION_WAIT_MS = 30_000
 
 /**
  * 一次發布走到哪裡。running：正在送；writing：在等 AI 寫立場和理由。結束後是結果：
@@ -20,6 +22,8 @@ export type Publishing = {
   error?: unknown
   /** 發布成功但沒翻成的語言數：那些語言的學生看原文 */
   untranslated?: number
+  /** 發布時翻譯還沒完成（unfinished），或讀不到結果、不知道有沒有完成（unknown） */
+  translation?: 'unfinished' | 'unknown'
 }
 
 export const isRunning = (item: Publishing | undefined) => item?.step === 'running' || item?.step === 'writing'
@@ -54,7 +58,7 @@ export function dismissPublishing(id: string) {
 /**
  * 發布 `saved`（剛存好或剛讀到的活動）。還沒有立場和理由就請 AI 寫；寫不出來照樣發布。
  * 草稿活動先寫再發布；已經發布的先讓修改上線，寫好再發布一次，中途有學生開始作答也不會丟掉修改。
- * 缺的或過期的譯文一起補；翻不成照樣發布。
+ * 缺的或過期的譯文一起補；翻不成、等太久或讀不到結果都照樣發布。
  * 每次發布都帶著按下時的草稿版本，之後才存的草稿不會發布出去。不會 reject，結果看 `usePublishing`。
  */
 export async function publishActivity(saved: View): Promise<void> {
@@ -70,20 +74,21 @@ export async function publishActivity(saved: View): Promise<void> {
   }
 }
 
-type Sent = { step: 'published' | 'noReasons'; untranslated: number }
+type Translation = Pick<Publishing, 'untranslated' | 'translation'>
+type Sent = Translation & { step: 'published' | 'noReasons' }
 
 async function send(saved: View, writing: () => void): Promise<Sent> {
   const publish = () => api(`/activities/${saved.id}/publish`, 'POST', { draft_version: saved.draft_version })
   if (saved.status === 'draft') {
     writing()
-    const [written, untranslated] = await Promise.all([saved.expansion ? true : writeExpansion(saved.id), translate(saved.id)])
+    const [written, translated] = await Promise.all([saved.expansion ? true : writeExpansion(saved.id), translate(saved.id)])
     await publish()
-    return { step: written ? 'published' : 'noReasons', untranslated }
+    return { step: written ? 'published' : 'noReasons', ...translated }
   }
   await publish()
   writing()
-  const [step, untranslated] = await Promise.all([saved.expansion ? 'published' as const : addReasons(saved.id, publish), translate(saved.id)])
-  return { step, untranslated }
+  const [step, translated] = await Promise.all([saved.expansion ? 'published' as const : addReasons(saved.id, publish), translate(saved.id)])
+  return { step, ...translated }
 }
 
 /** 修改已經上線；之後的失敗（例如第一位學生開始作答）只會少了立場和理由 */
@@ -97,12 +102,16 @@ async function addReasons(activityId: string, publish: () => Promise<unknown>): 
   }
 }
 
-/** How many languages are left without a translation; waiting no longer than for the reasons. */
-async function translate(activityId: string): Promise<number> {
+/** Where the translations stand, waiting at most TRANSLATION_WAIT_MS; a later answer is not heard. */
+async function translate(activityId: string): Promise<Translation> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const waited = new Promise<number>(resolve => { timer = setTimeout(() => resolve(0), EXPANSION_WAIT_MS) })
+  const waited = new Promise<Translation>(resolve => { timer = setTimeout(() => resolve({ translation: 'unfinished' }), TRANSLATION_WAIT_MS) })
+  const asked: Promise<Translation> = translateMissing('activities', activityId).then(
+    ({ untranslated, pending }) => ({ untranslated, ...(pending && { translation: 'unfinished' }) }),
+    () => ({ translation: 'unknown' }),
+  )
   try {
-    return await Promise.race([translateMissing('activities', activityId).catch(() => 0), waited])
+    return await Promise.race([asked, waited])
   } finally {
     clearTimeout(timer)
   }

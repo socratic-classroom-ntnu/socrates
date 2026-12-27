@@ -122,6 +122,10 @@ export default {
     back: '回首頁',
   },
   cards: {
+    translation: {
+      unfinished: '翻譯還沒完成，在完成前開始作答的學生會看到原文。請到活動的「多語版本」確認。',
+      unknown: '無法確認翻譯是否完成，沒有譯文的學生會看到原文。請到活動的「多語版本」確認。',
+    },
     preparing: '準備中…',
     filterLabel: '篩選活動',
     filters: {

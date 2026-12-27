@@ -27,6 +27,10 @@ const editor: Shape<typeof zhHant> = {
     restore: 'Recuperar',
   },
   notices: {
+    translation: {
+      unfinished: 'La traducción aún no ha terminado; quienes empiecen antes verán el original. Revisa «Otros idiomas» en la actividad.',
+      unknown: 'No se pudo confirmar si la traducción terminó; quienes no tengan traducción verán el original. Revisa «Otros idiomas» en la actividad.',
+    },
     untranslated: 'No se pudieron traducir {{count}} idiomas; esos estudiantes verán el original.',
     untranslated_one: 'No se pudo traducir {{count}} idioma; esos estudiantes verán el original.',
     untranslated_other: 'No se pudieron traducir {{count}} idiomas; esos estudiantes verán el original.',

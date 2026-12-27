@@ -27,6 +27,10 @@ const editor: Shape<typeof zhHant> = {
     restore: '恢复',
   },
   notices: {
+    translation: {
+      unfinished: '翻译还没完成，在完成前开始作答的学生会看到原文。请到活动的「多语版本」确认。',
+      unknown: '无法确认翻译是否完成，没有译文的学生会看到原文。请到活动的「多语版本」确认。',
+    },
     untranslated: '有 {{count}} 种语言没有翻译成功，学生会看到原文。',
     savedToList: '已保存到活动列表，学生仍看不到',
     saved: '已保存更改',

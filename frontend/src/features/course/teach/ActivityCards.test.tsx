@@ -42,8 +42,10 @@ const where = () => screen.getByTestId('where').textContent
 const at = (seconds: number | null, style: Parameters<typeof formatDateTime>[2]) => formatDateTime(seconds as number, 'zh-Hant', style).replace(/\s+/g, ' ')
 const listKey = 'GET /courses/c-1/activities?role=teacher'
 
+/** Publishing also reads the translations: translation is off here. */
+const untranslatable = { enabled: false, connected: false, locales: [] }
 function open(items: Card[] | (() => Card[]), routes: Record<string, unknown> = {}, url = '/teach/courses/c-1') {
-  const calls = mockApi({ [listKey]: () => ({ role: 'teacher', items: typeof items === 'function' ? items() : items }), ...routes })
+  const calls = mockApi({ [listKey]: () => ({ role: 'teacher', items: typeof items === 'function' ? items() : items }), 'GET /activities/a/translations': untranslatable, ...routes })
   renderAt(url, '/teach/courses/:courseId', <ActivityCards courseId="c-1" canCreate />)
   return calls
 }

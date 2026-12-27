@@ -24,6 +24,10 @@ export default {
     restore: '恢復',
   },
   notices: {
+    translation: {
+      unfinished: '翻譯還沒完成，在完成前開始作答的學生會看到原文。請到活動的「多語版本」確認。',
+      unknown: '無法確認翻譯是否完成，沒有譯文的學生會看到原文。請到活動的「多語版本」確認。',
+    },
     untranslated: '有 {{count}} 種語言沒翻成，學生會看到原文。',
     savedToList: '已儲存至活動列表，學生仍看不到',
     saved: '已儲存變更',

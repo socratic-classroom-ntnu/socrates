@@ -86,13 +86,13 @@ test('asks once more for a language the first answers showed to be missing, then
     view([locale('en', field({ status: 'failed' }), ['generate', 'edit']), locale('zh-Hant', field({ status: 'ready', origin: 'ai', text: '電車' }), ['edit'])]),
   ]
   const calls = mockApi({ [`GET ${PATH}`]: () => reads.shift(), [`POST ${PATH}/en`]: {}, [`POST ${PATH}/zh-Hant`]: {} })
-  await expect(translateMissing('activities', 'a-1')).resolves.toBe(1)
+  await expect(translateMissing('activities', 'a-1')).resolves.toEqual({ untranslated: 1, pending: false })
   expect(calls.filter(call => call.key.startsWith('POST')).map(call => call.key)).toEqual([`POST ${PATH}/en`, `POST ${PATH}/zh-Hant`])
 })
 
 test('with no connection there is nothing to report', async () => {
   mockApi({ [`GET ${PATH}`]: view([locale('en', field(), ['edit'])], { connected: false }) })
-  await expect(translateMissing('activities', 'a-1')).resolves.toBe(0)
+  await expect(translateMissing('activities', 'a-1')).resolves.toEqual({ untranslated: 0, pending: false })
 })
 
 test('a draft typed before the original changed is kept, flagged and sent with what it was read against', async () => {

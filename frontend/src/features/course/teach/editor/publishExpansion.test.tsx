@@ -5,7 +5,7 @@ import { applyLocale } from '../../../../i18n'
 import { resources } from '../../../../i18n/resources'
 import { mockApi, renderAt, signedIn } from '../../../../testing/pageHarness'
 import { ActivityCards } from '../ActivityCards'
-import { dismissPublishing, EXPANSION_WAIT_MS } from '../publishActivity'
+import { dismissPublishing, EXPANSION_WAIT_MS, TRANSLATION_WAIT_MS } from '../publishActivity'
 import { ActivityEditorPage } from './ActivityEditorPage'
 import { memoryKV, setDraftBackend } from './draftStorage'
 
@@ -36,6 +36,7 @@ function open(v: ReturnType<typeof view>, routes: Record<string, unknown> = {}) 
   const calls = mockApi({
     'GET /activities/a-1': v, 'GET /activities/a-1/materials': { items: [] }, 'GET /courses/c-1?role=teacher': course,
     'GET /courses/c-1/activities?role=teacher': { items: [listed] },
+    'GET /activities/a-1/translations': { enabled: false, connected: false, locales: [] },
     'PUT /activities/a-1': v, 'POST /activities/a-1/publish': view({ status: 'open' }), ...routes,
   })
   renderAt('/teach/activities/a-1/edit', '/__none', null, <>
@@ -236,6 +237,7 @@ test('a new activity moves to its edit page before the wait, so a refresh cannot
     'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] },
     'GET /courses/c-1/activities?role=teacher': { items: [] },
     'POST /courses/c-1/activities': made, 'GET /activities/a-9': made, 'GET /activities/a-9/materials': { items: [] },
+    'GET /activities/a-9/translations': { enabled: false, connected: false, locales: [] },
     'POST /activities/a-9/expansion': route, 'POST /activities/a-9/publish': made,
   })
   renderAt('/teach/courses/c-1/activities/new', '/__none', null, <>
@@ -280,4 +282,123 @@ test('a missing translation is asked for before publishing, and publishing goes 
   await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
   expect(posts(calls)).toEqual(['POST /activities/a-1/expansion', 'POST /activities/a-1/translations/en', 'POST /activities/a-1/publish'])
   expect(await screen.findByRole('alert')).toHaveTextContent('有 1 種語言沒翻成，學生會看到原文。')
+})
+
+const UNFINISHED = '翻譯還沒完成，在完成前開始作答的學生會看到原文。'
+const UNKNOWN = '無法確認翻譯是否完成'
+const TRANSLATIONS = 'GET /activities/a-1/translations'
+const TRANSLATE = 'POST /activities/a-1/translations/en'
+const english = (status: string, extra: Record<string, unknown> = {}) => ({
+  enabled: true, connected: true, ...extra,
+  locales: [{ locale: 'en', available_actions: status === 'missing' || status === 'failed' ? ['generate', 'edit'] : [], fields: [{
+    field: 'title', status, origin: null, text: '', source_hash: 'a'.repeat(64), previous_text: null, over_limit: false, max_length: 80, editable: true,
+  }] }],
+})
+
+/** The two publishes: a draft goes to the course page afterwards, a live one stays in the editor. */
+const FLOWS = [
+  { flow: 'a draft', saved: () => view({ expansion }), name: '建立活動' },
+  { flow: 'a live activity', saved: () => view({ ...published, has_unpublished_changes: true }), name: '儲存變更' },
+]
+
+async function publishing(flow: typeof FLOWS[number], routes: Record<string, unknown>) {
+  const saved = flow.saved()
+  const calls = open(saved, { 'PUT /activities/a-1': saved, ...routes })
+  await screen.findByLabelText(/^活動名稱/)
+  jest.useFakeTimers()
+  await act(async () => { fireEvent.click(button(flow.name)) })
+  return calls
+}
+const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+const sent = (calls: { key: string }[]) => calls.filter(call => call.key === 'POST /activities/a-1/publish').length
+const said = () => document.body.textContent ?? ''
+
+describe.each(FLOWS)('publishing $flow', flow => {
+  test.each(['answers', 'fails'])('goes on after 30 seconds without a translation; a request that later %s changes nothing', async later => {
+    const gate: { answer(): void } = { answer: () => {} }
+    const calls = await publishing(flow, {
+      [TRANSLATIONS]: () => new Promise((resolve, reject) => {
+        gate.answer = () => later === 'answers' ? resolve(english('ready')) : reject(new ApiError(500, 'UNKNOWN'))
+      }),
+    })
+    await pass(TRANSLATION_WAIT_MS - 1)
+    // A draft waits to be published; a live activity's change is already up.
+    expect(sent(calls)).toBe(flow.flow === 'a draft' ? 0 : 1)
+    expect(said()).not.toContain(UNFINISHED)
+    await pass(1)
+    expect(sent(calls)).toBe(1)
+    expect(said()).toContain(UNFINISHED)
+    expect(said()).not.toContain(UNKNOWN)
+    expect(said()).not.toContain('種語言沒翻成')
+    await act(async () => { gate.answer() })
+    await pass(0)
+    expect(sent(calls)).toBe(1)
+    expect(said()).toContain(UNFINISHED)
+    expect(said()).not.toContain(UNKNOWN)
+    expect(TRANSLATION_WAIT_MS).toBe(30_000)
+  })
+
+  test.each(['the first read', 'the read afterwards'])('says it cannot tell when %s fails', async which => {
+    let reads = 0
+    const calls = await publishing(flow, {
+      [TRANSLATIONS]: () => {
+        reads += 1
+        if (which === 'the read afterwards' && reads === 1) return english('missing')
+        throw new ApiError(500, 'UNKNOWN')
+      },
+      [TRANSLATE]: {},
+    })
+    await pass(0)
+    expect(sent(calls)).toBe(1)
+    expect(said()).toContain(UNKNOWN)
+  })
+
+  test('says it has not finished while another request is still translating', async () => {
+    let reads = 0
+    const calls = await publishing(flow, {
+      [TRANSLATIONS]: () => english(reads++ ? 'pending' : 'missing'),
+      [TRANSLATE]: () => { throw new ApiError(409, 'TRANSLATION_IN_PROGRESS') },
+    })
+    await pass(0)
+    expect(sent(calls)).toBe(1)
+    expect(said()).toContain(UNFINISHED)
+  })
+
+  test.each([
+    ['everything is translated', english('ready')],
+    ['translation is off', english('missing', { enabled: false, locales: [] })],
+  ])('says nothing about translation when %s', async (_, answer) => {
+    const calls = await publishing(flow, { [TRANSLATIONS]: answer })
+    await pass(TRANSLATION_WAIT_MS)
+    expect(sent(calls)).toBe(1)
+    expect(said()).not.toContain(UNFINISHED)
+    expect(said()).not.toContain(UNKNOWN)
+    expect(said()).not.toContain('種語言沒翻成')
+  })
+})
+
+test('the translation limit does not cut the wait for the reasons short', async () => {
+  const { gate, route } = held()
+  const calls = open(view(), { 'POST /activities/a-1/expansion': route, [TRANSLATIONS]: () => new Promise(() => {}) })
+  await screen.findByLabelText(/^活動名稱/)
+  jest.useFakeTimers()
+  await act(async () => { fireEvent.click(button('建立活動')) })
+  expect(posts(calls)).toEqual(['POST /activities/a-1/expansion'])
+  await pass(EXPANSION_WAIT_MS - 1)
+  expect(sent(calls)).toBe(0)
+  await act(async () => { gate.finish(view({ expansion })) })
+  await pass(0)
+  expect(sent(calls)).toBe(1)
+  expect(said()).toContain(UNFINISHED)
+  expect(said()).not.toContain('沒有產生立場與理由')
+})
+
+test('every language says when a translation is unfinished or unknown', () => {
+  for (const locale of ['zh-Hant', 'zh-Hans', 'en', 'es'] as const) {
+    const { editor, teach } = resources[locale] as unknown as Record<'editor' | 'teach', Record<string, { translation: Record<string, string> }>>
+    for (const texts of [editor.notices.translation, teach.cards.translation]) {
+      expect(texts.unfinished).toBeTruthy()
+      expect(texts.unknown).toBeTruthy()
+    }
+  }
 })

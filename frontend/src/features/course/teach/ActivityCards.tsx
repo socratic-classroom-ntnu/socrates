@@ -70,6 +70,7 @@ export function ActivityCards({
     const told = [
       item.step === 'noReasons' || item.step === 'draftChanged' ? t(`cards.${item.step}`, { title: item.title }) : null,
       item.untranslated ? t('cards.untranslated', { count: item.untranslated }) : null,
+      item.translation ? t(`cards.translation.${item.translation}`) : null,
     ].filter(Boolean)
     return told.length ? told.join(' ') : null
   }

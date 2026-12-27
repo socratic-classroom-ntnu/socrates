@@ -111,6 +111,10 @@ const teach: Shape<typeof zhHant> = {
     back: '回首页',
   },
   cards: {
+    translation: {
+      unfinished: '翻译还没完成，在完成前开始作答的学生会看到原文。请到活动的「多语版本」确认。',
+      unknown: '无法确认翻译是否完成，没有译文的学生会看到原文。请到活动的「多语版本」确认。',
+    },
     preparing: '准备中…',
     filterLabel: '筛选活动',
     filters: {

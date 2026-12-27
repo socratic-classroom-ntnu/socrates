@@ -131,6 +131,10 @@ const teach: Shape<typeof zhHant> = {
     back: 'Back to home',
   },
   cards: {
+    translation: {
+      unfinished: 'Translation has not finished; students who start before it does will see the original. Check “Other languages” in the activity.',
+      unknown: 'Could not confirm whether translation finished; students without a translation will see the original. Check “Other languages” in the activity.',
+    },
     preparing: 'Preparing…',
     filterLabel: 'Filter activities',
     filters: {

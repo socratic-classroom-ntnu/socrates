@@ -9,11 +9,15 @@ export const translationsPath = (kind: TranslationKind, id: string) => `/${kind}
 
 const UNWRITTEN = ['missing', 'stale', 'failed']
 
+/** untranslated: languages left without a translation; pending: some are still being written. */
+export type Translated = { untranslated: number; pending: boolean }
+
 /**
- * Asks for every language that has no translation yet, and returns how many are still without one.
- * A language that fails is not an error here: its readers see the original.
+ * Asks for every language that has no translation yet, and returns where that left them.
+ * A language that fails is not an error here: its readers see the original. A read that fails is:
+ * then nothing is known.
  */
-export async function translateMissing(kind: TranslationKind, id: string): Promise<number> {
+export async function translateMissing(kind: TranslationKind, id: string): Promise<Translated> {
   const path = translationsPath(kind, id)
   const asked = new Set<string>()
   let view: Translations = await api(path)
@@ -25,6 +29,7 @@ export async function translateMissing(kind: TranslationKind, id: string): Promi
     await Promise.all(wanted.map(entry => Promise.resolve(api(`${path}/${entry.locale}`, 'POST', { force: false })).catch(() => null)))
     view = await api(path)
   }
-  if (!view.enabled || !view.connected) return 0
-  return view.locales.filter(entry => entry.fields.some(field => UNWRITTEN.includes(field.status))).length
+  if (!view.enabled || !view.connected) return { untranslated: 0, pending: false }
+  const having = (statuses: string[]) => view.locales.filter(entry => entry.fields.some(field => statuses.includes(field.status)))
+  return { untranslated: having(UNWRITTEN).length, pending: having(['pending']).length > 0 }
 }

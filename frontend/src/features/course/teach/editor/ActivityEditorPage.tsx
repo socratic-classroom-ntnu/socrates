@@ -510,6 +510,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
       const told = [
         publishing.step === 'noReasons' ? t('notices.noReasons') : null,
         publishing.untranslated ? t('notices.untranslated', { count: publishing.untranslated }) : null,
+        publishing.translation ? t(`notices.translation.${publishing.translation}`) : null,
       ].filter(Boolean)
       if (told.length) setNotice(told.join(' '))
       setPublishFailed(!done)

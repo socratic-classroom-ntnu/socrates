@@ -118,6 +118,10 @@ const teach: Shape<typeof zhHant> = {
     back: 'Volver al inicio',
   },
   cards: {
+    translation: {
+      unfinished: 'La traducción aún no ha terminado; quienes empiecen antes verán el original. Revisa «Otros idiomas» en la actividad.',
+      unknown: 'No se pudo confirmar si la traducción terminó; quienes no tengan traducción verán el original. Revisa «Otros idiomas» en la actividad.',
+    },
     preparing: 'Preparando…',
     filterLabel: 'Filtrar actividades',
     filters: {

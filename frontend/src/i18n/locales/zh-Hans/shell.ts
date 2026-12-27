@@ -125,7 +125,7 @@ const shell: Shape<typeof zhHant> = {
       confirmHint: '输入完全相同的用户名后，才能永久删除。',
       usernameMismatch: '用户名不一致，请再次确认',
       cancel: '取消',
-      blocked: '你还有以下课程，目前无法自行删除账号。需要删除请用「意见反馈」联系我们。',
+      blocked: '你还有以下课程，要先删除课程才能删除账号。请到每门课的「课程设置」，最下面有「删除课程」。',
       understood: '我知道了',
     }
   },

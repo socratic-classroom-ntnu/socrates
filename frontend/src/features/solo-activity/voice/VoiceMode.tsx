@@ -48,13 +48,15 @@ export type VoiceEntry = { startable: boolean; startFull: () => void }
  * 「全螢幕」開始。語音開著時，輸入框換成狀態列與「切換回文字模式」（Fizzy 12/05：打字會跟語音模型
  * 脫節，所以收起打字框、麥克風與送出）。`composer` 是不用語音時的輸入框。
  */
-export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, dock = null, barSlot = null, composer = null }: {
+export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, dock = null, barSlot = null, composer = null, practice = false }: {
   view: SoloAttemptView
   onView: (view: SoloAttemptView) => void
   /** What was said since the last view, for the chat (useSoloVoice). */
   onSaid?: (said: VoiceSaid) => void
   /** Voice was left (切換回文字模式, a lost connection): the page reads the attempt again. */
   onLeft?: () => void | Promise<void>
+  /** 我的練習: names what is gone when the dialogue can no longer be used. */
+  practice?: boolean
   slot?: HTMLElement | null
   /** On a phone, the 老師的資料／查一查 buttons the composer carries; the status bar carries them in its place. */
   dock?: ReactNode
@@ -85,7 +87,7 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, dock = nu
   // backend offers a spoken step (not while Socrates is still replying to a typed message).
   const offered = view.voice_available && !refused
   const startable = !voice.finishing && micAllowed(view)
-  const ended = reason === 'unavailable' ? t('practiceUnavailable')
+  const ended = reason === 'unavailable' ? t(practice ? 'practiceUnavailable' : 'dialogueUnavailable')
     : reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
     : voice.ended?.text
   const error = voice.error === 'micLost' ? t('composer.voiceNoMic')

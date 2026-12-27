@@ -68,9 +68,10 @@ test('students tab shows the roster instead of coming soon', async () => {
   expect(screen.getAllByRole('main')).toHaveLength(1)
 })
 
-test('settings tab has its own coming soon text', async () => {
+test('settings tab shows the course form', async () => {
   open('/teach/courses/c-1/settings')
-  expect(await screen.findByText('課程設定之後會放在這裡。現在可以先回到活動清單。')).toBeInTheDocument()
+  expect(await screen.findByRole('textbox', { name: /課程名稱/ })).toHaveValue('科技倫理')
+  expect(screen.queryByRole('heading', { name: '功能開發中' })).toBeNull()
 })
 
 test('invite opens the course QR dialog', async () => {

@@ -59,9 +59,9 @@ const base = {
   revising: false, rejected_summary: null, notice: null, available_actions: ['send_message'], voice_available: true,
 } as unknown as SoloAttemptView
 
-function renderVoice(view: SoloAttemptView, voiceOn = true, onView = jest.fn(), slot: HTMLElement | null = null) {
+function renderVoice(view: SoloAttemptView, voiceOn = true, onView = jest.fn(), slot: HTMLElement | null = null, practice = false) {
   render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: voiceOn }}>
-    <VoiceMode view={view} onView={onView} slot={slot} composer={() => <textarea aria-label="打字回答" />} />
+    <VoiceMode view={view} onView={onView} slot={slot} practice={practice} composer={() => <textarea aria-label="打字回答" />} />
   </PublicConfigProvider>)
   return onView
 }
@@ -752,8 +752,8 @@ describe('全螢幕退出後，待命卡只出現在左欄', () => {
 })
 
 describe('同頁能否再開啟語音', () => {
-  async function firstStart() {
-    renderVoice(base)
+  async function firstStart(practice = false) {
+    renderVoice(base, true, jest.fn(), null, practice)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
     return FakeSocket.last!
   }
@@ -764,10 +764,19 @@ describe('同頁能否再開啟語音', () => {
       socket.receive({ type: 'to_typing', reason, text: '請改用文字' })
       socket.onclose?.({ code: 4403 } as CloseEvent)
     })
-    expect(screen.getByRole('status')).toHaveTextContent(reason === 'unavailable' ? '這筆練習已無法使用' : '請改用文字')
+    expect(screen.getByRole('status')).toHaveTextContent(reason === 'unavailable' ? '這段對話已無法使用' : '請改用文字')
     expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
     expect(document.querySelector('.solo-voice')).toBeNull()
     expect(screen.getByRole('textbox')).toBeEnabled()
+  })
+
+  it('自己的練習不能用時，說的是練習', async () => {
+    const socket = await firstStart(true)
+    act(() => {
+      socket.receive({ type: 'to_typing', reason: 'unavailable', text: '請改用文字' })
+      socket.onclose?.({ code: 4403 } as CloseEvent)
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('這筆練習已無法使用')
   })
 
   it('只收到拒絕碼 4403 也收起入口', async () => {

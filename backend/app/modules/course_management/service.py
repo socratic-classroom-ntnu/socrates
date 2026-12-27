@@ -4,7 +4,7 @@ Other modules (solo_activity) read activities and enrollments through these name
 internal files.
 """
 
-from app.modules.course_management import practice
+from app.modules.course_management import course_rows, practice
 from app.modules.course_management.activities import (  # noqa: F401
     current_revision as current_revision,
     delete as delete_activity,
@@ -38,6 +38,8 @@ from app.modules.course_management.draft_materials import (  # noqa: F401
     same_page_key as same_page_key,
 )
 
+# None for a deleted course; with a lock, held until the transaction ends.
+live_course = course_rows.live
 practice_daily_limit = practice.daily_limit
 # 查一查 matches a student's search against the words of the teacher's visible materials.
 visible_material_texts = _materials.visible_texts

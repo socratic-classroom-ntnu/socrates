@@ -104,6 +104,7 @@ CourseAction = Literal[
     "disable_code",
     "enable_code",
     "create_activity",
+    "delete",
 ]
 
 

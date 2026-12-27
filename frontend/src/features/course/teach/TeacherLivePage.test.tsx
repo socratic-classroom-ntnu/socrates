@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { components } from '../../../contract/classroomTypes'
-import { api } from '../../../contract/classroomClient'
+import { ApiError, api } from '../../../contract/classroomClient'
 import { applyLocale } from '../../../i18n'
 import { mockApi, renderAt, signedIn } from '../../../testing/pageHarness'
 import { TeacherLivePage } from './TeacherLivePage'
@@ -323,5 +323,40 @@ describe('the 檢視 column', () => {
     const page = await screen.findByTestId('teacher-live-page')
     expect(within(page).getByRole('columnheader', { name: heading })).toBeInTheDocument()
     expect(within(page).getByRole('link', { name: label })).toBeInTheDocument()
+  })
+})
+
+describe('an activity that is gone', () => {
+  const at = () => renderAt('/teach/activities/a-1', '/teach/activities/:activityId', <TeacherLivePage />)
+
+  test('says so with the way home, not to try again', async () => {
+    mockApi({ 'GET /solo/activities/a-1/progress': () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') } })
+    at()
+    expect(await screen.findByRole('heading', { name: '找不到這個活動，可能已經被刪除。' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '回到首頁' })).toHaveAttribute('href', '/')
+    expect(screen.queryByText(/再試/)).toBeNull()
+  })
+
+  test('deleted while the page is open: the old numbers go away at the next reading', async () => {
+    jest.useFakeTimers()
+    let gone = false
+    mockApi({
+      'GET /solo/activities/a-1/progress': () => { if (gone) throw new ApiError(404, 'ACTIVITY_NOT_FOUND'); return progress },
+      'GET /activities/a-1': activity(),
+    })
+    at()
+    await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve() })
+    expect(screen.getByTestId('teacher-live-page')).toBeInTheDocument()
+    gone = true
+    await act(async () => { jest.advanceTimersByTime(10_000); await Promise.resolve() })
+    expect(screen.queryByTestId('teacher-live-page')).toBeNull()
+    expect(screen.getByRole('heading', { name: '找不到這個活動，可能已經被刪除。' })).toBeInTheDocument()
+    jest.useRealTimers()
+  })
+
+  test('a server error still says to try again', async () => {
+    mockApi({ 'GET /solo/activities/a-1/progress': () => { throw new ApiError(500, 'BOOM') } })
+    at()
+    expect(await screen.findByRole('alert')).toHaveTextContent('伺服器暫時無法處理，請稍後再試。')
   })
 })

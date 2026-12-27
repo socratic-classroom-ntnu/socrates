@@ -3296,7 +3296,8 @@
                 "rotate_code",
                 "disable_code",
                 "enable_code",
-                "create_activity"
+                "create_activity",
+                "delete"
               ],
               "type": "string"
             },
@@ -16080,6 +16081,40 @@
       }
     },
     "/api/v2/courses/{course_id}": {
+      "delete": {
+        "description": "Delete the course for everyone; there is no undo. Anyone but its teacher finds no course.",
+        "operationId": "delete_course_api_v2_courses__course_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Course",
+        "tags": [
+          "courses"
+        ]
+      },
       "get": {
         "operationId": "get_course_api_v2_courses__course_id__get",
         "parameters": [

@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { ApiError, api } from '../../../../contract/classroomClient'
 import { applyLocale } from '../../../../i18n'
-import { mockApi, renderAt, signedInTeacher } from '../../../../testing/pageHarness'
+import { mockApi, renderAt, signedInTeacher, type ApiRoutes } from '../../../../testing/pageHarness'
 import { TeacherTranscriptPage } from './TeacherTranscriptPage'
 import { afterSummary, attempt, completed, confirming, longContent, message, scenario, summary, T0, talking, transcript, unconfirmed } from './transcriptFixtures'
 import type { Transcript } from './transcriptModel'
@@ -13,8 +13,8 @@ jest.mock('../../../../contract/classroomClient', () => {
 
 const KEY = 'GET /solo/activities/a-1/students/e-1/attempt'
 
-function open(data: Transcript | (() => Transcript | Promise<Transcript>), locale: 'zh-Hant' | 'en' | 'es' | 'zh-Hans' = 'zh-Hant') {
-  const calls = mockApi({ 'GET /auth/me': { ...signedInTeacher, locale }, [KEY]: typeof data === 'function' ? data : () => data })
+function open(data: Transcript | (() => Transcript | Promise<Transcript>), locale: 'zh-Hant' | 'en' | 'es' | 'zh-Hans' = 'zh-Hant', extra: ApiRoutes = {}) {
+  const calls = mockApi({ 'GET /auth/me': { ...signedInTeacher, locale }, [KEY]: typeof data === 'function' ? data : () => data, ...extra })
   renderAt('/teach/activities/a-1/students/e-1', '/teach/activities/:activityId/students/:enrollmentId', <TeacherTranscriptPage />)
   return calls
 }
@@ -485,12 +485,20 @@ describe('09 not started, 10 loading, 11 failed', () => {
     expect(calls.filter(call => call.key === KEY).length).toBeGreaterThanOrEqual(2)
   })
 
-  test('11: a 404 (wrong address, no permission) has only the way back', async () => {
-    open(() => { throw new ApiError(404, { detail: 'ACTIVITY_NOT_FOUND' }) })
+  test('11: a student who is not in the course has only the way back', async () => {
+    open(() => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') }, 'zh-Hant', { 'GET /activities/a-1': { id: 'a-1' } })
     expect(await screen.findByText('無法載入對話紀錄')).toBeInTheDocument()
     expect(screen.getByText('找不到這份對話紀錄，或你沒有查看的權限。')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '重試' })).toBeNull()
     expect(screen.getAllByRole('link', { name: '回到即時狀況' }).length).toBeGreaterThan(0)
+  })
+
+  test('11: an activity that is gone says so, with only the way home', async () => {
+    const missing = () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') }
+    open(missing, 'zh-Hant', { 'GET /activities/a-1': missing })
+    expect(await screen.findByRole('heading', { name: '找不到這個活動，可能已經被刪除。' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '回到首頁' })).toHaveAttribute('href', '/')
+    expect(screen.queryByRole('button', { name: '重試' })).toBeNull()
   })
 })
 

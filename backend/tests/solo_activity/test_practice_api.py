@@ -389,7 +389,8 @@ def test_the_ongoing_check_runs_again_after_locking_the_private_course(client, s
         statement = state.statement
         if not state.is_select:
             return
-        tables = {t.name for t in statement.get_final_froms()}
+        # A join has no name; the statements this looks for read one table each.
+        tables = {getattr(t, "name", None) for t in statement.get_final_froms()}
         if "courses" in tables and statement._for_update_arg is not None:
             seen.append("lock")
         # The look for an unfinished dialogue: its state is not one of the done ones (is_done).

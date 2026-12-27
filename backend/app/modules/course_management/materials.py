@@ -11,7 +11,8 @@ it ends (its time is up or the teacher ends it) its materials are deleted, rows 
 (結束活動, every materials read, 複製活動), and ``purge`` for all of them from a background loop,
 so a time-up end is never missed. An ended activity therefore never has materials, and the pages
 say they were removed. Deleting an activity (a draft never published too) removes them the same
-way at once (``purge_activity``), and the loop also takes any a deleted activity still holds. A 試答 (先試一次) gets copies of the editor's list (``copy_for_trial``),
+way at once (``purge_activity``), deleting a course removes every one made for it
+(``purge_course``), and the loop also takes any a deleted activity or course still holds. A 試答 (先試一次) gets copies of the editor's list (``copy_for_trial``),
 removed after TRIAL_SECONDS.
 
 What the student sees is decided here, when the teacher adds it, never by the page:
@@ -303,8 +304,16 @@ def purge_activity(db: Session, activity_id: str) -> None:
     _remove(db, ids)
 
 
+def purge_course(db: Session, course_id: str) -> None:
+    """Every material of a deleted course: its activities', drafts' too, and those not attached."""
+    ids = list(
+        db.scalars(select(ActivityMaterial.id).where(ActivityMaterial.course_id == course_id))
+    )
+    _remove(db, ids)
+
+
 def purge(db: Session, at: float) -> int:
-    """Every ended or deleted activity's materials, 試答 copies past TRIAL_SECONDS, and rows never
+    """Every ended or deleted activity's materials, a deleted course's, 試答 copies past TRIAL_SECONDS, and rows never
     attached past UNATTACHED_SECONDS: the background loop's sweep. Safe to run again, on every pod.
 
     Deleting an activity removes its materials at once (activities.delete); the deleted ones here
@@ -325,6 +334,9 @@ def purge(db: Session, at: float) -> int:
             select(ActivityMaterial.id).where(
                 or_(
                     ActivityMaterial.activity_id.in_(gone),
+                    ActivityMaterial.course_id.in_(
+                        select(Course.id).where(Course.deleted.is_(True))
+                    ),
                     (ActivityMaterial.activity_id.in_(trials))
                     & (ActivityMaterial.created_at < at - TRIAL_SECONDS),
                     ActivityMaterial.activity_id.is_(None)
@@ -448,7 +460,7 @@ def trial_materials(db: Session, owner_id: str, material_ids: list[str]) -> list
     for material_id in material_ids:
         row = rows.get(material_id)
         course = db.get(Course, row.course_id) if row is not None else None
-        if row is None or course is None or course.owner_id != owner_id:
+        if row is None or course is None or course.deleted or course.owner_id != owner_id:
             raise DomainError("MATERIAL_NOT_FOUND", 404)
     return [rows[material_id] for material_id in material_ids]
 

@@ -358,6 +358,17 @@ test('put rejected as locked reloads into the locked mode', async () => {
   expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('我改的名稱')
 })
 
+test('an old link to a deleted activity says so with the way home', async () => {
+  openEdit(view(), { 'GET /activities/a-1': () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') } })
+  expect(await screen.findByRole('heading', { name: '找不到這個活動，可能已經被刪除。' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '回到首頁' })).toHaveAttribute('href', '/')
+})
+
+test('an activity that could not be read keeps the sentence that says to try again', async () => {
+  openEdit(view(), { 'GET /activities/a-1': () => { throw new ApiError(500, 'BOOM') } })
+  expect(await screen.findByRole('heading', { name: '伺服器暫時無法處理，請稍後再試。' })).toBeInTheDocument()
+})
+
 test('deleted elsewhere shows not found', async () => {
   openEdit(view(), { 'PUT /activities/a-1': () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') } })
   await screen.findByLabelText(/^活動名稱/)

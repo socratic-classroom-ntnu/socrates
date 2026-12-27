@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError } from '../../../../contract/classroomClient'
+import type { components } from '../../../../contract/classroomTypes'
 import { useResource } from '../../../../contract/useResource'
 import { formatDateTime } from '../../../../i18n/format'
 import { useT } from '../../../../i18n/useT'
@@ -8,6 +8,7 @@ import { ButtonLink } from '../../../../ui'
 import '../../../../styles/teach.css'
 import '../../../../styles/teacher-live.css'
 import '../../../../styles/teacher-transcript.css'
+import { ActivityGone, isNotFound } from '../ActivityGone'
 import { TranscriptChat, type ChatHandle } from './TranscriptChat'
 import { TranscriptState } from './TranscriptStates'
 import { TranscriptTrack } from './TranscriptTrack'
@@ -22,6 +23,9 @@ export function TeacherTranscriptPage() {
   const { activityId, enrollmentId } = useParams()
   const { t, locale } = useT('teach')
   const resource = useResource<Transcript>(activityId && enrollmentId ? `/solo/activities/${activityId}/students/${enrollmentId}/attempt` : null)
+  // 活動不在和學生不在課裡都是同一個 404：再讀一次老師自己的活動就分得出來
+  const missing = isNotFound(resource.error)
+  const activity = useResource<components['schemas']['ActivityTeacherView']>(missing && activityId ? `/activities/${activityId}` : null)
   const [retrying, setRetrying] = useState(false)
   const chat = useRef<ChatHandle>(null)
   // The stop the teacher is reading; until the chat reports one it is the student's own.
@@ -42,12 +46,12 @@ export function TeacherTranscriptPage() {
     try { await resource.reload() } finally { setRetrying(false) }
   }
 
+  if (missing && isNotFound(activity.error)) return <ActivityGone />
   const header = <TranscriptHeader transcript={data} backTo={backTo} />
   let body
   if (!data) {
-    const notFound = resource.error instanceof ApiError && resource.error.status === 404
-    body = resource.error && !retrying
-      ? <TranscriptState kind={notFound ? 'notFound' : 'failed'} backTo={backTo} onRetry={() => { void retry() }} />
+    body = resource.error && !retrying && !activity.loading
+      ? <TranscriptState kind={missing ? 'notFound' : 'failed'} backTo={backTo} onRetry={() => { void retry() }} />
       : <TranscriptState kind="loading" backTo={backTo} />
   } else if (data.attempt === null) {
     body = <TranscriptState kind="notStarted" backTo={backTo} />

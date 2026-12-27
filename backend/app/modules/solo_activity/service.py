@@ -459,6 +459,8 @@ def start(db, account: Account, activity_id: str, at: float) -> dict:
             raise DomainError("ACTIVITY_NOT_FOUND", 404)
         activities.lock_practice_course(db, course)
         activity, _ = _published_activity(db, activity_id)
+    elif activities.live_course(db, course.id, "use") is None:
+        raise DomainError("ACTIVITY_NOT_FOUND", 404)
     # Locked: a removal at the same moment must not leave an attempt without an enrollment.
     _enrollment(db, account, course, "ACTIVITY_NOT_FOUND", lock=True)
     row = _own_attempt(db, activity.id, account.id)

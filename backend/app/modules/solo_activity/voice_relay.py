@@ -130,7 +130,7 @@ TO_TYPING_TEXT: dict[ToTyping, str] = {
     "ended": "老師已經結束這個活動，語音先停在這裡。",
     "quota": voice_usage.USED_UP,
     "practice_quota": "今天的新練習額度用完，無法開始這筆練習。",
-    "unavailable": "這筆練習已無法使用。",
+    "unavailable": "這段對話已無法使用。",
     "disabled": "語音模式已關閉，可以繼續打字。",
     "idle": "一段時間沒有聽到你說話，先切回打字。",
     "error": "語音服務暫時無法使用，可以繼續打字。",
@@ -272,7 +272,6 @@ class VoiceRelay:
         self.key: str | None = None  # the pending turn's key, to give it up when no reply comes
         # Token usage each voice model session reported, for the cost readback (one per scenario).
         self.usage: list[dict[str, Any]] = []
-        self.practice = False
         # Replies are numbered by the turn_complete messages the browser got before them: the
         # browser's report names the reply it stopped. The last finished reply may still be
         # playing when the student talks over it.
@@ -293,25 +292,19 @@ class VoiceRelay:
         return await asyncio.to_thread(run)
 
     async def _scenario(self) -> tuple[str, str]:
-        def read(db: Any, account: Account) -> tuple[str, str, str, bool]:
+        def read(db: Any, account: Account) -> tuple[str, str, str]:
             row = service._locked_attempt(db, account, self.attempt_id)
             a = service._state(row)
-            private = practice_records.private_course_for_attempt(db, account.id, row.id)
-            return (
-                a.state,
-                a.progress[a.scenario_index].text,
-                voice_turns.locale_of(account),
-                private is not None,
-            )
+            return a.state, a.progress[a.scenario_index].text, voice_turns.locale_of(account)
 
-        state, scenario, self.locale, self.practice = await self._db(read)
+        state, scenario, self.locale = await self._db(read)
         return state, scenario
 
     async def _ensure_visible(self) -> None:
-        if self.practice:
-            await service.ensure_prepared_attempt_visible(
-                {"account_id": self.account_id, "attempt_id": self.attempt_id}
-            )
+        """The student may delete a private dialogue, a teacher the whole course, at any moment."""
+        await service.ensure_prepared_attempt_visible(
+            {"account_id": self.account_id, "attempt_id": self.attempt_id}
+        )
 
     async def _open(self, scenario: str, history: str = "") -> LiveSession | None:
         await self._ensure_visible()

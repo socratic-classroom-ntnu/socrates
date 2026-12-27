@@ -46,3 +46,10 @@
 - 已開始的作答：`available_actions` 一律是 `[]`（`attempt_machine.actions_for(..., activity_ended=True)`），任何動作都回 409 `ACTIVITY_ENDED`，在存任何東西之前就擋下。`GET /solo/attempts/{id}` 與 `POST /solo/activities/{id}/attempt` 照樣回傳這段作答，學生只能讀。
 - 做到一半的作答保留結束當下的 `state`，不補成 `completed`、不補寫最終統整：老師的進度頁看到的是「進行中」，雷達只算已完成且有最終統整的作答。
 - 結束前已經送出、正在等 AI 的那一則：學生訊息在活動開放時就存了，AI 的回覆回來後照常寫進紀錄（Tx2 不看活動是否結束），只是之後不能再回答。
+
+## 課程被刪除後
+
+- 這門課的每段對話都當作不存在：讀取和任何動作都回 404 `SOLO_ATTEMPT_NOT_FOUND`（`practice_records.ensure_visible`）。紀錄留在資料庫。
+- 正在等 AI 的回覆、查一查、雷達、出題草稿，回來時會再確認一次課程還在；已經刪除就不存也不顯示。
+- 語音進行中會停下來，送 `to_typing`，`reason` 是 `unavailable`。
+- 後端不說是課程被刪、活動被刪還是被移出課程，都是同一個 404；前端回到首頁後說一次「這段對話已經不能使用，可能是老師刪除了課程或活動。」

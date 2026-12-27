@@ -82,6 +82,5 @@ const editor: Shape<typeof zhHant> = {
     beforeStart: '要晚于开始时间',
     past: '已经过了',
   },
-  loadFailed: '活动没有加载成功。',
 };
 export default editor;

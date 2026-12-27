@@ -6,8 +6,8 @@ import { useResource } from '../../../contract/useResource'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink } from '../../../ui'
-import { ComingSoonPage } from '../../../components/ComingSoonPage'
 import { ActivityCards } from './ActivityCards'
+import { CourseSettingsPanel } from './CourseSettingsPanel'
 import { CourseStudentsPanel } from './CourseStudentsPanel'
 import { InviteDialog } from './InviteDialog'
 import '../../../styles/teach.css'
@@ -75,7 +75,7 @@ export function TeacherCoursePage() {
     </nav>
     {tab === 'activities' && <ActivityCards courseId={data.id} canCreate={data.available_actions.includes('create_activity')} resource={activities} />}
     {tab === 'students' && <CourseStudentsPanel courseId={data.id} onChanged={() => { void course.reload() }} resource={roster} />}
-    {tab === 'settings' && <ComingSoonPage variant="panel" body={t('course.settingsSoon')} backTo={base} backLabel={t('course.backToActivities')} />}
+    {tab === 'settings' && <CourseSettingsPanel key={data.id} course={data} onChanged={() => { void course.reload() }} />}
     {inviting && <InviteDialog
       kind="course"
       name={data.name}

@@ -79,5 +79,4 @@ export default {
     beforeStart: '要晚於開始時間',
     past: '已經過了',
   },
-  loadFailed: '活動沒有載入成功。',
 };

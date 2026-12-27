@@ -8,6 +8,8 @@ const home: Shape<typeof zhHant> = {
     evening: 'Good evening, {{name}}',
   },
   learn: { title: 'My courses' },
+  courseDeleted: 'Course "{{name}}" was deleted.',
+  dialogueGone: 'This conversation can no longer be used. Your teacher may have deleted the course or activity.',
   join: {
     label: 'Course code',
     placeholder: 'Enter 8-character code',

@@ -441,6 +441,11 @@ async def finish_radar(prepared: Doc) -> Doc:
         raise DomainError("RADAR_NOT_READY", 409)
     dimensions, students = computed
     with transaction() as db:
+        # The activity or its course may have been deleted while the provider was working.
+        account = db.get(Account, prepared["account_id"])
+        if account is None:
+            raise DomainError("ACTIVITY_NOT_FOUND", 404)
+        _owned(db, account, prepared["activity_id"])
         row = db.get(SoloRadar, prepared["activity_id"], with_for_update=True)
         if row is None:
             row = SoloRadar(activity_id=prepared["activity_id"])

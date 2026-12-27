@@ -126,7 +126,13 @@ def _by_name(db, username):
 
 def _demo_course(db, now):
     teacher = _by_name(db, "teacher001")
-    found = db.scalar(select(Course).where(Course.owner_id == teacher.id, Course.name == DEMO_COURSE_NAME))
+    found = db.scalar(
+        select(Course).where(
+            Course.owner_id == teacher.id,
+            Course.name == DEMO_COURSE_NAME,
+            Course.deleted.is_(False),
+        )
+    )
     if found is not None:
         return None
     course = courses.create(

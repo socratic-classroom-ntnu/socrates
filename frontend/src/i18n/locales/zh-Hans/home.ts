@@ -8,6 +8,8 @@ const home: Shape<typeof zhHant> = {
     evening: '晚上好，{{name}}',
   },
   learn: { title: '我学的课' },
+  courseDeleted: '已删除课程「{{name}}」。',
+  dialogueGone: '这段对话已经不能使用，可能是老师删除了课程或活动。',
   join: {
     label: '课程代码',
     placeholder: '输入 8 位课程代码',

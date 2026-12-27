@@ -4,7 +4,7 @@ Other modules (solo_activity) read activities and enrollments through these name
 internal files.
 """
 
-from app.modules.course_management import course_rows, practice, translations
+from app.modules.course_management import course_rows, practice, translating, translations
 from app.modules.course_management.activities import (  # noqa: F401
     current_revision as current_revision,
     delete as delete_activity,
@@ -58,3 +58,5 @@ translated_many = translations.localized
 translation_origin = translations.origin_of
 TRANSLATION_ACTIVITY = translations.ACTIVITY
 TRANSLATION_COURSE = translations.COURSE
+translation_bindings = translating.bindings_of
+translation_limit = translating.limit

@@ -248,10 +248,14 @@ export interface components { schemas: {
   "TeacherScenarioView": { "index": number; "id": string; "text": string; "change": (components["schemas"]["SoloScenarioChangeView"] | null); "answer": (string | null); "status": "in_progress" | "goal_met" | "capped"; "confirmed_summary": (components["schemas"]["PersonalSummaryView"] | null); "rejected_at": Array<number>; "first_message_id": (string | null); "lead"?: (string | null); "original_text"?: (string | null); "translation_origin"?: ("ai" | "teacher" | "bank" | null); "stances": Array<components["schemas"]["TeacherStanceView"]>; "marked_messages": Array<components["schemas"]["TeacherMarkedMessageView"]> };
   "TeacherStanceView": { "stance_id": string; "label": string; "confidence": "low" | "medium" | "high"; "message_id": string; "at": number };
   "TeacherStudentView": { "enrollment_id": string; "display_name": string; "kind": "registered" | "guest" | "expired_guest" | "deleted"; "guest_number": (number | null); "last_activity_at": (number | null) };
-  "TeacherTranscriptView": { "activity": components["schemas"]["TeacherActivityView"]; "student": components["schemas"]["TeacherStudentView"]; "attempt": (components["schemas"]["TeacherAttemptView"] | null) };
+  "TeacherTranscriptView": { "activity": components["schemas"]["TeacherActivityView"]; "student": components["schemas"]["TeacherStudentView"]; "attempt": (components["schemas"]["TeacherAttemptView"] | null); "translations"?: Record<string, components["schemas"]["TranscriptTranslationItem"]>; "translation"?: (components["schemas"]["TranscriptTranslationState"] | null) };
   "ToggleUpdate": { "enabled": boolean };
   "ToggleView": { "key": string; "name": string; "description": string; "enabled": boolean; "updated_at": (number | null); "updated_by_name": (string | null); "disable_warning": (string | null); "enable_blocked": ("SYSTEM_AI_NOT_CONFIGURED" | "VOICE_AI_NOT_CONFIGURED" | null) };
   "TokenRequest": { "token": string };
+  "TranscriptTranslate": { "force": boolean; "retry": boolean };
+  "TranscriptTranslationItem": { "status": "pending" | "ready" | "failed"; "parts": Record<string, string> };
+  "TranscriptTranslationState": { "locale": string; "enabled": boolean; "connected": boolean; "available": boolean; "untranslated_count": number; "failed_count": number };
+  "TranscriptTranslationView": { "translations": Record<string, components["schemas"]["TranscriptTranslationItem"]>; "translation": components["schemas"]["TranscriptTranslationState"]; "remaining_batches": number };
   "TranslationEdit": { "field": "title" | "scenario" | "name" | "intro"; "text": string; "source_hash": string };
   "TranslationFieldView": { "field": "title" | "scenario" | "name" | "intro"; "status": "missing" | "stale" | "pending" | "ready" | "failed" | "same"; "origin": ("ai" | "teacher" | "bank" | null); "text": string; "source_hash": string; "previous_text": (string | null); "over_limit": boolean; "max_length": number; "editable": boolean };
   "TranslationGenerate": { "force": boolean };
@@ -532,10 +536,14 @@ export interface requestComponents { schemas: {
   "TeacherScenarioView": { "index": number; "id": string; "text": string; "change": (requestComponents["schemas"]["SoloScenarioChangeView"] | null); "answer": (string | null); "status": "in_progress" | "goal_met" | "capped"; "confirmed_summary": (requestComponents["schemas"]["PersonalSummaryView"] | null); "rejected_at": Array<number>; "first_message_id": (string | null); "lead"?: (string | null); "original_text"?: (string | null); "translation_origin"?: ("ai" | "teacher" | "bank" | null); "stances": Array<requestComponents["schemas"]["TeacherStanceView"]>; "marked_messages": Array<requestComponents["schemas"]["TeacherMarkedMessageView"]> };
   "TeacherStanceView": { "stance_id": string; "label": string; "confidence": "low" | "medium" | "high"; "message_id": string; "at": number };
   "TeacherStudentView": { "enrollment_id": string; "display_name": string; "kind": "registered" | "guest" | "expired_guest" | "deleted"; "guest_number": (number | null); "last_activity_at": (number | null) };
-  "TeacherTranscriptView": { "activity": requestComponents["schemas"]["TeacherActivityView"]; "student": requestComponents["schemas"]["TeacherStudentView"]; "attempt": (requestComponents["schemas"]["TeacherAttemptView"] | null) };
+  "TeacherTranscriptView": { "activity": requestComponents["schemas"]["TeacherActivityView"]; "student": requestComponents["schemas"]["TeacherStudentView"]; "attempt": (requestComponents["schemas"]["TeacherAttemptView"] | null); "translations"?: Record<string, requestComponents["schemas"]["TranscriptTranslationItem"]>; "translation"?: (requestComponents["schemas"]["TranscriptTranslationState"] | null) };
   "ToggleUpdate": { "enabled": boolean };
   "ToggleView": { "key": string; "name": string; "description": string; "enabled": boolean; "updated_at": (number | null); "updated_by_name": (string | null); "disable_warning": (string | null); "enable_blocked": ("SYSTEM_AI_NOT_CONFIGURED" | "VOICE_AI_NOT_CONFIGURED" | null) };
   "TokenRequest": { "token": string };
+  "TranscriptTranslate": { "force"?: boolean; "retry"?: boolean };
+  "TranscriptTranslationItem": { "status": "pending" | "ready" | "failed"; "parts": Record<string, string> };
+  "TranscriptTranslationState": { "locale": string; "enabled": boolean; "connected": boolean; "available": boolean; "untranslated_count": number; "failed_count": number };
+  "TranscriptTranslationView": { "translations": Record<string, requestComponents["schemas"]["TranscriptTranslationItem"]>; "translation": requestComponents["schemas"]["TranscriptTranslationState"]; "remaining_batches": number };
   "TranslationEdit": { "field": "title" | "scenario" | "name" | "intro"; "text": string; "source_hash": string };
   "TranslationFieldView": { "field": "title" | "scenario" | "name" | "intro"; "status": "missing" | "stale" | "pending" | "ready" | "failed" | "same"; "origin": ("ai" | "teacher" | "bank" | null); "text": string; "source_hash": string; "previous_text": (string | null); "over_limit": boolean; "max_length": number; "editable": boolean };
   "TranslationGenerate": { "force"?: boolean };
@@ -969,6 +977,9 @@ export interface paths {
   };
   "/solo/activities/{activity_id}/students/{enrollment_id}/attempt": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["TeacherTranscriptView"]; responseMedia: "application/json"; path: { "activity_id": string; "enrollment_id": string }; query: { "after"?: (string | null) } };
+  };
+  "/solo/activities/{activity_id}/students/{enrollment_id}/attempt/translations": {
+    "post": { body: requestComponents["schemas"]["TranscriptTranslate"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["TranscriptTranslationView"]; responseMedia: "application/json"; path: { "activity_id": string; "enrollment_id": string }; query: never };
   };
   "/solo/attempts/{attempt_id}": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloAttemptView"]; responseMedia: "application/json"; path: { "attempt_id": string }; query: never };

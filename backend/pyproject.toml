@@ -76,6 +76,7 @@ module = [
     "app.modules.solo_activity.routes",
     "app.modules.solo_activity.service",
     "app.modules.solo_activity.trials",
+    "app.modules.solo_activity.translating",
     "app.modules.feedback.repositories",
     "app.modules.feedback.service",
     "app.modules.feedback.routes",

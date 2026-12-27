@@ -87,7 +87,7 @@ def test_the_owner_reads_the_whole_conversation(client, tutor):
     switch(client, s["teacher"])
 
     body = ok(read(client, s))
-    assert set(body) == {"activity", "student", "attempt"}
+    assert set(body) == {"activity", "student", "attempt", "translations", "translation"}
     assert body["activity"] == {
         "id": s["activity_id"],
         "title": "電車難題",

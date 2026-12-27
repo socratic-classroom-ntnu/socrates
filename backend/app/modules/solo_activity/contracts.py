@@ -527,10 +527,43 @@ class TeacherAttemptView(View):
     cells: list[SoloProgressCellView]
 
 
+class TranscriptTranslate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Also the texts that already seem to be in the teacher's language.
+    force: bool = False
+    # Also those that failed before; the page's follow-up requests leave them.
+    retry: bool = True
+
+
+class TranscriptTranslationItem(View):
+    status: Literal["pending", "ready", "failed"]
+    # part → translated words ("text" for a plain one; a summary card has several); only when ready
+    parts: dict[str, str]
+
+
+class TranscriptTranslationState(View):
+    locale: str  # the teacher's own language
+    enabled: bool
+    connected: bool  # a usable AI connection exists
+    available: bool  # something is, or can be, translated
+    untranslated_count: int  # texts in another language with no translation yet
+    failed_count: int
+
+
+class TranscriptTranslationView(View):
+    translations: dict[str, TranscriptTranslationItem]
+    translation: TranscriptTranslationState
+    remaining_batches: int
+
+
 class TeacherTranscriptView(View):
     activity: TeacherActivityView
     student: TeacherStudentView
     attempt: TeacherAttemptView | None  # None until the student starts
+    # By item key (message:<id>, text:<i>, lead:<i>, change:<i>, summary:<i>, candidate, final).
+    translations: dict[str, TranscriptTranslationItem] = Field(default_factory=dict)
+    translation: TranscriptTranslationState | None = None
 
 
 # ---- the course roster (the 學生 tab): who is in the course, and how far each has come -------

@@ -14,6 +14,7 @@ import { TranscriptState } from './TranscriptStates'
 import { TranscriptTrack } from './TranscriptTrack'
 import { isStopped, isTalkingOn, stopKind, type Stop, type Transcript } from './transcriptModel'
 import { studentName, type T } from './transcriptText'
+import { TranslationBar, TranslationContext } from './translation'
 import { markedMessages } from '../analysis/types'
 
 const REFRESH_MS = 10_000
@@ -31,6 +32,8 @@ export function TeacherTranscriptPage() {
   // The stop the teacher is reading; until the chat reports one it is the student's own.
   const [viewing, setViewing] = useState<Stop | null>(null)
   const data = resource.data
+  const [hidden, setHidden] = useState(false)
+  const path = `/solo/activities/${activityId}/students/${enrollmentId}/attempt`
   const stopped = data ? isStopped(data) : false
   const backTo = activityId ? `/teach/activities/${activityId}` : '/'
 
@@ -64,13 +67,16 @@ export function TeacherTranscriptPage() {
     const capped = attempt.state === 'confirming' && attempt.scenarios.find(scenario => scenario.index === attempt.scenario_index)?.status === 'capped'
     const own: Stop = attempt.review_status === 'not_started' ? attempt.scenario_index : 'review'
     const banner = stop === 'completed' ? 'completed' : stop === 'unconfirmed' ? 'unconfirmed' : capped ? 'capped' : stop === 'ended' ? 'ended' : isTalkingOn(attempt) ? 'afterSummary' : null
-    body = <>
+    const translations = data.translations ?? {}
+    const toolbar = data.translation && <TranslationBar path={path} state={data.translation} translated={Object.keys(translations).length > 0}
+      hidden={hidden} onToggle={() => setHidden(value => !value)} reload={resource.reload} />
+    body = <TranslationContext.Provider value={hidden || !data.translation ? null : { items: translations, locale: data.translation.locale }}>
       {banner && <p className={`transcript-banner transcript-banner--${banner}`} role="status">{t(`transcript.banner.${banner === 'completed' && !stopped ? 'completedOpen' : banner}`)}</p>}
       <div className="transcript-body">
-        <TranscriptChat ref={chat} attempt={attempt} studentName={name} footer={footer} onViewing={setViewing} marked={markedMessages(attempt)} />
+        <TranscriptChat ref={chat} attempt={attempt} studentName={name} footer={footer} onViewing={setViewing} marked={markedMessages(attempt)} toolbar={toolbar} />
         <TranscriptTrack attempt={attempt} name={name} viewing={viewing ?? own} onJump={target => chat.current?.jumpTo(target)} onJumpMessage={id => chat.current?.jumpToMessage(id)} />
       </div>
-    </>
+    </TranslationContext.Provider>
   }
 
   return <main className="teach-page transcript-page" data-testid="teacher-transcript-page">

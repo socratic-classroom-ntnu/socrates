@@ -11470,6 +11470,23 @@
           },
           "student": {
             "$ref": "#/components/schemas/TeacherStudentView"
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranscriptTranslationState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "translations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TranscriptTranslationItem"
+            },
+            "title": "Translations",
+            "type": "object"
           }
         },
         "required": [
@@ -11587,6 +11604,115 @@
           "token"
         ],
         "title": "TokenRequest",
+        "type": "object"
+      },
+      "TranscriptTranslate": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "retry": {
+            "default": true,
+            "title": "Retry",
+            "type": "boolean"
+          }
+        },
+        "title": "TranscriptTranslate",
+        "type": "object"
+      },
+      "TranscriptTranslationItem": {
+        "additionalProperties": false,
+        "properties": {
+          "parts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "parts"
+        ],
+        "title": "TranscriptTranslationItem",
+        "type": "object"
+      },
+      "TranscriptTranslationState": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "locale": {
+            "title": "Locale",
+            "type": "string"
+          },
+          "untranslated_count": {
+            "title": "Untranslated Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "locale",
+          "enabled",
+          "connected",
+          "available",
+          "untranslated_count",
+          "failed_count"
+        ],
+        "title": "TranscriptTranslationState",
+        "type": "object"
+      },
+      "TranscriptTranslationView": {
+        "additionalProperties": false,
+        "properties": {
+          "remaining_batches": {
+            "title": "Remaining Batches",
+            "type": "integer"
+          },
+          "translation": {
+            "$ref": "#/components/schemas/TranscriptTranslationState"
+          },
+          "translations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TranscriptTranslationItem"
+            },
+            "title": "Translations",
+            "type": "object"
+          }
+        },
+        "required": [
+          "translations",
+          "translation",
+          "remaining_batches"
+        ],
+        "title": "TranscriptTranslationView",
         "type": "object"
       },
       "TranslationEdit": {
@@ -19300,6 +19426,68 @@
           }
         },
         "summary": "Get Student Attempt",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/students/{enrollment_id}/attempt/translations": {
+      "post": {
+        "description": "Translate the next part of this dialogue into the course owner's language.",
+        "operationId": "translate_student_attempt_api_v2_solo_activities__activity_id__students__enrollment_id__attempt_translations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "enrollment_id",
+            "required": true,
+            "schema": {
+              "title": "Enrollment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptTranslate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptTranslationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Translate Student Attempt",
         "tags": [
           "solo"
         ]

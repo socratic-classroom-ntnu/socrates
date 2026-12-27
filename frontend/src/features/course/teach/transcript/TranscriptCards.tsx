@@ -2,6 +2,7 @@ import { useT } from '../../../../i18n/useT'
 import type { Attempt, FinalSummary, Summary } from './transcriptModel'
 import { finalFeedback } from './transcriptModel'
 import { scenarioName } from './transcriptModel'
+import { Translated } from './translation'
 
 /** Grey words in place of a field the student has not written yet (some models leave it empty). */
 export function Written({ text }: { text: string }) {
@@ -19,12 +20,12 @@ export function PendingSummary({ summary, scenarioNumber }: { summary: Summary; 
     </header>
     <p className="tc-card__caption">{t('transcript.summary.caption', { number: scenarioNumber })}</p>
     <dl className="tc-rows">
-      <div><dt>{t('transcript.summary.position')}</dt><dd><span className="tc-chip"><Written text={summary.current_position} /></span></dd></div>
-      <div><dt>{t('transcript.summary.reason')}</dt><dd><Written text={summary.reason_summary} /></dd></div>
+      <div><dt>{t('transcript.summary.position')}</dt><dd><span className="tc-chip"><Written text={summary.current_position} /></span><Translated of="candidate" part="current_position" /></dd></div>
+      <div><dt>{t('transcript.summary.reason')}</dt><dd><Written text={summary.reason_summary} /><Translated of="candidate" part="reason_summary" /></dd></div>
       {/* Same parts, order and list layout as the student's card (QA 07); 未釐清 is the teacher's own, last. */}
-      {summary.relevant_conditions.length > 0 && <div><dt>{t('transcript.summary.conditions')}</dt><dd><ul>{summary.relevant_conditions.map(condition => <li key={condition}>{condition}</li>)}</ul></dd></div>}
-      {summary.principle_note.trim() !== '' && <div><dt>{t('transcript.summary.principle')}</dt><dd>{summary.principle_note}</dd></div>}
-      {summary.unresolved_issue.trim() !== '' && <div><dt>{t('transcript.summary.unresolved')}</dt><dd>{summary.unresolved_issue}</dd></div>}
+      {summary.relevant_conditions.length > 0 && <div><dt>{t('transcript.summary.conditions')}</dt><dd><ul>{summary.relevant_conditions.map((condition, index) => <li key={condition}>{condition}<Translated of="candidate" part={`relevant_conditions.${index}`} /></li>)}</ul></dd></div>}
+      {summary.principle_note.trim() !== '' && <div><dt>{t('transcript.summary.principle')}</dt><dd>{summary.principle_note}<Translated of="candidate" part="principle_note" /></dd></div>}
+      {summary.unresolved_issue.trim() !== '' && <div><dt>{t('transcript.summary.unresolved')}</dt><dd>{summary.unresolved_issue}<Translated of="candidate" part="unresolved_issue" /></dd></div>}
     </dl>
   </section>
 }
@@ -37,16 +38,17 @@ function FinalCard({ summary, confirmed }: { summary: FinalSummary; confirmed: b
       <span className={`tc-tag ${confirmed ? 'tc-tag--ok' : 'tc-tag--warn'}`}>{confirmed ? `✓ ${t('transcript.review.confirmed')}` : t('transcript.review.pending')}</span>
     </header>
     <dl className="tc-stack">
-      <div><dt>{t('transcript.review.finalPosition')}</dt><dd><Written text={summary.final_position} /></dd></div>
+      <div><dt>{t('transcript.review.finalPosition')}</dt><dd><Written text={summary.final_position} /><Translated of="final" part="final_position" /></dd></div>
       {summary.trajectory.length > 0 && <div><dt>{t('transcript.review.trajectory')}</dt><dd>
         {summary.trajectory.map((step, index) => <p key={index}>
           {t('transcript.review.step', { label: t('transcript.scenarioLabel', { number: index + 1 }), position: step.position })}
           {step.shift_reason.trim() !== '' && t('transcript.review.shift', { reason: step.shift_reason })}
+          <Translated of="final" part={`trajectory.${index}.position`} /><Translated of="final" part={`trajectory.${index}.shift_reason`} />
         </p>)}
       </dd></div>}
-      <div><dt>{t('transcript.review.style')}</dt><dd><Written text={summary.reasoning_style} /></dd></div>
-      {summary.points.length > 0 && <div><dt>{t('transcript.review.points')}</dt><dd>{summary.points.map((point, index) => <p key={index}>{point.text}</p>)}</dd></div>}
-      {summary.open_question.trim() !== '' && <div><dt>{t('transcript.review.open')}</dt><dd>{summary.open_question}</dd></div>}
+      <div><dt>{t('transcript.review.style')}</dt><dd><Written text={summary.reasoning_style} /><Translated of="final" part="reasoning_style" /></dd></div>
+      {summary.points.length > 0 && <div><dt>{t('transcript.review.points')}</dt><dd>{summary.points.map((point, index) => <p key={index}>{point.text}<Translated of="final" part={`points.${index}.text`} /></p>)}</dd></div>}
+      {summary.open_question.trim() !== '' && <div><dt>{t('transcript.review.open')}</dt><dd>{summary.open_question}<Translated of="final" part="open_question" /></dd></div>}
     </dl>
   </section>
 }
@@ -67,14 +69,14 @@ export function ReviewSection({ attempt }: { attempt: Attempt }) {
         {attempt.scenarios.filter(scenario => scenario.confirmed_summary).map(scenario => <article key={scenario.id} className="tc-card tc-card--small">
           <h3>{t('transcript.scenarioNamed', { number: scenario.index + 1, name: scenarioName(scenario.text) })}</h3>
           <span className="tc-tag tc-tag--ok">✓ {t('transcript.review.confirmed')}</span>
-          <p className="tc-card__strong"><Written text={scenario.confirmed_summary?.current_position ?? ''} /></p>
-          <p><Written text={scenario.confirmed_summary?.reason_summary ?? ''} /></p>
+          <p className="tc-card__strong"><Written text={scenario.confirmed_summary?.current_position ?? ''} /><Translated of={`summary:${scenario.index}`} part="current_position" /></p>
+          <p><Written text={scenario.confirmed_summary?.reason_summary ?? ''} /><Translated of={`summary:${scenario.index}`} part="reason_summary" /></p>
         </article>)}
       </div>
       <section className="tc-card" aria-label={t('transcript.review.crossTitle')}>
         <h3>{t('transcript.review.crossTitle')}</h3>
         <p className="tc-card__caption">{t('transcript.review.crossIntro')}</p>
-        {sentences.map((sentence, index) => <p key={sentence.id} className="tc-quote">{t('transcript.review.attempt', { number: index + 1, text: sentence.text })}</p>)}
+        {sentences.map((sentence, index) => <p key={sentence.id} className="tc-quote">{t('transcript.review.attempt', { number: index + 1, text: sentence.text })}<Translated of={`message:${sentence.id}`} /></p>)}
         <div className="tc-note tc-note--warn"><strong>{t('transcript.review.notice')}</strong><p>{t('transcript.review.noticeBody')}</p></div>
       </section>
     </section>

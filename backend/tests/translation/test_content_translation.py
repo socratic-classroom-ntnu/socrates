@@ -4,18 +4,12 @@ asks the model to change its role is translated like any other, and no record ke
 import asyncio
 import json
 import logging
-import time
 
 import pytest
-from sqlalchemy import select
 
 from app.modules.ai_providers import classroom_gateway
-from app.modules.ai_providers.repositories import CallAudit
 from app.modules.llm_runtime import iron_rules, prompts, translation
-from app.modules.platform import interaction_log
 from app.modules.platform import storage
-from app.modules.platform.repositories import InteractionEvent
-from app.modules.platform.toggles import set_toggle
 from tests.translation.fake import Translator, rendered
 
 
@@ -156,26 +150,6 @@ def test_the_first_guess_of_a_language(text, locale):
 
 
 # ---- what is recorded ------------------------------------------------------------------------
-
-
-@pytest.fixture
-def recording(client, monkeypatch):
-    monkeypatch.setenv(interaction_log.KEY_ENV, "test-translation-log-key")
-    since = time.time()
-    with storage.transaction() as db:
-        set_toggle(db, interaction_log.TOGGLE, True, "test", since)
-
-    def rows():
-        interaction_log.flush()
-        with storage.transaction() as db:
-            found = db.scalars(select(InteractionEvent).where(InteractionEvent.at >= since))
-            events = [(e.name, e.outcome, e.data) for e in found]
-            audits = db.scalars(select(CallAudit).where(CallAudit.created_at >= since))
-            return events, [a.metadata_json for a in audits]
-
-    yield rows
-    with storage.transaction() as db:
-        set_toggle(db, interaction_log.TOGGLE, False, "test", time.time())
 
 
 @pytest.mark.parametrize(

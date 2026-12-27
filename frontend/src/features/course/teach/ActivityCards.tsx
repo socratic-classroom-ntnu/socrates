@@ -66,8 +66,12 @@ export function ActivityCards({
   }, [publishing, courseId])
 
   function outcome(item: Publishing): string | null {
-    if (item.step === 'noReasons' || item.step === 'draftChanged') return t(`cards.${item.step}`, { title: item.title })
-    return item.step === 'failed' ? t('cards.notPublished', { title: item.title, reason: reasonFor(item.error) }) : null
+    if (item.step === 'failed') return t('cards.notPublished', { title: item.title, reason: reasonFor(item.error) })
+    const told = [
+      item.step === 'noReasons' || item.step === 'draftChanged' ? t(`cards.${item.step}`, { title: item.title }) : null,
+      item.untranslated ? t('cards.untranslated', { count: item.untranslated }) : null,
+    ].filter(Boolean)
+    return told.length ? told.join(' ') : null
   }
 
   function isStale(error: unknown) {

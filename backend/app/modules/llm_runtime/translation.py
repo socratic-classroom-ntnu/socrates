@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any, Literal
 
-from app.modules.ai_providers.service import provider_generate, record_direct_call_audit
 from app.modules.llm_runtime import iron_rules
 from app.modules.llm_runtime.contracts import ContentTranslationResult
 from app.modules.llm_runtime.prompts import compile_program
@@ -159,6 +158,9 @@ async def translate(
 ) -> dict[str, Translated]:
     """Every id of the request, ready, same or failed. A connection that fails, or leaves a text
     out or in the wrong language, hands what is missing to the next one."""
+    # Imported here: the classroom core imports llm_runtime and must not load a provider with it.
+    from app.modules.ai_providers.service import provider_generate, record_direct_call_audit
+
     out = {key: Translated("failed") for key in request.texts}
     missing = dict(request.texts)
     for binding in bindings:

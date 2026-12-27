@@ -1,0 +1,20 @@
+import { useState } from 'react'
+import { useT } from '../../i18n/useT'
+import styles from './ScenarioText.module.css'
+import type { SoloScenario } from './soloView'
+
+/** The scenario as this student was given it; a translated one says so and can show the original. */
+export function ScenarioText({ scenario, id, className }: { scenario: SoloScenario; id?: string; className?: string }) {
+  const { t } = useT('solo')
+  const [original, setOriginal] = useState(false)
+  const translated = Boolean(scenario.original_text)
+  return <>
+    <p id={id} className={className}>{original && translated ? scenario.original_text : scenario.text}</p>
+    {translated && <p className={styles.source}>
+      <span>{t(scenario.translation_origin === 'teacher' ? 'translation.edited' : 'translation.ai')}</span>
+      <button type="button" aria-pressed={original} onClick={() => setOriginal(value => !value)}>
+        {t(original ? 'translation.showTranslation' : 'translation.showOriginal')}
+      </button>
+    </p>}
+  </>
+}

@@ -193,6 +193,11 @@ REASON_CODES: dict[str, tuple[str, ...]] = {
     "TEACHER_BANK_ITEM_NOT_FOUND": ("course_management",),
     "TEACHER_MEMBERSHIP_REQUIRED": ("classroom_core", "group_dialogue"),
     "TEACHER_TEMPORARY_ALIAS_CONFIRMATION_REQUIRED": ("group_dialogue",),
+    "TRANSLATION_IN_PROGRESS": ("course_management",),
+    "TRANSLATION_LOCKED": ("course_management",),
+    "TRANSLATION_SOURCE_CHANGED": ("course_management",),
+    "TRANSLATION_TOO_LONG": ("course_management",),
+    "TRANSLATION_UNAVAILABLE": ("course_management",),
     "TRIAL_UNAVAILABLE": ("solo_activity",),
     "TYPED_STATEMENT_AND_PARENT_IDS_REQUIRED": ("group_dialogue",),
 }

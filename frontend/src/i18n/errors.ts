@@ -20,6 +20,12 @@ const COMMON_CODES = new Set([
   'TEACHER_BANK_ITEM_NOT_FOUND',
   // 先試一次：老師沒有可用的 AI 連線
   'TRIAL_UNAVAILABLE',
+  // 自動翻譯
+  'TRANSLATION_IN_PROGRESS',
+  'TRANSLATION_LOCKED',
+  'TRANSLATION_SOURCE_CHANGED',
+  'TRANSLATION_TOO_LONG',
+  'TRANSLATION_UNAVAILABLE',
   'LOGIN_REQUIRED',
   // A stale tab (another login, a dev reload) loses its CSRF token; a reload fixes it.
   'SESSION_CSRF_REQUIRED',

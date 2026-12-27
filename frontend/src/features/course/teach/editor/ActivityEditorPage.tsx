@@ -19,6 +19,8 @@ import { pyStrip } from '../../bank/sameQuestion'
 import { ActivityGone, isNotFound } from '../ActivityGone'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
 import { dismissPublishing, isRunning, publishActivity, usePublishing } from '../publishActivity'
+import { TranslationsCard } from '../../translations/TranslationsCard'
+import { translateMissing } from '../../translations/translationApi'
 import { activityDraftKey, type DraftMaterials, type LostMaterial } from './draftStorage'
 import {
   type ActivityForm, emptyForm, fromDraft, fromEpochSeconds, LIMITS, type Problem, problemsFrom422, toDraft, tooLong,
@@ -505,7 +507,11 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     dismissPublishing(view.id)
     if (publishing.step === 'draftChanged') void reopen()
     else if (done || mode === 'published') {
-      if (publishing.step === 'noReasons') setNotice(t('notices.noReasons'))
+      const told = [
+        publishing.step === 'noReasons' ? t('notices.noReasons') : null,
+        publishing.untranslated ? t('notices.untranslated', { count: publishing.untranslated }) : null,
+      ].filter(Boolean)
+      if (told.length) setNotice(told.join(' '))
       setPublishFailed(!done)
       void reload()
     } else void rejected(publishing.error)
@@ -595,6 +601,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
       if (Object.keys(body).length === 0 && !changedNow.current && !waitingDraft.current && !lostNow.current.length) return navigate(coursePath)
       const sent = edits.current
       if (Object.keys(body).length > 0) await api(`/activities/${view.id}`, 'PATCH', body)
+      // 改了名稱就補翻標題；不讓老師等，翻不成學生看原文
+      if (body.title !== undefined) void translateMissing('activities', view.id).catch(() => 0)
       await saveMaterials(view.id)
       if (stopForLost()) {
         await recovery.saveNow()
@@ -756,6 +764,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
             removed={view?.status === 'ended'} copiedFromEnded={navState?.copiedFromEnded === true && materials.length === 0}
             importing={importing} importFailed={importFailed} lost={lostMaterials.map(item => item.title)}
             loading={materialsLoading} blocked={busy || trial.busy} onWork={trackMaterialWork} />}
+        {view && !readonlyAll && <TranslationsCard kind="activities" id={view.id} dirty={dirty} busy={busy}
+          version={`${view.draft_version}:${view.draft.title}:${publishing?.step ?? ''}`} />}
       </div>
       {mode === 'new' && <QuestionSidebar
         courseId={course.id}

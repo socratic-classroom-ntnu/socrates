@@ -265,3 +265,19 @@ test('every language has the new notices', () => {
     for (const text of [editor.notices.noReasons, editor.notices.draftChanged, teach.cards.noReasons, teach.cards.draftChanged, teach.cards.notPublished]) expect(text).toBeTruthy()
   }
 })
+
+test('a missing translation is asked for before publishing, and publishing goes on when it fails', async () => {
+  const cell = { field: 'title', status: 'missing', origin: null, text: '', source_hash: 'a'.repeat(64), previous_text: null, over_limit: false, max_length: 80, editable: true }
+  const failed = { ...cell, status: 'failed' }
+  const translations = (value: typeof cell) => ({ enabled: true, connected: true, locales: [{ locale: 'en', fields: [value], available_actions: ['generate', 'edit'] }] })
+  let asked = false
+  const calls = open(view(), {
+    'GET /activities/a-1/translations': () => translations(asked ? failed : cell),
+    'POST /activities/a-1/translations/en': () => { asked = true; throw new ApiError(504, 'timeout') },
+    'POST /activities/a-1/expansion': view({ expansion }),
+  })
+  await press('建立活動')
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
+  expect(posts(calls)).toEqual(['POST /activities/a-1/expansion', 'POST /activities/a-1/translations/en', 'POST /activities/a-1/publish'])
+  expect(await screen.findByRole('alert')).toHaveTextContent('有 1 種語言沒翻成，學生會看到原文。')
+})

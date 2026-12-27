@@ -67,7 +67,7 @@ export function ReviewSection({ attempt }: { attempt: Attempt }) {
       <h2>{t('transcript.review.unconfirmedTitle')}</h2>
       <div className="tc-grid">
         {attempt.scenarios.filter(scenario => scenario.confirmed_summary).map(scenario => <article key={scenario.id} className="tc-card tc-card--small">
-          <h3>{t('transcript.scenarioNamed', { number: scenario.index + 1, name: scenarioName(scenario.text) })}</h3>
+          <h3>{t('transcript.scenarioNamed', { number: scenario.index + 1, name: scenarioName(scenario.original_text ?? scenario.text) })}</h3>
           <span className="tc-tag tc-tag--ok">✓ {t('transcript.review.confirmed')}</span>
           <p className="tc-card__strong"><Written text={scenario.confirmed_summary?.current_position ?? ''} /><Translated of={`summary:${scenario.index}`} part="current_position" /></p>
           <p><Written text={scenario.confirmed_summary?.reason_summary ?? ''} /><Translated of={`summary:${scenario.index}`} part="reason_summary" /></p>

@@ -902,6 +902,15 @@ describe('translating the dialogue', () => {
     expect(within(await track()).getByText('Do not pull').closest('.tt-row__stance')).not.toBeNull()
   })
 
+  test('the unconfirmed review cards name a translated scenario in the teacher’s words', async () => {
+    const data = unconfirmed()
+    data.scenarios[0] = { ...data.scenarios[0], text: 'Un tranvía sin frenos.', original_text: '失控的電車。' }
+    open({ ...transcript({ attempt: data }), translations: {}, translation: state() })
+    const c = await chat()
+    expect(within(c).getByRole('heading', { name: /失控的電車/ })).toBeInTheDocument()
+    expect(within(c).queryByRole('heading', { name: /Un tranvía/ })).toBeNull()
+  })
+
   test('switched off: no button; a scenario read in translation shows its original too', async () => {
     open({
       ...transcript({ attempt: attempt({ scenarios: [scenario(0, { text: 'Un tranvía.', original_text: '一輛電車。' })] }) }),

@@ -44,6 +44,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
 import opencc  # type: ignore[import-untyped]  # ships no type hints
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.modules.ai_providers import service as ai_service
 from app.modules.ai_providers.service import LiveEvent, VoiceConfig, record_direct_call_audit
@@ -96,6 +97,11 @@ LEAVE_SECONDS = 20.0
 # Both providers use end-of-speech detection. Allow a short interval for the final audio
 # to be recognised even before the provider first reports speech.
 INPUT_GRACE_SECONDS = 2.0
+
+# Whether the course (or the private dialogue) still exists is asked every second beside the
+# conversation (watch). Speech in an ordinary course goes on that answer while it is this recent;
+# with nothing newer it waits for one. What is stored is checked in its own transaction.
+SEEN_SECONDS = 3.0
 
 _SENTENCE_END = re.compile(r"[。！？!?.；;…]")
 _TO_TRADITIONAL = opencc.OpenCC("s2t")
@@ -272,6 +278,8 @@ class VoiceRelay:
         self.key: str | None = None  # the pending turn's key, to give it up when no reply comes
         # Token usage each voice model session reported, for the cost readback (one per scenario).
         self.usage: list[dict[str, Any]] = []
+        self.practice = False
+        self.seen_at = float("-inf")
         # Replies are numbered by the turn_complete messages the browser got before them: the
         # browser's report names the reply it stopped. The last finished reply may still be
         # playing when the student talks over it.
@@ -292,19 +300,31 @@ class VoiceRelay:
         return await asyncio.to_thread(run)
 
     async def _scenario(self) -> tuple[str, str]:
-        def read(db: Any, account: Account) -> tuple[str, str, str]:
+        def read(db: Any, account: Account) -> tuple[str, str, str, bool]:
             row = service._locked_attempt(db, account, self.attempt_id)
             a = service._state(row)
-            return a.state, a.progress[a.scenario_index].text, voice_turns.locale_of(account)
+            private = practice_records.private_course_for_attempt(db, account.id, row.id)
+            return (
+                a.state,
+                a.progress[a.scenario_index].text,
+                voice_turns.locale_of(account),
+                private is not None,
+            )
 
-        state, scenario, self.locale = await self._db(read)
+        state, scenario, self.locale, self.practice = await self._db(read)
         return state, scenario
 
     async def _ensure_visible(self) -> None:
         """The student may delete a private dialogue, a teacher the whole course, at any moment."""
+        if self.practice or time.monotonic() - self.seen_at >= SEEN_SECONDS:
+            await self._look()
+
+    async def _look(self) -> None:
+        asked = time.monotonic()
         await service.ensure_prepared_attempt_visible(
             {"account_id": self.account_id, "attempt_id": self.attempt_id}
         )
+        self.seen_at = asked
 
     async def _open(self, scenario: str, history: str = "") -> LiveSession | None:
         await self._ensure_visible()
@@ -358,12 +378,14 @@ class VoiceRelay:
         while self.ended is None and not self.stopped:
             await sleep(every)
             try:
-                await self._ensure_visible()
+                await (self._ensure_visible() if self.practice else self._look())
             except DomainError as refused:
                 if refused.code != "SOLO_ATTEMPT_NOT_FOUND":
                     raise
                 await self._end("unavailable")
                 return
+            except SQLAlchemyError:
+                continue  # asked again in a second; meanwhile speech waits once seen_at is old
             await self._tick()
 
     async def _tick(self) -> None:
@@ -742,6 +764,8 @@ class VoiceRelay:
         t.allowed_bytes = t.audio_bytes * upto / max(len(t.text), 1) - HOLD_BACK_BYTES
         t.released = t.text[:upto]
         await self._ensure_visible()
+        if t.interrupted or self.ended is not None or self.stopped:
+            return  # cut or ended while it was asked: the whole sentence must not follow that
         caption: dict[str, Any] = {"type": "caption", "text": to_script(t.released, self.locale)}
         if t.opening:
             caption["opening"] = True
@@ -892,7 +916,8 @@ class VoiceRelay:
 
     async def _send(self, text: str) -> None:
         await self._ensure_visible()
-        assert self.live is not None
+        if self.live is None:
+            return  # closed while it was asked
         await self.live.send_text(text)
 
     async def _say(self, text: str) -> None:

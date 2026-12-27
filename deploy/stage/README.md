@@ -92,6 +92,22 @@ Stage 預設 `SOCRATES_MAIL_TRANSPORT=resend`，只需 Resend 的三個值。
 stage 目前的部署路徑（見最上方〈目前的部署方式〉）。transport 放進 backend Deployment 的環境變數，
 憑證放進 SOPS Secret。Secret 的 `envFrom` 更新後須重啟 backend，才會載入新值。
 
+### 執行身分與 port
+
+兩個 image 都不用 root 執行，UID 固定寫成數字，叢集可以設 `runAsNonRoot: true`：
+
+| image | UID:GID | port | 執行時要能寫的路徑 |
+|---|---|---|---|
+| backend | `10001:10001` | 8000 | `/tmp` |
+| frontend | `101:101` | 80 與 8080（內容相同） | `/etc/nginx/conf.d`、`/var/cache/nginx`、`/tmp` |
+
+- 前端同時聽 80 與 8080，Service 的 `targetPort` 接哪個都可以；建議改接 8080。
+  80 要等所有環境（含還開著的 PR 預覽）都改接 8080 之後才能拿掉。
+- 前端靠 nginx 執行檔上的 `NET_BIND_SERVICE` 開 80。容器若設 `capabilities.drop: [ALL]` 而沒有加回這一項，前端起不來；
+  若設 `allowPrivilegeEscalation: false`，要節點允許一般使用者開低位 port（`net.ipv4.ip_unprivileged_port_start` ≤ 80），否則也起不來。
+- 不要用 `runAsUser` 改成別的 UID：前端會寫不了 `conf.d`，產生不出站台設定。
+- 要開 `readOnlyRootFilesystem` 時，上表的路徑要各掛一個執行身分寫得進去的 `emptyDir`。
+
 ### 上傳大小與逾時（AI 出題）
 
 前端 image 的 nginx（`nginx.conf.template`）全站只收 2 MB、等 130 秒；只有

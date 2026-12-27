@@ -17,6 +17,7 @@ from app.modules.llm_runtime.prompts import (  # noqa: E402
     compile_program as compile_program,
 )
 from app.modules.llm_runtime import evals as _evals  # noqa: E402
+from app.modules.llm_runtime import translation as translation  # noqa: E402
 
 # The eval set and its scorer, for the 後台 report (admin) as for tests/evals/run_evals.py.
 EVAL_DEFAULT_LOCALE = _evals.DEFAULT_LOCALE

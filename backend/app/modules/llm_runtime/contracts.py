@@ -529,6 +529,21 @@ class SourceTranslation(Strict):
     pages: list[TranslatedPage] = Field(max_length=10)
 
 
+class TranslatedItem(Strict):
+    """One text of content_translation: id is the input's; source_language is the language the
+    text was written in (BCP 47); text is it in output_locale."""
+
+    id: str = Field(min_length=1, max_length=40)
+    source_language: str = Field(min_length=2, max_length=20)
+    text: str = Field(max_length=20000)
+
+
+class ContentTranslationResult(Strict):
+    """content_translation output: what teachers and students wrote, each in output_locale."""
+
+    items: list[TranslatedItem] = Field(max_length=200)
+
+
 class WebResearch(Strict):
     """activity_research output: a briefing written from a web search, and the pages the
     provider says it rests on. Built by the provider adapter from the answer and its citations."""

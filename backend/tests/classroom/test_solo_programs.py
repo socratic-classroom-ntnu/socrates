@@ -46,6 +46,7 @@ INPUTS = {
     ),
     "source_translation": ("pages", "output_locale"),
     "term_rewrite": ("terms", "output_locale"),
+    "content_translation": ("items", "output_locale"),
 }
 CITING = ("final_summary", "radar_scoring")
 

@@ -5,6 +5,7 @@ from pathlib import Path
 from app.modules.llm_runtime.contracts import (
     ActivityDraftOutput,
     ActivityExpansion,
+    ContentTranslationResult,
     DynamicResult,
     GroupTutorTurn,
     FinalSummary,
@@ -54,6 +55,7 @@ SCHEMAS = {
     "ResearchScreen": ResearchScreen,
     "SourceTranslation": SourceTranslation,
     "TermRewrite": TermRewrite,
+    "ContentTranslationResult": ContentTranslationResult,
 }
 
 
@@ -82,6 +84,8 @@ JOB_KINDS = (
 # student_terms searches for 名詞解釋: the scenario's terms, each with a short plain meaning and its
 # page; term_rewrite says each meaning again, plainly and within the limit; source_translation puts a cited
 # page left in another language into the student's.
+# content_translation translates what people wrote for another reader: a question and a course's
+# name and intro for students, a student's dialogue for the course's teacher (translation.py).
 REQUEST_PROGRAMS = (
     "ai_script_authoring",
     "solo_tutor",
@@ -102,6 +106,7 @@ REQUEST_PROGRAMS = (
     "student_terms",
     "source_translation",
     "term_rewrite",
+    "content_translation",
 )
 # L0 路由；compile_program 依角色載入 L1＋L2（app/modules/llm_runtime/iron_rules.py）。
 IRON_RULES_SKILL = "iron-rules/ROUTER.json"

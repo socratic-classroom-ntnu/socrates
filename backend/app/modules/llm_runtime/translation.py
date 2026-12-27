@@ -1,0 +1,220 @@
+"""Translating what teachers and students wrote (content_translation), for whoever reads it.
+
+The caller owns the storage and the connections; this is the call itself: each connection in turn
+for the texts still missing, every text checked for the language it claims to be in. Nothing of
+the texts is recorded or logged (record_content=False): only ids, languages and reason codes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import re
+import time
+from dataclasses import dataclass
+from functools import partial
+from typing import Any, Literal
+
+from app.modules.ai_providers.service import provider_generate, record_direct_call_audit
+from app.modules.llm_runtime import iron_rules
+from app.modules.llm_runtime.contracts import ContentTranslationResult
+from app.modules.llm_runtime.prompts import compile_program
+from app.modules.platform.env import env_str
+
+logger = logging.getLogger(__name__)
+
+PROGRAM = "content_translation"
+# The solo activity's model role, so a teacher needs no extra setting.
+ROLE = "socratic_tutor"
+LOCALES = ("zh-Hant", "zh-Hans", "en", "es")
+DEFAULT_LOCALE = "zh-Hant"
+TIMEOUT_SECONDS = 60
+# A pending translation older than this was lost with its request and may be taken over.
+CLAIM_SECONDS = 180
+MIN_OUTPUT_TOKENS = 2048
+MAX_OUTPUT_TOKENS = 16000
+# An unchanged reply this long was not translated (short ones may be a name, the same in both).
+UNCHANGED_LIMIT = 40
+
+Outcome = Literal["ready", "same", "failed"]
+
+
+@dataclass(frozen=True)
+class Translated:
+    status: Outcome
+    text: str = ""
+
+
+@dataclass(frozen=True)
+class Request:
+    """One compiled call: built inside a transaction, sent outside it."""
+
+    target: str
+    texts: dict[str, str]
+    messages: list[dict[str, Any]]
+    schema: Any
+
+
+def enabled() -> bool:
+    """SOCRATES_TRANSLATION=off: no provider call, and every reader gets the original."""
+    return env_str("SOCRATES_TRANSLATION").strip().lower() != "off"
+
+
+def locale_or_default(locale: str | None) -> str:
+    return locale if locale in LOCALES else DEFAULT_LOCALE
+
+
+def source_hash(text: str) -> str:
+    return hashlib.sha256(text.strip().encode()).hexdigest()
+
+
+# Names in brackets and quoted words keep their own language: not counted by the language check.
+_KEPT = re.compile(r'（[^）]*）|\([^)]*\)|「[^」]*」|『[^』]*』|“[^”]*”|«[^»]*»|"[^"]*"')
+
+
+def reads_as(text: str, locale: str) -> bool:
+    """The iron rules' language check on what the translator wrote itself."""
+    own = _KEPT.sub(" ", text)
+    return iron_rules.in_locale(own if any(c.isalpha() for c in own) else text, locale)
+
+
+def _han_locale(text: str) -> str:
+    hans = not iron_rules.in_locale(text, "zh-Hant") and iron_rules.in_locale(text, "zh-Hans")
+    return "zh-Hans" if hans else "zh-Hant"
+
+
+_SPANISH = re.compile(
+    r"[¿¡ñáéíóú]|\b(el|los|las|una|que|qué|por|para|porque|pero|como|del|yo|tú|es|no sé)\b",
+    re.IGNORECASE,
+)
+
+
+def guess_locale(text: str) -> str:
+    """Which of the four languages a text is most likely in, from its letters alone. Only a first
+    guess at which language needs no translation; the model's own answer decides."""
+    han = sum("\u3400" <= c <= "\u9fff" for c in text)
+    latin = sum(c.isalpha() and c < "\u0250" for c in text)
+    if han * 3 >= latin and han:
+        return _han_locale(text)
+    return "es" if len(_SPANISH.findall(text)) >= 2 else "en"
+
+
+def source_locale(reported: str, text: str) -> str:
+    """The model's BCP 47 code as one of the four locales, or as it is."""
+    parts = reported.strip().replace("_", "-").lower().split("-")
+    if parts[0] in ("en", "es"):
+        return parts[0]
+    if parts[0] == "zh":
+        variant = iron_rules.han_variant(reported)
+        return f"zh-{variant}" if variant else _han_locale(text)
+    return reported.strip()
+
+
+def judge(target: str, original: str, reported: str, translated: str) -> Translated:
+    source = source_locale(reported, original)
+    if source == target and reads_as(original, target):
+        return Translated("same")
+    text = translated.strip()
+    unchanged = (
+        text == original.strip()
+        and len(text) > UNCHANGED_LIMIT
+        and not (source.startswith("zh") and target.startswith("zh"))
+    )
+    if not text or unchanged or not reads_as(text, target):
+        return Translated("failed")
+    return Translated("ready", text)
+
+
+def prepare(db: Any, texts: dict[str, str], target: str) -> Request:
+    """``texts`` is id → text; the ids are the caller's own short ones, never database ids."""
+    context = {
+        "items": [{"id": key, "text": value} for key, value in texts.items()],
+        "output_locale": target,
+    }
+    messages, schema, _ = compile_program(db, PROGRAM, context)
+    return Request(target, dict(texts), messages, schema)
+
+
+def output_tokens(texts: dict[str, str]) -> int:
+    length = sum(len(value) for value in texts.values())
+    return min(MAX_OUTPUT_TOKENS, max(MIN_OUTPUT_TOKENS, length * 4 + 1024))
+
+
+def _messages(request: Request, texts: dict[str, str]) -> list[dict[str, Any]]:
+    body = {
+        "items": [{"id": key, "text": value} for key, value in texts.items()],
+        "output_locale": request.target,
+    }
+    return [request.messages[0], {"role": "user", "content": json.dumps(body, ensure_ascii=False)}]
+
+
+async def _no_delta(_: str) -> None:
+    return None
+
+
+async def translate(
+    request: Request, bindings: list[dict[str, Any]], *, actor_id: str, endpoint: str
+) -> dict[str, Translated]:
+    """Every id of the request, ready, same or failed. A connection that fails, or leaves a text
+    out or in the wrong language, hands what is missing to the next one."""
+    out = {key: Translated("failed") for key in request.texts}
+    missing = dict(request.texts)
+    for binding in bindings:
+        if not missing:
+            break
+        started = time.monotonic()
+        audit: dict[str, Any] | None = None
+        reason: str | None = None
+        try:
+            raw, audit = await asyncio.wait_for(
+                iron_rules.guarded_generate(
+                    binding,
+                    _messages(request, missing),
+                    request.schema,
+                    _no_delta,
+                    kind=PROGRAM,
+                    context={"output_locale": request.target},
+                    generate=partial(provider_generate, max_output_tokens=output_tokens(missing)),
+                    record_content=False,
+                ),
+                TIMEOUT_SECONDS,
+            )
+            result = ContentTranslationResult.model_validate(raw)
+            seen: set[str] = set()
+            for item in result.items:
+                # Only the ids sent out; the first answer for each.
+                if item.id not in missing or item.id in seen:
+                    continue
+                seen.add(item.id)
+                out[item.id] = judge(
+                    request.target, request.texts[item.id], item.source_language, item.text
+                )
+            missing = {k: v for k, v in missing.items() if out[k].status == "failed"}
+            if missing:
+                reason = "TRANSLATION_INCOMPLETE"
+        except Exception as exc:  # noqa: BLE001 — any failure moves on to the next connection
+            reason = (
+                "PROVIDER_TIMEOUT"
+                if isinstance(exc, TimeoutError)
+                else iron_rules.failure_code(exc)
+            )
+        record_direct_call_audit(
+            actor_id=actor_id,
+            endpoint=endpoint,
+            role=ROLE,
+            binding=binding,
+            state="FAILED" if reason else "READY",
+            audit=audit,
+            reason_code=reason,
+            latency_ms=round((time.monotonic() - started) * 1000),
+        )
+        if reason:
+            logger.warning(
+                "translation failed: endpoint=%s locale=%s reason=%s",
+                endpoint,
+                request.target,
+                reason,
+            )
+    return out

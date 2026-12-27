@@ -130,7 +130,7 @@ class TeacherTrial(Base):
         String(36), ForeignKey("accounts.id", name="fk_teacher_trials_teacher_id"), index=True
     )
     title: Mapped[str] = mapped_column(String(40))
-    scenario: Mapped[str] = mapped_column(String(300))
+    scenario: Mapped[str] = mapped_column(String(1500))
     from_bank: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
 

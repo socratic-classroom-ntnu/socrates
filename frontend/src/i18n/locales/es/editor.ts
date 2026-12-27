@@ -58,6 +58,7 @@ const editor: Shape<typeof zhHant> = {
     expand: 'Expandir «{{name}}»',
   },
   fields: {
+    count: '{{count}}/{{max}} caracteres',
     required: '(obligatorio)',
     title: 'Nombre de la actividad',
     scenario: 'Escenario',
@@ -81,6 +82,7 @@ const editor: Shape<typeof zhHant> = {
     missing: 'está sin completar',
     beforeStart: 'debe ser posterior al inicio',
     past: 'ya pasó',
+    tooLong: 'Supera el límite. Acórtalo antes de guardar.',
   },
 };
 export default editor;

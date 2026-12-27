@@ -55,6 +55,7 @@ export default {
     expand: '展開「{{name}}」',
   },
   fields: {
+    count: '{{count}}／{{max}} 字',
     required: '（必填）',
     title: '活動名稱',
     scenario: '情境描述',
@@ -78,5 +79,6 @@ export default {
     missing: '還沒填',
     beforeStart: '要晚於開始時間',
     past: '已經過了',
+    tooLong: '超過字數上限，請刪減後再儲存',
   },
 };

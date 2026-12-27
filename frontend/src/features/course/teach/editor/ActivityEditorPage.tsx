@@ -15,19 +15,20 @@ import { Button, ButtonLink, describedBy, Field, FieldError, FieldHint, FormErro
 import type { AiMaterial } from '../../bank/AiDraftPanel'
 import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type TrialSource } from '../../bank/Trial'
-import { clipQuestion, pyStrip } from '../../bank/sameQuestion'
+import { pyStrip } from '../../bank/sameQuestion'
 import { ActivityGone, isNotFound } from '../ActivityGone'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
 import { dismissPublishing, isRunning, publishActivity, usePublishing } from '../publishActivity'
 import { activityDraftKey, type DraftMaterials, type LostMaterial } from './draftStorage'
 import {
-  type ActivityForm, emptyForm, fromDraft, fromEpochSeconds, LIMITS, type Problem, problemsFrom422, toDraft,
+  type ActivityForm, emptyForm, fromDraft, fromEpochSeconds, LIMITS, type Problem, problemsFrom422, toDraft, tooLong,
   toEpochSeconds, validate,
 } from './editorState'
 import { ErrorSummary } from './ErrorSummary'
 import { MATERIAL_LIMITS, MaterialsCard } from './MaterialsCard'
 import { type AiMaterialState, dismissKeys, emptyAiState, presentKeys, readMaterialSnapshot, saveMaterialSnapshot } from './aiMaterials'
 import { locate } from './problemText'
+import { scenarioLimit, textLength } from './scenarioLimit'
 import { useActivityDraftRecovery } from './useActivityDraftRecovery'
 import { questionSource, useQuestionPrefill } from './useQuestionPrefill'
 import '../../../../styles/editor.css'
@@ -387,7 +388,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   const trialScenario = pyStrip(form.scenario)
   // 試答的「老師的資料」就是目前清單上勾了「給學生看」的資料（試答時複製一份，不動這裡的）
   const forStudents = (items: ActivityMaterial[]) => items.filter(item => item.visible).map(item => item.id)
-  const trialSource: TrialSource | null = trialTitle && trialScenario && trialTitle.length <= LIMITS.title && trialScenario.length <= LIMITS.scenario
+  const trialSource: TrialSource | null = trialTitle && trialScenario && tooLong(form).length === 0
     && !importing
     ? { kind: 'typed', title: trialTitle, scenario: trialScenario, materialIds: forStudents(materials) } : null
   /** 先試一次：等上傳、加連結、AI 帶入都回來，試答的「老師的資料」用那時的清單。 */
@@ -434,7 +435,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   function applyQuestion(question: { title: string; scenario: string }, from: 'bank' | 'ai' = 'bank') {
     if (from === 'ai') setAiFilled(current => current + 1)
     edits.current += 1
-    setForm(current => ({ ...current, ...clipQuestion(question) }))
+    setForm(current => ({ ...current, title: question.title, scenario: question.scenario }))
     setDirty(true)
     setClientProblems([])
     setServerProblems([])
@@ -620,7 +621,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     navigate(coursePath)
   }
 
-  const fieldError = (field: string) => { const p = problems.find(x => x.field === field); return p ? locate(p, t).message : null }
+  const fieldError = (field: string) => { const p = [...tooLong(form), ...problems].find(x => x.field === field); return p ? locate(p, t).message : null }
+  const count = (value: string, max: number) => value ? t('fields.count', { count: textLength(value), max }) : undefined
   const startEditable = mode === 'new' || mode === 'draft' || (mode === 'published' && view?.status === 'scheduled')
   const readonlyAll = mode === 'readonly'
   // 讀網址帶的題目時表單先不能編輯
@@ -690,7 +692,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     {publishFailed && <p className="editor-banner editor-banner--warn" role="status">{t('notices.publishFailed')}</p>}
     {!publishFailed && mode === 'published' && view?.has_unpublished_changes && <p className="editor-banner editor-banner--warn">{t('notices.pending')}</p>}
     {banner}
-    {problems.length > 0 && <ErrorSummary />}
+    {problems.some(p => p.kind !== 'tooLong') && <ErrorSummary />}
     {failure !== null && <FormError role="alert">{errorMessage(t, failure)}</FormError>}
     {prefilling && <p className="editor-banner" role="status">{t('prefill.loading')}</p>}
     {prefill.status === 'notFound' && <FormError role="alert">{t('prefill.notFound')}</FormError>}
@@ -732,13 +734,13 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
               </fieldset>
             </div>
             {!readonlyAll && <FieldHint id="editor-window-hint">{mode === 'locked' ? t('fields.lockedWindowHint') : t('fields.windowHint')}</FieldHint>}
-            <EditorField id="title" label={t('fields.title')} required error={fieldError('title')} t={t}>
-              <input id="title" className={highlight ? 'editor-ai-filled' : undefined} value={form.title} maxLength={LIMITS.title} readOnly={frozen}
+            <EditorField id="title" label={t('fields.title')} required error={fieldError('title')} hint={count(form.title, LIMITS.title)} t={t}>
+              <input id="title" className={highlight ? 'editor-ai-filled' : undefined} value={form.title} readOnly={frozen}
                 aria-invalid={fieldError('title') ? true : undefined} aria-describedby={describedBy(fieldError('title') && 'title-error')} onChange={event => change({ ...form, title: event.target.value })} />
             </EditorField>
             <div className="editor-scenario">
-              <EditorField id="scenario" label={t('fields.scenario')} required error={fieldError('scenario')} t={t}>
-                <textarea id="scenario" className={highlight ? 'editor-scenario__input editor-ai-filled' : 'editor-scenario__input'} rows={4} value={form.scenario} maxLength={LIMITS.scenario} readOnly={frozen || mode === 'locked'}
+              <EditorField id="scenario" label={t('fields.scenario')} required error={fieldError('scenario')} hint={count(form.scenario, scenarioLimit(form.scenario))} t={t}>
+                <textarea id="scenario" className={highlight ? 'editor-scenario__input editor-ai-filled' : 'editor-scenario__input'} rows={4} value={form.scenario} readOnly={frozen || mode === 'locked'}
                   aria-invalid={fieldError('scenario') ? true : undefined} aria-describedby={describedBy(fieldError('scenario') && 'scenario-error')} onChange={event => change({ ...form, scenario: event.target.value })} />
               </EditorField>
               {/* 先試一次（Figma 1721-10955）：用目前兩欄的內容，還沒存也可以；不記試答紀錄 */}

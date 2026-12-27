@@ -141,7 +141,7 @@ class TeacherBankItem(Base):
         String(36), ForeignKey("accounts.id", name="fk_teacher_bank_items_owner_id")
     )
     title: Mapped[str] = mapped_column(String(40))
-    scenario: Mapped[str] = mapped_column(String(300))
+    scenario: Mapped[str] = mapped_column(String(1500))
     # Last time it was put into the bank (created, edited, saved from the store, or banked again
     # by creating an activity): the list shows the latest first.
     banked_at: Mapped[float] = mapped_column(Float)

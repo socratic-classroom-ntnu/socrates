@@ -1,4 +1,4 @@
-import { clipQuestion, isApplied, matchesSearch, pyStrip, sameQuestion } from './sameQuestion'
+import { isApplied, matchesSearch, pyStrip, sameQuestion } from './sameQuestion'
 
 describe('pyStrip', () => {
   it('drops the same leading and trailing whitespace as Python str.strip()', () => {
@@ -31,10 +31,9 @@ describe('matchesSearch', () => {
 })
 
 describe('isApplied', () => {
-  it('compares with the question as the editor took it, cut to the activity limits', () => {
-    const long = { title: 'T'.repeat(45), scenario: 'S'.repeat(310) }
-    expect(clipQuestion(long)).toEqual({ title: 'T'.repeat(40), scenario: 'S'.repeat(300) })
-    expect(isApplied(clipQuestion(long), long)).toBe(true)
-    expect(isApplied({ title: 'T'.repeat(39), scenario: 'S'.repeat(300) }, long)).toBe(false)
+  it('compares the whole question: nothing is cut when it is used', () => {
+    const long = { title: 'A long question', scenario: 'word '.repeat(240) + 'end' }
+    expect(isApplied({ ...long }, long)).toBe(true)
+    expect(isApplied({ ...long, scenario: long.scenario.slice(0, 300) }, long)).toBe(false)
   })
 })

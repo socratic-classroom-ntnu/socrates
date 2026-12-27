@@ -58,6 +58,7 @@ const editor: Shape<typeof zhHant> = {
     expand: '展开「{{name}}」',
   },
   fields: {
+    count: '{{count}}／{{max}} 字',
     required: '（必填）',
     title: '活动名称',
     scenario: '情境描述',
@@ -81,6 +82,7 @@ const editor: Shape<typeof zhHant> = {
     missing: '还没填',
     beforeStart: '要晚于开始时间',
     past: '已经过了',
+    tooLong: '超过字数上限，请删减后再保存',
   },
 };
 export default editor;

@@ -150,9 +150,10 @@ test('the editor has a name and a scenario input and no question, option or pane
   // 給學生看的資料只多一個貼網址的欄位，沒有「給學生的話」之類的其他欄位
   expect(screen.getAllByRole('textbox')).toEqual([name, scenario, screen.getByLabelText('貼上網址')])
   expect(name.tagName).toBe('INPUT')
-  expect(name).toHaveAttribute('maxlength', '40')
   expect(scenario.tagName).toBe('TEXTAREA')
-  expect(scenario).toHaveAttribute('maxlength', '300')
+  // 超過上限不截斷，改成顯示字數並擋下儲存
+  expect(name).not.toHaveAttribute('maxlength')
+  expect(scenario).not.toHaveAttribute('maxlength')
   expect(screen.queryByLabelText(/^主題方向/)).toBeNull()
   expect(screen.queryByRole('button', { name: /新增空白題目|增加選項/ })).toBeNull()
   // 分頁只有題庫 2/3 的右側欄那兩個（舊的題目／選項面板已經拿掉）
@@ -609,16 +610,29 @@ describe('pick a question while creating (題庫 2/3)', () => {
     expect(screen.queryByRole('button', { name: '已帶入' })).toBeNull()
   })
 
-  // #289 review：題目超過活動上限時，帶入的是截過的內容；「已帶入」也要拿截過的比，不然卡片永遠是「使用這題」、每按一次都問要不要取代
-  test('a question longer than the limits is cut on use and still shows 已帶入', async () => {
-    const long = { id: 't-long', title: 'T'.repeat(45), body: 'S'.repeat(310), category: 'life', recommended: true }
-    openNew({ 'GET /solo/practice/bank': [long] })
-    const use = await cardButton('T'.repeat(45))
+  // 英、西文題目比中文長：整題帶入，一個字都不截，帶入後顯示「已帶入」、字數和自己的上限
+  test('a long English question is used whole and can be saved', async () => {
+    const body = 'word '.repeat(240) + 'Would you?'
+    openNew({ 'GET /solo/practice/bank': [{ id: 't-long', title: 'Long one', body, category: 'life', recommended: true }] })
+    const use = await cardButton('Long one')
     await act(async () => { fireEvent.click(use) })
-    expect(nameField()).toHaveValue('T'.repeat(40))
-    expect(scenarioField()).toHaveValue('S'.repeat(300))
+    expect(scenarioField()).toHaveValue(body)
+    expect(screen.getByText(`${body.length}／1500 字`)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '已帶入' })).toBeDisabled()
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByText('超過字數上限，請刪減後再儲存')).toBeNull()
+  })
+
+  test('text of the teacher over the limit is kept, counted and not saved', async () => {
+    const calls = openNew()
+    await screen.findByLabelText(/^活動名稱/)
+    type('題'.repeat(41), '字'.repeat(301))
+    expect(nameField()).toHaveValue('題'.repeat(41))
+    expect(scenarioField()).toHaveValue('字'.repeat(301))
+    expect(screen.getByText('41／40 字')).toBeInTheDocument()
+    expect(screen.getByText('301／300 字')).toBeInTheDocument()
+    expect(screen.getAllByText('超過字數上限，請刪減後再儲存')).toHaveLength(2)
+    await click('儲存至活動列表')
+    expect(calls.filter(call => call.key.startsWith('POST /courses/'))).toEqual([])
   })
 
   test('only spaces counts as empty', async () => {

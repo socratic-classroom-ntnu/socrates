@@ -1,10 +1,12 @@
 """Public course-management contracts: activity status from server time, the teacher actions each
 status allows, and the request/response models."""
 
+import re
 from typing import Annotated, Literal, Protocol
 
 from fastapi import UploadFile
-from pydantic import Field, StringConstraints, field_validator, model_validator
+from pydantic import AfterValidator, Field, StringConstraints, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 from sqlalchemy.orm import Session
 
 from app.modules.identity_access.contracts import AccountView, Locale
@@ -188,12 +190,49 @@ class GuestJoinResult(Strict):
     activity_status: Literal["scheduled", "open", "ended"] | None
 
 
+SCENARIO_MAX = 1500
+_HAN_SCENARIO_MAX = 300
+_HAN = re.compile("[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af]")
+
+
+def scenario_limit(text: str) -> int:
+    """How long this scenario may be: 300 characters when it is mostly Chinese, else 1500, since
+    the same passage takes three to four times as many letters. Each Han character counts as one
+    word, so a few foreign words (or a few Han characters) do not change the answer. The page
+    applies the same rule (scenarioLimit.ts); both are tested on scenarioLimit.cases.json."""
+    han = words = 0
+    in_word = False
+    for char in text:
+        is_han = _HAN.match(char) is not None
+        letter = char.isalpha() and not is_han
+        han += is_han
+        words += letter and not in_word
+        in_word = letter
+    return _HAN_SCENARIO_MAX if han > words else SCENARIO_MAX
+
+
+def _within_limit(text: str) -> str:
+    limit = scenario_limit(text)
+    if len(text) > limit:
+        raise PydanticCustomError(
+            "string_too_long",
+            "String should have at most {max_length} characters",
+            {"max_length": limit},
+        )
+    return text
+
+
+Scenario = Annotated[
+    str, Field(min_length=1, max_length=SCENARIO_MAX), AfterValidator(_within_limit)
+]
+
+
 class ActivityDraft(Strict):
     """The activity's name (what cards and students see) and the scenario text the first
     scenario is written from. Incomplete drafts are rejected, never stored."""
 
     title: str = Field(min_length=1, max_length=40)
-    scenario: str = Field(min_length=1, max_length=300)
+    scenario: Scenario
     starts_at: float | None = None
     ends_at: float
 
@@ -378,7 +417,7 @@ class TeacherBankItemInput(Strict):
     """題目名稱＋情境描述, with the same limits as an activity. Both are sent on every write."""
 
     title: str = Field(min_length=1, max_length=40)
-    scenario: str = Field(min_length=1, max_length=300)
+    scenario: Scenario
 
 
 class TeacherBankItemView(Strict):

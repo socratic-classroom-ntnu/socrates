@@ -24,8 +24,21 @@ def _require_student(account: Account) -> None:
         raise DomainError("ACCOUNT_ROLE_FORBIDDEN", 403)
 
 
-def bank_view() -> list[dict]:
-    return [item.model_dump() for item in courses.practice_bank()]
+def bank_view(account: Account) -> list[dict]:
+    """Every topic in the account's language."""
+    rows = []
+    for item in courses.practice_bank():
+        text = item.text(account.locale)
+        rows.append(
+            {
+                "id": item.id,
+                "title": text.title,
+                "body": text.body,
+                "category": item.category,
+                "recommended": item.recommended,
+            }
+        )
+    return rows
 
 
 def _quota(used: int) -> dict:
@@ -63,7 +76,9 @@ def practice_list(db: Session, account: Account, at: float) -> dict:
                 "activity_id": activity.id,
                 "attempt_id": attempt.id,
                 "topic_id": activity.bank_item_id or "",
-                "title": courses.practice_display_title(item, activity.title),
+                "title": courses.practice_display_title(
+                    item, activity.title, activity.draft["scenario"]
+                ),
                 "body": activity.draft["scenario"],
                 "category": item.category if item is not None else None,
                 "status": "completed" if service.is_done(attempt.state) else "in_progress",
@@ -105,10 +120,19 @@ def start_practice(
     if not checked_connection:
         _connected_owner(db)
     if ongoing is not None:
-        return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": False}
-    activity = courses.create_practice_activity(db, course, item, at)
+        opened = courses.get_activity(db, ongoing.activity_id)
+        if not _in_another_language(item, opened.draft["scenario"], account.locale):
+            return {"activity_id": opened.id, "attempt_id": ongoing.id, "resumed": False}
+        # Opened before the language changed and never answered: replaced, so the opening is in
+        # the language the student reads now and the topic still has one unfinished dialogue.
+        courses.delete_activity(db, opened)
+    activity = courses.create_practice_activity(db, course, item, account.locale, at)
     attempt = service.start(db, account, activity.id, at)
     return {"activity_id": activity.id, "attempt_id": attempt["id"], "resumed": False}
+
+
+def _in_another_language(item: courses.BankItem, scenario: str, locale: str | None) -> bool:
+    return scenario != item.text(locale).body and scenario in item.bodies()
 
 
 def _connected_owner(db: Session) -> Account:

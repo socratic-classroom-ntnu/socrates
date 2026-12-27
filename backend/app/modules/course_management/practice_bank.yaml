@@ -7,6 +7,9 @@
 #   body         情境描述（1–300 字），就是活動的唯一輸入，蘇格拉底從它開始
 #   category     life（生命與責任）／honesty（誠實）／self（自我與身分）／tech（科技）
 #   recommended  true 才會出現在推薦題目裡
+#   translations 譯文：zh-Hans、en、es 三種都要有，各有 title 與 body；缺一種或空白服務就起不來。
+#                title 一樣 1–40 字；body 的上限照老師題目的規則（漢字為主 300，否則 1500）
+# title、body（最上層）是繁中原文。改原文時三種譯文要一起改。
 # 順序就是畫面上的順序。
 
 - id: llm-school
@@ -14,36 +17,96 @@
   body: 請問在 2026 年的現在，我們在學校的學習（作業與考試）是不是也要開放使用語言模型作為我們的輔助工具？
   category: tech
   recommended: true
+  translations:
+    zh-Hans:
+      title: 语言模型与学校学习
+      body: 请问在 2026 年的现在，我们在学校的学习（作业与考试）是不是也要开放使用语言模型作为我们的辅助工具？
+    en:
+      title: Language models and learning at school
+      body: Now, in 2026, should our learning at school (homework and exams) also be opened up to using language models as a tool to help us?
+    es:
+      title: Modelos de lenguaje y escuela
+      body: Ahora, en 2026, ¿debería permitirse también en nuestro aprendizaje escolar (tareas y exámenes) el uso de modelos de lenguaje como herramienta de apoyo?
 
 - id: trolley
   title: 電車難題
   body: 一輛失控的電車正駛向五名工人。你站在轉轍器旁，拉下拉桿，電車會轉向另一條軌道，那裡只有一名工人。你會拉下拉桿嗎？
   category: life
   recommended: true
+  translations:
+    zh-Hans:
+      title: 电车难题
+      body: 一辆失控的电车正驶向五名工人。你站在道岔旁，拉下拉杆，电车会转向另一条轨道，那里只有一名工人。你会拉下拉杆吗？
+    en:
+      title: The trolley problem
+      body: A runaway trolley is heading toward five workers. You are standing next to the switch. If you pull the lever, the trolley will turn onto another track, where there is only one worker. Would you pull the lever?
+    es:
+      title: El dilema del tranvía
+      body: 'Un tranvía sin control se dirige hacia cinco trabajadores. Estás junto al cambio de vías: si tiras de la palanca, el tranvía se desviará a otra vía, donde solo hay un trabajador. ¿Tirarías de la palanca?'
 
 - id: lie-to-save-friend
   title: 說謊救朋友
   body: 你的朋友為了躲一個想傷害他的人，躲進了你家。那個人敲門，問你朋友在不在裡面。你會說謊嗎？
   category: honesty
   recommended: true
+  translations:
+    zh-Hans:
+      title: 说谎救朋友
+      body: 你的朋友为了躲一个想伤害他的人，躲进了你家。那个人敲门，问你朋友在不在里面。你会说谎吗？
+    en:
+      title: Lying to save a friend
+      body: Your friend is hiding in your home from someone who wants to hurt them. That person knocks on the door and asks whether your friend is inside. Would you lie?
+    es:
+      title: Mentir para salvar a un amigo
+      body: Un amigo tuyo se ha escondido en tu casa para escapar de alguien que quiere hacerle daño. Esa persona llama a la puerta y te pregunta si tu amigo está dentro. ¿Mentirías?
 
 - id: ship-of-theseus
   title: 忒修斯之船
   body: 一艘船的木板一塊塊換掉，全部換完之後，它還是同一艘船嗎？
   category: self
   recommended: true
+  translations:
+    zh-Hans:
+      title: 忒修斯之船
+      body: 一艘船的木板一块块换掉，全部换完之后，它还是同一艘船吗？
+    en:
+      title: The Ship of Theseus
+      body: A ship's planks are replaced one by one. Once every plank has been replaced, is it still the same ship?
+    es:
+      title: El barco de Teseo
+      body: Las tablas de un barco se van cambiando una por una. Cuando se han cambiado todas, ¿sigue siendo el mismo barco?
 
 - id: experience-machine
   title: 經驗機器
   body: 有一台機器能讓你一輩子都感到幸福，但一切都不是真的。你會接上嗎？
   category: tech
   recommended: true
+  translations:
+    zh-Hans:
+      title: 体验机
+      body: 有一台机器能让你一辈子都感到幸福，但一切都不是真的。你会接上吗？
+    en:
+      title: The experience machine
+      body: There is a machine that can make you feel happy for your whole life, but none of it is real. Would you plug in?
+    es:
+      title: La máquina de experiencias
+      body: Hay una máquina que puede hacer que te sientas feliz toda la vida, pero nada de eso es real. ¿Te conectarías?
 
 - id: footbridge
   title: 天橋上的陌生人
   body: 失控的電車駛向五個人。你站在天橋上，旁邊有一個陌生人，把他推下去就能擋住電車。你會推嗎？
   category: life
   recommended: true
+  translations:
+    zh-Hans:
+      title: 天桥上的陌生人
+      body: 失控的电车驶向五个人。你站在天桥上，旁边有一个陌生人，把他推下去就能挡住电车。你会推吗？
+    en:
+      title: The stranger on the footbridge
+      body: A runaway trolley is heading toward five people. You are standing on a footbridge next to a stranger. Pushing him off would stop the trolley. Would you push him?
+    es:
+      title: El desconocido del puente
+      body: Un tranvía sin control se dirige hacia cinco personas. Estás en un puente peatonal, junto a un desconocido. Empujarlo abajo detendría el tranvía. ¿Lo empujarías?
 
 # 以下 20 題：2026-11 題目蒐集（DC 後端／他組需求區〈【需求】題目蒐集（主流程題庫）〉，
 # 蔡沛倪整理的共用試算表）。title、body 逐字照試算表；出處與備註欄沒有對應欄位，記在每題上方的註解。
@@ -55,6 +118,16 @@
   body: 2025年9月，花蓮馬太鞍溪堰塞湖在颱風豪雨中溢流潰決，洪水沖進光復鄉，造成19人死亡、5人失蹤。潰決前一天已發布紅色警戒、建議強制撤離，但許多居民仍留在家中，事後鄉長等人被起訴。災後社會爭論政府是否該更強硬。支持強制撤離的人認為，生命無法挽回，寧可撤錯也不能撤漏，必要時就該把人帶走。反對的人則指出，撤離範圍兩天內從約700人暴增到約8000人，預測常有誤差，如果一再強迫撤離卻沒出事，民眾會不再相信警報；有些長輩不願離開家園，強迫他們住進收容所，也可能傷害健康與尊嚴。如果你是鄉長，面對堅持不走的長輩，你會強制把他們帶離家園嗎？
   category: life
   recommended: true
+  translations:
+    zh-Hans:
+      title: 堰塞湖要溃决了，该不该把不愿走的人强制带走？
+      body: 2025年9月，花莲马太鞍溪堰塞湖在台风暴雨中漫溢溃决，洪水冲进光复乡，造成19人死亡、5人失踪。溃决前一天已发布红色警戒、建议强制撤离，但许多居民仍留在家中，事后乡长等人被起诉。灾后社会争论政府是否该更强硬。支持强制撤离的人认为，生命无法挽回，宁可撤错也不能漏撤，必要时就该把人带走。反对的人则指出，撤离范围两天内从约700人激增到约8000人，预测常有误差，如果一再强迫撤离却没出事，民众会不再相信警报；有些老人不愿离开家园，强迫他们住进安置点，也可能伤害健康与尊严。如果你是乡长，面对坚持不走的老人，你会强制把他们带离家园吗？
+    en:
+      title: Should evacuation ever be forced?
+      body: 'In September 2025, the barrier lake on Matai''an Creek in Hualien, Taiwan, overflowed and burst during a typhoon''s torrential rain. Floodwater swept into Guangfu Township, leaving 19 people dead and 5 missing. A red alert had been issued the day before, with a recommendation to evacuate people by force, but many residents stayed at home. The township mayor and others were later indicted. After the disaster, people debated whether the government should have been tougher. Supporters of forced evacuation argue that lives cannot be brought back: better to evacuate people needlessly than to miss someone, and if necessary people should be taken away. Opponents point out that the evacuation zone jumped from about 700 people to about 8,000 within two days and that forecasts are often off; if people are forced out again and again and nothing happens, they will stop believing the warnings. Some older people do not want to leave their homes, and forcing them into shelters may also harm their health and dignity. If you were the township mayor, facing older people who insist on staying, would you remove them from their homes by force?'
+    es:
+      title: ¿Se puede obligar a evacuar?
+      body: 'En septiembre de 2025, el lago de barrera del arroyo Matai''an, en Hualien (Taiwán), se desbordó y cedió durante las lluvias torrenciales de un tifón. El agua arrasó el municipio de Guangfu y dejó 19 muertos y 5 desaparecidos. El día anterior ya se había emitido la alerta roja y recomendado la evacuación forzosa, pero muchos vecinos se quedaron en casa; más tarde, el alcalde y otras personas fueron acusados formalmente. Tras el desastre se debatió si el Gobierno debía haber sido más firme. Quienes apoyan la evacuación forzosa opinan que una vida no se recupera: más vale evacuar de más que dejarse a alguien, y si hace falta hay que llevarse a la gente. Quienes se oponen señalan que la zona de evacuación pasó en dos días de unas 700 personas a unas 8000 y que las previsiones suelen tener errores; si se obliga a evacuar una y otra vez y no pasa nada, la gente dejará de creer en las alertas. Además, algunas personas mayores no quieren dejar su hogar, y obligarlas a ir a un albergue también puede dañar su salud y su dignidad. Si estuvieras al frente de la alcaldía, ante personas mayores que insisten en quedarse, ¿las sacarías de su hogar por la fuerza?'
 
 # 出處：報導者〈零撲殺上路六年追蹤報導：生態衝突篇〉；聯合報（2026/4 生多所統計）
 # 備註：可補充遊蕩犬傷人、狂犬病等公衛面向；避免播放動物受傷畫面
@@ -63,6 +136,16 @@
   body: 台灣2017年起實施收容所「零撲殺」政策，不再對收容期滿的動物安樂死。立意是尊重生命，但收容所很快爆滿，進不了收容所的遊蕩犬留在街頭與山區。農業部生物多樣性研究所統計，零撲殺上路後，因犬貓攻擊而送救傷的野生動物是先前的1.84倍，穿山甲受害最多；《報導者》也報導，高雄壽山的山羌銳減九成，石虎屢傳遭狗咬死。保育人士主張移除野外遊蕩犬，必要時應恢復安樂死；動保團體則認為源頭是棄養與繁殖買賣，不該讓狗為人類的錯誤付出生命。為了保護瀕危的野生動物，你認為可以撲殺遊蕩犬嗎？
   category: life
   recommended: true
+  translations:
+    zh-Hans:
+      title: 零扑杀之后，狗与石虎谁该被保护？
+      body: 台湾2017年起实施收容所“零扑杀”政策，不再对收容期满的动物安乐死。初衷是尊重生命，但收容所很快爆满，进不了收容所的流浪狗留在街头与山区。台湾农业部生物多样性研究所统计，零扑杀实施后，因猫狗攻击而送去救治的野生动物是先前的1.84倍，穿山甲受害最多；《报道者》也报道，高雄寿山的山羌锐减九成，石虎（豹猫）屡次传出被狗咬死。保育人士主张移除野外流浪狗，必要时应恢复安乐死；动保团体则认为源头是弃养与繁殖买卖，不该让狗为人类的错误付出生命。为了保护濒危的野生动物，你认为可以扑杀流浪狗吗？
+    en:
+      title: 'No-kill: protect dogs or leopard cats?'
+      body: 'Since 2017, Taiwan has had a "no-kill" policy for animal shelters: animals are no longer euthanized when their holding period ends. The intention was to respect life, but the shelters soon filled up, and free-roaming dogs that could not be taken in stayed on the streets and in the hills. According to Taiwan''s Biodiversity Research Institute, under the Ministry of Agriculture, the number of wild animals sent for rescue after dog or cat attacks is 1.84 times what it was before the policy, with pangolins hit hardest. The Reporter, a Taiwanese news outlet, also reported that muntjacs on Shoushan in Kaohsiung had fallen by 90 percent, and there have been repeated reports of leopard cats killed by dogs. Conservationists want free-roaming dogs removed from the wild, with euthanasia brought back if necessary. Animal protection groups say the root causes are abandonment and the breeding trade, and that dogs should not pay with their lives for human mistakes. To protect endangered wildlife, do you think it is acceptable to cull free-roaming dogs?'
+    es:
+      title: ¿Proteger perros o gatos leopardo?
+      body: 'Desde 2017, Taiwán aplica en los refugios de animales una política de «sacrificio cero»: ya no se practica la eutanasia a los animales cuando termina su plazo de acogida. La intención era respetar la vida, pero los refugios se llenaron enseguida, y los perros callejeros que no cabían se quedaron en las calles y en los montes. Según el Instituto de Investigación de la Biodiversidad del Ministerio de Agricultura de Taiwán, desde que se aplica la política, los animales silvestres atendidos por ataques de perros y gatos son 1,84 veces los de antes, y los pangolines son los más afectados. El medio taiwanés The Reporter también informó de que los muntíacos de Shoushan, en Kaohsiung, se han reducido un 90 %, y son frecuentes las noticias de gatos leopardo muertos por perros. Los conservacionistas piden retirar a los perros callejeros de la naturaleza y, si hace falta, recuperar la eutanasia. Los grupos de protección animal creen que el origen está en el abandono y en el negocio de la cría, y que los perros no deben pagar con su vida los errores humanos. Para proteger a la fauna en peligro, ¿crees que se puede sacrificar a los perros callejeros?'
 
 # 出處：羅伯・薩波斯基《命定》（Determined，2023；有繁體中文版）
 # 備註：可接在死刑題之後討論；可提新分類「心靈與自由意志」
@@ -71,6 +154,16 @@
   body: 美國史丹佛大學神經科學家薩波斯基（Robert Sapolsky）在2023年出版的《命定》中主張：人的每個行為，都是由前一秒的神經活動、前一天的荷爾蒙、童年經歷、基因和文化等一連串原因造成的，中間沒有自由意志插手的空間。他指出，過去人們把癲癇當成惡魔附身，後來才知道是疾病；同樣地，我們越了解行為背後的原因，就越不該為了報應而懲罰人，而應把重點放在保護社會和矯正。批評者則擔心，如果沒有人該為自己的行為負責，努力和讚美也失去意義。如果一個人的所作所為都是基因和環境造成的，你認為他還應該為自己的錯誤受罰嗎？
   category: life
   recommended: true
+  translations:
+    zh-Hans:
+      title: 如果没有自由意志，还能惩罚犯错的人吗？
+      body: 美国斯坦福大学神经科学家萨波斯基（Robert Sapolsky）在2023年出版的《命定》（Determined）中主张：人的每个行为，都是由前一秒的神经活动、前一天的激素、童年经历、基因和文化等一连串原因造成的，中间没有自由意志插手的空间。他指出，过去人们把癫痫当成恶魔附身，后来才知道是疾病；同样地，我们越了解行为背后的原因，就越不该为了报应而惩罚人，而应把重点放在保护社会和矫正。批评者则担心，如果没有人该为自己的行为负责，努力和赞美也失去意义。如果一个人的所作所为都是基因和环境造成的，你认为他还应该为自己的错误受罚吗？
+    en:
+      title: 'No free will: can we still punish?'
+      body: 'In his 2023 book Determined, Stanford University neuroscientist Robert Sapolsky argues that everything a person does is produced by a chain of causes: neural activity one second earlier, hormones the day before, childhood experiences, genes, culture and more, with no room for free will to step in. He points out that people once took epilepsy for demonic possession and only later learned it was a disease. In the same way, he says, the better we understand the causes behind behavior, the less we should punish people for the sake of retribution, and the more we should focus on protecting society and on rehabilitation. Critics worry that if no one is responsible for what they do, effort and praise lose their meaning too. If everything a person does is caused by genes and environment, do you think they should still be punished for their wrongs?'
+    es:
+      title: Sin libre albedrío, ¿se puede castigar?
+      body: 'En su libro Determined, publicado en 2023, el neurocientífico de la Universidad de Stanford Robert Sapolsky sostiene que cada acto de una persona es el resultado de una cadena de causas: la actividad neuronal del segundo anterior, las hormonas del día anterior, las vivencias de la infancia, los genes, la cultura, etc., sin espacio para que intervenga el libre albedrío. Señala que antes se creía que la epilepsia era una posesión demoníaca y solo después se supo que era una enfermedad; del mismo modo, cuanto mejor entendemos las causas de la conducta, menos deberíamos castigar como retribución y más deberíamos centrarnos en proteger a la sociedad y en rehabilitar. Sus críticos temen que, si nadie es responsable de sus actos, también el esfuerzo y los elogios pierdan sentido. Si todo lo que hace una persona se debe a sus genes y a su entorno, ¿crees que aun así debe ser castigada por sus errores?'
 
 # 出處：中央社（2025/1/16–17）；憲法法庭113年憲判字第8號
 # 備註：課堂上避免描述犯罪細節；可接在薩波斯基「沒有自由意志」一題之後
@@ -79,6 +172,16 @@
   body: 2024年9月，台灣憲法法庭判決死刑在「最嚴重的犯罪」且經最嚴密程序時合憲，但大幅限縮判死條件。2025年1月，法務部執行判決後首例死刑，對象是2013年殺害前女友與其母親的黃麟凱，被害者父親說，等了12年才等到遲來的正義。支持死刑的人認為，奪走他人生命的人應付出同等代價，這是對被害者家屬的交代，也是社會正義的底線。反對的人則認為，司法可能誤判，人死不能復生；國家用殺人來懲罰殺人自相矛盾；也沒有足夠證據證明死刑比終身監禁更能嚇阻犯罪，人權團體也批評這次執行事前毫無預警。你認為國家應該擁有剝奪一個人生命的權力嗎？
   category: life
   recommended: false
+  translations:
+    zh-Hans:
+      title: 宪法法庭说死刑合宪，国家该继续执行吗？
+      body: 2024年9月，台湾宪法法庭判决死刑在“最严重的犯罪”且经最严密程序时合宪，但大幅限缩判死条件。2025年1月，法务部执行判决后首例死刑，对象是2013年杀害前女友与其母亲的黄麟凯，被害者父亲说，等了12年才等到迟来的正义。支持死刑的人认为，夺走他人生命的人应付出同等代价，这是对被害者家属的交代，也是社会正义的底线。反对的人则认为，司法可能误判，人死不能复生；国家用杀人来惩罚杀人自相矛盾；也没有足够证据证明死刑比终身监禁更能遏制犯罪，人权团体也批评这次执行事前毫无预警。你认为国家应该拥有剥夺一个人生命的权力吗？
+    en:
+      title: Should the state carry out executions?
+      body: In September 2024, Taiwan's Constitutional Court ruled that the death penalty is constitutional for "the most serious crimes" when the strictest procedures are followed, but sharply narrowed the conditions for imposing it. In January 2025, the Ministry of Justice carried out the first execution since the ruling, that of Huang Lin-kai, who had killed his ex-girlfriend and her mother in 2013. The victim's father said he had waited 12 years for this belated justice. Supporters of the death penalty argue that those who take a life should pay an equal price; this is owed to the victims' families and is the baseline of social justice. Opponents argue that courts can make mistakes and the dead cannot be brought back; that it is contradictory for the state to punish killing by killing; and that there is not enough evidence that the death penalty deters crime better than life imprisonment. Human rights groups also criticized this execution for being carried out without any warning. Do you think the state should have the power to take a person's life?
+    es:
+      title: ¿Debe seguir la pena de muerte?
+      body: 'En septiembre de 2024, el Tribunal Constitucional de Taiwán dictaminó que la pena de muerte es constitucional para «los delitos más graves» y con los procedimientos más estrictos, pero limitó mucho las condiciones para imponerla. En enero de 2025, el Ministerio de Justicia llevó a cabo la primera ejecución desde el fallo: la de Huang Lin-kai, que en 2013 mató a su exnovia y a la madre de ella. El padre de la víctima dijo que había esperado 12 años esa justicia tardía. Quienes apoyan la pena de muerte opinan que quien quita una vida debe pagar un precio igual: se lo debemos a las familias de las víctimas y es la base mínima de la justicia social. Quienes se oponen opinan que los tribunales pueden equivocarse y los muertos no vuelven; que es contradictorio que el Estado castigue matar matando; y que no hay pruebas suficientes de que la pena de muerte disuada más que la cadena perpetua. Los grupos de derechos humanos también criticaron que esta ejecución se hiciera sin ningún aviso previo. ¿Crees que el Estado debe tener el poder de quitarle la vida a una persona?'
 
 # 出處：改寫自邁可・桑德爾《成功的反思》（The Tyranny of Merit，2020）
 # 備註：和學生切身相關；放不進現有分類時可提新分類「公平與運氣」
@@ -87,6 +190,16 @@
   body: 2019年，美國爆出名人和富商花錢買通教練、找人代考，把孩子送進名校的醜聞，引起公憤。哈佛大學哲學家桑德爾（Michael Sandel）在《成功的反思》中卻提出更難回答的問題：就算完全沒作弊，靠努力考上名校的人，真的是「應得」的嗎？能夠專心讀書、上補習班、有人陪伴的環境，以及天生的資質，大多是運氣。他擔心，當社會相信「成功全靠自己」，贏的人容易看不起輸的人，輸的人則覺得失敗都是自己的錯。他甚至建議，名校可以在達到門檻的申請者中抽籤錄取。反對者則認為，否定努力的價值，會讓人失去前進的動力。你在學校得到的好成績，你覺得完全是你「應得」的嗎？
   category: life
   recommended: true
+  translations:
+    zh-Hans:
+      title: 你的好成绩，是你“应得”的吗？
+      body: 2019年，美国曝出名人和富商花钱买通教练、找人代考，把孩子送进名校的丑闻，引起公愤。哈佛大学哲学家桑德尔（Michael Sandel）在《精英的傲慢》中却提出更难回答的问题：就算完全没作弊，靠努力考上名校的人，真的是“应得”的吗？能够专心读书、上辅导班、有人陪伴的环境，以及天生的资质，大多是运气。他担心，当社会相信“成功全靠自己”，赢的人容易看不起输的人，输的人则觉得失败都是自己的错。他甚至建议，名校可以在达到门槛的申请者中抽签录取。反对者则认为，否定努力的价值，会让人失去前进的动力。你在学校得到的好成绩，你觉得完全是你“应得”的吗？
+    en:
+      title: Do you "deserve" your good grades?
+      body: 'In 2019, a scandal broke in the United States: celebrities and wealthy businesspeople had paid to bribe coaches and hire stand-ins for exams to get their children into elite universities. The public was outraged. But in The Tyranny of Merit, Harvard philosopher Michael Sandel asks a harder question: even with no cheating at all, do people who get into a top university through hard work really "deserve" it? Surroundings that let you concentrate on studying, go to cram school and have someone by your side, as well as natural talent, are mostly luck. He worries that when a society believes "success is all your own doing," the winners easily look down on the losers, and the losers feel that failure is entirely their own fault. He even suggests that top universities could admit students by lottery from among the applicants who meet the bar. Opponents say that denying the value of effort takes away people''s drive to move forward. Do you feel that the good grades you get at school are entirely "deserved"?'
+    es:
+      title: ¿«Mereces» tus buenas notas?
+      body: 'En 2019 estalló en Estados Unidos un escándalo que indignó a la gente: famosos y empresarios ricos habían pagado para sobornar a entrenadores y para que otros hicieran los exámenes, y así meter a sus hijos en universidades de élite. Sin embargo, en La tiranía del mérito, el filósofo de Harvard Michael Sandel plantea una pregunta más difícil: aunque no haya ninguna trampa, quien entra en una universidad de élite gracias a su esfuerzo, ¿de verdad lo «merece»? Un entorno que te permite concentrarte en estudiar, ir a clases de refuerzo y tener a alguien a tu lado, igual que el talento natural, es sobre todo suerte. Le preocupa que, cuando una sociedad cree que «el éxito depende solo de uno mismo», los que ganan desprecien fácilmente a los que pierden, y los que pierden sientan que el fracaso es solo culpa suya. Incluso propone que las mejores universidades admitan por sorteo entre los aspirantes que alcancen el nivel exigido. Quienes se oponen opinan que negar el valor del esfuerzo quita a la gente las ganas de avanzar. ¿Sientes que «mereces» por completo las buenas notas que sacas en la escuela?'
 
 # 出處：《病人自主權利法》第5條；中央社（2019/4/6）；康健雜誌
 # 備註：可讓學生先想自己的家人會怎麼做
@@ -95,6 +208,16 @@
   body: 在台灣，家屬要求醫師「不要讓阿嬤知道她得了癌症」的情況並不少見。2019年施行的《病人自主權利法》規定，醫師原則上應告知病人本人，病人沒有反對時才可以告訴家屬。支持誠實告知的人認為，身體是病人自己的，只有知道真相，他才能決定要不要接受辛苦的治療、怎麼安排剩下的時間、想跟誰道別，隱瞞等於剝奪他最後的選擇。主張隱瞞的家屬則認為，有些長輩一聽到「癌症」就失去求生意志，與其讓他在恐懼中度過最後的日子，不如讓他安心；家人最了解他，本來就該替他承擔壞消息。如果你是那位醫師，家屬苦苦哀求你別說，你會告訴病人真相嗎？
   category: honesty
   recommended: true
+  translations:
+    zh-Hans:
+      title: 家人要医生别告诉奶奶她得了癌症，该说吗？
+      body: 在台湾，家属要求医生“不要让奶奶知道她得了癌症”的情况并不少见。2019年施行的《病人自主权利法》规定，医生原则上应告知病人本人，病人没有反对时才可以告诉家属。支持诚实告知的人认为，身体是病人自己的，只有知道真相，他才能决定要不要接受辛苦的治疗、怎么安排剩下的时间、想跟谁道别，隐瞒等于剥夺他最后的选择。主张隐瞒的家属则认为，有些老人一听到“癌症”就失去求生意志，与其让他在恐惧中度过最后的日子，不如让他安心；家人最了解他，本来就该替他承担坏消息。如果你是那位医生，家属苦苦哀求你别说，你会告诉病人真相吗？
+    en:
+      title: Should Grandma be told she has cancer?
+      body: 'In Taiwan, it is not unusual for families to ask a doctor, "Don''t let Grandma know she has cancer." The Patient Right to Autonomy Act, in force since 2019, says that doctors should in principle inform the patient, and may tell the family only if the patient does not object. Those who favor telling the truth argue that the body is the patient''s own: only by knowing the truth can patients decide whether to go through grueling treatment, how to spend the time they have left and whom they want to say goodbye to. Hiding it takes away their last choices. Families who favor hiding it argue that some older people lose the will to live as soon as they hear the word "cancer," and that it is better to give them peace of mind than to have them spend their last days in fear; the family knows them best and should bear the bad news for them. If you were that doctor, and the family begged you not to say anything, would you tell the patient the truth?'
+    es:
+      title: ¿Decirle a la abuela que tiene cáncer?
+      body: 'En Taiwán no es raro que la familia le pida al médico: «Que la abuela no sepa que tiene cáncer». La Ley de Autonomía del Paciente, en vigor desde 2019, establece que, en principio, el médico debe informar al propio paciente, y solo puede decírselo a la familia si el paciente no se opone. Quienes defienden decir la verdad opinan que el cuerpo es del paciente: solo si sabe la verdad puede decidir si acepta un tratamiento duro, cómo organizar el tiempo que le queda y de quién quiere despedirse; ocultárselo es quitarle su última elección. Las familias que prefieren ocultarlo opinan que algunas personas mayores pierden las ganas de vivir en cuanto oyen la palabra «cáncer», y que es mejor que estén tranquilas a que pasen con miedo sus últimos días; la familia es quien mejor las conoce y le corresponde cargar con la mala noticia por ellas. Si fueras ese médico y la familia te suplicara que no dijeras nada, ¿le dirías la verdad al paciente?'
 
 # 出處：Reuters、JURIST（2020/9/2 美國第九巡迴上訴法院裁定）
 # 備註：可延伸討論內部檢舉管道能否真正保護揭弊者
@@ -103,6 +226,16 @@
   body: 2013年，美國國家安全局（NSA）的外包人員史諾登（Edward Snowden）把大量機密文件交給記者，揭露政府秘密蒐集數百萬名美國民眾的通話紀錄。他違反了保密承諾與法律，隨後滯留俄羅斯，至今仍在美國面臨間諜罪起訴。2020年，美國聯邦上訴法院認定那項大規模蒐集通話紀錄的計畫違法。支持者認為，他讓人民知道政府違法侵犯隱私，若沒有人說出真相，濫權永遠不會被糾正。批評者則認為，他洩露的文件遠超過揭發弊端所需，可能危害情報人員與國家安全，而且應先走內部檢舉管道，不該由個人決定公開哪些機密。如果你發現所屬的組織在做違法的事，但說出來就得違背承諾、甚至觸法，你會公開真相嗎？
   category: honesty
   recommended: true
+  translations:
+    zh-Hans:
+      title: 泄露国家机密揭发监听，是英雄还是叛徒？
+      body: 2013年，美国国家安全局（NSA）的外包人员斯诺登（Edward Snowden）把大量机密文件交给记者，揭露政府秘密收集数百万名美国民众的通话记录。他违反了保密承诺与法律，随后滞留俄罗斯，至今仍在美国面临间谍罪起诉。2020年，美国联邦上诉法院认定那项大规模收集通话记录的计划违法。支持者认为，他让人民知道政府违法侵犯隐私，若没有人说出真相，滥权永远不会被纠正。批评者则认为，他泄露的文件远超过揭发弊端所需，可能危害情报人员与国家安全，而且应先走内部举报渠道，不该由个人决定公开哪些机密。如果你发现所属的组织在做违法的事，但说出来就得违背承诺、甚至触犯法律，你会公开真相吗？
+    en:
+      title: 'Leaking state secrets: hero or traitor?'
+      body: In 2013, Edward Snowden, a contractor for the US National Security Agency (NSA), gave journalists a large number of classified documents revealing that the government was secretly collecting the phone records of millions of Americans. He had broken his promise of secrecy and the law. He then ended up staying in Russia, and he still faces espionage charges in the United States. In 2020, a US federal appeals court found that the mass collection of phone records had been illegal. Supporters say he let the people know that the government was illegally violating their privacy, and that if no one speaks the truth, abuses of power will never be corrected. Critics say the documents he leaked went far beyond what was needed to expose wrongdoing and could endanger intelligence personnel and national security; he should have gone through internal reporting channels first, and one individual should not decide which secrets to make public. If you found that an organization you belong to was doing something illegal, but speaking out meant breaking a promise or even the law, would you make the truth public?
+    es:
+      title: 'Filtrar secretos: ¿héroe o traidor?'
+      body: 'En 2013, Edward Snowden, que trabajaba para una empresa contratista de la Agencia de Seguridad Nacional de Estados Unidos (NSA), entregó a periodistas una gran cantidad de documentos secretos que revelaban que el Gobierno recopilaba en secreto los registros telefónicos de millones de estadounidenses. Había incumplido su compromiso de confidencialidad y la ley; después se quedó en Rusia, y aún hoy enfrenta cargos de espionaje en Estados Unidos. En 2020, un tribunal federal de apelaciones estadounidense determinó que aquel programa de recopilación masiva era ilegal. Quienes lo apoyan opinan que hizo saber a la gente que el Gobierno violaba ilegalmente su privacidad y que, si nadie dice la verdad, los abusos de poder nunca se corrigen. Sus críticos opinan que filtró muchos más documentos de los necesarios para denunciar los abusos, que pudo poner en peligro a agentes de inteligencia y la seguridad nacional, y que antes debía haber usado los canales internos de denuncia: no le toca a un individuo decidir qué secretos se publican. Si descubrieras que una organización a la que perteneces hace algo ilegal, pero contarlo te obligara a romper una promesa o incluso la ley, ¿harías pública la verdad?'
 
 # 出處：Food Poisoning Bulletin、Farm Forward（2008 Hallmark/Westland 事件）；NPR、ALDF（農業封口法判決）
 # 備註：可對照台灣記者臥底採訪的案例
@@ -111,6 +244,16 @@
   body: 2008年，美國人道協會的調查員應徵進入一家屠宰場工作，偷偷拍下工人用堆高機推、用電擊棒驅趕站不起來的病牛。這些牛依規定不該進入食物供應鏈，影片曝光後，政府下令召回大量牛肉，部分原本供應學校午餐。之後美國多州通過俗稱「農業封口法」的法律，禁止未經同意在農場偷拍，其中多條後來被法院以侵犯言論自由宣告違憲。支持臥底的人認為，若不偷拍，外界永遠看不到圍牆內的真相。反對的人則認為，假冒身分取得工作本身就是欺騙，偷拍侵犯業者財產與其他員工的隱私，影片也可能被剪接而誤導大眾。為了揭露重大的不當行為，你認為可以用欺騙的方式取得證據嗎？
   category: honesty
   recommended: true
+  translations:
+    zh-Hans:
+      title: 为了揭发虐待动物，可以假扮员工偷拍吗？
+      body: 2008年，美国人道协会的调查员应聘进入一家屠宰场工作，偷偷拍下工人用叉车推、用电击棒驱赶站不起来的病牛。这些牛依规定不该进入食品供应链，视频曝光后，政府下令召回大量牛肉，部分原本供应学校午餐。之后美国多州通过俗称“农业封口法”的法律，禁止未经同意在农场偷拍，其中多条后来被法院以侵犯言论自由宣告违宪。支持卧底的人认为，若不偷拍，外界永远看不到围墙内的真相。反对的人则认为，假冒身份取得工作本身就是欺骗，偷拍侵犯经营者财产与其他员工的隐私，视频也可能被剪辑而误导大众。为了揭露重大的不当行为，你认为可以用欺骗的方式取得证据吗？
+    en:
+      title: Going undercover to expose animal abuse?
+      body: In 2008, an investigator from the Humane Society of the United States got a job at a slaughterhouse and secretly filmed workers using forklifts to push, and electric prods to drive, sick cows that could not stand up. Under the rules, these cows should not have entered the food supply. After the video came out, the government ordered the recall of a large amount of beef, some of it meant for school lunches. Many US states later passed so-called "ag-gag" laws banning filming on farms without consent, and several of these were struck down by courts for violating freedom of speech. Supporters of going undercover say that without secret filming, the outside world would never see the truth behind the walls. Opponents say that getting a job under a false identity is itself deception, that secret filming violates the owner's property and other employees' privacy, and that videos can be edited to mislead the public. To expose serious wrongdoing, do you think it is acceptable to obtain evidence through deception?
+    es:
+      title: ¿Grabar en secreto el maltrato animal?
+      body: En 2008, un investigador de la Humane Society de Estados Unidos consiguió trabajo en un matadero y grabó a escondidas a trabajadores que empujaban con montacargas y arreaban con picanas eléctricas a vacas enfermas que no podían levantarse. Según las normas, esas vacas no debían entrar en la cadena alimentaria. Cuando se difundió el video, el Gobierno ordenó retirar una gran cantidad de carne, parte de ella destinada a comedores escolares. Después, varios estados aprobaron las llamadas leyes «ag-gag» (leyes mordaza agrícolas), que prohíben grabar en las granjas sin permiso; varias fueron anuladas por los tribunales por violar la libertad de expresión. Quienes apoyan infiltrarse opinan que, sin grabaciones ocultas, nadie de fuera vería nunca la verdad tras los muros. Quienes se oponen opinan que conseguir un trabajo con una identidad falsa ya es un engaño, que grabar a escondidas viola la propiedad del dueño y la privacidad de los demás empleados, y que los videos pueden editarse y confundir al público. Para sacar a la luz una conducta indebida grave, ¿crees que se pueden obtener pruebas mediante el engaño?
 
 # 出處：CBC News（Hogewey 報導）；The New World（2026）；Israel Journal of Health Policy Research（2019）
 # 備註：Hogeweyk 創辦人強調村子不是舞台布景、員工不是演員；「假公車站」是其他機構的做法
@@ -119,6 +262,16 @@
   body: 荷蘭有一座專為重度失智長者設計的「失智村」霍格威克（Hogeweyk），村裡有超市、餐廳、劇院和街道，店員和鄰居多半是照護人員，長者可以在安全範圍內自由散步、買東西，像從前一樣生活。有些照護機構走得更遠：在門口設置不會有公車停靠的「假公車站」，長者吵著要回家時，就陪他到站牌等車，等他忘了要去哪裡再帶回室內。支持者認為，這能減少長者的焦慮與衝突，讓他們有尊嚴地生活，比把人鎖在病房好得多。批評者則認為，這是對最脆弱的人有計畫地說謊，長者一旦察覺，可能更加混亂、痛苦。如果你的家人罹患重度失智，你會希望照顧者用這種「善意的布景」陪伴他嗎？
   category: honesty
   recommended: true
+  translations:
+    zh-Hans:
+      title: 为失智老人打造“假的”世界，是体贴还是欺骗？
+      body: 荷兰有一座专为重度失智老人设计的“失智村”霍格威克（Hogeweyk），村里有超市、餐厅、剧院和街道，店员和邻居多半是护理人员，老人可以在安全范围内自由散步、买东西，像从前一样生活。有些照护机构走得更远：在门口设置不会有公交车停靠的“假公交站”，老人吵着要回家时，就陪他到站牌等车，等他忘了要去哪里再带回室内。支持者认为，这能减少老人的焦虑与冲突，让他们有尊严地生活，比把人锁在病房好得多。批评者则认为，这是对最脆弱的人有计划地说谎，老人一旦察觉，可能更加混乱、痛苦。如果你的家人患上重度失智，你会希望照顾者用这种“善意的布景”陪伴他吗？
+    en:
+      title: 'Dementia village: kindness or deception?'
+      body: 'In the Netherlands there is a "dementia village," Hogeweyk, designed for older people with severe dementia. It has a supermarket, a restaurant, a theater and streets, and most of the shop staff and neighbors are caregivers. Residents can stroll and shop freely within a safe area and live much as they did before. Some care homes go further: they set up a "fake bus stop" at the entrance where no bus ever stops. When residents insist on going home, a caregiver waits with them at the stop until they forget where they wanted to go, then takes them back inside. Supporters say this reduces residents'' anxiety and conflicts and lets them live with dignity, far better than locking people in a ward. Critics say it is planned lying to the most vulnerable people, and that residents who realize it may become even more confused and distressed. If someone in your family had severe dementia, would you want their caregivers to keep them company with this kind of "well-meant stage set"?'
+    es:
+      title: 'Aldea de la demencia: ¿cuidado o engaño?'
+      body: 'En los Países Bajos hay una «aldea de la demencia», Hogeweyk, diseñada para personas mayores con demencia grave. Tiene supermercado, restaurante, teatro y calles, y la mayoría de los dependientes y vecinos son cuidadores; los residentes pueden pasear y comprar libremente dentro de una zona segura y vivir como antes. Algunos centros van más allá: ponen en la entrada una «parada de autobús falsa» donde nunca para ningún autobús. Cuando un residente insiste en irse a casa, lo acompañan a esperar en la parada hasta que olvida adónde quería ir, y luego lo llevan de vuelta adentro. Quienes lo apoyan opinan que esto reduce la ansiedad y los conflictos y permite a los residentes vivir con dignidad, mucho mejor que encerrarlos en una sala. Sus críticos opinan que es mentir de forma planificada a las personas más vulnerables, y que quien se dé cuenta puede acabar más confundido y sufrir más. Si alguien de tu familia tuviera demencia grave, ¿querrías que sus cuidadores lo acompañaran con este tipo de «decorado bienintencionado»?'
 
 # 出處：報導者（非本國籍兒童國籍問題報導）；品傳媒（2025/9）；Newtalk（2026/4 失聯移工人數）
 # 備註：可補充出生地主義（美、加）與血統主義（台灣）的差異
@@ -127,6 +280,16 @@
   body: 台灣目前有約9萬名失聯移工。有些女性移工懷孕後，因為擔心被解僱或遣返而逃離工作，孩子出生後也不敢報戶口。台灣國籍主要依父母血統認定，這些孩子沒有中華民國國籍，常常也拿不到母國的身分文件，沒有健保、就學困難。支持給予身分的人認為，孩子無法選擇父母，不該替大人的違法付出代價；美國、加拿大等國也讓在當地出生的孩子自動取得國籍。反對的人則擔心，這會鼓勵更多人逃逸或來台生子，對依法申請居留的人不公平；而且國籍代表與國家的長期連結，不應只因為在這裡出生就自動取得。你認為在台灣出生的孩子，應該自動取得台灣國籍嗎？
   category: self
   recommended: true
+  translations:
+    zh-Hans:
+      title: 在台湾出生的孩子，该自动成为台湾人吗？
+      body: 台湾目前有约9万名失联外籍劳工。有些女性外籍劳工怀孕后，因为担心被解雇或遣返而逃离工作，孩子出生后也不敢报户口。台湾国籍主要依父母血统认定，这些孩子没有中华民国国籍，常常也拿不到母国的身份文件，没有医保、上学困难。支持给予身份的人认为，孩子无法选择父母，不该替大人的违法付出代价；美国、加拿大等国也让在当地出生的孩子自动取得国籍。反对的人则担心，这会鼓励更多人逃逸或来台生子，对依法申请居留的人不公平；而且国籍代表与国家的长期联结，不应只因为在这里出生就自动取得。你认为在台湾出生的孩子，应该自动取得台湾国籍吗？
+    en:
+      title: 'Born in Taiwan: automatically Taiwanese?'
+      body: Taiwan currently has about 90,000 migrant workers who have lost contact with their employers. Some women migrant workers who become pregnant run away from their jobs for fear of being fired or deported, and then do not dare to register their children's births. Taiwanese nationality is based mainly on descent from the parents, so these children do not have Republic of China (Taiwan) nationality. Often they cannot get identity documents from their parents' home country either; they have no health insurance and find it hard to go to school. Supporters of giving them status say that children cannot choose their parents and should not pay for the adults' violations of the law; countries such as the United States and Canada also give nationality automatically to children born there. Opponents worry that this would encourage more people to run away or to come to Taiwan to give birth, which would be unfair to those who apply for residency legally; besides, nationality stands for a long-term bond with a country and should not come automatically just from being born here. Do you think children born in Taiwan should automatically get Taiwanese nationality?
+    es:
+      title: ¿Nacer en Taiwán te hace taiwanés?
+      body: En Taiwán hay actualmente unos 90 000 trabajadores migrantes en paradero desconocido. Algunas trabajadoras migrantes, al quedar embarazadas, huyen de su empleo por miedo a que las despidan o las deporten, y luego no se atreven a registrar a sus hijos. La nacionalidad taiwanesa depende sobre todo de la ascendencia, así que estos niños no tienen la nacionalidad de la República de China (Taiwán); a menudo tampoco consiguen documentos del país de origen de sus padres, no tienen seguro de salud y les cuesta ir a la escuela. Quienes apoyan darles un estatus opinan que los niños no eligen a sus padres y no deben pagar por las infracciones de los adultos; países como Estados Unidos y Canadá también dan automáticamente la nacionalidad a los niños que nacen allí. Quienes se oponen temen que esto anime a más personas a huir o a venir a Taiwán a dar a luz, lo que sería injusto con quienes solicitan la residencia legalmente; además, la nacionalidad representa un vínculo duradero con un país y no debería obtenerse automáticamente solo por haber nacido aquí. ¿Crees que los niños nacidos en Taiwán deben obtener automáticamente la nacionalidad taiwanesa?
 
 # 出處：報導者（2022/10 釋憲報導）；中央社、公視（2026/7/30）
 # 備註：班上若有原住民學生，討論時留意不要讓個人代表整個族群發言
@@ -135,6 +298,16 @@
   body: 西拉雅族是台灣南部的平埔族群，因過去政府只在少數幾年開放登記，大多數族人沒有取得原住民身分。2026年7月，行政院核定西拉雅族為台灣第17個原住民族，預估首年約5萬人登記。支持的人認為，這是遲來的歷史正義：族人的身分曾因國家制度被抹去，理應恢復，語言和文化也才能得到資源復振。有疑慮的人則指出，許多登記者已不會說族語、不參與祭儀，生活方式和一般漢人無異，未來若與既有原住民共享升學、就業保障和立委席次等資源，可能排擠原本就弱勢的族人。你認為一個人只要祖先是原住民，即使從小不在原住民文化中長大，也應該擁有原住民身分嗎？
   category: self
   recommended: false
+  translations:
+    zh-Hans:
+      title: 祖先是原住民，就该拥有原住民身份吗？
+      body: 西拉雅族是台湾南部的平埔族群，因过去政府只在少数几年开放登记，大多数族人没有取得原住民身份。2026年7月，行政院核定西拉雅族为台湾第17个原住民族，预估首年约5万人登记。支持的人认为，这是迟来的历史正义：族人的身份曾因国家制度被抹去，理应恢复，语言和文化也才能得到资源复振。有疑虑的人则指出，许多登记者已不会说族语、不参与祭仪，生活方式和一般汉人无异，未来若与既有原住民共享升学、就业保障和立法委员席位等资源，可能挤压原本就弱势的族人。你认为一个人只要祖先是原住民，即使从小不在原住民文化中长大，也应该拥有原住民身份吗？
+    en:
+      title: Does ancestry give Indigenous status?
+      body: 'The Siraya are a Pingpu (plains Indigenous) people of southern Taiwan. Because past governments opened registration for only a few years, most Siraya never obtained Indigenous status. In July 2026, the Executive Yuan (Taiwan''s cabinet) approved the Siraya as Taiwan''s 17th Indigenous people, and about 50,000 people are expected to register in the first year. Supporters see this as overdue historical justice: the Siraya''s identity was erased by state institutions and should be restored, and only then can their language and culture get the resources to be revived. Those with doubts point out that many of the people registering no longer speak the language or take part in the rituals, and live no differently from most Han people. If they come to share resources such as school admission and job protections and legislative seats with the already recognized Indigenous peoples, they may crowd out people who were already disadvantaged. Do you think that having Indigenous ancestors is enough for a person to have Indigenous status, even if they did not grow up in Indigenous culture?'
+    es:
+      title: ¿Basta con tener ancestros indígenas?
+      body: 'Los siraya son un pueblo pingpu (indígenas de las llanuras) del sur de Taiwán. Como en el pasado el Gobierno solo abrió el registro durante unos pocos años, la mayoría no obtuvo el estatus de indígena. En julio de 2026, el Yuan Ejecutivo (el gabinete de Taiwán) aprobó a los siraya como el 17.º pueblo indígena de Taiwán, y se calcula que unas 50 000 personas se registrarán el primer año. Quienes lo apoyan lo ven como una justicia histórica que llega tarde: las instituciones del Estado borraron su identidad, hay que devolvérsela, y solo así su lengua y su cultura tendrán recursos para revitalizarse. Quienes tienen dudas señalan que muchos de los que se registran ya no hablan la lengua ni participan en los rituales, y viven igual que la mayoría de los han; si en el futuro comparten con los pueblos indígenas ya reconocidos recursos como el acceso a estudios, la protección laboral y los escaños legislativos, podrían desplazar a personas que ya estaban en desventaja. ¿Crees que basta con tener antepasados indígenas para tener el estatus de indígena, aunque no se haya crecido en una cultura indígena?'
 
 # 出處：報導者〈當血緣不再是祕密〉專題（2026/1）；Euronews／EBU（2025/12/10）；元照《月旦醫事法報告》
 # 備註：人工生殖法修法仍在進行中，使用前可確認最新進度
@@ -143,6 +316,16 @@
   body: 台灣每年約有700個孩子透過匿名捐贈的精卵出生，依現行規定，他們頂多知道捐贈者的國籍、膚色、血型，無法得知對方是誰。2025年歐洲爆出一名捐精者帶有致癌基因突變、精子被用來孕育近200個孩子，讓身世知情權再受關注；台灣人工生殖法修法草案也首度寫入身世告知。支持公開的人認為，知道自己從哪裡來是自我認同的一部分，也攸關遺傳疾病風險，瑞典早在1985年就讓孩子成年後可查詢捐贈者。反對的人則指出，捐贈者是在匿名承諾下捐贈，公開會侵犯隱私，也可能讓願意捐贈的人大減。你認為透過捐精出生的孩子，成年後有權知道捐贈者是誰嗎？
   category: self
   recommended: false
+  translations:
+    zh-Hans:
+      title: 捐精者该不该匿名？孩子有权知道生父是谁吗？
+      body: 台湾每年约有700个孩子通过匿名捐赠的精卵出生，依现行规定，他们顶多知道捐赠者的国籍、肤色、血型，无法得知对方是谁。2025年欧洲曝出一名捐精者带有致癌基因突变、精子被用来孕育近200个孩子，让身世知情权再受关注；台湾人工生殖法修法草案也首度写入身世告知。支持公开的人认为，知道自己从哪里来是自我认同的一部分，也关系到遗传疾病风险，瑞典早在1985年就让孩子成年后可查询捐赠者。反对的人则指出，捐赠者是在匿名承诺下捐赠，公开会侵犯隐私，也可能让愿意捐赠的人大减。你认为通过捐精出生的孩子，成年后有权知道捐赠者是谁吗？
+    en:
+      title: Should sperm donors stay anonymous?
+      body: 'Every year in Taiwan, about 700 children are born from anonymously donated sperm or eggs. Under current rules, they can learn at most the donor''s nationality, skin color and blood type, but not who the donor is. In 2025, it came out in Europe that a sperm donor carried a cancer-causing gene mutation and that his sperm had been used to conceive nearly 200 children, bringing the right to know one''s origins back into the spotlight. A draft amendment to Taiwan''s Assisted Reproduction Act also includes, for the first time, telling children about their origins. Supporters of disclosure say that knowing where you come from is part of your identity and also matters for the risk of genetic disease; as early as 1985, Sweden allowed children to look up their donor once they became adults. Opponents point out that donors gave on a promise of anonymity: disclosure would violate their privacy and could sharply reduce the number of people willing to donate. Do you think children born through sperm donation have the right, as adults, to know who the donor is?'
+    es:
+      title: ¿Donantes de esperma anónimos?
+      body: 'Cada año nacen en Taiwán unos 700 niños gracias a esperma u óvulos donados de forma anónima. Con las normas actuales, como mucho pueden saber la nacionalidad, el color de piel y el grupo sanguíneo del donante, pero no quién es. En 2025 se supo en Europa que un donante de esperma tenía una mutación genética cancerígena y que con su esperma se había concebido a casi 200 niños, lo que volvió a llamar la atención sobre el derecho a conocer los propios orígenes; en Taiwán, el proyecto de reforma de la Ley de Reproducción Asistida también incluye por primera vez informar sobre esos orígenes. Quienes apoyan revelar la identidad opinan que saber de dónde vienes es parte de tu identidad y también importa por el riesgo de enfermedades genéticas; ya en 1985 Suecia permitió que los hijos consultaran quién fue el donante al ser adultos. Quienes se oponen señalan que los donantes donaron con la promesa del anonimato: revelarlo violaría su privacidad y podría reducir mucho el número de personas dispuestas a donar. ¿Crees que quienes nacen por donación de esperma tienen derecho, al ser adultos, a saber quién es el donante?'
 
 # 出處：經典實驗：Libet 等人，Brain 期刊（1983）；Schurger 等人，PNAS（2012）的重新解讀
 # 備註：可提新分類「心靈與自由意志」
@@ -151,6 +334,16 @@
   body: 1980年代，美國神經科學家李貝特（Benjamin Libet）請受試者在想動的時候隨時動一下手腕，並記下自己「決定要動」的那一刻。結果發現，大腦中準備動作的電訊號，比受試者自覺做出決定還早了大約三分之一秒出現。許多人因此認為：在你意識到「我要動」之前，大腦其實已經決定好了，自由意志可能只是事後的感覺。不過李貝特本人認為，人仍保有在最後一刻「喊停」的能力；後來也有研究者質疑，那個訊號可能只是大腦隨機的波動，不代表真正的決定。如果你的大腦總是在你察覺之前就做好決定，你覺得那還算是「你」的選擇嗎？
   category: self
   recommended: true
+  translations:
+    zh-Hans:
+      title: 大脑比你先“决定”了吗？利贝特的实验
+      body: 1980年代，美国神经科学家利贝特（Benjamin Libet）请受试者在想动的时候随时动一下手腕，并记下自己“决定要动”的那一刻。结果发现，大脑中准备动作的电信号，比受试者自觉做出决定还早了大约三分之一秒出现。许多人因此认为：在你意识到“我要动”之前，大脑其实已经决定好了，自由意志可能只是事后的感觉。不过利贝特本人认为，人仍保有在最后一刻“喊停”的能力；后来也有研究者质疑，那个信号可能只是大脑随机的波动，不代表真正的决定。如果你的大脑总是在你察觉之前就做好决定，你觉得那还算是“你”的选择吗？
+    en:
+      title: Does your brain "decide" before you do?
+      body: 'In the 1980s, American neuroscientist Benjamin Libet asked participants to move their wrist whenever they felt like it and to note the moment they "decided to move." He found that the electrical signal in the brain preparing the movement appeared about a third of a second before participants were aware of having decided. Many people concluded that before you are aware of "I''m going to move," your brain has in fact already decided, and free will may be only a feeling after the fact. Libet himself, however, believed that people still have the ability to call a "stop" at the last moment. Later researchers also questioned the finding: the signal might be just random fluctuations in the brain and not a real decision. If your brain always makes the decision before you notice, do you feel it still counts as "your" choice?'
+    es:
+      title: ¿Tu cerebro «decide» antes que tú?
+      body: En los años ochenta, el neurocientífico estadounidense Benjamin Libet pidió a los participantes que movieran la muñeca cuando quisieran y que anotaran el momento en que «decidían moverse». Descubrió que la señal eléctrica con la que el cerebro prepara el movimiento aparecía aproximadamente un tercio de segundo antes de que los participantes fueran conscientes de haber decidido. Por eso muchas personas creen que, antes de que seas consciente de «voy a moverme», tu cerebro en realidad ya lo ha decidido, y que el libre albedrío quizá sea solo una sensación posterior. Sin embargo, el propio Libet creía que las personas conservan la capacidad de decir «alto» en el último momento; más tarde, otros investigadores plantearon también que esa señal podría ser solo una fluctuación aleatoria del cerebro y no una verdadera decisión. Si tu cerebro siempre decide antes de que te des cuenta, ¿sientes que esa elección sigue siendo «tuya»?
 
 # 出處：辛頓接受英國LBC電台Andrew Marr訪談、Big Technology Podcast訪談（神經元替換論證）
 # 備註：形式像忒修斯之船（逐步替換），但問的是意識能否存在於非生物，不是物體同一性；可提新分類「心靈與自由意志」
@@ -159,6 +352,16 @@
   body: 2024年諾貝爾物理學獎得主、被稱為「AI教父」的辛頓（Geoffrey Hinton）在訪談中提出一個測試：假設把你大腦裡的一個神經元，換成一小塊奈米科技零件，它接收和送出訊號的方式和原本完全一樣。只換一個，你應該還有意識。那換第二個、第三個呢？一路換下去，直到整顆大腦都是人造零件，而你的言行和原本完全相同。辛頓據此認為，意識不一定只屬於生物，現在的AI可能已經有意識；許多學者則反對，認為「功能一樣」不等於「感受一樣」。如果你的神經元被一個個換成晶片，換到最後，你覺得那還是有意識的你嗎？
   category: self
   recommended: true
+  translations:
+    zh-Hans:
+      title: 把大脑的神经元一个个换掉，你还有意识吗？
+      body: 2024年诺贝尔物理学奖得主、被称为“AI教父”的辛顿（Geoffrey Hinton）在访谈中提出一个测试：假设把你大脑里的一个神经元，换成一小块纳米科技零件，它接收和送出信号的方式和原本完全一样。只换一个，你应该还有意识。那换第二个、第三个呢？一路换下去，直到整个大脑都是人造零件，而你的言行和原本完全相同。辛顿据此认为，意识不一定只属于生物，现在的AI可能已经有意识；许多学者则反对，认为“功能一样”不等于“感受一样”。如果你的神经元被一个个换成芯片，换到最后，你觉得那还是有意识的你吗？
+    en:
+      title: 'Replace every neuron: still conscious?'
+      body: In interviews, Geoffrey Hinton, winner of the 2024 Nobel Prize in Physics and known as the "Godfather of AI," has proposed a test. Suppose one neuron in your brain is replaced with a tiny piece of nanotechnology that receives and sends signals exactly as the original did. With just one replaced, you should still be conscious. What about a second, and a third? Keep going until your whole brain is made of artificial parts, while what you say and do is exactly the same as before. From this, Hinton argues that consciousness does not necessarily belong only to living things, and that today's AI may already be conscious. Many scholars disagree, saying that "works the same" does not mean "feels the same." If your neurons were replaced with chips one by one, at the very end, do you think that would still be a conscious you?
+    es:
+      title: Sin neuronas propias, ¿hay conciencia?
+      body: 'Geoffrey Hinton, premio Nobel de Física de 2024 y conocido como el «padrino de la IA», ha propuesto en entrevistas una prueba: imagina que una neurona de tu cerebro se cambia por una pequeña pieza de nanotecnología que recibe y envía señales exactamente igual que la original. Con una sola, seguirías teniendo conciencia. ¿Y con la segunda, y la tercera? Se sigue así hasta que todo el cerebro son piezas artificiales, mientras que lo que dices y haces es exactamente igual que antes. A partir de ahí, Hinton opina que la conciencia no tiene por qué pertenecer solo a los seres vivos y que la IA actual quizá ya la tenga; muchos académicos no están de acuerdo y opinan que «funcionar igual» no equivale a «sentir igual». Si cambiaran tus neuronas por chips una por una, al final del todo, ¿crees que seguirías siendo tú, con conciencia?'
 
 # 出處：OpenAI GitHub openai/math（2026/10/6）；AHM聲明（陶哲軒部落格，2026/10/7）；Retraction Watch（2026/10/8）
 # 備註：數字以2026年10月報導為準
@@ -167,14 +370,34 @@
   body: 2026年10月，OpenAI一次公開722篇AI寫成的數學論文，聲稱解決一百多個長年未解的難題。這些論文未經同儕審查，只有部分附上電腦可驗證的證明；不到一天就有人發現一篇證明出現正負號錯誤，OpenAI撤回3篇。數學家團體「人類數學協會」呼籲停止與OpenAI合作，菲爾茲獎得主陶哲軒也轉貼聲明，擔憂解題者只求「解掉」題目卻不理解答案。他們認為，沒人看懂的證明不算真正的知識，出錯也沒人能負責。支持者則認為，兩週內已有數學家確認其中關鍵結果正確，AI能大幅加速發現，不該因為人類跟不上就停下。當AI產出知識的速度遠超過人類檢驗的速度，你認為科技發展需要放慢腳步，等人類跟上嗎？
   category: tech
   recommended: false
+  translations:
+    zh-Hans:
+      title: AI一次发表722篇数学论文，没人看懂的证明算数吗？
+      body: 2026年10月，OpenAI一次公开722篇AI写成的数学论文，声称解决一百多个长年未解的难题。这些论文未经同行评审，只有部分附上计算机可验证的证明；不到一天就有人发现一篇证明出现正负号错误，OpenAI撤回3篇。数学家团体“人类数学协会”呼吁停止与OpenAI合作，菲尔兹奖得主陶哲轩也转发声明，担忧解题者只求“解掉”题目却不理解答案。他们认为，没人看懂的证明不算真正的知识，出错也没人能负责。支持者则认为，两周内已有数学家确认其中关键结果正确，AI能大幅加速发现，不该因为人类跟不上就停下。当AI产出知识的速度远超过人类检验的速度，你认为科技发展需要放慢脚步，等人类跟上吗？
+    en:
+      title: Does a proof nobody understands count?
+      body: In October 2026, OpenAI released 722 AI-written math papers at once, claiming to have solved more than a hundred long-standing open problems. The papers had not been peer reviewed, and only some came with computer-verifiable proofs. In less than a day, someone found a plus/minus sign error in one proof, and OpenAI withdrew 3 papers. A mathematicians' group, the Association for Human Mathematics, called for an end to cooperation with OpenAI. Fields Medalist Terence Tao also shared the statement, which worries about problem solvers who only want a problem "solved" without understanding the answer. In their view, a proof nobody understands is not real knowledge, and no one can answer for it if it is wrong. Supporters say that within two weeks mathematicians had already confirmed that key results were correct, that AI can greatly speed up discovery, and that it should not stop just because humans cannot keep up. When AI produces knowledge far faster than humans can check it, do you think technology needs to slow down and wait for humans to catch up?
+    es:
+      title: ¿Vale una prueba que nadie entiende?
+      body: En octubre de 2026, OpenAI publicó de una vez 722 artículos de matemáticas escritos por IA y afirmó haber resuelto más de cien problemas abiertos desde hacía años. Los artículos no habían pasado por revisión por pares y solo algunos incluían demostraciones verificables por computadora; en menos de un día alguien encontró un error de signo en una demostración, y OpenAI retiró 3 artículos. Un grupo de matemáticos, la Association for Human Mathematics (Asociación por las Matemáticas Humanas), pidió dejar de colaborar con OpenAI, y Terence Tao, ganador de la Medalla Fields, también compartió el comunicado, que expresa preocupación porque quienes resuelven los problemas solo busquen «resolverlos» sin entender la respuesta. Opinan que una demostración que nadie entiende no es verdadero conocimiento y que, si hay errores, nadie puede responder por ellos. Quienes defienden la IA opinan que en dos semanas ya hubo matemáticos que confirmaron que resultados clave eran correctos, que la IA puede acelerar mucho los descubrimientos y que no debe detenerse porque los humanos no puedan seguirle el ritmo. Cuando la IA produce conocimiento mucho más rápido de lo que los humanos pueden comprobarlo, ¿crees que la tecnología debe ir más despacio y esperar a que los humanos la alcancen?
 
 # 出處：NPR（2025/5/7）；KJZZ（2026/10/30 上訴法院裁定）
 # 備註：也可放「誠實」：AI替死者說的話算不算他的話
 - id: ai-victim-statement
   title: 死者透過AI在法庭上「原諒」兇手，可以嗎？
-  body: 2021年，美國亞利桑那州的克里斯・佩爾基在行車糾紛中遭槍殺。2025年兇手量刑時，他的姊姊用AI合成一段影片，以哥哥的照片和聲音，讓「他」在法庭上對兇手表達原諒。講稿由姊姊撰寫，法官表示深受感動。支持的人認為，被害者已無法為自己發聲，家屬最了解他，AI只是讓大家看見他是怎樣的人，就像播放照片和影片一樣。反對的人則認為，那些話終究不是死者本人說的，卻用他的臉和聲音說出來，容易讓人誤以為是真的；法庭講求證據與理性，用AI打動情緒可能影響判決的公平。2026年10月，州上訴法院就認定影片不當影響了法官，裁定重新量刑。如果你是家屬，你會用AI讓過世的親人在法庭上「說話」嗎？
+  body: 2021年，美國亞利桑那州的克里斯・佩爾基在行車糾紛中遭槍殺。2025年兇手量刑時，他的姊姊用AI合成一段影片，以他的照片和聲音，讓「他」在法庭上對兇手表達原諒。講稿由姊姊撰寫，法官表示深受感動。支持的人認為，被害者已無法為自己發聲，家屬最了解他，AI只是讓大家看見他是怎樣的人，就像播放照片和影片一樣。反對的人則認為，那些話終究不是死者本人說的，卻用他的臉和聲音說出來，容易讓人誤以為是真的；法庭講求證據與理性，用AI打動情緒可能影響判決的公平。2026年10月，州上訴法院就認定影片不當影響了法官，裁定重新量刑。如果你是家屬，你會用AI讓過世的親人在法庭上「說話」嗎？
   category: tech
   recommended: true
+  translations:
+    zh-Hans:
+      title: 死者通过AI在法庭上“原谅”凶手，可以吗？
+      body: 2021年，美国亚利桑那州的克里斯·佩尔基（Chris Pelkey）在行车纠纷中遭枪杀。2025年凶手量刑时，他的姐姐用AI合成一段视频，以他的照片和声音，让“他”在法庭上对凶手表达原谅。讲稿由姐姐撰写，法官表示深受感动。支持的人认为，被害者已无法为自己发声，家属最了解他，AI只是让大家看见他是怎样的人，就像播放照片和视频一样。反对的人则认为，那些话终究不是死者本人说的，却用他的脸和声音说出来，容易让人误以为是真的；法庭讲求证据与理性，用AI打动情绪可能影响判决的公平。2026年10月，州上诉法院就认定视频不当影响了法官，裁定重新量刑。如果你是家属，你会用AI让过世的亲人在法庭上“说话”吗？
+    en:
+      title: Can AI let the dead "forgive" in court?
+      body: In 2021, Chris Pelkey was shot dead in a road rage incident in Arizona, in the United States. When his killer was sentenced in 2025, Pelkey's sister used AI to create a video with his photo and voice in which "he" expressed forgiveness to the killer in court. She wrote the script, and the judge described being deeply moved. Supporters say that the victim can no longer speak for himself, his family knows him best, and AI simply let everyone see what kind of person he was, just like showing photos and videos. Opponents say that those words were, in the end, not spoken by the dead man himself, yet they came out with his face and voice, so people could easily take them as real; courts rely on evidence and reason, and using AI to stir emotions may affect the fairness of the sentence. In October 2026, the state appeals court did find that the video had improperly influenced the judge, and ordered a new sentencing. If you were the family, would you use AI to let a loved one who has died "speak" in court?
+    es:
+      title: ¿Puede un muerto «perdonar» con IA?
+      body: En 2021, Chris Pelkey murió a tiros en un altercado de tráfico en Arizona, Estados Unidos. En 2025, cuando se dictaba la condena del asesino, la hermana de Pelkey usó IA para crear un video con la foto y la voz de él, en el que «él» le expresaba su perdón al asesino ante el tribunal. El texto lo escribió la hermana, y el juez dijo que lo había conmovido profundamente. Quienes lo apoyan opinan que la víctima ya no puede hablar por sí misma, que su familia es quien mejor la conoce y que la IA solo permitió que todos vieran cómo era, igual que cuando se muestran fotos y videos. Quienes se oponen opinan que, al fin y al cabo, esas palabras no las dijo el muerto, pero salieron con su cara y su voz, y es fácil creer que son reales; un tribunal se guía por las pruebas y la razón, y usar IA para emocionar puede afectar a la justicia de la condena. En octubre de 2026, el tribunal de apelaciones del estado consideró, en efecto, que el video había influido indebidamente en el juez y ordenó dictar una nueva condena. Si fueras de la familia, ¿usarías IA para que un ser querido fallecido «hablara» ante el tribunal?
 
 # 出處：Reuters、NBC News（2026/1/15–16 澳洲eSafety數據）；The Next Web（2026）
 # 備註：和學生切身相關，討論熱度高
@@ -183,6 +406,16 @@
   body: 2025年12月10日，澳洲成為全球第一個禁止16歲以下青少年使用主流社群媒體的國家。Instagram、TikTok、YouTube等10個平台必須找出並停用未滿16歲用戶的帳號，否則最高可罰4950萬澳幣，但不處罰孩子和家長。上路第一個月，平台就停用了約470萬個帳號。政府認為這能保護孩子免於網路成癮、霸凌與有害內容；批評者則擔心孩子失去與朋友聯繫、取得資訊的管道，年齡驗證也可能侵犯隱私。也有研究指出，禁令上路的前三個月，仍有超過八成未滿16歲的孩子在用社群媒體。如果台灣也實施同樣的規定，你會支持嗎？
   category: tech
   recommended: true
+  translations:
+    zh-Hans:
+      title: 16岁以下禁用社交媒体，是保护还是剥夺？
+      body: 2025年12月10日，澳大利亚成为全球第一个禁止16岁以下青少年使用主流社交媒体的国家。Instagram、TikTok、YouTube等10个平台必须找出并停用未满16岁用户的账号，否则最高可罚4950万澳元，但不处罚孩子和家长。实施第一个月，平台就停用了约470万个账号。政府认为这能保护孩子免于网络成瘾、霸凌与有害内容；批评者则担心孩子失去与朋友联系、获取信息的渠道，年龄验证也可能侵犯隐私。也有研究指出，禁令实施的前三个月，仍有超过八成未满16岁的孩子在用社交媒体。如果台湾也实施同样的规定，你会支持吗？
+    en:
+      title: Ban social media for under-16s?
+      body: On December 10, 2025, Australia became the first country in the world to ban young people under 16 from using major social media. Ten platforms, including Instagram, TikTok and YouTube, must find and deactivate the accounts of users under 16 or face fines of up to 49.5 million Australian dollars; children and parents are not penalized. In the first month, the platforms deactivated about 4.7 million accounts. The government believes this can protect children from internet addiction, bullying and harmful content. Critics worry that children will lose a way to stay in touch with friends and get information, and that age checks may violate privacy. One study also found that in the first three months of the ban, more than 80 percent of children under 16 were still using social media. If Taiwan introduced the same rule, would you support it?
+    es:
+      title: ¿Prohibir las redes a menores de 16?
+      body: El 10 de diciembre de 2025, Australia se convirtió en el primer país del mundo en prohibir el uso de las principales redes sociales a los menores de 16 años. Diez plataformas, entre ellas Instagram, TikTok y YouTube, deben encontrar y desactivar las cuentas de los usuarios menores de 16 años o se arriesgan a multas de hasta 49,5 millones de dólares australianos; no se sanciona a los menores ni a sus padres. En el primer mes, las plataformas desactivaron unos 4,7 millones de cuentas. El Gobierno cree que así se puede proteger a los menores de la adicción a internet, el acoso y los contenidos dañinos; sus críticos temen que pierdan una vía para mantener el contacto con sus amigos e informarse, y que la verificación de edad viole la privacidad. Un estudio también señala que, en los tres primeros meses de la prohibición, más del 80 % de los menores de 16 años seguía usando redes sociales. Si Taiwán aplicara la misma norma, ¿la apoyarías?
 
 # 出處：Variety、Reuters（2025/9/30–10/1）
 # 備註：可延伸討論AI訓練資料的著作權
@@ -191,6 +424,16 @@
   body: 2025年9月，一名荷蘭製作人在影視產業論壇上介紹由AI生成的「演員」蒂莉・諾伍德（Tilly Norwood），並說已有經紀公司想簽下她。好萊塢演員工會隨即聲明，她「不是演員」，而是用無數真人演員的作品訓練、卻沒經同意也沒付費的電腦程式。支持AI演員的人認為，這是新的創作工具，就像動畫和電腦特效，能大幅降低拍片成本，讓小團隊也拍得出電影，觀眾也有權選擇想看什麼。反對的人則擔心，AI會奪走演員、替身和配音員的工作，而它的「演技」其實是複製真人表演而來，表演藝術中人的情感與經驗也可能被取代。你認為電影公司應該被允許用AI演員取代真人演員嗎？
   category: tech
   recommended: true
+  translations:
+    zh-Hans:
+      title: 电影公司可以用AI演员取代真人演员吗？
+      body: 2025年9月，一名荷兰制作人在影视产业论坛上介绍由AI生成的“演员”蒂莉·诺伍德（Tilly Norwood），并说已有经纪公司想签下她。好莱坞演员工会随即声明，她“不是演员”，而是用无数真人演员的作品训练、却没经同意也没付费的电脑程序。支持AI演员的人认为，这是新的创作工具，就像动画和电脑特效，能大幅降低拍片成本，让小团队也拍得出电影，观众也有权选择想看什么。反对的人则担心，AI会夺走演员、替身和配音员的工作，而它的“演技”其实是复制真人表演而来，表演艺术中人的情感与经验也可能被取代。你认为电影公司应该被允许用AI演员取代真人演员吗？
+    en:
+      title: Can studios replace actors with AI?
+      body: 'In September 2025, a Dutch producer presented an AI-generated "actor," Tilly Norwood, at a film and TV industry forum and said that talent agencies already wanted to sign her. The Hollywood actors'' union promptly stated that she "is not an actor" but a computer program trained on the work of countless human actors without permission or payment. Supporters of AI actors say this is a new creative tool, like animation and computer effects: it can greatly cut the cost of filmmaking and let small teams make movies too, and audiences have the right to choose what they want to watch. Opponents worry that AI will take jobs from actors, stunt doubles and voice actors, that its "acting" is really copied from human performances, and that the human emotion and experience in the performing arts could be replaced too. Do you think film companies should be allowed to replace human actors with AI actors?'
+    es:
+      title: ¿Actores de IA en lugar de humanos?
+      body: 'En septiembre de 2025, una profesional neerlandesa de la producción presentó en un foro del sector audiovisual a una «actriz» generada por IA, Tilly Norwood, y dijo que ya había agencias de representación interesadas en ficharla. El sindicato de actores de Hollywood declaró enseguida que «no es una actriz», sino un programa informático entrenado con el trabajo de innumerables actores humanos sin su permiso y sin pagarles. Quienes apoyan a los actores de IA opinan que son una nueva herramienta creativa, como la animación y los efectos por computadora: pueden abaratar mucho el rodaje y permitir que equipos pequeños también hagan películas, y el público tiene derecho a elegir qué quiere ver. Quienes se oponen temen que la IA quite el trabajo a actores, dobles y actores de voz, que su «interpretación» sea en realidad una copia de actuaciones humanas, y que también se reemplacen la emoción y la experiencia humanas de las artes escénicas. ¿Crees que se debe permitir a las productoras sustituir a los actores humanos por actores de IA?'
 
 # 出處：改寫自哈拉瑞《人類大歷史》（Sapiens，2011）論農業革命「史上最大騙局」的章節
 # 備註：把農業視為一種技術而歸入科技；可提新分類「歷史與進步」
@@ -199,6 +442,16 @@
   body: 我們通常認為農業革命是人類的一大進步。但哈拉瑞在《人類大歷史》中提出相反的看法：狩獵採集者每天工作的時間較短、食物種類多樣；改種小麥後，人們得整天彎腰除草、挑水、驅趕害蟲，飲食變得單調，還要面對旱災、饑荒和傳染病。從小麥的角度看，它從中東一角的野草擴散到全世界，數量暴增，反倒像是小麥「馴化」了人類。他稱農業革命是「史上最大的騙局」：人口變多了，但個人的生活不一定變好。也有學者批評這種說法過度美化了狩獵採集生活，現代的醫學、文字和藝術，都建立在農業帶來的穩定社會之上。你認為農業革命是人類的一次進步嗎？
   category: tech
   recommended: true
+  translations:
+    zh-Hans:
+      title: 是人类驯化了小麦，还是小麦驯化了人类？
+      body: 我们通常认为农业革命是人类的一大进步。但赫拉利在《人类简史》中提出相反的看法：狩猎采集者每天工作的时间较短、食物种类多样；改种小麦后，人们得整天弯腰除草、挑水、驱赶害虫，饮食变得单调，还要面对旱灾、饥荒和传染病。从小麦的角度看，它从中东一角的野草扩散到全世界，数量暴增，反倒像是小麦“驯化”了人类。他称农业革命是“史上最大的骗局”：人口变多了，但个人的生活不一定变好。也有学者批评这种说法过度美化了狩猎采集生活，现代的医学、文字和艺术，都建立在农业带来的稳定社会之上。你认为农业革命是人类的一次进步吗？
+    en:
+      title: Did we domesticate wheat, or it us?
+      body: 'We usually think of the Agricultural Revolution as a great step forward for humanity. But in Sapiens, Yuval Noah Harari offers the opposite view: hunter-gatherers worked fewer hours a day and ate a wide variety of foods. After switching to wheat, people had to spend all day bent over weeding, carrying water and driving off pests; their diet became monotonous, and they also faced drought, famine and infectious disease. From wheat''s point of view, it went from a wild grass in one corner of the Middle East to covering the whole world in vast numbers, so it looks more as if wheat "domesticated" humans. He calls the Agricultural Revolution "history''s biggest fraud": there were more people, but individual lives did not necessarily get better. Some scholars criticize this account for over-romanticizing hunter-gatherer life; modern medicine, writing and art are all built on the stable societies that farming made possible. Do you think the Agricultural Revolution was a step forward for humanity?'
+    es:
+      title: ¿Domesticamos el trigo o él a nosotros?
+      body: 'Solemos pensar que la Revolución Agrícola fue un gran avance de la humanidad. Pero en Sapiens, Yuval Noah Harari propone lo contrario: los cazadores-recolectores trabajaban menos horas al día y comían alimentos variados; al pasar a cultivar trigo, la gente tenía que pasar el día entero agachada quitando malas hierbas, cargando agua y ahuyentando plagas, su dieta se volvió monótona y además se enfrentaba a sequías, hambrunas y enfermedades infecciosas. Desde el punto de vista del trigo, pasó de ser una hierba silvestre en un rincón de Oriente Medio a extenderse por todo el mundo en cantidades enormes, así que más bien parece que el trigo «domesticó» a los humanos. Harari llama a la Revolución Agrícola «el mayor fraude de la historia»: hubo más población, pero la vida de cada persona no necesariamente mejoró. Algunos académicos critican que esta visión idealiza demasiado la vida de los cazadores-recolectores: la medicina moderna, la escritura y el arte se apoyan en las sociedades estables que trajo la agricultura. ¿Crees que la Revolución Agrícola fue un avance para la humanidad?'
 
 # 出處：MIT Technology Review（2025/12/5）；關鍵評論網（2025/6）；The Economist；Cell 期刊研究（胚胎篩選平均智商增益）
 # 備註：也可放「生命與責任」；美國醫學遺傳學會認為多基因胚胎篩選目前沒有已證實的臨床效益
@@ -207,3 +460,13 @@
   body: 2025年底，美國紐約地鐵出現大量廣告：「生下你最好的寶寶」「智商有一半來自基因」。刊登廣告的新創公司Nucleus Genomics和其他幾家公司一樣，為做試管嬰兒的父母分析多個胚胎的基因，不只篩檢疾病風險，還預測未來的身高、眼睛顏色甚至智商，讓父母挑分數最高的胚胎植入，費用可達數萬美元。支持的人認為，父母本來就會替孩子選好學校、好營養，在出生前降低疾病風險、給孩子更好的起點，是父母的權利，也是一種愛。反對的人則批評這是新型優生學，只有有錢人負擔得起，可能擴大貧富差距；醫學界也指出預測準確度有限，研究估計平均只能多出約2.5分智商。如果技術安全合法、你也負擔得起，你會為未來的孩子篩選胚胎嗎？
   category: tech
   recommended: true
+  translations:
+    zh-Hans:
+      title: 花钱帮孩子“挑”出更聪明的胚胎，可以吗？
+      body: 2025年底，美国纽约地铁出现大量广告：“生下你最好的宝宝”“智商有一半来自基因”。刊登广告的初创公司Nucleus Genomics和其他几家公司一样，为做试管婴儿的父母分析多个胚胎的基因，不只筛查疾病风险，还预测未来的身高、眼睛颜色甚至智商，让父母挑分数最高的胚胎植入，费用可达数万美元。支持的人认为，父母本来就会替孩子选好学校、好营养，在出生前降低疾病风险、给孩子更好的起点，是父母的权利，也是一种爱。反对的人则批评这是新型优生学，只有有钱人负担得起，可能扩大贫富差距；医学界也指出预测准确度有限，研究估计平均只能多出约2.5分智商。如果技术安全合法、你也负担得起，你会为未来的孩子筛选胚胎吗？
+    en:
+      title: Is it OK to pay for a smarter embryo?
+      body: 'In late 2025, the New York subway was filled with ads: "Have your best baby" and "IQ is 50% genetic." The startup behind them, Nucleus Genomics, like several other companies, analyzes the genes of multiple embryos for parents going through IVF. It not only screens for disease risk but also predicts future height, eye color and even IQ, so that parents can choose the embryo with the highest score to implant. It can cost tens of thousands of dollars. Supporters say that parents already choose good schools and good nutrition for their children; lowering disease risk before birth and giving a child a better start is a parent''s right and also a form of love. Opponents criticize this as a new kind of eugenics that only the rich can afford and that could widen the gap between rich and poor. Medical experts also point out that the predictions have limited accuracy; studies estimate an average gain of only about 2.5 IQ points. If the technology were safe and legal and you could afford it, would you select embryos for your future child?'
+    es:
+      title: ¿Pagar por un embrión más inteligente?
+      body: 'A finales de 2025, el metro de Nueva York se llenó de anuncios: «Ten tu mejor bebé», «La mitad del cociente intelectual es genética». La empresa emergente que los puso, Nucleus Genomics, igual que otras, analiza los genes de varios embriones para padres que recurren a la fecundación in vitro: no solo detecta riesgos de enfermedades, sino que también predice la futura altura, el color de ojos e incluso el cociente intelectual, para que los padres elijan el embrión con la mejor puntuación. Puede costar decenas de miles de dólares. Quienes lo apoyan opinan que los padres ya eligen buenas escuelas y buena alimentación para sus hijos, y que reducir el riesgo de enfermedades antes de nacer y darles un mejor punto de partida es un derecho de los padres y también una forma de amor. Quienes se oponen critican que es una nueva eugenesia que solo los ricos pueden pagar y que podría ampliar la brecha entre ricos y pobres; la comunidad médica también señala que la precisión de las predicciones es limitada, y los estudios calculan una ganancia media de solo unos 2,5 puntos de cociente intelectual. Si la técnica fuera segura y legal y pudieras pagarla, ¿seleccionarías embriones para tu futuro hijo?'

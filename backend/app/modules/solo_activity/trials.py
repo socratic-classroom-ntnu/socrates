@@ -32,7 +32,8 @@ def _question(db: Session, account: Account, body: TrialStart) -> tuple[str, str
         topic = courses.practice_bank_item(body.topic_id)
         if topic is None:
             raise DomainError("PRACTICE_TOPIC_NOT_FOUND", 404)
-        return topic.title.strip(), topic.body.strip(), True
+        text = topic.text(account.locale)
+        return text.title, text.body, True
     if body.bank_item_id is not None:
         item = courses.teacher_bank_item(db, account.id, body.bank_item_id)
         return item.title, item.scenario, True

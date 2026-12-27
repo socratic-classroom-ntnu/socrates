@@ -8,6 +8,7 @@ import { BankItemDialog } from './BankItemDialog'
 import { MinePanel } from './MinePanel'
 import { SearchBox } from './SearchBox'
 import { StorePanel } from './StorePanel'
+import { useBankTopics } from './useLocalized'
 import { tabPanel, Tabs } from './Tabs'
 import styles from './BankPage.module.css'
 
@@ -18,7 +19,6 @@ type BankList = components['schemas']['TeacherBankItemList']
 export type BankTab = 'mine' | 'store'
 
 const MINE_PATH = '/teacher-bank/items'
-const STORE_PATH = '/solo/practice/bank'
 
 /** 老師的「我的題目」：讀進來的列表，加上這次在畫面上建立／收進／編輯／刪除後的樣子（不重新讀） */
 export type MyBank = {
@@ -83,7 +83,7 @@ function Bank({ tab }: { tab: BankTab }) {
   const navigate = useNavigate()
   const idBase = useId()
   const bank = useMyBank()
-  const store = useResource<Topic[]>(STORE_PATH)
+  const store = useBankTopics()
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
 

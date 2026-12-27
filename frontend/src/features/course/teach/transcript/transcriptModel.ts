@@ -140,7 +140,8 @@ export function buildTrack(attempt: Attempt): TrackRow[] {
       turns: cell?.turns ?? null,
       // A scenario that ran out of messages shows no stance, whatever the student was shown.
       stance: scenario.status === 'capped' && !confirming ? null : summary ? summary.current_position : null,
-      stanceKey: scenario.confirmed_summary ? `summary:${scenario.index}` : 'candidate',
+      // The summary card's translation where the page has that card, else the stance's own item.
+      stanceKey: !scenario.confirmed_summary ? 'candidate' : `${attempt.final_status === 'unconfirmed' ? 'summary' : 'stance'}:${scenario.index}`,
       stanceBlank: !!summary && !(scenario.status === 'capped' && !confirming) && summary.current_position.trim() === '',
       cappedConfirming: confirming && scenario.status === 'capped',
       rejections: scenario.rejected_at.length,

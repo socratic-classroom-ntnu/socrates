@@ -11,7 +11,23 @@ from app.modules.platform import storage
 from app.modules.solo_activity import translating
 from app.modules.solo_activity.repositories import SoloTranslation
 from tests.course_management.conftest import switch, user
-from tests.solo_activity.test_solo_attempts_api import NOT_MET, do, setup, start
+from tests.solo_activity.test_solo_attempts_api import (
+    MET,
+    NOT_MET,
+    OPENING,
+    add_scenario,
+    answer,
+    confirm,
+    do,
+    settled,
+    setup,
+    start,
+    to_confirming,
+)
+from tests.solo_activity.test_solo_attempts_api import SECOND as SECOND_SCENARIO
+from tests.solo_activity.test_solo_extension import to_confirmed_view
+from tests.solo_activity.test_solo_final_confirmation import FINAL, NO_SCENARIO
+from tests.solo_activity.test_solo_final_confirmation import SECOND as REWRITTEN
 from tests.translation.fake import PREFIX, rendered
 from tests.translation.helpers import ok, set_locale
 
@@ -246,3 +262,84 @@ def test_pressing_needs_the_token_and_the_origin(client, ai, headers):
     refused = client.post(s["path"] + "/translations", json={}, headers=headers)
     assert refused.status_code == 403, refused.text
     assert not ai.calls and stored(s["attempt_id"]) == []
+
+
+def confirmed_stances(client, ai, state):
+    """A student taken to ``state`` in Chinese; the English-reading teacher is signed in."""
+    if state == "second_scenario":
+        s = setup(client)
+        attempt_id = ok(start(client, s["activity_id"]))["id"]
+        add_scenario(attempt_id, SECOND_SCENARIO)
+        confirm(client, attempt_id, to_confirming(client, attempt_id, ai.replies))
+        ok(do(client, attempt_id, "next_scenario"))
+        ai.replies.append(OPENING)
+        answer(client, attempt_id, "五個人比一個人多")
+    else:
+        s, attempt_id, view = to_confirmed_view(client, ai.replies, [NO_SCENARIO, FINAL])
+        if state == "confirmed":
+            digest = {"summary_digest": view["final_digest"]}
+            ok(do(client, attempt_id, "submit_reflection", digest))
+        else:
+            ai.replies.append(REWRITTEN)
+            again = do(client, attempt_id, "continue_reflection", {"text": "不太像"})
+            settled(client, attempt_id, ok(again))
+            ok(do(client, attempt_id, "continue_reflection", {"text": "還是不像"}))
+    set_locale(s["teacher"]["username"], "en")
+    switch(client, s["teacher"])
+    [student] = ok(client.get(f"/api/v2/solo/activities/{s['activity_id']}/progress"))["students"]
+    s["attempt_id"] = attempt_id
+    s["path"] = (
+        f"/api/v2/solo/activities/{s['activity_id']}/students/{student['enrollment_id']}/attempt"
+    )
+    return s
+
+
+@pytest.mark.parametrize(
+    ("state", "key"),
+    [("second_scenario", "stance:0"), ("confirmed", "stance:0"), ("unconfirmed", "summary:0")],
+)
+def test_a_confirmed_position_on_the_track_is_translated_once(client, ai, state, key):
+    s = confirmed_stances(client, ai, state)
+    after = ok(press(client, s))
+    while after["remaining_batches"]:
+        after = ok(press(client, s, retry=False))
+    assert after["translation"]["untranslated_count"] == 0
+    assert after["translations"][key]["parts"]["current_position"]
+    keys = [row.item_key for row in stored(s["attempt_id"])]
+    kept = [k for k in keys if k.startswith(("stance:", "summary:"))]
+    assert kept == [key] and len(keys) == len(set(keys))
+    if key.startswith("stance:"):
+        # Only the line on the page: the rest of that summary is not shown, so not sent.
+        assert set(after["translations"][key]["parts"]) == {"current_position"}
+        sent = [text for items, _, _ in ai.calls for text in items.values()]
+        assert MET["summary"]["relevant_conditions"][0] not in sent
+    calls = len(ai.calls)
+    ok(press(client, s))
+    assert len(ai.calls) == calls
+
+
+@pytest.mark.parametrize(
+    ("cell", "status", "shown"),
+    [
+        ("confirmed", "goal_met", True),
+        ("confirming", "goal_met", True),
+        ("in_dialogue", "goal_met", False),
+        ("capped", "capped", False),
+        ("confirming", "capped", False),
+    ],
+)
+def test_a_row_that_shows_no_position_is_not_sent(cell, status, shown):
+    attempt = {
+        "cells": [{"status": cell}],
+        "scenarios": [
+            {
+                "index": 0,
+                "text": "情境",
+                "status": status,
+                "confirmed_summary": {"current_position": "No empujar", "reason_summary": "x"},
+            }
+        ],
+        "messages": [],
+    }
+    keys = [item.key for item in translating.items_of(attempt, "zh-Hant")]
+    assert ("stance:0" in keys) is shown

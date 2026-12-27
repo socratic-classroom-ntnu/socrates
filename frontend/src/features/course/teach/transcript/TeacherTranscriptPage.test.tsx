@@ -869,7 +869,7 @@ describe('translating the dialogue', () => {
     expect(within(t).queryByText('Un tranvía sin frenos')).toBeNull()
     expect(within(t).getByText('不推人')).toHaveAttribute('lang', 'zh-Hant')
     expect(within(t).getByText('不推人').parentElement).toHaveTextContent('機器翻譯')
-    // The confirmed scenario has no card translation (no summary:0 item): its stance stays as written.
+    // No stance:0 item yet: the confirmed scenario's stance stays as written.
     expect(within(t).getAllByText('機器翻譯')).toHaveLength(1)
     fireEvent.click(within(await chat()).getByRole('button', { name: '隱藏譯文' }))
     expect(within(t).queryByText('不推人')).toBeNull()
@@ -877,9 +877,25 @@ describe('translating the dialogue', () => {
     expect(calls.filter(call => call.key === POST)).toHaveLength(0)
   })
 
-  test('a confirmed stance on the track takes the translation of its own summary card', async () => {
+  test('confirmed stances on the track are translated, and hidden with the rest', async () => {
     open({
-      ...transcript({ attempt: confirming() }),
+      ...transcript({ attempt: completed() }),
+      translations: {
+        'stance:0': { status: 'ready', parts: { current_position: 'Do not pull' } },
+        'stance:1': { status: 'ready', parts: { current_position: 'Do not push' } },
+      },
+      translation: state({ untranslated_count: 0 }),
+    })
+    const t = await track()
+    for (const text of ['Do not pull', 'Do not push']) expect(within(t).getByText(text).closest('.tt-row__stance')).not.toBeNull()
+    fireEvent.click(within(await chat()).getByRole('button', { name: '隱藏譯文' }))
+    expect(within(t).queryByText('Do not pull')).toBeNull()
+    expect(within(t).queryByText('Do not push')).toBeNull()
+  })
+
+  test('where the summary card is on the page the stance takes its translation', async () => {
+    open({
+      ...transcript({ attempt: { ...completed(), final_status: 'unconfirmed', final_summary: null } }),
       translations: { 'summary:0': { status: 'ready', parts: { current_position: 'Do not pull' } } },
       translation: state({ untranslated_count: 0 }),
     })

@@ -79,6 +79,23 @@ def _final(summary: dict[str, Any] | None) -> list[Item]:
     return _item("final", parts)
 
 
+def _stances(attempt: dict[str, Any]) -> list[Item]:
+    """The confirmed positions the stance track shows where no summary card does.
+
+    Only that line: the rest of the summary is not on the page. A row shows one while its cell is
+    confirmed, or is being confirmed again, and never for a scenario that ran out of messages.
+    """
+    cells = attempt.get("cells") or []
+    out: list[Item] = []
+    for scenario in attempt["scenarios"]:
+        index = scenario["index"]
+        shown = index < len(cells) and cells[index]["status"] in ("confirmed", "confirming")
+        summary = scenario.get("confirmed_summary")
+        if shown and summary and scenario.get("status") != "capped":
+            out += _item(f"stance:{index}", {"current_position": summary.get("current_position")})
+    return out
+
+
 def items_of(attempt: dict[str, Any], target: str) -> list[Item]:
     """What the teacher's transcript shows, in reading order. ``attempt`` is the teacher's view of
     it with every message."""
@@ -102,6 +119,8 @@ def items_of(attempt: dict[str, Any], target: str) -> list[Item]:
     if attempt.get("final_status") == "unconfirmed":
         for scenario in attempt["scenarios"]:
             out += _summary(f"summary:{scenario['index']}", scenario.get("confirmed_summary"))
+    else:
+        out += _stances(attempt)
     out += _summary("candidate", attempt.get("candidate_summary"))
     out += _final(attempt.get("final_summary"))
     return out

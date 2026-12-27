@@ -1,7 +1,7 @@
 import { BrowserRouter } from 'react-router-dom'
 import { AppRoutes } from './app/routes'
 import { DocumentTitle } from './app/documentTitle'
-import { ROUTER_FUTURE } from './app/routerFuture'
+import { ROUTER_OPTIONS } from './app/routerOptions'
 import { SessionSwitchedBanner } from './features/auth/SessionSwitchedBanner'
 import { AuthProvider } from './features/auth/AuthContext'
 import { FeedbackLayer } from './features/feedback/FeedbackLayer'
@@ -13,7 +13,7 @@ import { DevConsole } from './features/dev-console/DevConsole'
 // 意見回饋按鈕掛在路由旁邊而不是 AppShell 裡：登入前的頁面也要有（意見回饋 spec P13）。
 // 「身分已切換」的提示也掛在這裡：任何頁面（含登入頁）都可能遇到別的分頁換帳號。
 export default function App() {
-  return <BrowserRouter future={ROUTER_FUTURE}>
+  return <BrowserRouter {...ROUTER_OPTIONS}>
     <DocumentTitle />
     <AuthProvider>
       <PublicConfigProvider>

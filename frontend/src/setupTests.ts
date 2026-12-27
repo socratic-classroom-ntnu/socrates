@@ -18,15 +18,15 @@ Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query)
 Element.prototype.scrollIntoView = jest.fn();
 // jsdom has no canvas: getContext logs "Not implemented" and returns null. Return null quietly; tests that draw spy on it.
 HTMLCanvasElement.prototype.getContext = () => null;
-// 測試裡的路由器預設跟 App.tsx 用同一組 future 設定，不必每個檔案各寫一次。
+// 測試裡的路由器預設跟 App.tsx 用同一組設定，不必每個檔案各寫一次。
 jest.mock('react-router-dom', () => {
     const { createElement } = jest.requireActual('react');
     const actual = jest.requireActual('react-router-dom');
-    const { ROUTER_FUTURE } = jest.requireActual('./app/routerFuture');
+    const { ROUTER_OPTIONS } = jest.requireActual('./app/routerOptions');
     return {
         ...actual,
-        MemoryRouter: (props) => createElement(actual.MemoryRouter, { future: ROUTER_FUTURE, ...props }),
-        BrowserRouter: (props) => createElement(actual.BrowserRouter, { future: ROUTER_FUTURE, ...props }),
+        MemoryRouter: (props) => createElement(actual.MemoryRouter, { ...ROUTER_OPTIONS, ...props }),
+        BrowserRouter: (props) => createElement(actual.BrowserRouter, { ...ROUTER_OPTIONS, ...props }),
     };
 });
 // findBy* / waitFor 預設只等 1 秒。整套一起跑（預設 16 個 worker）時，有些大頁面第一次畫出來要 1.3 秒左右，

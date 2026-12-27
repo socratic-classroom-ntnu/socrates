@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { act, fireEvent, render } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
-import { ROUTER_FUTURE } from './routerFuture'
+import { ROUTER_OPTIONS } from './routerOptions'
 import { DocumentTitle, pageTitleKey } from './documentTitle'
 
 test.each([
@@ -34,7 +34,7 @@ test('every route in routes.tsx has a page title other than not-found', () => {
 })
 
 test('the tab title follows the page as the student moves around', () => {
-  render(<MemoryRouter future={ROUTER_FUTURE} initialEntries={['/']}>
+  render(<MemoryRouter {...ROUTER_OPTIONS} initialEntries={['/']}>
     <DocumentTitle />
     <Routes>
       <Route path="/" element={<Link to="/my-dialogues">去我的練習</Link>} />

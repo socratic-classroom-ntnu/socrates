@@ -503,7 +503,10 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   useEffect(() => {
     if (!view || !publishing || isRunning(publishing)) return
     const done = publishing.step === 'published' || publishing.step === 'noReasons'
-    if (done && follow.current) return navigate(coursePath) // 課程頁會說結果
+    if (done && follow.current) { // 課程頁會說結果
+      navigate(coursePath)
+      return
+    }
     dismissPublishing(view.id)
     if (publishing.step === 'draftChanged') void reopen()
     else if (done || mode === 'published') {

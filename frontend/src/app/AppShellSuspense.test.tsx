@@ -14,7 +14,7 @@ jest.mock('./legacyRoutes', () => ({ LegacyClassroomRoute: () => null, LegacyTea
 let go: (to: string) => void = () => {}
 function Nav() { go = useNavigate(); return null }
 
-// v7_startTransition 沒開（routerFuture.ts）：外層的 Suspense 會把整個外框藏起來，所以外框要自己包內容區
+// startTransition 沒開（routerOptions.ts）：外層的 Suspense 會把整個外框藏起來，所以外框要自己包內容區
 test('switching to a page that is not loaded yet keeps the shell on screen; only the content area waits', async () => {
   jest.mocked(api).mockImplementation(async (path: string) => {
     if (path === '/auth/me') return signedIn

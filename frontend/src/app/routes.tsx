@@ -127,7 +127,7 @@ export function AppRoutes() {
   if (redirect) return <Navigate to={redirect} replace />
   // 外框（AppShell）裡的按需載入頁面由外框自己的 Suspense 接住，載入中只蓋內容區、側欄不消失；
   // 這一層只會接到不在外框裡的全螢幕頁面（/scan、投影、試答、分組教室、示範頁）。
-  // 不靠 v7_startTransition 保留舊畫面：原因見 routerFuture.ts。
+  // 不靠 startTransition 保留舊畫面：原因見 routerOptions.ts。
   return <NotificationsProvider><ChunkErrorBoundary resetKey={pathname}><Suspense fallback={<LoadingScreen />}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/verify" element={<VerifyPage />} />

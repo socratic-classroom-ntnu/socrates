@@ -76,7 +76,7 @@ export interface components { schemas: {
   "CourseJoin": { "code": string; "display_name": string };
   "CourseLearningCard": { "id": string; "name": string; "teacher_name": string; "open_activity_count": number; "highlight": (components["schemas"]["ActivityStudentCard"] | null) };
   "CourseLists": { "teaching": Array<components["schemas"]["CourseTeachingCard"]>; "learning": Array<components["schemas"]["CourseLearningCard"]> };
-  "CourseStudentView": { "role": "student"; "id": string; "name": string; "teacher_name": string; "intro": string; "code": (string | null); "display_name": string };
+  "CourseStudentView": { "role": "student"; "id": string; "name": string; "teacher_name": string; "intro": string; "code": (string | null); "display_name": string; "original_name"?: (string | null) };
   "CourseTeacherView": { "role": "teacher"; "id": string; "name": string; "teacher_name": string; "intro": string; "goals": string; "code": string; "code_enabled": boolean; "allow_guest": boolean; "student_count": number; "activity_count": number; "available_actions": Array<"update" | "rotate_code" | "disable_code" | "enable_code" | "create_activity" | "delete"> };
   "CourseTeachingCard": { "id": string; "name": string; "teacher_name": string; "code": string; "code_enabled": boolean; "student_count": number; "activity_count": number; "open_activity_count": number; "last_activity_created_at": (number | null) };
   "CourseUpdate": { "name"?: (string | null); "teacher_name"?: (string | null); "intro"?: (string | null); "goals"?: (string | null); "allow_guest"?: (boolean | null) };
@@ -219,7 +219,7 @@ export interface components { schemas: {
   "SoloRosterSummaryView": { "total": number; "registered": number; "guests": number; "expired_guests": number; "deleted": number };
   "SoloScenarioChangeView": { "condition": string; "before": string; "after": string };
   "SoloScenarioProgressView": { "index": number; "status": "in_dialogue" | "confirmed" | "capped" };
-  "SoloScenarioView": { "index": number; "id": string; "text": string; "change": (components["schemas"]["SoloScenarioChangeView"] | null); "answer": (string | null); "status": "in_progress" | "goal_met" | "capped"; "confirmed_summary": (components["schemas"]["PersonalSummaryView"] | null); "capped_summary"?: (components["schemas"]["PersonalSummaryView"] | null); "lead"?: (string | null) };
+  "SoloScenarioView": { "index": number; "id": string; "text": string; "change": (components["schemas"]["SoloScenarioChangeView"] | null); "answer": (string | null); "status": "in_progress" | "goal_met" | "capped"; "confirmed_summary": (components["schemas"]["PersonalSummaryView"] | null); "capped_summary"?: (components["schemas"]["PersonalSummaryView"] | null); "lead"?: (string | null); "original_text"?: (string | null); "translation_origin"?: ("ai" | "teacher" | "bank" | null) };
   "SoloSearchBody": { "kind": "free" | "news" | "experts" | "opposing" | "terms"; "query": string; "after"?: (string | null) };
   "SoloSearchDigestView": { "lead": string; "points": Array<components["schemas"]["SoloSearchPointView"]>; "think": string };
   "SoloSearchExpertView": { "name": string; "identity": string; "view": string; "url": string; "outlet": string; "title": string };
@@ -245,13 +245,19 @@ export interface components { schemas: {
   "TeacherBankItemView": { "id": string; "title": string; "scenario": string };
   "TeacherBankSaveResult": { "item": components["schemas"]["TeacherBankItemView"]; "created": boolean };
   "TeacherMarkedMessageView": { "message_id": string; "marks": Array<"danger_tendency" | "malicious_off_topic"> };
-  "TeacherScenarioView": { "index": number; "id": string; "text": string; "change": (components["schemas"]["SoloScenarioChangeView"] | null); "answer": (string | null); "status": "in_progress" | "goal_met" | "capped"; "confirmed_summary": (components["schemas"]["PersonalSummaryView"] | null); "rejected_at": Array<number>; "first_message_id": (string | null); "lead"?: (string | null); "stances": Array<components["schemas"]["TeacherStanceView"]>; "marked_messages": Array<components["schemas"]["TeacherMarkedMessageView"]> };
+  "TeacherScenarioView": { "index": number; "id": string; "text": string; "change": (components["schemas"]["SoloScenarioChangeView"] | null); "answer": (string | null); "status": "in_progress" | "goal_met" | "capped"; "confirmed_summary": (components["schemas"]["PersonalSummaryView"] | null); "rejected_at": Array<number>; "first_message_id": (string | null); "lead"?: (string | null); "original_text"?: (string | null); "translation_origin"?: ("ai" | "teacher" | "bank" | null); "stances": Array<components["schemas"]["TeacherStanceView"]>; "marked_messages": Array<components["schemas"]["TeacherMarkedMessageView"]> };
   "TeacherStanceView": { "stance_id": string; "label": string; "confidence": "low" | "medium" | "high"; "message_id": string; "at": number };
   "TeacherStudentView": { "enrollment_id": string; "display_name": string; "kind": "registered" | "guest" | "expired_guest" | "deleted"; "guest_number": (number | null); "last_activity_at": (number | null) };
   "TeacherTranscriptView": { "activity": components["schemas"]["TeacherActivityView"]; "student": components["schemas"]["TeacherStudentView"]; "attempt": (components["schemas"]["TeacherAttemptView"] | null) };
   "ToggleUpdate": { "enabled": boolean };
   "ToggleView": { "key": string; "name": string; "description": string; "enabled": boolean; "updated_at": (number | null); "updated_by_name": (string | null); "disable_warning": (string | null); "enable_blocked": ("SYSTEM_AI_NOT_CONFIGURED" | "VOICE_AI_NOT_CONFIGURED" | null) };
   "TokenRequest": { "token": string };
+  "TranslationEdit": { "field": "title" | "scenario" | "name" | "intro"; "text": string; "source_hash": string };
+  "TranslationFieldView": { "field": "title" | "scenario" | "name" | "intro"; "status": "missing" | "stale" | "pending" | "ready" | "failed" | "same"; "origin": ("ai" | "teacher" | "bank" | null); "text": string; "source_hash": string; "previous_text": (string | null); "over_limit": boolean; "max_length": number; "editable": boolean };
+  "TranslationGenerate": { "force": boolean };
+  "TranslationLocaleView": { "locale": "zh-Hant" | "zh-Hans" | "en" | "es"; "fields": Array<components["schemas"]["TranslationFieldView"]>; "available_actions": Array<"generate" | "regenerate" | "edit"> };
+  "TranslationSave": { "fields": Array<components["schemas"]["TranslationEdit"]> };
+  "TranslationsView": { "enabled": boolean; "connected": boolean; "locales": Array<components["schemas"]["TranslationLocaleView"]> };
   "TrialRecord": { "title": string; "scenario": string; "count": number; "last_at": number; "latest_trial_id": string };
   "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null); "material_ids"?: Array<string> };
   "TrialStarted": { "trial_id": string };
@@ -354,7 +360,7 @@ export interface requestComponents { schemas: {
   "CourseJoin": { "code": string; "display_name": string };
   "CourseLearningCard": { "id": string; "name": string; "teacher_name": string; "open_activity_count": number; "highlight": (requestComponents["schemas"]["ActivityStudentCard"] | null) };
   "CourseLists": { "teaching": Array<requestComponents["schemas"]["CourseTeachingCard"]>; "learning": Array<requestComponents["schemas"]["CourseLearningCard"]> };
-  "CourseStudentView": { "role": "student"; "id": string; "name": string; "teacher_name": string; "intro": string; "code": (string | null); "display_name": string };
+  "CourseStudentView": { "role": "student"; "id": string; "name": string; "teacher_name": string; "intro": string; "code": (string | null); "display_name": string; "original_name"?: (string | null) };
   "CourseTeacherView": { "role": "teacher"; "id": string; "name": string; "teacher_name": string; "intro": string; "goals": string; "code": string; "code_enabled": boolean; "allow_guest": boolean; "student_count": number; "activity_count": number; "available_actions": Array<"update" | "rotate_code" | "disable_code" | "enable_code" | "create_activity" | "delete"> };
   "CourseTeachingCard": { "id": string; "name": string; "teacher_name": string; "code": string; "code_enabled": boolean; "student_count": number; "activity_count": number; "open_activity_count": number; "last_activity_created_at": (number | null) };
   "CourseUpdate": { "name"?: (string | null); "teacher_name"?: (string | null); "intro"?: (string | null); "goals"?: (string | null); "allow_guest"?: (boolean | null) };
@@ -497,7 +503,7 @@ export interface requestComponents { schemas: {
   "SoloRosterSummaryView": { "total": number; "registered": number; "guests": number; "expired_guests": number; "deleted": number };
   "SoloScenarioChangeView": { "condition": string; "before": string; "after": string };
   "SoloScenarioProgressView": { "index": number; "status": "in_dialogue" | "confirmed" | "capped" };
-  "SoloScenarioView": { "index": number; "id": string; "text": string; "change": (requestComponents["schemas"]["SoloScenarioChangeView"] | null); "answer": (string | null); "status": "in_progress" | "goal_met" | "capped"; "confirmed_summary": (requestComponents["schemas"]["PersonalSummaryView"] | null); "capped_summary"?: (requestComponents["schemas"]["PersonalSummaryView"] | null); "lead"?: (string | null) };
+  "SoloScenarioView": { "index": number; "id": string; "text": string; "change": (requestComponents["schemas"]["SoloScenarioChangeView"] | null); "answer": (string | null); "status": "in_progress" | "goal_met" | "capped"; "confirmed_summary": (requestComponents["schemas"]["PersonalSummaryView"] | null); "capped_summary"?: (requestComponents["schemas"]["PersonalSummaryView"] | null); "lead"?: (string | null); "original_text"?: (string | null); "translation_origin"?: ("ai" | "teacher" | "bank" | null) };
   "SoloSearchBody": { "kind"?: "free" | "news" | "experts" | "opposing" | "terms"; "query"?: string; "after"?: (string | null) };
   "SoloSearchDigestView": { "lead": string; "points": Array<requestComponents["schemas"]["SoloSearchPointView"]>; "think": string };
   "SoloSearchExpertView": { "name": string; "identity": string; "view": string; "url": string; "outlet": string; "title": string };
@@ -523,13 +529,19 @@ export interface requestComponents { schemas: {
   "TeacherBankItemView": { "id": string; "title": string; "scenario": string };
   "TeacherBankSaveResult": { "item": requestComponents["schemas"]["TeacherBankItemView"]; "created": boolean };
   "TeacherMarkedMessageView": { "message_id": string; "marks": Array<"danger_tendency" | "malicious_off_topic"> };
-  "TeacherScenarioView": { "index": number; "id": string; "text": string; "change": (requestComponents["schemas"]["SoloScenarioChangeView"] | null); "answer": (string | null); "status": "in_progress" | "goal_met" | "capped"; "confirmed_summary": (requestComponents["schemas"]["PersonalSummaryView"] | null); "rejected_at": Array<number>; "first_message_id": (string | null); "lead"?: (string | null); "stances": Array<requestComponents["schemas"]["TeacherStanceView"]>; "marked_messages": Array<requestComponents["schemas"]["TeacherMarkedMessageView"]> };
+  "TeacherScenarioView": { "index": number; "id": string; "text": string; "change": (requestComponents["schemas"]["SoloScenarioChangeView"] | null); "answer": (string | null); "status": "in_progress" | "goal_met" | "capped"; "confirmed_summary": (requestComponents["schemas"]["PersonalSummaryView"] | null); "rejected_at": Array<number>; "first_message_id": (string | null); "lead"?: (string | null); "original_text"?: (string | null); "translation_origin"?: ("ai" | "teacher" | "bank" | null); "stances": Array<requestComponents["schemas"]["TeacherStanceView"]>; "marked_messages": Array<requestComponents["schemas"]["TeacherMarkedMessageView"]> };
   "TeacherStanceView": { "stance_id": string; "label": string; "confidence": "low" | "medium" | "high"; "message_id": string; "at": number };
   "TeacherStudentView": { "enrollment_id": string; "display_name": string; "kind": "registered" | "guest" | "expired_guest" | "deleted"; "guest_number": (number | null); "last_activity_at": (number | null) };
   "TeacherTranscriptView": { "activity": requestComponents["schemas"]["TeacherActivityView"]; "student": requestComponents["schemas"]["TeacherStudentView"]; "attempt": (requestComponents["schemas"]["TeacherAttemptView"] | null) };
   "ToggleUpdate": { "enabled": boolean };
   "ToggleView": { "key": string; "name": string; "description": string; "enabled": boolean; "updated_at": (number | null); "updated_by_name": (string | null); "disable_warning": (string | null); "enable_blocked": ("SYSTEM_AI_NOT_CONFIGURED" | "VOICE_AI_NOT_CONFIGURED" | null) };
   "TokenRequest": { "token": string };
+  "TranslationEdit": { "field": "title" | "scenario" | "name" | "intro"; "text": string; "source_hash": string };
+  "TranslationFieldView": { "field": "title" | "scenario" | "name" | "intro"; "status": "missing" | "stale" | "pending" | "ready" | "failed" | "same"; "origin": ("ai" | "teacher" | "bank" | null); "text": string; "source_hash": string; "previous_text": (string | null); "over_limit": boolean; "max_length": number; "editable": boolean };
+  "TranslationGenerate": { "force"?: boolean };
+  "TranslationLocaleView": { "locale": "zh-Hant" | "zh-Hans" | "en" | "es"; "fields": Array<requestComponents["schemas"]["TranslationFieldView"]>; "available_actions": Array<"generate" | "regenerate" | "edit"> };
+  "TranslationSave": { "fields": Array<requestComponents["schemas"]["TranslationEdit"]> };
+  "TranslationsView": { "enabled": boolean; "connected": boolean; "locales": Array<requestComponents["schemas"]["TranslationLocaleView"]> };
   "TrialRecord": { "title": string; "scenario": string; "count": number; "last_at": number; "latest_trial_id": string };
   "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null); "material_ids"?: Array<string> };
   "TrialStarted": { "trial_id": string };
@@ -609,7 +621,14 @@ export interface paths {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["ActivityMaterialReader"]; responseMedia: "application/json"; path: { "activity_id": string; "material_id": string }; query: never };
   };
   "/activities/{activity_id}/public-preview": {
-    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["PublicActivityPreview"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["PublicActivityPreview"]; responseMedia: "application/json"; path: { "activity_id": string }; query: { "locale"?: ("zh-Hant" | "zh-Hans" | "en" | "es" | null) } };
+  };
+  "/activities/{activity_id}/translations": {
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["TranslationsView"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
+  };
+  "/activities/{activity_id}/translations/{locale}": {
+    "post": { body: (requestComponents["schemas"]["TranslationGenerate"] | null); bodyRequired: false; requestMedia: "application/json"; response: components["schemas"]["TranslationsView"]; responseMedia: "application/json"; path: { "activity_id": string; "locale": "zh-Hant" | "zh-Hans" | "en" | "es" }; query: never };
+    "put": { body: requestComponents["schemas"]["TranslationSave"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["TranslationsView"]; responseMedia: "application/json"; path: { "activity_id": string; "locale": "zh-Hant" | "zh-Hans" | "en" | "es" }; query: never };
   };
   "/activities/{activity_id}/{action}": {
     "post": { body: (requestComponents["schemas"]["ActivityTransition"] | null); bodyRequired: false; requestMedia: "application/json"; response: components["schemas"]["ActivityTeacherView"]; responseMedia: "application/json"; path: { "activity_id": string; "action": "publish" | "start_now" | "end_now" }; query: never };
@@ -778,7 +797,7 @@ export interface paths {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["JoinPreview"]; responseMedia: "application/json"; path: never; query: { "code": string } };
   };
   "/course-join/public-preview": {
-    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["PublicJoinPreview"]; responseMedia: "application/json"; path: never; query: { "code": string } };
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["PublicJoinPreview"]; responseMedia: "application/json"; path: never; query: { "code": string; "locale"?: ("zh-Hant" | "zh-Hans" | "en" | "es" | null) } };
   };
   "/courses": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["CourseLists"]; responseMedia: "application/json"; path: never; query: never };
@@ -807,6 +826,13 @@ export interface paths {
   };
   "/courses/{course_id}/students/{enrollment_id}": {
     "delete": { body: never; bodyRequired: false; requestMedia: "none"; response: null; responseMedia: "none"; path: { "course_id": string; "enrollment_id": string }; query: never };
+  };
+  "/courses/{course_id}/translations": {
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["TranslationsView"]; responseMedia: "application/json"; path: { "course_id": string }; query: never };
+  };
+  "/courses/{course_id}/translations/{locale}": {
+    "post": { body: (requestComponents["schemas"]["TranslationGenerate"] | null); bodyRequired: false; requestMedia: "application/json"; response: components["schemas"]["TranslationsView"]; responseMedia: "application/json"; path: { "course_id": string; "locale": "zh-Hant" | "zh-Hans" | "en" | "es" }; query: never };
+    "put": { body: requestComponents["schemas"]["TranslationSave"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["TranslationsView"]; responseMedia: "application/json"; path: { "course_id": string; "locale": "zh-Hant" | "zh-Hans" | "en" | "es" }; query: never };
   };
   "/courses/{course_id}/{action}": {
     "post": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["CourseTeacherView"]; responseMedia: "application/json"; path: { "course_id": string; "action": "rotate_code" | "disable_code" | "enable_code" }; query: never };

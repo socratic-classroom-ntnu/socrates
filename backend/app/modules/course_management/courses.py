@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.modules.course_management import activities as activity_service
-from app.modules.course_management import materials
+from app.modules.course_management import materials, translations
 from app.modules.course_management.codes import new_code
 from app.modules.course_management.course_rows import CourseLock, live
 from app.modules.course_management.repositories import Activity, Course, Enrollment
@@ -124,13 +124,20 @@ def teacher_view(db, course: Course) -> dict:
     }
 
 
-def student_view(course: Course, enrollment: Enrollment) -> dict:
+def localized_name(db, course: Course, locale: str | None) -> str:
+    return translations.one(db, translations.COURSE, course.id, "name", course.name, locale)
+
+
+def student_view(db, course: Course, enrollment: Enrollment, locale: str | None) -> dict:
+    name = localized_name(db, course, locale)
+    intro = translations.one(db, translations.COURSE, course.id, "intro", course.intro, locale)
     return {
         "role": "student",
         "id": course.id,
-        "name": course.name,
+        "name": name,
+        "original_name": course.name if name != course.name else None,
         "teacher_name": course.teacher_name,
-        "intro": course.intro,
+        "intro": intro,
         "code": course.code if course.code_enabled else None,
         "display_name": enrollment.display_name,
     }
@@ -140,8 +147,9 @@ def highlight(db, course: Course, at: float) -> dict | None:
     return activity_service.course_summaries(db, [course.id], at)[course.id]["highlight"]
 
 
-def open_activity_title(db, course: Course, at: float) -> str | None:
-    return activity_service.course_summaries(db, [course.id], at)[course.id]["open_activity_title"]
+def open_activity_title(db, course: Course, at: float, locale: str | None) -> str | None:
+    summaries = activity_service.course_summaries(db, [course.id], at, locale or "zh-Hant")
+    return summaries[course.id]["open_activity_title"]
 
 
 def lists(db, account: Account) -> dict:
@@ -168,6 +176,17 @@ def lists(db, account: Account) -> dict:
     ).all()
     summaries = activity_service.course_summaries(
         db, sorted({course.id for course in [*teaching, *learning]}), at
+    )
+    # A student reads the courses they are in in their own language; a teacher's stay as written.
+    studied = activity_service.course_summaries(
+        db, [course.id for course in learning], at, account.locale or "zh-Hant"
+    )
+    names = translations.localized(
+        db,
+        translations.COURSE,
+        "name",
+        {course.id: course.name for course in learning},
+        account.locale,
     )
     students: dict[str, int] = {}
     if teaching:
@@ -212,10 +231,10 @@ def lists(db, account: Account) -> dict:
         "learning": [
             {
                 "id": course.id,
-                "name": course.name,
+                "name": names[course.id],
                 "teacher_name": course.teacher_name,
                 "open_activity_count": summaries[course.id]["open_activity_count"],
-                "highlight": summaries[course.id]["highlight"],
+                "highlight": studied[course.id]["highlight"],
             }
             for course in learning
         ],

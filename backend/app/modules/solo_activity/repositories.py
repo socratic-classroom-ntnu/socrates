@@ -160,3 +160,29 @@ class SoloSearch(Base):
     counted: Mapped[bool] = mapped_column(Boolean)
     result: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class SoloTranslation(Base):
+    """One text of one student's dialogue in the teacher's language, written when the teacher
+    asked. ``item_key`` names the text (message:<id>, summary:0 …); source_hash the words it was
+    translated from. status: pending, ready, failed, same. Removed with the attempt."""
+
+    __tablename__ = "solo_translations"
+    __table_args__ = (
+        UniqueConstraint(
+            "attempt_id", "item_key", "locale", "source_hash", name="uq_solo_translations_source"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    attempt_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("solo_attempts.id", name="fk_solo_translations_attempt_id", ondelete="CASCADE"),
+    )
+    item_key: Mapped[str] = mapped_column(String(64))
+    locale: Mapped[str] = mapped_column(String(16))
+    source_hash: Mapped[str] = mapped_column(String(64))
+    # A text, or for a summary card a JSON object of its parts.
+    text: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16))
+    updated_at: Mapped[float] = mapped_column(Float, default=time.time)

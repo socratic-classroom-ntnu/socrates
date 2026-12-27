@@ -275,11 +275,32 @@ def _display_title(activity: Activity, course: Course) -> str:
     return activities.practice_display_title(item, activity.title, activity.draft["scenario"])
 
 
+def _titles(db, activity: Activity, course: Course, account: Account | None) -> tuple[str, str]:
+    """The activity's and the course's name as this student reads them. 我的對話 and 試答 are not
+    translated: the bank already has human translations and a dialogue keeps the words it began
+    with."""
+    if course.practice_account_id is not None:
+        return _display_title(activity, course), course.name
+    locale = account.locale if account is not None else None
+    return (
+        activities.translated(
+            db, activities.TRANSLATION_ACTIVITY, activity.id, "title", activity.title, locale
+        ),
+        activities.translated(
+            db, activities.TRANSLATION_COURSE, course.id, "name", course.name, locale
+        ),
+    )
+
+
 def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
     a = _state(row)
     activity = db.get(Activity, row.activity_id)
     course = db.get(Course, activity.course_id)
-    enrolled = activities.existing_enrollment(db, db.get(Account, row.account_id), course)
+    student = db.get(Account, row.account_id)
+    enrolled = activities.existing_enrollment(db, student, course)
+    activity_title, course_name = _titles(db, activity, course, student)
+    # The first scenario is the teacher's: a student who read it translated may see the original.
+    original = _content(db, row).get("scenario")
     reached = []
     # Scenarios after scenario_index never leave the server (AGENTS.md: 未進入的階段不回傳 title).
     for index, progress in enumerate(a.progress):
@@ -296,8 +317,13 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
                 "confirmed_summary": progress.confirmed_summary,
                 "capped_summary": progress.capped_summary,
                 "lead": progress.lead,
+                "original_text": None,
+                "translation_origin": None,
             }
         )
+        if index == 0 and original is not None and progress.text != original:
+            reached[0]["original_text"] = original
+            reached[0]["translation_origin"] = progress.translation_origin or "ai"
     confirming = a.state == "confirming"
     label = a.current.principle_label
     final = a.final
@@ -306,9 +332,9 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
     return {
         "id": row.id,
         "activity_id": activity.id,
-        "activity_title": _display_title(activity, course),
+        "activity_title": activity_title,
         "course_id": course.id,
-        "course_name": course.name,
+        "course_name": course_name,
         "display_name": enrolled.display_name if enrolled else "",
         "state": a.state,
         "scenario_index": a.scenario_index,
@@ -411,11 +437,12 @@ def activity_view(db, account: Account, activity_id: str, at: float) -> dict:
     course = db.get(Course, activity.course_id)
     _enrollment(db, account, course, "ACTIVITY_NOT_FOUND")
     row = _own_attempt(db, activity.id, account.id)
+    title, course_name = _titles(db, activity, course, account)
     return {
         "activity_id": activity.id,
-        "title": _display_title(activity, course),
+        "title": title,
         "course_id": course.id,
-        "course_name": course.name,
+        "course_name": course_name,
         "status": _status(activity, at),
         "ends_at": activity.ends_at,
         "attempt": _attempt_brief(row) if row is not None else None,
@@ -443,6 +470,21 @@ def attempt_view(db, account: Account, attempt_id: str, at: float) -> dict:
 
 
 # ---- starting ------------------------------------------------------------------------------
+
+
+def _first_scenario(
+    db, activity: Activity, course: Course, account: Account, revision: ActivityRevision
+) -> Scenario:
+    """The teacher's scenario in the language the student reads now. It is written into the
+    attempt: neither a later change of language nor the teacher's correction moves it."""
+    original = revision.content["scenario"]
+    if course.practice_account_id is not None:
+        return Scenario(FIRST_SCENARIO_ID, original)
+    wanted = (db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original)
+    origin = activities.translation_origin(*wanted, account.locale)
+    if origin is None:
+        return Scenario(FIRST_SCENARIO_ID, original)
+    return Scenario(FIRST_SCENARIO_ID, activities.translated(*wanted, account.locale), origin)
 
 
 def start(db, account: Account, activity_id: str, at: float) -> dict:
@@ -475,7 +517,7 @@ def start(db, account: Account, activity_id: str, at: float) -> dict:
     row = SoloAttempt(
         id=str(uuid4()), activity_id=activity.id, revision_id=revision.id, account_id=account.id
     )
-    first = Scenario(FIRST_SCENARIO_ID, revision.content["scenario"])
+    first = _first_scenario(db, activity, course, account, revision)
     _store(row, machine.new_attempt(row.id, [first]))
     db.add(row)
     db.flush()

@@ -4,6 +4,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
+from app.modules.course_management import service as courses
 from app.modules.identity_access.repositories import Account
 from app.modules.notifications import repositories as repo
 from app.modules.notifications.contracts import (
@@ -138,20 +139,36 @@ def list_notifications(db: Session, account: Account) -> list[Notification]:
                     guest_expires_at=expiry,
                 )
             )
-        for activity, course_name in repo.opened_activities(db, account.id, now):
+        opened = repo.opened_activities(db, account.id, now)
+        titles = courses.translated_many(
+            db,
+            courses.TRANSLATION_ACTIVITY,
+            "title",
+            {activity.id: activity.title for activity, _ in opened},
+            account.locale,
+        )
+        names = courses.translated_many(
+            db,
+            courses.TRANSLATION_COURSE,
+            "name",
+            {activity.course_id: name for activity, name in opened},
+            account.locale,
+        )
+        for activity, _ in opened:
+            course_name, title = names[activity.course_id], titles[activity.id]
             assert activity.starts_at is not None  # starts_at is constrained by the query
             key = f"activity:{activity.id}"
             items.append(
                 ActivityNotice(
                     id=key,
                     title="New activity open",
-                    content=f"{course_name} opened a new activity: {activity.title}.",
+                    content=f"{course_name} opened a new activity: {title}.",
                     time=activity.starts_at,
                     read=key in reads,
                     pop_up=False,
                     course_name=course_name,
                     activity_id=activity.id,
-                    activity_name=activity.title,
+                    activity_name=title,
                 )
             )
     return sorted(items, key=lambda item: (item.time, item.id), reverse=True)

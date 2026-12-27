@@ -5,7 +5,14 @@ import re
 from typing import Annotated, Literal, Protocol
 
 from fastapi import UploadFile
-from pydantic import AfterValidator, Field, StringConstraints, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 from sqlalchemy.orm import Session
 
@@ -133,6 +140,8 @@ class CourseStudentView(Strict):
     intro: str
     code: str | None  # None while the teacher has the code disabled
     display_name: str
+    # ``name`` is in the reader's language; this is the teacher's own when they differ.
+    original_name: str | None = None
 
 
 class CourseJoin(Strict):
@@ -209,6 +218,10 @@ def scenario_limit(text: str) -> int:
         words += letter and not in_word
         in_word = letter
     return _HAN_SCENARIO_MAX if han > words else SCENARIO_MAX
+
+
+def fits_scenario(text: str) -> bool:
+    return len(text) <= scenario_limit(text)
 
 
 def _within_limit(text: str) -> str:
@@ -498,3 +511,53 @@ class ActivityMaterialReader(Strict):
     url: str | None
     fetched_at: float | None
     paragraphs: list[str]
+
+
+# ---- translations ------------------------------------------------------------------------------
+
+TranslationField = Literal["title", "scenario", "name", "intro"]
+# missing: never written; stale: the original changed since; same: the original is in that language.
+TranslationStatus = Literal["missing", "stale", "pending", "ready", "failed", "same"]
+TranslationOrigin = Literal["ai", "teacher", "bank"]
+TranslationAction = Literal["generate", "regenerate", "edit"]
+
+
+class TranslationFieldView(Strict):
+    field: TranslationField
+    status: TranslationStatus
+    origin: TranslationOrigin | None
+    text: str  # what readers of this language get now; empty: the original
+    source_hash: str  # names the original this is about; an edit sends it back
+    previous_text: str | None  # the translation of an earlier original, to copy from
+    over_limit: bool  # longer than an original may be
+    max_length: int
+    editable: bool
+
+
+class TranslationLocaleView(Strict):
+    locale: Locale
+    fields: list[TranslationFieldView]
+    available_actions: list[TranslationAction]
+
+
+class TranslationsView(Strict):
+    enabled: bool  # False: translation is switched off for this site
+    connected: bool  # whether the course owner has an AI connection to translate with
+    locales: list[TranslationLocaleView]  # every language but the original's
+
+
+class TranslationGenerate(Strict):
+    # Also write again what is already written, a teacher's own correction included.
+    force: bool = False
+
+
+class TranslationEdit(Strict):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    field: TranslationField
+    text: str = Field(min_length=1, max_length=20000)
+    source_hash: str = Field(min_length=64, max_length=64)
+
+
+class TranslationSave(Strict):
+    fields: list[TranslationEdit] = Field(min_length=1, max_length=2)

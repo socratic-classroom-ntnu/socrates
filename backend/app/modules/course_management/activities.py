@@ -23,7 +23,7 @@ from app.modules.course_management.contracts import (
     status,
     teacher_actions,
 )
-from app.modules.course_management import enrollment, materials
+from app.modules.course_management import enrollment, materials, translations
 from app.modules.course_management.course_rows import live
 from app.modules.course_management.repositories import Activity, ActivityRevision, Course
 from app.modules.identity_access import service as identity
@@ -496,7 +496,16 @@ def _published(db, activity: Activity) -> ActivityRevision:
     return revision
 
 
-def student_cards(db, course: Course, at: float) -> list[dict]:
+def _translate_titles(db, cards: list[dict], locale: str | None) -> None:
+    """Each card's title in the reader's language, the teacher's own where there is none."""
+    titles = translations.localized(
+        db, translations.ACTIVITY, "title", {card["id"]: card["title"] for card in cards}, locale
+    )
+    for card in cards:
+        card["title"] = titles[card["id"]]
+
+
+def student_cards(db, course: Course, at: float, locale: str | None = None) -> list[dict]:
     activities = _course_activities(db, course)
     published_activities = [
         activity for activity in activities if activity.published_at is not None
@@ -512,6 +521,7 @@ def student_cards(db, course: Course, at: float) -> list[dict]:
         if revision is None:
             raise DomainError("ACTIVITY_NOT_FOUND", 404)
         cards.append(_student_card(activity, _status(activity, at)))
+    _translate_titles(db, cards, locale)
     return sorted(cards, key=lambda card: (card["starts_at"], card["id"]))
 
 
@@ -525,7 +535,9 @@ def _student_card(activity: Activity, current: ActivityStatus) -> dict:
     }
 
 
-def course_summaries(db, course_ids: list[str], at: float) -> dict[str, dict]:
+def course_summaries(
+    db, course_ids: list[str], at: float, locale: str | None = None
+) -> dict[str, dict]:
     """Home-card numbers for many courses at once, from one activity query.
 
     The highlight is the open activity ending soonest, else the next scheduled one, else the
@@ -561,6 +573,14 @@ def course_summaries(db, course_ids: list[str], at: float) -> dict[str, dict]:
         if current == "open":
             summaries[course_id]["open_activity_title"] = activity.title
         summaries[course_id]["highlight"] = _student_card(activity, current)
+    if locale is not None:
+        highlights = [s["highlight"] for s in summaries.values() if s["highlight"]]
+        _translate_titles(db, highlights, locale)
+        shown = {card["id"]: card["title"] for card in highlights}
+        for summary in summaries.values():
+            if summary["open_activity_title"] is not None:
+                # The highlight of a course with an open activity is that activity.
+                summary["open_activity_title"] = shown[summary["highlight"]["id"]]
     return summaries
 
 
@@ -578,9 +598,13 @@ def join_preview(db, account: Account, activity: Activity, at: float) -> dict:
     course = _joinable_course(db, activity)
     return {
         "activity_id": activity.id,
-        "title": activity.title,
+        "title": translations.one(
+            db, translations.ACTIVITY, activity.id, "title", activity.title, account.locale
+        ),
         "course_id": course.id,
-        "course_name": course.name,
+        "course_name": translations.one(
+            db, translations.COURSE, course.id, "name", course.name, account.locale
+        ),
         "teacher_name": course.teacher_name,
         "starts_at": activity.starts_at,
         "ends_at": activity.ends_at,
@@ -591,13 +615,16 @@ def join_preview(db, account: Account, activity: Activity, at: float) -> dict:
     }
 
 
-def public_preview(db, activity_id: str, at: float) -> dict:
+def public_preview(db, activity_id: str, at: float, locale: str | None = None) -> dict:
     """What a published activity link shows anyone; drafts and deleted ones are not found."""
     activity = get_activity(db, activity_id)
     _published(db, activity)
     course = _joinable_course(db, activity)
+    name = course.name
+    if locale is not None:  # nobody is signed in: the page says which language it is in
+        name = translations.one(db, translations.COURSE, course.id, "name", name, locale)
     return {
-        "course_name": course.name,
+        "course_name": name,
         "allow_guest": course.allow_guest,
         "status": _status(activity, at),
     }

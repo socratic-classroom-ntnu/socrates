@@ -36,7 +36,7 @@ TIMEOUT_SECONDS = 130
 MIN_REASONS = 6
 
 
-def _bindings(db: Session, course: Course) -> list[dict[str, Any]]:
+def course_bindings(db: Session, course: Course) -> list[dict[str, Any]]:
     """The course teacher's default then fallback connection; the 系統 AI only when those leave
     nothing usable and the 後台 switch allows it — the same rule as the solo activity's tutor."""
     bindings: list[dict[str, Any]]
@@ -50,7 +50,7 @@ def _bindings(db: Session, course: Course) -> list[dict[str, Any]]:
 def prepare(db: Session, teacher: Account, activity: Activity, at: float) -> dict[str, Any]:
     narrative = activities.narrative_for_expansion(db, activity, at)
     course = db.get(Course, activity.course_id)
-    bindings = _bindings(db, course) if course is not None else []
+    bindings = course_bindings(db, course) if course is not None else []
     if not bindings:
         raise DomainError("EXPANSION_UNAVAILABLE", 424)
     context = {"narrative": narrative, "output_locale": teacher.locale or DEFAULT_LOCALE}

@@ -240,6 +240,8 @@ def test_the_attempt_lists_its_fields_and_no_more(client, tutor):
         "stances",
         "marked_messages",
         "lead",
+        "original_text",
+        "translation_origin",
     }
     assert set(seen["messages"][0]) == {
         "id",

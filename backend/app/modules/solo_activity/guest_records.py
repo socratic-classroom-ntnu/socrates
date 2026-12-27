@@ -19,6 +19,7 @@ from app.modules.solo_activity.repositories import (
     SoloMessage,
     SoloSearch,
     SoloSummarySource,
+    SoloTranslation,
 )
 
 
@@ -53,6 +54,7 @@ class SoloGuestRecords:
         )
         for row in db.scalars(select(SoloAttempt).where(SoloAttempt.account_id == guest_id)):
             if row.activity_id in taken:
+                db.execute(delete(SoloTranslation).where(SoloTranslation.attempt_id == row.id))
                 db.execute(delete(SoloSummarySource).where(SoloSummarySource.attempt_id == row.id))
                 db.execute(delete(SoloMessage).where(SoloMessage.attempt_id == row.id))
                 db.delete(row)

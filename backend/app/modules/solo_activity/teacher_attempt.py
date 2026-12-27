@@ -46,6 +46,8 @@ _SCENARIO_FIELDS = (
     "status",
     "confirmed_summary",
     "lead",
+    "original_text",
+    "translation_origin",
 )
 
 

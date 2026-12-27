@@ -557,7 +557,8 @@ def test_activity_cards_batch_load_revisions_in_constant_queries(client):
             event.remove(engine, "before_cursor_execute", before_exec)
 
     assert teacher_queries == 2
-    assert student_queries == 2
+    # The third is the titles in the reader's language, one query for the whole list.
+    assert student_queries == 3
     assert len(teacher_list) == 9
     assert len(student_list) == 8
     by_id = {card["id"]: card for card in teacher_list}

@@ -55,7 +55,7 @@ practice_day_bounds = practice.day_bounds
 # What a reader in another language is shown instead of the teacher's own words.
 translated = translations.one
 translated_many = translations.localized
-translation_origin = translations.origin_of
+start_reading_translation = translations.start_reading
 TRANSLATION_ACTIVITY = translations.ACTIVITY
 TRANSLATION_COURSE = translations.COURSE
 translation_bindings = translating.bindings_of

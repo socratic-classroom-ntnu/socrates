@@ -3,7 +3,9 @@ they never change (content_hash, the lock, a text already given to a student).""
 
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor, wait
 
+import pytest
 from sqlalchemy import select
 
 from app.modules.ai_providers.service import ProviderWait
@@ -13,7 +15,9 @@ from app.modules.course_management.repositories import (
     ContentTranslation,
 )
 from app.modules.course_management import translations
+from app.modules.llm_runtime.service import translation
 from app.modules.platform import storage
+from app.modules.platform.errors import DomainError
 from app.modules.solo_activity.repositories import SoloAttempt
 from tests.course_management.conftest import switch, user
 from tests.course_management.test_activities_api import act, draft
@@ -390,8 +394,7 @@ def test_a_first_attempt_during_a_redo_keeps_the_locked_scenario(client, ai):
 
     def lock_then_answer(items, target):
         with storage.transaction() as db:
-            row = db.get(Activity, aid)
-            db.get(ActivityRevision, row.current_revision_id).locked_at = time.time()
+            translations.start_reading(db, "activity", aid, "scenario", SCENARIO, "en")
         return {
             "items": [
                 {"id": key, "source_language": "zh-Hant", "text": "Another wording " + key}
@@ -404,3 +407,134 @@ def test_a_first_attempt_during_a_redo_keeps_the_locked_scenario(client, ai):
     scenario = cell(view, "en", "scenario")
     assert scenario["text"] == first and scenario["status"] == "ready" and not scenario["editable"]
     assert cell(view, "en", "title")["text"].startswith("Another wording")
+
+
+def start_as(client, s, locale):
+    set_locale("student", locale)
+    as_student(client, s)
+    attempt = ok(start(client, s["activity_id"]))
+    switch(client, s["teacher"])
+    return attempt
+
+
+def scenario_of(client, s, attempt):
+    as_student(client, s)
+    seen = ok(client.get(f"/api/v2/solo/attempts/{attempt['id']}"))["scenarios"][0]["text"]
+    switch(client, s["teacher"])
+    return seen
+
+
+def changeable(client, s, locale, words):
+    """The teacher corrects the scenario by hand, then has the AI write it again."""
+    aid = s["activity_id"]
+    seen = cell(teacher_view(client, aid), locale, "scenario")["source_hash"]
+    saved = ok(edit(client, "activities", aid, locale, "scenario", words, seen))
+    assert cell(saved, locale, "scenario")["text"] == words
+    again = ok(translate(client, "activities", aid, locale, force=True))
+    assert cell(again, locale, "scenario")["origin"] == "ai"
+    assert cell(again, locale, "scenario")["editable"] is True
+
+
+def teacher_view(client, activity_id):
+    return ok(client.get(f"/api/v2/activities/{activity_id}/translations"))
+
+
+def test_a_start_in_the_original_keeps_the_other_languages_changeable(client, ai):
+    s = published(client)
+    ok(translate(client, "activities", s["activity_id"], "es"))
+    attempt = start_as(client, s, "zh-Hant")
+    assert attempt["scenarios"][0]["text"] == SCENARIO
+
+    assert cell(teacher_view(client, s["activity_id"]), "es", "scenario")["editable"]
+    changeable(client, s, "es", "Un tranvía sin frenos")
+    assert scenario_of(client, s, attempt) == SCENARIO
+
+
+def test_only_the_language_a_student_started_with_is_fixed(client, ai):
+    s = published(client)
+    aid = s["activity_id"]
+    ok(translate(client, "activities", aid, "es"))
+    ok(translate(client, "activities", aid, "en"))
+    attempt = start_as(client, s, "es")
+    read = attempt["scenarios"][0]["text"]
+
+    view = teacher_view(client, aid)
+    spanish = cell(view, "es", "scenario")
+    assert spanish["editable"] is False
+    assert cell(view, "en", "scenario")["editable"] is True
+    refused = edit(client, "activities", aid, "es", "scenario", "otra", spanish["source_hash"])
+    assert refused.status_code == 409 and refused.json()["detail"] == "TRANSLATION_LOCKED"
+    kept = ok(translate(client, "activities", aid, "es", force=True))
+    assert cell(kept, "es", "scenario")["text"] == read
+    changeable(client, s, "en", "A runaway trolley")
+    assert scenario_of(client, s, attempt) == read
+
+
+@pytest.mark.parametrize("disabled", [False, True])
+def test_a_student_who_fell_back_to_the_original_fixes_nothing(client, ai, monkeypatch, disabled):
+    s = published(client)
+    aid = s["activity_id"]
+    if disabled:
+        ok(translate(client, "activities", aid, "es"))
+        monkeypatch.setenv("SOCRATES_TRANSLATION", "off")
+    attempt = start_as(client, s, "es")
+    assert attempt["scenarios"][0]["text"] == SCENARIO
+    monkeypatch.delenv("SOCRATES_TRANSLATION", raising=False)
+
+    if not disabled:
+        ok(translate(client, "activities", aid, "es"))
+    changeable(client, s, "es", "Un tranvía sin frenos")
+    assert scenario_of(client, s, attempt) == SCENARIO
+
+
+def _write(aid, how):
+    """The teacher's two ways of changing the Spanish scenario, as their routes do them."""
+    with storage.transaction() as db:
+        sources = {"scenario": SCENARIO}
+        if how == "edit":
+            hashed = translation.source_hash(SCENARIO)
+            edits = [("scenario", "Corregido", hashed)]
+            translations.save_teacher(db, "activity", aid, "es", sources, edits)
+            return "saved"
+        claims = translations.claim(db, "activity", aid, "es", sources, force=True)
+        return "claimed" if claims else "kept"
+
+
+def _read(db, aid):
+    return translations.start_reading(db, "activity", aid, "scenario", SCENARIO, "es")
+
+
+@pytest.mark.parametrize("how, outcome", [("edit", "TRANSLATION_LOCKED"), ("redo", "kept")])
+def test_a_change_waits_for_the_student_who_is_starting(client, ai, how, outcome):
+    s = published(client)
+    aid = s["activity_id"]
+    ok(translate(client, "activities", aid, "es"))
+    with ThreadPoolExecutor(1) as pool:
+        with storage.transaction() as db:
+            assert _read(db, aid) is not None
+            writing = pool.submit(_write, aid, how)
+            assert not wait([writing], timeout=1).done, "the start holds the row"
+        if how == "edit":
+            with pytest.raises(DomainError) as refused:
+                writing.result(timeout=10)
+            assert refused.value.code == outcome
+        else:
+            assert writing.result(timeout=10) == outcome
+
+
+def test_a_student_starting_during_a_correction_reads_the_corrected_words(client, ai):
+    s = published(client)
+    aid = s["activity_id"]
+    ok(translate(client, "activities", aid, "es"))
+
+    def starting():
+        with storage.transaction() as db:
+            return _read(db, aid)
+
+    with ThreadPoolExecutor(1) as pool:
+        with storage.transaction() as db:
+            edits = [("scenario", "Corregido", translation.source_hash(SCENARIO))]
+            translations.save_teacher(db, "activity", aid, "es", {"scenario": SCENARIO}, edits)
+            reading = pool.submit(starting)
+            assert not wait([reading], timeout=1).done, "the correction holds the row"
+        assert reading.result(timeout=10) == ("Corregido", "teacher")

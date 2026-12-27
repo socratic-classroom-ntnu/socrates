@@ -44,14 +44,11 @@ def prepare(
     sources: dict[str, str],
     *,
     force: bool,
-    locked_fields: frozenset[str] = frozenset(),
 ) -> dict[str, Any] | None:
     """None when there is nothing to write (no call, nothing counted)."""
     if not translation.enabled():
         raise DomainError("TRANSLATION_UNAVAILABLE", 424)
-    claims = translations.claim(
-        db, kind, owner_id, locale, sources, force=force, locked_fields=locked_fields
-    )
+    claims = translations.claim(db, kind, owner_id, locale, sources, force=force)
     if not claims:
         return None
     bindings = bindings_of(db, course)

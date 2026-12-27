@@ -44,7 +44,7 @@ export default {
     TEACHER_BANK_ITEM_NOT_FOUND: '找不到這個題目，可能已經被刪除。',
     TRIAL_UNAVAILABLE: '還沒有可用的 AI 連線，請先到「AI 連線設定」設定。',
     TRANSLATION_IN_PROGRESS: '正在翻譯中，請稍候再試。',
-    TRANSLATION_LOCKED: '已有學生開始作答，已經產生的情境譯文不能再修改。',
+    TRANSLATION_LOCKED: '已有學生用這個語言的譯文開始作答，這個語言的情境譯文不能再修改。',
     TRANSLATION_SOURCE_CHANGED: '原文改過了，請重新整理後再儲存譯文。',
     TRANSLATION_TOO_LONG: '譯文太長了，請縮短。',
     TRANSLATION_UNAVAILABLE: '目前沒有可用的 AI 連線，無法自動翻譯；可以自己填寫。',

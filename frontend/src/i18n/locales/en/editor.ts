@@ -60,7 +60,7 @@ const editor: Shape<typeof zhHant> = {
     none: 'There is nothing to translate.',
     previous: 'Previous translation (before the original changed)',
     overLimit: 'Longer than usual. Please check it.',
-    locked: 'A student has started, so this translation can no longer be changed.',
+    locked: 'A student has started with this language’s translation, so it can no longer be changed.',
     redoTitle: 'Translate again?',
     redoBody: 'The translation you edited will be replaced by a new AI translation.',
     cancel: 'Cancel',

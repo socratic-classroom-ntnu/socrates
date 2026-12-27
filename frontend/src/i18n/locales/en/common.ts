@@ -47,7 +47,7 @@ const common: Shape<typeof zhHant> = {
     TEACHER_BANK_ITEM_NOT_FOUND: 'That question was not found. It may have been deleted.',
     TRIAL_UNAVAILABLE: 'No AI connection is available yet. Set one up in “AI connections” first.',
     TRANSLATION_IN_PROGRESS: 'A translation is being written. Please wait a moment and try again.',
-    TRANSLATION_LOCKED: 'A student has started, so the existing scenario translation can no longer be changed.',
+    TRANSLATION_LOCKED: 'A student has started with this language’s scenario translation, so it can no longer be changed.',
     TRANSLATION_SOURCE_CHANGED: 'The original has changed. Reload before saving the translation.',
     TRANSLATION_TOO_LONG: 'The translation is too long. Please shorten it.',
     TRANSLATION_UNAVAILABLE: 'No AI connection is available for automatic translation. You can type it yourself.',

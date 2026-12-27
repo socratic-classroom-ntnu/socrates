@@ -55,7 +55,7 @@ export default {
     none: '沒有需要翻譯的文字。',
     previous: '舊的譯文（原文改過之前）',
     overLimit: '譯文超過一般長度，建議檢查',
-    locked: '已有學生開始作答，這段譯文不能再改。',
+    locked: '已有學生用這個語言的譯文開始作答，這段譯文不能再改。',
     redoTitle: '要重新翻譯嗎？',
     redoBody: '你修改過的譯文會被 AI 的新譯文取代。',
     cancel: '取消',

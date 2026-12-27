@@ -103,7 +103,8 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
     {data.locales.map(entry => {
       const translating = working.has(entry.locale) || entry.fields.some(field => field.status === 'pending')
       const failed = entry.fields.some(field => field.status === 'failed')
-      const edited = entry.fields.filter(field => edits[`${entry.locale}.${field.field}`] !== undefined)
+      // A draft of a field a student has since started with can no longer be sent.
+      const edited = entry.fields.filter(field => field.editable && edits[`${entry.locale}.${field.field}`] !== undefined)
       const changed = edited.length > 0 && edited.every(field => edits[`${entry.locale}.${field.field}`].text.trim() !== '')
       return <section key={entry.locale} className={styles.locale} aria-label={LANGUAGE_NAMES[entry.locale]} aria-busy={translating || undefined}>
         <div className={styles.localeHead}>
@@ -121,7 +122,7 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
         {entry.fields.filter(field => field.status !== 'same').map(field => {
           const key = `${entry.locale}.${field.field}`
           const inputId = `translation-${key}`
-          const draft = edits[key]
+          const draft = field.editable ? edits[key] : undefined
           const value = draft?.text ?? field.text
           const status = field.status === 'ready' ? field.origin : field.status === 'pending' ? null : field.status
           const common = {

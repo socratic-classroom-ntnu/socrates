@@ -60,7 +60,7 @@ const editor: Shape<typeof zhHant> = {
     none: 'No hay nada que traducir.',
     previous: 'Traducción anterior (antes de cambiar el original)',
     overLimit: 'Más largo de lo habitual. Conviene revisarlo.',
-    locked: 'Un estudiante ya ha empezado, así que esta traducción no se puede cambiar.',
+    locked: 'Un estudiante ya ha empezado con la traducción en este idioma, así que no se puede cambiar.',
     redoTitle: '¿Volver a traducir?',
     redoBody: 'La traducción que editaste se sustituirá por una nueva de la IA.',
     cancel: 'Cancelar',

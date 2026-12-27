@@ -489,11 +489,12 @@ def _first_scenario(
     original = revision.content["scenario"]
     if course.practice_account_id is not None:
         return Scenario(FIRST_SCENARIO_ID, original)
-    wanted = (db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original)
-    origin = activities.translation_origin(*wanted, account.locale)
-    if origin is None:
+    read = activities.start_reading_translation(
+        db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, account.locale
+    )
+    if read is None:
         return Scenario(FIRST_SCENARIO_ID, original)
-    return Scenario(FIRST_SCENARIO_ID, activities.translated(*wanted, account.locale), origin)
+    return Scenario(FIRST_SCENARIO_ID, *read)
 
 
 def start(db, account: Account, activity_id: str, at: float) -> dict:

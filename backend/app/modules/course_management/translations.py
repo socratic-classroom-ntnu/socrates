@@ -81,14 +81,19 @@ def one(
     return localized(db, kind, field, {owner_id: original}, locale)[owner_id]
 
 
-def origin_of(
+def start_reading(
     db: Session, kind: str, owner_id: str, field: str, original: str, locale: str | None
-) -> str | None:
-    """Who wrote the translation a reader gets now; None when they get the original."""
+) -> tuple[str, str] | None:
+    """(text, who wrote it) of the translation a student starts with, None when they start with
+    the original. The row is marked in use in this transaction: from then on that language's
+    words for this version of the original stay (save_teacher, claim, finish)."""
     if not translation.enabled():
         return None
     row = _current(db, kind, owner_id, field, translation.locale_or_default(locale), original)
-    return row.origin if row is not None and row.text else None
+    if row is None or not row.text:
+        return None
+    row.in_use = True
+    return row.text, row.origin
 
 
 def _current(
@@ -137,7 +142,6 @@ def view(
     sources: dict[str, str],
     *,
     connected: bool,
-    locked_fields: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """``sources``: field → the original as it stands now; an empty field is left out."""
     at = time.time()
@@ -185,7 +189,7 @@ def view(
                 status, text = shown.status, shown.text
                 if status == "pending" and not _fresh_pending(shown, at):
                     status = "ready" if text else "failed"
-            locked = field in locked_fields and bool(text)
+            locked = shown is not None and shown.in_use and bool(text)
             kept = corrected.get((field, locale))
             if text and (shown is None or shown.origin == "teacher"):
                 earlier = None
@@ -229,7 +233,6 @@ def claim(
     sources: dict[str, str],
     *,
     force: bool = False,
-    locked_fields: frozenset[str] = frozenset(),
 ) -> list[Claim]:
     """Mark what this request will translate. TRANSLATION_IN_PROGRESS while another request is at
     it; a translation the teacher or the AI already wrote is left alone unless ``force``."""
@@ -261,8 +264,8 @@ def claim(
             raise DomainError("TRANSLATION_IN_PROGRESS", 409)
         if row.status in ("ready", "same") and not force:
             continue
-        # Locked content: students of one language must keep reading the same words.
-        if field in locked_fields and row.text:
+        # Students of one language must keep reading the same words.
+        if row.in_use and row.text:
             continue
         row.status, row.updated_at = "pending", at
         claims.append(Claim(row.id, at, field))
@@ -270,23 +273,17 @@ def claim(
     return claims
 
 
-def finish(
-    db: Session,
-    claims: list[Claim],
-    results: dict[str, translation.Translated],
-    *,
-    locked_fields: frozenset[str] = frozenset(),
-) -> None:
+def finish(db: Session, claims: list[Claim], results: dict[str, translation.Translated]) -> None:
     """Keep what came back, only on rows nobody has touched since they were claimed: a teacher's
     correction made meanwhile stays. A failure leaves an earlier text as it was, and so does a
-    lock taken while the call was running (``locked_fields`` as they are now)."""
+    student who started with it while the call was running."""
     for item in claims:
         result = results.get(item.field, translation.Translated("failed"))
         row = db.get(ContentTranslation, item.row_id, with_for_update=True, populate_existing=True)
         if row is None or row.status != "pending" or row.updated_at != item.token:
             continue
         values: dict[str, Any]
-        if item.field in locked_fields and row.text:
+        if row.in_use and row.text:
             values = {"status": "ready"}
         elif result.status == "ready" and len(result.text) <= MAX_LENGTH[item.field]:
             values = {"status": "ready", "text": result.text, "origin": "ai"}
@@ -308,8 +305,6 @@ def save_teacher(
     locale: str,
     sources: dict[str, str],
     edits: list[tuple[str, str, str]],
-    *,
-    locked_fields: frozenset[str] = frozenset(),
 ) -> None:
     """``edits``: (field, text, the source_hash the teacher was looking at)."""
     for field, text, seen in edits:
@@ -323,7 +318,7 @@ def save_teacher(
         row = _current(db, kind, owner_id, field, locale, source)
         if row is not None and row.text == text and row.status == "ready":
             continue
-        if field in locked_fields and row is not None and row.text:
+        if row is not None and row.in_use and row.text:
             raise DomainError("TRANSLATION_LOCKED", 409)
         if row is None:
             _insert_if_absent(

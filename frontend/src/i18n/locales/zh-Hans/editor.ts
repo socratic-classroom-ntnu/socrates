@@ -58,7 +58,7 @@ const editor: Shape<typeof zhHant> = {
     none: '没有需要翻译的文字。',
     previous: '旧的译文（原文修改之前）',
     overLimit: '译文超过一般长度，建议检查',
-    locked: '已有学生开始作答，这段译文不能再改。',
+    locked: '已有学生用这个语言的译文开始作答，这段译文不能再改。',
     redoTitle: '要重新翻译吗？',
     redoBody: '你修改过的译文会被 AI 的新译文取代。',
     cancel: '取消',

@@ -115,3 +115,28 @@ test('a draft typed before the original changed is kept, flagged and sent with w
   await press('儲存譯文')
   expect(calls.filter(call => call.key === `PUT ${PATH}/en`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'Trolley', source_hash: NEW }] })
 })
+
+test('a draft of a language a student has since started with gives way to the words that stay', async () => {
+  let started = false
+  const scenario = (extra: Record<string, unknown>) => field({ field: 'scenario', status: 'ready', origin: 'ai', max_length: 3000, ...extra })
+  const calls = mockApi({
+    [`GET ${PATH}`]: () => view([
+      locale('es', scenario({ text: 'El tranvía', editable: !started }), started ? [] : ['regenerate', 'edit']),
+      locale('en', scenario({ text: 'The trolley' }), ['regenerate', 'edit']),
+    ]),
+    [`PUT ${PATH}/es`]: () => { started = true; throw new ApiError(409, 'TRANSLATION_LOCKED') },
+  })
+  show()
+  const spanish = await screen.findByRole('region', { name: 'Español' })
+  fireEvent.change(within(spanish).getByRole('textbox'), { target: { value: 'Un tranvía' } })
+  await press('儲存譯文')
+  expect(calls.filter(call => call.key === `PUT ${PATH}/es`)).toHaveLength(1)
+  expect(screen.getByRole('alert')).toHaveTextContent('這個語言的情境譯文不能再修改')
+  expect(within(spanish).getByRole('textbox')).toHaveValue('El tranvía')
+  expect(within(spanish).getByRole('textbox')).toHaveAttribute('readonly')
+  expect(within(spanish).getByText('已有學生用這個語言的譯文開始作答，這段譯文不能再改。')).toBeInTheDocument()
+  expect(within(spanish).queryByRole('button')).not.toBeInTheDocument()
+  const english = screen.getByRole('region', { name: 'English' })
+  expect(within(english).getByRole('textbox')).not.toHaveAttribute('readonly')
+  expect(within(english).getByRole('button', { name: '重新翻譯' })).toBeEnabled()
+})

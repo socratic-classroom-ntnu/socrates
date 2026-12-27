@@ -207,7 +207,8 @@ class ContentTranslation(Base):
     (source_hash): the original edited gives a new hash, so an old translation is never shown for
     it and comes back when the original does. Kept outside the revision: content_hash, the lock
     and the draft never see it. status: pending (being written), ready, failed, same (the
-    original already is in that language). origin: ai, teacher or bank."""
+    original already is in that language). origin: ai, teacher or bank. in_use: a student started
+    with this text, so it no longer changes."""
 
     __tablename__ = "content_translations"
     __table_args__ = (
@@ -230,4 +231,5 @@ class ContentTranslation(Base):
     text: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(16))
     origin: Mapped[str] = mapped_column(String(16))
+    in_use: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     updated_at: Mapped[float] = mapped_column(Float, default=time.time)

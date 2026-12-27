@@ -124,7 +124,7 @@ const CODES: Record<string, string> = {
   EXPANSION_STALE: '產生立場空間的期間，敘述改過了；請用新的敘述再產生一次。',
   EXPANSION_UNAVAILABLE: '立場空間沒辦法產生：請確認 AI 連線可用後再試，或直接自己寫立場。',
   TRANSLATION_IN_PROGRESS: '正在翻譯中，請稍候再試。',
-  TRANSLATION_LOCKED: '已有學生開始作答，已經產生的情境譯文不能再修改。',
+  TRANSLATION_LOCKED: '已有學生用這個語言的譯文開始作答，這個語言的情境譯文不能再修改。',
   TRANSLATION_SOURCE_CHANGED: '原文改過了，請重新整理後再儲存譯文。',
   TRANSLATION_TOO_LONG: '譯文太長了，請縮短。',
   TRANSLATION_UNAVAILABLE: '目前沒有可用的 AI 連線，無法自動翻譯；可以自己填寫。',

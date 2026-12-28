@@ -237,8 +237,8 @@ test('a suggested direction searches the web and shows sources', async () => {
     body: { kind: 'news', query: '', after: null },
   }))
   const card = await screen.findByRole('button', { name: /The Moral Machine experiment/ })
-  expect(card).toHaveAttribute('href', 'https://www.nature.com/articles/x')
-  expect(card).toHaveAttribute('target', '_blank')
+  expect(card).toHaveTextContent('在這裡看')
+  expect(screen.queryByRole('link')).not.toBeInTheDocument()
   expect(screen.getByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
   expect(screen.queryByText(/還能查|不算次數/)).not.toBeInTheDocument()
 })

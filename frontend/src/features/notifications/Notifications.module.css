@@ -7,7 +7,7 @@
   min-height: calc(100dvh - var(--app-floating-clearance, 0px));
   padding: 32px 40px 48px;
   color: var(--ui-color-ink);
-  font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 
 .pageHeading { display: flex; align-items: baseline; gap: 8px; min-height: 44px; }

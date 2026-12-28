@@ -9,9 +9,9 @@ afterAll(() => { process.env.TZ = original })
 beforeEach(() => { jest.useFakeTimers({ now: new Date(2026, 9, 9, 14, 20, 30) }) })
 afterEach(() => { jest.useRealTimers() })
 
-function Harness({ initial = { date: '', time: '' }, min, onChange = () => {} }: { initial?: DateTime; min?: DateTime; onChange?(value: DateTime): void }) {
+function Harness({ initial = { date: '', time: '' }, min, defaultAhead, onChange = () => {} }: { initial?: DateTime; min?: DateTime; defaultAhead?: number; onChange?(value: DateTime): void }) {
   const [value, setValue] = useState(initial)
-  return <DateTimeField id="end" label="結束時間" value={value} min={min} onChange={next => { setValue(next); onChange(next) }} />
+  return <DateTimeField id="end" label="結束時間" value={value} min={min} defaultAhead={defaultAhead} onChange={next => { setValue(next); onChange(next) }} />
 }
 
 function openPicker() {
@@ -132,4 +132,30 @@ test('crossing midnight while open moves to the new today, not the day after', (
   expect(onChange).not.toHaveBeenCalled()
   expect(screen.getByRole('dialog', { name: '選擇日期' })).toBeInTheDocument()
   expect(document.activeElement).toBe(day('2026年10月10日'))
+})
+
+// The end field (defaultAhead): the day the activity starts must not offer the very next minute.
+test.each([
+  ['today: an hour from now', {}, '2026年10月9日', '15:20'],
+  ['the start day: an hour after the start', { min: { date: '2026-10-20', time: '10:00' } }, '2026年10月20日', '11:00'],
+  ['a later day: the usual morning', {}, '2026年10月24日', '09:00'],
+  ['a time already past is replaced', { initial: { date: '2026-10-09', time: '10:00' } }, '2026年10月9日', '15:20'],
+  ['a later time already chosen is kept', { initial: { date: '2026-10-09', time: '18:05' } }, '2026年10月9日', '18:05'],
+])('end field, %s', (_, props, picked, time) => {
+  const onChange = jest.fn()
+  render(<Harness {...props} defaultAhead={60} onChange={onChange} />)
+  openPicker()
+  fireEvent.click(day(picked as string))
+  fireEvent.click(screen.getByRole('button', { name: '確認' }))
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ time }))
+})
+
+test('end field late in the evening stops at 23:59 the same day', () => {
+  jest.setSystemTime(new Date(2026, 9, 9, 23, 30))
+  const onChange = jest.fn()
+  render(<Harness defaultAhead={60} onChange={onChange} />)
+  openPicker()
+  fireEvent.click(day('2026年10月9日'))
+  fireEvent.click(screen.getByRole('button', { name: '確認' }))
+  expect(onChange).toHaveBeenCalledWith({ date: '2026-10-09', time: '23:59' })
 })

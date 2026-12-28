@@ -120,7 +120,7 @@ test('global stylesheets load last', () => {
 })
 
 // 元件庫的樣式：token 先於一切（Task 7 加 ui/base.css、Task 8 加 ui/layers.css）
-const UI = ['ui/tokens.css']
+const UI = ['ui/tokens.css', 'ui/fonts.css']
 
 // --ui-* 只是自訂屬性，放哪裡都不會蓋到別人；放第一個是為了讓「token 先於一切」好懂
 test('tokens load first', () => {
@@ -249,6 +249,7 @@ const GLOBAL_SELECTORS: Record<string, string[]> = {
   'styles/responsive.css': [':root', '*', '*::before', '*::after', 'textarea::placeholder'],
   'styles/solo.css': ["[data-option='A']", "[data-option='B']", "[data-option='C']", "[data-option='D']"],
   'styles/style.css': [':root', 'body', '[class^=sc-]', '[class*=" sc-"]', '*', '*::before', '*::after', '*', '*::before', '*::after'],
+  'ui/fonts.css': [':root', ':root:lang(zh-Hans)', ':root:lang(en)', ':root:lang(es)'],
   'ui/tokens.css': [':root'],
 }
 

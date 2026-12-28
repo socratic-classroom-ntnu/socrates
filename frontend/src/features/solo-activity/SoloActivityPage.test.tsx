@@ -335,3 +335,19 @@ test('switching language reads the activity again once the account has it, and s
   expect(screen.getByRole('link', { name: 'Introduction to Philosophy' })).toBeInTheDocument()
   expect(reads()).toBe(before + 1)
 })
+
+test('an ended activity says when it ended, not until when it is open', async () => {
+  mockApi({ 'GET /solo/activities/a-1': { ...activity, status: 'ended' } })
+  renderPage()
+
+  expect(await screen.findByText('結束於')).toBeInTheDocument()
+  expect(screen.queryByText('開放到')).toBeNull()
+})
+
+test('a finished dialogue is offered to view, not to continue', async () => {
+  mockApi({ 'GET /solo/activities/a-1': { ...activity, attempt: { ...attempt, state: 'completed', review_status: 'completed', progress: [{ index: 0, status: 'confirmed' }] } } })
+  renderPage()
+
+  expect(await screen.findByRole('button', { name: '查看紀錄' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '繼續對話' })).toBeNull()
+})

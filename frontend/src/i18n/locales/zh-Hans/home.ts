@@ -104,6 +104,8 @@ const home: Shape<typeof zhHant> = {
     endedAt: '{{end}} 结束',
     nothing: '老师还没有开放活动',
     start: '开始',
+    continue: '继续',
+    view: '查看',
     enter: '进入课程',
   },
   loadFailed: '课程列表没有加载成功。',

@@ -3,7 +3,7 @@
   position: fixed; inset: 0; z-index: 10; display: grid; grid-template-rows: auto auto 1fr auto; overflow-y: auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--ui-color-dark); color: var(--ui-color-on-dark);
-  font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 
 /* 相機畫面鋪滿整頁，S2 時還沒有畫面，先藏起來 */
@@ -98,7 +98,7 @@
   border: 0; background: transparent; color: var(--ui-color-on-dark);
   font-family: 'Noto Sans Mono', ui-monospace, monospace; font-size: 16px; letter-spacing: 0.08em; text-transform: uppercase;
 }
-.codeInput::placeholder { color: var(--ui-color-on-dark-muted); letter-spacing: normal; text-transform: none; font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif; }
+.codeInput::placeholder { color: var(--ui-color-on-dark-muted); letter-spacing: normal; text-transform: none; font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif; }
 .codeInput:focus { outline: none; }
 .codeInput:disabled { opacity: 1; }
 .codeSubmit {

@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const materials: Shape<typeof zhHant> = {
   teacher: {
     title: '给学生看的资料',
-    intro: '放在这里的资料会出现在学生的“老师的资料”分页；活动结束时会一并删除。',
+    intro: '放在这里的资料会出现在学生的“老师的资料”标签页；活动结束时会一并删除。',
     urlLabel: '粘贴网址',
     urlPlaceholder: '粘贴网址（网页或 YouTube）',
     addLink: '加链接',
@@ -84,7 +84,7 @@ const materials: Shape<typeof zhHant> = {
     openPassage: '打开',
     web: '网络上找到的',
     glossaryTitle: '名词解释',
-    found: '{{count}} 笔',
+    found: '{{count}} 条',
     backToResults: '回到查询结果',
     noExcerpt: '这个网页没有可显示的摘录，请点「在这里看」阅读。',
     noExcerptEnded: '这个网页没有可显示的摘录，请点「打开原网页」阅读。',
@@ -112,7 +112,7 @@ const materials: Shape<typeof zhHant> = {
     private: '你查了什么，苏格拉底不会知道。',
     editQuery: '修改查询',
     aiDigest: 'AI 整理',
-    basedOn: '根据下方 {{count}} 笔网络资料',
+    basedOn: '根据下方 {{count}} 条网络资料',
     think: '想一想：',
     fullSummary: '看完整摘要',
     hideSummary: '收起完整摘要',

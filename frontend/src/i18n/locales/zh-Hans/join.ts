@@ -65,6 +65,8 @@ const join: Shape<typeof zhHant> = {
     name: '在这门课，大家怎么称呼你？',
     joinAndStart: '加入并开始对话',
     start: '开始对话',
+    continue: '继续对话',
+    view: '查看记录',
     joinCourse: '先加入课程',
     toCourse: '回到课程页',
     home: '返回首页',

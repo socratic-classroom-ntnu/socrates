@@ -10,7 +10,7 @@
   --pk-option-h:40px;--pk-option:20px;--pk-summary-h:60px;--pk-summary:28px;--pk-btn-h:42px;
   position:fixed;inset:0;z-index:50;display:flex;justify-content:center;align-items:flex-start;
   padding:clamp(12px,4vh,32px) 16px;background:rgba(21,36,31,.27);color-scheme:light;
-  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif
+  font-family:var(--font-text-sans),var(--font-text-system),system-ui,sans-serif
 }
 /* 彈窗高度不超過視窗，標題與底部按鈕固定，中間內容自己捲動（捲動區之後加） */
 .activity-form{
@@ -221,7 +221,7 @@ textarea.activity-form-input{display:block;padding:10px 12px;resize:vertical}
 .picker-weekday{display:grid;place-items:center;height:calc(var(--pk-cell) - 8px);border-radius:6px;background:rgba(255,255,255,.52);color:var(--form-muted);font-size:var(--pk-weekday)}
 .picker-day{
   height:var(--pk-cell);margin:0;padding:0;border:0;border-radius:4px;background:#fff;color:var(--form-ink);
-  font:400 var(--pk-day)/1 Arimo,"Noto Sans TC",sans-serif;cursor:pointer
+  font:400 var(--pk-day)/1 Arimo,var(--font-text-sans),sans-serif;cursor:pointer
 }
 .picker-day:hover:not(:disabled){background:#eaf2ed}
 .picker-day[data-today]{box-shadow:inset 0 0 0 1.5px var(--form-green);color:var(--form-green)}
@@ -237,7 +237,7 @@ textarea.activity-form-input{display:block;padding:10px 12px;resize:vertical}
 .picker-summary div{display:flex;flex-direction:column;gap:4px}
 .picker-summary span{font-size:14px;line-height:20px}
 .picker-summary small{color:var(--form-muted);font-size:12px;line-height:18px}
-.picker-summary strong{color:var(--form-green);font:700 var(--pk-summary)/1.2 Arimo,"Noto Sans TC",sans-serif}
+.picker-summary strong{color:var(--form-green);font:700 var(--pk-summary)/1.2 Arimo,var(--font-text-sans),sans-serif}
 .picker-columns{display:flex;align-items:center;gap:12px;margin-top:10px}
 .picker-colon{color:var(--form-green);font-size:24px;line-height:1.2}
 .picker-column{display:flex;flex:1;flex-direction:column;align-items:stretch;gap:var(--pk-gap);min-width:0}
@@ -251,7 +251,7 @@ textarea.activity-form-input{display:block;padding:10px 12px;resize:vertical}
 .picker-options{display:flex;flex-direction:column;gap:var(--pk-gap)}
 .picker-option{
   height:var(--pk-option-h);margin:0;padding:0;border:0;border-radius:4px;background:#fff;color:var(--form-ink);
-  font:400 var(--pk-option)/1 Arimo,"Noto Sans TC",sans-serif;cursor:pointer;transition:background-color 120ms,color 120ms
+  font:400 var(--pk-option)/1 Arimo,var(--font-text-sans),sans-serif;cursor:pointer;transition:background-color 120ms,color 120ms
 }
 .picker-option[data-distance="2"]{background:rgba(255,255,255,.52);color:var(--form-muted)}
 .picker-option[aria-pressed=true]{background:var(--form-green);color:#fff;font-weight:700;box-shadow:0 4px 8px rgba(0,0,0,.1)}

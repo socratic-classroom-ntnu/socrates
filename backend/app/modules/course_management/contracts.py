@@ -49,6 +49,22 @@ class EnrollmentRecordHook(Protocol):
     def remove(self, db: Session, course_id: str, account_id: str) -> None: ...
 
 
+# How far this student has got in an activity: what its button says (開始／繼續／查看).
+ActivityProgress = Literal["not_started", "in_progress", "completed"]
+
+
+class ActivityProgressHook(Protocol):
+    """What the module that keeps students' answers provides so a student's activity cards can
+    say how far they got (the app shell registers it with activities.register_progress_hook).
+
+    progress: the activities of ``activity_ids`` this account has begun; the others are left out.
+    """
+
+    def progress(
+        self, db: Session, account_id: str, activity_ids: list[str]
+    ) -> dict[str, ActivityProgress]: ...
+
+
 class ActivityTimes(Protocol):
     # Read-only members so ORM rows (SQLAlchemy Mapped descriptors) satisfy the protocol too.
     @property
@@ -374,6 +390,7 @@ class ActivityStudentCard(Strict):
     status: Literal["scheduled", "open", "ended"]
     starts_at: float
     ends_at: float
+    progress: ActivityProgress = "not_started"
 
 
 class ActivityTeacherList(Strict):
@@ -398,6 +415,7 @@ class ActivityJoinPreview(Strict):
     already_enrolled: bool
     default_display_name: str
     allow_guest: bool
+    progress: ActivityProgress = "not_started"
 
 
 class ActivityJoin(Strict):
@@ -548,6 +566,7 @@ class TranslationFieldView(Strict):
     text: str  # what readers of this language get now; empty: the original
     source_hash: str  # names the original this is about; an edit sends it back
     previous_text: str | None  # the translation of an earlier original, to copy from
+    previous_by_teacher: bool  # the original before this one had the teacher's own translation
     over_limit: bool  # longer than an original may be
     max_length: int
     editable: bool
@@ -563,6 +582,8 @@ class TranslationsView(Strict):
     enabled: bool  # False: translation is switched off for this site
     connected: bool  # whether the course owner has an AI connection to translate with
     locales: list[TranslationLocaleView]  # every language but the original's
+    # Only answering a request to translate: fields it failed to write again, the earlier text stays.
+    not_rewritten: list[TranslationField] = Field(default_factory=list)
 
 
 class TranslationGenerate(Strict):
@@ -576,6 +597,8 @@ class TranslationEdit(Strict):
     field: TranslationField
     text: str = Field(min_length=1, max_length=20000)
     source_hash: str = Field(min_length=64, max_length=64)
+    # The translation the teacher was changing, "" for none; left out, whatever is there is replaced.
+    replaces: str | None = Field(default=None, max_length=20000)
 
 
 class TranslationSave(Strict):

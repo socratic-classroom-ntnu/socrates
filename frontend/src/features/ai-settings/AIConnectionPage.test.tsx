@@ -382,7 +382,7 @@ test('replacing the key in use asks first (B01)', async () => {
   fireEvent.click(screen.getByRole('button', { name: '套用' }))
   const dialog = screen.getByRole('dialog', { name: '確認更換金鑰或模型？' })
   expect(dialog).toHaveTextContent('新設定驗證成功後才會套用。')
-  expect(dialog).toHaveTextContent('若更換失敗，系統會維持原有的模型設定，您仍可繼續使用目前的連線。')
+  expect(dialog).toHaveTextContent('若更換失敗，系統會維持原有的模型設定，你仍可繼續使用目前的連線。')
   expect(apply).not.toHaveBeenCalled()
   apply.mockResolvedValue(ownInUse)
   await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '確認' })) })
@@ -565,5 +565,5 @@ test('the page speaks the teacher\'s language', async () => {
 async function openPageEn() {
   get.mockResolvedValue(systemFresh)
   render(<AIConnectionPage />)
-  await screen.findByRole('heading', { level: 1, name: 'AI connection' })
+  await screen.findByRole('heading', { level: 1, name: 'AI connections' })
 }

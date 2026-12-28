@@ -1,7 +1,7 @@
 export default {
   titleNew: '新增活動',
   titleEdit: '編輯活動',
-  crumb: '我教的課',
+  crumb: '我的課程',
   actions: {
     cancel: '取消',
     saveToList: '儲存至活動列表',
@@ -49,6 +49,11 @@ export default {
   translations: {
     draftOutdated: '你打字之後原文改過了。請對照新的原文再儲存。',
     draftKeep: '已對照，保留我的文字',
+    changedElsewhere: '你打字之後，這段譯文在別處改過了。',
+    savedNow: '目前儲存的版本',
+    changed: '這段譯文在別處改過了，沒有儲存。你打的文字還在，請對照目前的版本再儲存。',
+    emptyField: '譯文不能留空。請輸入文字，或還原成儲存的版本。',
+    restore: '還原',
     title: '多語版本',
     intro: '學生用其他介面語言時看到這裡的文字；沒有譯文就看原文。',
     generate: '產生翻譯',
@@ -65,6 +70,11 @@ export default {
     locked: '已有學生用這個語言的譯文開始作答，這段譯文不能再改。',
     redoTitle: '要重新翻譯嗎？',
     redoBody: '你修改過的譯文會被 AI 的新譯文取代。',
+    redoTyped: '你打了還沒儲存的文字會不見。',
+    redoFailed: '{{languages}} 這次沒翻成（{{fields}}），保留原本的譯文。',
+    requestFailed: '{{languages}} 沒有翻成。{{reason}}',
+    replaceOnSave: '儲存改過的原文後，你手改過的 {{languages}} 譯文就不再給學生看，改由 AI 重新翻譯。要沿用你的版本，之後從「舊的譯文」複製到欄位，再按「儲存譯文」。',
+    replaceOnTranslate: '原文改過了。下次自動翻譯（發布或「產生翻譯」）時，AI 的新譯文會取代你手改過的 {{languages}} 譯文。要沿用你的版本，請先從「舊的譯文」複製到欄位並按「儲存譯文」。',
     cancel: '取消',
     fieldsTitle: '活動名稱',
     fieldsScenario: '情境描述',

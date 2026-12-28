@@ -3,6 +3,7 @@ import { AppRoutes } from './app/routes'
 import { DocumentTitle } from './app/documentTitle'
 import { ROUTER_OPTIONS } from './app/routerOptions'
 import { SessionSwitchedBanner } from './features/auth/SessionSwitchedBanner'
+import { StaleLanguageBanner } from './features/auth/StaleLanguageBanner'
 import { AuthProvider } from './features/auth/AuthContext'
 import { FeedbackLayer } from './features/feedback/FeedbackLayer'
 import { PublicConfigProvider } from './shared/publicConfig'
@@ -20,6 +21,7 @@ export default function App() {
         <AppRoutes />
         <FeedbackLayer />
         <SessionSwitchedBanner />
+        <StaleLanguageBanner />
         <DevConsole />
       </PublicConfigProvider>
     </AuthProvider>

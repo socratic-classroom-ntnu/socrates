@@ -52,6 +52,15 @@
 .live-table tbody th { color: var(--ui-color-ink); font-weight: 700; white-space: nowrap; }
 .live-table tbody tr:last-child > * { border-bottom: 0; }
 .live-table__empty { padding: 36px 16px !important; color: var(--ui-color-muted); text-align: center !important; }
+/* 英文、西文的狀態標籤長，情境一多表格會橫向捲動：學生與檢視兩欄固定在兩端，不會被捲出畫面。
+   background-clip 讓固定的儲存格不蓋掉列的分隔線；需要留意的列保留自己的底色。 */
+.live-table:is(:lang(en), :lang(es)) :is(thead th:first-child, tbody th, .live-table__view) { position: sticky; z-index: 1; background-clip: padding-box; }
+.live-table:is(:lang(en), :lang(es)) :is(thead th:first-child, tbody th) { left: 0; }
+.live-table:is(:lang(en), :lang(es)) .live-table__view { right: 0; }
+.live-table:is(:lang(en), :lang(es)) tbody tr:not(.live-table__attention) { background: var(--ui-color-panel); }
+.live-table:is(:lang(en), :lang(es)) tbody :is(th, .live-table__view) { background-color: inherit; }
+/* 提示往下（最後一列往上）蓋到隔壁列固定的儲存格，停在上面的那一格要排在前面 */
+.live-table:is(:lang(en), :lang(es)) .live-table__view:is(:hover, :focus-within) { z-index: 2; }
 .live-cell { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border-radius: 999px; background: #F0F1EF; color: #4B514D; font-size: 12px; white-space: nowrap; }
 .live-cell--confirmed { background: #E5F0EA; color: #285344; }
 .live-cell--in_dialogue { background: #EAF0F5; color: #31526B; }
@@ -59,6 +68,8 @@
 .live-cell--confirming { background: #FFF1CF; color: #6E5034; }
 .live-cell--review { background: #F4F0E9; color: #594C3B; }
 .live-time { color: var(--ui-color-muted); white-space: nowrap; }
+/* 英文、西文的狀態比中文長很多（「Escribiendo la primera respuesta」）：允許換行，不把其他欄擠出畫面 */
+.live-table:is(:lang(en), :lang(es)) :is(thead th, .live-cell, .tc-mark, .live-time) { white-space: normal; }
 
 /* 檢視欄：只有眼睛可以點；hover 或鍵盤聚焦時在下方顯示小提示（Figma 884-15846） */
 .live-table .live-table__view { width: 64px; text-align: center; }

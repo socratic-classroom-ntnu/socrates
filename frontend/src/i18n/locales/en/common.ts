@@ -8,6 +8,7 @@ const common: Shape<typeof zhHant> = {
   translation: { original: 'Original', ai: 'Machine translation', edited: 'Translation', originalName: 'Original: {{name}}', showOriginal: 'Show original', showTranslation: 'Show translation' },
   copied: 'Copied',
   copyFailed: 'Couldn\'t copy',
+  staleLanguage: { message: 'Some text is still in the previous language.', retry: 'Try again' },
   sessionSwitched: {
     message: 'Someone signed in, signed out or switched accounts in another tab of this browser, so this tab\'s session has expired. Please reload the page. Copy anything you haven\'t sent yet first.',
     reload: 'Reload',
@@ -49,7 +50,7 @@ const common: Shape<typeof zhHant> = {
     TRIAL_UNAVAILABLE: 'No AI connection is available yet. Set one up in “AI connections” first.',
     TRANSLATION_IN_PROGRESS: 'A translation is being written. Please wait a moment and try again.',
     TRANSLATION_LOCKED: 'A student has started with this language’s scenario translation, so it can no longer be changed.',
-    TRANSLATION_SOURCE_CHANGED: 'The original has changed. Reload before saving the translation.',
+    TRANSLATION_SOURCE_CHANGED: 'The original has changed, so nothing was saved. Your text is still here: check it against the new original, then save again.',
     TRANSLATION_TOO_LONG: 'The translation is too long. Please shorten it.',
     TRANSLATION_UNAVAILABLE: 'No AI connection is available for automatic translation. You can type it yourself.',
     LOGIN_REQUIRED: 'Please log in first.',
@@ -59,6 +60,7 @@ const common: Shape<typeof zhHant> = {
     GUEST_JOIN_DISABLED: 'This course does not allow joining without an account right now. Log in or register to join.',
     invalidInput: 'Some fields are not in the right format. Please check and try again.',
     server: 'The server cannot handle this right now. Please try again later.',
+    network: 'Could not reach the server. Check your internet connection and try again.',
     generic: 'That did not go through. Please try again later.',
   },
   comingSoon: {

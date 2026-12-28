@@ -436,6 +436,8 @@
 .foot {
   flex-shrink: 0;
   display: flex;
+  /* 「已填入」和「重新生成」放不下一行時（西文、英文），按鈕換到下一行，不凸出側欄 */
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 14px 16px;
@@ -445,6 +447,7 @@
 .grow {
   flex: 1;
   gap: 8px;
+  white-space: nowrap;
 }
 
 /* 生成中的按鈕：維持主色，不用一般 disabled 的灰 */

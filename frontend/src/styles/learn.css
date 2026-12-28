@@ -1,7 +1,7 @@
 /* 學生課程頁 */
 .learn-page {
   box-sizing: border-box; min-height: 100%; padding: 28px 40px 48px; display: flex; flex-direction: column; gap: 20px;
-  color: var(--ui-color-ink); font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  color: var(--ui-color-ink); font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 .learn-page--message { align-items: flex-start; }
 .learn-page--message h1 { margin: 0; font-size: 24px; }

@@ -27,6 +27,13 @@ export function Originals({ shown, lang = null, children }: { shown: boolean; la
   return <OriginalsContext.Provider value={shown ? { lang } : null}>{children}</OriginalsContext.Provider>
 }
 
+/** Whether the teacher looks at the originals now. */
+export const useShowingOriginals = () => useContext(OriginalsContext) !== null
+
+/** The student read a translation of the teacher's scenario, and the teacher reads another language than it was written in. */
+export const readTranslatedScenario = (attempt: Transcript['attempt'], locale: string) =>
+  Boolean(attempt?.scenarios.some(scenario => scenario.original_text && scenario.original_lang !== locale))
+
 /** The language a student's page was in when they last wrote. */
 export const studentLang = (attempt: Transcript['attempt']) =>
   [...attempt?.messages ?? []].reverse().find(message => message.role === 'student')?.locale ?? null
@@ -62,11 +69,29 @@ export const quoteKey = (source: { message_id: string; start?: number; end?: num
  */
 export function useScenarioName() {
   const shown = useContext(TranslationContext)
+  const originals = useShowingOriginals()
   return (scenario: Pick<Scenario, 'index' | 'text' | 'original_text' | 'text_lang' | 'original_lang'> | undefined): { text: string; lang?: string } => {
     const translated = shown?.items[`text:${scenario?.index}`]?.parts.text
     const read = shown && scenario?.text_lang === shown.locale && scenario.original_lang !== shown.locale ? scenario.text : null
     const own = translated || read
-    return own ? { text: scenarioName(own), lang: shown?.locale } : { text: scenarioName(scenario?.original_text ?? scenario?.text ?? '') }
+    if (own) return { text: scenarioName(own), lang: shown?.locale }
+    const lang = originals ? (scenario?.original_text ? scenario.original_lang : scenario?.text_lang) : null
+    return { text: scenarioName(scenario?.original_text ?? scenario?.text ?? ''), ...(lang && { lang }) }
+  }
+}
+
+/** "Scenario 1 · name"; a name shown as an original says which language it is in. */
+export function useScenarioTitle() {
+  const { t } = useT('teach')
+  const nameOf = useScenarioName()
+  const originals = useShowingOriginals()
+  return (number: number, scenario: Parameters<typeof nameOf>[0]): ReactNode => {
+    const name = nameOf(scenario)
+    if (!name.text) return t('transcript.scenarioLabel', { number })
+    const title = t('transcript.scenarioNamed', { number, name: name.text })
+    if (!originals || !name.lang) return title
+    const at = title.lastIndexOf(name.text)
+    return <>{title.slice(0, at)}<span lang={name.lang}>{name.text}</span>{title.slice(at + name.text.length)}</>
   }
 }
 

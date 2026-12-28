@@ -584,7 +584,7 @@ def test_the_file_is_written_in_the_students_language(client, tutor):
         db.get(Account, row(attempt_id).account_id).locale = "en"
     text = ok(download(client, attempt_id))["markdown"]
     assert "## Scenario 1" in text and "## My line of thought (Confirmed)" in text
-    assert "- Position: 不拉桿" in text
+    assert "- Stance: 不拉桿" in text
 
 
 def test_a_download_is_offered_before_the_summary_too(client, tutor):

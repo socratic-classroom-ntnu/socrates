@@ -328,3 +328,51 @@ def test_a_stale_pulled_back_turn_changes_nothing():
     assert a is not None
 
     assert sm.apply_pulled_back_turn(a, first.key) is None
+
+
+# ---- the next scenario is being written -----------------------------------------------------
+
+
+def writing() -> sm.AttemptState:
+    return sm.write_next_scenario(reviewing(), T0)
+
+
+def test_while_the_next_scenario_is_written_the_review_waits():
+    a = writing()
+    assert (a.state, a.pending_since) == ("reviewing", T0)
+    assert a.pending_key == "att-1:scenario:1"
+    assert sm.writing_next_scenario(a, T0 + sm.STALE_SECONDS)
+    assert sm.actions_for(a, T0 + sm.STALE_SECONDS) == []
+    for refused in (
+        lambda: sm.retry_reflection_prompt(a, T0 + 1),
+        lambda: sm.submit_review(a, T0 + 1),
+    ):
+        with pytest.raises(DomainError) as error:
+            refused()
+        assert (error.value.code, error.value.status) == ("SOLO_ACTION_UNAVAILABLE", 409)
+
+
+def test_a_writer_that_is_gone_leaves_the_review():
+    a = writing()
+    late = T0 + sm.STALE_SECONDS + 1
+    assert not sm.writing_next_scenario(a, late)
+    assert sm.actions_for(a, late) == ["retry_reflection_prompt", "submit_review"]
+    done = sm.submit_review(a, late)
+    assert (done.state, done.pending_key, done.pending_since) == ("completed", None, None)
+
+
+def test_an_attempt_already_in_the_review_is_not_being_written():
+    a = reviewing()
+    assert not sm.writing_next_scenario(a, T0)
+    assert sm.actions_for(a, T0) == ["retry_reflection_prompt", "submit_review"]
+
+
+def test_the_written_scenario_ends_the_wait():
+    a = sm.extend(writing(), "s2", "新的情境", {}, [], {})
+    assert (a.state, a.pending_key, a.pending_since) == ("answering", None, None)
+
+
+def test_only_a_wanted_scenario_is_written():
+    with pytest.raises(DomainError) as error:
+        sm.write_next_scenario(between(), T0)
+    assert (error.value.code, error.value.status) == ("SOLO_ACTION_UNAVAILABLE", 409)

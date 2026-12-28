@@ -82,11 +82,12 @@ async def generate_activity_translation(
             sources,
             force=force,
         )
-    await _run(prepared)
+    not_rewritten = await _run(prepared)
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
         activity, course, sources = _activity(db, current, activity_id)
-        return _view(db, course, translations.ACTIVITY, activity.id, sources)
+        view = _view(db, course, translations.ACTIVITY, activity.id, sources)
+        return {**view, "not_rewritten": not_rewritten}
 
 
 @router.put("/activities/{activity_id}/translations/{locale}", response_model=TranslationsView)
@@ -103,6 +104,7 @@ def save_activity_translation(
             locale,
             sources,
             [(edit.field, edit.text, edit.source_hash) for edit in body.fields],
+            _replaced(body),
         )
         return _view(db, course, translations.ACTIVITY, activity.id, sources)
 
@@ -136,11 +138,12 @@ async def generate_course_translation(
             sources,
             force=force,
         )
-    await _run(prepared)
+    not_rewritten = await _run(prepared)
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
         course, sources = _course(db, current, course_id)
-        return _view(db, course, translations.COURSE, course.id, sources)
+        view = _view(db, course, translations.COURSE, course.id, sources)
+        return {**view, "not_rewritten": not_rewritten}
 
 
 @router.put("/courses/{course_id}/translations/{locale}", response_model=TranslationsView)
@@ -157,17 +160,24 @@ def save_course_translation(
             locale,
             sources,
             [(edit.field, edit.text, edit.source_hash) for edit in body.fields],
+            _replaced(body),
         )
         return _view(db, course, translations.COURSE, course.id, sources)
 
 
-async def _run(prepared: dict[str, Any] | None) -> None:
-    """The call, and what it gave kept on the claimed rows; a request cut short releases them."""
+def _replaced(body: TranslationSave) -> dict[str, str]:
+    return {edit.field: edit.replaces for edit in body.fields if edit.replaces is not None}
+
+
+async def _run(prepared: dict[str, Any] | None) -> list[str]:
+    """The call, and what it gave kept on the claimed rows; a request cut short releases them.
+    Returns the fields that could not be written again."""
     if prepared is None:
-        return
+        return []
     results: dict[str, Any] = {}
     try:
         results = await translating.write(prepared)
     finally:
         with transaction() as db:
-            translations.finish(db, prepared["claims"], results)
+            not_rewritten = translations.finish(db, prepared["claims"], results)
+    return not_rewritten

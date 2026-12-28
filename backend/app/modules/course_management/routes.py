@@ -337,7 +337,7 @@ def list_activities(
                     db, access.course, at, current.locale or "zh-Hant"
                 ),
             }
-        cards = activity_service.student_cards(db, access.course, at, current.locale)
+        cards = activity_service.student_cards(db, access.course, at, current.locale, current.id)
         return {"role": "student", "items": cards}
 
 

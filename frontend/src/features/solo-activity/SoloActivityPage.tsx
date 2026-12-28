@@ -9,6 +9,7 @@ import { formatDateTime } from '../../i18n/format'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import '../../styles/solo.css'
+import { ScenarioWaitStatus, useScenarioWait } from './ScenarioWait'
 import { isDeletedPracticeActivity, type SoloActivityView, type SoloAttemptView } from './soloView'
 
 /** While waiting for the start, look this often: the teacher may open it early or move the time. */
@@ -23,6 +24,7 @@ export function SoloActivityPage() {
   const activity = useLocalizedResource<SoloActivityView>(`/solo/activities/${activityId}`)
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<unknown>(null)
+  const scenarioWait = useScenarioWait(activityId)
   // The page opens, or closes, on its own when the time comes.
   const scheduled = activity.data?.status === 'scheduled'
   useReloadAt(scheduled ? activity.data?.starts_at ?? null : activity.data?.status === 'open' ? activity.data.ends_at : null, activity.reload, scheduled ? WAITING_CHECK_MS : undefined)
@@ -74,6 +76,7 @@ export function SoloActivityPage() {
     setStarting(true)
     setStartError(null)
     try {
+      if (!await scenarioWait.ready()) return
       const created = await api(`/solo/activities/${activityId}/attempt`, 'POST') as SoloAttemptView | null
       navigate(`/learn/activities/${activityId}/dialogue`, {
         // 只帶 id：history state 在重新整理、上一頁後原封不動回來，POST 當下的 attempt 那時已經舊了。
@@ -106,7 +109,7 @@ export function SoloActivityPage() {
         <dl className="solo-activity__facts">
           <div><dt>{t('activity.status')}</dt><dd><span className={`solo-activity__status solo-activity__status--${data.status}`}>{t(`activity.statuses.${data.status}`)}</span></dd></div>
           {scheduled && data.starts_at !== null && <div><dt>{t('activity.opensAt')}</dt><dd>{formatDateTime(data.starts_at, locale, 'weekdayDateTime')}</dd></div>}
-          {!practice && <div><dt>{t('activity.openUntil')}</dt><dd>{formatDateTime(data.ends_at, locale, 'weekdayDateTime')}</dd></div>}
+          {!practice && <div><dt>{t(data.status === 'ended' ? 'activity.endedAt' : 'activity.openUntil')}</dt><dd>{formatDateTime(data.ends_at, locale, 'weekdayDateTime')}</dd></div>}
         </dl>
         <section className="solo-activity__progress" aria-labelledby="solo-activity-progress">
           <h2 id="solo-activity-progress">{t('activity.progress')}</h2>
@@ -143,10 +146,11 @@ export function SoloActivityPage() {
         {brief && !completed && data.status === 'ended' && <p className="solo-activity__closed">{t('activity.endedReadOnly')}</p>}
         {(brief || data.status === 'open')
           ? <button className="solo-activity__cta" type="button" disabled={starting} onClick={start}>
-            {brief ? t(data.status === 'ended' ? 'activity.viewRecord' : 'activity.continue') : t('activity.start')}
+            {brief ? t(completed || data.status === 'ended' ? 'activity.viewRecord' : 'activity.continue') : t('activity.start')}
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </button>
           : <p className="solo-activity__closed">{t(scheduled ? 'activity.opensByItself' : 'activity.closed')}</p>}
+        <ScenarioWaitStatus waiting={scenarioWait.waiting} />
         {startError && <p role="alert">{errorMessage(t, startError, 'solo')}</p>}
         <small>{t('activity.saved')}</small>
       </aside>

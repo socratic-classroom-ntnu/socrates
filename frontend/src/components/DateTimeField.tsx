@@ -14,6 +14,10 @@ type Props = {
   value: DateTime
   /** Exclusive lower bound besides "now" (the end must come after the start). */
   min?: DateTime
+  /** On the earliest day that can be picked (today, or the day of `min`), preselect this many
+   * minutes after the earliest moment, at most 23:59, instead of the earliest moment itself: an end
+   * field must not close at once. A later time the field already holds is kept. */
+  defaultAhead?: number
   onChange(value: DateTime): void
   disabled?: boolean
   readOnly?: boolean
@@ -26,6 +30,13 @@ const isoDate = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d
 const parts = (date: string) => date.split('-').map(Number) as [number, number, number]
 const local = (date: string) => { const [y, m, d] = parts(date); return new Date(y, m - 1, d) }
 const shift = (date: string, days: number) => { const at = local(date); at.setDate(at.getDate() + days); return isoDate(at.getFullYear(), at.getMonth(), at.getDate()) }
+/** `time` moved on by `minutes`, staying within the same day. */
+function later(time: string, minutes: number): string {
+  const [h, m] = time.split(':').map(Number)
+  const at = Math.min(h * 60 + m + minutes, 23 * 60 + 59)
+  return `${pad(Math.floor(at / 60))}:${pad(at % 60)}`
+}
+
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const MINUTES = Array.from({ length: 60 }, (_, m) => m)
 
@@ -59,7 +70,7 @@ const monthKey = (y: number, m: number) => { const at = new Date(y, m, 1); retur
  * (113:6236), then a 24-hour time picker (113:6038). Nothing at or before now, or at or before
  * `min`, can be picked; there is no upper limit.
  */
-export function DateTimeField({ id, label, value, min, onChange, disabled, readOnly, invalid, describedBy }: Props) {
+export function DateTimeField({ id, label, value, min, defaultAhead, onChange, disabled, readOnly, invalid, describedBy }: Props) {
   const { t, locale } = useT('common')
   const [open, setOpen] = useState(false)
   const dateText = (date: string) => new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric' }).format(local(date))
@@ -82,12 +93,12 @@ export function DateTimeField({ id, label, value, min, onChange, disabled, readO
       <span className="date-time-field__divider" aria-hidden="true" />
       <span className={'date-time-field__time' + (value.time ? '' : ' date-time-field__placeholder')}>{value.time || '--:--'}</span>
     </button>
-    {open && <Picker label={label} value={value} min={min} dateText={dateText} onClose={() => setOpen(false)} onConfirm={next => { setOpen(false); onChange(next) }} />}
+    {open && <Picker label={label} value={value} min={min} defaultAhead={defaultAhead} dateText={dateText} onClose={() => setOpen(false)} onConfirm={next => { setOpen(false); onChange(next) }} />}
   </>
 }
 
-function Picker({ label, value, min, dateText, onClose, onConfirm }: {
-  label: string; value: DateTime; min?: DateTime; dateText(date: string): string; onClose(): void; onConfirm(value: DateTime): void
+function Picker({ label, value, min, defaultAhead, dateText, onClose, onConfirm }: {
+  label: string; value: DateTime; min?: DateTime; defaultAhead?: number; dateText(date: string): string; onClose(): void; onConfirm(value: DateTime): void
 }) {
   const { t, locale } = useT('common')
   const [floor, setFloor] = useState(() => floorOf(min))
@@ -142,7 +153,10 @@ function Picker({ label, value, min, dateText, onClose, onConfirm }: {
     setPicked(date)
     setFocusDay(date)
     setPassed(false)
-    const [h, m] = (date === value.date && value.time ? value.time : date === floor.date ? '00:00' : '09:00').split(':').map(Number)
+    const kept = date === value.date ? value.time : ''
+    let time = kept || (date === floor.date ? '00:00' : '09:00')
+    if (defaultAhead !== undefined && date === floor.date && !(kept > floor.time)) time = later(floor.time, defaultAhead)
+    const [h, m] = time.split(':').map(Number)
     settle(date, h, m, floor)
     setStep('time')
   }

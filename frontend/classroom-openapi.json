@@ -913,6 +913,16 @@
             "title": "Ends At",
             "type": "number"
           },
+          "progress": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "completed"
+            ],
+            "title": "Progress",
+            "type": "string"
+          },
           "starts_at": {
             "title": "Starts At",
             "type": "number"
@@ -1280,6 +1290,16 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "progress": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "completed"
+            ],
+            "title": "Progress",
             "type": "string"
           },
           "starts_at": {
@@ -8396,6 +8416,21 @@
         "title": "ScenarioAI",
         "type": "object"
       },
+      "ScenarioTranslationView": {
+        "additionalProperties": false,
+        "description": "Asked before starting: whether the scenario is still being translated for this student.",
+        "properties": {
+          "translating": {
+            "title": "Translating",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "translating"
+        ],
+        "title": "ScenarioTranslationView",
+        "type": "object"
+      },
       "ScreenshotUpload": {
         "additionalProperties": false,
         "properties": {
@@ -9632,6 +9667,10 @@
           "voice_available": {
             "title": "Voice Available",
             "type": "boolean"
+          },
+          "writing_next_scenario": {
+            "title": "Writing Next Scenario",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9656,6 +9695,7 @@
           "final_status",
           "final_revised",
           "next_scenario_failed",
+          "writing_next_scenario",
           "after_summary_capped",
           "available_actions",
           "voice_available"
@@ -10413,7 +10453,8 @@
                 "enum": [
                   "ai",
                   "teacher",
-                  "bank"
+                  "bank",
+                  "untranslated"
                 ],
                 "type": "string"
               },
@@ -11776,7 +11817,8 @@
                 "enum": [
                   "ai",
                   "teacher",
-                  "bank"
+                  "bank",
+                  "untranslated"
                 ],
                 "type": "string"
               },
@@ -12181,6 +12223,18 @@
             "title": "Field",
             "type": "string"
           },
+          "replaces": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          },
           "source_hash": {
             "maxLength": 64,
             "minLength": 64,
@@ -12243,6 +12297,10 @@
             "title": "Over Limit",
             "type": "boolean"
           },
+          "previous_by_teacher": {
+            "title": "Previous By Teacher",
+            "type": "boolean"
+          },
           "previous_text": {
             "anyOf": [
               {
@@ -12282,6 +12340,7 @@
           "text",
           "source_hash",
           "previous_text",
+          "previous_by_teacher",
           "over_limit",
           "max_length",
           "editable"
@@ -12377,6 +12436,19 @@
               "$ref": "#/components/schemas/TranslationLocaleView"
             },
             "title": "Locales",
+            "type": "array"
+          },
+          "not_rewritten": {
+            "items": {
+              "enum": [
+                "title",
+                "scenario",
+                "name",
+                "intro"
+              ],
+              "type": "string"
+            },
+            "title": "Not Rewritten",
             "type": "array"
           }
         },
@@ -19819,6 +19891,48 @@
           }
         },
         "summary": "Rename Radar Dimension",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/scenario-translation": {
+      "get": {
+        "operationId": "get_scenario_translation_api_v2_solo_activities__activity_id__scenario_translation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioTranslationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Scenario Translation",
         "tags": [
           "solo"
         ]

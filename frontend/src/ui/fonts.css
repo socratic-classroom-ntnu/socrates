@@ -1,0 +1,22 @@
+/*
+ * 中文字型的先後跟著介面語言（<html lang>），各樣式表一律用這四個變數，不直接寫中文字型名。
+ * 繁中是預設。簡中要先用 SC 字型：TC 字型的逗號、句號在字格正中。英文、西文要先用拉丁字型：
+ * Noto Sans／Serif 的 TC、SC 版把 ’ “ ” 畫成全形。文楷只有 TC 版，簡中改用系統的楷體。
+ * 不放在 tokens.css：那裡只有一條 :root。main.tsx 緊接著 tokens.css 載入。
+ */
+:root {
+  --font-text-sans: 'Noto Sans TC', 'Noto Sans SC';
+  --font-text-serif: 'Noto Serif TC', 'Noto Serif SC';
+  --font-text-kai: 'LXGW WenKai TC';
+  --font-text-system: 'PingFang TC', 'Microsoft JhengHei';
+}
+:root:lang(zh-Hans) {
+  --font-text-sans: 'Noto Sans SC', 'Noto Sans TC';
+  --font-text-serif: 'Noto Serif SC', 'Noto Serif TC';
+  --font-text-kai: 'Kaiti SC', 'STKaiti', 'KaiTi', 'Noto Serif SC', 'LXGW WenKai TC';
+  --font-text-system: 'PingFang SC', 'Microsoft YaHei';
+}
+:root:lang(en), :root:lang(es) {
+  --font-text-sans: 'Noto Sans', 'Noto Sans TC', 'Noto Sans SC';
+  --font-text-serif: 'Noto Serif', 'Noto Serif TC', 'Noto Serif SC';
+}

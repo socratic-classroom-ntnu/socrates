@@ -193,6 +193,7 @@ export default {
     restartTitle: '¿Empezar de nuevo esta prueba?',
     restartBody: 'Se abrirá una prueba nueva desde el principio. Este diálogo y lo que buscaste en él no se conservan en ella, y «Probar primero» te llevará a la nueva.',
     resumed: 'Has vuelto a tu prueba pendiente de esta pregunta. Para empezar desde cero, elige «Empezar de nuevo» arriba a la derecha.',
+    materialsExpired: 'Los materiales que adjuntaste se borraron al pasar un día, así que esta prueba no tiene ninguno. Si los necesitas, vuelve a adjuntarlos en la página de nueva actividad y elige «Probar primero».',
     back: 'Volver',
     boardNote: 'El primer escenario se mantiene tal cual; los siguientes siguen las respuestas de cada estudiante.',
     explainTitle: 'Para qué sirve este diálogo',

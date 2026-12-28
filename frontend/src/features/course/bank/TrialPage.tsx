@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Dialog } from '../../../components/Dialog'
 import { typedApi } from '../../../contract/classroomClient'
 import { errorMessage } from '../../../i18n/errors'
@@ -27,6 +27,8 @@ export function safeReturnTo(value: string | null): string {
 export function TrialPage() {
   const { t } = useT('teacherBank')
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const materialsExpired = (state as { materialsExpired?: boolean } | null)?.materialsExpired === true
   const { trialId = '' } = useParams()
   const [params] = useSearchParams()
   const record = params.get('record') === '1'
@@ -61,7 +63,7 @@ export function TrialPage() {
       <Button variant="outline" onClick={leave}>{t('trial.back')}</Button>
     </>,
     finished: { noSummaryTitle: t('trial.doneNoSummary') },
-    resumedNote: t('trial.resumed'),
+    resumedNote: t(materialsExpired ? 'trial.materialsExpired' : 'trial.resumed'),
     // 看試答紀錄只是回顧那場對話：不再查一查，也不開資料
     side: !record,
   }
@@ -71,10 +73,11 @@ export function TrialPage() {
     {asking && <RestartDialog
       trialId={trialId}
       onClose={() => setAsking(false)}
-      onRestarted={started => {
+      onRestarted={(started, expired) => {
         setAsking(false)
         // 取代這一頁：上一頁回到原頁，不是回到放下的那一場
-        navigate(trialPath(started, returnTo), { replace: true, state: null })
+        // 資料已過期的提示放在接回提示的位置（resumed 讓它顯示，送出第一句後收起）
+        navigate(trialPath(started, returnTo), { replace: true, state: expired ? { resumed: true, materialsExpired: true } : null })
       }}
     />}
   </>
@@ -84,7 +87,7 @@ export function TrialPage() {
 function RestartDialog({ trialId, onClose, onRestarted }: {
   trialId: string
   onClose(): void
-  onRestarted(trialId: string): void
+  onRestarted(trialId: string, materialsExpired: boolean): void
 }) {
   const { t } = useT('teacherBank')
   const [busy, setBusy] = useState(false)
@@ -100,7 +103,7 @@ function RestartDialog({ trialId, onClose, onRestarted }: {
     setError(null)
     try {
       const started = await typedApi('/solo/trials', 'POST', { body: { restart_of: trialId } })
-      if (open.current) onRestarted(started.trial_id)
+      if (open.current) onRestarted(started.trial_id, started.materials_expired)
     } catch (failure) {
       if (!open.current) return
       setError(failure)
@@ -110,8 +113,10 @@ function RestartDialog({ trialId, onClose, onRestarted }: {
   return <Dialog
     title={t('trial.restartTitle')}
     onClose={onClose}
+    // 伺服器已經在開新的一場，這時關掉會讓老師以為沒有重新開始
+    locked={busy}
     footer={<>
-      <Button variant="outline" onClick={onClose}>{t('cancel')}</Button>
+      <Button variant="outline" disabled={busy} onClick={onClose}>{t('cancel')}</Button>
       <Button disabled={busy} aria-busy={busy || undefined} onClick={() => { void restart() }}>
         {t(busy ? 'trial.preparing' : 'trial.restart')}
       </Button>

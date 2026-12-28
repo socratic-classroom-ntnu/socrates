@@ -193,6 +193,7 @@ export default {
     restartTitle: 'Start this trial over?',
     restartBody: 'A new trial opens from the beginning. This dialogue and what you looked up in it are not carried over, and “Try it first” will take you to the new one.',
     resumed: 'You’re back in your unfinished trial of this question. To begin again, choose “Start over” at the top right.',
+    materialsExpired: 'The materials you attached were cleared after a day, so this trial has none. If you need them, attach them again on the new activity page and choose “Try it first”.',
     back: 'Back',
     boardNote: 'The first scenario stays as written; later ones follow each student\'s answers.',
     explainTitle: 'What this dialogue is for',

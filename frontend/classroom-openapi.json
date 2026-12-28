@@ -12507,6 +12507,11 @@
       "TrialStarted": {
         "additionalProperties": false,
         "properties": {
+          "materials_expired": {
+            "default": false,
+            "title": "Materials Expired",
+            "type": "boolean"
+          },
           "resumed": {
             "default": false,
             "title": "Resumed",

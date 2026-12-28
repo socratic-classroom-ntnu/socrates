@@ -204,3 +204,52 @@ def test_names_and_short_words_do_not_fail_and_untranslated_text_still_does(
     original, reported, answer, target, status
 ):
     assert translation.judge(target, original, reported, answer).status == status
+
+
+@pytest.mark.parametrize("target", ["zh-Hant", "zh-Hans"])
+@pytest.mark.parametrize("name", ["demo 12/28", "Demo 12/28", "demo 1228", "PHIL 101"])
+def test_a_short_name_with_a_number_kept_as_it_is_needs_no_translation(target, name):
+    assert translation.judge(target, name, "en", name, name=True).status == "same"
+
+
+@pytest.mark.parametrize(
+    ("original", "reported", "answer", "target"),
+    [
+        ("Is it right?", "en", "Is it right?", "zh-Hant"),
+        ("Read this", "en", "Read this", "zh-Hant"),
+        ("I agree", "en", "I agree", "zh-Hant"),
+        ("no sé", "es", "no sé", "zh-Hant"),
+        ("demo class", "en", "demo class", "zh-Hant"),
+        ("Why not 2?", "en", "Why not 2?", "zh-Hant"),
+        ("Ethics and AI 101", "en", "Ethics and AI 101", "zh-Hant"),
+        ("Philosophy 1234567890", "en", "Philosophy 1234567890", "zh-Hant"),
+        ("哲學 101", "zh-Hant", "哲學 101", "en"),
+        # Kept as it was is the only reply the rule excuses.
+        ("demo 12/28", "en", "demo 12/29", "zh-Hant"),
+        ("demo 12/28", "en", "", "zh-Hant"),
+    ],
+)
+def test_a_name_that_was_not_translated_still_fails(original, reported, answer, target):
+    assert translation.judge(target, original, reported, answer, name=True).status == "failed"
+
+
+@pytest.mark.parametrize("text", ["demo 12/28", "Week 3", "I am 20"])
+def test_only_a_name_is_excused_for_having_a_number(text):
+    assert translation.judge("zh-Hant", text, "en", text).status == "failed"
+
+
+@pytest.mark.parametrize(("target", "status"), [("en", "same"), ("es", "ready")])
+def test_a_name_that_passed_before_is_judged_as_before(target, status):
+    out = translation.judge(target, "demo 12/28", "en", "demo 12/28", name=True)
+    assert out.status == status
+
+
+def test_the_names_of_a_request_reach_the_judge(db, fake):
+    fake.answers.append({"items": [item("a", "demo 12/28", "en"), item("b", "demo 12/28", "en")]})
+    request = translation.prepare(
+        db, {"a": "demo 12/28", "b": "demo 12/28"}, "zh-Hant", frozenset({"a"})
+    )
+    out = asyncio.run(
+        translation.translate(request, [BINDING], actor_id="actor-t", endpoint="translation.test")
+    )
+    assert (out["a"].status, out["b"].status) == ("same", "failed")

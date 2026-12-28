@@ -61,7 +61,8 @@ def prepare(
         "kind": kind,
         "claims": claims,
         "bindings": bindings,
-        "request": translation.prepare(db, texts, locale),
+        # "name" is the course's; a question's title is judged like any other text.
+        "request": translation.prepare(db, texts, locale, names=frozenset({"name"})),
     }
 
 

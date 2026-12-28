@@ -66,6 +66,7 @@ practice_day_bounds = practice.day_bounds
 translated = translations.one
 translated_many = translations.localized
 start_reading_translation = translations.start_reading
+reading_translation = translations.reading
 translation_being_written = translation_state.being_written
 reads_original = translation_state.reads_original
 TRANSLATION_ACTIVITY = translations.ACTIVITY

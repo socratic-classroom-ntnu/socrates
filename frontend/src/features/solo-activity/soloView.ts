@@ -33,6 +33,11 @@ export function currentScenario(view: Pick<SoloAttemptView, 'scenarios' | 'scena
   return view.scenarios.find(item => item.index === view.scenario_index)
 }
 
+/** Nothing said yet: the scenario still follows the interface language. */
+export function unanswered(view: Pick<SoloAttemptView, 'state' | 'scenario_index'>): boolean {
+  return view.state === 'answering' && view.scenario_index === 0
+}
+
 export function principleKey(value: SoloAttemptView['principle_hint']): 'consequentialism' | 'deontology' | 'mixed' | null {
   if (value === '後果主義') return 'consequentialism'
   if (value === '義務論') return 'deontology'

@@ -273,16 +273,22 @@ def _messages(db, attempt_id: str) -> list[SoloMessage]:
 # ---- views ---------------------------------------------------------------------------------
 
 
-def _display_title(activity: Activity, course: Course) -> str:
-    """活動存的題目名稱就是開始時那個語言的短標題，換介面語言不改（spec §10 M16）。
-    只有早期的我的對話存的是整段情境，改顯示題庫的短標題。"""
-    if course.practice_account_id is None:
-        return activity.title
+def practice_title(activity: Activity, row: SoloAttempt | None) -> str:
+    """我的對話的題目名稱：跟黑板上的情境同一個語言，送出第一句後不再改（spec §10 M16）。
+    早期的我的對話存的是整段情境，改顯示題庫的短標題。"""
     item = activities.practice_bank_item(activity.bank_item_id or "")
-    return activities.practice_display_title(item, activity.title, activity.draft["scenario"])
+    written = activity.draft["scenario"]
+    read = row.progress[0]["text"] if row is not None else written
+    if item is not None and read != written:
+        for locale in translation.LOCALES:
+            if item.text(locale).body == read:
+                return item.text(locale).title
+    return activities.practice_display_title(item, activity.title, written)
 
 
-def _titles(db, activity: Activity, course: Course, account: Account | None) -> tuple[str, str]:
+def _titles(
+    db, activity: Activity, course: Course, account: Account | None, row: SoloAttempt | None = None
+) -> tuple[str, str]:
     """The activity's and the course's name as this account (a student, or the course's
     teacher on a page that only shows them) reads them. 我的對話 is not translated: the bank
     already has human translations and a dialogue keeps the words it began with. A 試答 reads as
@@ -292,9 +298,13 @@ def _titles(db, activity: Activity, course: Course, account: Account | None) -> 
         title = activities.translated(
             db, activities.TRANSLATION_ACTIVITY, activity.id, "title", activity.title, locale
         )
+        if title == activity.title and translation.enabled():
+            # A 題庫商店 topic has no translations of its own: the bank has it in every language.
+            built_in = activities.practice_bank_match(title, activity.draft["scenario"])
+            title = built_in[0].text(locale).title if built_in is not None else title
         return title, course.name
     if course.practice_account_id is not None:
-        return _display_title(activity, course), course.name
+        return practice_title(activity, row), course.name
     return (
         activities.translated(
             db, activities.TRANSLATION_ACTIVITY, activity.id, "title", activity.title, locale
@@ -321,9 +331,10 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
     course = db.get(Course, activity.course_id)
     student = db.get(Account, row.account_id)
     enrolled = activities.existing_enrollment(db, student, course)
-    activity_title, course_name = _titles(db, activity, course, student)
+    activity_title, course_name = _titles(db, activity, course, student, row)
     # The first scenario is the teacher's: a student who read it translated may see the original.
-    original = _content(db, row).get("scenario")
+    # In 我的對話 every language of the bank is its own text, whichever it was opened in.
+    original = None if _is_practice(course) else _content(db, row).get("scenario")
     reached = []
     # Scenarios after scenario_index never leave the server (AGENTS.md: 未進入的階段不回傳 title).
     for index, progress in enumerate(a.progress):
@@ -483,7 +494,9 @@ def activity_view(db, account: Account, activity_id: str, at: float) -> dict:
     course = db.get(Course, activity.course_id)
     _enrollment(db, account, course, "ACTIVITY_NOT_FOUND")
     row = _own_attempt(db, activity.id, account.id)
-    title, course_name = _titles(db, activity, course, account)
+    if row is not None:
+        _follow_language(db, account, row)
+    title, course_name = _titles(db, activity, course, account, row)
     return {
         "activity_id": activity.id,
         "title": title,
@@ -513,29 +526,117 @@ def attempt_view(db, account: Account, attempt_id: str, at: float) -> dict:
     if row is None or row.account_id != account.id:
         raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
     practice_records.ensure_visible(db, row)
+    _follow_language(db, account, row)
     return _attempt_view(db, row, at)
 
 
 # ---- starting ------------------------------------------------------------------------------
 
 
-def _first_scenario(
-    db, activity: Activity, course: Course, account: Account, revision: ActivityRevision
-) -> Scenario:
-    """The teacher's scenario in the language the student reads now. It is written into the
-    attempt: neither a later change of language nor the teacher's correction moves it."""
-    original = revision.content["scenario"]
-    if course.practice_account_id is not None and course.practice_kind != activities.PRACTICE_TRIAL:
-        return Scenario(FIRST_SCENARIO_ID, original)
-    read = activities.start_reading_translation(
-        db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, account.locale
+def _is_practice(course: Course) -> bool:
+    return course.practice_kind == activities.PRACTICE_DIALOGUE and (
+        course.practice_account_id is not None
     )
+
+
+def _scenario_in(
+    db, activity: Activity, course: Course, original: str, locale: str | None, *, keep: bool
+) -> Scenario:
+    """The teacher's scenario in this language, from what is already written; the original where
+    there is nothing, marked UNTRANSLATED unless it is in this language already. keep: the
+    student is given it, so the teacher may no longer change it."""
+    if _is_practice(course):
+        item = activities.practice_bank_item(activity.bank_item_id or "")
+        if item is None or original not in item.bodies():
+            return Scenario(FIRST_SCENARIO_ID, original)
+        return Scenario(FIRST_SCENARIO_ID, item.text(locale).body)
+    find = activities.start_reading_translation if keep else activities.reading_translation
+    read = find(db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, locale)
     if read is not None:
         return Scenario(FIRST_SCENARIO_ID, *read)
+    if course.practice_kind == activities.PRACTICE_TRIAL and translation.enabled():
+        # A 題庫商店 topic is tried in the bank's own words, without translations of its own.
+        built_in = activities.practice_bank_match(activity.draft["title"], original)
+        if built_in is not None:
+            text = built_in[0].text(locale).body
+            return Scenario(FIRST_SCENARIO_ID, text, "bank" if text != original else None)
     same = activities.reads_original(
-        db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, account.locale
+        db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, locale
     )
     return Scenario(FIRST_SCENARIO_ID, original, None if same else UNTRANSLATED)
+
+
+def _unanswered(row: SoloAttempt) -> bool:
+    """Nothing said yet: the first scenario still follows the student's interface language."""
+    return (
+        row.state == "answering"
+        and row.scenario_index == 0
+        and row.progress[0].get("answer") is None
+    )
+
+
+def _give(row: SoloAttempt, scenario: Scenario) -> None:
+    first = {
+        **row.progress[0],
+        "text": scenario.text,
+        "translation_origin": scenario.translation_origin,
+    }
+    # A new list, as in _store. updated_at stays: reading is not answering.
+    row.progress = [first, *row.progress[1:]]
+
+
+def _given(row: SoloAttempt, scenario: Scenario) -> bool:
+    """The label too: the same words may be read for another reason (who wrote them)."""
+    first = row.progress[0]
+    return (first["text"], first.get("translation_origin")) == (
+        scenario.text,
+        scenario.translation_origin,
+    )
+
+
+def _follow_language(db, account: Account, row: SoloAttempt) -> None:
+    """Before the student reads the attempt. Written down, not only shown: the tutor, 查一查 and
+    the teacher's page all take the scenario from the attempt."""
+    if not _unanswered(row):
+        return
+    activity = db.get(Activity, row.activity_id)
+    course = db.get(Course, activity.course_id)
+    original = _content(db, row).get("scenario")
+    if original is None:
+        return
+    wanted = _scenario_in(db, activity, course, original, account.locale, keep=False)
+    if _given(row, wanted):
+        return
+    # The first message may be on its way: whichever holds the attempt first decides, and a
+    # language switched meanwhile counts.
+    row = _locked_attempt(db, account, row.id)
+    db.refresh(account, ["locale"])
+    if _unanswered(row):
+        _give(row, _scenario_in(db, activity, course, original, account.locale, keep=True))
+        db.flush()
+
+
+def _keep_words_read(db, account: Account, row: SoloAttempt, shown: str | None) -> None:
+    """With the first message, the attempt locked: the scenario stays in the words the page
+    showed. Only this scenario's own words in one of its languages are taken."""
+    if shown is None or not _unanswered(row) or row.progress[0]["text"].strip() == shown:
+        return
+    activity = db.get(Activity, row.activity_id)
+    course = db.get(Course, activity.course_id)
+    original = _content(db, row).get("scenario")
+    if original is None:
+        return
+    if original.strip() == shown:
+        same = _is_practice(course) or activities.reads_original(
+            db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, account.locale
+        )
+        _give(row, Scenario(FIRST_SCENARIO_ID, original, None if same else UNTRANSLATED))
+        return
+    for locale in translation.LOCALES:
+        found = _scenario_in(db, activity, course, original, locale, keep=False)
+        if found.text.strip() == shown:
+            _give(row, _scenario_in(db, activity, course, original, locale, keep=True))
+            return
 
 
 def start(db, account: Account, activity_id: str, at: float) -> dict:
@@ -558,6 +659,7 @@ def start(db, account: Account, activity_id: str, at: float) -> dict:
     _enrollment(db, account, course, "ACTIVITY_NOT_FOUND", lock=True)
     row = _own_attempt(db, activity.id, account.id)
     if row is not None:
+        _follow_language(db, account, row)
         return _attempt_view(db, row, at)
     if _status(activity, at) != "open":
         raise DomainError("ACTIVITY_NOT_OPEN", 409)
@@ -568,7 +670,10 @@ def start(db, account: Account, activity_id: str, at: float) -> dict:
     row = SoloAttempt(
         id=str(uuid4()), activity_id=activity.id, revision_id=revision.id, account_id=account.id
     )
-    first = _first_scenario(db, activity, course, account, revision)
+    # Until the first message it follows the student's interface language (_follow_language).
+    first = _scenario_in(
+        db, activity, course, revision.content["scenario"], account.locale, keep=True
+    )
     _store(row, machine.new_attempt(row.id, [first]))
     db.add(row)
     db.flush()
@@ -745,6 +850,7 @@ def begin_action(
         at = practice_records.ensure_first_message_allowed(
             db, account, row, at, clock=practice_clock
         )
+        _keep_words_read(db, account, row, cast("SendMessageBody", body).scenario_text)
     new, pending = _transition(db, row, _state(row), action, body, at, _student_locale(account))
     if pending is None:
         _store(row, new)

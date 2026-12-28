@@ -316,6 +316,10 @@ class SendMessageBody(TrimmedModel):
     # The page's own id for this message, the same when it sends it again because the answer was
     # lost: a message already stored under it is not stored twice.
     send_id: str | None = Field(default=None, min_length=1, max_length=64)
+    # With the first message of the attempt: the scenario as the page showed it. Until then it
+    # follows the interface language, so another tab or a switch not on screen yet may have moved
+    # it; the words the student answered are the ones kept. Any other text is ignored.
+    scenario_text: str | None = Field(default=None, max_length=8000)
 
 
 class ConfirmViewpointBody(TrimmedModel):

@@ -8691,6 +8691,18 @@
             ],
             "title": "Revise Hint"
           },
+          "scenario_text": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Text"
+          },
           "send_id": {
             "anyOf": [
               {

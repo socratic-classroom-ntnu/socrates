@@ -113,6 +113,8 @@ def test_a_started_text_never_moves(client, ai):
     as_student(client, s)
     attempt = ok(start(client, s["activity_id"]))
     text = attempt["scenarios"][0]["text"]
+    ai.replies.append(NOT_MET)
+    answer(client, attempt["id"], "No tiraría")
 
     set_locale("student", "en")
     again = ok(client.get(f"/api/v2/solo/attempts/{attempt['id']}"))
@@ -559,7 +561,11 @@ def test_a_student_who_fell_back_to_the_original_fixes_nothing(client, ai, monke
     if not disabled:
         ok(translate(client, "activities", aid, "es"))
     changeable(client, s, "es", "Un tranvía sin frenos")
-    assert scenario_of(client, s, attempt) == SCENARIO
+    # Nothing said yet: the next read has the translation there is by now, and that fixes it.
+    now = scenario_of(client, s, attempt)
+    shown = cell(teacher_view(client, aid), "es", "scenario")
+    assert now == shown["text"] != SCENARIO
+    assert shown["editable"] is False
 
 
 def _write(aid, how):

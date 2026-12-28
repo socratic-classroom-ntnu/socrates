@@ -169,13 +169,8 @@ def origin(
     db: Session, kind: str, owner_id: str, field: str, original: str, locale: str | None
 ) -> str | None:
     """Who wrote what ``one`` gives this reader (ai, teacher or bank); None: it is the original."""
-    if not translation.enabled():
-        return None
-    wanted, source = translation.locale_or_default(locale), translation.source_hash(original)
-    for row in _rows(db, kind, [owner_id]):
-        if (row.field, row.locale, row.source_hash) == (field, wanted, source) and row.text:
-            return row.origin
-    return None
+    read = reading(db, kind, owner_id, field, original, locale)
+    return read[1] if read is not None else None
 
 
 def copy_to(db: Session, source_id: str, target_id: str, texts: dict[str, str]) -> None:
@@ -200,11 +195,24 @@ def copy_to(db: Session, source_id: str, target_id: str, texts: dict[str, str]) 
         )
 
 
+def reading(
+    db: Session, kind: str, owner_id: str, field: str, original: str, locale: str | None
+) -> tuple[str, str] | None:
+    """What ``start_reading`` would give, looked up without holding or marking anything."""
+    if not translation.enabled():
+        return None
+    wanted, source = translation.locale_or_default(locale), translation.source_hash(original)
+    for row in _rows(db, kind, [owner_id]):
+        if (row.field, row.locale, row.source_hash) == (field, wanted, source) and row.text:
+            return row.text, row.origin
+    return None
+
+
 def start_reading(
     db: Session, kind: str, owner_id: str, field: str, original: str, locale: str | None
 ) -> tuple[str, str] | None:
-    """(text, who wrote it) of the translation a student starts with, None when they start with
-    the original. The row is marked in use in this transaction: from then on that language's
+    """(text, who wrote it) of the translation a student who has started reads, None when they
+    read the original. The row is marked in use in this transaction: from then on that language's
     words for this version of the original stay (save_teacher, claim, finish)."""
     if not translation.enabled():
         return None

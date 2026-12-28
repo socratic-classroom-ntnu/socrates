@@ -88,7 +88,7 @@ def test_waits_while_it_is_being_translated_and_only_reads(client, ai):
     assert first["text"] == "A runaway trolley." and first["translation_origin"] == "ai"
 
 
-def test_starting_while_it_is_still_pending_takes_the_original_and_says_so_for_good(client, ai):
+def test_starting_while_it_is_still_pending_takes_the_original_until_it_is_there(client, ai):
     s = published(client)
     claims = claim(s)
 
@@ -98,9 +98,9 @@ def test_starting_while_it_is_still_pending_takes_the_original_and_says_so_for_g
     assert first["translation_origin"] == "untranslated" and first["text_lang"] == "zh-Hant"
 
     finish(claims)
-    # The text of a started attempt never changes, and the page still says why after a reload.
+    # Nothing said yet: the translation takes its place, and the label goes with it.
     again = read(client, attempt)
-    assert again["text"] == SCENARIO and again["translation_origin"] == "untranslated"
+    assert again["text"] == "A runaway trolley." and again["translation_origin"] == "ai"
     assert waiting(client, s) is False, "resuming never waits"
     assert begin(client, s)["id"] == attempt["id"]
 

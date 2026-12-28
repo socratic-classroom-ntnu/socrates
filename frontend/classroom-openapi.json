@@ -19890,10 +19890,10 @@
         ]
       }
     },
-    "/api/v2/solo/activities/{activity_id}/searches/{search_id}/experts/{position}/page": {
+    "/api/v2/solo/activities/{activity_id}/searches/{search_id}/{listed}/{position}/page": {
       "get": {
-        "description": "The page behind one 專家怎麼說 card, to read beside the dialogue. No address is taken from\nthe request; the page is fetched outside the transaction that checked it is the student's.",
-        "operationId": "expert_page_api_v2_solo_activities__activity_id__searches__search_id__experts__position__page_get",
+        "description": "The page behind one result of 查一查 (experts: a 專家怎麼說 card; sources: a web result), to\nread beside the dialogue. No address is taken from the request; the page is fetched outside the\ntransaction that checked it is the student's.",
+        "operationId": "found_page_api_v2_solo_activities__activity_id__searches__search_id___listed___position__page_get",
         "parameters": [
           {
             "in": "path",
@@ -19910,6 +19910,19 @@
             "required": true,
             "schema": {
               "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "listed",
+            "required": true,
+            "schema": {
+              "enum": [
+                "experts",
+                "sources"
+              ],
+              "title": "Listed",
               "type": "string"
             }
           },
@@ -19947,7 +19960,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Expert Page",
+        "summary": "Found Page",
         "tags": [
           "solo"
         ]

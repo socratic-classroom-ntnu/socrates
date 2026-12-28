@@ -988,8 +988,8 @@ export interface paths {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloSearchList"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
     "post": { body: requestComponents["schemas"]["SoloSearchBody"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["SoloSearchView"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
   };
-  "/solo/activities/{activity_id}/searches/{search_id}/experts/{position}/page": {
-    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloSearchPageView"]; responseMedia: "application/json"; path: { "activity_id": string; "search_id": string; "position": number }; query: never };
+  "/solo/activities/{activity_id}/searches/{search_id}/{listed}/{position}/page": {
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloSearchPageView"]; responseMedia: "application/json"; path: { "activity_id": string; "search_id": string; "listed": "experts" | "sources"; "position": number }; query: never };
   };
   "/solo/activities/{activity_id}/students/{enrollment_id}/attempt": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["TeacherTranscriptView"]; responseMedia: "application/json"; path: { "activity_id": string; "enrollment_id": string }; query: { "after"?: (string | null); "scope"?: "transcript" | "analysis" } };

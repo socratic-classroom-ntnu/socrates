@@ -8,7 +8,7 @@ beforeAll(() => { void applyLocale('zh-Hant') })
 
 function show(used: number, problem: SoloSearchState['problem'] = null) {
   const search: SoloSearchState = {
-    list: { limit: 20, used, available: true, items: [] }, current: null, pending: null, page: null, openExpert: jest.fn(), closePage: jest.fn(),
+    list: { limit: 20, used, available: true, items: [] }, current: null, pending: null, page: null, openFound: jest.fn(), closePage: jest.fn(),
     problem, last: null, available: true, run: jest.fn(), cancel: jest.fn(), show: jest.fn(),
   }
   function Page() {

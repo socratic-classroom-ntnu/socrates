@@ -44,7 +44,7 @@ import time
 import unicodedata
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 from urllib.parse import unquote
 
 from sqlalchemy import delete, func, select
@@ -110,6 +110,8 @@ ANTHROPIC_DOMAINS = (
     # refused domain fails every search of the call.
 )
 SOURCES_SHOWN = 5
+# The lists of a kept search whose results open on the site (found_page).
+FoundList = Literal["experts", "sources"]
 EXPERTS_SHOWN = 4
 TERMS_SHOWN = 4
 EXCERPT = 360
@@ -1244,25 +1246,32 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
     }
 
 
-def expert_page(
-    db: Session, account: Account, activity_id: str, search_id: str, position: int, at: float
+def found_page(
+    db: Session,
+    account: Account,
+    activity_id: str,
+    search_id: str,
+    listed: FoundList,
+    position: int,
+    at: float,
 ) -> dict[str, Any]:
-    """The page behind one card of 專家怎麼說 in the student's own search, to be read outside the
-    transaction (read_page). The request names the card, never an address: only a page the search
-    service returned, as kept then, is ever fetched."""
+    """The page behind one result of the student's own search (a 專家怎麼說 card, or a web result
+    of any other kind), to be read outside the transaction (read_page). The request names the
+    result, never an address: only a page the search service returned, as kept then, is ever
+    fetched."""
     activity, _, _ = _open_activity(db, account, activity_id, at)
     if service._ended(activity, at):
         raise DomainError("ACTIVITY_ENDED", 409)
     row = db.get(SoloSearch, search_id)
     if row is None or row.activity_id != activity.id or row.account_id != account.id:
         raise DomainError("SOLO_SEARCH_NOT_FOUND", 404)
-    experts = view(row, service._student_locale(account), {})["experts"]
-    if position >= len(experts):
+    results = view(row, service._student_locale(account), {})[listed]
+    if position >= len(results):
         raise DomainError("SOLO_SEARCH_NOT_FOUND", 404)
     enforce_rate_limit(
         db, f"solo-search-page:{account.id}", PAGES_HOURLY, 3600, error_code="RATE_LIMITED"
     )
-    return {key: experts[position][key] for key in ("url", "title", "outlet")}
+    return {key: results[position][key] for key in ("url", "title", "outlet")}
 
 
 async def read_page(page: dict[str, Any]) -> dict[str, Any]:

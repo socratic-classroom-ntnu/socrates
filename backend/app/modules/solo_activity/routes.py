@@ -220,17 +220,24 @@ async def search(activity_id: str, body: SoloSearchBody, request: Request):
 
 
 @router.get(
-    "/activities/{activity_id}/searches/{search_id}/experts/{position}/page",
+    "/activities/{activity_id}/searches/{search_id}/{listed}/{position}/page",
     response_model=SoloSearchPageView,
 )
-async def expert_page(
-    activity_id: str, search_id: str, position: Annotated[int, Path(ge=0, le=50)], request: Request
+async def found_page(
+    activity_id: str,
+    search_id: str,
+    listed: research.FoundList,
+    position: Annotated[int, Path(ge=0, le=50)],
+    request: Request,
 ):
-    """The page behind one 專家怎麼說 card, to read beside the dialogue. No address is taken from
-    the request; the page is fetched outside the transaction that checked it is the student's."""
+    """The page behind one result of 查一查 (experts: a 專家怎麼說 card; sources: a web result), to
+    read beside the dialogue. No address is taken from the request; the page is fetched outside the
+    transaction that checked it is the student's."""
     with transaction() as db:
         current, _ = account(db, request, allow_guest=True)
-        page = research.expert_page(db, current, activity_id, search_id, position, service.now())
+        page = research.found_page(
+            db, current, activity_id, search_id, listed, position, service.now()
+        )
     return await research.read_page(page)
 
 

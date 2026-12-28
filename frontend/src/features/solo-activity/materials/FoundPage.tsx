@@ -19,8 +19,8 @@ export type FoundPageLink = {
 }
 
 /** A page a search found, read in the same column or sheet: in a frame when the site allows it,
- * as plain text when it does not, and otherwise only the way out to the original. Not tied to
- * 專家怎麼說: any found page with a `load` can be shown. */
+ * as plain text when it does not, and otherwise only the way out to the original. For every
+ * kind of search. */
 export function FoundPage({ page, back, backRef, onBack }: { page: FoundPageLink; back: string; backRef?: Ref<HTMLButtonElement>; onBack(): void }) {
   const { t } = useT('materials')
   useBackCloses(onBack)

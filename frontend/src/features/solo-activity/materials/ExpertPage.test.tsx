@@ -13,11 +13,21 @@ jest.mock('../../../contract/classroomClient', () => {
 })
 jest.mock('./usePhone', () => ({ usePhone: jest.fn(() => false) }))
 
-const PAGE_PATH = '/solo/activities/{activity_id}/searches/{search_id}/experts/{position}/page'
+const PAGE_PATH = '/solo/activities/{activity_id}/searches/{search_id}/{listed}/{position}/page'
 const FOOT = { name: '芙特', identity: '哲學家', view: '區分做與讓它發生。', url: 'https://zh.wikipedia.org/zh-tw/%E9%9B%BB', outlet: 'zh.wikipedia.org', title: '電車難題' }
 const OTHER = { name: '某位教授', identity: '倫理學者', view: '救多數人。', url: 'https://www.cna.com.tw/news/2', outlet: '中央社', title: '專訪' }
 const SEARCH = { id: 'q-1', kind: 'experts', query: '', search_terms: '', outcome: 'results', counted: true, summary: '', sources: [], material: null, suggestions: [], experts: [FOOT, OTHER], glossary: [], created_at: 1 }
 const EMBED = { url: FOOT.url, title: FOOT.title, outlet: FOOT.outlet, display: 'embed', frame_url: `${FOOT.url}?useformat=mobile`, video_id: null, paragraphs: ['第一段。', '第二段。'] }
+
+/** Every other kind of search: its results are under 網路上找到的 */
+const TERMS = {
+  ...SEARCH, id: 'q-9', kind: 'terms', experts: [],
+  glossary: [{ term: '效益主義', meaning: '看一件事讓多少人過得更好。', url: FOOT.url }],
+  sources: [
+    { url: OTHER.url, title: '專訪', outlet: '中央社', excerpt: '救多數人。', translated_from: null },
+    { url: FOOT.url, title: FOOT.title, outlet: FOOT.outlet, excerpt: '', translated_from: null },
+  ],
+}
 
 beforeAll(() => { void applyLocale('zh-Hant') })
 beforeEach(() => {
@@ -62,7 +72,7 @@ test('a card opens its page in the same column, in a frame that cannot move the 
   fireEvent.click(card)
   expect(screen.getByRole('status')).toHaveTextContent('正在打開網頁…')
   const frame = await screen.findByTitle('網頁：電車難題')
-  expect(typedApi).toHaveBeenCalledWith(PAGE_PATH, 'GET', expect.objectContaining({ path: { activity_id: 'a-1', search_id: 'q-1', position: 0 } }))
+  expect(typedApi).toHaveBeenCalledWith(PAGE_PATH, 'GET', expect.objectContaining({ path: { activity_id: 'a-1', search_id: 'q-1', listed: 'experts', position: 0 } }))
   expect(frame).toHaveAttribute('src', EMBED.frame_url)
   expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer')
   expect(frame.getAttribute('sandbox')?.split(' ').sort()).toEqual(['allow-forms', 'allow-same-origin', 'allow-scripts'])
@@ -233,7 +243,7 @@ test('closing the page while it loads stops the request', async () => {
 test('another search, or another record, closes the page being read', async () => {
   const { result } = renderHook(() => useSoloSearch('a-1'))
   const search = SEARCH as unknown as SoloSearch
-  const read = () => act(() => result.current.openExpert(search, 0, 0))
+  const read = () => act(() => result.current.openFound(search, 'experts', 0, 0))
   read()
   expect(result.current.page).toMatchObject({ url: FOOT.url })
   await act(async () => result.current.show({ ...search, id: 'q-2' }))
@@ -269,4 +279,78 @@ test('on a phone 老師的資料 opens at half height while a found page is open
   act(() => { fireEvent.keyDown(document, { key: 'Escape' }) })
   fireEvent.click(screen.getByRole('button', { name: '老師的資料' }))
   expect(screen.getByRole('button', { name: '拉高到全螢幕' })).toBeInTheDocument()
+})
+
+test.each(['free', 'news', 'opposing', 'terms'])('a web result of a %s search opens in the same column and goes back to where it was', async kind => {
+  jest.mocked(api).mockImplementation(async (path: string) => path.endsWith('/searches')
+    ? { limit: 20, used: 1, available: true, items: [{ ...TERMS, kind, query: '電車' }] }
+    : { items: [] })
+  render(<Dialogue />)
+  fireEvent.change(screen.getByLabelText('回答'), { target: { value: '我覺得應該' } })
+  fireEvent.click(screen.getByRole('tab', { name: /查一查/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /電車.*2 筆/ }))
+  const card = await screen.findByRole('button', { name: /電車難題.*在這裡看/ })
+  expect(card).toHaveTextContent('這個網頁沒有可顯示的摘錄，請點「在這裡看」閱讀。')
+  // Nothing in the results leaves the page.
+  expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  const column = screen.getByTestId('column')
+  column.scrollTop = 240
+  serve(EMBED)
+  fireEvent.click(card)
+  expect(await screen.findByTitle('網頁：電車難題')).toHaveAttribute('src', EMBED.frame_url)
+  expect(typedApi).toHaveBeenCalledWith(PAGE_PATH, 'GET', expect.objectContaining({ path: { activity_id: 'a-1', search_id: 'q-9', listed: 'sources', position: 1 } }))
+  expect(screen.getByRole('link', { name: '開原網頁' })).toHaveAttribute('href', FOOT.url)
+  column.scrollTop = 0
+  fireEvent.click(screen.getByRole('button', { name: '回到查詢結果' }))
+  expect(screen.getByRole('button', { name: /電車難題.*在這裡看/ })).toHaveFocus()
+  expect(column.scrollTop).toBe(240)
+  expect(screen.getByLabelText('回答')).toHaveValue('我覺得應該')
+})
+
+test('on a phone the back button closes a web result, and the results are there again', async () => {
+  jest.mocked(usePhone).mockReturnValue(true)
+  jest.mocked(api).mockImplementation(async (path: string) => path.endsWith('/searches')
+    ? { limit: 20, used: 1, available: true, items: [TERMS] }
+    : { items: [] })
+  render(<Dialogue />)
+  fireEvent.click(await screen.findByRole('button', { name: '查一查' }))
+  fireEvent.click(await screen.findByRole('button', { name: /2 筆/ }))
+  serve(EMBED)
+  fireEvent.click(await screen.findByRole('button', { name: /電車難題.*在這裡看/ }))
+  expect(await screen.findByTitle('網頁：電車難題')).toBeInTheDocument()
+  await waitFor(() => expect(history.state).toHaveProperty('foundPage'))
+  act(() => history.back())
+  expect(await screen.findByRole('button', { name: /電車難題.*在這裡看/ })).toHaveFocus()
+  expect(screen.queryByTitle('網頁：電車難題')).not.toBeInTheDocument()
+})
+
+test('a result of a follow-up opens in the same column too', async () => {
+  jest.mocked(api).mockImplementation(async (path: string) => path.endsWith('/searches')
+    ? { limit: 20, used: 1, available: true, items: [TERMS] }
+    : { items: [] })
+  render(<Dialogue />)
+  fireEvent.click(screen.getByRole('tab', { name: /查一查/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /2 筆/ }))
+  serve({ ...TERMS, id: 'q-10', kind: 'free', query: '還有呢' }, EMBED)
+  fireEvent.change(await screen.findByLabelText('追問一句'), { target: { value: '還有呢' } })
+  fireEvent.submit(screen.getByLabelText('追問一句'))
+  expect(await screen.findByRole('button', { name: '修改查詢' })).toHaveTextContent('還有呢')
+  fireEvent.click(screen.getByRole('button', { name: /電車難題.*在這裡看/ }))
+  expect(await screen.findByTitle('網頁：電車難題')).toBeInTheDocument()
+  expect(typedApi).toHaveBeenLastCalledWith(PAGE_PATH, 'GET', expect.objectContaining({ path: { activity_id: 'a-1', search_id: 'q-10', listed: 'sources', position: 1 } }))
+})
+
+test('a result whose title was translated opens the page it was translated from', async () => {
+  const source = { url: 'https://en.wikipedia.org/wiki/Trolley_problem', title: '電車問題（譯名）', outlet: 'en.wikipedia.org', excerpt: '譯文', translated_from: 'en' }
+  jest.mocked(api).mockImplementation(async (path: string) => path.endsWith('/searches')
+    ? { limit: 20, used: 1, available: true, items: [{ ...TERMS, kind: 'news', sources: [...TERMS.sources, source] }] }
+    : { items: [] })
+  render(<Dialogue />)
+  fireEvent.click(screen.getByRole('tab', { name: /查一查/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /3 筆/ }))
+  serve({ ...EMBED, ...source, frame_url: source.url })
+  fireEvent.click(await screen.findByRole('button', { name: /譯自英文.*譯名/ }))
+  expect(await screen.findByTitle('網頁：電車問題（譯名）')).toHaveAttribute('src', source.url)
+  expect(typedApi).toHaveBeenCalledWith(PAGE_PATH, 'GET', expect.objectContaining({ path: expect.objectContaining({ listed: 'sources', position: 2 }) }))
+  expect(screen.getByRole('link', { name: '開原網頁' })).toHaveAttribute('href', source.url)
 })

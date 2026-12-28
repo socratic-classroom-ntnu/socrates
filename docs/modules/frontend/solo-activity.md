@@ -76,11 +76,11 @@
 - 「查一查」輸入框裡的字由 `SoloSide` 保管，選字查不會動到它，切分頁或關掉手機面板也還在；正在查哪個詞寫在載入中的卡片上。
 - PDF、影片與嵌入的網頁選不到：PDF 畫成圖片，後兩者在別的網站的框裡。
 
-## 專家怎麼說：在原地看那一頁
+## 查一查的結果：在原地看那一頁
 
-- 點卡片，那一頁開在同一欄（手機是抽屜，拉到全高），不另開分頁（`materials/FoundPage.tsx`；外框、標題列、YouTube 播放器、文字與「老師的資料」共用 `materials/OpenPage.tsx`）。返回後回到原本的捲動位置，焦點在剛才那張卡（`useFoundPagePlace.ts`）。開著的頁記在 `useSoloSearch`：切分頁、收起抽屜再回來都還在；另查一次才會關掉。
+- 每一種查詢（自由查、追問、新聞、反方、名詞、專家）的網頁結果都一樣：點了，那一頁開在同一欄（手機是抽屜，拉到全高），不另開分頁（`materials/FoundPage.tsx`；外框、標題列、YouTube 播放器、文字與「老師的資料」共用 `materials/OpenPage.tsx`）。返回後回到原本的捲動位置，焦點在剛才那一筆（`useFoundPagePlace.ts`）。開著的頁記在 `useSoloSearch`：切分頁、收起抽屜再回來都還在；另查一次才會關掉。
 - 瀏覽器或手機的上一頁等於「返回」，不會離開作答頁（`useBackCloses.ts`：顯示時加一筆同網址的 history，關掉就拿走）。
 - 後端說怎麼顯示（`display`）：`embed` 用框、`youtube` 用官方播放器、`reader` 只有純文字、`none` 說「這個網站不能在這裡開」。「開原網頁」一直都在。
 - 瀏覽器不會告訴頁面框被網站擋掉（只看到空白或破圖示），所以 `embed` 有正文時，上方可以切到「閱讀模式」，下方提示「看不到內容的話」。
 - 框的 sandbox 沒有 `allow-top-navigation`，也不能開新分頁（老師選的網頁可以）。
-- 其他查詢結果目前仍另開分頁；要改用時，給 `FoundPage` 一個 `load` 就可以。
+- 開哪一筆由 `useSoloSearch` 的 `openFound(search, listed, position)` 決定：`listed` 是 `experts`（專家的卡）或 `sources`（其他查詢的結果）。老師試答與「我的練習」走同一套。

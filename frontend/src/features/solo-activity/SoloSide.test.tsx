@@ -236,7 +236,7 @@ test('a suggested direction searches the web and shows sources', async () => {
     path: { activity_id: 'a-1' },
     body: { kind: 'news', query: '', after: null },
   }))
-  const card = await screen.findByRole('link', { name: /The Moral Machine experiment/ })
+  const card = await screen.findByRole('button', { name: /The Moral Machine experiment/ })
   expect(card).toHaveAttribute('href', 'https://www.nature.com/articles/x')
   expect(card).toHaveAttribute('target', '_blank')
   expect(screen.getByText('老師的資料：沒有相符的段落')).toBeInTheDocument()
@@ -250,7 +250,7 @@ test('typed words are searched, and a follow-up names the search before it', asy
   searchTab()
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '真實的例子' } })
   fireEvent.click(screen.getByRole('button', { name: '查' }))
-  await screen.findByRole('link', { name: /The Moral Machine/ })
+  await screen.findByRole('button', { name: /The Moral Machine/ })
   fireEvent.change(screen.getByRole('textbox', { name: '追問一句' }), { target: { value: '那醫院呢？' } })
   fireEvent.submit(screen.getByRole('textbox', { name: '追問一句' }))
   await waitFor(() => expect(typedApi).toHaveBeenLastCalledWith('/solo/activities/{activity_id}/searches', 'POST', expect.objectContaining({
@@ -298,7 +298,7 @@ test('a failed search keeps the words and can be tried again', async () => {
   expect(screen.queryByText(/還能查|不算次數/)).not.toBeInTheDocument()
   jest.mocked(typedApi).mockResolvedValueOnce(found() as never)
   fireEvent.click(screen.getByRole('button', { name: '再試一次' }))
-  expect(await screen.findByRole('link', { name: /The Moral Machine/ })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: /The Moral Machine/ })).toBeInTheDocument()
   expect(typedApi).toHaveBeenCalledTimes(2)
 })
 
@@ -313,7 +313,7 @@ test('once the limit is used up only what was found stays', async () => {
   expect(screen.queryByText(/10|次/)).not.toBeInTheDocument()
   expect(screen.getByRole('searchbox')).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: /真實的例子/ }))
-  expect(screen.getByRole('link', { name: /The Moral Machine/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /The Moral Machine/ })).toBeInTheDocument()
 })
 
 test('a matched passage of the teacher’s materials opens it', async () => {
@@ -442,10 +442,9 @@ test('a result is a 重點卡 with the whole summary folded, and pages say what 
   expect(within(card).getByText('完整的整段摘要。')).toBeInTheDocument()
   expect(within(card).getByRole('button', { name: '收起完整摘要' })).toHaveAttribute('aria-expanded', 'true')
 
-  const english = screen.getByRole('link', { name: /電車難題 .*act–omission doctrine/ })
-  expect(english).toHaveAttribute('href', TRANSLATED.url)
+  const english = screen.getByRole('button', { name: /電車難題 .*act–omission doctrine/ })
   expect(within(english).getByText('譯自英文')).toBeInTheDocument()
-  expect(within(screen.getByRole('link', { name: /中央社報導/ })).queryByText(/譯自/)).not.toBeInTheDocument()
+  expect(within(screen.getByRole('button', { name: /中央社報導/ })).queryByText(/譯自/)).not.toBeInTheDocument()
 })
 
 test('a page with no passage to show says so instead of making one up', async () => {
@@ -458,9 +457,9 @@ test('a page with no passage to show says so instead of making one up', async ()
   show()
   searchTab()
   fireEvent.click(await screen.findByRole('button', { name: /相關新聞/ }))
-  const bare = await screen.findByRole('link', { name: /義務倫理學/ })
-  expect(within(bare).getByText('這個網頁沒有可顯示的摘錄，請點「看原文」閱讀。')).toBeInTheDocument()
-  expect(within(screen.getByRole('link', { name: /電車難題/ })).queryByText(/沒有可顯示的摘錄/)).not.toBeInTheDocument()
+  const bare = await screen.findByRole('button', { name: /義務倫理學/ })
+  expect(within(bare).getByText('這個網頁沒有可顯示的摘錄，請點「在這裡看」閱讀。')).toBeInTheDocument()
+  expect(within(screen.getByRole('button', { name: /電車難題/ })).queryByText(/沒有可顯示的摘錄/)).not.toBeInTheDocument()
 })
 
 test('the top row goes back, and tapping what was searched changes it', async () => {
@@ -541,7 +540,7 @@ test('名詞解釋 lists each term with a short meaning, no overview card, sourc
   expect(within(glossary).getByText('義務論')).toBeInTheDocument()
   expect(screen.queryByText('想一想')).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'AI 整理' })).not.toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /The Moral Machine experiment/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /The Moral Machine experiment/ })).toBeInTheDocument()
 })
 
 const FOOT = {
@@ -745,7 +744,7 @@ test('an AI that cannot search still lets the student read what they looked up b
   expect(screen.getByRole('searchbox')).toBeDisabled()
   expect(screen.queryByRole('button', { name: /相關新聞/ })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /真實的例子/ }))
-  expect(await screen.findByRole('link', { name: /The Moral Machine/ })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: /The Moral Machine/ })).toBeInTheDocument()
   // Reading an old search asks nothing new: no follow-up box while searching is off.
   expect(screen.queryByRole('textbox', { name: '追問一句' })).toBeNull()
   expect(typedApi).not.toHaveBeenCalled()

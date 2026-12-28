@@ -83,7 +83,6 @@ const materials: Shape<typeof zhHant> = {
     openPassage: 'Abrir',
     web: 'Encontrado en la web',
     glossaryTitle: 'Términos clave',
-    glossaryHint: 'Términos del escenario, cada uno en una frase',
     found: '{{count}} resultados',
     found_one: '{{count}} resultado',
     found_other: '{{count}} resultados',

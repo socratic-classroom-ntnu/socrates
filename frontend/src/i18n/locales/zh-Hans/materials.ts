@@ -75,7 +75,6 @@ const materials: Shape<typeof zhHant> = {
     openPassage: '打开',
     web: '网络上找到的',
     glossaryTitle: '名词解释',
-    glossaryHint: '情境里的专有名词，一句话说明',
     found: '{{count}} 笔',
     original: '看原文',
     noExcerpt: '这个网页没有可显示的摘录，请点「看原文」阅读。',

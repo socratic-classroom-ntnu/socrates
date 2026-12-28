@@ -295,10 +295,7 @@ function Result({ found, onOpenMaterial, onTalk, onDirection, onAsk, followUp, s
 function Glossary({ found }: { found: SoloSearch }) {
   const { t } = useT('materials')
   return <section className={styles.glossary} aria-label={t('search.glossaryTitle')}>
-    <div className={styles.digestHead}>
-      <span className={styles.digestTag}>{t('search.glossaryTitle')}</span>
-      {t('search.glossaryHint')}
-    </div>
+    <div className={styles.digestHead}><span className={styles.digestTag}>{t('search.glossaryTitle')}</span></div>
     <dl className={styles.glossaryList}>
       {found.glossary.map(item => <div key={item.term} className={styles.glossaryItem}>
         <dt>{item.term}</dt>

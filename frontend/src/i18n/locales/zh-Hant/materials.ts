@@ -91,7 +91,6 @@ export default {
     openPassage: '打開',
     web: '網路上找到的',
     glossaryTitle: '名詞解釋',
-    glossaryHint: '情境裡的專有名詞，一句話說明',
     found: '{{count}} 筆',
     original: '看原文',
     noExcerpt: '這個網頁沒有可顯示的摘錄，請點「看原文」閱讀。',

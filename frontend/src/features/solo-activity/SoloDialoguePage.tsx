@@ -260,6 +260,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     } finally {
       window.clearTimeout(saveCheck.current)
       sendInFlight.current = false
+      // Only this send may fall back on it: for any later action it is an old state of the attempt.
+      savedView.current = null
       setSavedEarly(false)
       setPendingStudent(null)
     }

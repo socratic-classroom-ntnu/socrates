@@ -5,7 +5,7 @@ import { AuthProvider } from '../auth/AuthContext'
 import { applyLocale } from '../../i18n'
 import { ApiError } from '../../contract/classroomClient'
 import { mockApi, signedIn } from '../../testing/pageHarness'
-import { soloDraftKey } from './soloDraft'
+import { readSoloDraft, soloDraftKey, soloSendId, unsentSoloDraft, writeSoloDraft } from './soloDraft'
 
 // O12：情境整理卡用「再聊聊」「繼續」，「不太對」留成小連結；O10：最終統整先問對不對，確認後才問要不要再聊；
 // 學生下載自己的對話與統整。按鈕一律只看後端給的 available_actions。
@@ -539,6 +539,140 @@ describe('on a phone, talking on follows the latest reply', () => {
     await act(async () => { window.dispatchEvent(new Event('online')) })
     expect(await screen.findByText(REPLY)).toBeInTheDocument()
     expect(scrollTop).toBe(700)
+  })
+})
+
+const inDialogue = {
+  ...confirming, state: 'in_dialogue', candidate_summary: null, summary_digest: null, available_actions: ['send_message'],
+}
+
+/** An answer whose reply takes over a second (the page then reads it as saved, waiting for the
+ * reply) and leads to `next`; `net.down` cuts every request about the attempt from then on. */
+async function slowAnswer(next: Record<string, unknown>) {
+  const said = message('m-9', 'student', '我想了很久')
+  const net = { down: false }
+  const offline = () => { throw new ApiError(0, 'Network Error') }
+  let sent = false
+  let reply!: (view: unknown) => void
+  renderPage({
+    'GET /solo/attempts/attempt-1': () => net.down ? offline() : sent ? { ...inDialogue, state: 'awaiting_tutor', messages: [...inDialogue.messages, said], available_actions: [] } : inDialogue,
+    'POST /solo/attempts/attempt-1/send_message': () => { sent = true; return new Promise((resolve, reject) => { reply = value => value instanceof Error ? reject(value) : resolve(value) }) },
+    'POST /solo/attempts/attempt-1/continue_reflection': offline,
+    'POST /solo/attempts/attempt-1/talk_after_summary': offline,
+    'POST /solo/attempts/attempt-1/confirm_viewpoint': offline,
+  })
+  fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '我想了很久' } })
+  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+  expect(await screen.findByText('已保存', undefined, { timeout: 3000 })).toBeInTheDocument()
+  return { net, reply: async () => { await act(async () => { reply(next) }) }, cut: async () => { net.down = true; await act(async () => { reply(new ApiError(0, 'Network Error') as never) }) } }
+}
+
+describe('offline after an answer that took over a second', () => {
+  test.each([
+    ['the sentence on what was wrong', reflecting, '不太對', '哪裡不對？寫一句就好', '請蘇格拉底重寫'],
+    ['the sentence talking on', talking, '再聊聊', '你還想聊什麼？', '送出'],
+  ])('%s stays in its box, and the page does not go back to waiting', async (_, next, open, label, send) => {
+    const { net, reply } = await slowAnswer(next)
+    await reply()
+    fireEvent.click(await screen.findByRole('button', { name: open }))
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '這句很重要' } })
+    net.down = true
+    fireEvent.click(screen.getByRole('button', { name: send }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(screen.getByLabelText(label)).toHaveValue('這句很重要')
+    expect(screen.queryByText('正在想你說的話…')).toBeNull()
+  })
+
+  test('繼續 says it was not done and can be pressed again', async () => {
+    const { net, reply } = await slowAnswer(confirming)
+    await reply()
+    const go = await screen.findByRole('button', { name: '繼續' })
+    net.down = true
+    fireEvent.click(go)
+    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(screen.getByRole('button', { name: '繼續' })).toBeEnabled()
+    expect(screen.queryByText('正在想你說的話…')).toBeNull()
+  })
+
+  test('that answer itself, cut off after it was seen saved, still counts as sent', async () => {
+    const { cut } = await slowAnswer(reflecting)
+    await cut()
+    await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(within(screen.getByRole('region', { name: '對話紀錄' })).getAllByText('我想了很久')).toHaveLength(1)
+    expect(readSoloDraft(soloDraftKey('attempt-1', 0))).toBe('')
+  })
+})
+
+describe('the teacher deletes the activity while a review sentence is being written', () => {
+  const boxes = [
+    ['what was wrong', 'final', reflecting, 'continue_reflection', '不太對', '哪裡不對？寫一句就好', '請蘇格拉底重寫'],
+    ['talking on', 'after', talking, 'talk_after_summary', '再聊聊', '你還想聊什麼？', '送出'],
+  ] as const
+
+  test.each(boxes)('%s stays on the not-found page to copy', async (_, box, view, action, open, label, send) => {
+    renderPage({
+      'GET /solo/attempts/attempt-1': view,
+      [`POST /solo/attempts/attempt-1/${action}`]: () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: open }))
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '這句來不及送出' } })
+    fireEvent.click(screen.getByRole('button', { name: send }))
+    expect(await screen.findByRole('heading', { name: '找不到這個活動' })).toBeInTheDocument()
+    const unsent = screen.getByRole('region', { name: '還沒送出的內容' })
+    expect(within(unsent).getByText('這句來不及送出')).toBeInTheDocument()
+    expect(within(unsent).getByRole('button', { name: '複製' })).toBeInTheDocument()
+    expect(readSoloDraft(soloDraftKey('attempt-1', 0, box))).toBe('這句來不及送出')
+  })
+
+  test.each(boxes)('%s, once sent, is not shown as unsent when the activity is deleted later', async (_, box, view, action, open, label, send) => {
+    const flag = box === 'final' ? { final_feedback: true } : { after_summary: true }
+    const answered = { ...view, final_digest: view.final_digest && 'final-digest-2', messages: [...view.messages, message('m-3', 'student', '這句送到了', flag)] }
+    let gone = false
+    renderPage({
+      'GET /solo/attempts/attempt-1': view,
+      [`POST /solo/attempts/attempt-1/${action}`]: () => { if (gone) throw new ApiError(404, 'ACTIVITY_NOT_FOUND'); return answered },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: open }))
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '這句送到了' } })
+    fireEvent.click(screen.getByRole('button', { name: send }))
+    await screen.findByText(box === 'final' ? '你說：「這句送到了」' : '這句送到了')
+    await waitFor(() => expect(readSoloDraft(soloDraftKey('attempt-1', 0, box))).toBe(''))
+
+    gone = true
+    if (box === 'final') fireEvent.click(await screen.findByRole('button', { name: open }))
+    expect(screen.getByLabelText(label)).toHaveValue('')
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '第二句' } })
+    fireEvent.click(screen.getByRole('button', { name: send }))
+    const unsent = await screen.findByRole('region', { name: '還沒送出的內容' })
+    expect(within(unsent).getByText('第二句')).toBeInTheDocument()
+    expect(within(unsent).queryByText('這句送到了')).toBeNull()
+  })
+
+  test('a sentence whose answer was lost but is in the record is not shown as unsent', async () => {
+    writeSoloDraft(soloDraftKey('attempt-1', 0, 'after'), '這句送到了')
+    const said = message('m-3', 'student', '這句送到了', { after_summary: true })
+    renderPage({
+      'GET /solo/attempts/attempt-1': { ...talking, available_actions: ['talk_after_summary'], messages: [...talking.messages, said] },
+    })
+    // Not put back into the box either, where it would be sent a second time.
+    expect(await screen.findByLabelText('你還想聊什麼？')).toHaveValue('')
+    const view = { id: 'attempt-1', scenario_index: 0, messages: [said] } as Parameters<typeof unsentSoloDraft>[0]
+    expect(unsentSoloDraft(view, 'after')).toBe('')
+    expect(unsentSoloDraft({ ...view, messages: [] }, 'after')).toBe('這句送到了')
+    // Said again on purpose and cut off: this one has not arrived.
+    soloSendId(view, '這句送到了')
+    expect(unsentSoloDraft(view, 'after')).toBe('這句送到了')
+  })
+
+  test('對，確認 drops a sentence begun against that summary', async () => {
+    renderPage({ 'GET /solo/attempts/attempt-1': reflecting, 'POST /solo/attempts/attempt-1/submit_reflection': talking })
+    fireEvent.click(await screen.findByRole('button', { name: '不太對' }))
+    fireEvent.change(screen.getByLabelText('哪裡不對？寫一句就好'), { target: { value: '算了' } })
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    fireEvent.click(screen.getByRole('button', { name: '對，確認' }))
+    await screen.findByRole('heading', { name: '你的思路統整' })
+    await waitFor(() => expect(readSoloDraft(soloDraftKey('attempt-1', 0, 'final'))).toBe(''))
   })
 })
 

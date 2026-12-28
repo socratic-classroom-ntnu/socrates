@@ -106,8 +106,14 @@ export function forgetSoloSent(view: Place) {
   }
 }
 
-/** What the student wrote in this box and the server does not have. */
-export function unsentSoloDraft(view: Place, box?: SoloBox): string {
+/** What the student wrote in this box and the server does not have. A review sentence with no note
+ * of having been sent counts as arrived when the record has it: it must not be sent a second time.
+ * The same words said again on purpose do have that note, and stay until they arrive. */
+export function unsentSoloDraft(view: Place, box: SoloBox = 'composer'): string {
   const draft = readSoloDraft(soloDraftKey(view.id, view.scenario_index, box))
-  return draft && draft.trim() === soloArrived(view) ? '' : draft
+  const sentence = draft.trim()
+  if (sentence && lastSent(view)?.text === sentence) return soloArrived(view) === sentence ? '' : draft
+  const recorded = box !== 'composer' && view.messages.some(message =>
+    (box === 'final' ? message.final_feedback : message.after_summary) && message.role === 'student' && message.text === sentence)
+  return recorded ? '' : draft
 }

@@ -114,8 +114,8 @@ def delete_practice(attempt_id: str, request: Request) -> Response:
 
 @router.post("/trials", response_model=TrialStarted, status_code=201)
 async def start_trial(body: TrialStart, request: Request):
-    """老師的「先試一次」：同一題有還沒聊完的試答就接回那一場，否則開一場新的；對話之後照樣走 POST /solo/attempts/{id}/{action}。
-    題目不是老師的介面語言時先翻譯（交易之外），翻不出來就用原文開始。"""
+    """老師的「先試一次」：同一題有還沒聊完的試答就接回那一場，否則開一場新的；對話之後照樣走 POST /solo/attempts/{id}/{action}。"""
+    # A question in another language is translated first, between the two transactions.
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
         prepared = trials.prepare_trial(db, current, body)

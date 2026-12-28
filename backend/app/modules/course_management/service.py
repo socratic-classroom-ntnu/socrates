@@ -35,6 +35,7 @@ from app.modules.course_management import materials as _materials
 from app.modules.course_management.draft_materials import (  # noqa: F401
     original_urls as original_urls,
     outlet as outlet,
+    outlet_names as outlet_names,
     same_page_key as same_page_key,
 )
 

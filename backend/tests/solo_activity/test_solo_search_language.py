@@ -373,3 +373,40 @@ def test_marks_the_translation_added_are_dropped():
     assert research_language.adopt(texts, texts, said, "en") == {
         "point_0": "A dispatcher moved the train to a new track."
     }
+
+
+# ---- the media's names -----------------------------------------------------------------------
+
+CNA_NAMES = [("zh-Hant", "中央社"), ("zh-Hans", "中央社"), ("en", "Central News Agency")]
+
+
+@pytest.mark.parametrize(("locale", "name"), CNA_NAMES)
+def test_a_page_without_a_title_goes_by_its_outlets_name(client, provider, locale, name):
+    calls, replies = provider
+    cna = {"url": searching.CNA, "title": "中央社", "quote": ""}
+    replies += [SCREEN, {**answer(CARDS[locale], locale), "sources": [cna]}]
+    (source,) = look_up(client, locale)["sources"]
+    assert (source["outlet"], source["title"]) == (name, name)
+    assert len(calls) == 2  # the name is not a text to translate
+
+
+def test_kept_searches_name_the_outlet_for_whoever_reads_now(client, provider):
+    _, replies = provider
+    s = setup(client)
+    times = {"url": "https://www.nytimes.com/1", "title": "A report", "quote": "摘錄。"}
+    found = {**answer(CARDS["zh-Hant"], "zh-Hant"), "sources": [times]}
+    replies += [SCREEN, found]
+    replies += [searching.EXPERTS_SCREEN, searching.EXPERTS_FOUND]
+    first = search(client, s["activity_id"], query="例子").json()
+    assert first["sources"][0]["outlet"] == "紐約時報"
+    assert (
+        search(client, s["activity_id"], kind="experts").json()["experts"][1]["title"] == "中央社"
+    )
+
+    as_locale("en")
+    by_kind = {i["kind"]: i for i in searching.searches(client, s["activity_id"])["items"]}
+
+    assert by_kind["free"]["sources"][0]["outlet"] == "The New York Times"
+    assert by_kind["free"]["sources"][0]["title"] == "A report"
+    expert = by_kind["experts"]["experts"][1]
+    assert (expert["outlet"], expert["title"]) == ("Central News Agency",) * 2

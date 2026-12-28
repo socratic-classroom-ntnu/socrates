@@ -426,6 +426,12 @@ def _page_key(url: str) -> str:
     return _WIKI_VARIANT.sub(r"\1/wiki/", key)
 
 
+def _page_title(title: str, url: str, locale: str) -> str:
+    """A page's own title; its outlet's name when it has none, or only that name in any language."""
+    named = not title or title in course_service.outlet_names(url)
+    return course_service.outlet(url, locale) if named else title
+
+
 async def _sources(
     found: WebResearch,
     pages: list[research_digest.PageText],
@@ -455,9 +461,8 @@ async def _sources(
         if key in seen:
             continue
         seen.add(key)
-        name = course_service.outlet(url)
-        cited = research_digest.plain(source.title)
-        title = cited if cited and cited != name else name
+        name = course_service.outlet(url, locale)
+        title = _page_title(research_digest.plain(source.title), url, locale)
         excerpt = _excerpt(research_digest.plain(source.quote))
         translated_from: str | None = None
         page = _page_text(pages, url, source.url)
@@ -820,7 +825,7 @@ async def _translated(
 
 async def _experts(prepared: dict[str, Any], found: WebResearch) -> list[dict[str, Any]] | None:
     """The cards of 專家怎麼說 in the student's language; the pages keep their own titles."""
-    cards = await _expert_cards(found)
+    cards = await _expert_cards(found, prepared["locale"])
     if cards is None:
         return None
     fields = ("name", "identity", "view")
@@ -828,7 +833,7 @@ async def _experts(prepared: dict[str, Any], found: WebResearch) -> list[dict[st
     return research_language.rows(cards, texts, *fields)
 
 
-async def _expert_cards(found: WebResearch) -> list[dict[str, Any]] | None:
+async def _expert_cards(found: WebResearch, locale: str) -> list[dict[str, Any]] | None:
     """專家怎麼說's cards: each person the answer names, on a page the search service returned
     (matched by the page, never by position). A person on no such page is not shown; None when
     no one is left, so the next connection is tried and nothing is made up to fill the space."""
@@ -844,15 +849,14 @@ async def _expert_cards(found: WebResearch) -> list[dict[str, Any]] | None:
             continue
         seen.add(expert.name.casefold())
         url, title = page
-        outlet = course_service.outlet(url)
         cards.append(
             {
                 "name": expert.name,
                 "identity": expert.identity,
                 "view": expert.view,
                 "url": url,
-                "outlet": outlet,
-                "title": title if title and title != outlet else outlet,
+                "outlet": course_service.outlet(url, locale),
+                "title": _page_title(title, url, locale),
             }
         )
     return cards[:EXPERTS_SHOWN] or None
@@ -1139,6 +1143,17 @@ def _material_view(row: SoloSearch, materials: dict[str, dict[str, str]]) -> dic
     return match_material([material], result.get("search_terms", ""), row.query)
 
 
+def _named(page: dict[str, Any], locale: str) -> dict[str, str]:
+    """A kept page's outlet and title for whoever reads it now: the outlet is named again from
+    the link, whatever language it was kept in."""
+    url = str(page.get("url", ""))
+    title = _page_title(research_digest.plain(str(page.get("title", ""))), url, locale)
+    return {
+        "outlet": course_service.outlet(url, locale) or str(page.get("outlet", "")),
+        "title": research_digest.in_script(title, locale),
+    }
+
+
 def view(row: SoloSearch, locale: str, materials: dict[str, dict[str, str]]) -> dict[str, Any]:
     """A kept search as the page shows it; its texts were written in the student's language, and
     pages' own titles are shown in the student's script (research_digest.in_script), also on
@@ -1157,9 +1172,7 @@ def view(row: SoloSearch, locale: str, materials: dict[str, dict[str, str]]) -> 
         "sources": [
             {
                 **source,
-                "title": research_digest.in_script(
-                    research_digest.plain(source.get("title", "")), locale
-                ),
+                **_named(source, locale),
                 "excerpt": research_digest.plain(source.get("excerpt", "")),
                 "translated_from": source.get("translated_from"),
             }
@@ -1169,14 +1182,12 @@ def view(row: SoloSearch, locale: str, materials: dict[str, dict[str, str]]) -> 
         "suggestions": result.get("suggestions", []),
         "experts": [
             {
-                **{key: str(expert.get(key, "")) for key in ("url", "outlet")},
+                "url": str(expert.get("url", "")),
                 **{
                     key: research_digest.plain(str(expert.get(key, "")))
                     for key in ("name", "identity", "view")
                 },
-                "title": research_digest.in_script(
-                    research_digest.plain(str(expert.get("title", ""))), locale
-                ),
+                **_named(expert, locale),
             }
             for expert in result.get("experts", [])
         ],

@@ -707,6 +707,27 @@ def test_one_report_under_two_addresses_is_one_source():
     assert dm.outlet("https://www.example.org/x") == "example.org"
 
 
+@pytest.mark.parametrize(
+    ("url", "hant", "hans", "latin"),
+    [
+        ("https://www.nytimes.com/x", "紐約時報", "纽约时报", "The New York Times"),
+        ("https://www.cna.com.tw/x", "中央社", "中央社", "Central News Agency"),
+        ("https://www.twreporter.org/a", "報導者", "报导者", "The Reporter"),
+        # Its own English name is not certain: the site, never a made-up name.
+        ("https://udn.com/news/1", "聯合新聞網", "联合新闻网", "udn.com"),
+        ("https://edition.cnn.com/x", "CNN", "CNN", "CNN"),
+    ],
+)
+def test_an_outlet_is_named_in_the_readers_language(url, hant, hans, latin):
+    named = [dm.outlet(url, locale) for locale in ("zh-Hant", "zh-Hans", "en", "es")]
+    assert named == [hant, hans, latin, latin]
+
+
+def test_every_outlet_has_a_name_without_chinese_for_other_readers():
+    for domain in dm.OUTLETS:
+        assert dm.outlet(f"https://{domain}/x", "en").isascii(), domain
+
+
 def test_gemini_redirect_links_resolve_to_the_report(monkeypatch):
     async def fake_fetch(url, limit=0, *, follow=True):
         assert follow is False

@@ -970,11 +970,52 @@ OUTLETS: dict[str, str] = {
 }
 
 
-def outlet(url: str) -> str:
+# The Chinese names above, for a reader of Simplified Chinese and for one who reads no Chinese: the
+# outlet's own name for itself. One whose own name is not certain is left out, and goes by its site.
+OUTLETS_HANS: dict[str, str] = {
+    "twreporter.org": "报导者",
+    "pts.org.tw": "公视新闻",
+    "cw.com.tw": "天下杂志",
+    "theinitium.com": "端传媒",
+    "nytimes.com": "纽约时报",
+    "storm.mg": "风传媒",
+    "udn.com": "联合新闻网",
+    "ltn.com.tw": "自由时报",
+    "chinatimes.com": "中时新闻网",
+    "rti.org.tw": "中央广播电台",
+}
+OUTLETS_LATIN: dict[str, str] = {
+    "twreporter.org": "The Reporter",
+    "pts.org.tw": "PTS",
+    "cna.com.tw": "Central News Agency",
+    "cw.com.tw": "CommonWealth Magazine",
+    "theinitium.com": "Initium Media",
+    "nytimes.com": "The New York Times",
+    "ltn.com.tw": "Liberty Times Net",
+    "chinatimes.com": "China Times",
+    "rti.org.tw": "Radio Taiwan International",
+}
+
+
+def _outlet_in(domain: str, name: str, locale: str) -> str:
+    if locale == "zh-Hans":
+        return OUTLETS_HANS.get(domain, name)
+    if locale.startswith("zh") or name.isascii():
+        return name
+    return OUTLETS_LATIN.get(domain, domain)
+
+
+def outlet_names(url: str) -> frozenset[str]:
+    """Every name the page's outlet goes by here, for telling a title that is only that name."""
+    return frozenset(outlet(url, locale) for locale in ("zh-Hant", "zh-Hans", "en"))
+
+
+def outlet(url: str, locale: str = "zh-Hant") -> str:
+    """The outlet's name for a reader of ``locale``; the site when it is not one listed above."""
     host = (urlsplit(url).hostname or "").lower()
     for domain, name in OUTLETS.items():
         if host == domain or host.endswith("." + domain):
-            return name
+            return _outlet_in(domain, name, locale)
     for prefix in _HOST_PREFIXES:
         if host.startswith(prefix):
             return host[len(prefix) :]

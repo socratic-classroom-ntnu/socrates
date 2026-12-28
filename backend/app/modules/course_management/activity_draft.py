@@ -319,8 +319,9 @@ class _Calls:
             if key in seen:
                 continue
             seen.add(key)
-            name = draft_materials.outlet(url)
-            title = source.title if source.title and source.title != name else name
+            name = draft_materials.outlet(url, self.prepared["locale"])
+            unnamed = not source.title or source.title in draft_materials.outlet_names(url)
+            title = name if unnamed else source.title
             reports.append(
                 Report(
                     id=f"s{len(reports) + 1}",

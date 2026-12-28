@@ -449,7 +449,7 @@ unique: `session_id`
 
 1. **API client 集中在一個模組**，型別由 OpenAPI 產生、不手寫（CI 的 `contract` 檢查靠這個比對契約漂移）
 2. **`SessionView` 是唯一的狀態來源**，元件不得自行由 `flow_state` 推導任何東西
-3. **`frontend/src/invariants/` 的測試**（受 CODEOWNERS 保護）
+3. **`frontend/src/invariants/` 的測試**
 4. **路由**（四個畫面）
 
 #### 選型
@@ -479,7 +479,7 @@ frontend/src/
 │   ├── ActionBar.tsx        ← 規則的實體化
 │   └── ProgressIndicator.tsx
 ├── invariants/
-│   └── actionBar.test.tsx   ← CODEOWNERS 保護
+│   └── actionBar.test.tsx
 └── App.tsx
 ```
 
@@ -599,7 +599,7 @@ TutorTurn {
 
 ### 13.2 分層
 
-> 本節六層之中，符合「違反會壞掉產品、AI 預設就會違反、而且擋得住」三條件的測試，實體檔案另外集中於 `tests/invariants/` 並受 CODEOWNERS 保護。分層不變，只是換目錄存放。
+> 本節六層之中，符合「違反會壞掉產品、AI 預設就會違反、而且擋得住」三條件的測試，實體檔案另外集中於 `tests/invariants/`。分層不變，只是換目錄存放。
 
 **第一層 · Orchestrator 單元測試（重心）**
 假 gateway（直接餵 observations）+ 假 repository，毫秒級，無需 DB 或 LLM。

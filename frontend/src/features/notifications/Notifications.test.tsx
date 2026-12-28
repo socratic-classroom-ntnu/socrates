@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { AppShell } from '../../app/AppShell'
 import { getNotifications, markNotificationRead, type Notification } from '../../contract/notificationClient'
+import { applyLocale } from '../../i18n'
 import { useAuth } from '../auth/AuthContext'
+import { NotificationDialog } from './NotificationDialog'
 import { NotificationsProvider } from './NotificationsProvider'
 import { NotificationsPage } from './NotificationsPage'
 
@@ -24,9 +26,9 @@ const activity: Notification = {
   pop_up: false, course_name: '科技倫理', activity_name: '電車難題', activity_id: 'a-1', ended: false,
 }
 const desktop = window.matchMedia
-function viewer(role: 'student' | 'teacher' = 'student', verified = true, id = 'account') {
+function viewer(role: 'student' | 'teacher' = 'student', verified = true, id = 'account', locale: string | null = null) {
   jest.mocked(useAuth).mockReturnValue({
-    status: 'ready', account: { id, account_role: role, verified, kind: 'registered', csrf_token: 'csrf', username: 'test' },
+    status: 'ready', account: { id, account_role: role, verified, kind: 'registered', csrf_token: 'csrf', username: 'test', locale },
   } as ReturnType<typeof useAuth>)
 }
 function phoneViewport() {
@@ -178,4 +180,62 @@ test('a notice of an activity that has ended says so, on the card and in the det
   expect(within(open).queryByText('已結束')).toBeNull()
   fireEvent.click(within(ended).getByRole('button'))
   expect(within(screen.getByRole('dialog')).getByText('已結束')).toBeInTheDocument()
+})
+
+test('switching the language rereads the notices, also in the open detail, and keeps them read', async () => {
+  viewer('student', true, 'account', 'zh-Hant')
+  jest.mocked(getNotifications).mockResolvedValueOnce([announcement('announcement:1', '維護公告')])
+  const view = render(tree('/notifications'))
+  fireEvent.click(await screen.findByRole('button', { name: '查看完整內容：維護公告' }))
+  await waitFor(() => expect(screen.getByRole('link', { name: '通知中心' })).toBeInTheDocument())
+
+  // This answer left the server before the notice was marked read.
+  jest.mocked(getNotifications).mockResolvedValueOnce([announcement('announcement:1', 'Maintenance notice', true)])
+  viewer('student', true, 'account', 'en')
+  view.rerender(tree('/notifications'))
+  const dialog = await screen.findByRole('dialog', { name: 'Maintenance notice' })
+  expect(screen.getAllByRole('dialog')).toEqual([dialog])
+  expect(screen.queryByText('維護公告')).not.toBeInTheDocument()
+  expect(screen.queryByText('未讀')).not.toBeInTheDocument()
+  expect(getNotifications).toHaveBeenCalledTimes(2)
+})
+
+test('a pop-up changes language where it stands, and a failed reread keeps the old words', async () => {
+  viewer('student', true, 'account', 'zh-Hant')
+  jest.mocked(getNotifications).mockResolvedValueOnce([announcement('announcement:1', '維護公告', true)])
+  const view = render(tree('/'))
+  await screen.findByRole('dialog', { name: '維護公告' })
+  jest.mocked(getNotifications).mockResolvedValueOnce([announcement('announcement:1', 'Aviso de mantenimiento', true)])
+  viewer('student', true, 'account', 'es')
+  view.rerender(tree('/'))
+  await screen.findByRole('dialog', { name: 'Aviso de mantenimiento' })
+  jest.mocked(getNotifications).mockRejectedValueOnce(new Error('offline'))
+  viewer('student', true, 'account', 'en')
+  view.rerender(tree('/'))
+  await waitFor(() => expect(getNotifications).toHaveBeenCalledTimes(3))
+  expect(screen.getByRole('dialog', { name: 'Aviso de mantenimiento' })).toBeInTheDocument()
+})
+
+test('an answer in the old language that arrives late is dropped', async () => {
+  let finish: (rows: Notification[]) => void = () => undefined
+  viewer('student', true, 'account', 'zh-Hant')
+  jest.mocked(getNotifications)
+    .mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    .mockResolvedValueOnce([announcement('announcement:1', 'Maintenance notice')])
+  const view = render(tree('/notifications'))
+  viewer('student', true, 'account', 'en')
+  view.rerender(tree('/notifications'))
+  expect(await screen.findByText('Maintenance notice')).toBeInTheDocument()
+  await act(async () => finish([announcement('announcement:1', '維護公告')]))
+  expect(screen.queryByText('維護公告')).not.toBeInTheDocument()
+})
+
+test.each([['en', 'Saturday, December 12, 2026'], ['es', 'sábado, 12 de diciembre de 2026']] as const)('the maintenance date is written in %s', async (locale, date) => {
+  await applyLocale(locale)
+  try {
+    render(<NotificationDialog item={announcement('announcement:1', 'Notice')} onClose={() => undefined} />)
+    expect(screen.getByRole('dialog')).toHaveTextContent(date)
+  } finally {
+    await applyLocale('zh-Hant')
+  }
 })

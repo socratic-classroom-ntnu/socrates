@@ -21,6 +21,7 @@ from app.modules.group_dialogue.ai_students import fallback_turn
 from app.modules.llm_runtime.prompts import compile_program
 from app.modules.ai_providers.classroom_provider import ProviderWait
 from app.modules.llm_runtime.iron_rules import guarded_generate
+from app.modules.notifications.service import translate_waiting_announcements
 from app.modules.platform import interaction_log
 from app.modules.platform.env import env_int
 from app.modules.ai_providers.service import public_binding
@@ -519,6 +520,20 @@ async def material_purge_loop():
         except Exception as exc:
             print("CLASSROOM_MATERIAL_PURGE " + type(exc).__name__, flush=True)
         await asyncio.sleep(MATERIAL_PURGE_SECONDS)
+
+
+# 公告發布當下就翻譯；這個迴圈補上舊公告、當時沒有系統 AI 的，和翻到一半中斷或失敗的。
+# 每個 pod 都跑：同一則同一語言只有一個能認領。
+ANNOUNCEMENT_TRANSLATION_SECONDS = 300
+
+
+async def announcement_translation_loop():
+    while True:
+        try:
+            await translate_waiting_announcements()
+        except Exception as exc:
+            print("CLASSROOM_ANNOUNCEMENT_TRANSLATION " + type(exc).__name__, flush=True)
+        await asyncio.sleep(ANNOUNCEMENT_TRANSLATION_SECONDS)
 
 
 # 後台「分析紀錄」: records older than INTERACTION_LOG_RETENTION_DAYS (default 30) are deleted.

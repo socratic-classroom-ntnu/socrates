@@ -1,6 +1,9 @@
+import asyncio
+import logging
 import re
 import time
 from datetime import date
+from itertools import islice
 
 from sqlalchemy.orm import Session
 
@@ -17,6 +20,9 @@ from app.modules.notifications.contracts import (
     Notification,
 )
 from app.modules.platform.errors import DomainError
+from app.modules.platform.storage import transaction
+
+logger = logging.getLogger(__name__)
 
 DAY = 24 * 60 * 60
 CLOCK_TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
@@ -91,6 +97,44 @@ def list_announcements(db: Session) -> list[AnnouncementView]:
 
 def remove(db: Session, announcement_id: str) -> None:
     repo.delete_announcement(db, announcement_id)
+    courses.discard_translations(db, courses.TRANSLATION_ANNOUNCEMENT, announcement_id)
+
+
+def _originals(row: repo.Announcement) -> dict[str, str]:
+    return {"title": row.title, "content": row.content}
+
+
+async def translate_announcement(announcement_id: str) -> None:
+    """Write the languages an announcement still lacks. Runs after it is published, so nothing here
+    can hold it back: whatever fails, readers get the original."""
+    try:
+        with transaction() as db:
+            row = repo.announcement_to_translate(db, announcement_id)
+            if row is None:
+                return
+            calls = courses.prepare_site_translation(
+                db, row.published_by, courses.TRANSLATION_ANNOUNCEMENT, row.id, _originals(row)
+            )
+        await courses.run_site_translation(calls)
+    except Exception as exc:  # noqa: BLE001 — another pod is at it, or the database is away
+        logger.warning("announcement translation failed: %s", type(exc).__name__)
+
+
+def _untranslated(limit: int) -> list[str]:
+    with transaction() as db:
+        if not courses.site_translation_available(db):
+            return []
+        kind = courses.TRANSLATION_ANNOUNCEMENT
+        rows = repo.newest_announcements(db)
+        due = (r.id for r in rows if courses.site_translation_due(db, kind, r.id, _originals(r)))
+        return list(islice(due, limit))
+
+
+async def translate_waiting_announcements(limit: int = 5) -> None:
+    """The background sweep: announcements from before translation, from while there was no 系統 AI,
+    or whose translation was lost or failed. Newest first, a few at a time."""
+    for announcement_id in await asyncio.to_thread(_untranslated, limit):
+        await translate_announcement(announcement_id)
 
 
 def _guest_expiry(account: Account, now: float) -> float | None:
@@ -104,7 +148,18 @@ def list_notifications(db: Session, account: Account) -> list[Notification]:
     now = time.time()
     reads = repo.read_keys(db, account.id)
     items: list[Notification] = []
-    for row in repo.visible_announcements(db, account.account_role):
+    announcements = repo.visible_announcements(db, account.account_role)
+    shown = {
+        field: courses.translated_many(
+            db,
+            courses.TRANSLATION_ANNOUNCEMENT,
+            field,
+            {row.id: _originals(row)[field] for row in announcements},
+            account.locale,
+        )
+        for field in ("title", "content")
+    }
+    for row in announcements:
         key = f"announcement:{row.id}"
         read = (
             key in reads or row.published_at < account.created_at or row.published_by == account.id
@@ -117,8 +172,8 @@ def list_notifications(db: Session, account: Account) -> list[Notification]:
         items.append(
             AnnouncementNotice(
                 id=key,
-                title=row.title,
-                content=row.content,
+                title=shown["title"][row.id],
+                content=shown["content"][row.id],
                 time=row.published_at,
                 read=read,
                 pop_up=not read,

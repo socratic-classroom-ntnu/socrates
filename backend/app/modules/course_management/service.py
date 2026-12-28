@@ -33,6 +33,7 @@ from app.modules.course_management.practice import (  # noqa: F401
 )
 from app.modules.course_management.teacher_bank import get as teacher_bank_item  # noqa: F401
 from app.modules.course_management import materials as _materials
+from app.modules.course_management import site_translating as _site
 from app.modules.course_management.draft_materials import (  # noqa: F401
     original_urls as original_urls,
     outlet as outlet,
@@ -67,6 +68,13 @@ start_reading_translation = translations.start_reading
 TRANSLATION_ACTIVITY = translations.ACTIVITY
 TRANSLATION_COURSE = translations.COURSE
 translation_bindings = translating.bindings_of
+# The site's own words (an announcement), translated ahead of its readers by the 系統 AI.
+TRANSLATION_ANNOUNCEMENT = translations.ANNOUNCEMENT
+site_translation_available = _site.available
+site_translation_due = _site.is_due
+prepare_site_translation = _site.prepare
+run_site_translation = _site.run
+discard_translations = _site.discard
 translation_limit = translating.limit
 # 先試一次: the question in the teacher's language, translated before its activity exists.
 QuestionTranslation = translating.Question

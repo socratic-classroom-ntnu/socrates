@@ -27,10 +27,11 @@ from app.modules.platform.errors import DomainError
 
 ACTIVITY = "activity"
 COURSE = "course"
+ANNOUNCEMENT = "announcement"  # the site's own words (site_translating.py)
 # A translation past the usual length is kept and flagged; past MAX_LENGTH it is refused.
 # A title has more room: a 40-character Chinese one can need over 160 letters in Spanish.
-_USUAL = {"title": 80, "name": 120, "intro": 4000}
-MAX_LENGTH = {"title": 200, "scenario": 3000, "name": 240, "intro": 8000}
+_USUAL = {"title": 80, "name": 120, "intro": 4000, "content": 2000}
+MAX_LENGTH = {"title": 200, "scenario": 3000, "name": 240, "intro": 8000, "content": 4000}
 
 
 def over_usual(field: str, text: str) -> bool:
@@ -74,6 +75,10 @@ def localized(
             if row.source_hash == hashes[row.owner_id]:
                 out[row.owner_id] = row.text
     return out
+
+
+# For site_translating.py, which decides by itself what is still to be written.
+rows_of = _rows
 
 
 def one(

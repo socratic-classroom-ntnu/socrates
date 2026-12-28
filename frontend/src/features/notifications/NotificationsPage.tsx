@@ -40,9 +40,11 @@ function NotificationCard({ item, open }: { item: Notification; open(): void }) 
 export function NotificationsPage() {
   const { t } = useT('notifications')
   const notifications = useNotifications()
-  const [selected, setSelected] = useState<Notification | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
   if (!notifications) return null
   const { list, reload, markRead } = notifications
+  // Looked up in the list, so an open notice changes language with it.
+  const opened = list.status === 'ready' ? list.items.find(item => item.id === selected) : undefined
   return <main className={styles.page}>
     <header className={styles.pageHeading}>
       <h1>{t('title')}</h1>
@@ -58,11 +60,11 @@ export function NotificationsPage() {
       </div>}
       {list.status === 'ready' && (list.items.length ? <ul className={styles.list}>
         {list.items.map(item => <NotificationCard key={item.id} item={item} open={() => {
-          setSelected(item)
+          setSelected(item.id)
           void markRead(item)
         }} />)}
       </ul> : <p className={styles.empty}>{t('empty')}</p>)}
     </section>
-    {selected && <NotificationDialog item={selected} onClose={() => setSelected(null)} />}
+    {opened && <NotificationDialog item={opened} onClose={() => setSelected(null)} />}
   </main>
 }

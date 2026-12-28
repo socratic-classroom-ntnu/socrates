@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { api } from '../../contract/classroomClient'
 import type { components } from '../../contract/classroomTypes'
 import { useT } from '../../i18n/useT'
@@ -8,6 +8,7 @@ import { clearSoloDraft, dropSentSoloDraft, soloDraftKey, unsentSoloDraft, write
 import { AFTER_SUMMARY_STATES, can, type SoloAction, type SoloAttemptView } from './soloView'
 import { onPhone } from './SoloTimeline'
 import { UnsentText } from './UnsentText'
+import { useShowReply } from './useShowReply'
 import { useSoloArrived } from './useSoloArrived'
 import { CARD_ID } from './useStepFocus'
 
@@ -216,6 +217,9 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
   // mid-call): the backend offers retry, so the student sees it instead of thinking forever.
   const offerRetry = can(view, 'retry') && !retrying
   const waiting = (view.state === 'awaiting_after_summary' || sent !== null || retrying) && !offerRetry
+  const failed = offerRetry || (view.state === 'after_summary_unavailable' && !retrying)
+  const last = talk.at(-1)
+  const { sectionRef, latestRef } = useShowReply(failed ? 'failed' : waiting ? 'waiting' : last?.role === 'tutor' ? last.id : '', box)
   // Only right after 再聊聊 was pressed: a reload must not raise a phone's keyboard by itself.
   useEffect(() => { if (focus) box.current?.focus() }, [focus])
   // Put back when its answer was lost, and stored after all: not to be sent again.
@@ -239,11 +243,11 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
     try { await perform('retry') } finally { setRetrying(false) }
   }
 
-  return <section className="solo-after" aria-labelledby="solo-after-title">
+  return <section ref={sectionRef} className="solo-after" aria-labelledby="solo-after-title">
     <h2 id="solo-after-title">{t('after.title')}</h2>
     <p className="solo-after__intro">{t('after.intro')}</p>
     {talk.map(message => message.role === 'tutor'
-      ? <article key={message.id} className="solo-message solo-message--tutor">
+      ? <article key={message.id} ref={message === last && !failed && !waiting ? latestRef : undefined} className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
         <div><strong>{t('timeline.socrates')}</strong><p>{message.text}</p></div>
       </article>
@@ -255,11 +259,11 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
       <strong className="solo-message__label">{t('timeline.me')}</strong>
       <div><p>{sent}</p></div>
     </article>}
-    {waiting && <article className="solo-message solo-message--tutor" role="status">
+    {waiting && <article ref={latestRef} className="solo-message solo-message--tutor" role="status">
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.thinking')}</p></div>
     </article>}
-    {(offerRetry || (view.state === 'after_summary_unavailable' && !retrying)) && <div className="solo-unavailable" role="status">
+    {failed && <div ref={latestRef as RefObject<HTMLDivElement>} className="solo-unavailable" role="status">
       <div>
         <strong>{view.notice === 'owner_provider_missing' ? t('unavailable.ownerMissing') : t('unavailable.title')}</strong>
         <p>{t('unavailable.saved')}</p>

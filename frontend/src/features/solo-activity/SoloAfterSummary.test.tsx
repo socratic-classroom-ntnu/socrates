@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { AppRoutes } from '../../app/routes'
 import { AuthProvider } from '../auth/AuthContext'
@@ -416,6 +416,129 @@ describe('a sentence on the final review survives leaving the page', () => {
     fireEvent.click(screen.getByRole('button', { name: send }))
     expect(await screen.findByRole('heading', { name: '找不到這個活動' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: '還沒送出的內容' })).getByText(SAID)).toBeInTheDocument()
+  })
+})
+
+describe('on a phone, talking on follows the latest reply', () => {
+  const VIEW = { top: 100, bottom: 600 }
+  let scrollTop = 0
+  let heights: Record<string, number> = {}
+  const rect = (top: number, height: number) => ({ top, bottom: top + height, height }) as DOMRect
+  /** Where a piece of 再聊聊 is: its pieces stand on each other, 1000 down the conversation. */
+  function layout(this: Element): DOMRect {
+    if (this.matches('.solo-conversation')) return rect(VIEW.top, VIEW.bottom - VIEW.top)
+    const section = this.closest('.solo-after')
+    if (!section) return rect(0, 0)
+    const pieces = [...section.children]
+    const tall = (piece: Element) => piece.matches('form') ? 150 : piece.matches('.solo-unavailable') ? 120
+      : heights[piece.querySelector('p')?.textContent ?? ''] ?? 60
+    const upTo = (piece: Element) => pieces.slice(0, pieces.indexOf(piece)).reduce((sum, item) => sum + tall(item), 0)
+    const start = VIEW.top + 1000 - scrollTop
+    return this === section ? rect(start, pieces.reduce((sum, item) => sum + tall(item), 0)) : rect(start + upTo(this), tall(this))
+  }
+  function phone(matches: boolean) {
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => ({
+      matches: matches && query.includes('max-width: 767px'), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }) })
+  }
+  beforeEach(() => {
+    scrollTop = 0
+    heights = {}
+    phone(true)
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(layout)
+    Object.defineProperty(HTMLElement.prototype, 'scrollTop', { configurable: true, get: () => scrollTop, set: () => undefined })
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value(this: Element, to: { top: number }) {
+      if (this.matches('.solo-conversation')) scrollTo(to.top)
+    } })
+  })
+  afterEach(() => {
+    jest.restoreAllMocks()
+    for (const name of ['scrollTo', 'scrollTop']) Reflect.deleteProperty(HTMLElement.prototype, name)
+    Reflect.deleteProperty(window, 'matchMedia')
+  })
+  function scrollTo(top: number) {
+    scrollTop = top
+    fireEvent.scroll(document.querySelector('.solo-conversation')!)
+  }
+  const at = (element: Element) => element.getBoundingClientRect()
+  const REPLY = '最讓你放不下的是哪一點？'
+  const answered = (reply = REPLY) => ({ ...talking, messages: [...talking.messages,
+    message('m-3', 'student', '我很難選', { after_summary: true }), message('m-4', 'tutor', reply, { after_summary: true })] })
+  /** Sends one sentence; `meanwhile` happens while Socrates thinks, then `outcome` is the answer. */
+  async function talk(outcome: unknown, meanwhile: () => void = () => undefined) {
+    let answer: () => void = () => undefined
+    renderPage({
+      'GET /solo/attempts/attempt-1': talking,
+      'POST /solo/attempts/attempt-1/talk_after_summary': () => new Promise(resolve => { answer = () => resolve(outcome) }),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '再聊聊' }))
+    scrollTo(700)
+    fireEvent.change(screen.getByLabelText('你還想聊什麼？'), { target: { value: '我很難選' } })
+    fireEvent.click(screen.getByRole('button', { name: '送出' }))
+    await screen.findByText('正在想你說的話…')
+    meanwhile()
+    await act(async () => { answer() })
+  }
+
+  test('a reply that fits is whole, with the box below it, and no keyboard comes up', async () => {
+    heights = { [REPLY]: 200 }
+    const focus = jest.spyOn(HTMLElement.prototype, 'focus')
+    await talk(answered(), () => focus.mockClear())
+    expect(at(screen.getByText(REPLY).closest('article')!).top).toBeGreaterThanOrEqual(VIEW.top)
+    expect(at(screen.getByLabelText('你還想聊什麼？').closest('form')!).bottom).toBeLessThanOrEqual(VIEW.bottom)
+    expect(focus).not.toHaveBeenCalled()
+  })
+
+  test('a reply longer than the screen is read from its start', async () => {
+    heights = { [REPLY]: 1400 }
+    await talk(answered())
+    expect(at(screen.getByText(REPLY).closest('article')!).top).toBe(VIEW.top + 12)
+  })
+
+  test('重試 comes into view', async () => {
+    await talk({ ...answered(), state: 'after_summary_unavailable', notice: 'tutor_unavailable', available_actions: ['retry'], messages: answered().messages.slice(0, -1) })
+    expect(at(screen.getByRole('button', { name: '重試' }).closest('.solo-unavailable')!).bottom).toBeLessThanOrEqual(VIEW.bottom)
+  })
+
+  test('a student who scrolled up meanwhile is left there', async () => {
+    await talk(answered(), () => scrollTo(100))
+    expect(screen.getByText(REPLY)).toBeInTheDocument()
+    expect(scrollTop).toBe(100)
+  })
+
+  test('nothing moves on a desktop', async () => {
+    phone(false)
+    heights = { [REPLY]: 1400 }
+    await talk(answered())
+    expect(screen.getByText(REPLY)).toBeInTheDocument()
+    expect(scrollTop).toBe(700)
+  })
+
+  test('coming back to an earlier reply leaves the page at the summary', async () => {
+    renderPage({ 'GET /solo/attempts/attempt-1': answered() })
+    expect(await screen.findByText(REPLY)).toBeInTheDocument()
+    expect(scrollTop).toBe(0)
+    expect(screen.getByLabelText('你還想聊什麼？')).not.toHaveFocus()
+  })
+
+  test('a reply found after a lost connection does not move the page under a student who is typing', async () => {
+    let state: 'before' | 'down' | 'after' = 'before'
+    renderPage({
+      'GET /solo/attempts/attempt-1': () => { if (state === 'down') throw new ApiError(0, 'Network Error'); return state === 'before' ? talking : answered() },
+      'POST /solo/attempts/attempt-1/talk_after_summary': () => { state = 'down'; throw new ApiError(0, 'Network Error') },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '再聊聊' }))
+    const box = screen.getByLabelText('你還想聊什麼？')
+    fireEvent.change(box, { target: { value: '我很難選' } })
+    fireEvent.click(screen.getByRole('button', { name: '送出' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    box.focus()
+    fireEvent.change(box, { target: { value: '我很難選，因為' } })
+    scrollTo(700)
+    heights = { [REPLY]: 1400 }
+    state = 'after'
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    expect(await screen.findByText(REPLY)).toBeInTheDocument()
+    expect(scrollTop).toBe(700)
   })
 })
 

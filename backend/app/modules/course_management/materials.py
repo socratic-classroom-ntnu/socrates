@@ -37,8 +37,8 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
 
-from sqlalchemy import delete, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.modules.course_management import draft_materials
 from app.modules.course_management.contracts import MATERIALS_PER_ACTIVITY
@@ -564,6 +564,53 @@ def copy_for_trial(db: Session, rows: list[ActivityMaterial], trial: Activity, a
         twin = _twin(db, row, trial.course_id, trial.id, True, position)
         twin.created_at = at
     db.flush()
+
+
+def of_trial(db: Session, trial_activity_id: str) -> list[str]:
+    """The ids of a 試答's copies, in order: 重新開始 gives them to the new trial."""
+    return [row.id for row in _ordered(db, trial_activity_id)]
+
+
+def _ordered(db: Session, activity_id: str) -> list[ActivityMaterial]:
+    return list(
+        db.scalars(
+            select(ActivityMaterial)
+            .where(ActivityMaterial.activity_id == activity_id)
+            .order_by(ActivityMaterial.position)
+        )
+    )
+
+
+def same_as_trial(db: Session, rows: list[ActivityMaterial], trial_activity_id: str) -> bool:
+    """Whether a 試答's copies still are what these materials would give it: what a student is
+    shown, in the same order, an uploaded file by its bytes."""
+    copies = _ordered(db, trial_activity_id)
+    if [_shown(row) for row in rows] != [_shown(row) for row in copies]:
+        return False
+    return all(_same_file(db, row.id, copy.id) for row, copy in zip(rows, copies, strict=True))
+
+
+def _same_file(db: Session, one: str, other: str) -> bool:
+    """Compared in the database: up to 20 MB each, and never needed here."""
+    mine, theirs = aliased(ActivityMaterialFile), aliased(ActivityMaterialFile)
+    ids = [one, other]
+    if not db.scalar(select(func.count()).where(ActivityMaterialFile.material_id.in_(ids))):
+        return True  # a link has none
+    same = select(mine.material_id).join(theirs, theirs.data == mine.data)
+    return db.scalar(same.where(mine.material_id == one, theirs.material_id == other)) is not None
+
+
+def _shown(row: ActivityMaterial) -> tuple[Any, ...]:
+    return (
+        row.kind,
+        row.display,
+        row.title,
+        row.url,
+        row.source,
+        row.video_id,
+        row.page_count,
+        row.text,
+    )
 
 
 def _twin(

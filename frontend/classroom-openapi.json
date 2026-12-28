@@ -12420,7 +12420,7 @@
       },
       "TrialStart": {
         "additionalProperties": false,
-        "description": "Exactly one source: a 題庫商店 topic, a 個人題庫 item, or the 新增活動 page's two fields\n(with an activity's limits). The first two count in the trial record.",
+        "description": "Exactly one source: a 題庫商店 topic, a 個人題庫 item, the 新增活動 page's two fields (with\nan activity's limits), or an earlier trial to start over (重新開始). The first two count in the\ntrial record; a restart counts as its trial did. An unfinished trial of the same question from\nthe last day is gone back to, except on a restart.",
         "properties": {
           "bank_item_id": {
             "anyOf": [
@@ -12442,6 +12442,19 @@
             "maxItems": 12,
             "title": "Material Ids",
             "type": "array"
+          },
+          "restart_of": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restart Of"
           },
           "scenario": {
             "anyOf": [
@@ -12489,6 +12502,11 @@
       "TrialStarted": {
         "additionalProperties": false,
         "properties": {
+          "resumed": {
+            "default": false,
+            "title": "Resumed",
+            "type": "boolean"
+          },
           "trial_id": {
             "title": "Trial Id",
             "type": "string"
@@ -20463,7 +20481,7 @@
     },
     "/api/v2/solo/trials": {
       "post": {
-        "description": "老師的「先試一次」：開一場新的試答；對話之後照樣走 POST /solo/attempts/{id}/{action}。\n題目不是老師的介面語言時先翻譯（交易之外），翻不出來就用原文開始。",
+        "description": "老師的「先試一次」：同一題有還沒聊完的試答就接回那一場，否則開一場新的；對話之後照樣走 POST /solo/attempts/{id}/{action}。\n題目不是老師的介面語言時先翻譯（交易之外），翻不出來就用原文開始。",
         "operationId": "start_trial_api_v2_solo_trials_post",
         "requestBody": {
           "content": {

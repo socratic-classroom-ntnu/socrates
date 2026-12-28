@@ -95,8 +95,9 @@ def test_the_same_language_is_not_sent(client, ai):
 
 
 def test_a_second_trial_uses_the_translation_of_the_first(client, ai, english):
-    first = reading(client, started(client, title=TITLE, scenario=SCENARIO))
-    second = reading(client, started(client, bank_item_id=bank_item(client, TITLE, SCENARIO)))
+    trial_id = started(client, title=TITLE, scenario=SCENARIO)
+    first = reading(client, trial_id)
+    second = reading(client, started(client, restart_of=trial_id))
     assert (second[0], second[2]["text"]) == (first[0], first[2]["text"])
     assert len(ai.calls) == 1
     # Only what changed is sent again.
@@ -105,8 +106,9 @@ def test_a_second_trial_uses_the_translation_of_the_first(client, ai, english):
 
 
 def test_a_name_that_stays_as_it_is_is_not_sent_again(client, ai, english):
-    for _ in range(2):
-        title, _, scene = reading(client, started(client, title="AlphaProof", scenario=SCENARIO))
+    first = started(client, title="AlphaProof", scenario=SCENARIO)
+    for trial_id in (first, started(client, restart_of=first)):
+        title, _, scene = reading(client, trial_id)
         assert (title, scene["text"]) == ("AlphaProof", rendered(SCENARIO, "en"))
     assert len(ai.calls) == 1
 
@@ -130,6 +132,15 @@ def test_a_built_in_question_takes_the_banks_translation(client, ai, english):
     assert (title, scene["text"]) == (topic.text("en").title, topic.text("en").body)
     assert (scene["original_text"], scene["translation_origin"]) == (topic.body, "bank")
     assert ai.calls == []
+
+
+def test_going_back_to_a_trial_asks_for_no_translation(client, ai, english):
+    first = started(client, title=TITLE, scenario=SCENARIO)
+    assert len(ai.calls) == 1
+    assert started(client, title=TITLE, scenario=SCENARIO) == first
+    record_message(first, 1000.0)
+    assert started(client, title=TITLE, scenario=SCENARIO) == first
+    assert len(ai.calls) == 1
 
 
 # ---- without a translation -------------------------------------------------------------------

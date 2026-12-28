@@ -49,7 +49,7 @@ function body(source: TrialSource) {
     : { title: source.title, scenario: source.scenario }
 }
 
-/** 開一場試答再換到試答頁；開好之前不能再按，按鈕寫「準備中」（題目要先翻成老師的語言時會等一下）。錯誤由用的地方決定放哪（TrialError）。
+/** 開一場試答（同一題還沒聊完就接回那一場）再換到試答頁；開好之前不能再按，按鈕寫「準備中」（題目要先翻成老師的語言時會等一下）。錯誤由用的地方決定放哪（TrialError）。
  * beforeLeave：提供 BeforeTrialProvider 的那一頁自己的按鈕不在 provider 裡面，直接傳進來。
  * prepare：送出試答之前先做完、回傳真正要試的內容（新增活動頁要先等上傳中的附件回來，
  * 換上最新的清單；等到離頁才等就太晚，試答已經用舊清單開好了）。 */
@@ -77,7 +77,7 @@ export function useTrialStart(beforeLeaveHere?: () => Promise<void>, prepare?: (
       if (!current()) return
       await beforeLeave()
       if (!current()) return
-      navigate(trialPath(started.trial_id, location.pathname + location.search))
+      navigate(trialPath(started.trial_id, location.pathname + location.search), { state: { resumed: started.resumed } })
     } catch (failure) {
       if (!current()) return
       setError(failure)

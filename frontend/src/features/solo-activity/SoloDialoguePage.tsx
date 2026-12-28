@@ -88,6 +88,8 @@ export interface SoloDialogueFrame {
   /** The finished review card: no 回到活動 (that is the student's activity page), and this
    * title instead of 「這個活動已經完成」 when it ended without a summary */
   finished?: { noSummaryTitle: string }
+  /** What the page says when it was opened on a dialogue left unfinished (navigation state resumed) */
+  resumedNote?: string
   /** 情境／查一查 on the left, as a student has them minus 老師的資料 (試答 has no materials);
    * it searches on its own count. */
   side?: boolean
@@ -367,6 +369,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         {REVIEW_STATES.includes(view.state)
           ? <>
             <SoloTimeline view={view} cardBelow={showsFinalCard(view)} />
+            {resumed && frame?.resumedNote && <p className="solo-ended" role="status">{frame.resumedNote}</p>}
             <FinalReview view={view} pending={pendingAction !== null} perform={perform} finished={frame?.finished} />
           </>
           : <>
@@ -381,7 +384,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
             />
             {/* fb023: right above the answer box, where the student is about to write.
                 data-feedback-avoid: the feedback button floats above it, as above the answer box. */}
-            {resumed && !ended && <p className="solo-ended" role="status" data-feedback-avoid="">{t('dialogue.resumed')}</p>}
+            {resumed && !ended && <p className="solo-ended" role="status" data-feedback-avoid="">{frame?.resumedNote ?? t('dialogue.resumed')}</p>}
             {/* Fizzy 12/08: the card follows the dialogue and comes before voice's status bar, which
                 stays at the bottom of the column (solo.css), as the answer box would. */}
             <ViewpointCard

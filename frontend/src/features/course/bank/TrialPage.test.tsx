@@ -8,7 +8,11 @@ import { DEFAULT_RETURN, safeReturnTo, TrialPage } from './TrialPage'
 
 jest.mock('../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
-  return { ApiError: actual.ApiError, api: jest.fn(), command: jest.fn(), setCSRF: jest.fn() }
+  const api = jest.fn()
+  return {
+    ApiError: actual.ApiError, api, command: jest.fn(), setCSRF: jest.fn(),
+    typedApi: (path: string, method: string, options: { body?: unknown } = {}) => api(path, method, options.body),
+  }
 })
 
 const attempt = {
@@ -210,4 +214,51 @@ test('a teacher cut off while sending in a trial gets the same: what arrived lea
   expect(await screen.findByText('為什麼？')).toBeInTheDocument()
   await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
   expect(calls.filter(call => call.key.startsWith('POST'))).toHaveLength(1)
+})
+
+// 離開後再試同一題：接回上一場；要從頭來按「重新開始」
+const RESUMED = '這題上次的試答還沒聊完，已接回那一場。想從頭來，按右上的「重新開始」。'
+
+test('says so when it is the trial left unfinished, and only then', async () => {
+  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /solo/trials/t-1': { title: '說謊救朋友', attempt } })
+  const { unmount } = renderAt({ pathname: '/teach/trials/t-1', state: { resumed: true } }, '/teach/trials/:trialId', <TrialPage />)
+  expect(await screen.findByText(RESUMED)).toBeInTheDocument()
+  unmount()
+  open('/teach/trials/t-1')
+  expect(await screen.findByLabelText('你的回答')).toBeInTheDocument()
+  expect(screen.queryByText(RESUMED)).not.toBeInTheDocument()
+})
+
+test('重新開始 asks first, then opens a new trial in place of this one, back to the same page', async () => {
+  const calls = open('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fmine', {
+    'POST /solo/trials': { trial_id: 't-2', resumed: false },
+    'GET /solo/trials/t-2': { title: '說謊救朋友', attempt: { ...attempt, id: 't-2' } },
+  })
+  const posts = () => calls.filter(call => call.key === 'POST /solo/trials')
+  fireEvent.click(await screen.findByRole('button', { name: '重新開始' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: '重新開始這題試答？' })).getByRole('button', { name: '取消' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(posts()).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: '重新開始' }))
+  const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: '重新開始' })
+  fireEvent.click(confirm)
+  fireEvent.click(confirm)
+  await waitFor(() => expect(where()).toHaveTextContent('/teach/trials/t-2?returnTo=%2Fteach%2Fbank%2Fmine'))
+  expect(posts()).toEqual([{ key: 'POST /solo/trials', body: { restart_of: 't-1' } }])
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByText(RESUMED)).not.toBeInTheDocument()
+})
+
+test('a restart that fails says why and stays on this trial', async () => {
+  open('/teach/trials/t-1', { 'POST /solo/trials': () => { throw new ApiError(503, 'TRIAL_UNAVAILABLE') } })
+  fireEvent.click(await screen.findByRole('button', { name: '重新開始' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '重新開始' }))
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(where()).toHaveTextContent('/teach/trials/t-1')
+})
+
+test('看試答紀錄 has no 重新開始', async () => {
+  open('/teach/trials/t-1?record=1')
+  expect(await screen.findByText('試答紀錄')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '重新開始' })).not.toBeInTheDocument()
 })

@@ -129,3 +129,11 @@ test('a records request that fails only hides the line', async () => {
   expect(within(preview).getByRole('button', { name: '先試一次' })).toBeInTheDocument()
   expect(within(preview).queryByText(/你試過這題/)).not.toBeInTheDocument()
 })
+
+test.each([true, false])('the trial page is told whether it is the trial left unfinished (%s)', async resumed => {
+  openStore({ 'POST /solo/trials': { trial_id: 't-1', resumed } })
+  const preview = await screen.findByRole('region', { name: '說謊救朋友' })
+  fireEvent.click(within(preview).getByRole('button', { name: '先試一次' }))
+  await waitFor(() => expect(where()).toContain('/teach/trials/t-1'))
+  expect(JSON.parse(screen.getByTestId('where').dataset.state ?? '{}')).toEqual({ resumed })
+})

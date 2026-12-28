@@ -50,6 +50,10 @@ read_found_page = _materials.read_page
 # 先試一次 from 新增活動: the editor's materials, copied onto the 試答 activity.
 trial_materials = _materials.trial_materials
 copy_materials_for_trial = _materials.copy_for_trial
+# 先試一次 again: the unfinished 試答 is gone back to only with the same materials, for a day.
+trial_material_ids = _materials.of_trial
+same_materials_as_trial = _materials.same_as_trial
+TRIAL_SECONDS = _materials.TRIAL_SECONDS
 # The background sweep: ended activities' materials, old 試答 copies, rows never attached.
 purge_materials = _materials.purge
 # Private course kinds: a student's 我的對話, a teacher's 試答 (先試一次).

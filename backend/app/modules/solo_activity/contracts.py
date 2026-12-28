@@ -729,8 +729,10 @@ class PracticeStarted(View):
 
 
 class TrialStart(TrimmedModel):
-    """Exactly one source: a 題庫商店 topic, a 個人題庫 item, or the 新增活動 page's two fields
-    (with an activity's limits). The first two count in the trial record."""
+    """Exactly one source: a 題庫商店 topic, a 個人題庫 item, the 新增活動 page's two fields (with
+    an activity's limits), or an earlier trial to start over (重新開始). The first two count in the
+    trial record; a restart counts as its trial did. An unfinished trial of the same question from
+    the last day is gone back to, except on a restart."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -738,6 +740,7 @@ class TrialStart(TrimmedModel):
     bank_item_id: str | None = Field(default=None, min_length=1, max_length=36)
     title: str | None = Field(default=None, min_length=1, max_length=40)
     scenario: Scenario | None = None
+    restart_of: str | None = Field(default=None, min_length=1, max_length=36)
     # 新增活動's 給學生看的資料, in order: the trial's 老師的資料 (only with the typed fields)
     material_ids: list[str] = Field(default_factory=list, max_length=12)
 
@@ -746,8 +749,11 @@ class TrialStart(TrimmedModel):
         typed = self.title is not None or self.scenario is not None
         if typed and (self.title is None or self.scenario is None):
             raise ValueError("title and scenario go together")
-        if [self.topic_id is not None, self.bank_item_id is not None, typed].count(True) != 1:
-            raise ValueError("give exactly one of topic_id, bank_item_id, or title with scenario")
+        others = (self.topic_id, self.bank_item_id, self.restart_of)
+        if [*(value is not None for value in others), typed].count(True) != 1:
+            raise ValueError(
+                "give exactly one of topic_id, bank_item_id, restart_of, or title with scenario"
+            )
         if self.material_ids and not typed:
             raise ValueError("material_ids go with title and scenario")
         return self
@@ -755,6 +761,8 @@ class TrialStart(TrimmedModel):
 
 class TrialStarted(View):
     trial_id: str  # the attempt id: the trial page and the attempt actions both use it
+    # The teacher's unfinished trial of this question, with something in it, not a new one.
+    resumed: bool = False
 
 
 class TrialView(View):

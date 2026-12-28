@@ -163,6 +163,7 @@ export default {
   },
   trial: {
     start: '先试一次',
+    preparing: '试答准备中…',
     needFields: '先填好活动名称和情境描述，才能试一次',
     unavailable: '还没有可用的 AI 连接。',
     settingsLink: '前往 AI 连接设置',

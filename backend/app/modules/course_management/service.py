@@ -18,6 +18,7 @@ from app.modules.course_management.practice import (  # noqa: F401
     BankItem as BankItem,
     bank as practice_bank,
     bank_item as practice_bank_item,
+    bank_match as practice_bank_match,
     install_bank as install_practice_bank,
     check_settings as check_practice_settings,
     practice_owner as practice_owner,
@@ -63,6 +64,12 @@ TRANSLATION_ACTIVITY = translations.ACTIVITY
 TRANSLATION_COURSE = translations.COURSE
 translation_bindings = translating.bindings_of
 translation_limit = translating.limit
+# 先試一次: the question in the teacher's language, translated before its activity exists.
+QuestionTranslation = translating.Question
+QuestionResults = translating.QuestionResults
+prepare_question_translation = translating.prepare_question
+write_question_translation = translating.write_question
+keep_question_translation = translating.keep_question
 # The names of an activity's stances and reasons in the teacher's language (the analysis page).
 LabelBatch = labels.LabelBatch
 Label = labels.Label

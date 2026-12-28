@@ -177,6 +177,7 @@ export default {
   },
   trial: {
     start: 'Try it first',
+    preparing: 'Preparing the trial…',
     needFields: 'Fill in the activity name and scenario before trying it',
     unavailable: 'No AI connection yet. ',
     settingsLink: 'Go to AI connections',

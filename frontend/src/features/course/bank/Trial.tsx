@@ -7,7 +7,7 @@ import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
 import { TrialIcon } from './icons'
-import { sameQuestion, type QuestionText } from './sameQuestion'
+import { sameAsMine } from './sameQuestion'
 import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import styles from './Trial.module.css'
 
@@ -49,7 +49,7 @@ function body(source: TrialSource) {
     : { title: source.title, scenario: source.scenario }
 }
 
-/** 開一場試答再換到試答頁；開好之前不能再按。錯誤由用的地方決定放哪（TrialError）。
+/** 開一場試答再換到試答頁；開好之前不能再按，按鈕寫「準備中」（題目要先翻成老師的語言時會等一下）。錯誤由用的地方決定放哪（TrialError）。
  * beforeLeave：提供 BeforeTrialProvider 的那一頁自己的按鈕不在 provider 裡面，直接傳進來。
  * prepare：送出試答之前先做完、回傳真正要試的內容（新增活動頁要先等上傳中的附件回來，
  * 換上最新的清單；等到離頁才等就太晚，試答已經用舊清單開好了）。 */
@@ -108,7 +108,7 @@ export function TrialButton({ trial, source, className }: {
     disabled={blocked || trial.busy}
     aria-busy={trial.busy || undefined}
     onClick={() => { if (source) void trial.start(source) }}
-  ><TrialIcon />{t('trial.start')}</Button>
+  ><TrialIcon />{t(trial.busy ? 'trial.preparing' : 'trial.start')}</Button>
   // 停用的按鈕收不到滑鼠事件，提示放在外面那一層
   return blocked ? <span className={styles.hintWrap} title={t('trial.needFields')}>{button}</span> : button
 }
@@ -144,14 +144,16 @@ export function useTrialRecords() {
   return useLocalizedResource<TrialRecord[]>('/solo/trials/records')
 }
 
-/** 這一題的試答紀錄（題目名稱＋情境描述完全相同就算同一題）；沒試過是 null。 */
-export function findTrialRecord(records: TrialRecord[] | null | undefined, item: QuestionText): TrialRecord | null {
-  const record = records?.find(entry => sameQuestion(entry, item))
+type TriedQuestion = Parameters<typeof sameAsMine>[0]
+
+/** 這一題的試答紀錄（題目名稱＋情境描述跟原文或老師看到的譯文完全相同就算同一題）；沒試過是 null。 */
+export function findTrialRecord(records: TrialRecord[] | null | undefined, item: TriedQuestion): TrialRecord | null {
+  const record = records?.find(entry => sameAsMine(item, entry))
   return record && record.count > 0 ? record : null
 }
 
 /** 預覽的 note：「你試過這題 N 次（M/D）・看試答紀錄」；沒試過（或還沒讀到）整行不顯示。 */
-export function trialNote(records: TrialRecord[] | null | undefined, item: QuestionText) {
+export function trialNote(records: TrialRecord[] | null | undefined, item: TriedQuestion) {
   const record = findTrialRecord(records, item)
   return record ? <TrialRecordNote record={record} /> : null
 }

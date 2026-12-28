@@ -162,6 +162,7 @@ export default {
   },
   trial: {
     start: '先試一次',
+    preparing: '試答準備中…',
     needFields: '先填好活動名稱和情境描述，才能試一次',
     unavailable: '還沒有可用的 AI 連線。',
     settingsLink: '前往 AI 連線設定',

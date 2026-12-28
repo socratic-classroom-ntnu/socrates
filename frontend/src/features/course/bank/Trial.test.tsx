@@ -77,6 +77,12 @@ test('the same question in 個人題庫 shares the record', async () => {
   expect(await within(preview).findByText('你試過這題 2 次（12/5）')).toBeInTheDocument()
 })
 
+test('a 個人題庫 question shown in translation finds the record under either text', async () => {
+  const item = { id: 'b-lie', title: 'Lying for a friend', scenario: 'A friend hides.', translated_title: '說謊救朋友', translated_scenario: '你的朋友躲進了你家。' }
+  openMine({ 'GET /teacher-bank/items': { items: [item] } })
+  expect(await screen.findByText('你試過這題 2 次（12/5）')).toBeInTheDocument()
+})
+
 test('trying a store topic opens a trial on it and goes to the trial page, back to this topic', async () => {
   let finish: (value: unknown) => void = () => {}
   const calls = openStore({ 'POST /solo/trials': () => new Promise(resolve => { finish = resolve }) })
@@ -85,6 +91,8 @@ test('trying a store topic opens a trial on it and goes to the trial page, back 
   fireEvent.click(button)
   // 開好之前不能再按
   await waitFor(() => expect(button).toBeDisabled())
+  expect(button).toHaveTextContent('試答準備中…')
+  expect(button).toHaveAttribute('aria-busy', 'true')
   fireEvent.click(button)
   expect(calls.filter(call => call.key === 'POST /solo/trials')).toEqual([{ key: 'POST /solo/trials', body: { topic_id: 'lie' } }])
   await act(async () => { finish({ trial_id: 't-1' }) })

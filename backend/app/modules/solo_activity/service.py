@@ -274,7 +274,7 @@ def _messages(db, attempt_id: str) -> list[SoloMessage]:
 def _display_title(activity: Activity, course: Course) -> str:
     """活動存的題目名稱就是開始時那個語言的短標題，換介面語言不改（spec §10 M16）。
     只有早期的我的對話存的是整段情境，改顯示題庫的短標題。"""
-    if course.practice_account_id is None or course.practice_kind == activities.PRACTICE_TRIAL:
+    if course.practice_account_id is None:
         return activity.title
     item = activities.practice_bank_item(activity.bank_item_id or "")
     return activities.practice_display_title(item, activity.title, activity.draft["scenario"])
@@ -282,12 +282,17 @@ def _display_title(activity: Activity, course: Course) -> str:
 
 def _titles(db, activity: Activity, course: Course, account: Account | None) -> tuple[str, str]:
     """The activity's and the course's name as this account (a student, or the course's
-    teacher on a page that only shows them) reads them. 我的對話 and 試答 are not
-    translated: the bank already has human translations and a dialogue keeps the words it began
-    with."""
+    teacher on a page that only shows them) reads them. 我的對話 is not translated: the bank
+    already has human translations and a dialogue keeps the words it began with. A 試答 reads as
+    the activity would for a student."""
+    locale = account.locale if account is not None else None
+    if course.practice_kind == activities.PRACTICE_TRIAL:
+        title = activities.translated(
+            db, activities.TRANSLATION_ACTIVITY, activity.id, "title", activity.title, locale
+        )
+        return title, course.name
     if course.practice_account_id is not None:
         return _display_title(activity, course), course.name
-    locale = account.locale if account is not None else None
     return (
         activities.translated(
             db, activities.TRANSLATION_ACTIVITY, activity.id, "title", activity.title, locale
@@ -492,7 +497,7 @@ def _first_scenario(
     """The teacher's scenario in the language the student reads now. It is written into the
     attempt: neither a later change of language nor the teacher's correction moves it."""
     original = revision.content["scenario"]
-    if course.practice_account_id is not None:
+    if course.practice_account_id is not None and course.practice_kind != activities.PRACTICE_TRIAL:
         return Scenario(FIRST_SCENARIO_ID, original)
     read = activities.start_reading_translation(
         db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, account.locale

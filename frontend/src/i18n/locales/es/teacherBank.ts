@@ -177,6 +177,7 @@ export default {
   },
   trial: {
     start: 'Probar primero',
+    preparing: 'Preparando la prueba…',
     needFields: 'Completa el nombre de la actividad y el escenario antes de probar',
     unavailable: 'Sin conexión de IA. ',
     settingsLink: 'Ir a Conexiones de IA',

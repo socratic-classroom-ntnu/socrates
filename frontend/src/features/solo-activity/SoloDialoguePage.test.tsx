@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { ApiError, openSoloVoiceSocket } from '../../contract/classroomClient'
+import { api, ApiError, openSoloVoiceSocket } from '../../contract/classroomClient'
 import { AppRoutes } from '../../app/routes'
 import { AuthProvider } from '../auth/AuthContext'
 import { applyLocale } from '../../i18n'
@@ -3339,6 +3339,106 @@ test('cut off right after sending, for a while: once back, the message that arri
   expect(screen.queryByRole('alert')).toBeNull()
   await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
   expect(calls.filter(call => call.key.startsWith('POST'))).toHaveLength(1)
+})
+
+describe('cut off, and the read after it is never answered', () => {
+  const SAID = '這句沒有回音。'
+  const REPLY = '我收到了。'
+  const arrivedView = { ...dialogueAttempt, messages: [...dialogueAttempt.messages,
+    { id: 'm-3', scenario_index: 0, role: 'student', text: SAID, created_at: 3 },
+    { id: 'm-4', scenario_index: 0, role: 'tutor', text: REPLY, created_at: 4 }] }
+  const box = () => screen.getByLabelText('回答蘇格拉底')
+  const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+  const send = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
+
+  beforeEach(() => { jest.useFakeTimers() })
+  afterEach(() => { jest.useRealTimers() })
+
+  /** Sends SAID and loses the answer. From then on every read waits in `reads` until answered:
+   * first the one right after, then the saved check a second into the send, then one every 3 s. */
+  async function cut(second: () => unknown = () => { throw new ApiError(0, 'Network Error') }) {
+    const reads: ((view: unknown) => void)[] = []
+    let sends = 0
+    const calls = renderPageWithCalls({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': () => sends === 0 ? dialogueAttempt : new Promise(resolve => { reads.push(resolve) }),
+      'POST /solo/attempts/attempt-1/send_message': () => { sends += 1; if (sends === 1) throw new ApiError(0, 'Network Error'); return second() },
+    })
+    await pass(0)
+    fireEvent.change(box(), { target: { value: SAID } })
+    await send()
+    expect(reads).toHaveLength(1)
+    return { reads, posts: () => calls.filter(call => call.key.startsWith('POST')) }
+  }
+
+  test('after ten seconds the box can be used again, with the text and the error', async () => {
+    const { reads } = await cut()
+    await pass(9_900)
+    expect(box()).toBeDisabled()
+    await pass(200)
+    expect(box()).toBeEnabled()
+    expect(box()).toHaveValue(SAID)
+    expect(screen.getByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    // The request is ended too: unanswered ones would use up the browser's connections.
+    const aborted = jest.mocked(api).mock.calls.filter(call => call[3]?.aborted)
+    expect(aborted).toHaveLength(1)
+    // Its answer comes after all: dropped, the reads that follow tell.
+    await act(async () => { reads[0]({ ...dialogueAttempt, messages: [] }) })
+    expect(screen.getByText('站在旁邊不行動，也是一種選擇嗎？')).toBeInTheDocument()
+    expect(box()).toHaveValue(SAID)
+  })
+
+  test('a later read that is answered picks it up, though the one before it was not: stored once, no failure', async () => {
+    const { reads, posts } = await cut()
+    await pass(10_000)
+    await pass(6_000)
+    expect(reads).toHaveLength(4)
+    await act(async () => { reads[3](arrivedView) })
+    expect(screen.getByText(REPLY)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(box()).toHaveValue('')
+    expect(posts()).toHaveLength(1)
+    // The older read answers last, from before the message: the newer view stays, and nothing asks on.
+    await act(async () => { reads[2](dialogueAttempt) })
+    await pass(9_000)
+    expect(screen.getByText(REPLY)).toBeInTheDocument()
+    expect(reads).toHaveLength(4)
+  })
+
+  test('sent again meanwhile, an old read cannot take the page back', async () => {
+    let reply: (view: unknown) => void = () => undefined
+    const { reads, posts } = await cut(() => new Promise(resolve => { reply = resolve }))
+    await pass(10_000)
+    await pass(3_000)
+    expect(reads).toHaveLength(3)
+    await send()
+    // Neither the read every 3 s nor the first send's saved check.
+    const old = { ...dialogueAttempt, state: 'awaiting_tutor', messages: ['a', 'b', 'c'].map(id => ({ id, scenario_index: 0, role: 'student', text: '舊的畫面', created_at: 1 })), available_actions: [] }
+    await act(async () => { reads[2](old); reads[1](old) })
+    expect(screen.queryByText('舊的畫面')).toBeNull()
+    expect(screen.getByText('站在旁邊不行動，也是一種選擇嗎？')).toBeInTheDocument()
+    await act(async () => { reply(arrivedView) })
+    expect(screen.getByText(REPLY)).toBeInTheDocument()
+    expect(box()).toHaveValue('')
+    // The same sentence under the same id: the server keeps it once.
+    const ids = posts().map(call => (call.body as { send_id: string }).send_id)
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).toBe(ids[1])
+  })
+
+  test('the reply itself may take longer than that', async () => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': dialogueAttempt,
+      'POST /solo/attempts/attempt-1/send_message': () => new Promise(() => undefined),
+    })
+    await pass(0)
+    fireEvent.change(box(), { target: { value: SAID } })
+    await send()
+    await pass(60_000)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('正在想你說的話…')).toBeInTheDocument()
+  })
 })
 
 test('a message that never arrived stays after the connection is back, and goes again under the same id', async () => {

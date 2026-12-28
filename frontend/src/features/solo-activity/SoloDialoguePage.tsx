@@ -24,6 +24,7 @@ import { VoiceMode } from './voice/VoiceMode'
 
 const SAVE_CHECK_MS = 1000
 const LOST_CHECK_MS = 3000
+const LOST_READ_TIMEOUT_MS = 10_000
 // setTimeout holds a signed 32-bit delay; a later end time is checked again when the page reloads.
 const MAX_TIMER_MS = 2 ** 31 - 1
 const WAITING_STATES: ReadonlyArray<SoloAttemptView['state']> = ['awaiting_tutor', 'awaiting_reflection_prompt', 'awaiting_after_summary']
@@ -45,6 +46,23 @@ function arrived(before: SoloAttemptView, after: SoloAttemptView, body?: Record<
   if (typeof text !== 'string') return after.state !== before.state || after.scenario_index !== before.scenario_index
   const known = new Set(before.messages.map(message => message.id))
   return after.messages.some(message => message.role === 'student' && message.text === text && !known.has(message.id))
+}
+
+/** The attempt as the server has it, or null when it cannot be read or does not answer in time: a
+ * connection that died without a word would keep the box locked for good. An answer after that is
+ * dropped, and the request itself ended, so that unanswered ones do not use up the connections. */
+async function rereadAttempt(id: string): Promise<SoloAttemptView | null> {
+  const controller = new AbortController()
+  let timer: number | undefined
+  const late = new Promise<null>(resolve => {
+    timer = window.setTimeout(() => { resolve(null); controller.abort() }, LOST_READ_TIMEOUT_MS)
+  })
+  const read = (api(`/solo/attempts/${id}`, 'GET', undefined, controller.signal) as Promise<SoloAttemptView>).catch(() => null)
+  try {
+    return await Promise.race([read, late])
+  } finally {
+    window.clearTimeout(timer)
+  }
 }
 
 /**
@@ -93,6 +111,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const attempt = useResource<SoloAttemptView | Framed>(frame ? frame.path : attemptId ? `/solo/attempts/${attemptId}` : null)
   const loaded = attempt.data ? (frame ? (attempt.data as Framed).attempt : attempt.data as SoloAttemptView) : null
   const [view, setView] = useState<SoloAttemptView | null>(null)
+  const shownView = useRef(view)
+  shownView.current = view
   const [actionError, setActionError] = useState<unknown>(null)
   // An action whose answer was lost while the attempt could not be read either.
   const [lost, setLost] = useState<{ before: SoloAttemptView; body?: Record<string, unknown> } | null>(null)
@@ -143,8 +163,11 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     if (!lost) return
     let live = true
     const read = async () => {
-      const now = await (api(`/solo/attempts/${lost.before.id}`) as Promise<SoloAttemptView>).catch(() => null)
-      if (!live || !now) return
+      const shown = shownView.current
+      const now = await rereadAttempt(lost.before.id)
+      // Reads may overlap and answer late. The first answer ends the asking, and so does sending
+      // again; one that set out before the view on screen is older than it, and the next read tells.
+      if (!live || !now || shownView.current !== shown) return
       setLost(null)
       setView(now)
       if (arrived(lost.before, now, lost.body)) setActionError(null)
@@ -217,7 +240,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         // The answer was lost, not necessarily the action. Only what the server has now can tell;
         // while it cannot be read either, the action counts as not done, the text stays, and the
         // effect above goes on asking.
-        const read = await (api(`/solo/attempts/${view!.id}`) as Promise<SoloAttemptView>).catch(() => null)
+        const read = await rereadAttempt(view!.id)
         const now = read ?? savedView.current
         if (now) setView(now)
         if (!read) setLost({ before: view!, body })
@@ -235,10 +258,11 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   /** The backend stores the student's message before it calls the tutor, in the same request.
    * Read the attempt once while that request is still open: if the message is there, show it
    * as saved (A1w) instead of "sending". */
-  async function confirmSaved(before: number) {
+  async function confirmSaved(before: number, check: number) {
     try {
       const current = await api(`/solo/attempts/${view!.id}`) as SoloAttemptView
-      if (!sendInFlight.current) return
+      // Answered late, it may belong to an earlier send than the one under way.
+      if (!sendInFlight.current || saveCheck.current !== check) return
       if (current.state === 'awaiting_tutor' && current.messages.length > before) {
         savedView.current = current
         setView(current)
@@ -254,7 +278,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     setPendingStudent(pending)
     savedView.current = null
     sendInFlight.current = true
-    saveCheck.current = window.setTimeout(() => { void confirmSaved(view!.messages.length) }, SAVE_CHECK_MS)
+    const check = window.setTimeout(() => { void confirmSaved(view!.messages.length, check) }, SAVE_CHECK_MS)
+    saveCheck.current = check
     try {
       return await perform(action, body)
     } finally {

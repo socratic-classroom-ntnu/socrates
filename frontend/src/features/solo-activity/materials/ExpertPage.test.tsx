@@ -354,3 +354,47 @@ test('a result whose title was translated opens the page it was translated from'
   expect(typedApi).toHaveBeenCalledWith(PAGE_PATH, 'GET', expect.objectContaining({ path: expect.objectContaining({ listed: 'sources', position: 2 }) }))
   expect(screen.getByRole('link', { name: '開原網頁' })).toHaveAttribute('href', source.url)
 })
+
+/** What was found before, once the server says the activity ended (this page has not heard it) */
+function endedWith(item: unknown) {
+  let reads = 0
+  jest.mocked(api).mockImplementation(async (path: string) => path.endsWith('/searches')
+    ? { limit: 20, used: 1, available: true, ended: reads++ > 0, items: [item] }
+    : { items: [] })
+}
+
+test.each([
+  ['terms', TERMS, /電車難題/, FOOT.url],
+  ['news', { ...TERMS, kind: 'news' }, /專訪/, OTHER.url],
+  ['experts', SEARCH, /芙特/, FOOT.url],
+])('once the activity ended, an old %s result links straight to the original', async (_, item, name, url) => {
+  endedWith(item)
+  render(<Dialogue />)
+  fireEvent.click(screen.getByRole('tab', { name: /查一查/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /2 筆/ }))
+  const link = await screen.findByRole('link', { name })
+  expect(link).toHaveAttribute('href', url)
+  expect(link).toHaveAttribute('target', '_blank')
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  expect(link).toHaveTextContent('開原網頁')
+  // Nothing says it is read here, and nothing asks the server for the page or a new search.
+  expect(screen.queryByText(/在這裡看/)).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('追問一句')).not.toBeInTheDocument()
+  fireEvent.click(link)
+  expect(typedApi).not.toHaveBeenCalled()
+  // Back in 查一查: closed, with what was found still listed.
+  fireEvent.click(screen.getByRole('button', { name: '回到查一查' }))
+  expect(screen.getByText(/活動已結束/)).toBeInTheDocument()
+  expect(screen.getByRole('searchbox')).toBeDisabled()
+  expect(screen.getByRole('button', { name: /2 筆/ })).toBeInTheDocument()
+})
+
+test('a page refused because the activity just ended turns the results into links', async () => {
+  const card = await results()
+  serve(new ApiError(409, 'ACTIVITY_ENDED'))
+  fireEvent.click(card)
+  await screen.findByRole('alert')
+  fireEvent.click(screen.getByRole('button', { name: '回到專家怎麼說' }))
+  expect(screen.getByRole('link', { name: /芙特/ })).toHaveAttribute('href', FOOT.url)
+  expect(screen.getByRole('link', { name: /芙特/ })).toHaveFocus()
+})

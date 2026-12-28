@@ -113,11 +113,18 @@ def delete_practice(attempt_id: str, request: Request) -> Response:
 
 
 @router.post("/trials", response_model=TrialStarted, status_code=201)
-def start_trial(body: TrialStart, request: Request):
-    """老師的「先試一次」：開一場新的試答；對話之後照樣走 POST /solo/attempts/{id}/{action}。"""
+async def start_trial(body: TrialStart, request: Request):
+    """老師的「先試一次」：同一題有還沒聊完的試答就接回那一場，否則開一場新的；對話之後照樣走 POST /solo/attempts/{id}/{action}。"""
+    # A question in another language is translated first, between the two transactions.
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        return trials.start_trial(db, current, body)
+        prepared = trials.prepare_trial(db, current, body)
+    if isinstance(prepared, dict):
+        return prepared
+    results = await trials.translate_trial(prepared)
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        return trials.open_trial(db, current, prepared, results)
 
 
 @router.get("/trials/records", response_model=list[TrialRecord])
@@ -215,17 +222,24 @@ async def search(activity_id: str, body: SoloSearchBody, request: Request):
 
 
 @router.get(
-    "/activities/{activity_id}/searches/{search_id}/experts/{position}/page",
+    "/activities/{activity_id}/searches/{search_id}/{listed}/{position}/page",
     response_model=SoloSearchPageView,
 )
-async def expert_page(
-    activity_id: str, search_id: str, position: Annotated[int, Path(ge=0, le=50)], request: Request
+async def found_page(
+    activity_id: str,
+    search_id: str,
+    listed: research.FoundList,
+    position: Annotated[int, Path(ge=0, le=50)],
+    request: Request,
 ):
-    """The page behind one 專家怎麼說 card, to read beside the dialogue. No address is taken from
-    the request; the page is fetched outside the transaction that checked it is the student's."""
+    """The page behind one result of 查一查 (experts: a 專家怎麼說 card; sources: a web result), to
+    read beside the dialogue. No address is taken from the request; the page is fetched outside the
+    transaction that checked it is the student's."""
     with transaction() as db:
         current, _ = account(db, request, allow_guest=True)
-        page = research.expert_page(db, current, activity_id, search_id, position, service.now())
+        page = research.found_page(
+            db, current, activity_id, search_id, listed, position, service.now()
+        )
     return await research.read_page(page)
 
 

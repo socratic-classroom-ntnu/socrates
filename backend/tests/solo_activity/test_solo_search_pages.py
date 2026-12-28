@@ -1,6 +1,6 @@
-"""專家怎麼說's pages read on the site (GET …/searches/{id}/experts/{position}/page).
+"""The pages 查一查 found, read on the site (GET …/searches/{id}/{experts|sources}/{position}/page).
 
-The request names a card of the student's own search, never an address; the page is fetched with
+The request names a result of the student's own search, never an address; the page is fetched with
 the same SSRF-safe reading as a teacher's link. Pages are canned here, except where the refusal
 of an internal address is what is tested: that runs the real fetch and never connects."""
 
@@ -62,9 +62,29 @@ def keep(s, *urls, student=None, activity_id=None, outcome="results"):
         return row.id
 
 
-def page(client, s, search_id, position=0, **params):
+def keep_sources(s, *urls, kind="terms", student=None, activity_id=None):
+    """Any other kind of search done before: its results are under 網路上找到的."""
+    kept = keep(s, student=student, activity_id=activity_id)
+    with storage.transaction() as db:
+        row = db.get(SoloSearch, kept)
+        row.kind = kind
+        row.result = {
+            "sources": [
+                {
+                    "url": url,
+                    "title": "電車難題",
+                    "outlet": draft_materials.outlet(url),
+                    "excerpt": "一輛失控的電車。",
+                }
+                for url in urls
+            ]
+        }
+    return kept
+
+
+def page(client, s, search_id, position=0, listed="experts", **params):
     return client.get(
-        f"/api/v2/solo/activities/{s['activity_id']}/searches/{search_id}/experts/{position}/page",
+        f"/api/v2/solo/activities/{s['activity_id']}/searches/{search_id}/{listed}/{position}/page",
         params=params,
     )
 
@@ -269,6 +289,127 @@ def test_a_teacher_opens_them_in_a_trial(client, pages):
     where = {"activity_id": shown["attempt"]["activity_id"]}
     kept = keep(None, SEP, student=owner, activity_id=where["activity_id"])
     assert ok(page(client, where, kept))["display"] == "embed"
+
+
+@pytest.mark.parametrize("kind", ["free", "news", "opposing", "terms"])
+def test_a_result_of_every_other_search_opens_the_same_way(client, pages, kind):
+    served, asked = pages
+    s = setup(client)
+    served[SEP] = ("text/html", PAGE, {})
+    served[WIKI + "?useformat=mobile"] = ("text/html", PAGE, {"x-frame-options": "DENY"})
+    kept = keep_sources(s, SEP, WIKI, kind=kind)
+    first = ok(page(client, s, kept, 0, "sources", url="https://evil.example/"))
+    assert (first["display"], first["url"], first["title"], first["outlet"]) == (
+        "embed",
+        SEP,
+        "電車難題",
+        "plato.stanford.edu",
+    )
+    second = ok(page(client, s, kept, 1, "sources"))
+    assert (second["display"], second["url"]) == ("reader", WIKI)
+    assert asked == [SEP, WIKI + "?useformat=mobile"]
+
+
+def test_a_translated_result_opens_the_page_itself(client, pages):
+    served, asked = pages
+    s = setup(client)
+    served[SEP] = ("text/html", PAGE, {})
+    kept = keep_sources(s, "https://down.example.org/", SEP, kind="news")
+    with storage.transaction() as db:
+        row = db.get(SoloSearch, kept)
+        first, second = row.result["sources"]
+        second = {**second, "title": "做與讓它發生（譯名）", "translated_from": "en"}
+        row.result = {"sources": [first, second]}
+    found = ok(page(client, s, kept, 1, "sources"))
+    assert (found["url"], found["frame_url"]) == (SEP, SEP)
+    assert found["title"] == "做與讓它發生（譯名）"
+    assert asked == [SEP]
+
+
+def test_only_a_position_of_the_named_list_is_read(client, pages):
+    served, asked = pages
+    s = setup(client)
+    served[SEP] = ("text/html", PAGE, {})
+    sources, experts = keep_sources(s, SEP), keep(s, SEP)
+    for kept, listed, position in (
+        (sources, "sources", 1),
+        (sources, "sources", 50),
+        (sources, "experts", 0),
+        (experts, "sources", 0),
+        ("no-such-search", "sources", 0),
+    ):
+        response = page(client, s, kept, position, listed)
+        assert (response.status_code, response.json()) == (404, {"detail": "SOLO_SEARCH_NOT_FOUND"})
+    for listed, position in (("sources", -1), ("sources", 51), ("glossary", 0), ("material", 0)):
+        assert page(client, s, sources, position, listed).status_code == 422
+    assert asked == []
+
+
+def test_a_result_is_only_for_the_student_who_searched(client, pages):
+    served, asked = pages
+    s = setup(client)
+    served[SEP] = ("text/html", PAGE, {})
+    kept = keep_sources(s, SEP)
+    switch(client, s["teacher"])
+    join(client, s["course"], "classmate")
+    response = page(client, s, kept, 0, "sources")
+    assert (response.status_code, response.json()) == (404, {"detail": "SOLO_SEARCH_NOT_FOUND"})
+    switch(client, s["teacher"])
+    assert page(client, s, kept, 0, "sources").status_code == 404
+    client.cookies.clear()
+    assert page(client, s, kept, 0, "sources").status_code == 401
+    assert asked == []
+
+
+def test_a_result_opens_in_practice_and_in_a_trial(client, student, at, pages):
+    from tests.solo_activity.test_practice_api import start_new
+
+    served, asked = pages
+    served[SEP] = ("text/html", PAGE, {})
+    one, two = start_new(client).json(), start_new(client).json()
+    kept = keep_sources(None, SEP, student=student, activity_id=one["activity_id"])
+    assert page(client, two, kept, 0, "sources").status_code == 404 and asked == []
+    assert ok(page(client, one, kept, 0, "sources"))["display"] == "embed"
+    owner = teacher(client)
+    shown = ok(trial(client, started(client, title=TITLE, scenario=SCENARIO)))
+    where = {"activity_id": shown["attempt"]["activity_id"]}
+    kept = keep_sources(None, SEP, student=owner, activity_id=where["activity_id"])
+    assert ok(page(client, where, kept, 0, "sources"))["display"] == "embed"
+
+
+def test_an_internal_address_among_the_results_is_blocked(client, monkeypatch):
+    s = setup(client)
+    kept = keep_sources(s, "http://169.254.169.254/latest/", "http://inside.example.org/")
+    sent = network(monkeypatch, lambda host: "10.0.0.7", lambda host, request: html(request))
+    for position in (0, 1):
+        assert ok(page(client, s, kept, position, "sources"))["display"] == "none"
+    assert sent == []
+
+
+def test_results_and_experts_share_one_hourly_limit(client, pages, monkeypatch):
+    served, asked = pages
+    s = setup(client)
+    served[SEP] = ("text/html", PAGE, {})
+    sources, experts = keep_sources(s, SEP), keep(s, SEP)
+    monkeypatch.setattr(research, "PAGES_HOURLY", 2)
+    assert page(client, s, experts).status_code == 200
+    assert page(client, s, sources, 0, "sources").status_code == 200
+    assert page(client, s, sources, 0, "sources").status_code == 429
+    assert page(client, s, experts).status_code == 429
+    assert len(asked) == 2
+
+
+def test_an_ended_activity_opens_no_result(client, pages):
+    served, asked = pages
+    s = setup(client)
+    served[SEP] = ("text/html", PAGE, {})
+    kept = keep_sources(s, SEP)
+    switch(client, s["teacher"])
+    assert act(client, s["activity_id"], "end_now").status_code == 200
+    switch(client, s["student"])
+    response = page(client, s, kept, 0, "sources")
+    assert (response.status_code, response.json()) == (409, {"detail": "ACTIVITY_ENDED"})
+    assert asked == []
 
 
 def test_opening_pages_is_rate_limited(client, pages, monkeypatch):

@@ -8,7 +8,7 @@ import { AiDraftPanel, type AiMaterial } from './AiDraftPanel'
 import { BankScenario, type BankListItem } from './BankListPreview'
 import { BookIcon, CheckIcon, ChevronRightIcon } from './icons'
 import { PickQuestionDialog } from './PickQuestionDialog'
-import { isApplied, pyStrip, type QuestionText, sameAsMine } from './sameQuestion'
+import { broughtIn, isApplied, pyStrip, type QuestionText, sameAsMine } from './sameQuestion'
 import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { useBankTopics } from './useLocalized'
 import { tabPanel, Tabs } from './Tabs'
@@ -37,8 +37,8 @@ export function sidebarCards(store: Topic[], mine: BankList['items'] | null): Ca
   return [...own, ...recommended.filter(card => !own.some(entry => sameAsMine(entry, card)))]
 }
 
-/** 帶入的是原文，畫面上的名稱是老師讀的語言 */
-type Question = QuestionText & { translated_title?: string | null }
+/** 帶入的是畫面上的語言（broughtIn） */
+type Question = Parameters<typeof broughtIn>[0]
 
 type Props = {
   /** AI 出題送去哪門課（只有這門課的老師能用） */
@@ -80,10 +80,10 @@ export function QuestionSidebar({ courseId, current, blocked, onApply, onGenerat
   const mineSettled = mine.data !== null || mine.error != null
   const cards = store.data !== null && mineSettled ? sidebarCards(store.data, mine.data?.items ?? null) : null
 
-  function apply(question: QuestionText, fromPicker: boolean) {
+  function apply(question: Question, fromPicker: boolean) {
     setConfirm(null)
     if (fromPicker) setPicking(false)
-    onApply({ title: question.title, scenario: question.scenario }, 'bank')
+    onApply(broughtIn(question), 'bank')
   }
 
   function request(question: Question, fromPicker: boolean) {

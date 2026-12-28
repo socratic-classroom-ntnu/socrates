@@ -163,6 +163,7 @@ export default {
   },
   trial: {
     start: '先试一次',
+    preparing: '试答准备中…',
     needFields: '先填好活动名称和情境描述，才能试一次',
     unavailable: '还没有可用的 AI 连接。',
     settingsLink: '前往 AI 连接设置',
@@ -172,6 +173,10 @@ export default {
     running: '试答中',
     recordTag: '试答记录',
     end: '结束试答',
+    restart: '重新开始',
+    restartTitle: '重新开始这题试答？',
+    restartBody: '会从头开一场新的试答。这一场的对话和查一查记录不会带过去，之后按「先试一次」也会回到新的那一场。',
+    resumed: '这题上次的试答还没聊完，已接回那一场。想从头来，按右上的「重新开始」。',
     back: '返回',
     boardNote: '初始情境固定，后续根据学生回答独立延伸讨论',
     explainTitle: '这段对话在做什么',

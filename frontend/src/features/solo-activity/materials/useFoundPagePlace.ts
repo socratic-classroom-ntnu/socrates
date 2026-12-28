@@ -10,7 +10,7 @@ function scrollerOf(element: HTMLElement | null): HTMLElement | null {
 }
 
 /** Opening a found page over the results moves focus to its 返回; going back puts the results where
- * they were, with focus on the card that opened it. A page still open after a switch of tabs takes
+ * they were, with focus on the result that opened it. A page still open after a switch of tabs takes
  * no focus. Returns where the results are scrolled now, to keep with the page. */
 export function useFoundPagePlace(page: OpenedPage | null, results: RefObject<HTMLElement>, back: RefObject<HTMLButtonElement>): () => number {
   const before = useRef(page)
@@ -22,7 +22,7 @@ export function useFoundPagePlace(page: OpenedPage | null, results: RefObject<HT
       back.current?.focus()
       return
     }
-    const card = results.current?.querySelector<HTMLElement>(`[data-expert="${was?.position}"]`)
+    const card = results.current?.querySelector<HTMLElement>(`[data-found="${was?.position}"]`)
     if (!was || results.current?.dataset.shown !== was.searchId || !card) return
     const scroller = scrollerOf(results.current)
     if (scroller) scroller.scrollTop = was.scroll

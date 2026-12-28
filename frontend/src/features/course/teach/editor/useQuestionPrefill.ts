@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
+import { broughtIn } from '../../bank/sameQuestion'
 
 type Topic = components['schemas']['PracticeTopic']
 type BankItem = components['schemas']['TeacherBankItemView']
@@ -29,7 +30,7 @@ async function fetchQuestion(source: QuestionSource): Promise<Question> {
   }
   try {
     const item: BankItem = await api(`/teacher-bank/items/${encodeURIComponent(source.id)}`)
-    return { title: item.title, scenario: item.scenario }
+    return broughtIn(item)
   } catch (error) {
     // 打錯、已刪除、別人的題目都是 404
     if (error instanceof ApiError && error.status === 404) throw new NotFound()

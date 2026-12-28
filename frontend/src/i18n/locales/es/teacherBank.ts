@@ -177,6 +177,7 @@ export default {
   },
   trial: {
     start: 'Probar primero',
+    preparing: 'Preparando la prueba…',
     needFields: 'Completa el nombre de la actividad y el escenario antes de probar',
     unavailable: 'Sin conexión de IA. ',
     settingsLink: 'Ir a Conexiones de IA',
@@ -188,6 +189,10 @@ export default {
     running: 'Probando',
     recordTag: 'Registro de prueba',
     end: 'Terminar prueba',
+    restart: 'Empezar de nuevo',
+    restartTitle: '¿Empezar de nuevo esta prueba?',
+    restartBody: 'Se abrirá una prueba nueva desde el principio. Este diálogo y lo que buscaste en él no se conservan en ella, y «Probar primero» te llevará a la nueva.',
+    resumed: 'Has vuelto a tu prueba pendiente de esta pregunta. Para empezar desde cero, elige «Empezar de nuevo» arriba a la derecha.',
     back: 'Volver',
     boardNote: 'El primer escenario se mantiene tal cual; los siguientes siguen las respuestas de cada estudiante.',
     explainTitle: 'Para qué sirve este diálogo',

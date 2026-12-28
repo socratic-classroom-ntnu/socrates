@@ -139,10 +139,10 @@ def test_a_typed_title_and_scenario_open_a_trial_unsaved(client):
         assert db.scalar(select(func.count()).select_from(TeacherBankItem)) == 0
 
 
-def test_each_press_opens_a_new_trial(client):
+def test_every_trial_is_in_the_teachers_one_trial_course(client):
     account = teacher(client)
     first = started(client, topic_id="trolley")
-    second = started(client, topic_id="trolley")
+    second = started(client, restart_of=first)
     assert first != second
     with storage.transaction() as db:
         # Both in the teacher's one trial course: the teacher owns it and is its only student.
@@ -270,8 +270,10 @@ def test_the_dialogue_runs_on_the_teachers_own_connection(client, tutor):
 def test_trials_are_not_held_to_the_daily_limit(client, tutor, monkeypatch):
     monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "1")
     teacher(client)
+    trial_id = started(client, topic_id="trolley")
     for _ in range(3):
-        reply(client, started(client, topic_id="trolley"), tutor)
+        reply(client, trial_id, tutor)
+        trial_id = started(client, restart_of=trial_id)
 
 
 def test_voice_opens_on_a_trial_past_the_daily_limit(client, tutor, monkeypatch):
@@ -280,8 +282,9 @@ def test_voice_opens_on_a_trial_past_the_daily_limit(client, tutor, monkeypatch)
     connect_voice()
     with storage.transaction() as db:
         toggles.set_toggle(db, "voice_mode", True, "admin", 0.0)
-    reply(client, started(client, topic_id="trolley"), tutor)
-    fresh = started(client, topic_id="trolley")
+    first = started(client, topic_id="trolley")
+    reply(client, first, tutor)
+    fresh = started(client, restart_of=first)
     with storage.transaction() as db:
         state = voice_relay.available(db, db.get(Account, account["id"]), fresh, service.now())
     assert state.state == "answering"
@@ -323,6 +326,8 @@ def test_the_same_title_and_scenario_share_one_record(client):
     teacher(client)
     topic = store_topic()
     from_store = started(client, topic_id=topic.id)
+    with storage.transaction() as db:
+        db.get(SoloAttempt, from_store).state = "completed"
     from_bank = started(client, bank_item_id=bank_item(client, topic.title, topic.body))
     other = started(client, bank_item_id=bank_item(client))
     record_message(from_store, 1000.0)
@@ -337,7 +342,7 @@ def test_the_same_title_and_scenario_share_one_record(client):
 def test_latest_means_the_latest_first_reply(client):
     teacher(client)
     early_start = started(client, topic_id="trolley")
-    late_start = started(client, topic_id="trolley")
+    late_start = started(client, restart_of=early_start)
     # Opened second but answered first: the first opened one is the latest.
     record_message(late_start, 1000.0)
     record_message(early_start, 2000.0)
@@ -548,6 +553,6 @@ def test_a_trial_searches_on_its_own_count(client, monkeypatch):
     listed = client.get(f"/api/v2/solo/activities/{activity_id}/searches").json()
     assert (listed["limit"], listed["used"]) == (SEARCH_LIMIT, 1)
     # The next trial starts again from nothing.
-    other = trial(client, started(client, title=TITLE, scenario=SCENARIO)).json()
+    other = trial(client, started(client, restart_of=trial_id)).json()
     again = client.get(f"/api/v2/solo/activities/{other['attempt']['activity_id']}/searches")
     assert again.json()["used"] == 0

@@ -2,8 +2,8 @@
 
 Every text a page shows is an item (``message:<id>``, ``summary:0`` …); what one page shows of one
 student is a ``Page``, so the transcript and the analysis (analysis_translation.py) keep and share
-the same rows. A translation is kept under the hash of the words it was made from, only when the
-teacher asks, and only for the items whose language differs. The provider is awaited outside any
+the same rows. A translation is kept under the hash of the words it was made from, made when the
+teacher's page asks for it (on opening), and only for the items whose language differs. The provider is awaited outside any
 transaction. Nothing of the dialogue goes into records or logs (llm_runtime.translation), and the
 call sees only numbered texts: no names, no database ids.
 """
@@ -120,7 +120,7 @@ def items_of(attempt: dict[str, Any], target: str) -> list[Item]:
     for scenario in attempt["scenarios"]:
         index = scenario["index"]
         original = scenario.get("original_text")
-        # The teacher reads the original beside it: nothing to translate then.
+        # The teacher reads the original instead: nothing to translate then.
         if not (original and translation.reads_as(original, target)):
             out += entry(f"text:{index}", {"text": scenario["text"]})
         change = scenario.get("change")
@@ -205,14 +205,14 @@ def _status(row: SoloTranslation, at: float) -> str:
 
 @dataclass
 class Shown:
-    """``items``: attempt → item → what to show under the original."""
+    """``items``: attempt → item → what to show in place of the original."""
 
     items: dict[str, dict[str, dict[str, Any]]]
     untranslated: int = 0
     failed: int = 0
 
     def state(self, target: str, *, connected: bool) -> dict[str, Any]:
-        """What the page's button says. Switched off, it still says there is something in another
+        """What the page translates by itself, or why it cannot. Switched off, it still says there is something in another
         language, so the page can tell the teacher why it stays so."""
         enabled = translation.enabled()
         return {

@@ -27,10 +27,11 @@ from app.modules.platform.errors import DomainError
 
 ACTIVITY = "activity"
 COURSE = "course"
+ANNOUNCEMENT = "announcement"  # the site's own words (site_translating.py)
 # A translation past the usual length is kept and flagged; past MAX_LENGTH it is refused.
 # A title has more room: a 40-character Chinese one can need over 160 letters in Spanish.
-_USUAL = {"title": 80, "name": 120, "intro": 4000}
-MAX_LENGTH = {"title": 200, "scenario": 3000, "name": 240, "intro": 8000}
+_USUAL = {"title": 80, "name": 120, "intro": 4000, "content": 2000}
+MAX_LENGTH = {"title": 200, "scenario": 3000, "name": 240, "intro": 8000, "content": 4000}
 
 
 def over_usual(field: str, text: str) -> bool:
@@ -74,6 +75,10 @@ def localized(
             if row.source_hash == hashes[row.owner_id]:
                 out[row.owner_id] = row.text
     return out
+
+
+# For site_translating.py, which decides by itself what is still to be written.
+rows_of = _rows
 
 
 def one(
@@ -139,6 +144,25 @@ def of_same_words(
         if key in asked and (kept is None or _TRUST[written_by] >= _TRUST[kept[1]]):
             found[key] = (text, written_by)
     return {asked[key]: value for key, value in found.items() if value[0] != asked[key][1].strip()}
+
+
+def same_already(db: Session, teacher_id: str, sources: dict[str, str], locale: str) -> set[str]:
+    """The fields whose words need no translation into this language (a name, a code), as an
+    earlier translation of the same words for this teacher found."""
+    hashes = {field: translation.source_hash(text) for field, text in sources.items()}
+    rows = db.execute(
+        select(ContentTranslation.field, ContentTranslation.source_hash)
+        .join(Activity, Activity.id == ContentTranslation.owner_id)
+        .join(Course, Course.id == Activity.course_id)
+        .where(
+            Course.owner_id == teacher_id,
+            ContentTranslation.owner_kind == ACTIVITY,
+            ContentTranslation.locale == locale,
+            ContentTranslation.source_hash.in_(set(hashes.values())),
+            ContentTranslation.status == "same",
+        )
+    )
+    return {field for field, source_hash in rows if hashes.get(field) == source_hash}
 
 
 def origin(
@@ -224,6 +248,16 @@ def _fresh_pending(row: ContentTranslation, at: float) -> bool:
 
 
 # ---- the teacher's view ----------------------------------------------------------------------
+
+
+def needed(sources: dict[str, str], locale: str) -> bool:
+    """Whether a question is in another language than this reader's. Chinese that reads the same
+    in both scripts is not."""
+    if _source_guess(sources) == locale:
+        return False
+    return not (
+        locale.startswith("zh") and translation.reads_as("\n".join(sources.values()), locale)
+    )
 
 
 def _source_guess(sources: dict[str, str]) -> str:
@@ -434,6 +468,37 @@ def save_teacher(
     db.flush()
 
 
+def fill_question(
+    db: Session,
+    activity_id: str,
+    locale: str,
+    sources: dict[str, str],
+    found: dict[str, tuple[str, str]],
+    results: dict[str, translation.Translated],
+) -> None:
+    """A new activity starts with the translations made before it existed: ``found`` (field →
+    text and who wrote it) and the AI's ``results``. A failed one leaves no row."""
+    texts = dict(found)
+    for field, result in results.items():
+        if result.status == "same":
+            texts[field] = ("", "ai")
+        elif result.status == "ready" and len(result.text) <= MAX_LENGTH[field]:
+            texts[field] = (result.text, "ai")
+    for field, (text, written_by) in texts.items():
+        _insert_if_absent(
+            db,
+            owner_kind=ACTIVITY,
+            owner_id=activity_id,
+            field=field,
+            locale=locale,
+            source_hash=translation.source_hash(sources[field]),
+            text=text,
+            status="ready" if text else "same",
+            origin=written_by,
+            updated_at=time.time(),
+        )
+
+
 def fill_from_bank(db: Session, activity_id: str, title: str, scenario: str) -> bool:
     """A question that is one of the built-in bank's, word for word in any language, takes the
     bank's human translations: no AI call. Only places still empty are filled."""
@@ -449,18 +514,25 @@ def fill_from_bank(db: Session, activity_id: str, title: str, scenario: str) -> 
 
 
 def fill_written(
-    db: Session, activity_id: str, written_in: str, texts: dict[str, tuple[str, str]]
+    db: Session,
+    owner_id: str,
+    written_in: str,
+    texts: dict[str, tuple[str, ...]],
+    *,
+    kind: str = ACTIVITY,
+    fields: tuple[str, ...] = ("title", "scenario"),
 ) -> None:
-    """Keep translations written beforehand (``texts``: locale → title and scenario, the
-    original under ``written_in``), only where there is none yet."""
+    """Keep translations written beforehand (``texts``: locale → one text per field, title and
+    scenario unless ``fields`` says otherwise, the original under ``written_in``), only where
+    there is none yet."""
     originals = texts[written_in]
     for target, values in texts.items():
         same = target == written_in
-        for field, original, value in zip(("title", "scenario"), originals, values, strict=True):
+        for field, original, value in zip(fields, originals, values, strict=True):
             _insert_if_absent(
                 db,
-                owner_kind=ACTIVITY,
-                owner_id=activity_id,
+                owner_kind=kind,
+                owner_id=owner_id,
                 field=field,
                 locale=target,
                 source_hash=translation.source_hash(original),

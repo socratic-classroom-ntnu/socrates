@@ -1,13 +1,13 @@
 import { useT } from '../../../../i18n/useT'
-import { quoteKey, Translated } from '../transcript/translation'
+import { QuotedWords } from '../transcript/translation'
 import type { Focus } from './types'
 import styles from './analysis.module.css'
 
-/** 學生的原話，點了回到對話裡的那一句；譯文只放在下面，位置永遠用原文的。 */
+/** 學生的原話，點了回到對話裡的那一句；有譯文時顯示譯文，位置永遠用原文的。 */
 export function Quote({ source, onQuote }: { source: Focus & { quote: string }; onQuote(focus: Focus): void }) {
   const { t } = useT('teach')
   return <button type="button" className={styles.quote} onClick={() => onQuote({ message_id: source.message_id, start: source.start, end: source.end })}>
-    <span>{t('analysis.quote', { text: source.quote })}<Translated of={quoteKey(source)} /></span>
+    <span><QuotedWords said={source} /></span>
     <span className={styles.quoteJump}>{t('analysis.student.jump')} <span aria-hidden="true">→</span></span>
   </button>
 }

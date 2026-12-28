@@ -220,19 +220,27 @@ async def _no_delta(_: str) -> None:
 
 
 async def translate(
-    request: Request, bindings: list[dict[str, Any]], *, actor_id: str, endpoint: str
+    request: Request,
+    bindings: list[dict[str, Any]],
+    *,
+    actor_id: str,
+    endpoint: str,
+    within: float | None = None,
 ) -> dict[str, Translated]:
     """Every id of the request, ready, same or failed. A connection that fails, or leaves a text
-    out or in the wrong language, hands what is missing to the next one."""
+    out or in the wrong language, hands what is missing to the next one. ``within``: seconds for
+    all the connections together, for a caller somebody is waiting on."""
     # Imported here: the classroom core imports llm_runtime and must not load a provider with it.
     from app.modules.ai_providers.service import provider_generate, record_direct_call_audit
 
     out = {key: Translated("failed") for key in request.texts}
     missing = dict(request.texts)
+    deadline = None if within is None else time.monotonic() + within
     for binding in bindings:
-        if not missing:
-            break
         started = time.monotonic()
+        seconds = TIMEOUT_SECONDS if deadline is None else min(TIMEOUT_SECONDS, deadline - started)
+        if not missing or seconds <= 0:
+            break
         audit: dict[str, Any] | None = None
         reason: str | None = None
         try:
@@ -247,7 +255,7 @@ async def translate(
                     generate=partial(provider_generate, max_output_tokens=output_tokens(missing)),
                     record_content=False,
                 ),
-                TIMEOUT_SECONDS,
+                seconds,
             )
             result = ContentTranslationResult.model_validate(raw)
             seen: set[str] = set()

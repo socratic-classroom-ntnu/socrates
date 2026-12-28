@@ -16,8 +16,12 @@ export type SearchProblem = 'failed' | 'limit' | 'unavailable' | 'ended'
 /** The longest query the backend takes (SEARCH_QUERY_LIMIT in its contracts). */
 export const SEARCH_QUERY_LIMIT = 200
 
-/** A page of the results opened over them: which card, and how far the results were scrolled. */
-export type OpenedPage = FoundPageLink & { searchId: string; position: number; scroll: number }
+/** The lists of a search whose results open here: 專家怎麼說's cards, or the web results of any
+ * other kind */
+export type FoundList = 'experts' | 'sources'
+
+/** A page of the results opened over them: which result, and how far the results were scrolled. */
+export type OpenedPage = FoundPageLink & { searchId: string; listed: FoundList; position: number; scroll: number }
 
 export type SoloSearchState = {
   list: SoloSearchList | null
@@ -34,7 +38,7 @@ export type SoloSearchState = {
   /** The page open over the results; kept here so it is still open after a switch of tabs or
    * the phone's sheet closing. Another search or 返回 to 查一查 closes it. */
   page: OpenedPage | null
-  openExpert(search: SoloSearch, position: number, scroll: number): void
+  openFound(search: SoloSearch, listed: FoundList, position: number, scroll: number): void
   closePage(): void
 }
 
@@ -118,14 +122,14 @@ export function useSoloSearch(activityId: string): SoloSearchState {
     setPending(null)
   }, [])
 
-  const openExpert = useCallback((search: SoloSearch, position: number, scroll: number) => {
-    const expert = search.experts[position]
-    if (!expert) return
-    const { url, title, outlet } = expert
+  const openFound = useCallback((search: SoloSearch, listed: FoundList, position: number, scroll: number) => {
+    const found = search[listed][position]
+    if (!found) return
+    const { url, title, outlet } = found
     setPage({
-      url, title, outlet, searchId: search.id, position, scroll,
-      load: signal => typedApi('/solo/activities/{activity_id}/searches/{search_id}/experts/{position}/page', 'GET', {
-        path: { activity_id: activityId, search_id: search.id, position },
+      url, title, outlet, searchId: search.id, listed, position, scroll,
+      load: signal => typedApi('/solo/activities/{activity_id}/searches/{search_id}/{listed}/{position}/page', 'GET', {
+        path: { activity_id: activityId, search_id: search.id, listed, position },
         signal,
       }),
     })
@@ -156,5 +160,5 @@ export function useSoloSearch(activityId: string): SoloSearchState {
   // The AI cannot search now (none set for 我的練習, or a connection without web search): known
   // from the list, before the student types, and not only after a search is refused.
   const available = list?.available !== false
-  return { list, current, pending, problem, last, available, run, cancel, show, page, openExpert, closePage }
+  return { list, current, pending, problem, last, available, run, cancel, show, page, openFound, closePage }
 }

@@ -561,6 +561,14 @@ describe('question from the URL (題庫 1/3)', () => {
     expect(calls.some(call => call.key === 'GET /teacher-bank/items/b-1')).toBe(true)
   })
 
+  test('?bankItem= fills in the language the bank showed; a title over the limit comes in whole and says so', async () => {
+    const title = 'The friend who never paid back what they borrowed'
+    openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': { ...item, translated_title: title, translated_scenario: 'A friend borrowed money.', text_lang: 'en' } })
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue(title))
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue('A friend borrowed money.')
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveAttribute('aria-invalid', 'true')
+  })
+
   test('both parameters: topic wins', async () => {
     const calls = openWith('?topic=t-1&bankItem=b-1', { 'GET /solo/practice/bank': [topic], 'GET /teacher-bank/items/b-1': item })
     await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案'))

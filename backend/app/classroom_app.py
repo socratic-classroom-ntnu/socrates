@@ -25,6 +25,7 @@ from app.modules.platform.errors import DomainError
 from app.modules.classroom_core.realtime import BUS
 from app.modules.platform.storage import engine, transaction
 from app.modules.app_shell.llm_workers import (
+    announcement_translation_loop,
     clock_loop,
     feedback_purge_loop,
     guest_expiry_loop,
@@ -68,6 +69,7 @@ async def lifespan(app):
     loops = [BUS.listen, BUS.sweep, clock_loop, mail_loop, guest_expiry_loop, feedback_purge_loop]
     loops.append(interaction_log_purge_loop)
     loops.append(material_purge_loop)
+    loops.append(announcement_translation_loop)
     loops += [llm_loop] * worker_count
     tasks = [asyncio.create_task(fn()) for fn in loops]
     try:

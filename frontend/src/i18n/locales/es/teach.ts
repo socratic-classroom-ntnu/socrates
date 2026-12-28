@@ -184,7 +184,6 @@ const teach: Shape<typeof zhHant> = {
     noMatch: 'No hay actividades que coincidan',
   },
   analysis: {
-    machineLabels: 'Los nombres de las posturas y razones son traducciones automáticas',
     viewpoints: {
       title: 'Puntos de vista que confirmaron los estudiantes',
       count: '{{count}} estudiantes tienen un punto de vista confirmado',
@@ -387,21 +386,14 @@ const teach: Shape<typeof zhHant> = {
   },
   transcript: {
     translation: {
-      translate: 'Traducir a {{language}}',
-      rest: 'Traducir lo que falta',
       translating: 'Traduciendo…',
       progress: 'Traduciendo (lote {{done}} de {{total}})',
-      hide: 'Ocultar traducciones',
-      show: 'Mostrar traducciones',
-      untranslated: 'Sin traducir: {{count}}',
       offline: 'No hay ninguna conexión de IA disponible para traducir.',
       off: 'La traducción está desactivada en este sitio, así que se muestran los originales.',
-      stop: 'Detener la traducción',
-      stopping: 'Deteniendo…',
-      more: 'Más opciones de traducción',
-      force: 'Traducir de todos modos',
       machine: 'Traducción automática',
-      failed: 'La traducción falló',
+      failed: 'Parte del contenido no se pudo traducir; se muestra el original.',
+      retry: 'Intentar de nuevo',
+      limited: 'Se agotó el límite de traducciones de esta hora. Se muestra el original y la traducción seguirá en la próxima hora en punto.',
       original: 'Original: {{text}}',
     },
     blank: '(Aún sin explicar)',

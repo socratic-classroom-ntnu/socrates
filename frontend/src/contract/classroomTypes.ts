@@ -267,8 +267,8 @@ export interface components { schemas: {
   "TranslationSave": { "fields": Array<components["schemas"]["TranslationEdit"]> };
   "TranslationsView": { "enabled": boolean; "connected": boolean; "locales": Array<components["schemas"]["TranslationLocaleView"]> };
   "TrialRecord": { "title": string; "scenario": string; "count": number; "last_at": number; "latest_trial_id": string };
-  "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null); "material_ids"?: Array<string> };
-  "TrialStarted": { "trial_id": string };
+  "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null); "restart_of"?: (string | null); "material_ids"?: Array<string> };
+  "TrialStarted": { "trial_id": string; "resumed": boolean };
   "TrialView": { "title": string; "attempt": components["schemas"]["SoloAttemptView"] };
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
   "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
@@ -560,8 +560,8 @@ export interface requestComponents { schemas: {
   "TranslationSave": { "fields": Array<requestComponents["schemas"]["TranslationEdit"]> };
   "TranslationsView": { "enabled": boolean; "connected": boolean; "locales": Array<requestComponents["schemas"]["TranslationLocaleView"]> };
   "TrialRecord": { "title": string; "scenario": string; "count": number; "last_at": number; "latest_trial_id": string };
-  "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null); "material_ids"?: Array<string> };
-  "TrialStarted": { "trial_id": string };
+  "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null); "restart_of"?: (string | null); "material_ids"?: Array<string> };
+  "TrialStarted": { "trial_id": string; "resumed"?: boolean };
   "TrialView": { "title": string; "attempt": requestComponents["schemas"]["SoloAttemptView"] };
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
   "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
@@ -988,8 +988,8 @@ export interface paths {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloSearchList"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
     "post": { body: requestComponents["schemas"]["SoloSearchBody"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["SoloSearchView"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
   };
-  "/solo/activities/{activity_id}/searches/{search_id}/experts/{position}/page": {
-    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloSearchPageView"]; responseMedia: "application/json"; path: { "activity_id": string; "search_id": string; "position": number }; query: never };
+  "/solo/activities/{activity_id}/searches/{search_id}/{listed}/{position}/page": {
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloSearchPageView"]; responseMedia: "application/json"; path: { "activity_id": string; "search_id": string; "listed": "experts" | "sources"; "position": number }; query: never };
   };
   "/solo/activities/{activity_id}/students/{enrollment_id}/attempt": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["TeacherTranscriptView"]; responseMedia: "application/json"; path: { "activity_id": string; "enrollment_id": string }; query: { "after"?: (string | null); "scope"?: "transcript" | "analysis" } };

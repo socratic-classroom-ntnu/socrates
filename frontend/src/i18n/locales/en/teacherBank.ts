@@ -177,6 +177,7 @@ export default {
   },
   trial: {
     start: 'Try it first',
+    preparing: 'Preparing the trial…',
     needFields: 'Fill in the activity name and scenario before trying it',
     unavailable: 'No AI connection yet. ',
     settingsLink: 'Go to AI connections',
@@ -188,6 +189,10 @@ export default {
     running: 'Trying',
     recordTag: 'Trial record',
     end: 'End trial',
+    restart: 'Start over',
+    restartTitle: 'Start this trial over?',
+    restartBody: 'A new trial opens from the beginning. This dialogue and what you looked up in it are not carried over, and “Try it first” will take you to the new one.',
+    resumed: 'You’re back in your unfinished trial of this question. To begin again, choose “Start over” at the top right.',
     back: 'Back',
     boardNote: 'The first scenario stays as written; later ones follow each student\'s answers.',
     explainTitle: 'What this dialogue is for',

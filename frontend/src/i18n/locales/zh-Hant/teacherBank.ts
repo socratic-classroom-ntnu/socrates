@@ -162,6 +162,7 @@ export default {
   },
   trial: {
     start: '先試一次',
+    preparing: '試答準備中…',
     needFields: '先填好活動名稱和情境描述，才能試一次',
     unavailable: '還沒有可用的 AI 連線。',
     settingsLink: '前往 AI 連線設定',
@@ -171,6 +172,10 @@ export default {
     running: '試答中',
     recordTag: '試答紀錄',
     end: '結束試答',
+    restart: '重新開始',
+    restartTitle: '重新開始這題試答？',
+    restartBody: '會從頭開一場新的試答。這一場的對話和查一查紀錄不會帶過去，之後按「先試一次」也會回到新的那一場。',
+    resumed: '這題上次的試答還沒聊完，已接回那一場。想從頭來，按右上的「重新開始」。',
     back: '返回',
     boardNote: '初始情境固定，後續根據學生回答獨立延伸討論',
     explainTitle: '這段對話在做什麼',

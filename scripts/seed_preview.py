@@ -6,13 +6,15 @@ The backend image runs this after `alembic upgrade head` on every start
 
     teacher001..teacher003   teacher accounts; each owns a script and a lobby room (code PREVIEW1..3)
     user001..user030         student accounts; user001..user010 already sit in PREVIEW1
-    demo course              owned by teacher001, user001..user010 enrolled, one activity
+    demo course              owned by teacher001, user001..user010 enrolled, its name and
+                             intro in four languages, one activity
                              open for 30 days from the first run, in four languages and with
                              its stances and reasons already written (no AI needed)
 
 All passwords are DEMO_PASSWORD and every account is already verified, so no
 mail is ever needed. Safe to re-run: accounts are created once, and the demo
-course is added once to databases seeded before it existed. A demo activity seeded before it had
+course is added once to databases seeded before it existed, and gets the translations of its name
+and intro where it has none. A demo activity seeded before it had
 translations or stances gets them too, unless a student has already started on it or its teacher
 changed it.
 
@@ -55,6 +57,14 @@ STUDENTS = 30
 SEATED_IN_FIRST_ROOM = 10
 DEMO_COURSE_NAME = "示範課程：電車難題"
 DEMO_ACTIVITY_DAYS = 30
+
+# language → the course's name and intro, written in zh-Hant
+DEMO_COURSE_TEXTS = {
+    "zh-Hant": (DEMO_COURSE_NAME, "測試用的示範課程。"),
+    "zh-Hans": ("示范课程：电车难题", "测试用的示范课程。"),
+    "en": ("Demo course: The trolley problem", "A demo course for testing."),
+    "es": ("Curso de demostración: el dilema del tranvía", "Un curso de prueba."),
+}
 
 # language → title and scenario; the activity itself is written in zh-Hant
 DEMO_TEXTS = {
@@ -205,13 +215,19 @@ def _demo_course(db, now):
         )
     )
     if found is not None:
+        _translate_demo_course(db, found)
         _complete_demo_activity(db, found, now)
         return None
     course = courses.create(
         db,
         teacher,
-        CourseCreate(name=DEMO_COURSE_NAME, teacher_name="teacher001", intro="測試用的示範課程。"),
+        CourseCreate(
+            name=DEMO_COURSE_NAME,
+            teacher_name="teacher001",
+            intro=DEMO_COURSE_TEXTS["zh-Hant"][1],
+        ),
     )
+    _translate_demo_course(db, course)
     for n in range(1, SEATED_IN_FIRST_ROOM + 1):
         enrollment.enroll(db, _by_name(db, f"user{n:03d}"), course, f"同學{n:02d}")
     title, scenario = DEMO_TEXTS["zh-Hant"]
@@ -221,6 +237,17 @@ def _demo_course(db, now):
     activities.publish(db, activity, now)
     translations.fill_written(db, activity.id, "zh-Hant", DEMO_TEXTS)
     return course.code
+
+
+def _translate_demo_course(db, course):
+    """The name and the intro in every language, each only while it is still the one seeded; a
+    translation that is there, the teacher's too, stays."""
+    for at, field in enumerate(("name", "intro")):
+        if getattr(course, field) == DEMO_COURSE_TEXTS["zh-Hant"][at]:
+            texts = {locale: (written[at],) for locale, written in DEMO_COURSE_TEXTS.items()}
+            translations.fill_written(
+                db, course.id, "zh-Hant", texts, kind=translations.COURSE, fields=(field,)
+            )
 
 
 def _complete_demo_activity(db, course, now):

@@ -19581,7 +19581,7 @@
     },
     "/api/v2/solo/attempts/{attempt_id}/export": {
       "get": {
-        "description": "The student's own conversation and summaries as Markdown; nobody else's, teacher included.",
+        "description": "The student's own conversation and summaries as Markdown; nobody else's, teacher included.\nutc_offset: how many minutes the student's clock is ahead of UTC; the file is dated by it.",
         "operationId": "export_attempt_api_v2_solo_attempts__attempt_id__export_get",
         "parameters": [
           {
@@ -19591,6 +19591,24 @@
             "schema": {
               "title": "Attempt Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "utc_offset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 840,
+                  "minimum": -840,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Utc Offset"
             }
           }
         ],

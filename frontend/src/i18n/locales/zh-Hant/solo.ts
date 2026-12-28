@@ -52,6 +52,8 @@ export default {
     micDenied: '麥克風權限被拒，請在瀏覽器設定允許使用麥克風，或繼續打字。', unsupported: '這個瀏覽器不支援語音模式，可以繼續打字。',
     unavailable: '語音模式目前無法使用，可以繼續打字。', service: '語音服務出錯了，可以繼續打字。',
   },
+  tooLong: '超過 {{excess}} 字。一則最多 {{limit}} 字，刪短後才能送出。',
+  unsent: { title: '還沒送出的內容', copy: '複製' },
   statusUpdated: '狀態已更新',
   next: {
     button: '下一個情境',

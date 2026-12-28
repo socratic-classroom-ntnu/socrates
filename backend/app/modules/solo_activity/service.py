@@ -375,7 +375,9 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
         "final_status": final.status if is_done(a.state) else None,
         "final_revised": final.rejections > 0,
         "after_summary_capped": machine.after_summary_capped(a),
-        "available_actions": machine.actions_for(a, at, activity_ended=_ended(activity, at)),
+        "available_actions": machine.actions_for(
+            a, at, activity_ended=activity.deleted or _ended(activity, at)
+        ),
         "voice_available": voice_selection.for_attempt(db, row).config is not None,
     }
 
@@ -645,8 +647,12 @@ def _final_transition(
 
 
 def _refuse_if_ended(db, row: SoloAttempt, at: float) -> None:
-    """ACTIVITY_ENDED for any action once the activity has ended, before anything is saved."""
-    if _ended(db.get(Activity, row.activity_id), at):
+    """ACTIVITY_ENDED for any action once the activity has ended, before anything is saved; a
+    deleted activity is a missing one (ACTIVITY_NOT_FOUND)."""
+    activity = db.get(Activity, row.activity_id)
+    if activity.deleted:
+        raise DomainError("ACTIVITY_NOT_FOUND", 404)
+    if _ended(activity, at):
         raise DomainError("ACTIVITY_ENDED", 409)
 
 
@@ -662,8 +668,8 @@ def begin_action(
 ) -> dict:
     """Tx1. Returns either the final view or what finish_action needs to call the provider.
 
-    An ended activity refuses every action. A provider call already started before the end
-    still lands in Tx2: the student's message was accepted while the activity was open.
+    An ended or deleted activity refuses every action. A provider call already started before
+    that still lands in Tx2: the student's message was accepted while the activity was open.
     """
     row = _locked_attempt(db, account, attempt_id)
     _refuse_if_ended(db, row, at)

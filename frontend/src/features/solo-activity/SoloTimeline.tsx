@@ -22,7 +22,8 @@ type Props = {
   waiting?: boolean
   retrying?: boolean
   onRetry?: () => void
-  /** #282: the final review card follows the timeline; on desktop the card decides where the column scrolls. */
+  /** #282: a summary card follows the timeline. On desktop the card decides where the column scrolls;
+   * on a phone only the final one does (useShowTitle), a scenario's keeps the latest in view. */
   cardBelow?: boolean
 }
 
@@ -40,20 +41,20 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
     const timeline = timelineRef.current
     return onPhone() ? timeline?.closest<HTMLElement>('.solo-conversation') ?? timeline : timeline
   }
-  const cardBelowRef = useRef(cardBelow)
-  cardBelowRef.current = cardBelow
+  const cardBelowRef = useRef({ cardBelow, final: false })
+  cardBelowRef.current = { cardBelow, final: REVIEW_STATES.includes(view.state) }
 
   // Instant, not smooth: a smooth scroll is dropped when the layout changes mid-animation.
   function showLatest() {
-    // #282: on desktop the column scrolls as one and stops at the card's title (FinalReview), not at the bottom.
-    if (cardBelowRef.current && !onPhone()) return
+    // #282: the column stops at the card's title (FinalReview), not at the bottom.
+    if (cardBelowRef.current.cardBelow && (cardBelowRef.current.final || !onPhone())) return
     const target = scroller()
     if (target && followLatest.current && typeof target.scrollTo === 'function') {
       target.scrollTo({ top: target.scrollHeight, behavior: 'auto' })
     }
   }
 
-  // cardBelow too: the final summary arrives without a new message, and its buttons must be on screen.
+  // cardBelow too: a card can arrive without a new message.
   useEffect(showLatest, [contentKey, cardBelow])
 
   // The composer below changes height (waiting hint, X2 notice), and fonts load after the

@@ -52,6 +52,8 @@ export default {
     micDenied: '麦克风权限被拒绝，请在浏览器设置里允许使用麦克风，或继续打字。', unsupported: '这个浏览器不支持语音模式，可以继续打字。',
     unavailable: '语音模式目前无法使用，可以继续打字。', service: '语音服务出错了，可以继续打字。',
   },
+  tooLong: '超过 {{excess}} 字。一则最多 {{limit}} 字，删短后才能送出。',
+  unsent: { title: '还没送出的内容', copy: '复制' },
   statusUpdated: '状态已更新',
   next: {
     button: '下一个情境',

@@ -59,3 +59,21 @@ test('只有拿到語音入口的輸入框才標記，手機據此藏起沒在�
   rerender(<SoloComposer {...props} voiceEntry={undefined} />)
   expect(container.querySelector('.solo-composer')).not.toHaveClass('solo-composer--voice-entry')
 })
+
+test('貼上超過上限的字會全部保留，說明超過多少，刪到上限內才能送出', () => {
+  render(<SoloComposer {...props} />)
+  const box = screen.getByRole('textbox')
+  const long = '甲'.repeat(4500) + '結尾重要'
+  fireEvent.change(box, { target: { value: long } })
+  expect(box).not.toHaveAttribute('maxlength')
+  expect(box).toHaveValue(long)
+  expect(screen.getByText('超過 504 字。一則最多 4000 字，刪短後才能送出。')).toHaveAttribute('role', 'status')
+  expect(screen.getByRole('button', { name: '送出回答' })).toBeDisabled()
+  fireEvent.keyDown(box, { key: 'Enter' })
+  expect(props.onSend).not.toHaveBeenCalled()
+
+  // 前後空白不會送出，也不算；表情符號跟後端一樣算一個字
+  fireEvent.change(box, { target: { value: ` ${'😀'.repeat(4000)} ` } })
+  expect(screen.queryByText(/一則最多/)).toBeNull()
+  expect(screen.getByRole('button', { name: '送出回答' })).toBeEnabled()
+})

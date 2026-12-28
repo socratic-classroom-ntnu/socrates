@@ -52,6 +52,8 @@ export default {
     micDenied: 'Microphone access was denied. Allow it in your browser settings, or keep typing.', unsupported: 'This browser does not support voice mode. You can keep typing.',
     unavailable: 'Voice mode is not available right now. You can keep typing.', service: 'The voice service ran into a problem. You can keep typing.',
   },
+  tooLong: '{{excess}} characters over. A message can have up to {{limit}}; shorten it to send.',
+  unsent: { title: 'Not sent', copy: 'Copy' },
   statusUpdated: 'The state has been updated',
   next: {
     button: 'Next scenario',

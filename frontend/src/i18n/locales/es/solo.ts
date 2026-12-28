@@ -52,6 +52,8 @@ export default {
     micDenied: 'Se negó el acceso al micrófono. Permítelo en el navegador o sigue escribiendo.', unsupported: 'Este navegador no admite el modo de voz. Puedes seguir escribiendo.',
     unavailable: 'El modo de voz no está disponible ahora. Puedes seguir escribiendo.', service: 'El servicio de voz tuvo un problema. Puedes seguir escribiendo.',
   },
+  tooLong: 'Te pasas por {{excess}} caracteres. Un mensaje admite hasta {{limit}}; acórtalo para enviarlo.',
+  unsent: { title: 'Sin enviar', copy: 'Copiar' },
   statusUpdated: 'El estado se actualizó',
   next: {
     button: 'Siguiente escenario',

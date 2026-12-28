@@ -9,6 +9,7 @@
 - A student downloads their own conversation and summaries as Markdown; nobody else may.
 """
 
+from datetime import datetime, timezone
 import json
 
 import pytest
@@ -444,8 +445,8 @@ def test_only_the_limit_reads_as_capped_not_an_ended_activity(client, tutor, mon
 # ---- downloading one's own conversation -----------------------------------------------------
 
 
-def download(client, attempt_id):
-    return client.get(f"/api/v2/solo/attempts/{attempt_id}/export")
+def download(client, attempt_id, **params):
+    return client.get(f"/api/v2/solo/attempts/{attempt_id}/export", params=params)
 
 
 def test_the_student_downloads_their_conversation_and_summaries(client, tutor):
@@ -477,6 +478,22 @@ def test_the_student_downloads_their_conversation_and_summaries(client, tutor):
     assert "danger_tendency" not in text and "off_topic" not in text
     # The talk after the summary comes after it, not inside the scenario.
     assert text.index("## 我的思路統整") < text.index("> 我還是覺得很難選")
+
+
+def test_the_file_is_dated_by_the_students_own_clock(client, tutor, monkeypatch):
+    _, attempt_id, _ = to_talking(client, tutor)
+    at = datetime(2026, 12, 27, 22, 30, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(service, "now", lambda: at)
+
+    def dated(**params):
+        body = ok(download(client, attempt_id, **params))
+        return body["filename"][-13:-3], body["markdown"].splitlines()[4]
+
+    assert dated(utc_offset=480) == ("2026-12-28", "下載時間：2026-12-28 06:30")
+    assert dated(utc_offset=-300) == ("2026-12-27", "下載時間：2026-12-27 17:30")
+    # A page opened before this was asked for sends nothing: UTC, and it says so.
+    assert dated() == ("2026-12-27", "下載時間：2026-12-27 22:30 UTC")
+    assert download(client, attempt_id, utc_offset=9999).status_code == 422
 
 
 def test_the_file_opens_each_later_scenario_as_the_page_does(client, tutor):

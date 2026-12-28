@@ -985,7 +985,7 @@ export interface paths {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloAttemptView"]; responseMedia: "application/json"; path: { "attempt_id": string }; query: never };
   };
   "/solo/attempts/{attempt_id}/export": {
-    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloAttemptExportView"]; responseMedia: "application/json"; path: { "attempt_id": string }; query: never };
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloAttemptExportView"]; responseMedia: "application/json"; path: { "attempt_id": string }; query: { "utc_offset"?: (number | null) } };
   };
   "/solo/attempts/{attempt_id}/{action}": {
     "post": { body: (requestComponents["schemas"]["SendMessageBody"] | requestComponents["schemas"]["ConfirmViewpointBody"] | null); bodyRequired: false; requestMedia: "application/json"; response: components["schemas"]["SoloAttemptView"]; responseMedia: "application/json"; path: { "attempt_id": string; "action": "send_message" | "retry" | "confirm_viewpoint" | "revise_viewpoint" | "next_scenario" | "submit_review" | "retry_reflection_prompt" | "continue_reflection" | "submit_reflection" | "continue_without_tutor" | "talk_more" | "talk_after_summary" }; query: never };

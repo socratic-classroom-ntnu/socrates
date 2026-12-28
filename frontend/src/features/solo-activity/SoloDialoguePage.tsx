@@ -12,7 +12,9 @@ import { SoloColumns } from './SoloColumns'
 import { composerShown, SoloComposer } from './SoloComposer'
 import { SoloProgress } from './SoloProgress'
 import { SoloSide } from './SoloSide'
+import { readSoloDraft, soloDraftKey } from './soloDraft'
 import { SoloTimeline } from './SoloTimeline'
+import { UnsentText } from './UnsentText'
 import { usePhone } from './materials/usePhone'
 import { can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
@@ -22,10 +24,25 @@ import { VoiceMode } from './voice/VoiceMode'
 const SAVE_CHECK_MS = 1000
 // setTimeout holds a signed 32-bit delay; a later end time is checked again when the page reloads.
 const MAX_TIMER_MS = 2 ** 31 - 1
+const WAITING_STATES: ReadonlyArray<SoloAttemptView['state']> = ['awaiting_tutor', 'awaiting_reflection_prompt', 'awaiting_after_summary']
 
 /** A removed course attempt or a soft-deleted private practice. */
 function attemptGone(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404 && error.detail === 'SOLO_ATTEMPT_NOT_FOUND'
+}
+
+/** The teacher deleted the activity while its dialogue was open. */
+function activityGone(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404 && error.detail === 'ACTIVITY_NOT_FOUND'
+}
+
+/** Whether an action whose answer was lost did reach the server: `after` has the message it
+ * carried or, for an action without one, the attempt has moved on. */
+function arrived(before: SoloAttemptView, after: SoloAttemptView, body?: Record<string, unknown>): boolean {
+  const text = body?.text
+  if (typeof text !== 'string') return after.state !== before.state || after.scenario_index !== before.scenario_index
+  const known = new Set(before.messages.map(message => message.id))
+  return after.messages.some(message => message.role === 'student' && message.text === text && !known.has(message.id))
 }
 
 /**
@@ -92,6 +109,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   // Set once a read shows the sent message already stored, while the reply is still pending.
   const [savedEarly, setSavedEarly] = useState(false)
   const sendInFlight = useRef(false)
+  // The attempt as confirmSaved read it, with the message being sent already in it.
+  const savedView = useRef<SoloAttemptView | null>(null)
   // A send can outlive the page; its saved check must not read the attempt after the student left.
   const saveCheck = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(saveCheck.current), [])
@@ -108,8 +127,13 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     const timer = window.setTimeout(() => { void reloadActivity(); void reloadAttempt() }, delay)
     return () => window.clearTimeout(timer)
   }, [endsAt, reloadActivity, reloadAttempt])
+  // Nothing offered and no reply awaited, in an activity last read as open: it may have ended or been
+  // deleted meanwhile (while the reply was awaited, say). Read it again, so the page says which.
+  const idle = view !== null && !WAITING_STATES.includes(view.state) && view.available_actions.length === 0
+  const readAsOpen = activity.data?.status === 'open'
+  useEffect(() => { if (idle && readAsOpen) void reloadActivity() }, [idle, readAsOpen, reloadActivity, view])
   useEffect(() => {
-    if (frame?.still || !view || !(view.state === 'awaiting_tutor' || view.state === 'awaiting_reflection_prompt' || view.state === 'awaiting_after_summary') || pendingAction) return
+    if (frame?.still || !view || !WAITING_STATES.includes(view.state) || pendingAction) return
     const timer = window.setInterval(() => { void attempt.reload() }, 3000)
     return () => window.clearInterval(timer)
   }, [attempt, frame?.still, pendingAction, view])
@@ -133,10 +157,12 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     // 課程被刪或被移出課程，後端都只說找不到：首頁說一次為什麼回來了
     if (missingAttempt) return <Navigate to="/" replace state={{ dialogueGone: true }} />
     if (activity.loading && !activity.data) return <main className="solo-dialogue" aria-busy="true" />
-    if (!activity.data) {
-      const notFound = activity.error instanceof ApiError && activity.error.status === 404
+    const gone = activityGone(activity.error) || activityGone(actionError)
+    if (!activity.data || gone) {
+      const notFound = gone || (activity.error instanceof ApiError && activity.error.status === 404)
       return <main className="solo-dialogue solo-dialogue--message">
         <h1>{notFound ? t('activity.notFound') : errorMessage(t, activity.error)}</h1>
+        {gone && view && <UnsentText text={readSoloDraft(soloDraftKey(view.id, view.scenario_index))} />}
         <ButtonLink variant="outline" to="/">{t('activity.home')}</ButtonLink>
       </main>
     }
@@ -166,9 +192,12 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         await attempt.reload()
         setStatusMessage(t('statusUpdated'))
       } else if (!(error instanceof ApiError) || error.status === 0) {
+        // The answer was lost, not necessarily the action. Only what the server has now can tell;
+        // while it cannot be read either, the action counts as not done and the text stays.
+        const now = await (api(`/solo/attempts/${view!.id}`) as Promise<SoloAttemptView>).catch(() => savedView.current)
+        if (now) setView(now)
+        if (now && arrived(view!, now, body)) return true
         setActionError(error)
-        await attempt.reload()
-        setStatusMessage(t('statusUpdated'))
       } else {
         setActionError(error)
       }
@@ -186,6 +215,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
       const current = await api(`/solo/attempts/${view!.id}`) as SoloAttemptView
       if (!sendInFlight.current) return
       if (current.state === 'awaiting_tutor' && current.messages.length > before) {
+        savedView.current = current
         setView(current)
         setPendingStudent(null)
         setSavedEarly(true)
@@ -197,6 +227,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
 
   async function sendWithSaveCheck(action: SoloAction, body: Record<string, unknown>, pending: { text: string; first: boolean }) {
     setPendingStudent(pending)
+    savedView.current = null
     sendInFlight.current = true
     saveCheck.current = window.setTimeout(() => { void confirmSaved(view!.messages.length) }, SAVE_CHECK_MS)
     try {
@@ -332,6 +363,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
             </div>}
           </>}
         {ended && <p className="solo-ended" role="status">{t('dialogue.ended')}</p>}
+        {/* The answer box is gone; what was still in it stays readable, to copy (FinalReview keeps its own). */}
+        {ended && !REVIEW_STATES.includes(view.state) && <UnsentText text={readSoloDraft(soloDraftKey(view.id, view.scenario_index))} />}
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}
         {actionError && <p className="solo-action-error" role="alert">{errorMessage(t, actionError, 'solo')}</p>}
       </section>

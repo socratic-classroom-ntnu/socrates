@@ -515,7 +515,7 @@ test('another not-found on an action stays on the page with an error', async () 
   renderPage({
     'GET /solo/activities/a-1': activity,
     'GET /solo/attempts/attempt-1': dialogueAttempt,
-    'POST /solo/attempts/attempt-1/send_message': () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') },
+    'POST /solo/attempts/attempt-1/send_message': () => { throw new ApiError(404, 'COURSE_NOT_FOUND') },
   })
   fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '還想再說一句' } })
   fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
@@ -576,7 +576,6 @@ test('sending shows the A1w waiting state until the reply', async () => {
   })
 
   const input = await screen.findByLabelText('回答蘇格拉底')
-  expect(input).toHaveAttribute('maxLength', '4000')
   fireEvent.change(input, { target: { value: '我覺得沒有行動也算一種選擇。' } })
   fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
 
@@ -1110,6 +1109,10 @@ test('a send refused because the activity ended turns the page read-only', async
   // The record stays, and what the student had typed is still in the draft.
   expect(screen.getByText('站在旁邊不行動，也是一種選擇嗎？')).toBeInTheDocument()
   expect(readSoloDraft(soloDraftKey('attempt-1', 0))).toBe('時間到了還想說。')
+  // B2: and it is on the page, to copy.
+  const unsent = screen.getByRole('region', { name: '還沒送出的內容' })
+  expect(within(unsent).getByText('時間到了還想說。')).toBeInTheDocument()
+  expect(within(unsent).getByRole('button', { name: '複製' })).toBeInTheDocument()
   expect(calls.filter(call => call.key === 'GET /solo/activities/a-1')).toHaveLength(2)
   expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(2)
 })
@@ -1125,6 +1128,7 @@ test('an ended activity shows the record with no composer, not even the paused o
   expect(await screen.findByText('這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。')).toBeInTheDocument()
   expect(screen.getByText('我覺得沒有行動也算一種選擇。')).toBeInTheDocument()
   expect(screen.queryByText('等蘇格拉底回應後，就可以繼續回答')).toBeNull()
+  expect(screen.queryByText('還沒送出的內容')).toBeNull()
   expect(screen.queryByRole('button', { name: '重試' })).toBeNull()
   expect(screen.queryByLabelText('回答蘇格拉底')).toBeNull()
 })
@@ -1148,22 +1152,74 @@ test('the page reads the attempt again when the end time comes', async () => {
   expect(calls.filter(call => call.key === 'GET /solo/activities/a-1')).toHaveLength(2)
 })
 
-test('network failure refreshes the view', async () => {
-  const calls = mockApi({
-    'GET /auth/me': signedIn,
+/** Opens the dialogue, types `text` and sends it. */
+async function sendFrom(routes: Parameters<typeof mockApi>[0], text: string) {
+  const calls = renderPageWithCalls(routes)
+  fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: text } })
+  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+  return calls
+}
+
+test('the activity ending while the reply is awaited is said once the reply is shown', async () => {
+  let ended = false
+  await sendFrom({
+    'GET /solo/activities/a-1': () => ended ? { ...activity, status: 'ended' } : activity,
+    'GET /solo/attempts/attempt-1': dialogueAttempt,
+    'POST /solo/attempts/attempt-1/send_message': () => {
+      ended = true
+      return { ...dialogueAttempt, messages: [...dialogueAttempt.messages,
+        { id: 'm-3', scenario_index: 0, role: 'student', text: '我還沒說完。', created_at: 3 },
+        { id: 'm-4', scenario_index: 0, role: 'tutor', text: '最後這一則回覆。', created_at: 4 }], available_actions: [] }
+    },
+  }, '我還沒說完。')
+
+  expect(await screen.findByText('這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。')).toHaveAttribute('role', 'status')
+  expect(screen.getByText('最後這一則回覆。')).toBeInTheDocument()
+  // It was sent: nothing is left over to copy.
+  expect(screen.queryByText('還沒送出的內容')).toBeNull()
+})
+
+test('a send refused because the teacher deleted the activity says so and keeps the text', async () => {
+  await sendFrom({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': dialogueAttempt,
+    'POST /solo/attempts/attempt-1/send_message': () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') },
+  }, '活動還在嗎？')
+
+  expect(await screen.findByRole('heading', { name: '找不到這個活動' })).toBeInTheDocument()
+  expect(screen.queryByLabelText('回答蘇格拉底')).toBeNull()
+  expect(within(screen.getByRole('region', { name: '還沒送出的內容' })).getByText('活動還在嗎？')).toBeInTheDocument()
+})
+
+test('a send that never arrived shows only the error and keeps the text', async () => {
+  const calls = await sendFrom({
     'GET /solo/activities/a-1': activity,
     'GET /solo/attempts/attempt-1': dialogueAttempt,
     'POST /solo/attempts/attempt-1/send_message': () => { throw new ApiError(0, 'Network Error') },
-  })
-  render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
-    <AuthProvider><AppRoutes /></AuthProvider>
-  </MemoryRouter>)
+  }, '網路可能剛剛中斷。')
 
-  fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '網路可能剛剛中斷。' } })
-  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+  expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(2)
+  await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toBeEnabled())
+  expect(screen.queryByText('狀態已更新')).toBeNull()
+  expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('網路可能剛剛中斷。')
+})
 
-  expect(await screen.findByText('狀態已更新')).toHaveAttribute('role', 'status')
-  await waitFor(() => expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(2))
+test('a send that did arrive before the connection broke is not called a failure', async () => {
+  let sent = false
+  await sendFrom({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': () => sent ? { ...dialogueAttempt, messages: [...dialogueAttempt.messages,
+      { id: 'm-3', scenario_index: 0, role: 'student', text: '這句其實送到了。', created_at: 3 },
+      { id: 'm-4', scenario_index: 0, role: 'tutor', text: '我收到了。', created_at: 4 }] } : dialogueAttempt,
+    'POST /solo/attempts/attempt-1/send_message': () => { sent = true; throw new ApiError(0, 'Network Error') },
+  }, '這句其實送到了。')
+
+  expect(await screen.findByText('我收到了。')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).toBeNull()
+  // Not left in the box, where it would be sent a second time.
+  await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
+  expect(readSoloDraft(soloDraftKey('attempt-1', 0))).toBe('')
 })
 
 const confirmingAttempt = {
@@ -2213,37 +2269,30 @@ describe('the final review card on desktop', () => {
     expect(shown).toHaveLength(0)
   })
 
-  test('a phone keeps showing the latest, as before', async () => {
+  // The card is longer than a phone's screen: scrolled to the bottom, its buttons covered all but its title.
+  test.each([
+    ['when the page opens on it', { attempt: reflectingAttempt }],
+    ['when it is written after 整理我的思路, with no new message', { attempt: reviewAttempt, written: reflectingAttempt }],
+  ])('a phone stops at the final card title too, %s', async (_, { attempt, written }: { attempt: unknown; written?: unknown }) => {
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
       value: (query: string) => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {} }),
     })
     renderPage({
       'GET /solo/activities/a-1': activity,
-      'GET /solo/attempts/attempt-1': reflectingAttempt,
+      'GET /solo/attempts/attempt-1': attempt,
+      'POST /solo/attempts/attempt-1/retry_reflection_prompt': written,
     })
 
-    await screen.findByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' })
-    await waitFor(() => expect(scrolledTo).toContain(document.querySelector('.solo-conversation')))
-    expect(shown).toHaveLength(0)
-  })
-
-  test('on a phone the summary written after 整理我的思路 is scrolled to its buttons, with no new message', async () => {
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: (query: string) => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {} }),
-    })
-    renderPage({
-      'GET /solo/activities/a-1': activity,
-      'GET /solo/attempts/attempt-1': reviewAttempt,
-      'POST /solo/attempts/attempt-1/retry_reflection_prompt': reflectingAttempt,
-    })
-
-    const write = await screen.findByRole('button', { name: /整理我的思路/ })
-    scrolledTo.length = 0
-    fireEvent.click(write)
-    await screen.findByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' })
-    await waitFor(() => expect(scrolledTo).toContain(document.querySelector('.solo-conversation')))
+    if (written) {
+      const write = await screen.findByRole('button', { name: /整理我的思路/ })
+      scrolledTo.length = 0
+      fireEvent.click(write)
+    }
+    const card = (await screen.findByRole('heading', { name: '我試著整理你整個思路，這樣說對嗎？' })).closest('section')!
+    await waitFor(() => expect(shown).toContain(card))
+    expect(shown.every(element => element === card)).toBe(true)
+    expect(scrolledTo).toHaveLength(0)
   })
 })
 

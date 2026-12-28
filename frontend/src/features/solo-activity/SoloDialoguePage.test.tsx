@@ -3379,3 +3379,79 @@ test('opened over plain http, where crypto.randomUUID does not exist, a message 
     Object.defineProperty(globalThis, 'crypto', { configurable: true, value: before })
   }
 })
+
+describe('cut off while sending, from every box the student writes in', () => {
+  const down = () => new ApiError(0, 'Network Error')
+  const SAID = '其實我更在意誰該負責。'
+  const student = (extra: Record<string, unknown> = {}) => ({ id: 'm-new', scenario_index: 0, role: 'student', text: SAID, created_at: 9, ...extra })
+  const tutor = (extra: Record<string, unknown> = {}) => ({ id: 'm-reply', scenario_index: 0, role: 'tutor', text: '我收到了。', created_at: 10, ...extra })
+  const talking = { ...reflectingAttempt, state: 'talking_after_summary', final_digest: null, final_status: 'confirmed', available_actions: ['talk_after_summary'],
+    messages: [...reflectingAttempt.messages, { id: 'm-a', scenario_index: 0, role: 'student', text: '再聊一下', created_at: 5, after_summary: true }] }
+
+  /** Sends from the box labelled `label` and loses the connection with the answer; `back` brings it
+   * back, with the attempt as the server has it by then. */
+  async function cutOff(action: string, before: object, stored: object | null, label: string, send: string, open?: () => Promise<void>) {
+    let cut = false
+    let online = true
+    const calls = renderPageWithCalls({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': () => { if (!online) throw down(); return cut && stored ? stored : before },
+      [`POST /solo/attempts/attempt-1/${action}`]: () => { cut = true; online = false; throw down() },
+    })
+    await open?.()
+    fireEvent.change(await screen.findByLabelText(label), { target: { value: SAID } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: send })) })
+    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(screen.getByLabelText(label)).toHaveValue(SAID)
+    online = true
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    return calls.filter(call => call.key.startsWith('POST'))
+  }
+  const openRevise = async () => { fireEvent.click(await screen.findByRole('button', { name: '不太對' })) }
+  const revised = { ...reflectingAttempt, final_digest: 'final-digest-2', final_revised: true,
+    messages: [...reflectingAttempt.messages, student({ final_feedback: true })] }
+
+  test('最後統整的修正: arrived, so the form closes and the student chooses again on the new summary', async () => {
+    const posts = await cutOff('continue_reflection', reflectingAttempt, revised, '哪裡不對？寫一句就好', '請蘇格拉底重寫', openRevise)
+    await waitFor(() => expect(screen.queryByLabelText('哪裡不對？寫一句就好')).toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: '對，確認' })).toBeEnabled()
+    expect(screen.getByText(`你說：「${SAID}」`)).toBeInTheDocument()
+    // Turned down again, the form starts empty: the sentence cannot go a second time.
+    await openRevise()
+    expect(screen.getByLabelText('哪裡不對？寫一句就好')).toHaveValue('')
+    expect(posts).toHaveLength(1)
+  })
+
+  test('最後統整的修正: a keyboard user is left on the card, not nowhere', async () => {
+    await cutOff('continue_reflection', reflectingAttempt, revised, '哪裡不對？寫一句就好', '請蘇格拉底重寫', async () => {
+      await openRevise()
+      screen.getByLabelText('哪裡不對？寫一句就好').focus()
+    })
+    await waitFor(() => expect(screen.queryByLabelText('哪裡不對？寫一句就好')).toBeNull())
+    expect(document.getElementById('solo-card')).toHaveFocus()
+  })
+
+  test('最後統整的修正: never arrived, so the form stays open with the sentence', async () => {
+    await cutOff('continue_reflection', reflectingAttempt, null, '哪裡不對？寫一句就好', '請蘇格拉底重寫', openRevise)
+    expect(screen.getByLabelText('哪裡不對？寫一句就好')).toHaveValue(SAID)
+    expect(screen.getByRole('button', { name: '請蘇格拉底重寫' })).toBeEnabled()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
+
+  test('再聊: arrived, so the box is empty', async () => {
+    await cutOff('talk_after_summary', talking,
+      { ...talking, messages: [...talking.messages, student({ after_summary: true }), tutor({ after_summary: true })] }, '你還想聊什麼？', '送出')
+    await waitFor(() => expect(screen.getByLabelText('你還想聊什麼？')).toHaveValue(''))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('不太對後重說: arrived, so the box is empty and the quick option does not carry over', async () => {
+    await cutOff('send_message', revisingAttempt,
+      { ...revisingAttempt, messages: [...revisingAttempt.messages, student(), tutor()] }, '說說哪裡不對', '送出回答', async () => {
+        fireEvent.click(await screen.findByRole('button', { name: '理由不太對' }))
+      })
+    await waitFor(() => expect(screen.getByLabelText('說說哪裡不對')).toHaveValue(''))
+    expect(screen.getByRole('button', { name: '理由不太對' })).toHaveAttribute('aria-pressed', 'false')
+  })
+})

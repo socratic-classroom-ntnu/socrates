@@ -6,8 +6,8 @@ import { ButtonLink } from '../../ui'
 import { answerExcess, AnswerTooLong } from './answerLimit'
 import { AFTER_SUMMARY_STATES, can, type SoloAction, type SoloAttemptView } from './soloView'
 import { onPhone } from './SoloTimeline'
-import { forgetSoloSent, soloArrived } from './soloDraft'
 import { UnsentText } from './UnsentText'
+import { useSoloArrived } from './useSoloArrived'
 import { CARD_ID } from './useStepFocus'
 
 type ExportView = components['schemas']['SoloAttemptExportView']
@@ -87,6 +87,15 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
   const cardRef = useShowTitle(`check|${view.final_digest ?? ''}`, true)
   // The activity ended while the sentence was being written: it can no longer be sent.
   const canRevise = can(view, 'continue_reflection')
+  // Stored after all: this is the summary written from it. The form closes, so that the student says
+  // 對 or 不太對 to the new one instead of sending the old sentence at it.
+  useSoloArrived(view, pending, arrived => {
+    if (text.trim() !== arrived) return
+    setText('')
+    setRevising(false)
+    // The form goes and takes the focus with it: leave a keyboard user on the card.
+    if (cardRef.current?.contains(document.activeElement)) cardRef.current.focus({ preventScroll: true })
+  })
 
   async function sendRevision() {
     if (!sentence || tooLong) return
@@ -194,12 +203,7 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
   // Only right after 再聊聊 was pressed: a reload must not raise a phone's keyboard by itself.
   useEffect(() => { if (focus) box.current?.focus() }, [focus])
   // Put back when its answer was lost, and stored after all: not to be sent again.
-  useEffect(() => {
-    const arrived = pending ? null : soloArrived(view)
-    if (arrived === null) return
-    forgetSoloSent(view)
-    setText(current => current.trim() === arrived ? '' : current)
-  }, [pending, view])
+  useSoloArrived(view, pending, arrived => setText(current => current.trim() === arrived ? '' : current))
 
   async function send() {
     if (!sentence || tooLong) return

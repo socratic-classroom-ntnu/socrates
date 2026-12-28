@@ -4,8 +4,9 @@ import { useT } from '../../i18n/useT'
 import { IconButton } from '../../ui'
 import { answerExcess, AnswerTooLong } from './answerLimit'
 import { afterEdit, afterSend, applyResults, newDictation, type Dictation, type SpeechSegment } from './dictationPlacement'
-import { clearSoloDraft, forgetSoloSent, readSoloDraft, soloArrived, soloDraftKey, unsentSoloDraft, writeSoloDraft } from './soloDraft'
+import { clearSoloDraft, readSoloDraft, soloDraftKey, unsentSoloDraft, writeSoloDraft } from './soloDraft'
 import { can, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
+import { useSoloArrived } from './useSoloArrived'
 import { useSoloSpeechInput, type SpeechNote } from './useSoloSpeechInput'
 import { HobermanSphere } from './voice/HobermanSphere'
 import type { VoiceEntry } from './voice/VoiceMode'
@@ -158,17 +159,14 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     inputRef.current?.focus()
   }, [boxDisabled])
 
-  // Sent before this page was reloaded, left or cut off, and stored since: the box lets it go. Only
-  // that message: words written meanwhile stay.
-  useEffect(() => {
-    const arrived = pending ? null : soloArrived(view)
-    if (arrived === null) return
-    forgetSoloSent(view)
-    if (readSoloDraft(draftKey).trim() !== arrived) return
-    clearSoloDraft(draftKey)
+  // Sent before this page was reloaded, left or cut off, and stored since.
+  useSoloArrived(view, pending, arrived => {
+    if (readSoloDraft(draftKey).trim() === arrived) clearSoloDraft(draftKey)
+    if (text.trim() !== arrived) return
     setText('')
     caretRef.current = 0
-  }, [draftKey, pending, view])
+    setReviseHint(null)
+  })
 
   // The first message of a scenario is the student's own answer, in the same box.
   const answering = view.state === 'answering'

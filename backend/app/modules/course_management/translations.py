@@ -27,9 +27,10 @@ from app.modules.platform.errors import DomainError
 
 ACTIVITY = "activity"
 COURSE = "course"
-# A translation past the original's limit is kept and flagged; past twice that it is refused.
-_USUAL = {"title": 40, "name": 120, "intro": 4000}
-MAX_LENGTH = {"title": 80, "scenario": 3000, "name": 240, "intro": 8000}
+# A translation past the usual length is kept and flagged; past MAX_LENGTH it is refused.
+# A title has more room: a 40-character Chinese one can need over 160 letters in Spanish.
+_USUAL = {"title": 80, "name": 120, "intro": 4000}
+MAX_LENGTH = {"title": 200, "scenario": 3000, "name": 240, "intro": 8000}
 
 
 def over_usual(field: str, text: str) -> bool:
@@ -79,6 +80,41 @@ def one(
     db: Session, kind: str, owner_id: str, field: str, original: str, locale: str | None
 ) -> str:
     return localized(db, kind, field, {owner_id: original}, locale)[owner_id]
+
+
+def origin(
+    db: Session, kind: str, owner_id: str, field: str, original: str, locale: str | None
+) -> str | None:
+    """Who wrote what ``one`` gives this reader (ai, teacher or bank); None: it is the original."""
+    if not translation.enabled():
+        return None
+    wanted, source = translation.locale_or_default(locale), translation.source_hash(original)
+    for row in _rows(db, kind, [owner_id]):
+        if (row.field, row.locale, row.source_hash) == (field, wanted, source) and row.text:
+            return row.origin
+    return None
+
+
+def copy_to(db: Session, source_id: str, target_id: str, texts: dict[str, str]) -> None:
+    """A copied activity starts with the finished translations of the words it was copied with
+    (``texts``: field → original). None is in use there, so the teacher may still change them; an
+    original edited afterwards needs a new one, as on any activity."""
+    hashes = {field: translation.source_hash(text) for field, text in texts.items()}
+    for row in _rows(db, ACTIVITY, [source_id]):
+        if hashes.get(row.field) != row.source_hash or not (row.text or row.status == "same"):
+            continue
+        _insert_if_absent(
+            db,
+            owner_kind=ACTIVITY,
+            owner_id=target_id,
+            field=row.field,
+            locale=row.locale,
+            source_hash=row.source_hash,
+            text=row.text,
+            status="ready" if row.text else "same",
+            origin=row.origin,
+            updated_at=time.time(),
+        )
 
 
 def start_reading(

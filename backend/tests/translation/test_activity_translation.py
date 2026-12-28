@@ -253,7 +253,7 @@ def test_a_translation_past_the_hard_limit_fails_and_a_long_one_is_flagged(clien
     ai.answers.append(
         lambda items, target: {
             "items": [
-                {"id": "title", "source_language": "zh-Hant", "text": "t" * 81},
+                {"id": "title", "source_language": "zh-Hant", "text": "t" * 201},
                 {"id": "scenario", "source_language": "zh-Hant", "text": "s" * 1600},
             ]
         }
@@ -262,8 +262,82 @@ def test_a_translation_past_the_hard_limit_fails_and_a_long_one_is_flagged(clien
     assert cell(view, "es", "title")["status"] == "failed"
     assert cell(view, "es", "scenario")["over_limit"] is True
     source = cell(view, "es", "title")["source_hash"]
-    too_long = edit(client, "activities", s["activity_id"], "es", "title", "t" * 81, source)
+    too_long = edit(client, "activities", s["activity_id"], "es", "title", "t" * 201, source)
     assert too_long.status_code == 422
+
+
+def test_a_title_of_eighteen_characters_keeps_its_longer_spanish_one(client, ai):
+    long_title = (
+        "Cuando un coche autónomo solo puede elegir entre dos opciones, ¿a quién protege primero?"
+    )
+    assert len(long_title) > 80
+    s = published(client)
+    ai.answers.append(
+        lambda items, target: {
+            "items": [
+                {"id": "title", "source_language": "zh-Hant", "text": long_title},
+                {
+                    "id": "scenario",
+                    "source_language": "zh-Hant",
+                    "text": "¿Tirarías de la palanca?",
+                },
+            ]
+        }
+    )
+    title = cell(ok(translate(client, "activities", s["activity_id"], "es")), "es", "title")
+    assert (title["status"], title["text"]) == ("ready", long_title)
+
+
+def test_a_copy_takes_the_finished_translations_along(client, ai):
+    s = published(client)
+    first = s["activity_id"]
+    ok(translate(client, "activities", first, "es"))
+    ai.answers.append(ProviderWait("PROVIDER_HTTP_500", 30))
+    ok(translate(client, "activities", first, "en"))
+    title = cell(ok(client.get(f"/api/v2/activities/{first}/translations")), "es", "title")
+    typed = "El tranvía"
+    ok(edit(client, "activities", first, "es", "title", typed, title["source_hash"]))
+    as_student(client, s)
+    ok(start(client, first))  # the original's Spanish is in use from here on
+    switch(client, s["teacher"])
+
+    calls = len(ai.calls)
+    copied = ok(client.post(f"/api/v2/activities/{first}/copy"), 201)["id"]
+    view = ok(client.get(f"/api/v2/activities/{copied}/translations"))
+    assert len(ai.calls) == calls
+    spanish = cell(view, "es", "title")
+    assert (spanish["status"], spanish["origin"], spanish["text"]) == ("ready", "teacher", typed)
+    assert cell(view, "es", "scenario")["text"].startswith("Traducido: ")
+    assert all(cell(view, "es", field)["editable"] for field in ("title", "scenario"))
+    assert cell(view, "en", "title")["status"] == "missing"
+
+    # Only what the teacher rewrites in the copy is translated again.
+    changed = draft(title=copied_title(client, copied), scenario="換了一個情境，你會怎麼做？")
+    ok(client.put(f"/api/v2/activities/{copied}", json=changed))
+    view = ok(client.get(f"/api/v2/activities/{copied}/translations"))
+    assert cell(view, "es", "scenario")["status"] == "stale"
+    ok(translate(client, "activities", copied, "es"))
+    assert set(ai.calls[-1][0]) == {"scenario"}
+
+
+def copied_title(client, activity_id):
+    return teacher_activity(client, activity_id)["draft"]["title"]
+
+
+def test_the_download_says_what_was_machine_translated_and_keeps_the_original(client, ai):
+    s = published(client)
+    ok(translate(client, "activities", s["activity_id"], "es"))
+    as_student(client, s)
+    attempt = ok(start(client, s["activity_id"]))
+    markdown = ok(client.get(f"/api/v2/solo/attempts/{attempt['id']}/export"))["markdown"]
+    given, original = markdown.split("Traducción automática. Original:")
+    assert "Traducido: " in given and f"> {SCENARIO}" in original
+    assert "Nombre original: " in given
+
+    # A student who read the original sees neither line.
+    set_locale("student", "zh-Hant")
+    markdown = ok(client.get(f"/api/v2/solo/attempts/{attempt['id']}/export"))["markdown"]
+    assert "原名" not in markdown
 
 
 def test_no_connection_and_the_off_switch(client, ai, monkeypatch):

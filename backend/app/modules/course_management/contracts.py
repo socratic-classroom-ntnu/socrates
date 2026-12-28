@@ -142,6 +142,11 @@ class CourseStudentView(Strict):
     display_name: str
     # ``name`` is in the reader's language; this is the teacher's own when they differ.
     original_name: str | None = None
+    # ``intro`` read in translation: the original, who translated it, and the language of each.
+    original_intro: str | None = None
+    intro_origin: Literal["ai", "teacher", "bank"] | None = None
+    intro_lang: str | None = None
+    original_intro_lang: str | None = None
 
 
 class CourseJoin(Strict):

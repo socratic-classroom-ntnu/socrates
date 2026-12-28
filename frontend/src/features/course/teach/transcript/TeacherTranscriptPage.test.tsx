@@ -911,13 +911,15 @@ describe('translating the dialogue', () => {
     expect(within(c).queryByRole('heading', { name: /Un tranvía/ })).toBeNull()
   })
 
-  test('switched off: no button; a scenario read in translation shows its original too', async () => {
+  test('switched off: the button cannot be pressed and says why; a scenario read in translation shows its original too', async () => {
     open({
       ...transcript({ attempt: attempt({ scenarios: [scenario(0, { text: 'Un tranvía.', original_text: '一輛電車。' })] }) }),
       translations: {}, translation: state({ enabled: false }),
     })
     const c = await chat()
     expect(within(c).getByText('原文：一輛電車。')).toBeInTheDocument()
-    expect(within(c).queryByRole('button', { name: /翻譯/ })).toBeNull()
+    expect(within(c).getByRole('button', { name: '翻譯成繁體中文' })).toBeDisabled()
+    expect(within(c).getByText('翻譯功能目前關閉，所以顯示原文。')).toBeInTheDocument()
+    expect(within(c).queryByRole('button', { name: '仍要翻譯', hidden: true })).toBeNull()
   })
 })

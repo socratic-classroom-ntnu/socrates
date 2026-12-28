@@ -1,7 +1,7 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { useShellBack } from '../../../shared/shellContext'
 import { nextChange, useReloadAt } from '../../../shared/useReloadAt'
 import { useIsPhone } from '../../../shared/useIsPhone'
@@ -25,8 +25,8 @@ export function StudentCoursePage() {
   const { t, locale } = useT('learn')
   const { courseId = '' } = useParams()
   const phone = useIsPhone()
-  const course = useResource<Course>(`/courses/${courseId}?role=student`)
-  const list = useResource<List>(`/courses/${courseId}/activities?role=student`)
+  const course = useLocalizedResource<Course>(`/courses/${courseId}?role=student`)
+  const list = useLocalizedResource<List>(`/courses/${courseId}/activities?role=student`)
   // 到了開始或結束的時間，卡片自己換到對的分類，按鈕跟著換
   useReloadAt(list.data && nextChange(list.data.items), list.reload)
   const [params, setParams] = useSearchParams()

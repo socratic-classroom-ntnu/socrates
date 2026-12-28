@@ -13,18 +13,25 @@ export const TRANSLATION_WAIT_MS = 30_000
 
 /**
  * 一次發布走到哪裡。running：正在送；writing：在等 AI 寫立場和理由。結束後是結果：
- * published；noReasons：發布了，但沒有立場和理由；draftChanged：等待中草稿改過，沒有發布；failed：沒有發布。
+ * published；noReasons：發布了，但沒有立場和理由（原因在 why）；draftChanged：等待中草稿改過，沒有發布；failed：沒有發布。
  */
 export type Publishing = {
   courseId: string
   title: string
   step: 'running' | 'writing' | 'published' | 'noReasons' | 'draftChanged' | 'failed'
   error?: unknown
+  /** 沒有立場和理由的原因；不知道原因就沒有這一欄 */
+  why?: WhyNoReasons
+  /** 按下發布時的草稿版本：「再試一次」只補那一版，不會把之後的修改發布出去 */
+  draftVersion?: string
   /** 發布成功但沒翻成的語言數：那些語言的學生看原文 */
   untranslated?: number
   /** 發布時翻譯還沒完成（unfinished），或讀不到結果、不知道有沒有完成（unknown） */
   translation?: 'unfinished' | 'unknown'
 }
+
+/** noConnection：沒有可用的 AI 連線；aiFailed：有連線，但 AI 這次沒有寫成；locked：已經有學生開始作答，不能再加 */
+export type WhyNoReasons = 'noConnection' | 'aiFailed' | 'locked'
 
 export const isRunning = (item: Publishing | undefined) => item?.step === 'running' || item?.step === 'writing'
 
@@ -63,7 +70,7 @@ export function dismissPublishing(id: string) {
  */
 export async function publishActivity(saved: View): Promise<void> {
   if (isRunning(items.get(saved.id))) return
-  const item = { courseId: saved.course_id, title: saved.draft.title }
+  const item = { courseId: saved.course_id, title: saved.draft.title, draftVersion: saved.draft_version }
   put(saved.id, { ...item, step: 'running' })
   try {
     const result = await send(saved, () => put(saved.id, { ...item, step: 'writing' }))
@@ -74,31 +81,46 @@ export async function publishActivity(saved: View): Promise<void> {
   }
 }
 
+/** 發布了但沒有立場和理由，再請 AI 寫一次；寫好就讓它上線。結果一樣看 `usePublishing`。 */
+export async function retryReasons(activityId: string, last: Publishing): Promise<void> {
+  if (isRunning(items.get(activityId))) return
+  const item = { courseId: last.courseId, title: last.title, draftVersion: last.draftVersion }
+  put(activityId, { ...item, step: 'writing' })
+  put(activityId, { ...item, ...await addReasons(activityId, () => sendPublish(activityId, last.draftVersion)) })
+}
+
+const sendPublish = (activityId: string, draftVersion?: string): Promise<View> =>
+  api(`/activities/${activityId}/publish`, 'POST', { draft_version: draftVersion })
+
+type Reasons = { step: 'published' } | { step: 'noReasons'; why?: WhyNoReasons }
 type Translation = Pick<Publishing, 'untranslated' | 'translation'>
-type Sent = Translation & { step: 'published' | 'noReasons' }
+type Sent = Translation & Reasons
 
 async function send(saved: View, writing: () => void): Promise<Sent> {
-  const publish = () => api(`/activities/${saved.id}/publish`, 'POST', { draft_version: saved.draft_version })
+  const publish = () => sendPublish(saved.id, saved.draft_version)
   if (saved.status === 'draft') {
     writing()
-    const [written, translated] = await Promise.all([saved.expansion ? true : writeExpansion(saved.id), translate(saved.id)])
+    const [missing, translated] = await Promise.all([saved.expansion ? null : writeExpansion(saved.id), translate(saved.id)])
     await publish()
-    return { step: written ? 'published' : 'noReasons', ...translated }
+    return { ...(missing ? { step: 'noReasons', why: missing } : { step: 'published' }), ...translated }
   }
-  await publish()
+  // 系統題庫的題目不用 AI，發布時後端就帶入了
+  const live = await publish()
   writing()
-  const [step, translated] = await Promise.all([saved.expansion ? 'published' as const : addReasons(saved.id, publish), translate(saved.id)])
-  return { step, ...translated }
+  const [reasons, translated] = await Promise.all([saved.expansion || live.expansion ? { step: 'published' as const } : addReasons(saved.id, publish), translate(saved.id)])
+  return { ...reasons, ...translated }
 }
 
 /** 修改已經上線；之後的失敗（例如第一位學生開始作答）只會少了立場和理由 */
-async function addReasons(activityId: string, publish: () => Promise<unknown>): Promise<'published' | 'noReasons'> {
+async function addReasons(activityId: string, publish: () => Promise<unknown>): Promise<Reasons> {
   try {
-    if (!await writeExpansion(activityId)) return 'noReasons'
+    const missing = await writeExpansion(activityId)
+    if (missing) return { step: 'noReasons', why: missing }
     await publish()
-    return 'published'
-  } catch {
-    return 'noReasons'
+    return { step: 'published' }
+  } catch (error) {
+    const locked = ['EXPANSION_LOCKED', 'ACTIVITY_LOCKED', 'ACTIVITY_ACTION_UNAVAILABLE'].includes(errorCode(error) ?? '')
+    return { step: 'noReasons', ...(locked && { why: 'locked' }) }
   }
 }
 
@@ -117,13 +139,13 @@ async function translate(activityId: string): Promise<Translation> {
   }
 }
 
-/** Whether the AI wrote them in time. Only a 409 throws: locked, or the narrative changed meanwhile. */
-async function writeExpansion(activityId: string): Promise<boolean> {
+/** Why the AI did not write them in time, or null when it did. Only a 409 throws: locked, or the narrative changed meanwhile. */
+async function writeExpansion(activityId: string): Promise<WhyNoReasons | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const waited = new Promise<false>(resolve => { timer = setTimeout(() => resolve(false), EXPANSION_WAIT_MS) })
-  const written = api(`/activities/${activityId}/expansion`, 'POST').then(() => true, error => {
+  const waited = new Promise<WhyNoReasons>(resolve => { timer = setTimeout(() => resolve('aiFailed'), EXPANSION_WAIT_MS) })
+  const written = api(`/activities/${activityId}/expansion`, 'POST').then(() => null, (error): WhyNoReasons => {
     if (error instanceof ApiError && error.status === 409) throw error
-    return false
+    return errorCode(error) === 'EXPANSION_UNAVAILABLE' ? 'noConnection' : 'aiFailed'
   })
   try {
     return await Promise.race([written, waited])

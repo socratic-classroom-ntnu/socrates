@@ -130,6 +130,13 @@ const teach: Shape<typeof zhHant> = {
     body: 'Course pages, question writing, and student viewpoints for teachers only work on a computer for now. Please sign in to the same account on a computer.',
     back: 'Back to home',
   },
+  noReasonsWhy: {
+    noConnection: 'There is no working AI connection to write them with.',
+    settings: 'Go to AI connections',
+    aiFailed: 'The AI did not succeed this time.',
+    retry: 'Try again',
+    locked: 'A student has already started, so they can no longer be added to this activity.',
+  },
   cards: {
     translation: {
       unfinished: 'Translation has not finished; students who start before it does will see the original. Check “Other languages” in the activity.',
@@ -190,6 +197,7 @@ const teach: Shape<typeof zhHant> = {
     noMatch: 'No matching activities',
   },
   analysis: {
+    machineLabels: 'The names of the stances and reasons are machine translations',
     viewpoints: {
       title: 'Viewpoints students confirmed',
       count: '{{count}} students have a confirmed viewpoint',
@@ -198,7 +206,6 @@ const teach: Shape<typeof zhHant> = {
       confirmedScenarios: '{{count}} scenarios confirmed',
       confirmedScenarios_one: '{{count}} scenario confirmed',
       confirmedScenarios_other: '{{count}} scenarios confirmed',
-      conditions: 'Conditions: {{conditions}}',
       blank: '(Not explained yet)',
       showAll: 'Show all {{count}} students',
       showAll_one: 'Show {{count}} student',
@@ -401,6 +408,9 @@ const teach: Shape<typeof zhHant> = {
       show: 'Show translations',
       untranslated: '{{count}} not translated yet',
       offline: 'No AI connection is available, so this cannot be translated.',
+      off: 'Translation is switched off on this site, so the originals are shown.',
+      stop: 'Stop translating',
+      stopping: 'Stopping…',
       more: 'More translation options',
       force: 'Translate anyway',
       machine: 'Machine translation',

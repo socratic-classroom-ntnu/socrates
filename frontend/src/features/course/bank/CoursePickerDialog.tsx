@@ -6,6 +6,7 @@ import { Dialog } from '../../../components/Dialog'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError, RadioCards } from '../../../ui'
+import { shownName } from '../reading'
 import { BookmarkIcon } from './icons'
 import styles from './CoursePickerDialog.module.css'
 
@@ -83,7 +84,7 @@ export function CoursePickerDialog({ source, save, onClose }: Props) {
       onChange={setPicked}
       options={courses.map(course => ({
         value: course.id,
-        label: course.name,
+        label: shownName(course),
         description: t('picker.counts', {
           students: t('picker.students', { count: course.student_count }),
           activities: t('picker.activities', { count: course.activity_count }),

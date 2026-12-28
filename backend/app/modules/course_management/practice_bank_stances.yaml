@@ -1,0 +1,3731 @@
+# 系統題庫每一題的立場與理由，事先寫好、審過：發布題庫題目、或學生在「我的對話」開新練習時直接帶入，不需要 AI。
+# 服務啟動時載入並驗證，缺一題、多一題、少一種語言或格式不合，服務就起不來（course_management/bank_stances.py）。
+#
+# 每題（id 對應 practice_bank.yaml，順序也相同）：
+#   tutor_goal   一句：這個活動要讓學生照見什麼
+#   probe_hints  導師可以直接用的追問，每句只問一件事
+#   stances      2–6 個立場，彼此不重疊；題目容得下「看情況」時要有條件式的立場
+#   reasons      8–12 個理由，只說「在意什麼」，不偏向任何立場；不寫「其他」，後端會自己補
+# 每段文字四種語言都要有。id（s1…、r1…）依順序產生，所以四種語言的 id 與順序一定相同。
+# 理由的 label 任何語言最多 40 個字元，中文盡量 10 字以內。改題目時這裡要一起檢查。
+
+- id: llm-school
+  tutor_goal:
+    zh-Hant: 讓學生照見自己認為學習最重要的是什麼，以及工具幫到哪裡還算是自己的學習。
+    zh-Hans: 让学生照见自己认为学习最重要的是什么，以及工具帮到哪里还算是自己的学习。
+    en: Help students see what they think matters most in learning, and how far a tool can help before the learning stops being their own.
+    es: Que los estudiantes vean qué es para ellos lo más importante de aprender y hasta dónde puede ayudar una herramienta sin que el aprendizaje deje de ser suyo.
+  probe_hints:
+  - zh-Hant: 對你來說，什麼樣的使用算是「輔助」？
+    zh-Hans: 对你来说，什么样的使用算是“辅助”？
+    en: For you, what kind of use counts as "help"?
+    es: Para ti, ¿qué tipo de uso cuenta como «apoyo»?
+  - zh-Hant: 作業和考試，在這件事上對你來說一樣嗎？
+    zh-Hans: 作业和考试，在这件事上对你来说一样吗？
+    en: On this question, are homework and exams the same for you?
+    es: En este tema, ¿las tareas y los exámenes son lo mismo para ti?
+  - zh-Hant: 如果一個同學用了、另一個沒用，你會怎麼看他們的成績？
+    zh-Hans: 如果一个同学用了、另一个没用，你会怎么看他们的成绩？
+    en: If one classmate used it and another did not, how would you see their grades?
+    es: Si un compañero lo usó y otro no, ¿cómo verías sus notas?
+  - zh-Hant: 你希望自己離開學校時，學會了什麼？
+    zh-Hans: 你希望自己离开学校时，学会了什么？
+    en: What do you hope to have learned by the time you leave school?
+    es: ¿Qué te gustaría haber aprendido cuando termines la escuela?
+  stances:
+  - label:
+      zh-Hant: 作業和考試都開放
+      zh-Hans: 作业和考试都开放
+      en: Allow it for homework and exams
+      es: Permitirlo en tareas y exámenes
+    description:
+      zh-Hant: 語言模型已經是日常工具，學校的作業和考試都應該讓學生使用，並教他們怎麼用。
+      zh-Hans: 语言模型已经是日常工具，学校的作业和考试都应该让学生使用，并教他们怎么用。
+      en: Language models are already everyday tools, so students should be able to use them in both homework and exams and be taught how.
+      es: Los modelos de lenguaje ya son herramientas cotidianas, así que deberían poder usarse tanto en tareas como en exámenes, enseñando a hacerlo.
+  - label:
+      zh-Hant: 作業開放，考試不開放
+      zh-Hans: 作业开放，考试不开放
+      en: Homework yes, exams no
+      es: Tareas sí, exámenes no
+    description:
+      zh-Hant: 平常練習可以有工具幫忙，但考試要看的是學生自己會什麼，兩者應該分開。
+      zh-Hans: 平常练习可以有工具帮忙，但考试要看的是学生自己会什么，两者应该分开。
+      en: Practice can have a tool's help, but an exam is meant to show what students can do on their own, so the two should be treated separately.
+      es: Al practicar se puede contar con ayuda, pero un examen debe mostrar lo que cada quien sabe hacer por sí mismo; conviene separarlos.
+  - label:
+      zh-Hant: 作業和考試都不開放
+      zh-Hans: 作业和考试都不开放
+      en: Not for homework or exams
+      es: Ni en tareas ni en exámenes
+    description:
+      zh-Hant: 學習要靠自己想、自己寫，工具代勞會讓這個過程消失，所以兩者都不該使用。
+      zh-Hans: 学习要靠自己想、自己写，工具代劳会让这个过程消失，所以两者都不该使用。
+      en: Learning comes from thinking and writing by yourself, and a tool that does it for you removes that process, so neither should allow it.
+      es: Se aprende pensando y escribiendo por cuenta propia; si la herramienta lo hace, ese proceso desaparece, así que no debería usarse en ninguno.
+  - label:
+      zh-Hant: 看學什麼、怎麼用
+      zh-Hans: 看学什么、怎么用
+      en: Depends on the subject and the use
+      es: Depende de la materia y del uso
+    description:
+      zh-Hant: 不用作業或考試來分，而是看這一科要練的能力、學生的年級，以及是拿來問問題還是直接要答案。
+      zh-Hans: 不用作业或考试来分，而是看这一科要练的能力、学生的年级，以及是拿来问问题还是直接要答案。
+      en: The line is not homework versus exams but which skill is being practiced, how old the students are, and whether they ask questions or just take answers.
+      es: La línea no es tarea o examen, sino qué habilidad se practica, la edad de los estudiantes y si se usa para preguntar o para copiar la respuesta.
+  reasons:
+  - label:
+      zh-Hant: 自己思考的過程
+      zh-Hans: 自己思考的过程
+      en: Thinking it through yourself
+      es: Pensar por uno mismo
+    description:
+      zh-Hant: 在意答案是不是自己一步步想出來的。
+      zh-Hans: 在意答案是不是自己一步步想出来的。
+      en: Cares whether the answer was worked out step by step by the student.
+      es: Le importa si la respuesta se elaboró paso a paso por cuenta propia.
+  - label:
+      zh-Hant: 同學之間公不公平
+      zh-Hans: 同学之间公不公平
+      en: Fairness among classmates
+      es: Justicia entre compañeros
+    description:
+      zh-Hant: 在意大家是不是在差不多的條件下被比較。
+      zh-Hans: 在意大家是不是在差不多的条件下被比较。
+      en: Cares whether everyone is compared under similar conditions.
+      es: Le importa que se compare a todos en condiciones parecidas.
+  - label:
+      zh-Hant: 成績代表什麼
+      zh-Hans: 成绩代表什么
+      en: What a grade stands for
+      es: Qué representa la nota
+    description:
+      zh-Hant: 在意分數反映的是誰的能力、什麼能力。
+      zh-Hans: 在意分数反映的是谁的能力、什么能力。
+      en: Cares about whose ability, and which ability, a grade reflects.
+      es: Le importa de quién es la capacidad que refleja la nota y cuál es.
+  - label:
+      zh-Hant: 未來用不用得到
+      zh-Hans: 未来用不用得到
+      en: Usefulness later on
+      es: Utilidad en el futuro
+    description:
+      zh-Hant: 在意學校學的和以後工作、生活需要的有沒有關係。
+      zh-Hans: 在意学校学的和以后工作、生活需要的有没有关系。
+      en: Cares how school learning relates to what work and life will require.
+      es: Le importa la relación entre lo que se aprende y lo que pedirán el trabajo y la vida.
+  - label:
+      zh-Hant: 學習的效率
+      zh-Hans: 学习的效率
+      en: Learning efficiency
+      es: Eficiencia al aprender
+    description:
+      zh-Hant: 在意花的時間和真正學到的東西成不成比例。
+      zh-Hans: 在意花的时间和真正学到的东西成不成比例。
+      en: Cares whether the time spent matches what is actually learned.
+      es: Le importa que el tiempo dedicado se corresponda con lo aprendido.
+  - label:
+      zh-Hant: 內容正不正確
+      zh-Hans: 内容正不正确
+      en: Whether the content is right
+      es: Si el contenido es correcto
+    description:
+      zh-Hant: 在意語言模型說的對不對，學生能不能分辨。
+      zh-Hans: 在意语言模型说的对不对，学生能不能分辨。
+      en: Cares whether what the model says is correct and whether students can tell.
+      es: Le importa si lo que dice el modelo es cierto y si se sabe distinguir.
+  - label:
+      zh-Hant: 誠不誠實
+      zh-Hans: 诚不诚实
+      en: Being honest about help
+      es: Honestidad sobre la ayuda
+    description:
+      zh-Hant: 在意有沒有說清楚哪些是自己做的、哪些是工具做的。
+      zh-Hans: 在意有没有说清楚哪些是自己做的、哪些是工具做的。
+      en: Cares about saying clearly which parts are your own and which came from the tool.
+      es: Le importa dejar claro qué parte es propia y qué parte hizo la herramienta.
+  - label:
+      zh-Hant: 會不會太依賴
+      zh-Hans: 会不会太依赖
+      en: Dependence on the tool
+      es: Dependencia de la herramienta
+    description:
+      zh-Hant: 在意沒有工具的時候，自己還做不做得到。
+      zh-Hans: 在意没有工具的时候，自己还做不做得到。
+      en: Cares whether you could still do it when the tool is not there.
+      es: Le importa si uno sabría hacerlo cuando no la tenga.
+  - label:
+      zh-Hant: 規則管不管得住
+      zh-Hans: 规则管不管得住
+      en: Whether rules can be enforced
+      es: Si la norma se puede aplicar
+    description:
+      zh-Hant: 在意學校訂的規定實際上能不能執行、查不查得出來。
+      zh-Hans: 在意学校定的规定实际上能不能执行、查不查得出来。
+      en: Cares whether a school rule can really be carried out and checked.
+      es: Le importa que una regla escolar se pueda cumplir y comprobar de verdad.
+- id: trolley
+  tutor_goal:
+    zh-Hant: 讓學生照見自己判斷對錯時，看重的是結果、行為本身，還是自己在其中的角色。
+    zh-Hans: 让学生照见自己判断对错时，看重的是结果、行为本身，还是自己在其中的角色。
+    en: Help students see whether they judge right and wrong by the outcome, by the act itself, or by their own part in it.
+    es: Que los estudiantes vean si juzgan lo correcto por el resultado, por el acto en sí o por su propio papel en lo que ocurre.
+  probe_hints:
+  - zh-Hant: 拉下拉桿和站著不動，對你來說有差別嗎？
+    zh-Hans: 拉下拉杆和站着不动，对你来说有差别吗？
+    en: For you, is there a difference between pulling the lever and standing still?
+    es: Para ti, ¿hay diferencia entre tirar de la palanca y quedarse quieto?
+  - zh-Hant: 如果另一條軌道上的人是你認識的人，你的答案會變嗎？
+    zh-Hans: 如果另一条轨道上的人是你认识的人，你的答案会变吗？
+    en: If the person on the other track were someone you know, would your answer change?
+    es: Si la persona de la otra vía fuera alguien que conoces, ¿cambiaría tu respuesta?
+  - zh-Hant: 如果兩邊的人數改變，你的答案會變嗎？
+    zh-Hans: 如果两边的人数改变，你的答案会变吗？
+    en: If the numbers on each side changed, would your answer change?
+    es: Si cambiara el número de personas de cada lado, ¿cambiaría tu respuesta?
+  - zh-Hant: 事後有人問你為什麼這麼做，你會怎麼說？
+    zh-Hans: 事后有人问你为什么这么做，你会怎么说？
+    en: If someone asked you afterwards why you did it, what would you say?
+    es: Si después alguien te preguntara por qué lo hiciste, ¿qué dirías?
+  stances:
+  - label:
+      zh-Hant: 會拉下拉桿
+      zh-Hans: 会拉下拉杆
+      en: Pull the lever
+      es: Tirar de la palanca
+    description:
+      zh-Hant: 有機會讓受害的人變少，就應該動手，讓五個人活下來。
+      zh-Hans: 有机会让受害的人变少，就应该动手，让五个人活下来。
+      en: If you have the chance to reduce the number of people harmed, you should act so that five people live.
+      es: Si se puede reducir el número de víctimas, hay que actuar para que cinco personas vivan.
+  - label:
+      zh-Hant: 不會拉下拉桿
+      zh-Hans: 不会拉下拉杆
+      en: Not pull the lever
+      es: No tirar de la palanca
+    description:
+      zh-Hant: 那名工人原本沒有危險，自己動手把電車轉向他，就是由自己造成他的死。
+      zh-Hans: 那名工人原本没有危险，自己动手把电车转向他，就是由自己造成他的死。
+      en: The one worker was not in danger; turning the trolley toward him yourself means causing his death.
+      es: Ese trabajador no corría peligro; desviar el tranvía hacia él es causar uno mismo su muerte.
+  - label:
+      zh-Hant: 看情況決定
+      zh-Hans: 看情况决定
+      en: Depends on the situation
+      es: Depende de la situación
+    description:
+      zh-Hant: 要看軌道上是誰、還有沒有時間警告他們等條件，不能只憑人數說會或不會。
+      zh-Hans: 要看轨道上是谁、还有没有时间警告他们等条件，不能只凭人数说会或不会。
+      en: It depends on who is on the tracks, whether there is time to warn them and so on; numbers alone do not settle it.
+      es: Depende de quiénes están en las vías, de si da tiempo a avisarles, etc.; el número por sí solo no lo decide.
+  reasons:
+  - label:
+      zh-Hant: 有多少人受害
+      zh-Hans: 有多少人受害
+      en: How many are harmed
+      es: Cuántas personas sufren daño
+    description:
+      zh-Hant: 在意最後死傷的人數。
+      zh-Hans: 在意最后死伤的人数。
+      en: Cares about the number of people hurt or killed in the end.
+      es: Le importa el número final de muertos y heridos.
+  - label:
+      zh-Hant: 是不是親手造成
+      zh-Hans: 是不是亲手造成
+      en: Causing it with your own hands
+      es: Causarlo con las propias manos
+    description:
+      zh-Hant: 在意傷害是不是出自自己的動作。
+      zh-Hans: 在意伤害是不是出自自己的动作。
+      en: Cares whether the harm comes from one's own action.
+      es: Le importa si el daño proviene de una acción propia.
+  - label:
+      zh-Hant: 不動手算不算選擇
+      zh-Hans: 不动手算不算选择
+      en: Whether doing nothing is a choice
+      es: Si no actuar es elegir
+    description:
+      zh-Hant: 在意站著不動的人要不要為結果負責。
+      zh-Hans: 在意站着不动的人要不要为结果负责。
+      en: Cares whether someone who stands still answers for the result.
+      es: Le importa si quien se queda quieto responde por el resultado.
+  - label:
+      zh-Hant: 每個人的命都重要
+      zh-Hans: 每个人的命都重要
+      en: The worth of each life
+      es: El valor de cada vida
+    description:
+      zh-Hant: 在意一個人的生命能不能拿來和別人比較。
+      zh-Hans: 在意一个人的生命能不能拿来和别人比较。
+      en: Cares whether one person's life can be weighed against others.
+      es: Le importa si la vida de una persona puede compararse con la de otras.
+  - label:
+      zh-Hant: 那個人原本沒事
+      zh-Hans: 那个人原本没事
+      en: The one who was not in danger
+      es: Quien no corría peligro
+    description:
+      zh-Hant: 在意把原本不在危險裡的人牽扯進來。
+      zh-Hans: 在意把原本不在危险里的人牵扯进来。
+      en: Cares about drawing in someone who was not at risk.
+      es: Le importa implicar a alguien que estaba fuera de peligro.
+  - label:
+      zh-Hant: 和那些人的關係
+      zh-Hans: 和那些人的关系
+      en: Your ties to the people
+      es: El vínculo con esas personas
+    description:
+      zh-Hant: 在意軌道上的人和自己是什麼關係。
+      zh-Hans: 在意轨道上的人和自己是什么关系。
+      en: Cares about how the people on the tracks are related to oneself.
+      es: Le importa qué relación tiene uno con quienes están en las vías.
+  - label:
+      zh-Hant: 能不能面對自己
+      zh-Hans: 能不能面对自己
+      en: Living with it afterwards
+      es: Vivir con ello después
+    description:
+      zh-Hant: 在意事後自己心裡過不過得去。
+      zh-Hans: 在意事后自己心里过不过得去。
+      en: Cares whether one can face oneself after the decision.
+      es: Le importa si uno podrá vivir en paz con la decisión.
+  - label:
+      zh-Hant: 有沒有權利決定
+      zh-Hans: 有没有权利决定
+      en: The right to decide
+      es: El derecho a decidir
+    description:
+      zh-Hant: 在意一個旁邊的人憑什麼決定誰死誰活。
+      zh-Hans: 在意一个旁边的人凭什么决定谁死谁活。
+      en: Cares what entitles a bystander to decide who lives and who dies.
+      es: Le importa con qué derecho alguien que pasaba por ahí decide quién vive y quién muere.
+- id: lie-to-save-friend
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看誠實：它是無論如何都要守的原則，還是要和它帶來的後果一起衡量。
+    zh-Hans: 让学生照见自己怎么看诚实：它是无论如何都要守的原则，还是要和它带来的后果一起衡量。
+    en: 'Help students see how they view honesty: a principle to keep no matter what, or something to weigh together with its consequences.'
+    es: 'Que los estudiantes vean cómo entienden la honestidad: un principio que se cumple siempre o algo que se sopesa con sus consecuencias.'
+  probe_hints:
+  - zh-Hant: 不回答和說謊，對你來說一樣嗎？
+    zh-Hans: 不回答和说谎，对你来说一样吗？
+    en: Is refusing to answer the same as lying, for you?
+    es: Para ti, ¿no contestar es lo mismo que mentir?
+  - zh-Hant: 如果你說了實話，你覺得自己對後來發生的事有責任嗎？
+    zh-Hans: 如果你说了实话，你觉得自己对后来发生的事有责任吗？
+    en: If you told the truth, would you feel responsible for what happened next?
+    es: Si dijeras la verdad, ¿te sentirías responsable de lo que pasara después?
+  - zh-Hant: 門外的人有沒有資格要求你說實話？
+    zh-Hans: 门外的人有没有资格要求你说实话？
+    en: Is the person at the door entitled to the truth from you?
+    es: ¿Tiene quien está en la puerta derecho a que le digas la verdad?
+  - zh-Hant: 換成一件比較小的事，你還會這樣選嗎？
+    zh-Hans: 换成一件比较小的事，你还会这样选吗？
+    en: If much less were at stake, would you still choose this?
+    es: Si se tratara de algo mucho menos grave, ¿elegirías lo mismo?
+  stances:
+  - label:
+      zh-Hant: 會說謊
+      zh-Hans: 会说谎
+      en: Lie
+      es: Mentir
+    description:
+      zh-Hant: 朋友的安全比說實話重要，騙一個想傷害他的人是可以的。
+      zh-Hans: 朋友的安全比说实话重要，骗一个想伤害他的人是可以的。
+      en: The friend's safety matters more than telling the truth, and deceiving someone who wants to hurt them is acceptable.
+      es: La seguridad del amigo importa más que decir la verdad, y es aceptable engañar a quien quiere hacerle daño.
+  - label:
+      zh-Hant: 不說謊，也不透露
+      zh-Hans: 不说谎，也不透露
+      en: Neither lie nor tell
+      es: Ni mentir ni revelarlo
+    description:
+      zh-Hant: 不講假話，但可以拒絕回答、不開門或找人幫忙，用別的方法保護朋友。
+      zh-Hans: 不讲假话，但可以拒绝回答、不开门或找人帮忙，用别的方法保护朋友。
+      en: Say nothing false, but refuse to answer, keep the door shut or get help, protecting the friend another way.
+      es: No decir nada falso, pero negarse a contestar, no abrir o pedir ayuda, y proteger al amigo de otra manera.
+  - label:
+      zh-Hant: 照實回答
+      zh-Hans: 照实回答
+      en: Answer truthfully
+      es: Decir la verdad
+    description:
+      zh-Hant: 誠實是不能因為後果而放下的原則，對方要做什麼由他自己負責。
+      zh-Hans: 诚实是不能因为后果而放下的原则，对方要做什么由他自己负责。
+      en: Honesty is a principle that consequences do not cancel; what the other person then does is their own responsibility.
+      es: La honestidad es un principio que no se abandona por las consecuencias; de lo que haga la otra persona responde ella.
+  - label:
+      zh-Hant: 看情況決定
+      zh-Hans: 看情况决定
+      en: Depends on the situation
+      es: Depende de la situación
+    description:
+      zh-Hant: 要看危險有多真實、朋友做了什麼、有沒有其他辦法，才決定要不要說謊。
+      zh-Hans: 要看危险有多真实、朋友做了什么、有没有其他办法，才决定要不要说谎。
+      en: Whether to lie depends on how real the danger is, what the friend did and whether there is another way.
+      es: Mentir o no depende de lo real que sea el peligro, de qué hizo el amigo y de si hay otra salida.
+  reasons:
+  - label:
+      zh-Hant: 朋友的安全
+      zh-Hans: 朋友的安全
+      en: The friend's safety
+      es: La seguridad del amigo
+    description:
+      zh-Hant: 在意朋友會不會受到傷害。
+      zh-Hans: 在意朋友会不会受到伤害。
+      en: Cares whether the friend will be hurt.
+      es: Le importa si el amigo sufrirá daño.
+  - label:
+      zh-Hant: 說實話這個原則
+      zh-Hans: 说实话这个原则
+      en: Truthfulness as a principle
+      es: Decir la verdad como principio
+    description:
+      zh-Hant: 在意說假話這件事本身對不對。
+      zh-Hans: 在意说假话这件事本身对不对。
+      en: Cares whether saying something false is right in itself.
+      es: Le importa si decir algo falso está bien en sí mismo.
+  - label:
+      zh-Hant: 朋友的信任
+      zh-Hans: 朋友的信任
+      en: The friend's trust
+      es: La confianza del amigo
+    description:
+      zh-Hant: 在意朋友把自己交給你，你怎麼回應。
+      zh-Hans: 在意朋友把自己交给你，你怎么回应。
+      en: Cares how you answer the trust of someone who came to you.
+      es: Le importa cómo se responde a quien confió en uno.
+  - label:
+      zh-Hant: 對方的意圖
+      zh-Hans: 对方的意图
+      en: The asker's intention
+      es: La intención de quien pregunta
+    description:
+      zh-Hant: 在意問話的人想拿答案去做什麼。
+      zh-Hans: 在意问话的人想拿答案去做什么。
+      en: Cares what the person asking wants to do with the answer.
+      es: Le importa qué quiere hacer esa persona con la respuesta.
+  - label:
+      zh-Hant: 誰該負責
+      zh-Hans: 谁该负责
+      en: Who is responsible
+      es: Quién es responsable
+    description:
+      zh-Hant: 在意傷害發生時，責任在動手的人還是回答的人。
+      zh-Hans: 在意伤害发生时，责任在动手的人还是回答的人。
+      en: Cares whether harm is on the one who does it or the one who answered.
+      es: Le importa si el daño recae en quien lo comete o en quien contestó.
+  - label:
+      zh-Hant: 自己和家裡的安全
+      zh-Hans: 自己和家里的安全
+      en: Your own safety
+      es: La propia seguridad
+    description:
+      zh-Hant: 在意回答之後自己會不會遇到危險。
+      zh-Hans: 在意回答之后自己会不会遇到危险。
+      en: Cares whether one's own home will be in danger after the answer.
+      es: Le importa si uno mismo correrá peligro tras responder.
+  - label:
+      zh-Hant: 有沒有其他辦法
+      zh-Hans: 有没有其他办法
+      en: Whether there is another way
+      es: Si hay otra salida
+    description:
+      zh-Hant: 在意除了說謊和說實話，還能怎麼做。
+      zh-Hans: 在意除了说谎和说实话，还能怎么做。
+      en: Cares what can be done besides lying or telling the truth.
+      es: Le importa qué se puede hacer aparte de mentir o decir la verdad.
+  - label:
+      zh-Hant: 開了先例以後
+      zh-Hans: 开了先例以后
+      en: What it leads to
+      es: A qué lleva después
+    description:
+      zh-Hant: 在意這次破例，以後會不會更容易說謊。
+      zh-Hans: 在意这次破例，以后会不会更容易说谎。
+      en: Cares whether an exception now makes lying easier later.
+      es: Le importa si una excepción hoy hace más fácil mentir mañana.
+- id: ship-of-theseus
+  tutor_goal:
+    zh-Hant: 讓學生照見自己用什麼判斷一個東西「還是它」：材料、形狀、用途、歷史，還是人們怎麼看它。
+    zh-Hans: 让学生照见自己用什么判断一个东西“还是它”：材料、形状、用途、历史，还是人们怎么看它。
+    en: 'Help students see what makes something "still itself" for them: its material, shape, use, history, or how people regard it.'
+    es: 'Que los estudiantes vean qué hace que algo «siga siendo lo mismo» para ellos: el material, la forma, el uso, la historia o cómo lo ve la gente.'
+  probe_hints:
+  - zh-Hant: 換掉第一塊和換掉最後一塊，對你來說有差別嗎？
+    zh-Hans: 换掉第一块和换掉最后一块，对你来说有差别吗？
+    en: For you, is there a difference between replacing the first plank and replacing the last one?
+    es: Para ti, ¿hay diferencia entre cambiar la primera tabla y cambiar la última?
+  - zh-Hant: 如果把拆下來的舊木板重新組成一艘船，哪一艘才是原來的？
+    zh-Hans: 如果把拆下来的旧木板重新组成一艘船，哪一艘才是原来的？
+    en: If the old planks were put together into a ship again, which one would be the original?
+    es: Si con las tablas viejas se armara otro barco, ¿cuál sería el original?
+  - zh-Hant: 一次全部換掉和慢慢換掉，對你來說一樣嗎？
+    zh-Hans: 一次全部换掉和慢慢换掉，对你来说一样吗？
+    en: Is replacing everything at once the same as replacing it slowly, for you?
+    es: Para ti, ¿es igual cambiarlo todo de golpe que poco a poco?
+  - zh-Hant: 你覺得現在的你和小時候的你是同一個人嗎？為什麼？
+    zh-Hans: 你觉得现在的你和小时候的你是同一个人吗？为什么？
+    en: Do you think you are the same person as when you were small? Why?
+    es: ¿Crees que eres la misma persona que cuando eras pequeño? ¿Por qué?
+  stances:
+  - label:
+      zh-Hant: 還是同一艘船
+      zh-Hans: 还是同一艘船
+      en: Still the same ship
+      es: Sigue siendo el mismo barco
+    description:
+      zh-Hant: 船的樣子、用途和一路走來的歷史都接續著，換木板只是修理。
+      zh-Hans: 船的样子、用途和一路走来的历史都接续着，换木板只是修理。
+      en: Its form, its use and its history carry on without a break; changing planks is only repair.
+      es: Su forma, su uso y su historia continúan sin interrupción; cambiar tablas es solo repararlo.
+  - label:
+      zh-Hant: 不是同一艘船
+      zh-Hans: 不是同一艘船
+      en: Not the same ship
+      es: Ya no es el mismo barco
+    description:
+      zh-Hant: 原本的木板一塊都不剩，現在的是一艘樣子相同的新船。
+      zh-Hans: 原本的木板一块都不剩，现在的是一艘样子相同的新船。
+      en: Not one original plank is left; what is there now is a new ship that looks the same.
+      es: No queda ninguna tabla original; lo que hay es un barco nuevo con el mismo aspecto.
+  - label:
+      zh-Hant: 看「同一艘」指什麼
+      zh-Hans: 看“同一艘”指什么
+      en: Depends on what "same" means
+      es: Depende de qué es «el mismo»
+    description:
+      zh-Hant: 從材料來看不是，從用途或歷史來看是，答案跟著標準改變。
+      zh-Hans: 从材料来看不是，从用途或历史来看是，答案跟着标准改变。
+      en: By material it is not, by use or history it is; the answer changes with the standard.
+      es: Por el material no lo es, por el uso o la historia sí; la respuesta cambia según el criterio.
+  reasons:
+  - label:
+      zh-Hant: 原本的材料
+      zh-Hans: 原本的材料
+      en: The original material
+      es: El material original
+    description:
+      zh-Hant: 在意組成它的東西還是不是原來的。
+      zh-Hans: 在意组成它的东西还是不是原来的。
+      en: Cares whether it is made of what it was made of.
+      es: Le importa si sigue hecho de lo mismo.
+  - label:
+      zh-Hant: 樣子和結構
+      zh-Hans: 样子和结构
+      en: Shape and structure
+      es: La forma y la estructura
+    description:
+      zh-Hant: 在意形狀和組合方式有沒有保持。
+      zh-Hans: 在意形状和组合方式有没有保持。
+      en: Cares whether the form and the way it is put together are kept.
+      es: Le importa si se conservan la forma y el modo en que está armado.
+  - label:
+      zh-Hant: 用途有沒有變
+      zh-Hans: 用途有没有变
+      en: What it is used for
+      es: Para qué sirve
+    description:
+      zh-Hant: 在意它是不是還在做同樣的事。
+      zh-Hans: 在意它是不是还在做同样的事。
+      en: Cares whether it still does the same job.
+      es: Le importa si sigue cumpliendo la misma función.
+  - label:
+      zh-Hant: 一路的歷史
+      zh-Hans: 一路的历史
+      en: Its unbroken history
+      es: Su historia continua
+    description:
+      zh-Hant: 在意它經歷過的事有沒有接續下來。
+      zh-Hans: 在意它经历过的事有没有接续下来。
+      en: Cares whether what it went through carries on.
+      es: Le importa si continúa lo que ha vivido.
+  - label:
+      zh-Hant: 改變是快還是慢
+      zh-Hans: 改变是快还是慢
+      en: How gradual the change is
+      es: Si el cambio es gradual
+    description:
+      zh-Hant: 在意一次換掉和一點一點換掉的差別。
+      zh-Hans: 在意一次换掉和一点一点换掉的差别。
+      en: Cares about the difference between all at once and bit by bit.
+      es: Le importa la diferencia entre cambiar de golpe y poco a poco.
+  - label:
+      zh-Hant: 人們怎麼稱呼它
+      zh-Hans: 人们怎么称呼它
+      en: What people call it
+      es: Cómo lo llama la gente
+    description:
+      zh-Hant: 在意大家是不是還把它當成那艘船。
+      zh-Hans: 在意大家是不是还把它当成那艘船。
+      en: Cares whether people still take it to be that ship.
+      es: Le importa si la gente lo sigue considerando ese barco.
+  - label:
+      zh-Hant: 界線在哪裡
+      zh-Hans: 界线在哪里
+      en: Where the line is
+      es: Dónde está el límite
+    description:
+      zh-Hant: 在意能不能說出從哪一塊開始不一樣。
+      zh-Hans: 在意能不能说出从哪一块开始不一样。
+      en: Cares whether one can say at which plank it changed.
+      es: Le importa si se puede decir en qué tabla cambió.
+  - label:
+      zh-Hant: 對船的感情
+      zh-Hans: 对船的感情
+      en: Feelings for the ship
+      es: El apego al barco
+    description:
+      zh-Hant: 在意人和這艘船之間的記憶與意義。
+      zh-Hans: 在意人和这艘船之间的记忆与意义。
+      en: Cares about the memories and meaning people share with it.
+      es: Le importan los recuerdos y el sentido que tiene para la gente.
+- id: experience-machine
+  tutor_goal:
+    zh-Hant: 讓學生照見自己想要的是幸福的感覺，還是真實發生的生活，以及兩者為什麼重要。
+    zh-Hans: 让学生照见自己想要的是幸福的感觉，还是真实发生的生活，以及两者为什么重要。
+    en: Help students see whether they want the feeling of happiness or a life that really happens, and why each matters.
+    es: Que los estudiantes vean si quieren la sensación de felicidad o una vida que ocurra de verdad, y por qué importa cada una.
+  probe_hints:
+  - zh-Hant: 如果接上之後你不會知道那是假的，還有差別嗎？
+    zh-Hans: 如果接上之后你不会知道那是假的，还有差别吗？
+    en: If you would not know it was fake once plugged in, would it still matter?
+    es: Si una vez conectado no supieras que es falso, ¿seguiría importando?
+  - zh-Hant: 你說的「真的」，是指什麼是真的？
+    zh-Hans: 你说的“真的”，是指什么是真的？
+    en: When you say "real", what is it that has to be real?
+    es: Cuando dices «real», ¿qué es lo que tiene que ser real?
+  - zh-Hant: 有沒有什麼辛苦的事，是你不想拿掉的？
+    zh-Hans: 有没有什么辛苦的事，是你不想拿掉的？
+    en: Is there anything hard in your life that you would not want taken away?
+    es: ¿Hay algo difícil de tu vida que no querrías quitar?
+  - zh-Hant: 如果隨時可以拔掉，你的答案會變嗎？
+    zh-Hans: 如果随时可以拔掉，你的答案会变吗？
+    en: If you could unplug at any time, would your answer change?
+    es: Si pudieras desconectarte cuando quisieras, ¿cambiaría tu respuesta?
+  stances:
+  - label:
+      zh-Hant: 會接上
+      zh-Hans: 会接上
+      en: Plug in
+      es: Conectarse
+    description:
+      zh-Hant: 一輩子感到幸福就是好的人生，感受是真的，來源是不是真的沒那麼重要。
+      zh-Hans: 一辈子感到幸福就是好的人生，感受是真的，来源是不是真的没那么重要。
+      en: A lifetime of feeling happy is a good life; the feeling is real, and whether its source is real matters less.
+      es: Sentirse feliz toda la vida es una buena vida; la sensación es real, y que su origen lo sea importa menos.
+  - label:
+      zh-Hant: 不會接上
+      zh-Hans: 不会接上
+      en: Not plug in
+      es: No conectarse
+    description:
+      zh-Hant: 想要的是真的做到、真的認識別人，只有感覺而沒有真實發生的事並不夠。
+      zh-Hans: 想要的是真的做到、真的认识别人，只有感觉而没有真实发生的事并不够。
+      en: What matters is really doing things and really knowing people; feelings without real events are not enough.
+      es: Lo que cuenta es hacer cosas y conocer a gente de verdad; sentir sin que nada ocurra no basta.
+  - label:
+      zh-Hant: 看情況決定
+      zh-Hans: 看情况决定
+      en: Depends on the situation
+      es: Depende de la situación
+    description:
+      zh-Hant: 要看能不能隨時離開、現在的生活有多痛苦、身邊的人怎麼辦，才決定接不接。
+      zh-Hans: 要看能不能随时离开、现在的生活有多痛苦、身边的人怎么办，才决定接不接。
+      en: It depends on whether you can leave, how painful life is now and what happens to the people around you.
+      es: Depende de si se puede salir, de cuánto se sufre ahora y de qué pasa con las personas cercanas.
+  reasons:
+  - label:
+      zh-Hant: 感覺幸福
+      zh-Hans: 感觉幸福
+      en: Feeling happy
+      es: Sentirse feliz
+    description:
+      zh-Hant: 在意自己每天過得快不快樂。
+      zh-Hans: 在意自己每天过得快不快乐。
+      en: Cares whether each day feels happy.
+      es: Le importa sentirse bien cada día.
+  - label:
+      zh-Hant: 事情是不是真的
+      zh-Hans: 事情是不是真的
+      en: Whether it really happens
+      es: Que ocurra de verdad
+    description:
+      zh-Hant: 在意經歷的事有沒有真的發生。
+      zh-Hans: 在意经历的事有没有真的发生。
+      en: Cares whether what is experienced actually takes place.
+      es: Le importa si lo que se vive sucede realmente.
+  - label:
+      zh-Hant: 自己做到的成就
+      zh-Hans: 自己做到的成就
+      en: Achieving it yourself
+      es: Lograrlo por uno mismo
+    description:
+      zh-Hant: 在意成果是不是靠自己努力來的。
+      zh-Hans: 在意成果是不是靠自己努力来的。
+      en: Cares whether results come from one's own effort.
+      es: Le importa que los logros vengan del propio esfuerzo.
+  - label:
+      zh-Hant: 和別人的關係
+      zh-Hans: 和别人的关系
+      en: Bonds with others
+      es: Los lazos con otros
+    description:
+      zh-Hant: 在意相處的對象是不是真的人。
+      zh-Hans: 在意相处的对象是不是真的人。
+      en: Cares whether the people one is with are real.
+      es: Le importa si las personas con quienes se convive son reales.
+  - label:
+      zh-Hant: 能不能自己選擇
+      zh-Hans: 能不能自己选择
+      en: Being able to choose
+      es: Poder elegir
+    description:
+      zh-Hant: 在意人生的方向是不是由自己決定。
+      zh-Hans: 在意人生的方向是不是由自己决定。
+      en: Cares whether one directs one's own life.
+      es: Le importa decidir uno mismo el rumbo de su vida.
+  - label:
+      zh-Hant: 痛苦有沒有意義
+      zh-Hans: 痛苦有没有意义
+      en: Whether pain has meaning
+      es: Si el dolor tiene sentido
+    description:
+      zh-Hant: 在意難過和挫折是不是人生需要的一部分。
+      zh-Hans: 在意难过和挫折是不是人生需要的一部分。
+      en: Cares whether sorrow and setbacks are a needed part of life.
+      es: Le importa si la tristeza y los tropiezos son parte necesaria de la vida.
+  - label:
+      zh-Hant: 知不知道是假的
+      zh-Hans: 知不知道是假的
+      en: Knowing that it is fake
+      es: Saber que es falso
+    description:
+      zh-Hant: 在意自己清不清楚身在機器裡。
+      zh-Hans: 在意自己清不清楚身在机器里。
+      en: Cares whether one is aware of being in the machine.
+      es: Le importa si uno es consciente de estar en la máquina.
+  - label:
+      zh-Hant: 留下來的人
+      zh-Hans: 留下来的人
+      en: Those left behind
+      es: Quienes se quedan fuera
+    description:
+      zh-Hant: 在意接上之後，家人朋友會怎麼樣。
+      zh-Hans: 在意接上之后，家人朋友会怎么样。
+      en: Cares what happens to family and friends afterwards.
+      es: Le importa qué será de la familia y los amigos.
+- id: footbridge
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看「用一個人救更多人」，以及親手推人和其他做法的差別在哪裡。
+    zh-Hans: 让学生照见自己怎么看“用一个人救更多人”，以及亲手推人和其他做法的差别在哪里。
+    en: Help students see how they view using one person to save more, and what makes pushing someone different from other ways of acting.
+    es: Que los estudiantes vean qué piensan de usar a una persona para salvar a más, y en qué se diferencia empujar a alguien de otras maneras de actuar.
+  probe_hints:
+  - zh-Hant: 如果不用碰到他，只要按一個按鈕，你的答案會變嗎？
+    zh-Hans: 如果不用碰到他，只要按一个按钮，你的答案会变吗？
+    en: If you did not have to touch him, only press a button, would your answer change?
+    es: Si no tuvieras que tocarlo, solo pulsar un botón, ¿cambiaría tu respuesta?
+  - zh-Hant: 這個陌生人和軌道上的五個人，處境對你來說有差別嗎？
+    zh-Hans: 这个陌生人和轨道上的五个人，处境对你来说有差别吗？
+    en: For you, is the stranger's situation different from that of the five on the track?
+    es: Para ti, ¿la situación del desconocido es distinta de la de las cinco personas de la vía?
+  - zh-Hant: 如果他自己願意呢？
+    zh-Hans: 如果他自己愿意呢？
+    en: What if he were willing?
+    es: ¿Y si él estuviera dispuesto?
+  - zh-Hant: 不管推或不推，你覺得自己對結果有責任嗎？
+    zh-Hans: 不管推或不推，你觉得自己对结果有责任吗？
+    en: Whether you push or not, do you feel responsible for the result?
+    es: Lo empujes o no, ¿te sientes responsable del resultado?
+  stances:
+  - label:
+      zh-Hant: 會推
+      zh-Hans: 会推
+      en: Push him
+      es: Empujarlo
+    description:
+      zh-Hant: 五個人的生命比一個人多，能擋住電車就應該做。
+      zh-Hans: 五个人的生命比一个人多，能挡住电车就应该做。
+      en: Five lives are more than one; if this stops the trolley, it should be done.
+      es: Cinco vidas son más que una; si eso detiene el tranvía, hay que hacerlo.
+  - label:
+      zh-Hant: 不會推
+      zh-Hans: 不会推
+      en: Not push him
+      es: No empujarlo
+    description:
+      zh-Hant: 不能把一個人當成擋車的工具，親手殺人是不可以的，就算能救更多人。
+      zh-Hans: 不能把一个人当成挡车的工具，亲手杀人是不可以的，就算能救更多人。
+      en: A person must not be used as a tool to stop a trolley; killing by hand is not acceptable even to save more people.
+      es: No se puede usar a una persona como herramienta para frenar el tranvía; matar con las propias manos no es aceptable ni para salvar a más.
+  - label:
+      zh-Hant: 看情況決定
+      zh-Hans: 看情况决定
+      en: Depends on the situation
+      es: Depende de la situación
+    description:
+      zh-Hant: 要看他是否願意、一定擋得住嗎、要救的有多少人等條件，才決定推不推。
+      zh-Hans: 要看他是否愿意、一定挡得住吗、要救的有多少人等条件，才决定推不推。
+      en: It depends on whether he is willing, whether it would surely work and how many would be saved.
+      es: Depende de si él acepta, de si es seguro que funcione y de cuántas personas se salvarían.
+  reasons:
+  - label:
+      zh-Hant: 能救多少人
+      zh-Hans: 能救多少人
+      en: How many can be saved
+      es: Cuántos se pueden salvar
+    description:
+      zh-Hant: 在意最後活下來的人數。
+      zh-Hans: 在意最后活下来的人数。
+      en: Cares about how many people survive in the end.
+      es: Le importa cuántas personas sobreviven al final.
+  - label:
+      zh-Hant: 把人當成工具
+      zh-Hans: 把人当成工具
+      en: Using a person as a tool
+      es: Usar a alguien como medio
+    description:
+      zh-Hant: 在意一個人是不是被拿來達成別的目的。
+      zh-Hans: 在意一个人是不是被拿来达成别的目的。
+      en: Cares whether someone is being used for another purpose.
+      es: Le importa si se utiliza a una persona para otro fin.
+  - label:
+      zh-Hant: 親手推的感受
+      zh-Hans: 亲手推的感受
+      en: Doing it with your own hands
+      es: Hacerlo con las propias manos
+    description:
+      zh-Hant: 在意直接用身體傷害人這件事。
+      zh-Hans: 在意直接用身体伤害人这件事。
+      en: Cares about harming someone directly with one's body.
+      es: Le importa dañar a alguien directamente, con el propio cuerpo.
+  - label:
+      zh-Hant: 他有沒有同意
+      zh-Hans: 他有没有同意
+      en: Whether he agreed
+      es: Si él lo aceptó
+    description:
+      zh-Hant: 在意那個人自己願不願意。
+      zh-Hans: 在意那个人自己愿不愿意。
+      en: Cares whether the man himself is willing.
+      es: Le importa si esa persona está dispuesta.
+  - label:
+      zh-Hant: 他本來沒有關係
+      zh-Hans: 他本来没有关系
+      en: He was not involved
+      es: Él no tenía que ver
+    description:
+      zh-Hant: 在意他原本不在這場危險裡。
+      zh-Hans: 在意他原本不在这场危险里。
+      en: Cares that he was outside this danger to begin with.
+      es: Le importa que esa persona estaba al margen del peligro.
+  - label:
+      zh-Hant: 是不是一定有效
+      zh-Hans: 是不是一定有效
+      en: Whether it would work
+      es: Si de verdad funcionaría
+    description:
+      zh-Hant: 在意推下去之後真的擋不擋得住。
+      zh-Hans: 在意推下去之后真的挡不挡得住。
+      en: Cares whether the push would really stop the trolley.
+      es: Le importa si empujarlo detendría realmente el tranvía.
+  - label:
+      zh-Hant: 法律責任
+      zh-Hans: 法律责任
+      en: Legal responsibility
+      es: La responsabilidad legal
+    description:
+      zh-Hant: 在意這麼做會不會被當成殺人。
+      zh-Hans: 在意这么做会不会被当成杀人。
+      en: Cares whether the act would count as killing under the law.
+      es: Le importa si la ley lo consideraría un homicidio.
+  - label:
+      zh-Hant: 事後的自責
+      zh-Hans: 事后的自责
+      en: Regret afterwards
+      es: El remordimiento posterior
+    description:
+      zh-Hant: 在意自己以後怎麼面對這個決定。
+      zh-Hans: 在意自己以后怎么面对这个决定。
+      en: Cares how one will face this decision later.
+      es: Le importa cómo afrontará uno la decisión más adelante.
+  - label:
+      zh-Hant: 大家能不能安心
+      zh-Hans: 大家能不能安心
+      en: Whether people can feel safe
+      es: Que la gente se sienta segura
+    description:
+      zh-Hant: 在意如果人人都可以這麼做，走在路上安不安全。
+      zh-Hans: 在意如果人人都可以这么做，走在路上安不安全。
+      en: Cares how safe anyone would be if everybody could do this.
+      es: Le importa lo seguro que estaría cualquiera si todos pudieran hacerlo.
+- id: forced-evacuation
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看保護生命與尊重個人選擇之間的界線，以及預測不確定時誰該承擔後果。
+    zh-Hans: 让学生照见自己怎么看保护生命与尊重个人选择之间的界线，以及预测不确定时谁该承担后果。
+    en: Help students see where they draw the line between protecting life and respecting a person's choice, and who should bear the result when forecasts are uncertain.
+    es: Que los estudiantes vean dónde trazan la línea entre proteger la vida y respetar la decisión de cada persona, y quién debe asumir el resultado cuando las previsiones son inciertas.
+  probe_hints:
+  - zh-Hant: 如果最後洪水沒有來，你還會覺得當初的決定是對的嗎？
+    zh-Hans: 如果最后洪水没有来，你还会觉得当初的决定是对的吗？
+    en: If the flood never came, would you still think your decision was right?
+    es: Si al final no hubiera inundación, ¿seguirías pensando que decidiste bien?
+  - zh-Hant: 長輩說「我知道危險，我就是不走」，你會怎麼回答？
+    zh-Hans: 老人说“我知道危险，我就是不走”，你会怎么回答？
+    en: If an older person said, "I know the danger and I'm still not leaving," how would you answer?
+    es: 'Si una persona mayor dijera: «Conozco el peligro y aun así no me voy», ¿qué le responderías?'
+  - zh-Hant: 危險有多確定，會影響你的決定嗎？
+    zh-Hans: 危险有多确定，会影响你的决定吗？
+    en: Does how certain the danger is affect your decision?
+    es: ¿Influye en tu decisión lo seguro que sea el peligro?
+  - zh-Hant: 留下來的人出事時，救援的人要不要冒險進去？
+    zh-Hans: 留下来的人出事时，救援的人要不要冒险进去？
+    en: If someone who stayed gets into trouble, should rescuers risk going in?
+    es: Si alguien que se quedó está en apuros, ¿deben arriesgarse los rescatistas?
+  stances:
+  - label:
+      zh-Hant: 強制帶離
+      zh-Hans: 强制带离
+      en: Remove them by force
+      es: Sacarlos por la fuerza
+    description:
+      zh-Hant: 生命沒有第二次機會，發布紅色警戒後就應該把人帶走，寧可多撤也不能漏掉。
+      zh-Hans: 生命没有第二次机会，发布红色警戒后就应该把人带走，宁可多撤也不能漏掉。
+      en: Life gives no second chance; once there is a red alert people should be taken away, better too many than one missed.
+      es: La vida no da otra oportunidad; con alerta roja hay que llevarse a la gente, mejor de más que dejar a alguien.
+  - label:
+      zh-Hant: 不強制，尊重留下的決定
+      zh-Hans: 不强制，尊重留下的决定
+      en: Do not force, respect the choice
+      es: No forzar, respetar la decisión
+    description:
+      zh-Hant: 把風險說清楚、盡力勸說和協助，但走不走由長輩自己決定。
+      zh-Hans: 把风险说清楚、尽力劝说和协助，但走不走由老人自己决定。
+      en: Explain the risk, persuade and help as much as possible, but the older person decides whether to leave.
+      es: Explicar el riesgo, intentar convencer y ayudar, pero decide la propia persona mayor.
+  - label:
+      zh-Hant: 看危險和本人狀況
+      zh-Hans: 看危险和本人状况
+      en: Depends on the danger and the person
+      es: Según el peligro y la persona
+    description:
+      zh-Hant: 危險很近、或本人無法清楚判斷時才強制，其他時候以勸說為主。
+      zh-Hans: 危险很近、或本人无法清楚判断时才强制，其他时候以劝说为主。
+      en: Use force only when danger is close or the person cannot judge clearly; otherwise rely on persuasion.
+      es: Usar la fuerza solo si el peligro es inminente o la persona no puede juzgar con claridad; si no, convencer.
+  reasons:
+  - label:
+      zh-Hant: 保住性命
+      zh-Hans: 保住性命
+      en: Keeping people alive
+      es: Conservar la vida
+    description:
+      zh-Hant: 在意人能不能活下來。
+      zh-Hans: 在意人能不能活下来。
+      en: Cares whether people survive.
+      es: Le importa que la gente sobreviva.
+  - label:
+      zh-Hant: 自己決定的權利
+      zh-Hans: 自己决定的权利
+      en: The right to decide for oneself
+      es: El derecho a decidir
+    description:
+      zh-Hant: 在意當事人能不能決定自己的去留。
+      zh-Hans: 在意当事人能不能决定自己的去留。
+      en: Cares whether people can decide to stay or go.
+      es: Le importa que cada quien decida si se queda o se va.
+  - label:
+      zh-Hant: 預測準不準
+      zh-Hans: 预测准不准
+      en: How accurate forecasts are
+      es: Lo acertado de la previsión
+    description:
+      zh-Hant: 在意警報和撤離範圍的誤差有多大。
+      zh-Hans: 在意警报和撤离范围的误差有多大。
+      en: Cares how far off the alert and the zone may be.
+      es: Le importa cuánto pueden errar la alerta y la zona.
+  - label:
+      zh-Hant: 以後還信不信警報
+      zh-Hans: 以后还信不信警报
+      en: Trust in future warnings
+      es: La confianza en las alertas
+    description:
+      zh-Hant: 在意民眾下一次還會不會聽從。
+      zh-Hans: 在意民众下一次还会不会听从。
+      en: Cares whether people will listen the next time.
+      es: Le importa si la gente hará caso la próxima vez.
+  - label:
+      zh-Hant: 長輩的健康與尊嚴
+      zh-Hans: 老人的健康与尊严
+      en: Elders' health and dignity
+      es: La salud y dignidad de los mayores
+    description:
+      zh-Hant: 在意離家住進收容所對他們的影響。
+      zh-Hans: 在意离家住进收容所对他们的影响。
+      en: Cares what leaving home for a shelter does to them.
+      es: Le importa cómo les afecta dejar su casa por un albergue.
+  - label:
+      zh-Hant: 對家園的感情
+      zh-Hans: 对家园的感情
+      en: Attachment to home
+      es: El apego al hogar
+    description:
+      zh-Hant: 在意家對一個人代表什麼。
+      zh-Hans: 在意家对一个人代表什么。
+      en: Cares what home means to a person.
+      es: Le importa lo que el hogar significa para una persona.
+  - label:
+      zh-Hant: 官員的責任
+      zh-Hans: 官员的责任
+      en: The official's responsibility
+      es: La responsabilidad del cargo
+    description:
+      zh-Hant: 在意鄉長做或不做，要承擔什麼。
+      zh-Hans: 在意乡长做或不做，要承担什么。
+      en: Cares what the mayor answers for by acting or not acting.
+      es: Le importa de qué responde quien dirige la alcaldía si actúa o no.
+  - label:
+      zh-Hant: 救援人員的風險
+      zh-Hans: 救援人员的风险
+      en: Risk to rescuers
+      es: El riesgo de los rescatistas
+    description:
+      zh-Hant: 在意有人留下時，誰要去冒險救人。
+      zh-Hans: 在意有人留下时，谁要去冒险救人。
+      en: Cares who has to take risks when someone stays behind.
+      es: Le importa quién se arriesga cuando alguien se queda.
+  - label:
+      zh-Hant: 政府權力的範圍
+      zh-Hans: 政府权力的范围
+      en: How far government may go
+      es: Hasta dónde llega el Gobierno
+    description:
+      zh-Hant: 在意公權力可以介入個人到什麼程度。
+      zh-Hans: 在意公权力可以介入个人到什么程度。
+      en: Cares how much public power may step into personal life.
+      es: Le importa cuánto puede intervenir el poder público en la vida personal.
+- id: stray-dogs-wildlife
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼衡量不同動物的生命，以及人類造成的問題該由誰承擔。
+    zh-Hans: 让学生照见自己怎么衡量不同动物的生命，以及人类造成的问题该由谁承担。
+    en: Help students see how they weigh the lives of different animals, and who should bear a problem that humans caused.
+    es: Que los estudiantes vean cómo sopesan la vida de distintos animales y quién debe cargar con un problema causado por los humanos.
+  probe_hints:
+  - zh-Hant: 對你來說，一隻狗和一隻石虎的生命一樣重嗎？
+    zh-Hans: 对你来说，一只狗和一只石虎（豹猫）的生命一样重吗？
+    en: For you, do a dog's life and a leopard cat's life weigh the same?
+    es: Para ti, ¿pesan lo mismo la vida de un perro y la de un gato leopardo?
+  - zh-Hant: 你在意的是每一隻動物，還是整個物種能不能留下來？
+    zh-Hans: 你在意的是每一只动物，还是整个物种能不能留下来？
+    en: Do you care about each animal, or about whether the whole species survives?
+    es: ¿Te importa cada animal o que sobreviva la especie entera?
+  - zh-Hant: 狗為什麼會在野外，會影響你怎麼看這件事嗎？
+    zh-Hans: 狗为什么会在野外，会影响你怎么看这件事吗？
+    en: Does the reason the dogs are in the wild affect how you see this?
+    es: ¿Influye en tu opinión el motivo por el que los perros están en la naturaleza?
+  - zh-Hant: 一個辦法要多久才見效，會影響你的選擇嗎？
+    zh-Hans: 一个办法要多久才见效，会影响你的选择吗？
+    en: Does how long a measure takes to work affect your choice?
+    es: ¿Influye en tu elección el tiempo que tarda una medida en dar resultado?
+  stances:
+  - label:
+      zh-Hant: 可以撲殺
+      zh-Hans: 可以扑杀
+      en: Culling is acceptable
+      es: Se puede sacrificar
+    description:
+      zh-Hant: 瀕危物種消失就回不來了，為了保住牠們，可以對野外的遊蕩犬這麼做。
+      zh-Hans: 濒危物种消失就回不来了，为了保住牠们，可以对野外的流浪狗这么做。
+      en: An endangered species that disappears never comes back; to keep it, culling free-roaming dogs in the wild is acceptable.
+      es: Una especie que desaparece no vuelve; para conservarla es aceptable sacrificar a los perros callejeros en la naturaleza.
+  - label:
+      zh-Hant: 不可以撲殺
+      zh-Hans: 不可以扑杀
+      en: Culling is not acceptable
+      es: No se puede sacrificar
+    description:
+      zh-Hant: 狗會在野外是人棄養造成的，不該由狗付出生命，應該從源頭管理和安置。
+      zh-Hans: 狗会在野外是人弃养造成的，不该由狗付出生命，应该从源头管理和安置。
+      en: Dogs are out there because people abandoned them; they should not pay with their lives, and the source should be dealt with.
+      es: Los perros están ahí porque alguien los abandonó; no deben pagarlo con la vida, hay que actuar en el origen y darles acogida.
+  - label:
+      zh-Hant: 有條件才可以
+      zh-Hans: 有条件才可以
+      en: Only under certain conditions
+      es: Solo en ciertas condiciones
+    description:
+      zh-Hant: 先移除、安置和絕育，只有在這些方法無效、野生動物正面臨危急時才撲殺。
+      zh-Hans: 先移除、安置和绝育，只有在这些方法无效、野生动物正面临危急时才扑杀。
+      en: First remove, shelter and sterilize; cull only when that fails and the wildlife is in urgent danger.
+      es: Primero retirar, acoger y esterilizar; sacrificar solo si eso falla y la fauna corre un peligro urgente.
+  reasons:
+  - label:
+      zh-Hant: 瀕危物種的存續
+      zh-Hans: 濒危物种的存续
+      en: Survival of endangered species
+      es: La supervivencia de las especies
+    description:
+      zh-Hant: 在意石虎、穿山甲會不會消失。
+      zh-Hans: 在意石虎（豹猫）、穿山甲会不会消失。
+      en: Cares whether leopard cats and pangolins will disappear.
+      es: Le importa que no desaparezcan el gato leopardo y el pangolín.
+  - label:
+      zh-Hant: 每隻動物的生命
+      zh-Hans: 每只动物的生命
+      en: Each animal's life
+      es: La vida de cada animal
+    description:
+      zh-Hant: 在意每一隻動物本身能不能活著。
+      zh-Hans: 在意每一只动物本身能不能活着。
+      en: Cares about each individual animal being able to live.
+      es: Le importa que cada animal pueda vivir.
+  - label:
+      zh-Hant: 問題是誰造成的
+      zh-Hans: 问题是谁造成的
+      en: Who caused the problem
+      es: Quién causó el problema
+    description:
+      zh-Hant: 在意棄養與繁殖買賣的人該負的責任。
+      zh-Hans: 在意弃养与繁殖买卖的人该负的责任。
+      en: Cares about the responsibility of those who abandon and breed dogs.
+      es: Le importa la responsabilidad de quienes abandonan y crían perros.
+  - label:
+      zh-Hant: 動物受的苦
+      zh-Hans: 动物受的苦
+      en: The animals' suffering
+      es: El sufrimiento animal
+    description:
+      zh-Hant: 在意死亡和受傷的過程有多痛苦。
+      zh-Hans: 在意死亡和受伤的过程有多痛苦。
+      en: Cares how painful the injuries and deaths are.
+      es: Le importa cuánto dolor hay en las heridas y las muertes.
+  - label:
+      zh-Hant: 方法有沒有效
+      zh-Hans: 方法有没有效
+      en: Whether the method works
+      es: Si el método funciona
+    description:
+      zh-Hant: 在意做了之後，野生動物是不是真的變安全。
+      zh-Hans: 在意做了之后，野生动物是不是真的变安全。
+      en: Cares whether wildlife really becomes safer afterwards.
+      es: Le importa si la fauna queda de verdad más segura.
+  - label:
+      zh-Hant: 收容所裝不裝得下
+      zh-Hans: 收容所装不装得下
+      en: Room in the shelters
+      es: La capacidad de los refugios
+    description:
+      zh-Hant: 在意收容的空間與照顧的品質。
+      zh-Hans: 在意收容的空间与照顾的品质。
+      en: Cares about shelter space and the quality of care.
+      es: Le importan el espacio y la calidad del cuidado.
+  - label:
+      zh-Hant: 生態的平衡
+      zh-Hans: 生态的平衡
+      en: Balance of nature
+      es: El equilibrio natural
+    description:
+      zh-Hant: 在意整個山林環境的完整。
+      zh-Hans: 在意整个山林环境的完整。
+      en: Cares about the hills and forests as a whole.
+      es: Le importa el conjunto del ecosistema del monte.
+  - label:
+      zh-Hant: 人和狗的感情
+      zh-Hans: 人和狗的感情
+      en: People's bond with dogs
+      es: El vínculo con los perros
+    description:
+      zh-Hant: 在意狗和人長久以來的關係。
+      zh-Hans: 在意狗和人长久以来的关系。
+      en: Cares about the long relationship between dogs and people.
+      es: Le importa la larga relación entre perros y personas.
+- id: punishment-without-free-will
+  tutor_goal:
+    zh-Hant: 讓學生照見自己認為懲罰是為了什麼，以及「有責任」需要哪些條件。
+    zh-Hans: 让学生照见自己认为惩罚是为了什么，以及“有责任”需要哪些条件。
+    en: Help students see what they think punishment is for, and what it takes for a person to be responsible.
+    es: Que los estudiantes vean para qué creen que sirve el castigo y qué hace falta para que alguien sea responsable.
+  probe_hints:
+  - zh-Hant: 你認為懲罰最主要的目的是什麼？
+    zh-Hans: 你认为惩罚最主要的目的是什么？
+    en: What do you think punishment is mainly for?
+    es: ¿Para qué crees que sirve sobre todo el castigo?
+  - zh-Hant: 如果他沒辦法不這麼做，你還會生他的氣嗎？
+    zh-Hans: 如果他没办法不这么做，你还会生他的气吗？
+    en: If he could not have done otherwise, would you still be angry with him?
+    es: Si no podía haber actuado de otra manera, ¿seguirías enfadado con él?
+  - zh-Hant: 如果做好事也是基因和環境造成的，你會怎麼看稱讚？
+    zh-Hans: 如果做好事也是基因和环境造成的，你会怎么看称赞？
+    en: If good deeds are also caused by genes and environment, how do you see praise?
+    es: Si las buenas acciones también se deben a los genes y al entorno, ¿cómo ves los elogios?
+  - zh-Hant: 如果受害的是你的家人，你的想法會一樣嗎？
+    zh-Hans: 如果受害的是你的家人，你的想法会一样吗？
+    en: If the victim were in your family, would you think the same?
+    es: Si la víctima fuera de tu familia, ¿pensarías igual?
+  stances:
+  - label:
+      zh-Hant: 還是應該受罰
+      zh-Hans: 还是应该受罚
+      en: Still should be punished
+      es: Aun así debe ser castigado
+    description:
+      zh-Hant: 做了傷害別人的事就要付出代價，不管背後有什麼原因，責任仍然在他身上。
+      zh-Hans: 做了伤害别人的事就要付出代价，不管背后有什么原因，责任仍然在他身上。
+      en: Whoever harms others must pay for it; whatever the causes, the responsibility is still theirs.
+      es: Quien hace daño debe pagar por ello; sean cuales sean las causas, la responsabilidad sigue siendo suya.
+  - label:
+      zh-Hant: 不應該為了報應受罰
+      zh-Hans: 不应该为了报应受罚
+      en: Should not be punished as payback
+      es: No debe castigarse como retribución
+    description:
+      zh-Hant: 不是他能選的事就不該拿來懲罰他，可以限制或矯正，但目的是保護大家。
+      zh-Hans: 不是他能选的事就不该拿来惩罚他，可以限制或矫正，但目的是保护大家。
+      en: People should not be punished for what they could not choose; restrain or rehabilitate them, but only to protect everyone.
+      es: No se debe castigar por lo que no se eligió; se puede limitar o rehabilitar, pero para proteger a todos.
+  - label:
+      zh-Hant: 看他受影響的程度
+      zh-Hans: 看他受影响的程度
+      en: Depends on how much was beyond them
+      es: Según cuánto escapaba a su control
+    description:
+      zh-Hant: 基因和環境的影響有輕有重，越難控制自己的人，責任和懲罰就應該越輕。
+      zh-Hans: 基因和环境的影响有轻有重，越难控制自己的人，责任和惩罚就应该越轻。
+      en: Genes and environment weigh more on some than others; the less control a person had, the lighter the blame and punishment.
+      es: Los genes y el entorno pesan más en unos que en otros; a menos control, menor culpa y menor castigo.
+  reasons:
+  - label:
+      zh-Hant: 能不能選擇
+      zh-Hans: 能不能选择
+      en: Being able to choose
+      es: Haber podido elegir
+    description:
+      zh-Hant: 在意當時他有沒有可能做別的決定。
+      zh-Hans: 在意当时他有没有可能做别的决定。
+      en: Cares whether the person could have decided differently.
+      es: Le importa si la persona pudo decidir otra cosa.
+  - label:
+      zh-Hant: 受害者的感受
+      zh-Hans: 受害者的感受
+      en: What victims feel
+      es: Lo que sienten las víctimas
+    description:
+      zh-Hant: 在意被傷害的人得到什麼交代。
+      zh-Hans: 在意被伤害的人得到什么交代。
+      en: Cares what those who were harmed are given in answer.
+      es: Le importa qué respuesta reciben quienes sufrieron el daño.
+  - label:
+      zh-Hant: 保護其他人
+      zh-Hans: 保护其他人
+      en: Protecting others
+      es: Proteger a los demás
+    description:
+      zh-Hant: 在意以後還會不會有人受害。
+      zh-Hans: 在意以后还会不会有人受害。
+      en: Cares whether more people will be harmed later.
+      es: Le importa que no haya más víctimas después.
+  - label:
+      zh-Hant: 有沒有機會改變
+      zh-Hans: 有没有机会改变
+      en: The chance to change
+      es: La posibilidad de cambiar
+    description:
+      zh-Hant: 在意犯錯的人能不能變好。
+      zh-Hans: 在意犯错的人能不能变好。
+      en: Cares whether someone who did wrong can become better.
+      es: Le importa si quien hizo mal puede mejorar.
+  - label:
+      zh-Hant: 嚇阻的作用
+      zh-Hans: 遏制的作用
+      en: Deterring others
+      es: El efecto disuasorio
+    description:
+      zh-Hant: 在意懲罰會不會讓別人不敢做。
+      zh-Hans: 在意惩罚会不会让别人不敢做。
+      en: Cares whether punishment keeps others from doing the same.
+      es: Le importa si el castigo frena a otros.
+  - label:
+      zh-Hant: 努力和讚美的意義
+      zh-Hans: 努力和赞美的意义
+      en: What effort and praise mean
+      es: El sentido del esfuerzo y el elogio
+    description:
+      zh-Hant: 在意如果沒有責任，做得好還算不算自己的。
+      zh-Hans: 在意如果没有责任，做得好还算不算自己的。
+      en: Cares whether good deeds are still one's own if nobody is responsible.
+      es: Le importa si lo bueno sigue siendo mérito propio si nadie es responsable.
+  - label:
+      zh-Hant: 成長環境的差別
+      zh-Hans: 成长环境的差别
+      en: Different upbringings
+      es: La diferencia de entornos
+    description:
+      zh-Hant: 在意每個人的起點和經歷不一樣。
+      zh-Hans: 在意每个人的起点和经历不一样。
+      en: Cares that people start from different places and live through different things.
+      es: Le importa que cada persona parte de un lugar y unas vivencias distintas.
+  - label:
+      zh-Hant: 對大家一樣公平
+      zh-Hans: 对大家一样公平
+      en: Treating everyone alike
+      es: Tratar a todos por igual
+    description:
+      zh-Hant: 在意同樣的錯是不是得到同樣的處理。
+      zh-Hans: 在意同样的错是不是得到同样的处理。
+      en: Cares whether the same wrong is handled the same way.
+      es: Le importa que el mismo error reciba el mismo trato.
+  - label:
+      zh-Hant: 科學說得準不準
+      zh-Hans: 科学说得准不准
+      en: How sure the science is
+      es: Lo segura que es la ciencia
+    description:
+      zh-Hant: 在意行為全由基因環境決定這個說法可不可靠。
+      zh-Hans: 在意行为全由基因环境决定这个说法可不可靠。
+      en: Cares how reliable the claim is that genes and environment decide it all.
+      es: Le importa lo fiable que es decir que genes y entorno lo deciden todo.
+- id: death-penalty
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看國家權力的界線，以及正義需要用什麼方式來實現。
+    zh-Hans: 让学生照见自己怎么看国家权力的界线，以及正义需要用什么方式来实现。
+    en: Help students see where they set the limits of state power, and what they think justice requires.
+    es: Que los estudiantes vean dónde ponen los límites del poder del Estado y qué creen que exige la justicia.
+  probe_hints:
+  - zh-Hant: 對你來說，正義實現了是什麼樣子？
+    zh-Hans: 对你来说，正义实现了是什么样子？
+    en: For you, what does it look like when justice has been done?
+    es: Para ti, ¿cómo es que se haya hecho justicia?
+  - zh-Hant: 證據有多確定，會影響你的想法嗎？
+    zh-Hans: 证据有多确定，会影响你的想法吗？
+    en: Does how certain the evidence is affect what you think?
+    es: ¿Influye en lo que piensas lo seguras que sean las pruebas?
+  - zh-Hant: 國家執行死刑和一個人殺人，對你來說有差別嗎？
+    zh-Hans: 国家执行死刑和一个人杀人，对你来说有差别吗？
+    en: For you, is there a difference between the state carrying out an execution and a person killing someone?
+    es: Para ti, ¿hay diferencia entre que el Estado ejecute a alguien y que una persona mate?
+  - zh-Hant: 死刑和終身監禁，對你來說有差別嗎？
+    zh-Hans: 死刑和终身监禁，对你来说有差别吗？
+    en: For you, is there a difference between the death penalty and life imprisonment?
+    es: Para ti, ¿hay diferencia entre la pena de muerte y la cadena perpetua?
+  stances:
+  - label:
+      zh-Hant: 應該擁有
+      zh-Hans: 应该拥有
+      en: The state should have it
+      es: Debe tenerlo
+    description:
+      zh-Hant: 對奪走他人生命的重大犯罪，國家依法判決後執行死刑，是應有的代價，也是給家屬的交代。
+      zh-Hans: 对夺走他人生命的重大犯罪，国家依法判决后执行死刑，是应有的代价，也是给家属的交代。
+      en: For grave crimes that took a life, an execution after a lawful verdict is the due price and an answer to the family.
+      es: Ante crímenes graves que quitaron una vida, la ejecución tras una sentencia legal es el precio debido y una respuesta a la familia.
+  - label:
+      zh-Hant: 不應該擁有
+      zh-Hans: 不应该拥有
+      en: The state should not have it
+      es: No debe tenerlo
+    description:
+      zh-Hant: 生命不該由國家奪走，何況司法可能出錯，錯了無法挽回，應該用其他刑罰代替。
+      zh-Hans: 生命不该由国家夺走，何况司法可能出错，错了无法挽回，应该用其他刑罚代替。
+      en: The state should not take lives, and courts can make errors that cannot be undone; other penalties should be used.
+      es: El Estado no debe quitar vidas y la justicia puede cometer errores irreparables; hay que recurrir a otras penas.
+  - label:
+      zh-Hant: 條件比現在更嚴才可以
+      zh-Hans: 条件比现在更严才可以
+      en: Only under stricter conditions
+      es: Solo con condiciones más estrictas
+    description:
+      zh-Hant: 權力可以保留，但只限證據毫無疑問、程序再加嚴等極少數情形，否則不能動用。
+      zh-Hans: 权力可以保留，但只限证据毫无疑问、程序再加严等极少数情形，否则不能动用。
+      en: The power may remain, but only for very rare cases with evidence beyond any doubt and even stricter procedures.
+      es: Puede conservarse, pero solo en casos rarísimos, con pruebas sin duda alguna y procedimientos aún más estrictos.
+  reasons:
+  - label:
+      zh-Hant: 被害者家屬的感受
+      zh-Hans: 被害者家属的感受
+      en: The victims' families
+      es: Las familias de las víctimas
+    description:
+      zh-Hant: 在意失去親人的人能不能得到交代。
+      zh-Hans: 在意失去亲人的人能不能得到交代。
+      en: Cares whether those who lost someone get an answer.
+      es: Le importa que quienes perdieron a alguien reciban una respuesta.
+  - label:
+      zh-Hant: 會不會判錯
+      zh-Hans: 会不会判错
+      en: The risk of a wrong verdict
+      es: El riesgo de error judicial
+    description:
+      zh-Hant: 在意司法出錯的可能和能不能補救。
+      zh-Hans: 在意司法出错的可能和能不能补救。
+      en: Cares about court errors and whether they can be put right.
+      es: Le importa si la justicia se equivoca y si tiene remedio.
+  - label:
+      zh-Hant: 罪和罰相不相稱
+      zh-Hans: 罪和罚相不相称
+      en: Punishment that fits the crime
+      es: Que la pena sea proporcional
+    description:
+      zh-Hant: 在意懲罰的輕重和犯的罪對不對等。
+      zh-Hans: 在意惩罚的轻重和犯的罪对不对等。
+      en: Cares whether the penalty is in proportion to the crime.
+      es: Le importa que el castigo corresponda al delito.
+  - label:
+      zh-Hant: 國家權力的界線
+      zh-Hans: 国家权力的界线
+      en: Limits of state power
+      es: Los límites del Estado
+    description:
+      zh-Hant: 在意國家可以對一個人做到什麼程度。
+      zh-Hans: 在意国家可以对一个人做到什么程度。
+      en: Cares how far the state may go with a person.
+      es: Le importa hasta dónde puede llegar el Estado con una persona.
+  - label:
+      zh-Hant: 能不能嚇阻犯罪
+      zh-Hans: 能不能遏制犯罪
+      en: Whether it deters crime
+      es: Si disuade del delito
+    description:
+      zh-Hant: 在意刑罰實際上有沒有讓犯罪減少。
+      zh-Hans: 在意刑罚实际上有没有让犯罪减少。
+      en: Cares whether the penalty really reduces crime.
+      es: Le importa si la pena reduce de verdad los delitos.
+  - label:
+      zh-Hant: 生命的價值
+      zh-Hans: 生命的价值
+      en: The value of life
+      es: El valor de la vida
+    description:
+      zh-Hant: 在意每個人的生命該怎麼被看待。
+      zh-Hans: 在意每个人的生命该怎么被看待。
+      en: Cares how every person's life should be regarded.
+      es: Le importa cómo debe considerarse la vida de cada persona.
+  - label:
+      zh-Hant: 有沒有悔改的機會
+      zh-Hans: 有没有悔改的机会
+      en: The chance to repent
+      es: La posibilidad de arrepentirse
+    description:
+      zh-Hant: 在意犯罪的人還能不能改變。
+      zh-Hans: 在意犯罪的人还能不能改变。
+      en: Cares whether a person who committed a crime can still change.
+      es: Le importa si quien delinquió aún puede cambiar.
+  - label:
+      zh-Hant: 社會的安全感
+      zh-Hans: 社会的安全感
+      en: A sense of public safety
+      es: La sensación de seguridad
+    description:
+      zh-Hant: 在意大家能不能安心生活。
+      zh-Hans: 在意大家能不能安心生活。
+      en: Cares whether people can live without fear.
+      es: Le importa que la gente viva tranquila.
+  - label:
+      zh-Hant: 程序公不公開
+      zh-Hans: 程序公不公开
+      en: Openness of the process
+      es: La transparencia del proceso
+    description:
+      zh-Hant: 在意判決和執行的過程是否嚴謹、有沒有事先告知。
+      zh-Hans: 在意判决和执行的过程是否严谨、有没有事先告知。
+      en: Cares whether verdict and execution are careful and announced.
+      es: Le importa que la sentencia y la ejecución sean rigurosas y se avisen.
+- id: deserved-grades
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看努力、天分與運氣，以及「應得」對自己和別人代表什麼。
+    zh-Hans: 让学生照见自己怎么看努力、天分与运气，以及“应得”对自己和别人代表什么。
+    en: Help students see how they view effort, talent and luck, and what "deserving" means for themselves and for others.
+    es: Que los estudiantes vean cómo entienden el esfuerzo, el talento y la suerte, y qué significa «merecer» para ellos y para los demás.
+  probe_hints:
+  - zh-Hant: 你最近一次考得好，靠的是哪些事？
+    zh-Hans: 你最近一次考得好，靠的是哪些事？
+    en: The last time you did well, what did it depend on?
+    es: La última vez que te fue bien, ¿de qué dependió?
+  - zh-Hant: 「願意努力」這件事本身，是哪裡來的？
+    zh-Hans: “愿意努力”这件事本身，是哪里来的？
+    en: Where does being willing to work hard come from in the first place?
+    es: Las ganas de esforzarse, ¿de dónde vienen?
+  - zh-Hant: 一個同樣努力、成績卻不好的同學，你會怎麼看？
+    zh-Hans: 一个同样努力、成绩却不好的同学，你会怎么看？
+    en: How do you see a classmate who works just as hard but gets low grades?
+    es: ¿Cómo ves a un compañero que se esfuerza igual y saca malas notas?
+  - zh-Hant: 你怎麼看自己的成績，會影響你怎麼看別人的成績嗎？
+    zh-Hans: 你怎么看自己的成绩，会影响你怎么看别人的成绩吗？
+    en: Does how you see your own grades affect how you see other people's?
+    es: ¿Influye cómo ves tus notas en cómo ves las de los demás?
+  stances:
+  - label:
+      zh-Hant: 完全是應得的
+      zh-Hans: 完全是应得的
+      en: Entirely deserved
+      es: Totalmente merecidas
+    description:
+      zh-Hant: 讀書的時間和力氣是自己付出的，有再好的環境也要自己努力，成績屬於自己。
+      zh-Hans: 读书的时间和力气是自己付出的，有再好的环境也要自己努力，成绩属于自己。
+      en: The time and effort were your own; even in the best surroundings you still have to work, so the grade is yours.
+      es: El tiempo y el esfuerzo los puso uno; aun con el mejor entorno hay que trabajar, así que la nota es propia.
+  - label:
+      zh-Hant: 一部分是應得的
+      zh-Hans: 一部分是应得的
+      en: Partly deserved
+      es: Merecidas en parte
+    description:
+      zh-Hant: 努力是自己的，但家庭、資源和天分也有幫忙，好成績是兩者一起的結果。
+      zh-Hans: 努力是自己的，但家庭、资源和天分也有帮忙，好成绩是两者一起的结果。
+      en: The effort is your own, but family, resources and talent helped too; good grades come from both.
+      es: El esfuerzo es propio, pero también ayudaron la familia, los recursos y el talento; la buena nota es fruto de ambas cosas.
+  - label:
+      zh-Hant: 大多不是應得的
+      zh-Hans: 大多不是应得的
+      en: Mostly not deserved
+      es: En su mayoría no merecidas
+    description:
+      zh-Hant: 能專心讀書的環境、天生的資質都是運氣，連努力的習慣也受環境影響，很難說是自己掙來的。
+      zh-Hans: 能专心读书的环境、天生的资质都是运气，连努力的习惯也受环境影响，很难说是自己挣来的。
+      en: Surroundings and talent are luck, and even the habit of working hard is shaped by them, so it is hard to say you earned it.
+      es: El entorno y el talento son suerte, y hasta el hábito de esforzarse depende de ellos; cuesta decir que uno se las ganó.
+  reasons:
+  - label:
+      zh-Hant: 自己付出的努力
+      zh-Hans: 自己付出的努力
+      en: The effort put in
+      es: El esfuerzo dedicado
+    description:
+      zh-Hant: 在意花了多少時間和力氣。
+      zh-Hans: 在意花了多少时间和力气。
+      en: Cares how much time and energy was spent.
+      es: Le importa cuánto tiempo y energía se invirtió.
+  - label:
+      zh-Hant: 天生的資質
+      zh-Hans: 天生的资质
+      en: Natural talent
+      es: El talento natural
+    description:
+      zh-Hant: 在意有些能力是不是生下來就有的。
+      zh-Hans: 在意有些能力是不是生下来就有的。
+      en: Cares whether some abilities are there from birth.
+      es: Le importa si ciertas capacidades vienen de nacimiento.
+  - label:
+      zh-Hant: 家庭和資源
+      zh-Hans: 家庭和资源
+      en: Family and resources
+      es: La familia y los recursos
+    description:
+      zh-Hant: 在意補習、陪伴、安靜的環境這些條件。
+      zh-Hans: 在意上辅导班、陪伴、安静的环境这些条件。
+      en: Cares about tutoring, support and a quiet place to study.
+      es: Le importan las clases de refuerzo, el apoyo y un lugar tranquilo.
+  - label:
+      zh-Hant: 繼續前進的動力
+      zh-Hans: 继续前进的动力
+      en: Motivation to keep going
+      es: Las ganas de seguir
+    description:
+      zh-Hant: 在意這種說法會讓人更想努力還是不想努力。
+      zh-Hans: 在意这种说法会让人更想努力还是不想努力。
+      en: Cares whether this way of thinking makes people want to try.
+      es: Le importa si esta idea anima o desanima a esforzarse.
+  - label:
+      zh-Hant: 怎麼看成績差的人
+      zh-Hans: 怎么看成绩差的人
+      en: How low scorers are seen
+      es: Cómo se ve a quien va mal
+    description:
+      zh-Hant: 在意會不會看不起別人，或讓人責怪自己。
+      zh-Hans: 在意会不会看不起别人，或让人责怪自己。
+      en: Cares about looking down on others, or making them blame themselves.
+      es: Le importa si se le desprecia o si se culpa a sí mismo.
+  - label:
+      zh-Hant: 規則對大家一不一樣
+      zh-Hans: 规则对大家一不一样
+      en: The same rules for everyone
+      es: Las mismas reglas para todos
+    description:
+      zh-Hant: 在意考試和錄取的方式公不公平。
+      zh-Hans: 在意考试和录取的方式公不公平。
+      en: Cares whether exams and admissions are fair.
+      es: Le importa si los exámenes y la admisión son justos.
+  - label:
+      zh-Hant: 對別人的感謝
+      zh-Hans: 对别人的感谢
+      en: Gratitude to others
+      es: La gratitud hacia otros
+    description:
+      zh-Hant: 在意有沒有看見幫助過自己的人。
+      zh-Hans: 在意有没有看见帮助过自己的人。
+      en: Cares about recognizing the people who helped.
+      es: Le importa reconocer a quienes ayudaron.
+  - label:
+      zh-Hant: 對自己的肯定
+      zh-Hans: 对自己的肯定
+      en: Pride in yourself
+      es: El orgullo propio
+    description:
+      zh-Hant: 在意能不能為自己的成果感到驕傲。
+      zh-Hans: 在意能不能为自己的成果感到骄傲。
+      en: Cares whether one can feel proud of what one achieved.
+      es: Le importa poder sentirse orgulloso de lo logrado.
+- id: tell-grandma-cancer
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看「為別人好」，以及知道真相的權利屬於誰。
+    zh-Hans: 让学生照见自己怎么看“为别人好”，以及知道真相的权利属于谁。
+    en: Help students see what they mean by acting for someone's good, and to whom the right to know the truth belongs.
+    es: Que los estudiantes vean qué entienden por hacer algo por el bien de otro y a quién pertenece el derecho a saber la verdad.
+  probe_hints:
+  - zh-Hant: 如果生病的是你自己，你會想知道嗎？
+    zh-Hans: 如果生病的是你自己，你会想知道吗？
+    en: If you were the one who was ill, would you want to know?
+    es: Si la persona enferma fueras tú, ¿querrías saberlo?
+  - zh-Hant: 你覺得誰最能判斷什麼是為她好？
+    zh-Hans: 你觉得谁最能判断什么是为她好？
+    en: Who do you think can best judge what is good for her?
+    es: ¿Quién crees que puede juzgar mejor qué es bueno para ella?
+  - zh-Hant: 如果她直接問你「我得了什麼病」，你會怎麼回答？
+    zh-Hans: 如果她直接问你“我得了什么病”，你会怎么回答？
+    en: If she asked you directly, "What illness do I have?", what would you say?
+    es: 'Si ella te preguntara directamente: «¿Qué enfermedad tengo?», ¿qué le dirías?'
+  - zh-Hant: 不說和說謊，在這裡有差別嗎？
+    zh-Hans: 不说和说谎，在这里有差别吗？
+    en: Is there a difference here between not telling and lying?
+    es: En este caso, ¿hay diferencia entre callar y mentir?
+  stances:
+  - label:
+      zh-Hant: 告訴病人真相
+      zh-Hans: 告诉病人真相
+      en: Tell the patient the truth
+      es: Decirle la verdad al paciente
+    description:
+      zh-Hant: 身體和剩下的時間是病人自己的，只有知道真相，才能自己決定怎麼過。
+      zh-Hans: 身体和剩下的时间是病人自己的，只有知道真相，才能自己决定怎么过。
+      en: The body and the time left are the patient's own; only by knowing can they decide how to live it.
+      es: El cuerpo y el tiempo que queda son suyos; solo si lo sabe puede decidir cómo vivirlo.
+  - label:
+      zh-Hant: 照家屬的請求不說
+      zh-Hans: 照家属的请求不说
+      en: Do as the family asks
+      es: Callar, como pide la familia
+    description:
+      zh-Hant: 家人最了解她能不能承受，讓她安心比讓她在恐懼中知道一切更好。
+      zh-Hans: 家人最了解她能不能承受，让她安心比让她在恐惧中知道一切更好。
+      en: The family knows best what she can bear; peace of mind is better for her than knowing everything in fear.
+      es: La familia sabe mejor qué puede soportar; vale más que esté tranquila a que lo sepa todo con miedo.
+  - label:
+      zh-Hant: 先了解病人想不想知道
+      zh-Hans: 先了解病人想不想知道
+      en: First find out if they want to know
+      es: Averiguar antes si quiere saberlo
+    description:
+      zh-Hant: 不預設說或不說，先問出病人自己想知道多少，再照她的意願決定。
+      zh-Hans: 不预设说或不说，先问出病人自己想知道多少，再照她的意愿决定。
+      en: Do not assume either way; ask how much the patient wants to know, then follow that wish.
+      es: No dar nada por hecho; preguntar cuánto quiere saber el paciente y actuar según su deseo.
+  reasons:
+  - label:
+      zh-Hant: 病人自己決定
+      zh-Hans: 病人自己决定
+      en: The patient's own decisions
+      es: Que decida el paciente
+    description:
+      zh-Hant: 在意治療和餘生是不是由本人安排。
+      zh-Hans: 在意治疗和余生是不是由本人安排。
+      en: Cares whether the patient arranges treatment and remaining time.
+      es: Le importa que sea él quien decida su tratamiento y su tiempo.
+  - label:
+      zh-Hant: 會不會失去求生意志
+      zh-Hans: 会不会失去求生意志
+      en: The will to live
+      es: Las ganas de vivir
+    description:
+      zh-Hant: 在意壞消息對她心情和身體的影響。
+      zh-Hans: 在意坏消息对她心情和身体的影响。
+      en: Cares how bad news affects the patient's mind and body.
+      es: Le importa cómo afecta la mala noticia a su ánimo y su cuerpo.
+  - label:
+      zh-Hant: 好好道別的機會
+      zh-Hans: 好好道别的机会
+      en: The chance to say goodbye
+      es: Poder despedirse
+    description:
+      zh-Hant: 在意她有沒有時間做想做的事、見想見的人。
+      zh-Hans: 在意她有没有时间做想做的事、见想见的人。
+      en: Cares whether there is time to do things and see people.
+      es: Le importa que tenga tiempo de hacer lo que quiere y ver a quien quiere.
+  - label:
+      zh-Hant: 家人的心意
+      zh-Hans: 家人的心意
+      en: The family's care
+      es: El cariño de la familia
+    description:
+      zh-Hant: 在意家屬想保護她的感情。
+      zh-Hans: 在意家属想保护她的感情。
+      en: Cares about the family's wish to protect her.
+      es: Le importa el deseo de la familia de protegerla.
+  - label:
+      zh-Hant: 醫師的責任
+      zh-Hans: 医生的责任
+      en: The doctor's duty
+      es: El deber del médico
+    description:
+      zh-Hant: 在意醫師該對誰負責、法律怎麼規定。
+      zh-Hans: 在意医生该对谁负责、法律怎么规定。
+      en: Cares to whom the doctor answers and what the law says.
+      es: Le importa ante quién responde el médico y qué dice la ley.
+  - label:
+      zh-Hant: 病人對醫師的信任
+      zh-Hans: 病人对医生的信任
+      en: The patient's trust
+      es: La confianza del paciente
+    description:
+      zh-Hant: 在意以後她還會不會相信醫師的話。
+      zh-Hans: 在意以后她还会不会相信医生的话。
+      en: Cares whether the patient can go on believing the doctor.
+      es: Le importa si podrá seguir creyendo al médico.
+  - label:
+      zh-Hant: 瞞不瞞得住
+      zh-Hans: 瞒不瞒得住
+      en: Whether it can stay hidden
+      es: Si se puede ocultar
+    description:
+      zh-Hant: 在意她會不會自己發現，發現後會怎麼樣。
+      zh-Hans: 在意她会不会自己发现，发现后会怎么样。
+      en: Cares whether she will find out and what happens then.
+      es: Le importa si lo descubrirá y qué pasará entonces.
+  - label:
+      zh-Hant: 誰最了解她
+      zh-Hans: 谁最了解她
+      en: Who knows her best
+      es: Quién la conoce mejor
+    description:
+      zh-Hant: 在意誰能判斷她想要什麼、承受得了什麼。
+      zh-Hans: 在意谁能判断她想要什么、承受得了什么。
+      en: Cares who can judge what she wants and can bear.
+      es: Le importa quién puede juzgar qué quiere y qué soporta.
+- id: snowden-leak
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看承諾、法律與公開真相之間的衝突，以及個人該做到哪一步。
+    zh-Hans: 让学生照见自己怎么看承诺、法律与公开真相之间的冲突，以及个人该做到哪一步。
+    en: Help students see how they view the clash between promises, the law and making the truth public, and how far one person should go.
+    es: Que los estudiantes vean cómo entienden el choque entre las promesas, la ley y hacer pública la verdad, y hasta dónde debe llegar una persona.
+  probe_hints:
+  - zh-Hant: 違反承諾和看著違法的事繼續發生，哪一個你比較難接受？
+    zh-Hans: 违反承诺和看着违法的事继续发生，哪一个你比较难接受？
+    en: 'Which is harder for you to accept: breaking a promise, or watching something illegal go on?'
+    es: '¿Qué te cuesta más aceptar: romper una promesa o ver que algo ilegal continúa?'
+  - zh-Hant: 如果內部檢舉之後沒有人理你，你會怎麼做？
+    zh-Hans: 如果内部举报之后没有人理你，你会怎么做？
+    en: If you reported it internally and nobody responded, what would you do?
+    es: Si lo denunciaras por dentro y nadie te hiciera caso, ¿qué harías?
+  - zh-Hant: 公開全部和只公開一部分，對你來說有差別嗎？
+    zh-Hans: 公开全部和只公开一部分，对你来说有差别吗？
+    en: For you, is there a difference between revealing everything and revealing only part?
+    es: Para ti, ¿hay diferencia entre revelarlo todo y revelar solo una parte?
+  - zh-Hant: 如果公開會讓無辜的人受害，你的答案會變嗎？
+    zh-Hans: 如果公开会让无辜的人受害，你的答案会变吗？
+    en: If going public would hurt innocent people, would your answer change?
+    es: Si hacerlo público dañara a inocentes, ¿cambiaría tu respuesta?
+  stances:
+  - label:
+      zh-Hant: 會公開真相
+      zh-Hans: 会公开真相
+      en: Make it public
+      es: Hacerlo público
+    description:
+      zh-Hant: 大家有權知道違法的事，沒有人說出來就不會被糾正，違背承諾也值得。
+      zh-Hans: 大家有权知道违法的事，没有人说出来就不会被纠正，违背承诺也值得。
+      en: People have a right to know about illegal acts; if nobody speaks up nothing is corrected, so breaking the promise is worth it.
+      es: La gente tiene derecho a saber de los actos ilegales; si nadie habla, nada se corrige, y vale la pena romper la promesa.
+  - label:
+      zh-Hant: 不會公開
+      zh-Hans: 不会公开
+      en: Not make it public
+      es: No hacerlo público
+    description:
+      zh-Hant: 答應保密就要守住，也不該由一個人決定公開什麼，否則可能造成更大的傷害。
+      zh-Hans: 答应保密就要守住，也不该由一个人决定公开什么，否则可能造成更大的伤害。
+      en: A promise of secrecy should be kept, and one person should not decide what to reveal; the harm could be greater.
+      es: Una promesa de secreto se cumple, y no le toca a una sola persona decidir qué se revela; el daño podría ser mayor.
+  - label:
+      zh-Hant: 先走內部管道，沒用才公開
+      zh-Hans: 先走内部管道，没用才公开
+      en: Internal channels first, public only if they fail
+      es: Primero por dentro, y en público si no sirve
+    description:
+      zh-Hant: 先向組織裡或主管單位檢舉，給對方改正的機會，真的沒有回應再對外說。
+      zh-Hans: 先向组织里或主管单位举报，给对方改正的机会，真的没有回应再对外说。
+      en: Report inside or to the authorities so it can be corrected; go public only if there is no response.
+      es: Denunciar ante la organización o la autoridad para que se corrija; hacerlo público solo si no hay respuesta.
+  - label:
+      zh-Hant: 看違法有多嚴重
+      zh-Hans: 看违法有多严重
+      en: Depends on how serious it is
+      es: Según la gravedad
+    description:
+      zh-Hant: 事情很嚴重、影響很多人才值得公開；如果影響小或公開的代價太大，就不會這麼做。
+      zh-Hans: 事情很严重、影响很多人才值得公开；如果影响小或公开的代价太大，就不会这么做。
+      en: Go public only if it is grave and affects many people; not if the effect is small or the cost of revealing is too high.
+      es: Hacerlo público solo si es grave y afecta a muchos; no si el efecto es pequeño o revelarlo cuesta demasiado.
+  reasons:
+  - label:
+      zh-Hant: 民眾知道的權利
+      zh-Hans: 民众知道的权利
+      en: The public's right to know
+      es: El derecho a saber
+    description:
+      zh-Hant: 在意受影響的人知不知道發生了什麼事。
+      zh-Hans: 在意受影响的人知不知道发生了什么事。
+      en: Cares whether those affected know what is going on.
+      es: Le importa que los afectados sepan lo que ocurre.
+  - label:
+      zh-Hant: 答應過的事
+      zh-Hans: 答应过的事
+      en: A promise made
+      es: La palabra dada
+    description:
+      zh-Hant: 在意自己許下的承諾要不要遵守。
+      zh-Hans: 在意自己许下的承诺要不要遵守。
+      en: Cares whether one's word should be kept.
+      es: Le importa si hay que cumplir lo prometido.
+  - label:
+      zh-Hant: 法律的規定
+      zh-Hans: 法律的规定
+      en: What the law says
+      es: Lo que dice la ley
+    description:
+      zh-Hant: 在意公開或隱瞞會不會觸犯法律。
+      zh-Hans: 在意公开或隐瞒会不会触犯法律。
+      en: Cares whether revealing or hiding it breaks the law.
+      es: Le importa si revelarlo u ocultarlo infringe la ley.
+  - label:
+      zh-Hant: 會不會傷到別人
+      zh-Hans: 会不会伤到别人
+      en: Harm to others
+      es: El daño a otras personas
+    description:
+      zh-Hant: 在意公開之後，有沒有人因此遇到危險。
+      zh-Hans: 在意公开之后，有没有人因此遇到危险。
+      en: Cares whether revealing it puts anyone in danger.
+      es: Le importa si revelarlo pone a alguien en peligro.
+  - label:
+      zh-Hant: 自己要付的代價
+      zh-Hans: 自己要付的代价
+      en: The price you pay
+      es: El precio personal
+    description:
+      zh-Hant: 在意說出來之後，自己和家人會怎麼樣。
+      zh-Hans: 在意说出来之后，自己和家人会怎么样。
+      en: Cares what happens to oneself and one's family afterwards.
+      es: Le importa qué les pasará a uno y a su familia después.
+  - label:
+      zh-Hant: 錯誤能不能改正
+      zh-Hans: 错误能不能改正
+      en: Putting the wrong right
+      es: Que se corrija el abuso
+    description:
+      zh-Hant: 在意濫權的事有沒有機會停下來。
+      zh-Hans: 在意滥权的事有没有机会停下来。
+      en: Cares whether the abuse of power has a chance to stop.
+      es: Le importa que el abuso de poder pueda terminar.
+  - label:
+      zh-Hant: 由誰來決定
+      zh-Hans: 由谁来决定
+      en: Who gets to decide
+      es: Quién decide
+    description:
+      zh-Hant: 在意一個人有沒有資格決定公開哪些事。
+      zh-Hans: 在意一个人有没有资格决定公开哪些事。
+      en: Cares whether one person is entitled to choose what is revealed.
+      es: Le importa si una sola persona puede elegir qué se revela.
+  - label:
+      zh-Hant: 個人的隱私
+      zh-Hans: 个人的隐私
+      en: Personal privacy
+      es: La privacidad personal
+    description:
+      zh-Hant: 在意一般人的通話和資料有沒有被偷看。
+      zh-Hans: 在意一般人的通话和资料有没有被偷看。
+      en: Cares whether ordinary people's calls and data are being watched.
+      es: Le importa si se vigilan las llamadas y datos de la gente.
+  - label:
+      zh-Hant: 國家的安全
+      zh-Hans: 国家的安全
+      en: National security
+      es: La seguridad nacional
+    description:
+      zh-Hant: 在意機密外流對國家和情報人員的影響。
+      zh-Hans: 在意机密外流对国家和情报人员的影响。
+      en: Cares how leaked secrets affect the country and its agents.
+      es: Le importa cómo afecta la filtración al país y a sus agentes.
+- id: undercover-slaughterhouse
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看「為了好的目的使用不誠實的方法」，以及真相需要付出什麼代價。
+    zh-Hans: 让学生照见自己怎么看“为了好的目的使用不诚实的方法”，以及真相需要付出什么代价。
+    en: Help students see how they view dishonest means for a good purpose, and what price the truth is worth.
+    es: Que los estudiantes vean qué piensan de usar medios deshonestos para un buen fin y qué precio merece la verdad.
+  probe_hints:
+  - zh-Hant: 假冒身分和隱瞞身分，對你來說有差別嗎？
+    zh-Hans: 假冒身份和隐瞒身份，对你来说有差别吗？
+    en: For you, is there a difference between a false identity and not saying who you are?
+    es: Para ti, ¿hay diferencia entre usar una identidad falsa y no decir quién eres?
+  - zh-Hant: 一件事有多重大，會影響你的答案嗎？
+    zh-Hans: 一件事有多重大，会影响你的答案吗？
+    en: Does how serious the matter is affect your answer?
+    es: ¿Influye en tu respuesta lo grave que sea el asunto?
+  - zh-Hant: 如果你是被拍到、但沒有做錯事的員工，你會怎麼想？
+    zh-Hans: 如果你是被拍到、但没有做错事的员工，你会怎么想？
+    en: If you were a worker who was filmed but had done nothing wrong, what would you think?
+    es: Si fueras un empleado grabado que no hizo nada malo, ¿qué pensarías?
+  - zh-Hant: 如果潛入之後什麼問題都沒發現，這樣做還可以嗎？
+    zh-Hans: 如果潜入之后什么问题都没发现，这样做还可以吗？
+    en: If the undercover work found nothing wrong, would it still have been acceptable?
+    es: Si la infiltración no hallara nada malo, ¿seguiría siendo aceptable?
+  stances:
+  - label:
+      zh-Hant: 可以用欺騙的方式
+      zh-Hans: 可以用欺骗的方式
+      en: Deception is acceptable
+      es: Se puede recurrir al engaño
+    description:
+      zh-Hant: 重大的不當行為藏在圍牆裡，不這樣做外界看不到，揭露真相比過程誠實更重要。
+      zh-Hans: 重大的不当行为藏在围墙里，不这样做外界看不到，揭露真相比过程诚实更重要。
+      en: Serious wrongdoing is hidden behind walls and would never be seen otherwise; exposing it matters more than honest means.
+      es: Lo grave ocurre tras los muros y de otro modo no se vería; sacarlo a la luz importa más que la honestidad del método.
+  - label:
+      zh-Hant: 不可以用欺騙的方式
+      zh-Hans: 不可以用欺骗的方式
+      en: Deception is not acceptable
+      es: No se puede recurrir al engaño
+    description:
+      zh-Hant: 假冒身分和偷拍本身就是錯的，會侵犯別人，目的再好也不能這樣取得證據。
+      zh-Hans: 假冒身份和偷拍本身就是错的，会侵犯别人，目的再好也不能这样取得证据。
+      en: False identities and secret filming are wrong in themselves and violate others, however good the purpose.
+      es: La identidad falsa y la grabación oculta están mal en sí y vulneran a otros, por bueno que sea el fin.
+  - label:
+      zh-Hant: 沒有其他辦法時才可以
+      zh-Hans: 没有其他办法时才可以
+      en: Only when there is no other way
+      es: Solo si no hay otra manera
+    description:
+      zh-Hant: 先試檢查、檢舉等公開的方式，真的行不通，而且把對別人的影響降到最低才可以。
+      zh-Hans: 先试检查、举报等公开的方式，真的行不通，而且把对别人的影响降到最低才可以。
+      en: Try inspections and open reports first; only if they fail, and with as little harm to others as possible.
+      es: Primero inspecciones y denuncias abiertas; solo si fallan y dañando lo menos posible a los demás.
+  reasons:
+  - label:
+      zh-Hant: 真相能不能被看見
+      zh-Hans: 真相能不能被看见
+      en: Whether the truth is seen
+      es: Que se vea la verdad
+    description:
+      zh-Hant: 在意外界知不知道裡面發生的事。
+      zh-Hans: 在意外界知不知道里面发生的事。
+      en: Cares whether the outside world knows what goes on inside.
+      es: Le importa que fuera se sepa lo que pasa dentro.
+  - label:
+      zh-Hant: 方法誠不誠實
+      zh-Hans: 方法诚不诚实
+      en: Honest means
+      es: La honestidad del método
+    description:
+      zh-Hant: 在意取得證據的過程有沒有騙人。
+      zh-Hans: 在意取得证据的过程有没有骗人。
+      en: Cares whether anyone is deceived in getting the evidence.
+      es: Le importa si se engaña a alguien para obtener pruebas.
+  - label:
+      zh-Hant: 動物受的對待
+      zh-Hans: 动物受的对待
+      en: How animals are treated
+      es: El trato a los animales
+    description:
+      zh-Hant: 在意牛隻有沒有被虐待。
+      zh-Hans: 在意牛只有没有被虐待。
+      en: Cares whether the cows are being abused.
+      es: Le importa si se maltrata a las vacas.
+  - label:
+      zh-Hant: 食品安不安全
+      zh-Hans: 食品安不安全
+      en: Food safety
+      es: La seguridad alimentaria
+    description:
+      zh-Hant: 在意吃進肚子裡的肉有沒有問題。
+      zh-Hans: 在意吃进肚子里的肉有没有问题。
+      en: Cares whether the meat people eat is safe.
+      es: Le importa si la carne que se come es segura.
+  - label:
+      zh-Hant: 其他員工的隱私
+      zh-Hans: 其他员工的隐私
+      en: Other workers' privacy
+      es: La privacidad de los empleados
+    description:
+      zh-Hant: 在意被拍到的人有沒有同意。
+      zh-Hans: 在意被拍到的人有没有同意。
+      en: Cares whether the people filmed agreed to it.
+      es: Le importa si las personas grabadas dieron su consentimiento.
+  - label:
+      zh-Hant: 業者的財產權
+      zh-Hans: 经营者的财产权
+      en: The owner's property rights
+      es: La propiedad del dueño
+    description:
+      zh-Hant: 在意別人的場所能不能隨便進去拍。
+      zh-Hans: 在意别人的场所能不能随便进去拍。
+      en: Cares whether one may enter and film on someone's premises.
+      es: Le importa si se puede entrar a grabar en un lugar ajeno.
+  - label:
+      zh-Hant: 影片可不可靠
+      zh-Hans: 视频可不可靠
+      en: Whether the video is reliable
+      es: Si el video es fiable
+    description:
+      zh-Hant: 在意畫面有沒有被剪接、會不會誤導人。
+      zh-Hans: 在意画面有没有被剪接、会不会误导人。
+      en: Cares whether footage is edited or misleading.
+      es: Le importa si las imágenes están editadas o confunden.
+  - label:
+      zh-Hant: 有沒有正式的管道
+      zh-Hans: 有没有正式的管道
+      en: Whether official channels work
+      es: Si funcionan las vías oficiales
+    description:
+      zh-Hant: 在意政府檢查和檢舉制度有沒有用。
+      zh-Hans: 在意政府检查和举报制度有没有用。
+      en: Cares whether inspections and complaints are effective.
+      es: Le importa si las inspecciones y denuncias sirven.
+  - label:
+      zh-Hant: 說話和報導的自由
+      zh-Hans: 说话和报导的自由
+      en: Freedom of speech
+      es: La libertad de expresión
+    description:
+      zh-Hant: 在意法律禁止拍攝會不會讓人不能說。
+      zh-Hans: 在意法律禁止拍摄会不会让人不能说。
+      en: Cares whether a ban on filming keeps people from speaking out.
+      es: Le importa si prohibir grabar impide que la gente hable.
+- id: dementia-village
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看善意的隱瞞，以及對記不清現實的人來說，尊重是什麼意思。
+    zh-Hans: 让学生照见自己怎么看善意的隐瞒，以及对记不清现实的人来说，尊重是什么意思。
+    en: Help students see how they view well-meant deception, and what respect means for a person who can no longer hold on to reality.
+    es: Que los estudiantes vean qué piensan del engaño bienintencionado y qué significa respetar a quien ya no retiene la realidad.
+  probe_hints:
+  - zh-Hant: 失智村裡的超市和不會有車來的公車站，對你來說一樣嗎？
+    zh-Hans: 失智村里的超市和不会有车来的公交站，对你来说一样吗？
+    en: Are the village supermarket and the bus stop with no buses the same, for you?
+    es: Para ti, ¿son lo mismo el supermercado de la aldea y la parada sin autobuses?
+  - zh-Hant: 如果他突然問「這是真的嗎」，你希望照顧者怎麼回答？
+    zh-Hans: 如果他突然问“这是真的吗”，你希望照顾者怎么回答？
+    en: If your relative suddenly asked, "Is this real?", what would you want the caregiver to say?
+    es: 'Si de pronto preguntara: «¿Esto es real?», ¿qué querrías que respondiera quien lo cuida?'
+  - zh-Hant: 如果有一天失智的是你自己，你會希望別人怎麼做？
+    zh-Hans: 如果有一天失智的是你自己，你会希望别人怎么做？
+    en: If one day you were the one with dementia, what would you want others to do?
+    es: Si un día la demencia la tuvieras tú, ¿qué querrías que hicieran los demás?
+  - zh-Hant: 他當下的平靜和他知道真相，哪一個比較重要？
+    zh-Hans: 他当下的平静和他知道真相，哪一个比较重要？
+    en: 'Which matters more: calm in the moment, or knowing the truth?'
+    es: '¿Qué importa más: su calma en ese momento o que sepa la verdad?'
+  stances:
+  - label:
+      zh-Hant: 希望這樣陪伴
+      zh-Hans: 希望这样陪伴
+      en: Want this kind of care
+      es: Quererlo así
+    description:
+      zh-Hant: 能讓家人安心、自在地生活最重要，配合他的世界是一種體貼。
+      zh-Hans: 能让家人安心、自在地生活最重要，配合他的世界是一种体贴。
+      en: What matters most is that they live calmly and freely; going along with their world is a kindness.
+      es: Lo más importante es que viva con calma y libertad; acompañarlo en su mundo es una muestra de cariño.
+  - label:
+      zh-Hant: 不希望這樣陪伴
+      zh-Hans: 不希望这样陪伴
+      en: Not want this kind of care
+      es: No quererlo así
+    description:
+      zh-Hant: 這是對沒辦法分辨的人說謊，應該用誠實的方式安撫和陪伴他。
+      zh-Hans: 这是对没办法分辨的人说谎，应该用诚实的方式安抚和陪伴他。
+      en: It is lying to someone who cannot tell; they should be comforted and kept company honestly.
+      es: Es mentirle a quien no puede distinguir; hay que calmarlo y acompañarlo con honestidad.
+  - label:
+      zh-Hant: 看做到什麼程度
+      zh-Hans: 看做到什么程度
+      en: Depends on how far it goes
+      es: Según hasta dónde llegue
+    description:
+      zh-Hant: 安全、熟悉的環境可以接受，但刻意讓他相信不存在的事就要看情況或有界線。
+      zh-Hans: 安全、熟悉的环境可以接受，但刻意让他相信不存在的事就要看情况或有界线。
+      en: Safe, familiar surroundings are fine, but deliberately making someone believe in things that do not exist needs limits.
+      es: Un entorno seguro y familiar está bien, pero hacer creer a propósito algo que no existe necesita límites.
+  reasons:
+  - label:
+      zh-Hant: 長輩安不安心
+      zh-Hans: 老人安不安心
+      en: Peace of mind
+      es: La tranquilidad
+    description:
+      zh-Hant: 在意他是不是少一點焦慮和害怕。
+      zh-Hans: 在意他是不是少一点焦虑和害怕。
+      en: Cares whether the person feels less anxiety and fear.
+      es: Le importa que la persona sienta menos angustia y miedo.
+  - label:
+      zh-Hant: 有沒有被欺騙
+      zh-Hans: 有没有被欺骗
+      en: Whether they are deceived
+      es: Si se le engaña
+    description:
+      zh-Hant: 在意別人有沒有對他說實話。
+      zh-Hans: 在意别人有没有对他说实话。
+      en: Cares whether others are truthful with the person.
+      es: Le importa si los demás le dicen la verdad.
+  - label:
+      zh-Hant: 活得有尊嚴
+      zh-Hans: 活得有尊严
+      en: Living with dignity
+      es: Vivir con dignidad
+    description:
+      zh-Hant: 在意他是不是被當成完整的人對待。
+      zh-Hans: 在意他是不是被当成完整的人对待。
+      en: Cares whether they are treated as a whole person.
+      es: Le importa que se le trate como a una persona completa.
+  - label:
+      zh-Hant: 行動的自由
+      zh-Hans: 行动的自由
+      en: Freedom to move about
+      es: Libertad de moverse
+    description:
+      zh-Hant: 在意他能不能自己走走、買東西、過日子。
+      zh-Hans: 在意他能不能自己走走、买东西、过日子。
+      en: Cares whether they can walk, shop and go about their day.
+      es: Le importa que pueda pasear, comprar y hacer su vida.
+  - label:
+      zh-Hant: 安全
+      zh-Hans: 安全
+      en: Safety
+      es: La seguridad
+    description:
+      zh-Hant: 在意他會不會走失或受傷。
+      zh-Hans: 在意他会不会走失或受伤。
+      en: Cares whether they might get lost or hurt.
+      es: Le importa que no se pierda ni se haga daño.
+  - label:
+      zh-Hant: 發現之後的感受
+      zh-Hans: 发现之后的感受
+      en: How it feels to find out
+      es: Lo que siente si lo descubre
+    description:
+      zh-Hant: 在意他察覺布景時會不會更混亂。
+      zh-Hans: 在意他察觉布景时会不会更混乱。
+      en: Cares whether noticing the set would confuse them more.
+      es: Le importa si darse cuenta lo confundiría más.
+  - label:
+      zh-Hant: 他以前的想法
+      zh-Hans: 他以前的想法
+      en: What they wanted before
+      es: Lo que quería antes
+    description:
+      zh-Hant: 在意失智之前的他會不會接受。
+      zh-Hans: 在意失智之前的他会不会接受。
+      en: Cares whether they would have accepted it before the illness.
+      es: Le importa si lo habría aceptado antes de la enfermedad.
+  - label:
+      zh-Hant: 照顧者的負擔
+      zh-Hans: 照顾者的负担
+      en: The strain on caregivers
+      es: La carga de quien cuida
+    description:
+      zh-Hant: 在意照顧的人能不能長久做下去。
+      zh-Hans: 在意照顾的人能不能长久做下去。
+      en: Cares whether caregivers can keep going over time.
+      es: Le importa que los cuidadores puedan seguir a largo plazo.
+  - label:
+      zh-Hant: 家人之間的信任
+      zh-Hans: 家人之间的信任
+      en: Trust within the family
+      es: La confianza en la familia
+    description:
+      zh-Hant: 在意自己還能不能坦然面對他。
+      zh-Hans: 在意自己还能不能坦然面对他。
+      en: Cares whether one can still face them with a clear heart.
+      es: Le importa poder seguir mirándolo a la cara con tranquilidad.
+- id: birthright-citizenship
+  tutor_goal:
+    zh-Hant: 讓學生照見自己認為一個人憑什麼屬於一個國家，以及孩子的處境和制度的公平怎麼衡量。
+    zh-Hans: 让学生照见自己认为一个人凭什么属于一个国家，以及孩子的处境和制度的公平怎么衡量。
+    en: Help students see what they think makes a person belong to a country, and how to weigh a child's situation against a fair system.
+    es: Que los estudiantes vean qué creen que hace que alguien pertenezca a un país y cómo sopesar la situación de un niño y la justicia del sistema.
+  probe_hints:
+  - zh-Hant: 你自己是「哪裡人」，是靠什麼決定的？
+    zh-Hans: 你自己是“哪里人”，是靠什么决定的？
+    en: What decides where you yourself are "from"?
+    es: ¿Qué decide de dónde eres tú?
+  - zh-Hant: 如果孩子在這裡長到十八歲，你的答案會變嗎？
+    zh-Hans: 如果孩子在这里长到十八岁，你的答案会变吗？
+    en: If the child grew up here until the age of eighteen, would your answer change?
+    es: Si el niño creciera aquí hasta los dieciocho años, ¿cambiaría tu respuesta?
+  - zh-Hant: 有健保、能上學，和有國籍，是同一件事嗎？
+    zh-Hans: 有医保、能上学，和有国籍，是同一件事吗？
+    en: Are having health insurance and schooling the same thing as having nationality?
+    es: ¿Tener seguro de salud y escuela es lo mismo que tener la nacionalidad?
+  - zh-Hant: 父母的處境，應該影響孩子能不能取得國籍嗎？
+    zh-Hans: 父母的处境，应该影响孩子能不能取得国籍吗？
+    en: Should the parents' situation affect whether the child can get nationality?
+    es: ¿Debería influir la situación de los padres en que el niño obtenga la nacionalidad?
+  stances:
+  - label:
+      zh-Hant: 應該自動取得
+      zh-Hans: 应该自动取得
+      en: Should be automatic
+      es: Debe ser automática
+    description:
+      zh-Hant: 孩子不能選擇在哪裡出生、父母是誰，在這裡出生就應該有完整的身分和保障。
+      zh-Hans: 孩子不能选择在哪里出生、父母是谁，在这里出生就应该有完整的身份和保障。
+      en: Children do not choose their parents or birthplace; being born here should give them full status and protection.
+      es: Los niños no eligen a sus padres ni dónde nacen; nacer aquí debe darles un estatus y una protección plenos.
+  - label:
+      zh-Hant: 不應該因出生地取得
+      zh-Hans: 不应该因出生地取得
+      en: Should not come from birthplace
+      es: No debe depender del lugar de nacimiento
+    description:
+      zh-Hant: 國籍代表和國家的長期連結，應該依父母的國籍決定，而不是剛好在哪裡出生。
+      zh-Hans: 国籍代表和国家的长期联结，应该依父母的国籍决定，而不是刚好在哪里出生。
+      en: Nationality stands for a long-term bond and should follow the parents' nationality, not where one happens to be born.
+      es: La nacionalidad es un vínculo duradero y debe seguir la de los padres, no el lugar donde se nace por azar.
+  - label:
+      zh-Hant: 符合條件才可以取得
+      zh-Hans: 符合条件才可以取得
+      en: Possible under certain conditions
+      es: Posible con ciertas condiciones
+    description:
+      zh-Hant: 不是自動給，但孩子在這裡長大、或拿不到任何國籍等情況，應該可以取得。
+      zh-Hans: 不是自动给，但孩子在这里长大、或拿不到任何国籍等情况，应该可以取得。
+      en: Not automatic, but children who grow up here or would have no nationality at all should be able to get it.
+      es: No automática, pero deberían poder obtenerla quienes crecen aquí o se quedarían sin ninguna nacionalidad.
+  reasons:
+  - label:
+      zh-Hant: 孩子沒得選擇
+      zh-Hans: 孩子没得选择
+      en: Children have no choice
+      es: Los niños no eligen
+    description:
+      zh-Hant: 在意孩子要不要為大人的事承擔後果。
+      zh-Hans: 在意孩子要不要为大人的事承担后果。
+      en: Cares whether children should bear the results of what adults did.
+      es: Le importa si deben cargar con lo que hicieron los adultos.
+  - label:
+      zh-Hant: 健保和上學
+      zh-Hans: 医保和上学
+      en: Health care and schooling
+      es: La salud y la escuela
+    description:
+      zh-Hant: 在意孩子生活的基本需要有沒有人照顧。
+      zh-Hans: 在意孩子生活的基本需要有没有人照顾。
+      en: Cares whether the child's basic needs are met.
+      es: Le importa que se cubran las necesidades básicas del niño.
+  - label:
+      zh-Hant: 和這個國家的連結
+      zh-Hans: 和这个国家的联结
+      en: Ties to the country
+      es: El vínculo con el país
+    description:
+      zh-Hant: 在意一個人和這片土地的關係有多深。
+      zh-Hans: 在意一个人和这片土地的关系有多深。
+      en: Cares how deep a person's relationship with the place is.
+      es: Le importa lo profunda que es la relación con el lugar.
+  - label:
+      zh-Hant: 對合法申請的人公平
+      zh-Hans: 对合法申请的人公平
+      en: Fairness to legal applicants
+      es: Justicia con quien cumple
+    description:
+      zh-Hant: 在意照規定來的人有沒有被公平對待。
+      zh-Hans: 在意照规定来的人有没有被公平对待。
+      en: Cares whether those who follow the rules are treated fairly.
+      es: Le importa que se trate con justicia a quienes siguen las normas.
+  - label:
+      zh-Hant: 會帶來什麼影響
+      zh-Hans: 会带来什么影响
+      en: What the rule leads to
+      es: Los efectos de la norma
+    description:
+      zh-Hant: 在意制度改了以後，大家的行為會怎麼變。
+      zh-Hans: 在意制度改了以后，大家的行为会怎么变。
+      en: Cares how people's behavior would change with the rule.
+      es: Le importa cómo cambiaría la conducta de la gente.
+  - label:
+      zh-Hant: 血統和家庭
+      zh-Hans: 血统和家庭
+      en: Descent and family
+      es: La ascendencia y la familia
+    description:
+      zh-Hant: 在意父母是誰對身分有多重要。
+      zh-Hans: 在意父母是谁对身份有多重要。
+      en: Cares how much the parents matter to a person's status.
+      es: Le importa cuánto cuentan los padres para el estatus.
+  - label:
+      zh-Hant: 會不會沒有國籍
+      zh-Hans: 会不会没有国籍
+      en: Being left without a country
+      es: Quedarse sin nacionalidad
+    description:
+      zh-Hant: 在意孩子最後有沒有任何國家承認。
+      zh-Hans: 在意孩子最后有没有任何国家承认。
+      en: Cares whether any country recognizes the child in the end.
+      es: Le importa si algún país reconoce al niño.
+  - label:
+      zh-Hant: 移工的處境
+      zh-Hans: 外籍劳工的处境
+      en: Migrant workers' situation
+      es: La situación de las migrantes
+    description:
+      zh-Hant: 在意媽媽為什麼不敢報戶口、逃離工作。
+      zh-Hans: 在意妈妈为什么不敢报户口、逃离工作。
+      en: Cares why mothers run away or fear registering a birth.
+      es: Le importa por qué huyen o temen registrar el nacimiento.
+  - label:
+      zh-Hant: 國家能不能決定
+      zh-Hans: 国家能不能决定
+      en: A country's right to decide
+      es: El derecho del país a decidir
+    description:
+      zh-Hant: 在意一個國家有沒有權利訂自己的標準。
+      zh-Hans: 在意一个国家有没有权利定自己的标准。
+      en: Cares whether a country may set its own standard.
+      es: Le importa si un país puede fijar su propio criterio.
+- id: siraya-indigenous-status
+  tutor_goal:
+    zh-Hant: 讓學生照見自己認為族群身分來自血緣、文化、認同還是制度，以及身分和資源是不是同一件事。
+    zh-Hans: 让学生照见自己认为族群身份来自血缘、文化、认同还是制度，以及身份和资源是不是同一件事。
+    en: Help students see whether they think ethnic status comes from ancestry, culture, identification or institutions, and whether status and resources are one and the same.
+    es: Que los estudiantes vean si creen que la condición étnica viene de la ascendencia, la cultura, la identificación o las instituciones, y si estatus y recursos son lo mismo.
+  probe_hints:
+  - zh-Hant: 一個人不會說族語，會影響你怎麼看他的身分嗎？為什麼？
+    zh-Hans: 一个人不会说族语，会影响你怎么看他的身份吗？为什么？
+    en: If someone does not speak the people's language, does that affect how you see their status? Why?
+    es: Si alguien no habla la lengua del pueblo, ¿influye en cómo ves su estatus? ¿Por qué?
+  - zh-Hant: 如果取得身分沒有任何資源，你的想法會一樣嗎？
+    zh-Hans: 如果取得身份没有任何资源，你的想法会一样吗？
+    en: If the status came with no resources at all, would you think the same?
+    es: Si el estatus no diera ningún recurso, ¿pensarías igual?
+  - zh-Hant: 對你來說，什麼會讓一個人屬於一個族群？
+    zh-Hans: 对你来说，什么会让一个人属于一个族群？
+    en: For you, what makes a person belong to a people?
+    es: Para ti, ¿qué hace que una persona pertenezca a un pueblo?
+  - zh-Hant: 這件事應該由誰來認定？
+    zh-Hans: 这件事应该由谁来认定？
+    en: Who should be the one to recognize it?
+    es: ¿A quién le corresponde reconocerlo?
+  stances:
+  - label:
+      zh-Hant: 有祖先就應該擁有
+      zh-Hans: 有祖先就应该拥有
+      en: Ancestry is enough
+      es: Basta con la ascendencia
+    description:
+      zh-Hant: 身分來自血緣和歷史，過去是制度讓族人失去身分，不該再要求他們證明文化。
+      zh-Hans: 身份来自血缘和历史，过去是制度让族人失去身份，不该再要求他们证明文化。
+      en: Status comes from descent and history; institutions took it away, so people should not have to prove their culture.
+      es: El estatus viene del linaje y la historia; lo quitaron las instituciones, así que no hay que exigir que prueben su cultura.
+  - label:
+      zh-Hant: 還要有文化連結
+      zh-Hans: 还要有文化联结
+      en: A cultural bond is also needed
+      es: También hace falta un vínculo cultural
+    description:
+      zh-Hant: 只有祖先不夠，還要學習語言、參與祭儀或和部落有來往，身分才有意義。
+      zh-Hans: 只有祖先不够，还要学习语言、参与祭仪或和部落有来往，身份才有意义。
+      en: Ancestors alone are not enough; learning the language, joining rituals or ties with the community give it meaning.
+      es: No basta con los antepasados; aprender la lengua, participar en rituales o tener lazos con la comunidad le da sentido.
+  - label:
+      zh-Hant: 身分可以給，資源另外算
+      zh-Hans: 身份可以给，资源另外算
+      en: Give status, decide resources separately
+      es: Dar el estatus y decidir aparte los recursos
+    description:
+      zh-Hant: 有祖先就承認身分，但升學、就業等保障要看實際處境另外決定。
+      zh-Hans: 有祖先就承认身份，但升学、就业等保障要看实际处境另外决定。
+      en: Recognize status by ancestry, but decide school, job and other protections by people's actual situation.
+      es: Reconocerlo por ascendencia, pero fijar las ayudas de estudio y empleo según la situación real.
+  - label:
+      zh-Hant: 由族人自己決定
+      zh-Hans: 由族人自己决定
+      en: Let the people themselves decide
+      es: Que lo decida el propio pueblo
+    description:
+      zh-Hant: 誰屬於這個族群，標準應該由族群自己討論訂出，不是由政府或外人說了算。
+      zh-Hans: 谁属于这个族群，标准应该由族群自己讨论定出，不是由政府或外人说了算。
+      en: Who belongs should be set by the community through its own discussion, not by the government or outsiders.
+      es: Quién pertenece debe acordarlo la comunidad con su propio diálogo, no el Gobierno ni personas ajenas.
+  reasons:
+  - label:
+      zh-Hant: 歷史上的不公平
+      zh-Hans: 历史上的不公平
+      en: Past injustice
+      es: La injusticia del pasado
+    description:
+      zh-Hant: 在意過去被抹去的身分有沒有恢復。
+      zh-Hans: 在意过去被抹去的身份有没有恢复。
+      en: Cares whether an identity that was erased is restored.
+      es: Le importa que se devuelva una identidad que fue borrada.
+  - label:
+      zh-Hant: 血緣和祖先
+      zh-Hans: 血缘和祖先
+      en: Descent and ancestors
+      es: El linaje y los antepasados
+    description:
+      zh-Hant: 在意自己的家族從哪裡來。
+      zh-Hans: 在意自己的家族从哪里来。
+      en: Cares where one's family comes from.
+      es: Le importa de dónde viene la propia familia.
+  - label:
+      zh-Hant: 語言和祭儀
+      zh-Hans: 语言和祭仪
+      en: Language and rituals
+      es: La lengua y los rituales
+    description:
+      zh-Hant: 在意文化有沒有真的被學習和使用。
+      zh-Hans: 在意文化有没有真的被学习和使用。
+      en: Cares whether the culture is really learned and practiced.
+      es: Le importa que la cultura se aprenda y se practique de verdad.
+  - label:
+      zh-Hant: 自己的認同
+      zh-Hans: 自己的认同
+      en: Who one feels one is
+      es: La propia identidad
+    description:
+      zh-Hant: 在意一個人心裡覺得自己是誰。
+      zh-Hans: 在意一个人心里觉得自己是谁。
+      en: Cares how a person sees themselves.
+      es: Le importa quién siente uno que es.
+  - label:
+      zh-Hant: 資源夠不夠分
+      zh-Hans: 资源够不够分
+      en: Sharing limited resources
+      es: El reparto de recursos
+    description:
+      zh-Hant: 在意升學、就業和席次會不會互相排擠。
+      zh-Hans: 在意升学、就业和席位会不会互相排挤。
+      en: Cares whether school places, jobs and seats get crowded.
+      es: Le importa si las plazas, empleos y escaños alcanzan para todos.
+  - label:
+      zh-Hant: 原本弱勢的族人
+      zh-Hans: 原本弱势的族人
+      en: Those already disadvantaged
+      es: Quienes ya están en desventaja
+    description:
+      zh-Hant: 在意現在就需要幫助的人會怎麼樣。
+      zh-Hans: 在意现在就需要帮助的人会怎么样。
+      en: Cares what happens to people who need help now.
+      es: Le importa qué pasa con quienes necesitan ayuda hoy.
+  - label:
+      zh-Hant: 文化能不能傳下去
+      zh-Hans: 文化能不能传下去
+      en: Passing the culture on
+      es: Que la cultura continúe
+    description:
+      zh-Hant: 在意語言和傳統以後還在不在。
+      zh-Hans: 在意语言和传统以后还在不在。
+      en: Cares whether language and traditions will still exist.
+      es: Le importa que la lengua y las tradiciones sigan existiendo.
+  - label:
+      zh-Hant: 族人接不接納
+      zh-Hans: 族人接不接纳
+      en: Acceptance by the community
+      es: La aceptación del grupo
+    description:
+      zh-Hant: 在意群體裡的人怎麼看待新加入的人。
+      zh-Hans: 在意群体里的人怎么看待新加入的人。
+      en: Cares how members see those who newly register.
+      es: Le importa cómo ve la comunidad a quienes se registran ahora.
+  - label:
+      zh-Hant: 標準清不清楚
+      zh-Hans: 标准清不清楚
+      en: Clear criteria
+      es: Que el criterio sea claro
+    description:
+      zh-Hant: 在意認定的方式能不能對每個人都一樣。
+      zh-Hans: 在意认定的方式能不能对每个人都一样。
+      en: Cares whether the test can be the same for everyone.
+      es: Le importa que se aplique igual a todas las personas.
+- id: donor-anonymity
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看知道身世的權利、對別人的承諾，以及兩者衝突時怎麼取捨。
+    zh-Hans: 让学生照见自己怎么看知道身世的权利、对别人的承诺，以及两者冲突时怎么取舍。
+    en: Help students see how they view the right to know one's origins and a promise made to others, and how they choose when the two clash.
+    es: Que los estudiantes vean cómo entienden el derecho a conocer los propios orígenes y una promesa hecha a otros, y cómo eligen cuando chocan.
+  probe_hints:
+  - zh-Hant: 知道「他是誰」和知道「他的健康狀況」，對你來說有差別嗎？
+    zh-Hans: 知道“他是谁”和知道“他的健康状况”，对你来说有差别吗？
+    en: For you, is knowing who the donor is different from knowing their health history?
+    es: Para ti, ¿es distinto saber quién es el donante de conocer su historial de salud?
+  - zh-Hant: 孩子出生前就答應好的事，對孩子有約束力嗎？
+    zh-Hans: 孩子出生前就答应好的事，对孩子有约束力吗？
+    en: Does something agreed before the child was born bind the child?
+    es: ¿Obliga al hijo algo que se acordó antes de que naciera?
+  - zh-Hant: 如果捐贈者不想被找到，你會怎麼對孩子說？
+    zh-Hans: 如果捐赠者不想被找到，你会怎么对孩子说？
+    en: If the donor did not want to be found, what would you say to the child?
+    es: Si el donante no quisiera que lo encontraran, ¿qué le dirías al hijo?
+  - zh-Hant: 如果規定改變，以前的捐贈者也要適用嗎？
+    zh-Hans: 如果规定改变，以前的捐赠者也要适用吗？
+    en: If the rule changed, should it apply to earlier donors too?
+    es: Si cambiara la norma, ¿debería aplicarse también a donantes anteriores?
+  stances:
+  - label:
+      zh-Hant: 有權知道是誰
+      zh-Hans: 有权知道是谁
+      en: Has the right to know who
+      es: Tiene derecho a saber quién es
+    description:
+      zh-Hant: 身世是自己的一部分，成年後應該可以查到捐贈者的身分。
+      zh-Hans: 身世是自己的一部分，成年后应该可以查到捐赠者的身份。
+      en: Origins are part of who you are, and as an adult you should be able to find out the donor's identity.
+      es: El origen es parte de uno mismo, y al ser adulto debe poder conocer la identidad del donante.
+  - label:
+      zh-Hant: 沒有權利知道
+      zh-Hans: 没有权利知道
+      en: Has no right to know
+      es: No tiene derecho a saberlo
+    description:
+      zh-Hant: 捐贈是在匿名的承諾下完成的，應該保護捐贈者的隱私，資料維持現在的範圍。
+      zh-Hans: 捐赠是在匿名的承诺下完成的，应该保护捐赠者的隐私，资料维持现在的范围。
+      en: The donation was made on a promise of anonymity; the donor's privacy should be protected and the data stay as now.
+      es: La donación se hizo con promesa de anonimato; hay que proteger la privacidad y dejar los datos como ahora.
+  - label:
+      zh-Hant: 可以知道健康資訊，不包括身分
+      zh-Hans: 可以知道健康信息，不包括身份
+      en: Health information, but not identity
+      es: Datos de salud, pero no la identidad
+    description:
+      zh-Hant: 遺傳疾病等和健康有關的事應該讓孩子知道，但不用公開捐贈者是誰。
+      zh-Hans: 遗传疾病等和健康有关的事应该让孩子知道，但不用公开捐赠者是谁。
+      en: Children should learn about genetic disease and other health matters, but not who the donor is.
+      es: Debe saber lo relativo a enfermedades genéticas y salud, pero no quién es el donante.
+  - label:
+      zh-Hant: 看捐贈者同不同意
+      zh-Hans: 看捐赠者同不同意
+      en: Depends on the donor's consent
+      es: Según acepte el donante
+    description:
+      zh-Hant: 捐贈者願意公開才能告訴孩子，或只對事先知道規定的新捐贈者適用。
+      zh-Hans: 捐赠者愿意公开才能告诉孩子，或只对事先知道规定的新捐赠者适用。
+      en: Tell the child only if the donor agrees, or apply it only to new donors who knew the rule beforehand.
+      es: Decirlo solo si el donante está de acuerdo, o aplicarlo solo a nuevos donantes que conocían la norma.
+  reasons:
+  - label:
+      zh-Hant: 知道自己從哪裡來
+      zh-Hans: 知道自己从哪里来
+      en: Knowing where you come from
+      es: Saber de dónde vienes
+    description:
+      zh-Hant: 在意身世對認識自己有多重要。
+      zh-Hans: 在意身世对认识自己有多重要。
+      en: Cares how much origins matter to knowing oneself.
+      es: Le importa cuánto pesan los orígenes para conocerse.
+  - label:
+      zh-Hant: 遺傳疾病的風險
+      zh-Hans: 遗传疾病的风险
+      en: Risk of genetic disease
+      es: El riesgo genético
+    description:
+      zh-Hant: 在意孩子能不能提早知道健康問題。
+      zh-Hans: 在意孩子能不能提早知道健康问题。
+      en: Cares whether the child can learn of health problems early.
+      es: Le importa que el hijo pueda conocer a tiempo problemas de salud.
+  - label:
+      zh-Hant: 捐贈者的隱私
+      zh-Hans: 捐赠者的隐私
+      en: The donor's privacy
+      es: La privacidad del donante
+    description:
+      zh-Hant: 在意捐贈的人能不能不被打擾。
+      zh-Hans: 在意捐赠的人能不能不被打扰。
+      en: Cares whether the donor can be left undisturbed.
+      es: Le importa que quien donó no sea molestado.
+  - label:
+      zh-Hant: 當初的承諾
+      zh-Hans: 当初的承诺
+      en: The original promise
+      es: La promesa original
+    description:
+      zh-Hant: 在意答應過匿名的事要不要算數。
+      zh-Hans: 在意答应过匿名的事要不要算数。
+      en: Cares whether a promise of anonymity still holds.
+      es: Le importa si la promesa de anonimato sigue valiendo.
+  - label:
+      zh-Hant: 還有沒有人願意捐
+      zh-Hans: 还有没有人愿意捐
+      en: Whether people will still donate
+      es: Que siga habiendo donantes
+    description:
+      zh-Hant: 在意想要孩子的家庭以後有沒有機會。
+      zh-Hans: 在意想要孩子的家庭以后有没有机会。
+      en: Cares whether families hoping for a child still have a chance.
+      es: Le importa que las familias que desean hijos tengan opción.
+  - label:
+      zh-Hant: 養育的家庭
+      zh-Hans: 养育的家庭
+      en: The family that raises the child
+      es: La familia que cría
+    description:
+      zh-Hant: 在意爸爸媽媽和孩子的關係會不會受影響。
+      zh-Hans: 在意爸爸妈妈和孩子的关系会不会受影响。
+      en: Cares how the bond between parents and child is affected.
+      es: Le importa cómo afecta a la relación entre padres e hijo.
+  - label:
+      zh-Hant: 孩子的心情
+      zh-Hans: 孩子的心情
+      en: The child's feelings
+      es: Lo que siente el hijo
+    description:
+      zh-Hant: 在意不知道或知道之後，孩子會有什麼感受。
+      zh-Hans: 在意不知道或知道之后，孩子会有什么感受。
+      en: Cares how the child feels about not knowing or knowing.
+      es: Le importa cómo vive no saberlo o llegar a saberlo.
+  - label:
+      zh-Hant: 誰是真正的父母
+      zh-Hans: 谁是真正的父母
+      en: What makes a parent
+      es: Qué hace a un padre
+    description:
+      zh-Hant: 在意血緣和養育哪一個代表家人。
+      zh-Hans: 在意血缘和养育哪一个代表家人。
+      en: Cares whether blood or upbringing makes a family.
+      es: Le importa si la familia la hace la sangre o la crianza.
+  - label:
+      zh-Hant: 同一人捐太多次
+      zh-Hans: 同一人捐太多次
+      en: One donor, many children
+      es: Un donante, muchos hijos
+    description:
+      zh-Hant: 在意一個捐贈者生下很多孩子的影響。
+      zh-Hans: 在意一个捐赠者生下很多孩子的影响。
+      en: Cares what it means when one donor has a great many children.
+      es: Le importa qué implica que un solo donante tenga tantísimos hijos.
+- id: libet-experiment
+  tutor_goal:
+    zh-Hant: 讓學生照見自己說「這是我的選擇」時，依據的是意識、大腦、理由，還是能不能停下來。
+    zh-Hans: 让学生照见自己说“这是我的选择”时，依据的是意识、大脑、理由，还是能不能停下来。
+    en: 'Help students see what they rely on when they say "this is my choice": awareness, the brain, reasons, or being able to stop.'
+    es: 'Que los estudiantes vean en qué se apoyan al decir «es mi elección»: la conciencia, el cerebro, las razones o el poder detenerse.'
+  probe_hints:
+  - zh-Hant: 你的大腦和「你」，是同一個嗎？
+    zh-Hans: 你的大脑和“你”，是同一个吗？
+    en: Are your brain and "you" the same thing?
+    es: ¿Tu cerebro y «tú» son lo mismo?
+  - zh-Hant: 動一下手腕和決定要念哪所學校，是同一種決定嗎？
+    zh-Hans: 动一下手腕和决定要读哪所学校，是同一种决定吗？
+    en: Are moving your wrist and deciding which school to attend the same kind of decision?
+    es: ¿Mover la muñeca y decidir a qué escuela ir son el mismo tipo de decisión?
+  - zh-Hant: 有沒有哪一次，你在最後一刻改變了主意？
+    zh-Hans: 有没有哪一次，你在最后一刻改变了主意？
+    en: Was there a time when you changed your mind at the last moment?
+    es: ¿Hubo alguna vez en que cambiaras de idea en el último momento?
+  - zh-Hant: 算不算你的選擇，會影響你要不要為它負責嗎？
+    zh-Hans: 算不算你的选择，会影响你要不要为它负责吗？
+    en: Does whether it counts as your choice affect whether you are responsible for it?
+    es: ¿Influye que cuente o no como elección tuya en que seas responsable?
+  stances:
+  - label:
+      zh-Hant: 還是我的選擇
+      zh-Hans: 还是我的选择
+      en: Still my choice
+      es: Sigue siendo mi elección
+    description:
+      zh-Hant: 大腦就是我的一部分，它依照我的個性和經驗做決定，晚一點察覺也還是我決定的。
+      zh-Hans: 大脑就是我的一部分，它依照我的个性和经验做决定，晚一点察觉也还是我决定的。
+      en: My brain is part of me and decides from my character and experience; noticing a little later does not change that.
+      es: Mi cerebro es parte de mí y decide según mi carácter y mi experiencia; darme cuenta después no lo cambia.
+  - label:
+      zh-Hant: 不算是我的選擇
+      zh-Hans: 不算是我的选择
+      en: Not my choice
+      es: No es mi elección
+    description:
+      zh-Hant: 要在我知道的時候做的才叫選擇，事情早就決定好了，我只是後來才感覺到。
+      zh-Hans: 要在我知道的时候做的才叫选择，事情早就决定好了，我只是后来才感觉到。
+      en: A choice is something made while I am aware; if it was already settled, I only felt it afterwards.
+      es: Elegir es hacerlo siendo consciente; si ya estaba decidido, yo solo lo sentí después.
+  - label:
+      zh-Hant: 看是哪一種決定
+      zh-Hans: 看是哪一种决定
+      en: Depends on the kind of decision
+      es: Depende del tipo de decisión
+    description:
+      zh-Hant: 隨手的小動作可能不算，但想過很久、或還能喊停的決定就算是我的選擇。
+      zh-Hans: 随手的小动作可能不算，但想过很久、或还能喊停的决定就算是我的选择。
+      en: Small movements may not count, but decisions I think over or can still stop are my choice.
+      es: Un gesto pequeño quizá no cuente, pero lo que pienso con calma o aún puedo detener sí es mi elección.
+  reasons:
+  - label:
+      zh-Hant: 有沒有意識到
+      zh-Hans: 有没有意识到
+      en: Being aware of it
+      es: Ser consciente de ello
+    description:
+      zh-Hant: 在意做決定的當下自己知不知道。
+      zh-Hans: 在意做决定的当下自己知不知道。
+      en: Cares whether one knows at the moment of deciding.
+      es: Le importa si uno lo sabe en el momento de decidir.
+  - label:
+      zh-Hant: 大腦是不是我
+      zh-Hans: 大脑是不是我
+      en: Whether my brain is me
+      es: Si mi cerebro soy yo
+    description:
+      zh-Hant: 在意大腦的活動算不算自己的一部分。
+      zh-Hans: 在意大脑的活动算不算自己的一部分。
+      en: Cares whether brain activity counts as part of oneself.
+      es: Le importa si la actividad del cerebro es parte de uno.
+  - label:
+      zh-Hant: 能不能喊停
+      zh-Hans: 能不能喊停
+      en: Being able to stop
+      es: Poder detenerse
+    description:
+      zh-Hant: 在意最後一刻還有沒有辦法改變。
+      zh-Hans: 在意最后一刻还有没有办法改变。
+      en: Cares whether it can still be changed at the last moment.
+      es: Le importa si aún se puede cambiar en el último momento.
+  - label:
+      zh-Hant: 有沒有自己的理由
+      zh-Hans: 有没有自己的理由
+      en: Having one's own reasons
+      es: Tener razones propias
+    description:
+      zh-Hant: 在意決定是不是出自想過的原因。
+      zh-Hans: 在意决定是不是出自想过的原因。
+      en: Cares whether the decision comes from reasons one thought about.
+      es: Le importa si la decisión nace de razones pensadas.
+  - label:
+      zh-Hant: 誰該負責
+      zh-Hans: 谁该负责
+      en: Who is responsible
+      es: Quién responde
+    description:
+      zh-Hant: 在意做了之後，責任算在誰身上。
+      zh-Hans: 在意做了之后，责任算在谁身上。
+      en: Cares who answers for what was done.
+      es: Le importa a quién se le atribuye lo que se hizo.
+  - label:
+      zh-Hant: 實驗說明了多少
+      zh-Hans: 实验说明了多少
+      en: How much the experiment shows
+      es: Cuánto demuestra el experimento
+    description:
+      zh-Hant: 在意動手腕的結果能不能推到其他決定。
+      zh-Hans: 在意动手腕的结果能不能推到其他决定。
+      en: Cares whether wrist movements tell us about other decisions.
+      es: Le importa si lo de la muñeca vale para otras decisiones.
+  - label:
+      zh-Hant: 訊號代表什麼
+      zh-Hans: 信号代表什么
+      en: What the signal means
+      es: Qué significa la señal
+    description:
+      zh-Hant: 在意那個電訊號是決定，還是隨機的波動。
+      zh-Hans: 在意那个电信号是决定，还是随机的波动。
+      en: Cares whether the signal is a decision or random fluctuation.
+      es: Le importa si la señal es una decisión o una fluctuación aleatoria.
+  - label:
+      zh-Hant: 自由的感覺
+      zh-Hans: 自由的感觉
+      en: The feeling of freedom
+      es: La sensación de libertad
+    description:
+      zh-Hant: 在意覺得自己能決定，對生活有多重要。
+      zh-Hans: 在意觉得自己能决定，对生活有多重要。
+      en: Cares how much feeling able to decide matters in life.
+      es: Le importa cuánto cuenta en la vida sentir que uno decide.
+- id: neuron-replacement
+  tutor_goal:
+    zh-Hant: 讓學生照見自己認為意識和「我」靠什麼存在：身體的材料、運作的方式，還是內在的感受。
+    zh-Hans: 让学生照见自己认为意识和“我”靠什么存在：身体的材料、运作的方式，还是内在的感受。
+    en: 'Help students see what they think consciousness and the "self" rest on: the body''s material, the way it works, or inner feeling.'
+    es: 'Que los estudiantes vean en qué creen que se apoyan la conciencia y el «yo»: el material del cuerpo, su funcionamiento o la vivencia interior.'
+  probe_hints:
+  - zh-Hant: 只換一個和全部換掉，對你來說有差別嗎？
+    zh-Hans: 只换一个和全部换掉，对你来说有差别吗？
+    en: For you, is there a difference between replacing just one and replacing them all?
+    es: Para ti, ¿hay diferencia entre cambiar solo una y cambiarlas todas?
+  - zh-Hant: 別人要怎麼知道你還有沒有感受？
+    zh-Hans: 别人要怎么知道你还有没有感受？
+    en: How could others tell whether you still feel anything?
+    es: ¿Cómo podrían saber los demás si todavía sientes algo?
+  - zh-Hant: 「有意識」和「還是我」，對你來說是同一個問題嗎？
+    zh-Hans: “有意识”和“还是我”，对你来说是同一个问题吗？
+    en: Are "being conscious" and "still being me" the same question for you?
+    es: Para ti, ¿«tener conciencia» y «seguir siendo yo» son la misma pregunta?
+  - zh-Hant: 如果一台電腦的反應和你完全一樣，它有意識嗎？
+    zh-Hans: 如果一台电脑的反应和你完全一样，它有意识吗？
+    en: If a computer responded exactly as you do, would it be conscious?
+    es: Si una computadora respondiera igual que tú, ¿tendría conciencia?
+  stances:
+  - label:
+      zh-Hant: 還是有意識的我
+      zh-Hans: 还是有意识的我
+      en: Still a conscious me
+      es: Sigo siendo yo, con conciencia
+    description:
+      zh-Hant: 訊號的運作方式都一樣，想法和記憶也接續著，換了材料我還是我。
+      zh-Hans: 信号的运作方式都一样，想法和记忆也接续着，换了材料我还是我。
+      en: The signals work the same way and thoughts and memories carry on; the material changed, but I am still me.
+      es: Las señales funcionan igual y continúan ideas y recuerdos; cambia el material, pero sigo siendo yo.
+  - label:
+      zh-Hant: 有意識，但不是原來的我
+      zh-Hans: 有意识，但不是原来的我
+      en: Conscious, but not the original me
+      es: Hay conciencia, pero no soy yo
+    description:
+      zh-Hant: 它可能真的會感受，但原本的大腦已經不在了，那是另一個很像我的存在。
+      zh-Hans: 它可能真的会感受，但原本的大脑已经不在了，那是另一个很像我的存在。
+      en: It may really feel, but my original brain is gone; it is another being much like me.
+      es: Quizá sienta de verdad, pero mi cerebro original ya no está; es otro ser muy parecido a mí.
+  - label:
+      zh-Hant: 沒有意識了
+      zh-Hans: 没有意识了
+      en: No longer conscious
+      es: Ya no hay conciencia
+    description:
+      zh-Hant: 外表和言行相同只代表功能一樣，人造零件不會真的感受到什麼。
+      zh-Hans: 外表和言行相同只代表功能一样，人造零件不会真的感受到什么。
+      en: The same words and actions show only the same function; artificial parts do not really feel anything.
+      es: Hablar y actuar igual solo muestra la misma función; las piezas artificiales no sienten nada de verdad.
+  - label:
+      zh-Hant: 沒有辦法確定
+      zh-Hans: 没有办法确定
+      en: Impossible to tell
+      es: No se puede saber
+    description:
+      zh-Hant: 從外面分不出來，也不知道意識是怎麼來的，所以現在不能說有或沒有。
+      zh-Hans: 从外面分不出来，也不知道意识是怎么来的，所以现在不能说有或没有。
+      en: It cannot be seen from outside and we do not know how consciousness arises, so we cannot say yes or no.
+      es: Desde fuera no se distingue y no sabemos cómo surge la conciencia, así que no se puede decir ni sí ni no.
+  reasons:
+  - label:
+      zh-Hant: 真的有感受嗎
+      zh-Hans: 真的有感受吗
+      en: Whether anything is felt
+      es: Si de verdad se siente
+    description:
+      zh-Hant: 在意裡面有沒有人在體驗，不只是反應。
+      zh-Hans: 在意里面有没有人在体验，不只是反应。
+      en: Cares whether someone is experiencing inside, not only reacting.
+      es: Le importa si alguien lo vive por dentro y no solo reacciona.
+  - label:
+      zh-Hant: 運作方式一不一樣
+      zh-Hans: 运作方式一不一样
+      en: Working in the same way
+      es: Que funcione igual
+    description:
+      zh-Hant: 在意訊號的接收和送出有沒有改變。
+      zh-Hans: 在意信号的接收和送出有没有改变。
+      en: Cares whether signals are received and sent as before.
+      es: Le importa si las señales se reciben y envían como antes.
+  - label:
+      zh-Hant: 活的身體
+      zh-Hans: 活的身体
+      en: A living body
+      es: Un cuerpo vivo
+    description:
+      zh-Hant: 在意意識需不需要生物的細胞。
+      zh-Hans: 在意意识需不需要生物的细胞。
+      en: Cares whether consciousness needs biological cells.
+      es: Le importa si la conciencia necesita células biológicas.
+  - label:
+      zh-Hant: 記憶和個性
+      zh-Hans: 记忆和个性
+      en: Memory and character
+      es: La memoria y el carácter
+    description:
+      zh-Hant: 在意想法、記憶和性格有沒有留下來。
+      zh-Hans: 在意想法、记忆和性格有没有留下来。
+      en: Cares whether thoughts, memories and personality remain.
+      es: Le importa si quedan las ideas, los recuerdos y la personalidad.
+  - label:
+      zh-Hant: 一步一步的改變
+      zh-Hans: 一步一步的改变
+      en: Step-by-step change
+      es: El cambio paso a paso
+    description:
+      zh-Hant: 在意慢慢換和一次換掉有沒有差別。
+      zh-Hans: 在意慢慢换和一次换掉有没有差别。
+      en: Cares whether replacing slowly differs from doing it at once.
+      es: Le importa si cambiar poco a poco difiere de hacerlo de golpe.
+  - label:
+      zh-Hant: 界線在哪裡
+      zh-Hans: 界线在哪里
+      en: Where the line is
+      es: Dónde está el límite
+    description:
+      zh-Hant: 在意能不能指出從哪一個開始不同。
+      zh-Hans: 在意能不能指出从哪一个开始不同。
+      en: Cares whether one can point to where it becomes different.
+      es: Le importa si se puede señalar dónde empieza a ser distinto.
+  - label:
+      zh-Hant: 別人怎麼確認
+      zh-Hans: 别人怎么确认
+      en: How others could check
+      es: Cómo comprobarlo
+    description:
+      zh-Hant: 在意意識能不能從外面被檢查出來。
+      zh-Hans: 在意意识能不能从外面被检查出来。
+      en: Cares whether consciousness can be tested from outside.
+      es: Le importa si la conciencia se puede verificar desde fuera.
+  - label:
+      zh-Hant: 對AI的看法
+      zh-Hans: 对AI的看法
+      en: What it means for AI
+      es: Lo que implica para la IA
+    description:
+      zh-Hant: 在意同樣的標準用在AI身上會怎麼樣。
+      zh-Hans: 在意同样的标准用在AI身上会怎么样。
+      en: Cares what follows if the same standard is applied to AI.
+      es: Le importa qué pasa si se aplica el mismo criterio a la IA.
+- id: ai-math-papers
+  tutor_goal:
+    zh-Hant: 讓學生照見自己認為知識需要被人理解到什麼程度，以及發展速度和檢驗之間怎麼取捨。
+    zh-Hans: 让学生照见自己认为知识需要被人理解到什么程度，以及发展速度和检验之间怎么取舍。
+    en: Help students see how far they think knowledge must be understood by people, and how they balance speed of progress against checking.
+    es: Que los estudiantes vean hasta qué punto creen que el saber debe ser comprendido por personas y cómo equilibran la rapidez del avance y la comprobación.
+  probe_hints:
+  - zh-Hant: 一個證明是對的，但沒有人看懂，你覺得我們「知道」了什麼？
+    zh-Hans: 一个证明是对的，但没有人看懂，你觉得我们“知道”了什么？
+    en: If a proof is right but nobody understands it, what do you think we "know"?
+    es: Si una demostración es correcta pero nadie la entiende, ¿qué crees que «sabemos»?
+  - zh-Hant: 如果電腦可以自動驗證，還需要人看懂嗎？
+    zh-Hans: 如果电脑可以自动验证，还需要人看懂吗？
+    en: If a computer can verify it, do people still need to understand it?
+    es: Si una computadora puede verificarla, ¿hace falta que la gente la entienda?
+  - zh-Hant: 對你來說，人類「跟上」是指做到什麼？
+    zh-Hans: 对你来说，人类“跟上”是指做到什么？
+    en: For you, what does it mean for humans to "catch up"?
+    es: Para ti, ¿qué significa que los humanos «la alcancen»?
+  - zh-Hant: 如果這是能治病的發現，你的答案會變嗎？
+    zh-Hans: 如果这是能治病的发现，你的答案会变吗？
+    en: If the discovery could cure a disease, would your answer change?
+    es: Si el descubrimiento pudiera curar una enfermedad, ¿cambiaría tu respuesta?
+  stances:
+  - label:
+      zh-Hant: 需要放慢腳步
+      zh-Hans: 需要放慢脚步
+      en: It needs to slow down
+      es: Hay que ir más despacio
+    description:
+      zh-Hant: 沒有人檢驗和理解的成果不可靠，也沒人能負責，應該等人類跟上再往前。
+      zh-Hans: 没有人检验和理解的成果不可靠，也没人能负责，应该等人类跟上再往前。
+      en: Results nobody has checked or understood are unreliable and no one can answer for them; wait until people catch up.
+      es: Lo que nadie ha comprobado ni entendido no es fiable y nadie responde por ello; hay que esperar a que la gente lo alcance.
+  - label:
+      zh-Hant: 不需要放慢腳步
+      zh-Hans: 不需要放慢脚步
+      en: It does not need to slow down
+      es: No hace falta ir más despacio
+    description:
+      zh-Hant: AI 能加速發現，錯誤可以邊走邊找出來，不該因為人類跟不上就停下。
+      zh-Hans: AI 能加速发现，错误可以边走边找出来，不该因为人类跟不上就停下。
+      en: AI speeds up discovery and errors can be found along the way; it should not stop because people cannot keep up.
+      es: La IA acelera los descubrimientos y los errores se hallan sobre la marcha; no debe parar porque la gente no la siga.
+  - label:
+      zh-Hant: 看成果用在哪裡
+      zh-Hans: 看成果用在哪里
+      en: Depends on where it is used
+      es: Depende de para qué se use
+    description:
+      zh-Hant: 研究可以繼續快，但會影響人的用途要先通過檢驗，不同領域用不同的速度。
+      zh-Hans: 研究可以继续快，但会影响人的用途要先通过检验，不同领域用不同的速度。
+      en: Research can go on fast, but uses that affect people must be checked first; different fields, different speeds.
+      es: La investigación puede ir rápido, pero lo que afecte a personas debe comprobarse antes; cada campo a su ritmo.
+  reasons:
+  - label:
+      zh-Hant: 對不對、可不可靠
+      zh-Hans: 对不对、可不可靠
+      en: Whether it is correct
+      es: Si es correcto y fiable
+    description:
+      zh-Hant: 在意成果有沒有錯、有沒有檢查過。
+      zh-Hans: 在意成果有没有错、有没有检查过。
+      en: Cares whether results are free of errors and have been checked.
+      es: Le importa que los resultados no tengan errores y se revisen.
+  - label:
+      zh-Hant: 人看不看得懂
+      zh-Hans: 人看不看得懂
+      en: Whether people understand it
+      es: Que alguien lo entienda
+    description:
+      zh-Hant: 在意有沒有人真的理解為什麼。
+      zh-Hans: 在意有没有人真的理解为什么。
+      en: Cares whether anyone really understands why.
+      es: Le importa si alguien comprende de verdad el porqué.
+  - label:
+      zh-Hant: 發現的速度
+      zh-Hans: 发现的速度
+      en: Speed of discovery
+      es: La rapidez al descubrir
+    description:
+      zh-Hant: 在意難題能不能早一點解開。
+      zh-Hans: 在意难题能不能早一点解开。
+      en: Cares whether hard problems can be solved sooner.
+      es: Le importa que los problemas difíciles se resuelvan antes.
+  - label:
+      zh-Hant: 出錯誰負責
+      zh-Hans: 出错谁负责
+      en: Who answers for errors
+      es: Quién responde de los errores
+    description:
+      zh-Hant: 在意有問題的時候能找誰。
+      zh-Hans: 在意有问题的时候能找谁。
+      en: Cares who can be held to account when something is wrong.
+      es: Le importa a quién acudir cuando algo falla.
+  - label:
+      zh-Hant: 數學家的角色
+      zh-Hans: 数学家的角色
+      en: The role of mathematicians
+      es: El papel de los matemáticos
+    description:
+      zh-Hant: 在意人在研究裡還有什麼位置。
+      zh-Hans: 在意人在研究里还有什么位置。
+      en: Cares what place people still have in research.
+      es: Le importa qué lugar les queda a las personas en la investigación.
+  - label:
+      zh-Hant: 解題的意義
+      zh-Hans: 解题的意义
+      en: The point of solving problems
+      es: El sentido de resolver
+    description:
+      zh-Hant: 在意重要的是答案，還是想出答案的過程。
+      zh-Hans: 在意重要的是答案，还是想出答案的过程。
+      en: Cares whether the answer or the working out matters.
+      es: Le importa si cuenta la respuesta o el proceso de hallarla.
+  - label:
+      zh-Hant: 公司的影響力
+      zh-Hans: 公司的影响力
+      en: The power of companies
+      es: El poder de las empresas
+    description:
+      zh-Hant: 在意由誰決定發表什麼、怎麼發表。
+      zh-Hans: 在意由谁决定发表什么、怎么发表。
+      en: Cares who decides what is published and how.
+      es: Le importa quién decide qué se publica y cómo.
+  - label:
+      zh-Hant: 檢驗跟不跟得上
+      zh-Hans: 检验跟不跟得上
+      en: Keeping up with checking
+      es: Dar abasto para comprobar
+    description:
+      zh-Hant: 在意有沒有足夠的人和工具來查證。
+      zh-Hans: 在意有没有足够的人和工具来查证。
+      en: Cares whether there are enough people and tools to verify.
+      es: Le importa que haya gente y herramientas para verificar.
+- id: ai-victim-statement
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看「替別人說話」，以及真實、情感與公平在法庭上的位置。
+    zh-Hans: 让学生照见自己怎么看“替别人说话”，以及真实、情感与公平在法庭上的位置。
+    en: Help students see how they view speaking on another's behalf, and what place truth, emotion and fairness have in court.
+    es: Que los estudiantes vean qué piensan de hablar en nombre de otro y qué lugar tienen la verdad, la emoción y la justicia en un tribunal.
+  probe_hints:
+  - zh-Hant: 如果要替他說話，你會依據什麼決定內容？
+    zh-Hans: 如果要替他说话，你会依据什么决定内容？
+    en: If you were to speak for him, what would you base the words on?
+    es: Si hablaras en su nombre, ¿en qué basarías las palabras?
+  - zh-Hant: 由家屬自己上台念同樣的話，對你來說有差別嗎？
+    zh-Hans: 由家属自己上台念同样的话，对你来说有差别吗？
+    en: Would it be different for you if the family read out the same words themselves?
+    es: ¿Sería distinto para ti si la propia familia leyera esas mismas palabras?
+  - zh-Hant: 如果影片說的是「我不原諒」，你的看法會一樣嗎？
+    zh-Hans: 如果视频说的是“我不原谅”，你的看法会一样吗？
+    en: If the video said "I do not forgive," would you think the same?
+    es: Si el video dijera «no perdono», ¿pensarías igual?
+  - zh-Hant: 有一天別人用你的臉和聲音說話，你會希望有什麼條件？
+    zh-Hans: 有一天别人用你的脸和声音说话，你会希望有什么条件？
+    en: If one day someone spoke with your face and voice, what conditions would you want?
+    es: Si un día alguien hablara con tu cara y tu voz, ¿qué condiciones querrías?
+  stances:
+  - label:
+      zh-Hant: 會用AI讓他說話
+      zh-Hans: 会用AI让他说话
+      en: Use AI to let him speak
+      es: Usar la IA para que hable
+    description:
+      zh-Hant: 親人不能再為自己發聲，家屬最了解他，這樣能讓大家看見他是怎樣的人。
+      zh-Hans: 亲人不能再为自己发声，家属最了解他，这样能让大家看见他是怎样的人。
+      en: He can no longer speak and the family knows him best; this lets everyone see what kind of person he was.
+      es: Ya no puede hablar y la familia lo conoce mejor que nadie; así todos ven qué persona era.
+  - label:
+      zh-Hant: 不會用AI讓他說話
+      zh-Hans: 不会用AI让他说话
+      en: Not use AI to let him speak
+      es: No usar la IA para que hable
+    description:
+      zh-Hant: 那些話不是他本人說的，用他的臉和聲音說出來會讓人誤會，也可能影響判決的公平。
+      zh-Hans: 那些话不是他本人说的，用他的脸和声音说出来会让人误会，也可能影响判决的公平。
+      en: He did not say those words; giving them his face and voice misleads people and may affect a fair sentence.
+      es: Él no dijo esas palabras; ponerles su cara y su voz confunde y puede afectar a una condena justa.
+  - label:
+      zh-Hant: 要符合條件才會用
+      zh-Hans: 要符合条件才会用
+      en: Only under certain conditions
+      es: Solo con ciertas condiciones
+    description:
+      zh-Hant: 例如他生前同意、內容是他真的說過的話、清楚標示是AI，或不在影響判決的時候播放。
+      zh-Hans: 例如他生前同意、内容是他真的说过的话、清楚标示是AI，或不在影响判决的时候播放。
+      en: For example, he agreed while alive, the words were really his, it is clearly marked as AI, or it cannot sway the sentence.
+      es: Por ejemplo, que él lo aceptara en vida, que fueran palabras suyas, que se indique que es IA o que no influya en la condena.
+  reasons:
+  - label:
+      zh-Hant: 他本人的意願
+      zh-Hans: 他本人的意愿
+      en: His own wishes
+      es: Su propia voluntad
+    description:
+      zh-Hant: 在意死者自己會不會同意。
+      zh-Hans: 在意死者自己会不会同意。
+      en: Cares whether the person who died would have agreed.
+      es: Le importa si la persona fallecida habría estado de acuerdo.
+  - label:
+      zh-Hant: 是不是他說的話
+      zh-Hans: 是不是他说的话
+      en: Whether they are his words
+      es: Si son palabras suyas
+    description:
+      zh-Hant: 在意內容是真的出自他，還是別人寫的。
+      zh-Hans: 在意内容是真的出自他，还是别人写的。
+      en: Cares whether the words came from him or were written by others.
+      es: Le importa si salieron de él o las escribió otra persona.
+  - label:
+      zh-Hant: 判決公不公平
+      zh-Hans: 判决公不公平
+      en: A fair sentence
+      es: Que la condena sea justa
+    description:
+      zh-Hant: 在意法官會不會因此受到影響。
+      zh-Hans: 在意法官会不会因此受到影响。
+      en: Cares whether the judge may be swayed by it.
+      es: Le importa si puede influir en el juez.
+  - label:
+      zh-Hant: 家屬的心情
+      zh-Hans: 家属的心情
+      en: The family's feelings
+      es: Lo que siente la familia
+    description:
+      zh-Hant: 在意失去親人的人能不能好好表達。
+      zh-Hans: 在意失去亲人的人能不能好好表达。
+      en: Cares whether those who lost someone can express themselves.
+      es: Le importa que quienes perdieron a alguien puedan expresarse.
+  - label:
+      zh-Hant: 會不會被當成真的
+      zh-Hans: 会不会被当成真的
+      en: Being taken as real
+      es: Que se tome por real
+    description:
+      zh-Hant: 在意看的人分不分得出那是合成的。
+      zh-Hans: 在意看的人分不分得出那是合成的。
+      en: Cares whether viewers can tell that it was generated.
+      es: Le importa si quien lo ve distingue que es generado.
+  - label:
+      zh-Hant: 對死者的尊重
+      zh-Hans: 对死者的尊重
+      en: Respect for the dead
+      es: El respeto a los muertos
+    description:
+      zh-Hant: 在意怎麼使用一個人的臉和聲音。
+      zh-Hans: 在意怎么使用一个人的脸和声音。
+      en: Cares how a person's face and voice are used.
+      es: Le importa cómo se usan la cara y la voz de una persona.
+  - label:
+      zh-Hant: 被告的權利
+      zh-Hans: 被告的权利
+      en: The defendant's rights
+      es: Los derechos del acusado
+    description:
+      zh-Hant: 在意被審判的人能不能回應這段影片。
+      zh-Hans: 在意被审判的人能不能回应这段视频。
+      en: Cares whether the person on trial can respond to the video.
+      es: Le importa si la persona juzgada puede responder al video.
+  - label:
+      zh-Hant: 能不能原諒兇手
+      zh-Hans: 能不能原谅凶手
+      en: Who can forgive
+      es: Quién puede perdonar
+    description:
+      zh-Hant: 在意有沒有人可以代替他原諒。
+      zh-Hans: 在意有没有人可以代替他原谅。
+      en: Cares whether anyone can forgive in his place.
+      es: Le importa si alguien puede perdonar en su lugar.
+  - label:
+      zh-Hant: 以後會怎麼使用
+      zh-Hans: 以后会怎么使用
+      en: How it will be used next
+      es: Cómo se usará después
+    description:
+      zh-Hant: 在意開了先例，其他人會拿來做什麼。
+      zh-Hans: 在意开了先例，其他人会拿来做什么。
+      en: Cares what others will do once there is a precedent.
+      es: Le importa qué harán otros una vez que haya precedente.
+- id: teen-social-media-ban
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看保護和自由，以及青少年、家長、平台和政府各自該負什麼責任。
+    zh-Hans: 让学生照见自己怎么看保护和自由，以及青少年、家长、平台和政府各自该负什么责任。
+    en: Help students see how they view protection and freedom, and what teenagers, parents, platforms and government should each be responsible for.
+    es: Que los estudiantes vean cómo entienden la protección y la libertad, y de qué deben responder los adolescentes, las familias, las plataformas y el Gobierno.
+  probe_hints:
+  - zh-Hant: 你覺得十六歲這條線，是怎麼決定的？
+    zh-Hans: 你觉得十六岁这条线，是怎么决定的？
+    en: How do you think the line at sixteen was decided?
+    es: ¿Cómo crees que se decidió poner el límite en los dieciséis?
+  - zh-Hant: 社群媒體在你的生活裡是什麼樣的角色？
+    zh-Hans: 社交媒体在你的生活里是什么样的角色？
+    en: What part does social media play in your life?
+    es: ¿Qué papel tienen las redes sociales en tu vida?
+  - zh-Hant: 規定能不能完全執行，會影響你支不支持嗎？
+    zh-Hans: 规定能不能完全执行，会影响你支不支持吗？
+    en: Does whether the rule can be fully enforced affect your support for it?
+    es: ¿Influye en tu apoyo que la norma se pueda aplicar por completo?
+  - zh-Hant: 你會希望由誰來決定你能不能用？
+    zh-Hans: 你会希望由谁来决定你能不能用？
+    en: Who would you want to decide whether you can use it?
+    es: ¿Quién querrías que decidiera si puedes usarlas?
+  stances:
+  - label:
+      zh-Hant: 支持
+      zh-Hans: 支持
+      en: Support it
+      es: Apoyarla
+    description:
+      zh-Hant: 成癮、霸凌和有害內容對未滿16歲的人傷害很大，由法律要求平台負責，才能真正保護他們。
+      zh-Hans: 成瘾、霸凌和有害内容对未满16岁的人伤害很大，由法律要求平台负责，才能真正保护他们。
+      en: Addiction, bullying and harmful content hurt under-16s badly; only a law that makes platforms responsible really protects them.
+      es: La adicción, el acoso y los contenidos dañinos perjudican mucho a los menores de 16; solo una ley que obligue a las plataformas los protege.
+  - label:
+      zh-Hant: 不支持
+      zh-Hans: 不支持
+      en: Not support it
+      es: No apoyarla
+    description:
+      zh-Hant: 禁止會切斷和朋友的聯繫與資訊來源，也擋不住想用的人，應該教他們怎麼使用。
+      zh-Hans: 禁止会切断和朋友的联系与信息来源，也挡不住想用的人，应该教他们怎么使用。
+      en: A ban cuts off friends and information and does not stop those who want in; teach young people how to use it instead.
+      es: Prohibir corta el contacto con amigos y la información, y no frena a quien quiere usarlas; es mejor enseñar a usarlas.
+  - label:
+      zh-Hant: 調整內容才支持
+      zh-Hans: 调整内容才支持
+      en: Support it only with changes
+      es: Apoyarla solo con cambios
+    description:
+      zh-Hant: 可以限制，但年齡、平台範圍、使用時間或驗證方式要改，不是照原樣全部禁止。
+      zh-Hans: 可以限制，但年龄、平台范围、使用时间或验证方式要改，不是照原样全部禁止。
+      en: Limits are fine, but the age, the platforms covered, the hours or the age check should change, not a full ban as it stands.
+      es: Se puede limitar, pero cambiando la edad, las plataformas, el horario o la verificación, no prohibirlo todo tal cual.
+  reasons:
+  - label:
+      zh-Hant: 身心健康
+      zh-Hans: 身心健康
+      en: Physical and mental health
+      es: La salud física y mental
+    description:
+      zh-Hant: 在意成癮、睡眠和心情會不會受影響。
+      zh-Hans: 在意成瘾、睡眠和心情会不会受影响。
+      en: Cares about effects on addiction, sleep and mood.
+      es: Le importan los efectos en la adicción, el sueño y el ánimo.
+  - label:
+      zh-Hant: 和朋友的聯繫
+      zh-Hans: 和朋友的联系
+      en: Keeping in touch with friends
+      es: El contacto con amigos
+    description:
+      zh-Hant: 在意會不會因此和同學、朋友斷了線。
+      zh-Hans: 在意会不会因此和同学、朋友断了线。
+      en: Cares whether one would lose contact with friends.
+      es: Le importa no perder la relación con amigos y compañeros.
+  - label:
+      zh-Hant: 霸凌和有害內容
+      zh-Hans: 霸凌和有害内容
+      en: Bullying and harmful content
+      es: El acoso y lo dañino
+    description:
+      zh-Hant: 在意會在網路上遇到什麼人和什麼內容。
+      zh-Hans: 在意会在网络上遇到什么人和什么内容。
+      en: Cares whom and what young people meet online.
+      es: Le importa con quién y con qué se topan en internet.
+  - label:
+      zh-Hant: 自己決定的自由
+      zh-Hans: 自己决定的自由
+      en: Freedom to decide
+      es: La libertad de decidir
+    description:
+      zh-Hant: 在意青少年能不能為自己做選擇。
+      zh-Hans: 在意青少年能不能为自己做选择。
+      en: Cares whether teenagers can choose for themselves.
+      es: Le importa que los adolescentes puedan elegir por sí mismos.
+  - label:
+      zh-Hant: 個人資料和隱私
+      zh-Hans: 个人资料和隐私
+      en: Personal data and privacy
+      es: Los datos y la privacidad
+    description:
+      zh-Hant: 在意驗證年齡時要交出什麼資料。
+      zh-Hans: 在意验证年龄时要交出什么资料。
+      en: Cares what data must be handed over to prove one's age.
+      es: Le importa qué datos hay que entregar para probar la edad.
+  - label:
+      zh-Hant: 規定有沒有用
+      zh-Hans: 规定有没有用
+      en: Whether the rule works
+      es: Si la norma funciona
+    description:
+      zh-Hant: 在意實際上擋不擋得住、有沒有改善。
+      zh-Hans: 在意实际上挡不挡得住、有没有改善。
+      en: Cares whether it really stops use and improves things.
+      es: Le importa si de verdad frena el uso y mejora algo.
+  - label:
+      zh-Hant: 誰該負責管
+      zh-Hans: 谁该负责管
+      en: Who should be in charge
+      es: A quién le toca vigilar
+    description:
+      zh-Hant: 在意責任在平台、家長、學校還是政府。
+      zh-Hans: 在意责任在平台、家长、学校还是政府。
+      en: Cares whether it is up to platforms, parents, schools or government.
+      es: Le importa si es cosa de plataformas, familias, escuela o Gobierno.
+  - label:
+      zh-Hant: 取得資訊和發聲
+      zh-Hans: 取得信息和发声
+      en: Information and a voice
+      es: Informarse y opinar
+    description:
+      zh-Hant: 在意能不能看到消息、說出自己的想法。
+      zh-Hans: 在意能不能看到消息、说出自己的想法。
+      en: Cares about getting news and saying what one thinks.
+      es: Le importa poder enterarse de las noticias y dar su opinión.
+  - label:
+      zh-Hant: 每個人成熟度不同
+      zh-Hans: 每个人成熟度不同
+      en: People mature differently
+      es: Cada quien madura distinto
+    description:
+      zh-Hant: 在意用同一個年齡來分適不適合。
+      zh-Hans: 在意用同一个年龄来分适不适合。
+      en: Cares whether one age limit suits everyone.
+      es: Le importa si una misma edad sirve para todos.
+- id: ai-actor
+  tutor_goal:
+    zh-Hant: 讓學生照見自己認為表演和創作的價值在哪裡，以及新技術影響別人的工作時該怎麼取捨。
+    zh-Hans: 让学生照见自己认为表演和创作的价值在哪里，以及新技术影响别人的工作时该怎么取舍。
+    en: Help students see where they find the value of acting and creating, and how they weigh new technology that affects other people's work.
+    es: Que los estudiantes vean dónde está para ellos el valor de actuar y crear, y cómo sopesan una tecnología que afecta al trabajo de otros.
+  probe_hints:
+  - zh-Hant: 看電影時，知道演員是真人對你有差別嗎？
+    zh-Hans: 看电影时，知道演员是真人对你有差别吗？
+    en: When you watch a film, does it matter to you that the actor is human?
+    es: Cuando ves una película, ¿te importa que quien actúa sea humano?
+  - zh-Hant: AI演員和動畫角色，對你來說有差別嗎？
+    zh-Hans: AI演员和动画角色，对你来说有差别吗？
+    en: For you, is there a difference between an AI actor and an animated character?
+    es: Para ti, ¿hay diferencia entre un actor de IA y un personaje animado?
+  - zh-Hant: 如果被學習的演員都同意也拿到錢，你的想法會變嗎？
+    zh-Hans: 如果被学习的演员都同意也拿到钱，你的想法会变吗？
+    en: If the actors it learned from had all agreed and been paid, would your view change?
+    es: Si los actores de los que aprendió hubieran aceptado y cobrado, ¿cambiaría tu opinión?
+  - zh-Hant: 應該由誰來決定，是公司、演員還是觀眾？
+    zh-Hans: 应该由谁来决定，是公司、演员还是观众？
+    en: 'Who should decide: the companies, the actors or the audience?'
+    es: '¿Quién debería decidir: las empresas, los actores o el público?'
+  stances:
+  - label:
+      zh-Hant: 應該被允許
+      zh-Hans: 应该被允许
+      en: Should be allowed
+      es: Debe permitirse
+    description:
+      zh-Hant: 這是新的創作工具，能降低成本、讓更多人拍電影，要不要看由觀眾決定。
+      zh-Hans: 这是新的创作工具，能降低成本、让更多人拍电影，要不要看由观众决定。
+      en: It is a new creative tool that cuts costs and lets more people make films; the audience decides what to watch.
+      es: Es una herramienta creativa que abarata costos y permite que más gente haga cine; el público decide qué ver.
+  - label:
+      zh-Hant: 不應該被允許
+      zh-Hans: 不应该被允许
+      en: Should not be allowed
+      es: No debe permitirse
+    description:
+      zh-Hant: 它複製真人的表演又搶走他們的工作，也會讓表演失去人的情感與經驗。
+      zh-Hans: 它复制真人的表演又抢走他们的工作，也会让表演失去人的情感与经验。
+      en: It copies human performances, takes away their jobs, and strips acting of human emotion and experience.
+      es: Copia actuaciones humanas, les quita el trabajo y deja la interpretación sin emoción ni experiencia humanas.
+  - label:
+      zh-Hant: 有條件才允許
+      zh-Hans: 有条件才允许
+      en: Allowed only under conditions
+      es: Permitirse solo con condiciones
+    description:
+      zh-Hant: 例如要經過演員同意並付費、清楚標示，或只能用在部分角色，不能全面取代。
+      zh-Hans: 例如要经过演员同意并付费、清楚标示，或只能用在部分角色，不能全面取代。
+      en: For example, with actors' consent and payment, clear labels, or only for some roles, not as a full replacement.
+      es: Por ejemplo, con permiso y pago a los actores, aviso claro o solo para algunos papeles, sin sustituirlos del todo.
+  reasons:
+  - label:
+      zh-Hant: 演員的工作
+      zh-Hans: 演员的工作
+      en: Actors' jobs
+      es: El trabajo de los actores
+    description:
+      zh-Hant: 在意靠表演生活的人會怎麼樣。
+      zh-Hans: 在意靠表演生活的人会怎么样。
+      en: Cares what happens to people who live from performing.
+      es: Le importa qué será de quienes viven de actuar.
+  - label:
+      zh-Hant: 有沒有同意和付費
+      zh-Hans: 有没有同意和付费
+      en: Consent and payment
+      es: El permiso y el pago
+    description:
+      zh-Hant: 在意用了別人的作品有沒有尊重他們。
+      zh-Hans: 在意用了别人的作品有没有尊重他们。
+      en: Cares whether people whose work was used were respected.
+      es: Le importa si se respetó a las personas cuyo trabajo se usó.
+  - label:
+      zh-Hant: 人的情感和經驗
+      zh-Hans: 人的情感和经验
+      en: Human emotion and experience
+      es: La emoción y la vivencia
+    description:
+      zh-Hant: 在意表演裡有沒有真實的感受。
+      zh-Hans: 在意表演里有没有真实的感受。
+      en: Cares whether there is real feeling in a performance.
+      es: Le importa si hay un sentimiento real en la actuación.
+  - label:
+      zh-Hant: 拍片的成本
+      zh-Hans: 拍片的成本
+      en: The cost of filmmaking
+      es: El costo de hacer cine
+    description:
+      zh-Hant: 在意花多少錢、誰拍得起電影。
+      zh-Hans: 在意花多少钱、谁拍得起电影。
+      en: Cares how much it costs and who can afford to make films.
+      es: Le importa cuánto cuesta y quién puede permitírselo.
+  - label:
+      zh-Hant: 創作的可能
+      zh-Hans: 创作的可能
+      en: Creative possibilities
+      es: Las posibilidades creativas
+    description:
+      zh-Hant: 在意能不能做出以前做不到的作品。
+      zh-Hans: 在意能不能做出以前做不到的作品。
+      en: Cares about making works that were not possible before.
+      es: Le importa poder crear obras antes imposibles.
+  - label:
+      zh-Hant: 觀眾的選擇
+      zh-Hans: 观众的选择
+      en: The audience's choice
+      es: La elección del público
+    description:
+      zh-Hant: 在意看的人能不能決定要看什麼。
+      zh-Hans: 在意看的人能不能决定要看什么。
+      en: Cares whether viewers can decide what to watch.
+      es: Le importa que quien mira decida qué ver.
+  - label:
+      zh-Hant: 觀眾知不知道
+      zh-Hans: 观众知不知道
+      en: Telling the audience
+      es: Que el público lo sepa
+    description:
+      zh-Hant: 在意有沒有說清楚那不是真人。
+      zh-Hans: 在意有没有说清楚那不是真人。
+      en: Cares whether it is made clear that this is not a person.
+      es: Le importa que se diga claramente que no es una persona.
+  - label:
+      zh-Hant: 算不算表演
+      zh-Hans: 算不算表演
+      en: Whether it counts as acting
+      es: Si eso es actuar
+    description:
+      zh-Hant: 在意模仿出來的演技是不是一種藝術。
+      zh-Hans: 在意模仿出来的演技是不是一种艺术。
+      en: Cares whether an imitated performance is art.
+      es: Le importa si una interpretación imitada es arte.
+- id: wheat-domestication
+  tutor_goal:
+    zh-Hant: 讓學生照見自己用什麼標準說一件事是「進步」，以及站在誰的角度來看。
+    zh-Hans: 让学生照见自己用什么标准说一件事是“进步”，以及站在谁的角度来看。
+    en: Help students see what standard they use to call something progress, and from whose point of view.
+    es: Que los estudiantes vean con qué criterio llaman «avance» a algo y desde el punto de vista de quién.
+  probe_hints:
+  - zh-Hant: 你說的進步，是對誰來說的進步？
+    zh-Hans: 你说的进步，是对谁来说的进步？
+    en: When you say progress, progress for whom?
+    es: Cuando hablas de avance, ¿avance para quién?
+  - zh-Hant: 如果你活在剛開始種小麥的時代，你會怎麼想？
+    zh-Hans: 如果你活在刚开始种小麦的时代，你会怎么想？
+    en: If you had lived when people first began to grow wheat, what would you think?
+    es: Si hubieras vivido cuando se empezó a cultivar trigo, ¿qué pensarías?
+  - zh-Hant: 人變多，算不算變好？
+    zh-Hans: 人变多，算不算变好？
+    en: Does having more people count as things getting better?
+    es: ¿Que haya más gente significa que las cosas van mejor?
+  - zh-Hant: 後代得到的好處，可以抵過前人吃的苦嗎？
+    zh-Hans: 后代得到的好处，可以抵过前人吃的苦吗？
+    en: Can the benefits for later generations make up for the hardship of earlier ones?
+    es: ¿Lo que ganan las generaciones posteriores compensa lo que sufrieron las anteriores?
+  stances:
+  - label:
+      zh-Hant: 是一次進步
+      zh-Hans: 是一次进步
+      en: It was progress
+      es: Fue un avance
+    description:
+      zh-Hant: 農業帶來穩定的社會，才有後來的醫學、文字和藝術，長遠來看讓人類過得更好。
+      zh-Hans: 农业带来稳定的社会，才有后来的医学、文字和艺术，长远来看让人类过得更好。
+      en: Farming brought stable societies, and medicine, writing and art grew from them; in the long run people are better off.
+      es: La agricultura trajo sociedades estables y de ahí la medicina, la escritura y el arte; a la larga la humanidad vive mejor.
+  - label:
+      zh-Hant: 不是一次進步
+      zh-Hans: 不是一次进步
+      en: It was not progress
+      es: No fue un avance
+    description:
+      zh-Hant: 人們工作更久、吃得更單調，還要面對饑荒和疾病，人口變多不等於過得更好。
+      zh-Hans: 人们工作更久、吃得更单调，还要面对饥荒和疾病，人口变多不等于过得更好。
+      en: People worked longer, ate a poorer diet and faced famine and disease; more people does not mean better lives.
+      es: Se trabajaba más, se comía peor y había hambrunas y enfermedades; ser más no es vivir mejor.
+  - label:
+      zh-Hant: 看用什麼標準
+      zh-Hans: 看用什么标准
+      en: Depends on the standard
+      es: Depende del criterio
+    description:
+      zh-Hant: 對整個社會或後代來說是，對當時的每個人不一定是，要看比較的是誰、比什麼。
+      zh-Hans: 对整个社会或后代来说是，对当时的每个人不一定是，要看比较的是谁、比什么。
+      en: For society or later generations yes, for individuals at the time perhaps not; it depends on who and what is compared.
+      es: Para la sociedad o las generaciones posteriores sí, para cada persona de entonces quizá no; depende de a quién y qué se compare.
+  reasons:
+  - label:
+      zh-Hant: 每個人過得好不好
+      zh-Hans: 每个人过得好不好
+      en: How individuals live
+      es: Cómo vive cada persona
+    description:
+      zh-Hant: 在意個人每天的生活是輕鬆還是辛苦。
+      zh-Hans: 在意个人每天的生活是轻松还是辛苦。
+      en: Cares whether each person's daily life is easy or hard.
+      es: Le importa si la vida diaria de cada uno es fácil o dura.
+  - label:
+      zh-Hant: 後來的文明
+      zh-Hans: 后来的文明
+      en: The civilization that followed
+      es: La civilización posterior
+    description:
+      zh-Hant: 在意醫學、文字和藝術的發展。
+      zh-Hans: 在意医学、文字和艺术的发展。
+      en: Cares about the growth of medicine, writing and art.
+      es: Le importa el desarrollo de la medicina, la escritura y el arte.
+  - label:
+      zh-Hant: 人口的多少
+      zh-Hans: 人口的多少
+      en: The size of the population
+      es: El tamaño de la población
+    description:
+      zh-Hant: 在意有多少人能活下來、生下來。
+      zh-Hans: 在意有多少人能活下来、生下来。
+      en: Cares how many people can be born and survive.
+      es: Le importa cuántas personas pueden nacer y sobrevivir.
+  - label:
+      zh-Hant: 吃得健不健康
+      zh-Hans: 吃得健不健康
+      en: Diet and health
+      es: La alimentación y la salud
+    description:
+      zh-Hant: 在意食物的種類和營養。
+      zh-Hans: 在意食物的种类和营养。
+      en: Cares about the variety and nutrition of food.
+      es: Le importan la variedad y los nutrientes de la comida.
+  - label:
+      zh-Hant: 生活穩不穩定
+      zh-Hans: 生活稳不稳定
+      en: A stable life
+      es: Una vida estable
+    description:
+      zh-Hant: 在意能不能定居、有沒有固定的食物。
+      zh-Hans: 在意能不能定居、有没有固定的食物。
+      en: Cares about settling in one place and having a steady food supply.
+      es: Le importa poder asentarse y tener comida segura.
+  - label:
+      zh-Hant: 災害和疾病
+      zh-Hans: 灾害和疾病
+      en: Disasters and disease
+      es: Los desastres y enfermedades
+    description:
+      zh-Hant: 在意旱災、饑荒和傳染病的威脅。
+      zh-Hans: 在意旱灾、饥荒和传染病的威胁。
+      en: Cares about the threat of drought, famine and infection.
+      es: Le importa la amenaza de sequías, hambrunas y contagios.
+  - label:
+      zh-Hant: 工作的時間
+      zh-Hans: 工作的时间
+      en: Hours of work
+      es: Las horas de trabajo
+    description:
+      zh-Hant: 在意人要花多少時間勞動。
+      zh-Hans: 在意人要花多少时间劳动。
+      en: Cares how much time people must spend laboring.
+      es: Le importa cuánto tiempo hay que dedicar a trabajar.
+  - label:
+      zh-Hant: 是誰在控制誰
+      zh-Hans: 是谁在控制谁
+      en: Who controls whom
+      es: Quién controla a quién
+    description:
+      zh-Hant: 在意人是自己選擇，還是被作物牽著走。
+      zh-Hans: 在意人是自己选择，还是被作物牵着走。
+      en: Cares whether people chose freely or were led by the crop.
+      es: Le importa si la gente eligió o fue arrastrada por el cultivo.
+  - label:
+      zh-Hant: 過去說得準不準
+      zh-Hans: 过去说得准不准
+      en: How well we know the past
+      es: Lo que sabemos del pasado
+    description:
+      zh-Hant: 在意對狩獵採集生活的描述可不可信。
+      zh-Hans: 在意对狩猎采集生活的描述可不可信。
+      en: Cares whether the picture of hunter-gatherer life is reliable.
+      es: Le importa si es fiable la imagen de los cazadores-recolectores.
+- id: embryo-selection
+  tutor_goal:
+    zh-Hant: 讓學生照見自己怎麼看父母的愛與選擇，以及孩子的起點應該由什麼決定。
+    zh-Hans: 让学生照见自己怎么看父母的爱与选择，以及孩子的起点应该由什么决定。
+    en: Help students see how they view parents' love and choices, and what should decide a child's starting point.
+    es: Que los estudiantes vean cómo entienden el amor y las decisiones de los padres, y qué debe determinar el punto de partida de un hijo.
+  probe_hints:
+  - zh-Hant: 避開疾病和挑選智商，對你來說有差別嗎？
+    zh-Hans: 避开疾病和挑选智商，对你来说有差别吗？
+    en: For you, is there a difference between avoiding disease and choosing IQ?
+    es: Para ti, ¿hay diferencia entre evitar una enfermedad y elegir el cociente intelectual?
+  - zh-Hant: 送孩子去補習和在出生前挑選，是同一件事嗎？
+    zh-Hans: 送孩子去上辅导班和在出生前挑选，是同一件事吗？
+    en: Is sending a child to extra classes the same as choosing before birth?
+    es: ¿Llevar a un hijo a clases extra es lo mismo que elegir antes de que nazca?
+  - zh-Hant: 如果孩子長大後問你為什麼選他，你會怎麼說？
+    zh-Hans: 如果孩子长大后问你为什么选他，你会怎么说？
+    en: If your child grew up and asked why you chose them, what would you say?
+    es: Si tu hijo, ya mayor, te preguntara por qué lo elegiste, ¿qué le dirías?
+  - zh-Hant: 如果大家都這麼做，你會不會覺得自己也得做？
+    zh-Hans: 如果大家都这么做，你会不会觉得自己也得做？
+    en: If everyone did it, would you feel that you had to do it too?
+    es: Si todo el mundo lo hiciera, ¿sentirías que tú también tienes que hacerlo?
+  stances:
+  - label:
+      zh-Hant: 會篩選胚胎
+      zh-Hans: 会筛选胚胎
+      en: Select embryos
+      es: Seleccionar embriones
+    description:
+      zh-Hant: 替孩子降低疾病風險、給他更好的起點，包括智商等條件，都是父母能給的愛。
+      zh-Hans: 替孩子降低疾病风险、给他更好的起点，包括智商等条件，都是父母能给的爱。
+      en: Lowering disease risk and giving a child a better start, IQ and other traits included, is love that parents can give.
+      es: Reducir el riesgo de enfermedades y dar un mejor comienzo, incluido el cociente intelectual, es amor que los padres pueden dar.
+  - label:
+      zh-Hant: 不會篩選胚胎
+      zh-Hans: 不会筛选胚胎
+      en: Not select embryos
+      es: No seleccionar embriones
+    description:
+      zh-Hant: 孩子不該被打分數挑選，無論是什麼樣子都應該被接受。
+      zh-Hans: 孩子不该被打分数挑选，无论是什么样子都应该被接受。
+      en: Children should not be scored and picked; they should be accepted however they turn out.
+      es: A los hijos no se les debe puntuar ni escoger; hay que aceptarlos sean como sean.
+  - label:
+      zh-Hant: 只篩檢疾病
+      zh-Hans: 只筛查疾病
+      en: Only screen for disease
+      es: Solo detectar enfermedades
+    description:
+      zh-Hant: 可以避開嚴重的疾病，但不挑智商、身高或外表這些和健康無關的條件。
+      zh-Hans: 可以避开严重的疾病，但不挑智商、身高或外表这些和健康无关的条件。
+      en: Avoiding serious illness is fine, but not choosing IQ, height or looks, which have nothing to do with health.
+      es: Se puede evitar una enfermedad grave, pero no elegir inteligencia, altura o aspecto, que no tienen que ver con la salud.
+  reasons:
+  - label:
+      zh-Hant: 孩子的健康
+      zh-Hans: 孩子的健康
+      en: The child's health
+      es: La salud del hijo
+    description:
+      zh-Hant: 在意孩子會不會生病受苦。
+      zh-Hans: 在意孩子会不会生病受苦。
+      en: Cares whether the child will suffer from illness.
+      es: Le importa que el hijo no sufra enfermedades.
+  - label:
+      zh-Hant: 父母的選擇權
+      zh-Hans: 父母的选择权
+      en: Parents' right to choose
+      es: El derecho de los padres a elegir
+    description:
+      zh-Hant: 在意父母可以替孩子決定到什麼程度。
+      zh-Hans: 在意父母可以替孩子决定到什么程度。
+      en: Cares how far parents may decide for their child.
+      es: Le importa hasta dónde pueden decidir por su hijo.
+  - label:
+      zh-Hant: 貧富的差距
+      zh-Hans: 贫富的差距
+      en: The gap between rich and poor
+      es: La brecha entre ricos y pobres
+    description:
+      zh-Hant: 在意是不是只有有錢人用得起。
+      zh-Hans: 在意是不是只有有钱人用得起。
+      en: Cares whether only the rich can afford it.
+      es: Le importa si solo los ricos pueden pagarlo.
+  - label:
+      zh-Hant: 預測準不準
+      zh-Hans: 预测准不准
+      en: How accurate predictions are
+      es: Lo acertado de la predicción
+    description:
+      zh-Hant: 在意花了錢，結果可不可靠。
+      zh-Hans: 在意花了钱，结果可不可靠。
+      en: Cares whether the result is reliable for the money spent.
+      es: Le importa si el resultado es fiable por lo que cuesta.
+  - label:
+      zh-Hant: 接受孩子原本的樣子
+      zh-Hans: 接受孩子原本的样子
+      en: Accepting the child as they are
+      es: Aceptar al hijo como es
+    description:
+      zh-Hant: 在意孩子是不是不管怎樣都被愛。
+      zh-Hans: 在意孩子是不是不管怎样都被爱。
+      en: Cares whether the child is loved no matter what.
+      es: Le importa que se quiera al hijo pase lo que pase.
+  - label:
+      zh-Hant: 孩子的壓力
+      zh-Hans: 孩子的压力
+      en: Pressure on the child
+      es: La presión sobre el hijo
+    description:
+      zh-Hant: 在意被挑選出來的孩子會背負什麼期待。
+      zh-Hans: 在意被挑选出来的孩子会背负什么期待。
+      en: Cares what expectations a chosen child would carry.
+      es: Le importa qué expectativas cargaría un hijo elegido.
+  - label:
+      zh-Hant: 沒被選上的胚胎
+      zh-Hans: 没被选上的胚胎
+      en: Embryos not chosen
+      es: Los embriones no elegidos
+    description:
+      zh-Hant: 在意其他胚胎該怎麼被看待。
+      zh-Hans: 在意其他胚胎该怎么被看待。
+      en: Cares how the other embryos should be regarded.
+      es: Le importa cómo hay que considerar a los demás embriones.
+  - label:
+      zh-Hant: 什麼算是「好」
+      zh-Hans: 什么算是“好”
+      en: What counts as "better"
+      es: Qué se considera «mejor»
+    description:
+      zh-Hant: 在意由誰決定哪些特質比較值得留下。
+      zh-Hans: 在意由谁决定哪些特质比较值得留下。
+      en: Cares who decides which traits are worth keeping.
+      es: Le importa quién decide qué rasgos vale la pena conservar.
+  - label:
+      zh-Hant: 社會會變成怎樣
+      zh-Hans: 社会会变成怎样
+      en: What society becomes
+      es: En qué se convierte la sociedad
+    description:
+      zh-Hant: 在意大家都這麼做以後，會怎麼看不同的人。
+      zh-Hans: 在意大家都这么做以后，会怎么看不同的人。
+      en: Cares how people who are different would then be seen.
+      es: Le importa cómo se vería entonces a quienes son distintos.

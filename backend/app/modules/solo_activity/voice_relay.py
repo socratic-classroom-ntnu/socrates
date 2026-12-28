@@ -114,6 +114,14 @@ LEAK_NOTE = (
     "用一句話接住學生剛才的話，再問一個和題目有關的問題。"
 )
 NEXT_SCENARIO = "我們看下一個情境，黑板上的內容是新的條件。你會怎麼做？為什麼？"
+NEXT_SCENARIO_IN: dict[str, str] = {
+    "zh-Hant": NEXT_SCENARIO,
+    "zh-Hans": "我们看下一个情境，黑板上的内容是新的条件。你会怎么做？为什么？",
+    "en": "Let's look at the next scenario. The board shows a new condition. "
+    "What would you do? Why?",
+    "es": "Veamos el siguiente escenario. En la pizarra hay una condición nueva. "
+    "¿Qué harías? ¿Por qué?",
+}
 
 
 def lead_of(view: dict[str, Any]) -> str | None:
@@ -125,12 +133,15 @@ def lead_of(view: dict[str, Any]) -> str | None:
     return None
 
 
-def opening_of(view: dict[str, Any]) -> str:
+def opening_of(view: dict[str, Any], locale: str) -> str:
     """What Socrates reads as a scenario opens: the opening written for it, or the fixed sentence
-    for a scenario that has none (the teacher's, or one written before openings existed)."""
-    return lead_of(view) or NEXT_SCENARIO
+    for a scenario that has none (the teacher's, or one written before openings existed), in the
+    dialogue's language."""
+    return lead_of(view) or NEXT_SCENARIO_IN.get(locale, NEXT_SCENARIO)
 
 
+# The page says each reason in the reader's language itself (voice.end in its solo texts); this text
+# is only shown for a reason the page does not know.
 TO_TYPING_TEXT: dict[ToTyping, str] = {
     "done": "這次的討論完成了，最後的整理在畫面上。",
     "capped": "這個情境的訊息已經到上限，整理在畫面上，看完按「好，我知道了」繼續。",
@@ -1023,7 +1034,7 @@ class VoiceRelay:
         # dropped) must not silence the opening.
         # Only a written opening is already in the chat; the fixed sentence is not (sol round 11).
         self.turn = _Turn(opening=lead_of(view) is not None)
-        await self._send(READ_VERBATIM.format(opening_of(view)))
+        await self._send(READ_VERBATIM.format(opening_of(view, self.locale)))
 
     # ---- time and switch -------------------------------------------------------------------
 

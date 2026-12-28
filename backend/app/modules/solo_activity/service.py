@@ -281,7 +281,8 @@ def _display_title(activity: Activity, course: Course) -> str:
 
 
 def _titles(db, activity: Activity, course: Course, account: Account | None) -> tuple[str, str]:
-    """The activity's and the course's name as this student reads them. 我的對話 and 試答 are not
+    """The activity's and the course's name as this account (a student, or the course's
+    teacher on a page that only shows them) reads them. 我的對話 and 試答 are not
     translated: the bank already has human translations and a dialogue keeps the words it began
     with."""
     if course.practice_account_id is not None:

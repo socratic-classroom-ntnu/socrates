@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { ApiError } from '../../../contract/classroomClient'
 import { mockApi, renderAt } from '../../../testing/pageHarness'
+import { applyLocale } from '../../../i18n'
+import { LanguageSwitcher, languageServer, switchLanguage } from '../../../testing/languageSwitch'
 import { JoinCoursePage } from './JoinCoursePage'
 
 jest.mock('../../../contract/classroomClient', () => {
@@ -99,7 +101,7 @@ test('phone keeps J1m wording', async () => {
 
 test('uses preview from the code form without refetching', async () => {
   const calls = mockApi({})
-  renderAt({ pathname: '/join', search: '?code=3CKTGE7Q', state: { preview: { ...preview, code: '3CKTGE7Q' } } }, '/join', <JoinCoursePage />)
+  renderAt({ pathname: '/join', search: '?code=3CKTGE7Q', state: { preview: { ...preview, code: '3CKTGE7Q', locale: 'zh-Hant' } } }, '/join', <JoinCoursePage />)
   expect(await screen.findByRole('heading', { name: '哲學導論' })).toBeInTheDocument()
   expect(calls.some(call => call.key.startsWith('GET /course-join/preview'))).toBe(false)
 })
@@ -109,4 +111,49 @@ test('a preview for another code is ignored', async () => {
   renderAt({ pathname: '/join', search: '?code=3CKTGE7Q', state: { preview: { ...preview, name: '別門課', code: 'ZZZZZZZZ' } } }, '/join', <JoinCoursePage />)
   expect(await screen.findByRole('heading', { name: '哲學導論' })).toBeInTheDocument()
   expect(calls.some(call => call.key === 'GET /course-join/preview?code=3CKTGE7Q')).toBe(true)
+})
+
+const inBoth = (server: ReturnType<typeof languageServer>) => () => ({ ...preview, name: server.say('哲學導論', 'Introduction to Philosophy') })
+const previewReads = (calls: { key: string }[]) => calls.filter(call => call.key.startsWith('GET /course-join/preview')).length
+
+test('switching language changes the course name and keeps the name typed so far', async () => {
+  const server = languageServer()
+  const calls = mockApi({ ...server.routes, 'GET /course-join/preview?code=3CKTGE7Q': inBoth(server) })
+  renderAt('/join?code=3CKTGE7Q', '/join', <><LanguageSwitcher /><JoinCoursePage /></>)
+  const field = await screen.findByLabelText('你的名字')
+  fireEvent.change(field, { target: { value: '小美' } })
+  await switchLanguage('en')
+  expect(await screen.findByRole('heading', { name: 'Introduction to Philosophy' })).toBeInTheDocument()
+  expect(field).toBeInTheDocument()
+  expect(field).toHaveValue('小美')
+  expect(previewReads(calls)).toBe(2)
+  await act(async () => { await applyLocale('zh-Hant') })
+})
+
+test('a preview from the code form is read again after a language switch, and shown until the answer comes', async () => {
+  const server = languageServer()
+  let answer: () => void = () => undefined
+  const asked = new Promise<void>(resolve => { answer = resolve })
+  const calls = mockApi({ ...server.routes, 'GET /course-join/preview?code=3CKTGE7Q': async () => { await asked; return inBoth(server)() } })
+  renderAt({ pathname: '/join', search: '?code=3CKTGE7Q', state: { preview: { ...preview, code: '3CKTGE7Q', locale: 'zh-Hant' } } }, '/join',
+    <><LanguageSwitcher /><JoinCoursePage /></>)
+  const field = await screen.findByLabelText('你的名字')
+  fireEvent.change(field, { target: { value: '小美' } })
+  expect(previewReads(calls)).toBe(0)
+  await switchLanguage('en')
+  await waitFor(() => expect(previewReads(calls)).toBe(1))
+  expect(screen.getByRole('heading', { name: '哲學導論' })).toBeInTheDocument()
+  await act(async () => { answer() })
+  expect(await screen.findByRole('heading', { name: 'Introduction to Philosophy' })).toBeInTheDocument()
+  expect(field).toBeInTheDocument()
+  expect(field).toHaveValue('小美')
+  expect(previewReads(calls)).toBe(1)
+  await act(async () => { await applyLocale('zh-Hant') })
+})
+
+// The browser keeps the handed preview through a refresh, when the account may be in another language by now.
+test('a handed preview in another language than the account is read again', async () => {
+  mockApi({ 'GET /course-join/preview?code=3CKTGE7Q': preview })
+  renderAt({ pathname: '/join', search: '?code=3CKTGE7Q', state: { preview: { ...preview, name: 'Introduction to Philosophy', code: '3CKTGE7Q', locale: 'en' } } }, '/join', <JoinCoursePage />)
+  expect(await screen.findByRole('heading', { name: '哲學導論' })).toBeInTheDocument()
 })

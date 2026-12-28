@@ -107,7 +107,9 @@ def roster_view(db: Session, account: Account, course_id: str, at: float) -> dic
     }
     return {
         "course_id": course.id,
-        "course_name": course.name,
+        "course_name": courses.translated(
+            db, courses.TRANSLATION_COURSE, course.id, "name", course.name, account.locale
+        ),
         "generated_at": at,
         "counted_activities": len(counted),
         "summary": {

@@ -121,6 +121,9 @@ class CourseTeacherView(Strict):
     role: Literal["teacher"]
     id: str
     name: str
+    # ``name`` in the reader's language, for pages that only show it; None: read the original.
+    # What the teacher edits is always ``name``. The same goes for every translated_* below.
+    translated_name: str | None = None
     teacher_name: str
     intro: str
     goals: str
@@ -343,6 +346,7 @@ class ActivityTeacherView(Strict):
     has_unpublished_changes: bool
     revision: int | None
     draft: ActivityDraft
+    translated_title: str | None = None  # of the draft's title; only on GET /activities/{id}
     # Names this draft's content; publish takes it back, so only the draft the teacher saw goes out.
     draft_version: str
     # The stance space for the narrative; it goes into the revision on the next publish.
@@ -355,6 +359,7 @@ class ActivityTeacherView(Strict):
 class ActivityTeacherCard(Strict):
     id: str
     title: str
+    translated_title: str | None = None
     status: ActivityStatus
     locked: bool
     has_unpublished_changes: bool
@@ -408,6 +413,7 @@ class ActivityJoinResult(Strict):
 class CourseTeachingCard(Strict):
     id: str
     name: str
+    translated_name: str | None = None
     teacher_name: str
     code: str
     code_enabled: bool
@@ -439,9 +445,17 @@ class TeacherBankItemInput(Strict):
 
 
 class TeacherBankItemView(Strict):
+    """title and scenario are the original; the rest is how this teacher reads it (translated_*
+    as on a course), who translated the scenario, and the language of each."""
+
     id: str
     title: str
     scenario: str
+    translated_title: str | None = None
+    translated_scenario: str | None = None
+    translation_origin: Literal["ai", "teacher", "bank"] | None = None
+    text_lang: str | None = None
+    original_lang: str | None = None
 
 
 class TeacherBankItemList(Strict):

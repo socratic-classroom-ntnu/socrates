@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
+import { useAccountLocale } from '../../../shared/useLocalizedResource'
 import { errorCode, errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 
@@ -31,6 +32,7 @@ export class CodeInputProblem {
  */
 export function useJoinCode({ replace = false }: { replace?: boolean } = {}) {
   const navigate = useNavigate()
+  const locale = useAccountLocale()
   const [failure, setFailure] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const mounted = useRef(true)
@@ -56,7 +58,7 @@ export function useJoinCode({ replace = false }: { replace?: boolean } = {}) {
       const preview: Preview = await api('/course-join/preview?code=' + encodeURIComponent(code))
       if (!mounted.current) return
       if (preview.already_enrolled) navigate(`/learn/courses/${preview.course_id}`, { replace })
-      else navigate('/join?code=' + encodeURIComponent(code), { replace, state: { preview: { ...preview, code } } })
+      else navigate('/join?code=' + encodeURIComponent(code), { replace, state: { preview: { ...preview, code, locale } } })
     } catch (error) {
       if (mounted.current) setFailure(error)
     } finally {

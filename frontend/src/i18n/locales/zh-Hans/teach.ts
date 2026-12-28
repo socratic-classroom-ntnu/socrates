@@ -110,6 +110,13 @@ const teach: Shape<typeof zhHant> = {
     body: '老师的课程页、出题和看学生的想法，目前只能在电脑上使用。请用电脑登录同一个账号打开。',
     back: '回首页',
   },
+  noReasonsWhy: {
+    noConnection: '还没有可用的 AI 连接，所以没办法为这一题写。',
+    settings: '前往 AI 连接设置',
+    aiFailed: 'AI 这次没有成功。',
+    retry: '再试一次',
+    locked: '已经有学生开始作答，这个活动不能再加上立场与理由。',
+  },
   cards: {
     translation: {
       unfinished: '翻译还没完成，在完成前开始作答的学生会看到原文。请到活动的「多语版本」确认。',
@@ -168,11 +175,11 @@ const teach: Shape<typeof zhHant> = {
     noMatch: '没有符合的活动',
   },
   analysis: {
+    machineLabels: '立场与理由的名称是机器翻译',
     viewpoints: {
       title: '学生确认过的想法',
       count: '{{count}} 人有确认过的想法',
       confirmedScenarios: '已确认 {{count}} 个情境',
-      conditions: '条件：{{conditions}}',
       blank: '（还没说明）',
       showAll: '查看全部 {{count}} 人',
       empty: '还没有人确认过想法',
@@ -367,6 +374,9 @@ const teach: Shape<typeof zhHant> = {
       show: '显示译文',
       untranslated: '还有 {{count}} 段没翻译',
       offline: '目前没有可用的 AI 连接，无法翻译。',
+      off: '翻译功能目前关闭，所以显示原文。',
+      stop: '停止翻译',
+      stopping: '正在停止…',
       more: '更多翻译选项',
       force: '仍要翻译',
       machine: '机器翻译',

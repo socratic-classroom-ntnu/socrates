@@ -11,7 +11,7 @@ conversation can read it the same way.
 """
 
 import time
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -35,6 +35,7 @@ from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from app.modules.solo_activity.service import (
     _attempt_view,
     _state,
+    _titles,
     review_status,
 )
 
@@ -167,13 +168,38 @@ def _row(db: Session, activity: Activity, enrollment: Enrollment) -> SoloAttempt
     )
 
 
-def _translated(
-    db: Session, account: Account, course: Course, row: SoloAttempt, attempt: dict[str, Any]
+class Translated(Protocol):
+    """How a page reads the translations of one attempt: the transcript's (here) or the analysis's
+    (analysis_translation.py), as ``translations`` and ``translation``."""
+
+    def __call__(
+        self,
+        db: Session,
+        account: Account,
+        activity: Activity,
+        course: Course,
+        enrollment: Enrollment,
+        row: SoloAttempt,
+        attempt: dict[str, Any],
+    ) -> dict[str, Any]: ...
+
+
+def translated(
+    db: Session,
+    account: Account,
+    activity: Activity,
+    course: Course,
+    enrollment: Enrollment,
+    row: SoloAttempt,
+    attempt: dict[str, Any],
 ) -> dict[str, Any]:
     target = translation.locale_or_default(account.locale)
+    shown = translating.read(db, [translating.transcript_page(row.id, attempt, target)], target)
     connected = bool(activities.translation_bindings(db, course))
-    out: dict[str, Any] = translating.view(db, row.id, attempt, target, connected=connected)
-    return out
+    return {
+        "translations": shown.items[row.id],
+        "translation": shown.state(target, connected=connected),
+    }
 
 
 def start_translation(
@@ -184,24 +210,15 @@ def start_translation(
     *,
     force: bool,
     retry: bool,
-) -> dict[str, Any]:
+) -> translating.Claimed:
     """Claim the next batches of this student's dialogue for the teacher's language."""
     activity, course = _owned_course(db, account, activity_id)
     row = _row(db, activity, _student(db, course, enrollment_id))
-    if not translation.enabled():
-        raise DomainError("TRANSLATION_UNAVAILABLE", 424)
     target = translation.locale_or_default(account.locale)
-    prepared = translating.Prepared([], 0.0)
-    bindings: list[dict[str, Any]] = []
+    pages = []
     if row is not None:
-        attempt = _attempt(db, row, now(), None)
-        prepared = translating.prepare(db, row.id, attempt, target, force=force, retry=retry)
-    if prepared.batches:
-        bindings = activities.translation_bindings(db, course)
-        if not bindings:
-            raise DomainError("TRANSLATION_UNAVAILABLE", 424)
-        activities.translation_limit(db, account.id)
-    return {"prepared": prepared, "bindings": bindings, "actor_id": account.id}
+        pages = [translating.transcript_page(row.id, _attempt(db, row, now(), None), target)]
+    return translating.begin(db, account, course, pages, target, force=force, retry=retry)
 
 
 def translation_result(
@@ -214,13 +231,15 @@ def translation_result(
 ) -> dict[str, Any]:
     """The translations as they now stand, and how many batches are still to ask for."""
     activity, course = _owned_course(db, account, activity_id)
-    row = _row(db, activity, _student(db, course, enrollment_id))
+    enrollment = _student(db, course, enrollment_id)
+    row = _row(db, activity, enrollment)
     if row is None:
         raise DomainError(*NOT_FOUND)
     attempt = _attempt(db, row, now(), None)
-    out = _translated(db, account, course, row, attempt)
+    out = translated(db, account, activity, course, enrollment, row, attempt)
     target = translation.locale_or_default(account.locale)
-    out["remaining_batches"] = translating.remaining(db, row.id, attempt, target, force=force)
+    pages = [translating.transcript_page(row.id, attempt, target)]
+    out["remaining_batches"] = translating.remaining(db, pages, target, force=force)
     return out
 
 
@@ -231,6 +250,7 @@ def transcript_view(
     enrollment_id: str,
     at: float,
     after: str | None = None,
+    read: Translated = translated,
 ) -> dict[str, Any]:
     activity, course = _owned_course(db, account, activity_id)
     enrollment = _student(db, course, enrollment_id)
@@ -248,12 +268,13 @@ def transcript_view(
             select(func.max(SoloMessage.created_at)).where(SoloMessage.attempt_id == row.id)
         )
         last_at = max(row.updated_at, last_message or row.updated_at)
+    title, course_name = _titles(db, activity, course, account)
     view: dict[str, Any] = {
         "activity": {
             "id": activity.id,
-            "title": activity.title,
+            "title": title,
             "course_id": course.id,
-            "course_name": course.name,
+            "course_name": course_name,
             "status": status(cast(ActivityTimes, activity), at),
         },
         "student": {
@@ -268,7 +289,7 @@ def transcript_view(
     }
     if row is not None:
         attempt = _attempt(db, row, at, None)
-        view.update(_translated(db, account, course, row, attempt))
+        view.update(read(db, account, activity, course, enrollment, row, attempt))
         attempt["messages"] = _after(attempt["messages"], after)
         view["attempt"] = attempt
     return view

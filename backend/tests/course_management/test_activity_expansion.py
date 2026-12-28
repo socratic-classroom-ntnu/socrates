@@ -143,7 +143,7 @@ def test_a_failed_call_keeps_the_stance_space_the_teacher_had(client, tutor):
     replies.append(RuntimeError("provider down"))
     response = expand(client, activity["id"])
     assert response.status_code == 424
-    assert response.json()["detail"] == "EXPANSION_UNAVAILABLE"
+    assert response.json()["detail"] == "EXPANSION_FAILED"
     assert client.get(f"/api/v2/activities/{activity['id']}").json()["expansion"] == EXPANSION
 
 
@@ -423,7 +423,7 @@ def test_too_few_reasons_from_every_connection_keep_what_the_teacher_had(client,
     edit(client, activity["id"], WRITTEN)
     replies.append({**EDITED, "reasons": REASONS[:5]})
     response = expand(client, activity["id"])
-    assert (response.status_code, response.json()["detail"]) == (424, "EXPANSION_UNAVAILABLE")
+    assert (response.status_code, response.json()["detail"]) == (424, "EXPANSION_FAILED")
     assert client.get(f"/api/v2/activities/{activity['id']}").json()["expansion"] == KEPT
 
 

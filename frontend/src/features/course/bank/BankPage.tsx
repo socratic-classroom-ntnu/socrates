@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import type { components } from '../../../contract/classroomTypes'
 import { useResource } from '../../../contract/useResource'
@@ -8,6 +8,7 @@ import { BankItemDialog } from './BankItemDialog'
 import { MinePanel } from './MinePanel'
 import { SearchBox } from './SearchBox'
 import { StorePanel } from './StorePanel'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { useBankTopics } from './useLocalized'
 import { tabPanel, Tabs } from './Tabs'
 import styles from './BankPage.module.css'
@@ -31,9 +32,11 @@ export type MyBank = {
 }
 
 function useMyBank(): MyBank {
-  const resource = useResource<BankList>(MINE_PATH)
+  const resource = useLocalizedResource<BankList>(MINE_PATH)
   const [local, setLocal] = useState<BankItem[] | null>(null)
   const loaded = resource.data?.items ?? null
+  // 重新讀到的（換了介面語言、重試）是後端最新的，蓋過畫面上先改的
+  useEffect(() => { setLocal(null) }, [resource.data])
   const putOnTop = useCallback((item: BankItem) => {
     setLocal(previous => [item, ...(previous ?? loaded ?? []).filter(entry => entry.id !== item.id)])
   }, [loaded])

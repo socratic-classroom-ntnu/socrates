@@ -22,7 +22,7 @@ from app.modules.solo_activity.guest_records import student_kinds
 from app.modules.solo_activity.practice_records import first_student_times
 from app.modules.solo_activity.progress import NO_METRICS, _flag_metrics
 from app.modules.solo_activity.repositories import SoloAttempt
-from app.modules.solo_activity.service import _student_final, final_status
+from app.modules.solo_activity.service import _student_final, _titles, final_status
 
 
 def _student_view(enrollment: Enrollment, row: SoloAttempt, kind: dict, flagged: dict) -> dict:
@@ -86,11 +86,12 @@ def analysis_view(db, account: Account, activity_id: str, at: float) -> dict:
     done = sum(1 for _, row in started if is_done(row.state))
     flagged = _flag_metrics(db, activity.id, {})
 
+    title, course_name = _titles(db, activity, course, account)
     return {
         "activity_id": activity.id,
-        "title": activity.title,
+        "title": title,
         "course_id": course.id,
-        "course_name": course.name,
+        "course_name": course_name,
         "status": status(cast(ActivityTimes, activity), at),
         "ends_at": activity.ends_at,
         "generated_at": at,

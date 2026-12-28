@@ -49,6 +49,16 @@ export default {
     connecting: '連線中…', listening: '正在聽你說…', thinking: '正在想你說的話…', speaking: '蘇格拉底說話中', youSaid: '你說：{{text}}',
     micDenied: '麥克風權限被拒，請在瀏覽器設定允許使用麥克風，或繼續打字。', unsupported: '這個瀏覽器不支援語音模式，可以繼續打字。',
     unavailable: '語音模式目前無法使用，可以繼續打字。', service: '語音服務出錯了，可以繼續打字。',
+    // Why voice stopped, by the backend's reason code.
+    end: {
+      done: '這次的討論完成了，最後的整理在畫面上。',
+      capped: '這個情境的訊息已經到上限，整理在畫面上，看完按「好，我知道了」繼續。',
+      ended: '老師已經結束這個活動，語音先停在這裡。',
+      quota: '今天的語音時間用完了，可以繼續打字。',
+      disabled: '語音模式已關閉，可以繼續打字。',
+      idle: '一段時間沒有聽到你說話，先切回打字。',
+      error: '語音服務暫時無法使用，可以繼續打字。',
+    },
   },
   tooLong: '超過 {{excess}} 字。一則最多 {{limit}} 字，刪短後才能送出。',
   unsent: { title: '還沒送出的內容', copy: '複製' },

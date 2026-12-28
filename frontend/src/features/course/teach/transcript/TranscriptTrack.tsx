@@ -4,7 +4,7 @@ import { buildTrack, stageOf } from './transcriptModel'
 import { stageLabel, type T } from './transcriptText'
 import { MarkTags } from './MarkTags'
 import { Written } from './TranscriptCards'
-import { Translated } from './translation'
+import { Translated, useScenarioName } from './translation'
 
 /**
  * The right column: one stop per scenario the student has reached, then the review once it begins (Figma 03–12).
@@ -16,6 +16,7 @@ export function TranscriptTrack({ attempt, name, viewing, onJump, onJumpMessage 
 }) {
   const { t } = useT('teach')
   const rows = buildTrack(attempt)
+  const nameOf = useScenarioName()
   const done = rows.filter(row => row.status === 'confirmed').length
   const inReview = attempt.review_status !== 'not_started'
 
@@ -26,13 +27,14 @@ export function TranscriptTrack({ attempt, name, viewing, onJump, onJumpMessage 
       {rows.map(row => {
         const label = stageLabel(t as T, { kind: 'cell', status: row.status, turns: row.turns })
         const viewed = row.index === viewing
+        const named = nameOf(attempt.scenarios.find(scenario => scenario.index === row.index))
         return <li key={row.index} className={`tt-row${row.current ? ' tt-row--current' : ''}${viewed ? ' tt-row--viewing' : ''}`} aria-current={row.current ? 'step' : undefined}>
           <button type="button" className="tt-row__button" onClick={() => onJump(row.index)}>
             <span className="tt-row__head">
               <strong>{t('transcript.scenarioLabel', { number: row.index + 1 })}</strong>
               <span className={label.className}>{label.label}</span>
             </span>
-            <span className="tt-row__name" lang={row.nameLang ?? undefined}>{row.name}</span>
+            <span className="tt-row__name" lang={named.lang ?? row.nameLang ?? undefined}>{named.text}</span>
             {row.status === 'confirmed' && row.stance !== null && <span className="tt-row__stance"><Written text={row.stance} /><Translated of={row.stanceKey} part="current_position" /></span>}
             {row.status === 'confirming' && <>
               {row.cappedConfirming && <span className="tt-row__tag">{t('transcript.track.cappedEnd')}</span>}
@@ -81,7 +83,7 @@ function MarkedSentences({ attempt, index, onJump }: { attempt: Attempt; index: 
     <ul>{marked.map(item => <li key={item.message_id}>
       <button type="button" onClick={() => onJump(item.message_id)}>
         <MarkTags marks={item.marks} />
-        <span className="tt-marked__text">{t('analysis.quote', { text: attempt.messages.find(message => message.id === item.message_id)?.text ?? '' })}</span>
+        <span className="tt-marked__text">{t('analysis.quote', { text: attempt.messages.find(message => message.id === item.message_id)?.text ?? '' })}<Translated of={`message:${item.message_id}`} /></span>
         <span className="sr-only">{t('live.marks.jump')}</span>
       </button>
     </li>)}</ul>

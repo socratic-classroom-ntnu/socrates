@@ -6,6 +6,7 @@ import { AuthProvider } from '../auth/AuthContext'
 import { applyLocale } from '../../i18n'
 import { readableText } from '../auth/testText'
 import { mockApi, signedIn, Where } from '../../testing/pageHarness'
+import { LanguageSwitcher, languageServer, switchLanguage } from '../../testing/languageSwitch'
 import { readSoloDraft, soloDraftKey } from './soloDraft'
 import { clearSpeechCooldown } from './useSoloSpeechInput'
 import { PublicConfigProvider } from '../../shared/publicConfig'
@@ -3600,5 +3601,97 @@ describe('cut off while sending, from every box the student writes in', () => {
       })
     await waitFor(() => expect(screen.getByLabelText('說說哪裡不對')).toHaveValue(''))
     expect(screen.getByRole('button', { name: '理由不太對' })).toHaveAttribute('aria-pressed', 'false')
+  })
+})
+
+describe('switching language in the middle of a dialogue', () => {
+  function openDialogue(answer: { activity?: () => Promise<void>; routes?: Record<string, unknown> } = {}) {
+    const server = languageServer()
+    const name = () => server.say('哲學導論', 'Introduction to Philosophy')
+    const title = () => server.say('第三週倫理討論', 'Week 3 ethics')
+    let read = 0
+    const calls = mockApi({
+      ...server.routes,
+      'GET /solo/activities/a-1': async () => {
+        read += 1
+        if (read > 1) await answer.activity?.()
+        return { ...activity, course_name: name(), title: title() }
+      },
+      'GET /solo/attempts/attempt-1': () => ({ ...dialogueAttempt, course_name: name(), activity_title: title() }),
+      ...answer.routes,
+    })
+    render(<MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+      <AuthProvider><LanguageSwitcher /><AppRoutes /></AuthProvider>
+    </MemoryRouter>)
+    return calls
+  }
+  const attemptReads = (calls: { key: string }[]) => calls.filter(call => call.key === 'GET /solo/attempts/attempt-1').length
+
+  test('only the names change: the draft, the open side panel, the scroll and the dialogue stay', async () => {
+    const scrollTo = jest.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
+    let answer: () => void = () => undefined
+    const asked = new Promise<void>(resolve => { answer = resolve })
+    const calls = openDialogue({ activity: () => asked })
+
+    const composer = await screen.findByLabelText('回答蘇格拉底')
+    fireEvent.change(composer, { target: { value: '我覺得打到一半' } })
+    fireEvent.click(screen.getByRole('tab', { name: /查一查/ }))
+    const panel = document.getElementById('solo-side-panel-search')!
+    const box = within(panel).getByRole('searchbox')
+    fireEvent.change(box, { target: { value: '電車' } })
+    const timeline = screen.getByRole('region', { name: '對話紀錄' })
+    Object.defineProperties(timeline, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 300 },
+      scrollTop: { configurable: true, value: 100, writable: true },
+    })
+    fireEvent.scroll(timeline)
+    scrollTo.mockClear()
+    const said = dialogueAttempt.messages.map(message => within(timeline).getByText(message.text))
+    const reads = attemptReads(calls)
+
+    const unchanged = () => {
+      expect(composer).toBeInTheDocument()
+      expect(composer).toHaveValue('我覺得打到一半')
+      expect(panel).toBeInTheDocument()
+      expect(box).toBeInTheDocument()
+      expect(box).toHaveValue('電車')
+      expect(timeline).toBeInTheDocument()
+      expect(timeline.scrollTop).toBe(100)
+      expect(scrollTo).not.toHaveBeenCalled()
+      said.forEach(message => expect(message).toBeInTheDocument())
+      expect(document.getElementById('solo-scenario-text')!.textContent).toBe(scenario)
+    }
+
+    await switchLanguage('en')
+    // Being read again: the page as it was, with the names it had.
+    unchanged()
+    expect(screen.getByText('第三週倫理討論', { exact: false })).toBeInTheDocument()
+
+    await act(async () => { answer() })
+    expect(await screen.findByText('Week 3 ethics', { exact: false })).toHaveTextContent('Introduction to Philosophy · Week 3 ethics')
+    unchanged()
+    // An answer to a read of the dialogue could be older than what is on screen: it is not asked for.
+    expect(attemptReads(calls)).toBe(reads)
+  })
+
+  test('a reply under way still arrives, once', async () => {
+    let reply: (view: unknown) => void = () => undefined
+    openDialogue({ routes: { 'POST /solo/attempts/attempt-1/send_message': () => new Promise(resolve => { reply = resolve }) } })
+    fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '這是我的回答。' } })
+    fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+    await switchLanguage('en')
+    expect(await screen.findByText('Week 3 ethics', { exact: false })).toBeInTheDocument()
+    // The box keeps the text until the answer is in; the conversation shows it once.
+    const timeline = document.querySelector<HTMLElement>('.solo-timeline')!
+    expect(within(timeline).getByText('這是我的回答。')).toBeInTheDocument()
+    await act(async () => { reply({ ...dialogueAttempt, messages: [
+      ...dialogueAttempt.messages,
+      { id: 'm-3', scenario_index: 0, role: 'student', text: '這是我的回答。', created_at: 3 },
+      { id: 'm-4', scenario_index: 0, role: 'tutor', text: '我收到了。', created_at: 4 },
+    ] }) })
+    expect(await screen.findByText('我收到了。')).toBeInTheDocument()
+    expect(within(timeline).getAllByText('這是我的回答。')).toHaveLength(1)
   })
 })

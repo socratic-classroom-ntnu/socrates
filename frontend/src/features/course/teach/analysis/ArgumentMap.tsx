@@ -2,8 +2,9 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useT } from '../../../../i18n/useT'
 import { Button } from '../../../../ui'
 import { classNames } from '../../../../ui/classNames'
+import { quoteKey, Translated, WordsOf } from '../transcript/translation'
 import type { DecisionFactors, Stance } from './types'
-import { buildArgumentMap, HEIGHT, LABEL_BASELINE, WIDTH, type ArgumentEdge, type ArgumentNode, type Corner, type StanceCount, textWidth, shorten } from './argumentLayout'
+import { buildArgumentMap, HEIGHT, LABEL_BASELINE, WIDTH, distinct, type ArgumentEdge, type ArgumentNode, type Corner, type Said, type StanceCount, textWidth, shorten } from './argumentLayout'
 import { StanceMark, toneClass } from './StanceMark'
 import { factorNamer } from './analysisText'
 import styles from './analysis.module.css'
@@ -20,7 +21,7 @@ const FIRST_PEOPLE = 2
  */
 type Selection = { kind: 'factor'; id: string } | { kind: 'stance'; id: string | null; open: string | null } | { kind: 'pairs'; open: string | null } | null
 type Group = { stanceId: string | null; label: string; tone: number | null; count: number; classified: number }
-type Person = { id: string; quotes: string[] }
+type Person = { id: string; quotes: Said[] }
 
 const pairKey = (edge: { a: string; b: string }) => `${edge.a}|${edge.b}`
 /** 這群人提到的理由，依人數由多到少。 */
@@ -233,7 +234,7 @@ function PairsDetail({ name, edges, byId, open, onToggle, nameOf, onClear, onOpe
     <ol className={styles.rows}>
       {sorted.map(edge => <ExpandRow key={pairKey(edge)} name={t('analysis.arguments.pair', { a: name(edge.a), b: name(edge.b) })} count={edge.count} share={edge.count / most} tone={null}
         open={open === pairKey(edge)} onToggle={() => onToggle(pairKey(edge))} nameOf={nameOf} onOpenStudent={onOpenStudent}
-        people={edge.students.map(id => ({ id, quotes: [...new Set([...said(edge.a, id), ...said(edge.b, id)])] }))} />)}
+        people={edge.students.map(id => ({ id, quotes: distinct([...said(edge.a, id), ...said(edge.b, id)]) }))} />)}
     </ol>
     <Button variant="quiet" className={styles.back} onClick={onClear}>{t('analysis.arguments.clear')}</Button>
   </>
@@ -261,10 +262,10 @@ function People({ people, tone, nameOf, onOpenStudent }: { people: Person[]; ton
   const shown = all ? people : people.slice(0, FIRST_PEOPLE)
   return <div className={styles.people}>
     <ul className={styles.quotes}>
-      {shown.map(person => <li key={person.id} className={toneClass(tone)}>
+      {shown.map(person => <li key={person.id} className={toneClass(tone)}><WordsOf student={person.id}>
         <button type="button" className={styles.link} onClick={() => onOpenStudent(person.id)}>{nameOf(person.id)}</button>
-        {person.quotes.map(quote => <span key={quote}>{t('analysis.quote', { text: quote })}</span>)}
-      </li>)}
+        {person.quotes.map(said => <span key={said.quote}>{t('analysis.quote', { text: said.quote })}<Translated of={quoteKey(said)} /></span>)}
+      </WordsOf></li>)}
     </ul>
     {people.length > shown.length && <button type="button" className={styles.link} onClick={() => setAll(true)}>{t('analysis.arguments.morePeople', { count: people.length - shown.length })}</button>}
   </div>
@@ -294,10 +295,10 @@ function FactorDetail({ name, node, linked, total, stanceLabel, nameOf, onPick, 
       return <div key={part.stanceId ?? 'none'}>
         <h4><StanceMark tone={part.tone} />{t('analysis.arguments.corner', { label: stanceLabel(part.stanceId), count: part.count })}</h4>
         <ul className={styles.quotes}>
-          {people.map(person => <li key={person.enrollmentId} className={toneClass(part.tone)}>
+          {people.map(person => <li key={person.enrollmentId} className={toneClass(part.tone)}><WordsOf student={person.enrollmentId}>
             <button type="button" className={styles.link} onClick={() => onOpenStudent(person.enrollmentId)}>{nameOf(person.enrollmentId)}</button>
-            {person.quotes.map(quote => <span key={quote}>{t('analysis.quote', { text: quote })}</span>)}
-          </li>)}
+            {person.quotes.map(said => <span key={said.quote}>{t('analysis.quote', { text: said.quote })}<Translated of={quoteKey(said)} /></span>)}
+          </WordsOf></li>)}
         </ul>
       </div>
     })}

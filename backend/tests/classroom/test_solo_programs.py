@@ -44,7 +44,7 @@ INPUTS = {
         "only_term",
         "output_locale",
     ),
-    "source_translation": ("pages", "output_locale"),
+    "source_translation": ("pages", "texts", "output_locale"),
     "term_rewrite": ("terms", "output_locale"),
     "content_translation": ("items", "output_locale"),
 }

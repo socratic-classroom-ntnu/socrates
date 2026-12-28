@@ -20,6 +20,8 @@ deadline plus a minute for cleanup, so a crashed worker cannot consume quota per
    provider cites, never links the model wrote. The same call writes the 重點卡 (a lead, up to
    three labelled points, a 想一想 question) and each cited page's title and excerpt in the
    student's language (research_digest); a page it did not translate is shown as cited.
+   Whatever the answer says in another language than the student's (research_language: every
+   kind of search) is translated once, with the pages left untranslated, by source_translation.
 
 4. 專家怎麼說 (kind experts) searches the web with student_experts: who has spoken on this
    issue (philosophers for a philosophical question, otherwise people known for a view on it,
@@ -66,7 +68,7 @@ from app.modules.llm_runtime.service import compile_program, guarded_generate
 from app.modules.platform.errors import DomainError
 from app.modules.platform.rate_limit import enforce_rate_limit
 from app.modules.platform.storage import transaction
-from app.modules.solo_activity import research_digest, service
+from app.modules.solo_activity import research_digest, research_language, service
 from app.modules.solo_activity.contracts import SEARCH_LIMIT, SoloSearchBody
 from app.modules.solo_activity.repositories import SoloSearch
 from app.modules.solo_activity.tutor_chain import course_bindings
@@ -85,6 +87,8 @@ REQUEST_SECONDS = 120
 SCREEN_SECONDS = 30
 RESEARCH_SECONDS = 80
 TRANSLATION_SECONDS = 20
+# source_translation when it also has the answer's own texts to put in the student's language.
+ANSWER_TRANSLATION_SECONDS = 30
 # What was found is never lost to a slow rewrite or translation: each gets at most what is left
 # before the last KEEP_SECONDS, and is skipped with under POLISH_MIN_SECONDS to run in.
 KEEP_SECONDS = 5
@@ -350,9 +354,9 @@ def _left(prepared: dict[str, Any]) -> float:
     return float(prepared.get("deadline", now + REQUEST_SECONDS)) - now
 
 
-def _polish_seconds(prepared: dict[str, Any]) -> float | None:
+def _polish_seconds(prepared: dict[str, Any], most: float = TRANSLATION_SECONDS) -> float | None:
     """How long a rewrite or translation of what was found may run now; None: not at all."""
-    seconds = min(TRANSLATION_SECONDS, _left(prepared) - KEEP_SECONDS)
+    seconds = min(most, _left(prepared) - KEEP_SECONDS)
     return seconds if seconds >= POLISH_MIN_SECONDS else None
 
 
@@ -424,6 +428,12 @@ def _page_key(url: str) -> str:
     return _WIKI_VARIANT.sub(r"\1/wiki/", key)
 
 
+def _page_title(title: str, url: str, locale: str) -> str:
+    """A page's own title; its outlet's name when it has none, or only that name in any language."""
+    named = not title or title in course_service.outlet_names(url)
+    return course_service.outlet(url, locale) if named else title
+
+
 async def _sources(
     found: WebResearch,
     pages: list[research_digest.PageText],
@@ -453,9 +463,8 @@ async def _sources(
         if key in seen:
             continue
         seen.add(key)
-        name = course_service.outlet(url)
-        cited = research_digest.plain(source.title)
-        title = cited if cited and cited != name else name
+        name = course_service.outlet(url, locale)
+        title = _page_title(research_digest.plain(source.title), url, locale)
         excerpt = _excerpt(research_digest.plain(source.quote))
         translated_from: str | None = None
         page = _page_text(pages, url, source.url)
@@ -530,8 +539,12 @@ async def _research(
         found: WebResearch,
     ) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]] | None:
         summary, digest, pages = research_digest.read(found.text)
-        sources = await _translated(prepared, await _sources(found, pages, prepared["locale"]))
-        return (summary, digest, sources) if sources else None
+        sources = await _sources(found, pages, prepared["locale"])
+        if not sources:
+            return None
+        texts = research_language.card_texts(summary, digest)
+        sources, texts = await _translated(prepared, sources, texts)
+        return *research_language.card(texts, digest, prepared["locale"]), sources
 
     return await _search_with(prepared, RESEARCH, terms, take) or ("", None, [])
 
@@ -594,7 +607,11 @@ async def _glossary(
             # The first search returned the page without the model's text for it; the term's own
             # search came back with it.
             sources[shown[key]] = source
-    return glossary[:TERMS_SHOWN], await _translated(prepared, sources)
+    fields = ("term", "meaning")
+    sources, said = await _translated(
+        prepared, sources, research_language.row_texts(glossary, *fields)
+    )
+    return research_language.rows(glossary, said, *fields), sources
 
 
 # A term's own search starts only with this much of REQUEST_SECONDS left after it: room for
@@ -676,7 +693,7 @@ async def _within_limit(
     encyclopedia). A rewrite still over the limit is asked once more, shorter and plainer, with
     the too-long try passed as previous. Still over after that, the meaning keeps its last whole
     sentence that fits (second try, first try, then the search's own words), and a term with no
-    such sentence is left out."""
+    such sentence is left out. A try in the student's language goes before any that is not."""
     tries: list[list[str]] = [[item["meaning"]] for item in glossary]
     first = await _rewrite(prepared, glossary, range(len(glossary)), {})
     if first is not None:
@@ -691,14 +708,19 @@ async def _within_limit(
                 tries[index].append(meaning)
     kept: list[dict[str, str]] = []
     for item, said in zip(glossary, tries, strict=True):
-        shown = next((m for m in reversed(said) if research_digest.meaning_fits(m)), None)
-        if shown is None:
-            shown = next(
-                (c for m in reversed(said) if (c := research_digest.clipped_meaning(m))), None
-            )
+        readable = [m for m in said if research_language.written_in(m, prepared["locale"])]
+        shown = _fitting(readable) or _fitting(said)
         if shown:
             kept.append({**item, "meaning": shown})
     return kept
+
+
+def _fitting(said: list[str]) -> str | None:
+    """The last try within the limit, else the last with a whole sentence that is."""
+    whole = next((m for m in reversed(said) if research_digest.meaning_fits(m)), None)
+    if whole is not None:
+        return whole
+    return next((c for m in reversed(said) if (c := research_digest.clipped_meaning(m))), None)
 
 
 async def _rewrite(
@@ -743,29 +765,35 @@ async def _rewrite(
 
 
 async def _translated(
-    prepared: dict[str, Any], sources: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Sources still in another language, put in the student's by source_translation on the
-    first connection that answers in the time left. One that does not come back in the student's
-    language is shown as cited, without 譯自: never marked translated when it is not."""
+    prepared: dict[str, Any], sources: list[dict[str, Any]], texts: research_language.Texts
+) -> tuple[list[dict[str, Any]], research_language.Texts]:
+    """The sources, and the texts the AI wrote itself (research_language), still in another
+    language, put in the student's by one source_translation call on the first connection that
+    answers in the time left; no call when there are none. A source that does not come back in
+    the student's language is shown as cited, without 譯自: never marked translated when it is
+    not; a text that does not stays as the search wrote it."""
     locale = prepared["locale"]
+    texts = {key: research_language.own_script(text, locale) for key, text in texts.items()}
+    wrong = research_language.foreign(texts, locale)
     foreign = [
         index
         for index, source in enumerate(sources)
         if source.get("translated_from") is None
         and not research_digest.reads_as(f"{source['title']} {source['excerpt']}", locale)
     ]
-    if not foreign:
-        return sources
+    if not foreign and not wrong:
+        return sources, texts
     context = {
         "pages": [
             {"index": index, "title": sources[index]["title"], "excerpt": sources[index]["excerpt"]}
             for index in foreign
         ],
+        "texts": [{"id": key, "text": text} for key, text in wrong.items()],
         "output_locale": locale,
     }
+    most = ANSWER_TRANSLATION_SECONDS if wrong else TRANSLATION_SECONDS
     for binding in prepared["bindings"]:
-        seconds = _polish_seconds(prepared)
+        seconds = _polish_seconds(prepared, most)
         if seconds is None:
             break
         try:
@@ -792,11 +820,22 @@ async def _translated(
                 if had_excerpt:
                     out[page.index]["excerpt"] = _excerpt(excerpt)
                 out[page.index]["translated_from"] = language
-        return out
-    return sources
+        said = {item.id: item.text for item in translated.texts}
+        return out, research_language.adopt(texts, wrong, said, locale)
+    return sources, texts
 
 
-async def _expert_cards(found: WebResearch) -> list[dict[str, Any]] | None:
+async def _experts(prepared: dict[str, Any], found: WebResearch) -> list[dict[str, Any]] | None:
+    """The cards of 專家怎麼說 in the student's language; the pages keep their own titles."""
+    cards = await _expert_cards(found, prepared["locale"])
+    if cards is None:
+        return None
+    fields = ("name", "identity", "view")
+    _, texts = await _translated(prepared, [], research_language.row_texts(cards, *fields))
+    return research_language.rows(cards, texts, *fields)
+
+
+async def _expert_cards(found: WebResearch, locale: str) -> list[dict[str, Any]] | None:
     """專家怎麼說's cards: each person the answer names, on a page the search service returned
     (matched by the page, never by position). A person on no such page is not shown; None when
     no one is left, so the next connection is tried and nothing is made up to fill the space."""
@@ -812,15 +851,14 @@ async def _expert_cards(found: WebResearch) -> list[dict[str, Any]] | None:
             continue
         seen.add(expert.name.casefold())
         url, title = page
-        outlet = course_service.outlet(url)
         cards.append(
             {
                 "name": expert.name,
                 "identity": expert.identity,
                 "view": expert.view,
                 "url": url,
-                "outlet": outlet,
-                "title": title if title and title != outlet else outlet,
+                "outlet": course_service.outlet(url, locale),
+                "title": _page_title(title, url, locale),
             }
         )
     return cards[:EXPERTS_SHOWN] or None
@@ -1043,7 +1081,8 @@ async def _look_up(prepared: dict[str, Any]) -> tuple[str, dict[str, Any]]:
             suggestions=suggestions,
         )
     if prepared["kind"] == "experts":
-        cards = await _search_with(prepared, EXPERTS, terms, _expert_cards) or []
+        take_experts = functools.partial(_experts, prepared)
+        cards = await _search_with(prepared, EXPERTS, terms, take_experts) or []
         return ("results" if cards else "empty"), _result(
             search_terms=terms, experts=cards, material=material, suggestions=suggestions
         )
@@ -1106,6 +1145,17 @@ def _material_view(row: SoloSearch, materials: dict[str, dict[str, str]]) -> dic
     return match_material([material], result.get("search_terms", ""), row.query)
 
 
+def _named(page: dict[str, Any], locale: str) -> dict[str, str]:
+    """A kept page's outlet and title for whoever reads it now: the outlet is named again from
+    the link, whatever language it was kept in."""
+    url = str(page.get("url", ""))
+    title = _page_title(research_digest.plain(str(page.get("title", ""))), url, locale)
+    return {
+        "outlet": course_service.outlet(url, locale) or str(page.get("outlet", "")),
+        "title": research_digest.in_script(title, locale),
+    }
+
+
 def view(row: SoloSearch, locale: str, materials: dict[str, dict[str, str]]) -> dict[str, Any]:
     """A kept search as the page shows it; its texts were written in the student's language, and
     pages' own titles are shown in the student's script (research_digest.in_script), also on
@@ -1124,9 +1174,7 @@ def view(row: SoloSearch, locale: str, materials: dict[str, dict[str, str]]) -> 
         "sources": [
             {
                 **source,
-                "title": research_digest.in_script(
-                    research_digest.plain(source.get("title", "")), locale
-                ),
+                **_named(source, locale),
                 "excerpt": research_digest.plain(source.get("excerpt", "")),
                 "translated_from": source.get("translated_from"),
             }
@@ -1136,14 +1184,12 @@ def view(row: SoloSearch, locale: str, materials: dict[str, dict[str, str]]) -> 
         "suggestions": result.get("suggestions", []),
         "experts": [
             {
-                **{key: str(expert.get(key, "")) for key in ("url", "outlet")},
+                "url": str(expert.get("url", "")),
                 **{
                     key: research_digest.plain(str(expert.get(key, "")))
                     for key in ("name", "identity", "view")
                 },
-                "title": research_digest.in_script(
-                    research_digest.plain(str(expert.get("title", ""))), locale
-                ),
+                **_named(expert, locale),
             }
             for expert in result.get("experts", [])
         ],

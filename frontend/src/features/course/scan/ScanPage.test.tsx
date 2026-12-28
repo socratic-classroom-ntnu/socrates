@@ -463,7 +463,7 @@ test('a correct code goes to the confirm page by replace and stops the camera', 
   await flush()
   await typeCode(' knb6 ze33 ')
   expect(where()).toHaveTextContent('/join?code=KNB6ZE33')
-  expect(JSON.parse(where().dataset.state!)).toEqual({ preview: { course_id: 'c-9', already_enrolled: false, code: 'KNB6ZE33' } })
+  expect(JSON.parse(where().dataset.state!)).toEqual({ preview: { course_id: 'c-9', already_enrolled: false, code: 'KNB6ZE33', locale: null } })
   expect(track.stop).toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'browser back' }))
   expect(where()).toHaveTextContent('/elsewhere')

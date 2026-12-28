@@ -94,7 +94,7 @@ export function CourseSettingsPanel({ course, onChanged }: { course: Course; onC
   }
 
   function deleted() {
-    const state: CourseDeleted = { deletedCourse: stored.name }
+    const state: CourseDeleted = { deletedCourse: course.translated_name ?? stored.name }
     navigate('/?tab=teach', { replace: true, state })
   }
 
@@ -112,7 +112,7 @@ export function CourseSettingsPanel({ course, onChanged }: { course: Course; onC
       </div>}
     </form>
     {canUpdate && <TranslationsCard kind="courses" id={course.id} round={translationRound} version={`${stored.name}\n${stored.intro}`}
-      dirty={values.name !== stored.name || values.intro !== stored.intro} busy={busy} />}
+      dirty={values.name !== stored.name || values.intro !== stored.intro} busy={busy} onChanged={onChanged} />}
     {course.available_actions.includes('delete') && <section className={`${styles.card} ${styles.danger}`} aria-labelledby="course-delete-title">
       <h2 id="course-delete-title">{t('settings.delete.title')}</h2>
       <p>{t('settings.delete.body')}</p>

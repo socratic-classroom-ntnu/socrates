@@ -113,6 +113,26 @@ def _numbered_name(text: str) -> bool:
     )
 
 
+# A sentence in Latin letters, for a Chinese reader: fewer words are "OK", a name or a term.
+_SENTENCE_WORDS = 3
+
+
+def clearly_foreign(text: str, locale: str) -> bool:
+    """Whether a student's words are surely not in the reader's language, from the letters alone.
+    For a Chinese reader either script reads, and so do "OK", "ChatGPT" or "PHIL101": only a
+    sentence counts. English and Spanish cannot be told apart this way."""
+    if not locale.startswith("zh"):
+        return not reads_as(text, locale)
+    if reads_as(text, "zh"):
+        return False
+    rest = _WORD.sub(" ", text)
+    if any(c.isalpha() for c in rest):
+        return not reads_as(rest, "zh")
+    words = _WORD.findall(text)
+    plain = [w for w in words if w.isalpha() and w.islower()]
+    return len(words) >= _SENTENCE_WORDS and len(plain) >= _SENTENCE_WORDS - 1
+
+
 def _han_locale(text: str) -> str:
     hans = not iron_rules.in_locale(text, "zh-Hant") and iron_rules.in_locale(text, "zh-Hans")
     return "zh-Hans" if hans else "zh-Hant"

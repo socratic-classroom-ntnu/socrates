@@ -5,6 +5,7 @@ import { Route, useNavigate } from 'react-router-dom'
 import { ApiError } from '../../../contract/classroomClient'
 import { applyLocale } from '../../../i18n'
 import { mockApi, renderAt, signedIn, signedInTeacher } from '../../../testing/pageHarness'
+import { LanguageSwitcher, languageServer, switchLanguage } from '../../../testing/languageSwitch'
 import { readableText } from '../../auth/testText'
 import { HomePage } from './HomePage'
 
@@ -175,7 +176,7 @@ test('the preview is handed to the confirm page so it is not fetched twice', asy
   await typeCode('3cktge7q')
   await waitFor(() => expect(where()).toBe('/join?code=3CKTGE7Q'))
   expect(JSON.parse(screen.getByTestId('where').dataset.state!)).toEqual({
-    preview: { course_id: 'c-9', already_enrolled: false, course_name: '哲學導論', code: '3CKTGE7Q' },
+    preview: { course_id: 'c-9', already_enrolled: false, course_name: '哲學導論', code: '3CKTGE7Q', locale: 'zh-Hant' },
   })
 })
 
@@ -465,4 +466,18 @@ test('the card of an activity whose time is up stops offering 開始 without a r
   renderAt('/', '/', <HomePage />)
   expect(await screen.findByRole('link', { name: /開始/ })).toBeInTheDocument()
   await waitFor(() => expect(screen.queryByRole('link', { name: /開始/ })).toBeNull(), { timeout: 3500 })
+})
+
+test('a student who switches language sees the course and activity names change without reloading the page', async () => {
+  const server = languageServer()
+  mockApi({ ...server.routes, 'GET /courses': () => ({ teaching: [], learning: [learning({
+    name: server.say('哲學導論', 'Introduction to Philosophy'), highlight: highlight('open', server.say('第三週倫理討論', 'Week 3 ethics')),
+  })] }) })
+  renderAt('/', '/', <><LanguageSwitcher /><HomePage /></>)
+  expect(await screen.findByText('哲學導論')).toBeInTheDocument()
+  await switchLanguage('en')
+  expect(await screen.findByText('Introduction to Philosophy')).toBeInTheDocument()
+  expect(screen.getByText(/Week 3 ethics/)).toBeInTheDocument()
+  expect(screen.queryByText('哲學導論')).toBeNull()
+  await act(async () => { await applyLocale('zh-Hant') })
 })

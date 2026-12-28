@@ -49,6 +49,16 @@ export default {
     connecting: 'Conectando…', listening: 'Escuchando…', thinking: 'Pensando en lo que dijiste…', speaking: 'Sócrates está hablando', youSaid: 'Dijiste: {{text}}',
     micDenied: 'Se negó el acceso al micrófono. Permítelo en el navegador o sigue escribiendo.', unsupported: 'Este navegador no admite el modo de voz. Puedes seguir escribiendo.',
     unavailable: 'El modo de voz no está disponible ahora. Puedes seguir escribiendo.', service: 'El servicio de voz tuvo un problema. Puedes seguir escribiendo.',
+    // Why voice stopped, by the backend's reason code.
+    end: {
+      done: 'La conversación ha terminado. El resumen final está en la pantalla.',
+      capped: 'Este escenario llegó al límite de mensajes. Lee el resumen en la pantalla y pulsa «De acuerdo, entendido» para continuar.',
+      ended: 'El docente terminó esta actividad, así que la voz se detiene aquí.',
+      quota: 'Ya usaste el tiempo de voz de hoy. Puedes seguir escribiendo.',
+      disabled: 'El modo de voz está desactivado. Puedes seguir escribiendo.',
+      idle: 'Hace un rato que no te oímos hablar, así que volvimos al modo de texto.',
+      error: 'El servicio de voz no está disponible por ahora. Puedes seguir escribiendo.',
+    },
   },
   tooLong: 'Te pasas por {{excess}} caracteres. Un mensaje admite hasta {{limit}}; acórtalo para enviarlo.',
   unsent: { title: 'Sin enviar', copy: 'Copiar' },

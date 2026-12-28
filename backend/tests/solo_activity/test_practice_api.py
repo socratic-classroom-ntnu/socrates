@@ -285,10 +285,11 @@ def test_empty_attempt_is_not_free_continuation_at_zero_quota(
     speak(client, tutor, competing.json())
     assert start(client).status_code == 429
     assert start(client, "ai-actor").status_code == 429
+    asked = len(tutor[0])
     before = client.get(f"/api/v2/solo/attempts/{opened['attempt_id']}").json()
     response = do(client, opened["attempt_id"], "send_message", {"text": "不能主動害人"})
     assert (response.status_code, response.json()) == (429, {"detail": "PRACTICE_DAILY_LIMIT"})
-    assert len(tutor[0]) == 1
+    assert len(tutor[0]) == asked  # the refused message asks no AI
     assert client.get(f"/api/v2/solo/attempts/{opened['attempt_id']}").json() == before
     assert listing(client)["quota"]["used_today"] == 1
 

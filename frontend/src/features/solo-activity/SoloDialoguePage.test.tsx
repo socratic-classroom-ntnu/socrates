@@ -3801,6 +3801,29 @@ describe('the scenario and the interface language', () => {
     expect(reads(calls)).toBe(before)
   })
 
+  test('the title in the header changes together with the scenario', async () => {
+    jest.useFakeTimers()
+    let written = false
+    const untranslated = { ...attempt, scenarios: [{ ...attempt.scenarios[0], translation_origin: 'untranslated' }] }
+    const calls = mockApi({
+      'GET /auth/me': signedIn, 'GET /solo/attempts/attempt-1': () => written ? spanish : untranslated,
+      'GET /solo/activities/a-1': () => written ? { ...activity, title: 'El tranvía' } : activity,
+    })
+    render(<Page locale="es" />)
+    await screen.findByLabelText('你的回答')
+    const titles = () => calls.filter(call => call.key === 'GET /solo/activities/a-1').length
+    const before = titles()
+    await act(async () => { jest.advanceTimersByTime(10_000) })
+    // Nothing written yet: only the attempt is asked for.
+    expect(titles()).toBe(before)
+    written = true
+    await act(async () => { jest.advanceTimersByTime(10_000) })
+    expect(await screen.findByText('Un tranvía sin frenos.')).toBeInTheDocument()
+    expect((await screen.findAllByText('El tranvía')).length).toBeGreaterThan(0)
+    expect(screen.queryByText(activity.title)).not.toBeInTheDocument()
+    expect(titles()).toBe(before + 1)
+  })
+
   test('once something was said a switch does not read it again', async () => {
     const talking = { ...attempt, state: 'in_dialogue', messages: [
       { id: 'm-1', scenario_index: 0, role: 'student', text: '不拉。', created_at: 1 },

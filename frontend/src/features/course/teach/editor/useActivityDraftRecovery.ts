@@ -25,9 +25,10 @@ const comparable = (form: ActivityForm): string => JSON.stringify(form)
 
 const DEBOUNCE_MS = 300
 
-/** The list has no unsaved change; the snapshot is only there to keep saying which files are gone. */
-const onlyLost = ({ materials }: ActivityDraftSnapshot): boolean =>
-  Boolean(materials?.lost?.length) && Object.keys(materials!.added).length === 0
+/** Nothing of the list to put back: the snapshot is only there to remember which files are gone, or
+ * which the teacher took out before saving (0 in added: one taken off the activity itself, a change). */
+const onlyNotes = ({ materials }: ActivityDraftSnapshot): boolean =>
+  Boolean(materials) && !materials!.items.length && Object.values(materials!.added).every(at => at !== 0)
 
 /**
  * Keeps an unfinished form on this device: saves 300ms after the last change, flushes when the
@@ -80,7 +81,7 @@ export function useActivityDraftRecovery({ key, form, setForm, dirty, materials,
     void purgeExpiredActivityDrafts(new Date()).then(() => loadActivityDraft(key)).then(async snapshot => {
       if (!live) return
       const same = snapshot !== null && compareWith.current !== null && comparable(snapshot.form) === compareWith.current
-      if (snapshot && (adoptNow || (same && onlyLost(snapshot)))) {
+      if (snapshot && (adoptNow || (same && onlyNotes(snapshot)))) {
         apply.current(snapshot.form, snapshot.materials)
         setCheckedKey(key)
         return

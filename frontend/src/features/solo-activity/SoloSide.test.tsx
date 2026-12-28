@@ -339,7 +339,7 @@ test('reopening a search asks the server again: a material the teacher took away
   searchTab()
   fireEvent.click(await screen.findByRole('button', { name: /名詞解釋/ }))
   expect(await screen.findByText('老師的資料〈Justice: Episode 01〉有相關段落')).toBeInTheDocument()
-  // The teacher removes it (or unticks 給學生看): the server's reading no longer points at it.
+  // The teacher removes it: the server's reading no longer points at it.
   listed = { limit: 10, used: 1, items: [found({ query: '做與允許', material: null })] }
   fireEvent.click(screen.getByRole('button', { name: '回到查一查' }))
   fireEvent.click(await screen.findByRole('button', { name: /做與允許/ }))

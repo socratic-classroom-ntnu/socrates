@@ -155,7 +155,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   const [snapshot] = useState(() => fromTrial && account ? readMaterialSnapshot(account.id, course.id) : null)
   const [materials, setMaterials] = useState<ActivityMaterial[]>(snapshot?.materials ?? [])
   const [materialsFailed, setMaterialsFailed] = useState(false)
-  // AI 出題帶入的是哪幾筆、老師按 × 移除過哪些（不再帶回）；只在這一頁，存檔前不打後端
+  // AI 出題帶入的是哪幾筆、老師按 × 移除過哪些（不再帶回）；跟著清單一起暫存在這台裝置，不打後端
   const [ai, setAi] = useState<AiMaterialState>(snapshot?.ai ?? emptyAiState())
   const [importing, setImporting] = useState(false)
   const [importFailed, setImportFailed] = useState(0)
@@ -229,19 +229,28 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     if (waitingDraft.current) restoreMaterials(waitingDraft.current)
   }
 
-  /** What this device keeps of the list; undefined when the teacher has not touched it and no file is gone. */
+  /** What this device keeps of the list; undefined when the teacher has not touched it and no file is
+   * gone. A new activity's empty list is kept when something was taken out: perhaps the answers, which
+   * AI 出題 must not bring back after a reload. */
   function keptMaterials(): DraftMaterials | undefined {
     if (waitingDraft.current) return waitingDraft.current
     const lost = lostNow.current
-    if (!lost.length && (!changedNow.current || (!viewId && !materialsNow.current.length))) return undefined
+    const { dismissed, fromAi } = aiNow.current
+    if (!lost.length && (viewId ? !changedNow.current : !materialsNow.current.length && !dismissed.length)) return undefined
     const list = changedNow.current ? { items: materialsNow.current, added: addedAt.current } : { items: [], added: {} }
-    return { ...list, ...(lost.length && { lost }) }
+    return { ...list, ...(lost.length && { lost }), ...(dismissed.length && { dismissed }), ...(Object.keys(fromAi).length && { fromAi }) }
   }
 
-  /** The list as the teacher left it: order, ticks and what they took out. One the server has
-   * deleted since is named instead of listed; one put on the activity elsewhere meanwhile stays. */
+  /** The list as the teacher left it: order and what they took out. One the server has deleted
+   * since is named instead of listed; one put on the activity elsewhere meanwhile stays. One hidden
+   * from students, here or on the server, stays hidden. */
   function restoreMaterials(kept: DraftMaterials) {
     addLost(kept.lost ?? [])
+    aiNow.current = {
+      fromAi: { ...kept.fromAi, ...aiNow.current.fromAi },
+      dismissed: [...new Set([...(kept.dismissed ?? []), ...aiNow.current.dismissed])],
+    }
+    setAi(aiNow.current)
     // 清單沒有沒存的改動，只記著缺了哪些：清單用伺服器上的
     if (!Object.keys(kept.added).length) return
     waitingDraft.current = listRead.current ? null : kept
@@ -251,7 +260,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     const items: ActivityMaterial[] = []
     for (const item of kept.items) {
       const current = attached.find(other => other.id === item.id)
-      if (current) items.push({ ...current, visible: item.visible })
+      if (current) items.push({ ...current, visible: current.visible && item.visible })
       else if (Date.now() - (kept.added[item.id] || 0) < UNATTACHED_MS) items.push(item)
       else lost.push({ id: item.id, title: item.title })
     }
@@ -281,8 +290,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   }
 
   /** AI 出題 got a PDF or link: it joins 給學生看的資料 at once, through the same upload and link
-   * calls as the card, ticked 給學生看 like any added there (the panel says so; untick it on the
-   * card). Not one already in the list, nor one the teacher took out with × on the card. */
+   * calls as the card, for students like any added there. Not one already in the list, nor one the
+   * teacher took out with × on the card. */
   function importAiMaterials(sources: AiMaterial[]) {
     importQueue.current = importQueue.current.then(async () => {
       const seen = presentKeys(materialsNow.current, aiNow.current)
@@ -328,10 +337,10 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     })
   }
 
-  /** The whole list onto the activity, each with its 給學生看 tick; nothing to send when it was not
-   * touched. Callers wait for materialsSettled() first, and the card is blocked while saving, so the
-   * list sent is the one the teacher sees. The server refuses a list with one it no longer has:
-   * the others are saved, and the lost ones are kept in lostNow (and show on the card). */
+  /** The whole list onto the activity, each as visible or hidden as it was; nothing to send when it
+   * was not touched. Callers wait for materialsSettled() first, and the card is blocked while
+   * saving, so the list sent is the one the teacher sees. The server refuses a list with one it no
+   * longer has: the others are saved, and the lost ones are kept in lostNow (and show on the card). */
   async function saveMaterials(activityId: string) {
     const path = `/activities/${activityId}/materials`
     const read = async () => (await api(path) as { items: ActivityMaterial[] }).items
@@ -403,7 +412,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   // 跟後端一樣去掉頭尾空白再看（pyStrip，不用 trim）：兩欄都有字、在活動上限內才能試
   const trialTitle = pyStrip(form.title)
   const trialScenario = pyStrip(form.scenario)
-  // 試答的「老師的資料」就是目前清單上勾了「給學生看」的資料（試答時複製一份，不動這裡的）
+  // 試答的「老師的資料」就是目前清單上學生看得到的資料（試答時複製一份，不動這裡的）
   const forStudents = (items: ActivityMaterial[]) => items.filter(item => item.visible).map(item => item.id)
   const trialSource: TrialSource | null = trialTitle && trialScenario && tooLong(form).length === 0
     && !importing

@@ -149,6 +149,15 @@ test('× on the card takes it from the students only: AI 出題 keeps it, and ad
   expect(titles()).toEqual(['講義.pdf'])
   expect(aiRows(panel).some(row => row.startsWith('en.wikipedia.org/wiki/Trolley_problem'))).toBe(true)
 
+  // Generating still reads both, and brings nothing back.
+  await generateNow(panel)
+  expect(generate).toHaveBeenCalledTimes(1)
+  const sent = generate.mock.calls[0][1]
+  expect(sent.files.map(file => file.name)).toEqual(['講義.pdf'])
+  expect(sent.urls).toEqual(['https://en.wikipedia.org/wiki/Trolley_problem'])
+  await settle()
+  expect(titles()).toEqual(['講義.pdf'])
+
   // The same page written another way, and a new PDF.
   addUrl(panel, 'https://www.en.wikipedia.org/wiki/Trolley_problem/#History')
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('補充.pdf')] } })
@@ -231,7 +240,7 @@ function pickEndByLabel() {
   fireEvent.click(within(picker).getByText('確認'))
 }
 
-test('AI 出題\'s PDFs and links come in ticked 給學生看, and an unticked one is saved hidden', async () => {
+test('AI 出題\'s PDFs are saved for students, and one taken out with × is not sent at all', async () => {
   const created = { id: 'a-9', course_id: 'c-1', status: 'draft', locked: false, has_unpublished_changes: false, revision: null,
     draft: { ...RESULT, starts_at: null, ends_at: 4102444800 }, starts_at: null, ends_at: 4102444800, available_actions: ['update'] }
   const calls = mockApi({
@@ -247,22 +256,22 @@ test('AI 出題\'s PDFs and links come in ticked 給學生看, and an unticked o
   const tab = (await screen.findByText('AI 出題', { selector: '[role="tab"], [role="tab"] *' })).closest('[role="tab"]') as HTMLElement
   fireEvent.click(tab)
   const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '') as HTMLElement
-  // The panel says where they go and how to keep one from students.
-  expect(within(panel).getByText(/PDF 和連結會一併加進「給學生看的資料」並勾選「給學生看」/)).toBeInTheDocument()
+  // The panel says students will see them, and how to keep one from them.
+  expect(within(panel).getByText(/PDF 和連結會一併加進「給學生看的資料」，學生看得到；.*請在那裡按 × 移除。/)).toBeInTheDocument()
   // They come in when dropped, without generating; the question is typed instead (the generate
   // path is in the 先試一次 test below).
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf'), pdf('解答.pdf')] } })
   await settle()
-  const ticks = screen.getAllByLabelText('給學生看') as HTMLInputElement[]
-  expect(ticks.map(tick => tick.closest('li')?.querySelector('strong')?.textContent)).toEqual(['講義.pdf', '解答.pdf'])
-  expect(ticks.map(tick => tick.checked)).toEqual([true, true])
-  fireEvent.click(ticks[1])
+  const list = document.querySelector('[aria-labelledby="editor-materials"]') as HTMLElement
+  expect([...list.querySelectorAll('li strong')].map(title => title.textContent)).toEqual(['講義.pdf', '解答.pdf'])
+  expect(list.querySelector('input[type="checkbox"]')).toBeNull()
+  fireEvent.click(within(list).getByLabelText('移除「解答.pdf」'))
   fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: RESULT.title } })
   fireEvent.change(screen.getByLabelText(/^情境描述/), { target: { value: RESULT.scenario } })
   pickEndByLabel()
   await act(async () => { fireEvent.click(screen.getByText('儲存至活動列表')) })
   const put = calls.find(call => call.key === 'PUT /activities/a-9/materials')
-  expect(put?.body).toEqual({ items: [{ id: 'm-1', visible: true }, { id: 'm-2', visible: false }] })
+  expect(put?.body).toEqual({ items: [{ id: 'm-1', visible: true }] })
 })
 
 test('先試一次 takes the list along as the trial\'s 老師的資料', async () => {
@@ -279,20 +288,17 @@ test('先試一次 takes the list along as the trial\'s 老師的資料', async 
   expect(sessionStorage.length).toBe(1)
 })
 
-test('先試一次 leaves out a material not ticked 給學生看; after generating, AI 出題\'s PDFs are still ticked', async () => {
+test('先試一次 leaves out a material students cannot see', async () => {
   mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': [], 'GET /teacher-bank/items': { items: [] } })
   jest.mocked(typedApi).mockReset().mockResolvedValue({ trial_id: 't-1' } as never)
   renderAt('/teach/courses/c-1/activities/new', '/__none', null,
     <Route path="/teach/courses/:courseId/activities/new" element={<ActivityEditorPage />} />)
   const panel = await aiTab()
+  // Only a list kept from before can hold a hidden one.
+  upload.mockResolvedValueOnce(material('m-1')).mockResolvedValueOnce(material('m-2', { title: '解答.pdf', visible: false }))
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf'), pdf('解答.pdf')] } })
   await generateNow(panel)
-  // Generating fills the question and leaves AI 出題's PDFs in the list ticked 給學生看.
-  expect(screen.getByLabelText(/^活動名稱/)).toHaveValue(RESULT.title)
-  const ticks = screen.getAllByLabelText('給學生看') as HTMLInputElement[]
-  expect(ticks.map(tick => tick.closest('li')?.querySelector('strong')?.textContent)).toEqual(['講義.pdf', '解答.pdf'])
-  expect(ticks.map(tick => tick.checked)).toEqual([true, true])
-  fireEvent.click(ticks[1])
+  expect(within(card()).getByText('學生看不到')).toBeInTheDocument()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /先試一次/ })) })
   expect(typedApi).toHaveBeenCalledWith('/solo/trials', 'POST', { body: { title: RESULT.title, scenario: RESULT.scenario, material_ids: ['m-1'] } })
 })

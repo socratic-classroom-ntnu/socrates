@@ -1,5 +1,5 @@
-"""給學生看的資料: the teacher uploads PDFs or pastes links for an activity, ticks which ones
-students see, and the activity's students open them under 老師的資料.
+"""給學生看的資料: the teacher uploads PDFs or pastes links for an activity, and
+the activity's students open the visible ones under 老師的資料.
 
 Links are not fetched from the internet here: draft_materials.fetch is replaced with canned pages
 (headers included), except for the address checks, which run as they are."""

@@ -46,28 +46,32 @@ test('only a link shown in reader mode carries a note; the rest just show title 
   expect(rows[2]).toHaveTextContent('網站不允許嵌入，將以閱讀模式顯示')
   expect(rows[3]).toHaveTextContent('Doing vs. Allowing Harmplato.stanford.edu')
   expect(rows[3]).not.toHaveTextContent('可直接嵌入')
-  // Each one has its 給學生看 tick (ticked as added) beside × to take it out.
-  expect(rows.map(row => within(row).getByRole('checkbox', { name: '給學生看' }))).toHaveLength(4)
-  expect(within(rows[0]).getByRole('checkbox', { name: '給學生看' })).toBeChecked()
+  // In the card means for students: nothing to tick, only × to take it out.
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  expect(screen.queryByText('學生看不到')).not.toBeInTheDocument()
   expect(within(rows[0]).getByRole('button', { name: '移除「第 3 週講義.pdf」' })).toBeInTheDocument()
 })
 
-test('unticking 給學生看 keeps the material in the list, only not for students', () => {
+test('one saved as hidden says so, and stays hidden through × and 復原 of it or another', () => {
   const seen = jest.fn()
-  render(<Harness seen={seen} initial={[material(), material({ id: 'm-2', title: '解答.pdf' })]} />)
-  const answers = within(screen.getAllByRole('listitem')[1]).getByRole('checkbox', { name: '給學生看' })
-  fireEvent.click(answers)
-  expect(answers).not.toBeChecked()
-  expect(seen).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'm-1', visible: true }), expect.objectContaining({ id: 'm-2', visible: false })])
-  fireEvent.click(answers)
-  expect(seen).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'm-1', visible: true }), expect.objectContaining({ id: 'm-2', visible: true })])
+  render(<Harness seen={seen} initial={[material(), material({ id: 'm-2', title: '解答.pdf', visible: false })]} />)
+  const [handout, answers] = screen.getAllByRole('listitem')
+  expect(within(handout).queryByText('學生看不到')).not.toBeInTheDocument()
+  expect(within(answers).getByText('學生看不到')).toBeInTheDocument()
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+
+  fireEvent.click(within(handout).getByRole('button', { name: '移除「第 3 週講義.pdf」' }))
+  expect(seen).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'm-2', visible: false })])
+  fireEvent.click(screen.getByRole('button', { name: '移除「解答.pdf」' }))
+  expect(seen).toHaveBeenLastCalledWith([])
+  fireEvent.click(screen.getByRole('button', { name: '復原' }))
+  expect(seen).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'm-2', visible: false })])
+  expect(screen.getByText('學生看不到')).toBeInTheDocument()
 })
 
-test('a hidden material shows its tick unticked, and read-only cards cannot change it', () => {
+test('a read-only card also says which one students cannot see', () => {
   render(<Harness readOnly initial={[material({ visible: false })]} />)
-  const tick = screen.getByRole('checkbox', { name: '給學生看' })
-  expect(tick).not.toBeChecked()
-  expect(tick).toBeDisabled()
+  expect(screen.getByText('學生看不到')).toBeInTheDocument()
 })
 
 test('a pasted link is read by the server and added to the list', async () => {

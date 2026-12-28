@@ -35,14 +35,18 @@ export function TeacherTranscriptPage() {
   const data = resource.data
   const path = `/solo/activities/${activityId}/students/${enrollmentId}/attempt`
   const stopped = data ? isStopped(data) : false
+  // Its translation can still be on its way: written by another request, or waiting for the next hour.
+  const words = data?.translation
+  const translating = Boolean(words?.enabled && words.connected && (words.untranslated_count > 0 || anyPending(data?.translations ?? {})))
+  const settled = stopped && !translating
   const backTo = activityId ? `/teach/activities/${activityId}` : '/'
 
   // Every 10 seconds, like the live page; a failed refresh keeps what is on screen and the next one tries again.
   useEffect(() => {
-    if (stopped) return
+    if (settled) return
     const timer = window.setInterval(() => { void resource.reload() }, REFRESH_MS)
     return () => window.clearInterval(timer)
-  }, [resource.reload, stopped])
+  }, [resource.reload, settled])
 
   async function retry() {
     setRetrying(true)

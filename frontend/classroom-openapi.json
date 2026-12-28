@@ -20463,7 +20463,7 @@
     },
     "/api/v2/solo/trials": {
       "post": {
-        "description": "老師的「先試一次」：開一場新的試答；對話之後照樣走 POST /solo/attempts/{id}/{action}。",
+        "description": "老師的「先試一次」：開一場新的試答；對話之後照樣走 POST /solo/attempts/{id}/{action}。\n題目不是老師的介面語言時先翻譯（交易之外），翻不出來就用原文開始。",
         "operationId": "start_trial_api_v2_solo_trials_post",
         "requestBody": {
           "content": {

@@ -120,7 +120,7 @@ def items_of(attempt: dict[str, Any], target: str) -> list[Item]:
     for scenario in attempt["scenarios"]:
         index = scenario["index"]
         original = scenario.get("original_text")
-        # The teacher reads the original beside it: nothing to translate then.
+        # The teacher reads the original instead: nothing to translate then.
         if not (original and translation.reads_as(original, target)):
             out += entry(f"text:{index}", {"text": scenario["text"]})
         change = scenario.get("change")
@@ -205,14 +205,14 @@ def _status(row: SoloTranslation, at: float) -> str:
 
 @dataclass
 class Shown:
-    """``items``: attempt → item → what to show under the original."""
+    """``items``: attempt → item → what to show in place of the original."""
 
     items: dict[str, dict[str, dict[str, Any]]]
     untranslated: int = 0
     failed: int = 0
 
     def state(self, target: str, *, connected: bool) -> dict[str, Any]:
-        """What the page's button says. Switched off, it still says there is something in another
+        """What the page translates by itself, or why it cannot. Switched off, it still says there is something in another
         language, so the page can tell the teacher why it stays so."""
         enabled = translation.enabled()
         return {

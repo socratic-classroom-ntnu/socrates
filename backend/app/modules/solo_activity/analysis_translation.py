@@ -227,7 +227,7 @@ def _read(
     view: DecisionFactorsView,
     pages: list[Page],
 ) -> tuple[translating.Shown, dict[str, Any], dict[str, Any]]:
-    """(the students' texts, the names to show, what the button says for both)."""
+    """(the students' texts, the names to show, what is left to translate of both)."""
     target = translation.locale_or_default(account.locale)
     shown = translating.read(db, pages, target)
     names = activities.read_labels(db, view.activity_id, _content(db, view.activity_id), target)

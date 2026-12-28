@@ -5,6 +5,7 @@ import { mockApi, renderAt, signedInTeacher, type ApiRoutes } from '../../../../
 import { TeacherTranscriptPage } from './TeacherTranscriptPage'
 import { afterSummary, attempt, completed, confirming, longContent, message, scenario, summary, T0, talking, transcript, unconfirmed } from './transcriptFixtures'
 import type { Transcript } from './transcriptModel'
+import { forgetLimit } from './translation'
 
 jest.mock('../../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../../contract/classroomClient')>('../../../../contract/classroomClient')
@@ -855,6 +856,47 @@ describe('translating the dialogue', () => {
     expect(within(c).getByText('No quiero matar a nadie.')).toBeInTheDocument()
     expect(within(c).getByText('目前沒有可用的 AI 連線，無法翻譯。')).toBeInTheDocument()
     expect(within(c).queryByRole('button', { name: '再試一次' })).toBeNull()
+  })
+
+  // A finished dialogue is not read again by itself; one still waiting for its translation is, until it has it.
+  describe('a finished dialogue', () => {
+    const reads = (calls: { key: string }[]) => calls.filter(call => call.key === KEY).length
+    const finished = () => ({ ...completed(), messages: spanish().messages })
+    const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+    beforeEach(() => { jest.useFakeTimers({ now: Date.UTC(2026, 11, 29, 3, 5) }); forgetLimit() })
+
+    test('is read until what another request is translating has arrived', async () => {
+      let data: Transcript = { ...transcript({ attempt: finished() }), translations: { 'message:m1': { status: 'pending', parts: {} } }, translation: state({ untranslated_count: 0 }) }
+      const calls = open(() => data)
+      await pass(1000)
+      expect(screen.getByText('翻譯中…')).toBeInTheDocument()
+      data = { ...data, translations: ready }
+      await pass(10_000)
+      expect(screen.getByText('我不想害死任何人。')).toBeInTheDocument()
+      expect(screen.queryByText('翻譯中…')).toBeNull()
+      const settled = reads(calls)
+      await pass(60_000)
+      expect(reads(calls)).toBe(settled)
+    })
+
+    test('goes on by itself in the next hour after the limit', async () => {
+      let data: Transcript = { ...transcript({ attempt: finished() }), translations: {}, translation: state() }
+      let refused = false
+      const calls = open(() => data, 'zh-Hant', { [POST]: () => {
+        if (!refused) { refused = true; throw new ApiError(429, { detail: { code: 'RATE_LIMITED' } }) }
+        data = { ...data, ...done }
+        return done
+      } })
+      await pass(1000)
+      await pass(1000)
+      expect(screen.getByText(/^這一小時的翻譯次數用完了/)).toBeInTheDocument()
+      await pass(50 * 60_000)
+      expect(calls.filter(call => call.key === POST)).toHaveLength(1)
+      await pass(6 * 60_000)
+      await pass(1000)
+      expect(calls.filter(call => call.key === POST)).toHaveLength(2)
+      expect(screen.getByText('我不想害死任何人。')).toBeInTheDocument()
+    })
   })
 
   test('the stance track reuses the summary cards’ translations, and names scenarios in the teacher’s words', async () => {

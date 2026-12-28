@@ -115,6 +115,9 @@
   display: flex; align-items: center; gap: 8px; border: 1px solid var(--auth-field-edge); border-radius: 4px;
   background: var(--auth-field); cursor: pointer;
 }
+/* 英文、西文在手機上並排放不下時改成上下排，字不超出框 */
+.auth-role__options:is(:lang(en), :lang(es)) { flex-wrap: wrap; }
+.auth-role__option:is(:lang(en), :lang(es)) { min-width: max-content; }
 .auth-role__option input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .auth-role__dot {
   flex-shrink: 0; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--auth-quiet-edge);

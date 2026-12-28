@@ -509,18 +509,25 @@ def fill_from_bank(db: Session, activity_id: str, title: str, scenario: str) -> 
 
 
 def fill_written(
-    db: Session, activity_id: str, written_in: str, texts: dict[str, tuple[str, str]]
+    db: Session,
+    owner_id: str,
+    written_in: str,
+    texts: dict[str, tuple[str, ...]],
+    *,
+    kind: str = ACTIVITY,
+    fields: tuple[str, ...] = ("title", "scenario"),
 ) -> None:
-    """Keep translations written beforehand (``texts``: locale → title and scenario, the
-    original under ``written_in``), only where there is none yet."""
+    """Keep translations written beforehand (``texts``: locale → one text per field, title and
+    scenario unless ``fields`` says otherwise, the original under ``written_in``), only where
+    there is none yet."""
     originals = texts[written_in]
     for target, values in texts.items():
         same = target == written_in
-        for field, original, value in zip(("title", "scenario"), originals, values, strict=True):
+        for field, original, value in zip(fields, originals, values, strict=True):
             _insert_if_absent(
                 db,
-                owner_kind=ACTIVITY,
-                owner_id=activity_id,
+                owner_kind=kind,
+                owner_id=owner_id,
                 field=field,
                 locale=target,
                 source_hash=translation.source_hash(original),

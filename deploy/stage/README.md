@@ -104,6 +104,12 @@ AI 出題的兩條路徑——新增活動頁的 `POST /api/v2/courses/{id}/acti
 - Cloudflare：非 Enterprise 方案請求最大 100 MB（夠用），但回應等候上限 100 秒（逾時回 524）；
   這兩條路徑要能超過 100 秒，需確認目前方案與設定
 
+### 換版後的瀏覽器快取
+
+`nginx.conf.template` 給 `index.html` 回 `Cache-Control: no-cache`（直接開首頁和 `/learn/...` 這類網址都有），瀏覽器每次先問
+有沒有新版，沒變只回 304；檔名帶雜湊的 assets 不受影響。前面還有別層（CDN、Ingress）時，不要改寫這個標頭。
+第一次部署這個設定前就開過網站的裝置，手上的舊頁沒有這個標頭，可能要重新整理一次。
+
 ### Avatar
 
 `frontend/public/avatars/ce-brunette/avatar.glb`（4.7 MB）不在 repo 內，前端 image 會在 build 期

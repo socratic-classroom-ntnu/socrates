@@ -496,7 +496,7 @@ describe.each<Locale>(['en', 'es'])('no Chinese leaks on the %s login page', loc
 
 describe('J0: login reached from an invite or activity QR', () => {
   test('join login shows course name from public preview', async () => {
-    anonymous(url => (url === '/course-join/public-preview?code=AB12' ? { course_name: '哲學導論' } : []))
+    anonymous(url => (url === '/course-join/public-preview?code=AB12&locale=zh-Hant' ? { course_name: '哲學導論' } : []))
     openApp('/login?next=' + encodeURIComponent('/join?code=AB12'))
     expect(await screen.findByText('正在加入：哲學導論')).toBeInTheDocument()
     expect(screen.getByText('由課程 QR Code 進入')).toBeInTheDocument()
@@ -507,7 +507,7 @@ describe('J0: login reached from an invite or activity QR', () => {
   })
 
   test('activity QR uses the activity preview and a neutral button', async () => {
-    anonymous(url => (url === '/activities/a-1/public-preview' ? { course_name: '哲學導論' } : []))
+    anonymous(url => (url === '/activities/a-1/public-preview?locale=zh-Hant' ? { course_name: '哲學導論' } : []))
     openApp('/login?next=' + encodeURIComponent('/activities/a-1/join?from=qr'))
     expect(await screen.findByText('正在加入：哲學導論')).toBeInTheDocument()
     expect(screen.getByText('由活動 QR Code 進入')).toBeInTheDocument()
@@ -518,7 +518,7 @@ describe('J0: login reached from an invite or activity QR', () => {
 
   test('join login without course name still logs in', async () => {
     anonymous(url => {
-      if (url === '/course-join/public-preview?code=AB12') throw new ApiError(404, 'ENROLL_CODE_NOT_FOUND')
+      if (url === '/course-join/public-preview?code=AB12&locale=zh-Hant') throw new ApiError(404, 'ENROLL_CODE_NOT_FOUND')
       if (url === '/auth/login') return account
       if (url === '/course-join/preview?code=AB12') throw new ApiError(404, 'ENROLL_CODE_NOT_FOUND')
       return []
@@ -533,7 +533,7 @@ describe('J0: login reached from an invite or activity QR', () => {
   })
 
   test('register link keeps next and uses the normal register layout', async () => {
-    anonymous(url => (url === '/course-join/public-preview?code=AB12' ? { course_name: '哲學導論' } : []))
+    anonymous(url => (url === '/course-join/public-preview?code=AB12&locale=zh-Hant' ? { course_name: '哲學導論' } : []))
     openApp('/login?next=' + encodeURIComponent('/join?code=AB12'))
     fireEvent.click(await screen.findByRole('button', { name: '還沒有帳號？註冊' }))
     expect(new URLSearchParams(window.location.search).get('mode')).toBe('register')
@@ -569,7 +569,7 @@ describe('test accounts (only where the server seeded them)', () => {
   })
 
   test('the join login offers them too', async () => {
-    offering(url => (url === '/course-join/public-preview?code=AB12' ? { course_name: '哲學導論' } : []))
+    offering(url => (url === '/course-join/public-preview?code=AB12&locale=zh-Hant' ? { course_name: '哲學導論' } : []))
     openApp('/login?next=' + encodeURIComponent('/join?code=AB12'))
     expect(await screen.findByRole('group', { name: '測試帳號' })).toBeInTheDocument()
   })

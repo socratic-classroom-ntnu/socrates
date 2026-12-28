@@ -41,6 +41,8 @@ function routes(map: Record<string, unknown>) {
   })
 }
 
+const ENDED_KEPT = '活動已結束：不能再查新的，之前查到的還可以看。'
+
 function show(ended = false, onTalk = jest.fn()) {
   return render(<SoloSide activityId="a-1" ended={ended} scenario={scenario} onTalk={onTalk}>
     {(tabs, panel) => <aside>{tabs}{panel}<div hidden={Boolean(panel)}><p>黑板上的情境</p></div></aside>}
@@ -518,6 +520,50 @@ test('an ended activity closes 查一查', async () => {
   expect(typedApi).not.toHaveBeenCalled()
 })
 
+test('an ended activity keeps 查一查 open for what was found before, as links, with nothing new to ask', async () => {
+  routes({ '/activities/a-1/materials': { items: [] }, '/solo/activities/a-1/searches': { limit: 10, used: 1, available: true, ended: true, items: [found({ query: '真實的例子' })] } })
+  show(true)
+  await waitFor(() => expect(screen.getAllByRole('tab')[2]).not.toHaveAttribute('aria-disabled'))
+  const search = screen.getAllByRole('tab')[2]
+  expect(screen.queryByLabelText('活動已結束，查一查已關閉')).not.toBeInTheDocument()
+  fireEvent.keyDown(window, { key: 'k', code: 'KeyK', altKey: true })
+  expect(search).toHaveAttribute('aria-selected', 'true')
+  expect(screen.getByText(ENDED_KEPT)).toBeInTheDocument()
+  expect(screen.getByRole('searchbox')).toBeDisabled()
+  expect(screen.queryByRole('button', { name: /相關新聞/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /真實的例子/ }))
+  expect(await screen.findByRole('link', { name: /The Moral Machine/ })).toHaveAttribute('href', 'https://www.nature.com/articles/x')
+  expect(screen.queryByLabelText('追問一句')).not.toBeInTheDocument()
+  expect(typedApi).not.toHaveBeenCalled()
+  // 老師的資料 is as before: removed.
+  fireEvent.click(screen.getAllByRole('tab')[1])
+  expect(await screen.findByRole('note')).toHaveTextContent('活動已結束，老師的資料已移除。')
+})
+
+test('only searches that found something keep 查一查 open after the end', async () => {
+  routes({ '/activities/a-1/materials': { items }, '/solo/activities/a-1/searches': { limit: 10, used: 0, available: true, ended: true, items: [found({ outcome: 'empty', sources: [] })] } })
+  show(true)
+  await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve() })
+  expect(screen.getAllByRole('tab')[2]).toHaveAttribute('aria-disabled', 'true')
+})
+
+test('a result on screen when the activity ends stays, says so, and becomes a link', async () => {
+  routes({ '/activities/a-1/materials': { items } })
+  jest.mocked(typedApi).mockResolvedValue(found() as never)
+  const side = (ended: boolean) => <SoloSide activityId="a-1" ended={ended} scenario={scenario} onTalk={jest.fn()}>
+    {(tabs, panel) => <aside>{tabs}{panel}</aside>}
+  </SoloSide>
+  const { rerender } = render(side(false))
+  searchTab()
+  fireEvent.click(await screen.findByRole('button', { name: /相關新聞/ }))
+  await screen.findByRole('button', { name: /The Moral Machine/ })
+  expect(screen.queryByText(ENDED_KEPT)).not.toBeInTheDocument()
+  rerender(side(true))
+  expect(screen.getByText(ENDED_KEPT)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /The Moral Machine/ })).toHaveAttribute('target', '_blank')
+  expect(screen.queryByLabelText('追問一句')).not.toBeInTheDocument()
+})
+
 test('名詞解釋 lists each term with a short meaning, no overview card, sources below', async () => {
   routes({ '/activities/a-1/materials': { items } })
   jest.mocked(typedApi).mockResolvedValue(found({
@@ -673,6 +719,20 @@ test('on a phone 查一查 opens with the search box and goes back to the answer
     fireEvent.click(await within(sheet).findByRole('button', { name: '回到對話，告訴蘇格拉底' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(onTalk).toHaveBeenCalled()
+  } finally {
+    restore()
+  }
+})
+
+test('on a phone an ended activity still opens what 查一查 found before', async () => {
+  const restore = onPhone()
+  try {
+    routes({ '/activities/a-1/materials': { items }, '/solo/activities/a-1/searches': { limit: 10, used: 1, available: true, ended: true, items: [found({ query: '真實的例子' })] } })
+    const { dock } = showOnPhone(true)
+    await waitFor(() => expect(within(dock).getByRole('button', { name: /查一查/ })).not.toHaveAttribute('aria-disabled'))
+    fireEvent.click(within(dock).getByRole('button', { name: /查一查/ }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /真實的例子/ }))
+    expect(await screen.findByRole('link', { name: /The Moral Machine/ })).toBeInTheDocument()
   } finally {
     restore()
   }

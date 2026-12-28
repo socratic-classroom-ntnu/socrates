@@ -17,7 +17,7 @@ import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type TrialSource } from '../../bank/Trial'
 import { pyStrip } from '../../bank/sameQuestion'
 import { useLocalizedResource } from '../../../../shared/useLocalizedResource'
-import { shownName } from '../../reading'
+import { shownName, shownTitle } from '../../reading'
 import { ActivityGone, isNotFound } from '../ActivityGone'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
 import { NoReasonsNote } from '../NoReasonsNote'
@@ -43,6 +43,9 @@ type Course = components['schemas']['CourseTeacherView']
 type Mode = 'new' | 'draft' | 'published' | 'locked' | 'readonly'
 /** 剛建立的活動還有沒存好的：kept 會從本機暫存放回來，lost 連暫存都沒寫成 */
 type Unsaved = 'kept' | 'lost'
+/** 提示和確認視窗上的活動名稱照介面語言；表單欄位是原文 */
+const titleOf = (view: View) => shownTitle({ title: view.draft.title, translated_title: view.translated_title })
+
 type NavState = { copiedFrom?: string; copiedFromEnded?: boolean; notice?: 'savedToList' | 'draftChanged'; publishError?: string; publishStatus?: number; fromTrial?: boolean; adoptDraft?: boolean; unsaved?: Unsaved; lostMaterials?: LostMaterial[]; publishing?: boolean } | null
 
 function modeOf(view: View | null): Mode {
@@ -668,7 +671,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     await run(async () => {
       const created: View = await api(`/activities/${view.id}/copy`, 'POST')
       const adoptDraft = unsavedScenario && await carryScenario(created)
-      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: view.draft.title, copiedFromEnded: view.status === 'ended', ...(adoptDraft && { adoptDraft }) } })
+      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: titleOf(view), copiedFromEnded: view.status === 'ended', ...(adoptDraft && { adoptDraft }) } })
     })
   }
 
@@ -868,7 +871,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
       </>}
     ><p className="dialog__text">{t('restore.body')}</p></Dialog>}
     {deleting && view && <DeleteActivityDialog
-      title={view.draft.title}
+      title={titleOf(view)}
+      original={view.translated_title ? view.draft.title : null}
       activityId={view.id}
       onCancel={() => setDeleting(false)}
       onDeleted={() => { void recovery.clear(); navigate(coursePath) }}

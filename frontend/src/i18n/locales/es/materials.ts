@@ -117,6 +117,7 @@ const materials: Shape<typeof zhHant> = {
     limitBodyAlone: 'Aún puedes ver lo que buscaste. Para más ideas, habla con Sócrates.',
     history: 'Lo que buscaste',
     ended: 'La actividad terminó: Buscar está cerrado.',
+    endedKept: 'La actividad terminó: ya no puedes buscar nada nuevo, pero lo que encontraste sigue aquí.',
     unavailable: 'La conexión de IA actual no admite búsquedas web. Puedes consultar los materiales del docente o hablar con Sócrates.',
     unavailableAlone: 'La IA en uso aún no está configurada o no admite búsquedas web, así que la búsqueda no está disponible por ahora. Puedes hablar con Sócrates.',
     private: 'Sócrates no ve lo que buscas.',

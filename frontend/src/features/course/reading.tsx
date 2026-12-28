@@ -8,7 +8,7 @@ export const shownName = (course: { name: string; translated_name?: string | nul
 export const shownTitle = (item: { title: string; translated_title?: string | null }) => item.translated_title ?? item.title
 export const shownScenario = (item: { scenario: string; translated_scenario?: string | null }) => item.translated_scenario ?? item.scenario
 
-/** 確認視窗上顯示的是譯文時，下面補一行原文，老師才認得出是哪一個；`original` 沒有就不顯示。 */
+/** 刪除、結束活動或題目的確認視窗顯示譯文時，下面補一行原文；`original` 沒有就不顯示。課程名稱不補，全站只顯示介面語言的那一個。 */
 export function OriginalName({ original }: { original: string | null | undefined }) {
   const { t } = useT('common')
   return original ? <p className="dialog__text">{t('translation.originalName', { name: original })}</p> : null

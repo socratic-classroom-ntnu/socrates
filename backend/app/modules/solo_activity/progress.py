@@ -22,6 +22,7 @@ from app.modules.solo_activity.practice_records import first_student_times
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from app.modules.solo_activity.service import (
     REVIEW_STATES,
+    _original_titles,
     _titles,
     after_summary,
     final_status,
@@ -235,6 +236,7 @@ def progress_view(db, account: Account, activity_id: str, at: float) -> dict:
         "title": title,
         "course_id": course.id,
         "course_name": course_name,
+        **_original_titles(activity, course, title, course_name),
         "status": current,
         "ends_at": activity.ends_at,
         "generated_at": at,

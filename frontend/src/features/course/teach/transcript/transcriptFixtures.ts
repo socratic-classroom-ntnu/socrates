@@ -30,7 +30,7 @@ export function attempt(over: Partial<Attempt> = {}): Attempt {
 
 export function transcript(over: { attempt?: Attempt | null; status?: Transcript['activity']['status']; student?: Partial<Transcript['student']> } = {}): Transcript {
   return {
-    activity: { id: 'a-1', title: '第三週倫理討論', course_id: 'c-1', course_name: '科技倫理', status: over.status ?? 'open' },
+    activity: { id: 'a-1', title: '第三週倫理討論', course_id: 'c-1', course_name: '科技倫理', original_title: null, original_course_name: null, status: over.status ?? 'open' },
     student: { enrollment_id: 'e-1', display_name: '小美', kind: 'registered', guest_number: null, last_activity_at: T0 + 1_920, ...over.student },
     attempt: over.attempt === undefined ? attempt() : over.attempt,
   }

@@ -70,16 +70,16 @@ def practice_list(db: Session, account: Account, at: float) -> dict:
         if attempt is None or attempt.id not in first_times:
             continue
         item = courses.practice_bank_item(activity.bank_item_id or "")
+        # As the student read them, which may be another language than the activity was opened in.
+        read = attempt.progress[0]["text"]
         concluded, unconfirmed = service.conclusion(attempt)
         rows.append(
             {
                 "activity_id": activity.id,
                 "attempt_id": attempt.id,
                 "topic_id": activity.bank_item_id or "",
-                "title": courses.practice_display_title(
-                    item, activity.title, activity.draft["scenario"]
-                ),
-                "body": activity.draft["scenario"],
+                "title": service.practice_title(activity, attempt),
+                "body": read,
                 "category": item.category if item is not None else None,
                 "status": "completed" if service.is_done(attempt.state) else "in_progress",
                 "created_at": first_times[attempt.id],

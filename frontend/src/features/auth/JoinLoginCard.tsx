@@ -22,11 +22,11 @@ export function usePublicPreview(target: JoinTarget | null): PublicPreview {
   useEffect(() => {
     if (!target) return
     let live = true
-    // 沒登入時伺服器不知道讀的人用哪種語言；繁中是預設，不用帶
-    const language = locale === 'zh-Hant' ? '' : `locale=${locale}`
+    // 沒登入時伺服器不知道讀的人用哪種語言；繁中也要帶，課名可能是用別的語言寫的
+    const language = 'locale=' + locale
     const path = target.kind === 'course'
-      ? '/course-join/public-preview?code=' + encodeURIComponent(target.code) + (language && '&' + language)
-      : `/activities/${encodeURIComponent(target.activityId)}/public-preview` + (language && '?' + language)
+      ? '/course-join/public-preview?code=' + encodeURIComponent(target.code) + '&' + language
+      : `/activities/${encodeURIComponent(target.activityId)}/public-preview` + '?' + language
     api(path).then(
       (found: components['schemas']['PublicActivityPreview'] | components['schemas']['PublicJoinPreview']) => {
         if (!live) return

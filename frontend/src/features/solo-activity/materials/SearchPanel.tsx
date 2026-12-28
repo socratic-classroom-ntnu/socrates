@@ -10,6 +10,8 @@ import styles from './Materials.module.css'
 
 type Props = {
   search: SoloSearchState
+  /** The page knows the activity ended: nothing new to ask, what was found stays readable */
+  activityEnded?: boolean
   inputRef: RefObject<HTMLInputElement>
   /** What is in the box. Kept by the page: this panel goes away with its tab or the phone's sheet */
   query: string
@@ -25,12 +27,13 @@ type Props = {
 const DIRECTIONS: SearchKind[] = ['news', 'experts', 'opposing', 'terms']
 
 /** 查一查 (V1-05 to V1-11): search beside the dialogue; what is searched stays with the student. */
-export function SearchPanel({ search, inputRef, query, setQuery, onOpenMaterial, onShowMaterials, onTalk }: Props) {
+export function SearchPanel({ search, activityEnded = false, inputRef, query, setQuery, onOpenMaterial, onShowMaterials, onTalk }: Props) {
   const { t } = useT('materials')
   const { current, pending, problem, last } = search
   const [followUp, setFollowUp] = useState('')
   // No new search when the AI cannot search; what was looked up before stays readable.
-  const { usedUp, unavailable, ended } = searchStops(search)
+  const { usedUp, unavailable, ended: refused } = searchStops(search)
+  const ended = activityEnded || refused
   const closed = ended || unavailable
 
   function submit(event: FormEvent) {
@@ -117,13 +120,13 @@ export function SearchPanel({ search, inputRef, query, setQuery, onOpenMaterial,
           {pending.kind !== 'experts' && <span>{t('search.loadingHint')}</span>}
           <button type="button" className={styles.outline} onClick={search.cancel}>{t('search.cancel')}</button>
         </div>
-        : problem === 'limit' || (usedUp && !current)
-          ? <Limit search={search} onShowMaterials={onShowMaterials} />
-          : ended && (problem === 'ended' || !current)
-            ? <>
-              <p className={styles.endedNote}><InfoIcon />{t('search.ended')}</p>
-              <History search={search} />
-            </>
+        : ended && (problem || !current)
+          ? <>
+            <EndedNote search={search} />
+            <History search={search} />
+          </>
+          : problem === 'limit' || (usedUp && !current)
+            ? <Limit search={search} onShowMaterials={onShowMaterials} />
             : unavailable && (problem === 'unavailable' || !current)
               ? <>
                 <p className={styles.endedNote} role="alert"><InfoIcon />{t(onShowMaterials ? 'search.unavailable' : 'search.unavailableAlone')}</p>
@@ -140,7 +143,7 @@ export function SearchPanel({ search, inputRef, query, setQuery, onOpenMaterial,
                   </div>
                 </div>
                 : current
-                  ? <Result
+                  ? <>{ended && <EndedNote search={search} />}<Result
                     found={current}
                     ended={ended}
                     onOpenMaterial={onOpenMaterial}
@@ -157,7 +160,7 @@ export function SearchPanel({ search, inputRef, query, setQuery, onOpenMaterial,
                       search.run({ kind: 'free', query: words, after: current.id })
                     }}
                     canFollow={!usedUp && !closed}
-                  />
+                  /></>
                   : <Start search={search} onDirection={direction} />}
     </div>
   </div>
@@ -194,6 +197,13 @@ function History({ search }: { search: SoloSearchState }) {
       <span className={styles.small}>{t('search.found', { count: item.kind === 'experts' ? item.experts.length : item.sources.length })}</span>
     </button>)}
   </div>
+}
+
+/** Nothing more to ask; says so also above a result that was on screen when the activity ended. */
+function EndedNote({ search }: { search: SoloSearchState }) {
+  const { t } = useT('materials')
+  const kept = search.current?.outcome === 'results' || search.list?.items.some(item => item.outcome === 'results')
+  return <p className={styles.endedNote}><InfoIcon />{t(kept ? 'search.endedKept' : 'search.ended')}</p>
 }
 
 function Limit({ search, onShowMaterials }: { search: SoloSearchState; onShowMaterials?(): void }) {

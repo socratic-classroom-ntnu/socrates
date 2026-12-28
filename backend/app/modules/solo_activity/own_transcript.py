@@ -15,7 +15,6 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.modules.course_management.repositories import Activity, Course
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity import practice_records
@@ -25,7 +24,6 @@ from app.modules.solo_activity.service import DEFAULT_LOCALE, _attempt_view
 # The file's own words, in the student's language (frontend/src/i18n/locales/*/solo.ts).
 LABELS: dict[str, dict[str, str]] = {
     "zh-Hant": {
-        "original_name": "原名",
         "original_ai": "機器翻譯，原文",
         "original_edited": "翻譯，原文",
         "colon": "：",
@@ -55,7 +53,6 @@ LABELS: dict[str, dict[str, str]] = {
         "intuition": "換一個情境。先別急著想理由，你的第一個直覺是什麼？",
     },
     "zh-Hans": {
-        "original_name": "原名",
         "original_ai": "机器翻译，原文",
         "original_edited": "翻译，原文",
         "colon": "：",
@@ -85,7 +82,6 @@ LABELS: dict[str, dict[str, str]] = {
         "intuition": "换一个情境。先别急着想理由，你的第一个直觉是什么？",
     },
     "en": {
-        "original_name": "Original name",
         "original_ai": "Machine translation. Original",
         "original_edited": "Translation. Original",
         "colon": ": ",
@@ -115,7 +111,6 @@ LABELS: dict[str, dict[str, str]] = {
         "intuition": "A new scenario. Do not reach for reasons yet: what is your first instinct?",
     },
     "es": {
-        "original_name": "Nombre original",
         "original_ai": "Traducción automática. Original",
         "original_edited": "Traducción. Original",
         "colon": ": ",
@@ -243,23 +238,17 @@ def render(
     locale: str,
     at: float,
     utc_offset: int | None = None,
-    original_names: tuple[str, str] | None = None,
 ) -> str:
-    """The student's attempt view as Markdown, in the order their page shows it.
-    ``original_names``: the activity's and the course's, as the teacher wrote them."""
+    """The student's attempt view as Markdown, in the order their page shows it."""
     words = LABELS.get(locale, LABELS[DEFAULT_LOCALE])
     when = _clock(at, utc_offset).strftime("%Y-%m-%d %H:%M") + (
         " UTC" if utc_offset is None else ""
     )
-    named = []
-    if original_names not in (None, (view["activity_title"], view["course_name"])):
-        named = [f"{words['original_name']}{words['colon']}{' · '.join(original_names or ())}", ""]
     lines = [
         f"# {view['activity_title']}",
         "",
         f"{view['course_name']} · {view['display_name']}".strip(" ·"),
         "",
-        *named,
         f"{words['downloaded']}{words['colon']}{when}",
         "",
     ]
@@ -304,13 +293,7 @@ def export(
 ) -> dict[str, str]:
     row = _own_row(db, account, attempt_id)
     view = _attempt_view(db, row, at)
-    activity = db.get(Activity, row.activity_id)
-    course = db.get(Course, activity.course_id) if activity is not None else None
-    names = None
-    # 我的練習 is never translated: its names are what the page shows.
-    if activity is not None and course is not None and course.practice_account_id is None:
-        names = (activity.title, course.name)
     return {
         "filename": filename(view, at, utc_offset),
-        "markdown": render(view, account.locale or DEFAULT_LOCALE, at, utc_offset, names),
+        "markdown": render(view, account.locale or DEFAULT_LOCALE, at, utc_offset),
     }

@@ -8691,6 +8691,18 @@
             ],
             "title": "Revise Hint"
           },
+          "scenario_text": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Text"
+          },
           "send_id": {
             "anyOf": [
               {
@@ -9040,6 +9052,28 @@
           "generated_at": {
             "title": "Generated At",
             "type": "number"
+          },
+          "original_course_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Course Name"
+          },
+          "original_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Title"
           },
           "status": {
             "enum": [
@@ -11360,6 +11394,28 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "original_course_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Course Name"
+          },
+          "original_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Title"
           },
           "status": {
             "enum": [

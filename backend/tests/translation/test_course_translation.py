@@ -53,6 +53,14 @@ def test_changing_only_the_description_keeps_the_translated_name(client, ai):
     assert set(ai.calls[-1][0]) == {"intro"}
 
 
+def test_deleting_the_account_lists_the_courses_in_the_teachers_language(client, ai):
+    _, course_id = course_with_intro(client)
+    name = cell(ok(translate(client, "courses", course_id, "es")), "es", "name")["text"]
+    assert ok(client.get("/api/v2/account/deletion-check"))["courses"] == ["科技倫理"]
+    set_locale("owner", "es")
+    assert ok(client.get("/api/v2/account/deletion-check"))["courses"] == [name]
+
+
 def test_an_empty_description_is_neither_listed_nor_sent(client, ai):
     s, course_id = course_with_intro(client, intro="")
     view = ok(translate(client, "courses", course_id, "es"))

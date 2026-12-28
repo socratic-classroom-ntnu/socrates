@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { FAB_DESKTOP, FAB_PHONE, GAP } from './placement'
+import { bottomOffset, FAB_DESKTOP, FAB_PHONE, GAP } from './placement'
 
 // 意見回饋圓鈕固定在右下角，會壓住頁面最底下那排按鈕（題庫預覽的「使用這題」、學生名單的「下一頁」）。
 // 外框用 --app-floating-clearance 在內容區底部留出圓鈕的位置；這個值要跟圓鈕實際佔的高度一致，
@@ -28,4 +28,35 @@ test.each([
   const css = readFileSync(join(__dirname, '../..', file), 'utf8')
   expect(css).toContain('calc(100dvh - var(--app-floating-clearance, 0px))')
   expect(css).not.toMatch(/height: 100dvh;/)
+})
+
+describe('the round button floats above what is at the bottom', () => {
+  function put(top: number, bottom: number, left = 0, right = window.innerWidth) {
+    const element = document.createElement('div')
+    element.setAttribute('data-feedback-avoid', '')
+    element.getBoundingClientRect = () => ({ top, bottom, left, right, width: right - left, height: bottom - top, x: left, y: top, toJSON: () => ({}) })
+    document.body.append(element)
+  }
+  const { base, size, right } = FAB_DESKTOP
+  const H = window.innerHeight
+  afterEach(() => { document.body.replaceChildren() })
+
+  test('an answer box', () => {
+    put(H - 170, H)
+    expect(bottomOffset(base, size, right)).toBe(170 + GAP)
+  })
+
+  // 試答「資料已清掉」：提示就在輸入框上面，讓開輸入框之後的圓鈕正好壓在提示上
+  test('and the note right above the answer box, which the raised button would cover', () => {
+    put(H - 240, H - 180)
+    put(H - 170, H)
+    expect(bottomOffset(base, size, right)).toBe(240 + GAP)
+  })
+
+  test('but not what is well above it, nor what does not reach under it', () => {
+    put(H - 600, H - 400)
+    put(H - 240, H - 180, 0, 300)
+    put(H - 170, H)
+    expect(bottomOffset(base, size, right)).toBe(170 + GAP)
+  })
 })

@@ -3,7 +3,6 @@ import type { Shape } from '../../shape';
 
 const learn: Shape<typeof zhHant> = {
   breadcrumb: 'Courses', breadcrumbLabel: 'Course path',
-  originalName: 'Original name: {{name}}',
   teacher: 'Teacher: {{name}}',
   code: 'Course code',
   copyCode: 'Copy course code',

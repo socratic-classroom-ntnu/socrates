@@ -52,6 +52,17 @@ export function useOriginalLang() {
   }
 }
 
+/**
+ * An activity's or a course's name in a heading: the original while the originals are shown. `original` is
+ * null where the name on the page is no translation. The teacher wrote it, so the student's language says nothing.
+ */
+export function useShownName() {
+  const originals = useShowingOriginals()
+  return (name: string, original: string | null | undefined): { text: string; lang?: string } => !originals || !original
+    ? { text: name }
+    : { text: original, lang: /\p{Script=Han}/u.test(original) ? 'zh' : undefined }
+}
+
 /** Inside, the translations are those of this student's words. */
 export function WordsOf({ student, children }: { student: string; children: ReactNode }) {
   const shown = useContext(ClassTranslationContext)

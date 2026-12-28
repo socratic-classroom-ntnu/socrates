@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
@@ -262,4 +264,10 @@ test('a failed reread after a language switch keeps the list, says so, and can b
   fireEvent.click(screen.getByRole('button', { name: '重試' }))
   expect(await screen.findByText('Maintenance notice')).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+// 換語言重讀失敗時，錯誤訊息和舊清單會同時出現
+test('the error above the kept list has room under it', () => {
+  const css = readFileSync(join(__dirname, 'Notifications.module.css'), 'utf8')
+  expect(css).toMatch(/\.loadError \{ margin-bottom: \d+px; \}/)
 })

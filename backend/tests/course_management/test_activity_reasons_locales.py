@@ -198,7 +198,7 @@ def test_reasons_in_another_language_are_not_kept(
     _, _, activity = activity_in(client, locale)
     replies.extend([WRITTEN[other], WRITTEN[other]])
     response = expand(client, activity["id"])
-    assert (response.status_code, response.json()["detail"]) == (424, "EXPANSION_UNAVAILABLE")
+    assert (response.status_code, response.json()["detail"]) == (424, "EXPANSION_FAILED")
     assert len(calls) == 2  # asked once more with a reminder, then given up
     assert client.get(f"/api/v2/activities/{activity['id']}").json()["expansion"] is None
 

@@ -23,12 +23,13 @@ from app.modules.course_management.contracts import (
     status,
     teacher_actions,
 )
-from app.modules.course_management import enrollment, materials, translations
+from app.modules.course_management import enrollment, materials, practice, translations
 from app.modules.course_management.course_rows import live
 from app.modules.course_management.repositories import Activity, ActivityRevision, Course
 from app.modules.identity_access import service as identity
 from app.modules.identity_access.repositories import Account
 from app.modules.llm_runtime.contracts import OTHER_REASON_ID
+from app.modules.llm_runtime.service import translation
 from app.modules.platform.errors import DomainError
 
 if TYPE_CHECKING:
@@ -238,6 +239,25 @@ def set_expansion(
     row.expansion = _stored_expansion(expansion)
     row.updated_at = at
     return row
+
+
+def take_bank_expansion(db, activity: Activity, locale: str | None) -> bool:
+    """A question that is one of the built-in bank's, word for word in any language, takes the
+    stances and reasons written for it, in the teacher's language: no AI call. True when the
+    activity now holds them. What the teacher or the AI already wrote stays, and so does a
+    locked revision."""
+    row = _lock_row(db, activity.id)
+    found = practice.bank_match(row.draft["title"], row.draft["scenario"])
+    if found is None or is_locked(db, row):
+        return False
+    item, _ = found
+    if row.expansion is None:
+        row.expansion = _stored_expansion(practice.bank_expansion(item, locale))
+        return True
+    return any(
+        row.expansion == _stored_expansion(practice.bank_expansion(item, language))
+        for language in translation.LOCALES
+    )
 
 
 def _draft_version(activity: Activity) -> str:

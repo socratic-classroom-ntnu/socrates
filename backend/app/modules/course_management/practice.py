@@ -16,11 +16,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.modules.course_management import activities
+from app.modules.course_management import activities, bank_stances
 from app.modules.course_management.codes import new_code
 from app.modules.course_management.contracts import ActivityDraft, Scenario
 from app.modules.course_management.repositories import Activity, Course, Enrollment
 from app.modules.identity_access.repositories import Account
+from app.modules.llm_runtime.contracts import ActivityExpansion
+from app.modules.llm_runtime.service import translation
 from app.modules.platform.env import env_int, env_str
 from app.modules.platform.errors import DomainError
 from app.modules.identity_access.service import display_name
@@ -75,6 +77,7 @@ class BankItem(BaseModel):
 
 
 _bank: tuple[BankItem, ...] = ()
+_expansions: bank_stances.BankExpansions = {}
 
 
 def load_bank(path: Path | None = None) -> tuple[BankItem, ...]:
@@ -96,9 +99,12 @@ def load_bank(path: Path | None = None) -> tuple[BankItem, ...]:
 
 
 def install_bank(path: Path | None = None) -> None:
-    """Called once at startup; keeps the validated bank for the request handlers."""
-    global _bank
-    _bank = load_bank(path)
+    """Called once at startup; keeps the validated bank, with every topic's stances and reasons,
+    for the request handlers."""
+    global _bank, _expansions
+    items = load_bank(path)
+    _expansions = bank_stances.load([item.id for item in items])
+    _bank = items
 
 
 def bank() -> tuple[BankItem, ...]:
@@ -107,6 +113,23 @@ def bank() -> tuple[BankItem, ...]:
 
 def bank_item(item_id: str) -> BankItem | None:
     return next((item for item in _bank if item.id == item_id), None)
+
+
+def bank_match(title: str, scenario: str) -> tuple[BankItem, str] | None:
+    """The topic this question is, word for word in one language, and that language."""
+    asked = (title.strip(), scenario.strip())
+    for item in _bank:
+        for locale in translation.LOCALES:
+            text = item.text(locale)
+            if (text.title, text.body) == asked:
+                return item, locale
+    return None
+
+
+def bank_expansion(item: BankItem, locale: str | None) -> ActivityExpansion:
+    """The topic's stances and reasons in this language; zh-Hant for no or an unknown one."""
+    written = _expansions[item.id]
+    return written.get(locale or "") or written["zh-Hant"]
 
 
 # 系統帳號：擁有所有私人課程。`@` 不符合註冊的使用者名稱規則，沒人註冊得到；沒有 email 和密碼，
@@ -259,9 +282,18 @@ def create_practice_activity(
     db: Session, course: Course, item: BankItem, locale: str | None, at: float
 ) -> Activity:
     """Create and publish one activity within the caller's private course lock, in the language
-    the student reads now. It keeps that text when the student changes language later."""
+    the student reads now, with the topic's stances and reasons in that language, so the tutor
+    tags the dialogue as in a course. It keeps that text when the student changes language later."""
     text = item.text(locale)
-    return create_private_activity(db, course, text.title, text.body, at, bank_item_id=item.id)
+    return create_private_activity(
+        db,
+        course,
+        text.title,
+        text.body,
+        at,
+        bank_item_id=item.id,
+        expansion=bank_expansion(item, locale),
+    )
 
 
 def create_private_activity(
@@ -272,12 +304,15 @@ def create_private_activity(
     at: float,
     *,
     bank_item_id: str | None = None,
+    expansion: ActivityExpansion | None = None,
 ) -> Activity:
     """A published activity with no end in a private course, written from this text."""
     draft = ActivityDraft(title=title, scenario=scenario, starts_at=at, ends_at=PRACTICE_ENDS_AT)
     activity = activities.create_draft(db, course, draft)
     activity.bank_item_id = bank_item_id
     activity.created_at = at
+    if expansion is not None:
+        activities.set_expansion(db, activity, expansion, at)
     activities.publish(db, activity, at)
     return activity
 

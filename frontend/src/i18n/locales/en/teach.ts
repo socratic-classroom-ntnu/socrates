@@ -130,6 +130,13 @@ const teach: Shape<typeof zhHant> = {
     body: 'Course pages, question writing, and student viewpoints for teachers only work on a computer for now. Please sign in to the same account on a computer.',
     back: 'Back to home',
   },
+  noReasonsWhy: {
+    noConnection: 'There is no working AI connection to write them with.',
+    settings: 'Go to AI connections',
+    aiFailed: 'The AI did not succeed this time.',
+    retry: 'Try again',
+    locked: 'A student has already started, so they can no longer be added to this activity.',
+  },
   cards: {
     translation: {
       unfinished: 'Translation has not finished; students who start before it does will see the original. Check “Other languages” in the activity.',

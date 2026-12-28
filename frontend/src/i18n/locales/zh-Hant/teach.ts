@@ -121,6 +121,13 @@ export default {
     body: '老師的課程頁、出題和看學生的想法，目前只能在電腦上使用。請用電腦登入同一個帳號開啟。',
     back: '回首頁',
   },
+  noReasonsWhy: {
+    noConnection: '還沒有可用的 AI 連線，所以沒辦法幫這一題寫。',
+    settings: '前往 AI 連線設定',
+    aiFailed: 'AI 這次沒有成功。',
+    retry: '再試一次',
+    locked: '已經有學生開始作答，這個活動不能再加上立場與理由。',
+  },
   cards: {
     translation: {
       unfinished: '翻譯還沒完成，在完成前開始作答的學生會看到原文。請到活動的「多語版本」確認。',

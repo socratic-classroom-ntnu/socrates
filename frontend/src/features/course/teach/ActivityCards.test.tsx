@@ -337,14 +337,39 @@ test('publish from the menu writes the reasons first, showing it on that card on
 })
 
 test.each([
-  ['no AI connection', new ApiError(424, 'EXPANSION_UNAVAILABLE')],
-  ['gateway timeout', new ApiError(504, 'timeout')],
-])('publish from the menu goes on when the reasons cannot be written: %s', async (_, failure) => {
+  ['no AI connection', new ApiError(424, 'EXPANSION_UNAVAILABLE'), /^「活動a」已發布，但這次沒有產生立場與理由。 還沒有可用的 AI 連線，所以沒辦法幫這一題寫。 前往 AI 連線設定$/],
+  ['gateway timeout', new ApiError(504, 'timeout'), /^「活動a」已發布，但這次沒有產生立場與理由。 AI 這次沒有成功。 再試一次$/],
+])('publish from the menu goes on when the reasons cannot be written: %s', async (_, failure, told) => {
   const calls = open([card('a', 'draft')], { 'GET /activities/a': saved(), [expanded]: () => { throw failure }, [published]: {} })
   await publishFromMenu()
   expect(posts(calls)).toEqual([expanded, published])
-  expect(await screen.findByRole('alert')).toHaveTextContent(/^「活動a」已發布，但這次沒有產生立場與理由。$/)
+  expect(await screen.findByRole('alert')).toHaveTextContent(told)
   expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('trying again writes the reasons for the version that was published, then publishes it', async () => {
+  let answer: () => unknown = () => { throw new ApiError(424, 'EXPANSION_FAILED') }
+  const calls = open([card('a', 'draft')], { 'GET /activities/a': saved(), [expanded]: () => answer(), [published]: {} })
+  await publishFromMenu()
+  answer = () => ({})
+  await act(async () => { fireEvent.click(await screen.findByRole('button', { name: '再試一次' })) })
+  expect(posts(calls)).toEqual([expanded, published, expanded, published])
+  expect(calls.filter(call => call.key === published).map(call => call.body)).toEqual([{ draft_version: 'v1' }, { draft_version: 'v1' }])
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test.each([
+  ['it fails again', new ApiError(424, 'EXPANSION_FAILED'), 'AI 這次沒有成功。', 1],
+  ['a student has started', new ApiError(409, 'EXPANSION_LOCKED'), '已經有學生開始作答，這個活動不能再加上立場與理由。', 0],
+])('trying again says so when %s', async (_, second, told, buttons) => {
+  let failure = new ApiError(504, 'timeout')
+  const calls = open([card('a', 'draft')], { 'GET /activities/a': saved(), [expanded]: () => { throw failure }, [published]: {} })
+  await publishFromMenu()
+  failure = second
+  await act(async () => { fireEvent.click(await screen.findByRole('button', { name: '再試一次' })) })
+  expect(posts(calls)).toEqual([expanded, published, expanded])
+  expect(await screen.findByRole('alert')).toHaveTextContent(told)
+  expect(screen.queryAllByRole('button', { name: '再試一次' })).toHaveLength(buttons)
 })
 
 test.each([

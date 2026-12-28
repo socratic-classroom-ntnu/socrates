@@ -117,6 +117,13 @@ const teach: Shape<typeof zhHant> = {
     body: 'Por ahora, las páginas del curso, la creación de preguntas y las ideas de los estudiantes solo funcionan en una computadora. Inicia sesión con la misma cuenta en una computadora.',
     back: 'Volver al inicio',
   },
+  noReasonsWhy: {
+    noConnection: 'No hay ninguna conexión de IA disponible para escribirlas.',
+    settings: 'Ir a Conexiones de IA',
+    aiFailed: 'La IA no lo logró esta vez.',
+    retry: 'Intentar de nuevo',
+    locked: 'Un estudiante ya empezó, así que ya no se pueden añadir a esta actividad.',
+  },
   cards: {
     translation: {
       unfinished: 'La traducción aún no ha terminado; quienes empiecen antes verán el original. Revisa «Otros idiomas» en la actividad.',

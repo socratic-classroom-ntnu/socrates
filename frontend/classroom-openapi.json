@@ -13611,7 +13611,7 @@
     },
     "/api/v2/activities/{activity_id}/expansion": {
       "post": {
-        "description": "Write a stance space from the draft's narrative with the teacher's AI connection.",
+        "description": "Write a stance space from the draft's narrative with the teacher's AI connection; a\nquestion of the built-in bank already has one and needs no AI.",
         "operationId": "write_expansion_api_v2_activities__activity_id__expansion_post",
         "parameters": [
           {

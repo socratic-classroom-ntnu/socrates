@@ -224,6 +224,7 @@ def create_activity(course_id: str, body: ActivityDraft, request: Request):
         activity = activity_service.create_draft(db, course, body)
         # Here, not in create_draft: 我的對話 also calls create_draft for the system account.
         teacher_bank.bank_activity(db, current.id, activity.draft)
+        _bank_translations(db, activity)
         return activity_service.teacher_view(db, activity, activity_service.now())
 
 
@@ -372,6 +373,12 @@ def transition_course(
         return service.teacher_view(db, course)
 
 
+def _bank_translations(db, activity) -> None:
+    """Every way a question is saved: the built-in bank's come with their translations, no AI."""
+    draft = activity.draft
+    translations.fill_from_bank(db, activity.id, draft["title"], draft["scenario"])
+
+
 def _teacher_activity(db, current, activity_id: str, lock: CourseLock | None = None):
     activity = activity_service.get_activity(db, activity_id)
     access = service.access_for(db, current, activity.course_id, lock)
@@ -431,16 +438,22 @@ def copy_activity(activity_id: str, request: Request):
         duplicate = activity_service.copy(db, activity)
         material_service.copy_to(db, activity, duplicate, at)
         teacher_bank.bank_activity(db, current.id, duplicate.draft)
+        _bank_translations(db, duplicate)
         return activity_service.teacher_view(db, duplicate, at)
 
 
 @activities_router.post("/{activity_id}/expansion", response_model=ActivityTeacherView)
 async def write_expansion(activity_id: str, request: Request):
-    """Write a stance space from the draft's narrative with the teacher's AI connection."""
+    """Write a stance space from the draft's narrative with the teacher's AI connection; a
+    question of the built-in bank already has one and needs no AI."""
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
         activity = _teacher_activity(db, current, activity_id, "use")
-        prepared = expansion_service.prepare(db, current, activity, activity_service.now())
+        at = activity_service.now()
+        activity_service.narrative_for_expansion(db, activity, at)  # refused once locked
+        if activity_service.take_bank_expansion(db, activity, current.locale):
+            return activity_service.teacher_view(db, activity, at)
+        prepared = expansion_service.prepare(db, current, activity, at)
     written = await expansion_service.write(prepared)
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
@@ -567,6 +580,7 @@ def update_activity(activity_id: str, body: ActivityDraft, request: Request):
         at = activity_service.now()
         activity_service.require_action(db, activity, "update", at)
         activity = activity_service.update_draft(db, activity, body)
+        _bank_translations(db, activity)
         return activity_service.teacher_view(db, activity, at)
 
 
@@ -578,6 +592,7 @@ def update_activity_details(activity_id: str, body: ActivityDetailsUpdate, reque
         at = activity_service.now()
         activity_service.require_action(db, activity, "update_details", at)
         activity = activity_service.update_details(db, activity, body, at)
+        _bank_translations(db, activity)
         return activity_service.teacher_view(db, activity, at)
 
 
@@ -605,10 +620,9 @@ def transition_activity(
         activity_service.require_action(db, activity, action, at)
         if action == "publish":
             version = body.draft_version if body else None
+            activity_service.take_bank_expansion(db, activity, current.locale)
             activity_service.publish(db, activity, at, draft_version=version)
-            translations.fill_from_bank(
-                db, activity.id, activity.draft["title"], activity.draft["scenario"]
-            )
+            _bank_translations(db, activity)
         elif action == "start_now":
             activity = activity_service.start_now(db, activity, at)
         else:

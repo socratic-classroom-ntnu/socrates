@@ -110,6 +110,13 @@ const teach: Shape<typeof zhHant> = {
     body: '老师的课程页、出题和看学生的想法，目前只能在电脑上使用。请用电脑登录同一个账号打开。',
     back: '回首页',
   },
+  noReasonsWhy: {
+    noConnection: '还没有可用的 AI 连接，所以没办法为这一题写。',
+    settings: '前往 AI 连接设置',
+    aiFailed: 'AI 这次没有成功。',
+    retry: '再试一次',
+    locked: '已经有学生开始作答，这个活动不能再加上立场与理由。',
+  },
   cards: {
     translation: {
       unfinished: '翻译还没完成，在完成前开始作答的学生会看到原文。请到活动的「多语版本」确认。',

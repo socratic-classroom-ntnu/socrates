@@ -75,16 +75,32 @@ test('while the reasons are written the button says so, everything else is disab
   await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
 })
 
+const NO_CONNECTION = '還沒有可用的 AI 連線，所以沒辦法幫這一題寫。'
+const AI_FAILED = 'AI 這次沒有成功。'
+
 test.each([
-  ['no AI connection', new ApiError(424, 'EXPANSION_UNAVAILABLE')],
-  ['gateway timeout', new ApiError(504, 'timeout')],
-  ['network lost', new ApiError(0, 'Network Error')],
-])('publishes anyway when the reasons cannot be written: %s', async (_, failure) => {
+  ['no AI connection', new ApiError(424, 'EXPANSION_UNAVAILABLE'), NO_CONNECTION],
+  ['every connection failed', new ApiError(424, 'EXPANSION_FAILED'), AI_FAILED],
+  ['gateway timeout', new ApiError(504, 'timeout'), AI_FAILED],
+  ['network lost', new ApiError(0, 'Network Error'), AI_FAILED],
+])('publishes anyway when the reasons cannot be written, and says why: %s', async (_, failure, why) => {
   const calls = open(view(), { 'POST /activities/a-1/expansion': () => { throw failure } })
   await press('建立活動')
   expect(posts(calls)).toEqual(BOTH)
   await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
-  expect(await screen.findByRole('alert')).toHaveTextContent('「第三週倫理討論」已發布，但這次沒有產生立場與理由。')
+  expect(await screen.findByRole('alert')).toHaveTextContent(`「第三週倫理討論」已發布，但這次沒有產生立場與理由。 ${why}`)
+  const connected = why === AI_FAILED
+  expect(screen.queryAllByRole('link', { name: '前往 AI 連線設定' }).map(link => link.getAttribute('href'))).toEqual(connected ? [] : ['/teach/ai-settings'])
+  expect(screen.queryAllByRole('button', { name: '再試一次' })).toHaveLength(connected ? 1 : 0)
+})
+
+test('a live question of the built-in bank gets its stances from publishing, without asking the AI', async () => {
+  const live = { ...published, expansion: null }
+  const calls = open(live, { 'PUT /activities/a-1': live, 'POST /activities/a-1/publish': published })
+  await press('儲存變更')
+  expect(posts(calls)).toEqual(['POST /activities/a-1/publish'])
+  await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('publishes after 135 seconds without an answer, and a late answer does nothing more', async () => {
@@ -200,7 +216,8 @@ test('a student who starts while the reasons are written costs only the reasons,
   await press('儲存變更')
   expect(posts(calls)).toEqual([BOTH[1], BOTH[0]])
   await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
-  expect(await screen.findByRole('alert')).toHaveTextContent('已發布，但這次沒有產生立場與理由。')
+  expect(await screen.findByRole('alert')).toHaveTextContent('已發布，但這次沒有產生立場與理由。 已經有學生開始作答，這個活動不能再加上立場與理由。')
+  expect(screen.queryByRole('button', { name: '再試一次' })).toBeNull()
   expect(screen.queryByText(/尚未發布|上一個版本/)).toBeNull()
 })
 
@@ -224,7 +241,8 @@ test('coming back while it is still publishing shows that, and the result stays 
   expect(await screen.findByRole('button', { name: '準備中…' })).toBeDisabled()
   expect(button('儲存變更')).toBeDisabled()
   await act(async () => { gate.finish(Promise.reject(new ApiError(424, 'EXPANSION_UNAVAILABLE'))) })
-  expect(await screen.findByText('已發布，但這次沒有產生立場與理由。')).toBeInTheDocument()
+  expect(await screen.findByText(/^已發布，但這次沒有產生立場與理由。/)).toHaveTextContent(NO_CONNECTION)
+  expect(screen.getByRole('link', { name: '前往 AI 連線設定' })).toHaveAttribute('href', '/teach/ai-settings')
   expect(where()).toBe('/teach/activities/a-1/edit')
   expect(posts(calls)).toEqual(BOTH)
 })
@@ -263,7 +281,8 @@ test('a new activity moves to its edit page before the wait, so a refresh cannot
 
 test('every language has the new notices', () => {
   for (const locale of ['zh-Hant', 'zh-Hans', 'en', 'es'] as const) {
-    const { editor, teach } = resources[locale] as unknown as { editor: { notices: Record<string, string> }; teach: { cards: Record<string, string> } }
+    const { editor, teach } = resources[locale] as unknown as { editor: { notices: Record<string, string> }; teach: { cards: Record<string, string>; noReasonsWhy: Record<string, string> } }
+    for (const key of ['noConnection', 'settings', 'aiFailed', 'retry', 'locked']) expect(teach.noReasonsWhy[key]).toBeTruthy()
     for (const text of [editor.notices.noReasons, editor.notices.draftChanged, teach.cards.noReasons, teach.cards.draftChanged, teach.cards.notPublished]) expect(text).toBeTruthy()
   }
 })

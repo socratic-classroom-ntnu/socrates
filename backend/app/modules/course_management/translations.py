@@ -378,30 +378,35 @@ def save_teacher(
 def fill_from_bank(db: Session, activity_id: str, title: str, scenario: str) -> bool:
     """A question that is one of the built-in bank's, word for word in any language, takes the
     bank's human translations: no AI call. Only places still empty are filled."""
-    title, scenario = title.strip(), scenario.strip()
-    for item in practice.bank():
-        for locale in translation.LOCALES:
-            text = item.text(locale)
-            if (text.title, text.body) != (title, scenario):
-                continue
-            for target in translation.LOCALES:
-                other = item.text(target)
-                for field, original, value in (
-                    ("title", title, other.title),
-                    ("scenario", scenario, other.body),
-                ):
-                    same = target == locale
-                    _insert_if_absent(
-                        db,
-                        owner_kind=ACTIVITY,
-                        owner_id=activity_id,
-                        field=field,
-                        locale=target,
-                        source_hash=translation.source_hash(original),
-                        text="" if same else value,
-                        status="same" if same else "ready",
-                        origin="bank",
-                        updated_at=time.time(),
-                    )
-            return True
-    return False
+    found = practice.bank_match(title, scenario)
+    if found is None:
+        return False
+    item, written_in = found
+    texts = {locale: item.text(locale) for locale in translation.LOCALES}
+    fill_written(
+        db, activity_id, written_in, {locale: (t.title, t.body) for locale, t in texts.items()}
+    )
+    return True
+
+
+def fill_written(
+    db: Session, activity_id: str, written_in: str, texts: dict[str, tuple[str, str]]
+) -> None:
+    """Keep translations written beforehand (``texts``: locale → title and scenario, the
+    original under ``written_in``), only where there is none yet."""
+    originals = texts[written_in]
+    for target, values in texts.items():
+        same = target == written_in
+        for field, original, value in zip(("title", "scenario"), originals, values, strict=True):
+            _insert_if_absent(
+                db,
+                owner_kind=ACTIVITY,
+                owner_id=activity_id,
+                field=field,
+                locale=target,
+                source_hash=translation.source_hash(original),
+                text="" if same else value,
+                status="same" if same else "ready",
+                origin="bank",
+                updated_at=time.time(),
+            )

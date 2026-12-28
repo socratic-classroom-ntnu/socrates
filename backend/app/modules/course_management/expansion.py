@@ -2,7 +2,9 @@
 
 The call runs between two transactions: the first reads the narrative and the connections, the
 second keeps the result, after checking again that no attempt has locked the content meanwhile.
-A failure of every connection leaves the teacher's current stance space as it was.
+A failure of every connection leaves the teacher's current stance space as it was. No usable
+connection (EXPANSION_UNAVAILABLE) and connections that all failed (EXPANSION_FAILED) are told
+apart, because the teacher does something different about each.
 """
 
 from __future__ import annotations
@@ -50,7 +52,10 @@ def course_bindings(db: Session, course: Course) -> list[dict[str, Any]]:
 def prepare(db: Session, teacher: Account, activity: Activity, at: float) -> dict[str, Any]:
     narrative = activities.narrative_for_expansion(db, activity, at)
     course = db.get(Course, activity.course_id)
-    bindings = course_bindings(db, course) if course is not None else []
+    try:
+        bindings = course_bindings(db, course) if course is not None else []
+    except DomainError:  # a key that can no longer be read: nothing usable, as in translating.py
+        bindings = []
     if not bindings:
         raise DomainError("EXPANSION_UNAVAILABLE", 424)
     context = {"narrative": narrative, "output_locale": teacher.locale or DEFAULT_LOCALE}
@@ -71,7 +76,7 @@ class TooFewReasons(ValueError):
 
 
 async def write(prepared: dict[str, Any]) -> ActivityExpansion:
-    """Each connection in order, every attempt audited; EXPANSION_UNAVAILABLE when none gives one."""
+    """Each connection in order, every attempt audited; EXPANSION_FAILED when none gives one."""
 
     async def no_delta(_: str) -> None:
         return None
@@ -120,4 +125,4 @@ async def write(prepared: dict[str, Any]) -> ActivityExpansion:
             audit=audit,
         )
         return expansion
-    raise DomainError("EXPANSION_UNAVAILABLE", 424)
+    raise DomainError("EXPANSION_FAILED", 424)

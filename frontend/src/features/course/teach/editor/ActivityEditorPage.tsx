@@ -18,7 +18,8 @@ import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type Trial
 import { pyStrip } from '../../bank/sameQuestion'
 import { ActivityGone, isNotFound } from '../ActivityGone'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
-import { dismissPublishing, isRunning, publishActivity, usePublishing } from '../publishActivity'
+import { NoReasonsNote } from '../NoReasonsNote'
+import { dismissPublishing, isRunning, publishActivity, retryReasons, usePublishing } from '../publishActivity'
 import { TranslationsCard } from '../../translations/TranslationsCard'
 import { translateMissing } from '../../translations/translationApi'
 import { activityDraftKey, type DraftMaterials, type LostMaterial, saveActivityDraft } from './draftStorage'
@@ -115,7 +116,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   const [serverProblems, setServerProblems] = useState<Problem[]>(navState?.publishError === 'ACTIVITY_TIME_INVALID' ? [{ field: 'end', kind: 'endPast' }] : [])
   const problems = [...clientProblems, ...serverProblems.filter(p => !clientProblems.some(c => c.field === p.field))]
   const [gone, setGone] = useState(false)
-  const [notice, setNotice] = useState<string | null>(navState?.notice ? t(`notices.${navState.notice}`) : null)
+  const [notice, setNotice] = useState<ReactNode>(navState?.notice ? t(`notices.${navState.notice}`) : null)
   // 存檔時活動的狀態已經不是這一頁以為的；原因看重讀後的模式，不看錯誤碼（鎖住又結束的活動回的是「鎖住」）
   const [stale, setStale] = useState(false)
   const [publishFailed, setPublishFailed] = useState(false)
@@ -528,7 +529,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
         publishing.untranslated ? t('notices.untranslated', { count: publishing.untranslated }) : null,
         publishing.translation ? t(`notices.translation.${publishing.translation}`) : null,
       ].filter(Boolean)
-      if (told.length) setNotice(told.join(' '))
+      if (told.length) setNotice(<>{told.join(' ')}{publishing.step === 'noReasons' &&
+        <NoReasonsNote why={publishing.why} onRetry={() => { setNotice(null); void retryReasons(view.id, publishing) }} />}</>)
       setPublishFailed(!done)
       void reload()
     } else void rejected(publishing.error)

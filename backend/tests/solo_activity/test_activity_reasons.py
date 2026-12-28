@@ -562,18 +562,18 @@ def test_the_added_fields_name_the_catalog(client):
 
 
 @pytest.mark.parametrize("topic", ["trolley", "llm-school"])
-def test_the_seeded_questions_keep_the_catalog(client, student, tutor, topic):
+def test_the_seeded_questions_bring_their_own_reasons(client, student, tutor, topic):
     calls, replies = tutor
     opened = client.post("/api/v2/solo/practice", json={"bank_item_id": topic})
     assert opened.status_code in (200, 201), opened.text
     with storage.transaction() as db:
         (attempt,) = db.scalars(select(SoloAttempt)).all()
         aid = attempt.id
-        assert "reason_space" not in db.get(ActivityRevision, attempt.revision_id).content
+        reasons = db.get(ActivityRevision, attempt.revision_id).content["reason_space"]
     replies.append(NOT_MET)
     answer(client, aid)
     replies.append(tagged(source(["r2", "agency", "other"])))
     answer(client, aid, "因為是我親手造成的")
     assert len(tutor_contexts(calls)) == 2
-    assert all("reason_options" not in context for context in tutor_contexts(calls))
-    assert stored_factors(aid) == [["agency"]]
+    assert all(context["reason_options"] == reasons for context in tutor_contexts(calls))
+    assert stored_factors(aid) == [["r2", "other"]]

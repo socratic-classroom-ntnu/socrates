@@ -1,4 +1,4 @@
-import { type MouseEvent, useEffect, useRef, useState } from 'react'
+import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -13,7 +13,8 @@ import { Button, ButtonLink, Chip, ChipGroup, FormError, iconButtonClass, Status
 import { ActivityCardStats } from './ActivityCardStats'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
 import { InviteDialog } from './InviteDialog'
-import { dismissPublishing, isRunning, publishActivity, type Publishing, usePublishing } from './publishActivity'
+import { NoReasonsNote } from './NoReasonsNote'
+import { dismissPublishing, isRunning, publishActivity, type Publishing, retryReasons, usePublishing } from './publishActivity'
 
 type Card = components['schemas']['ActivityTeacherCard']
 type List = components['schemas']['ActivityTeacherList']
@@ -59,7 +60,7 @@ export function ActivityCards({
   const [params, setParams] = useSearchParams()
   const raw = params.get('filter')
   const filter: Filter = isFilter(raw) ? raw : 'all'
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<ReactNode>(null)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [inviting, setInviting] = useState<Card | null>(null)
   // 一張卡同時只送一個動作：連點「開始活動」不會送兩次（ref 擋同一個 tick 內的第二下）
@@ -74,8 +75,11 @@ export function ActivityCards({
     if (!done.length) return
     done.forEach(([id]) => dismissPublishing(id))
     void list.reload()
-    const told = done.map(([, item]) => outcome(item)).filter(Boolean)
-    if (told.length) setNotice(told.join(' '))
+    const told = done.map(([id, item]) => ({ id, item, text: outcome(item) })).filter(({ text }) => text)
+    if (told.length) setNotice(told.map(({ id, item, text }, index) => <Fragment key={id}>
+      {index > 0 && ' '}{text}
+      {item.step === 'noReasons' && <NoReasonsNote why={item.why} onRetry={() => { setNotice(null); void retryReasons(id, item) }} />}
+    </Fragment>))
   }, [publishing, courseId])
 
   // 到了開始或結束的時間就重讀，狀態、按鈕和篩選的數字都照後端的新狀態

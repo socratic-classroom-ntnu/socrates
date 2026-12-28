@@ -5,6 +5,7 @@ import { useT } from '../../../i18n/useT'
 import { ApiError } from '../../../contract/classroomClient'
 import { ExternalIcon } from './icons'
 import { OpenHead, PageFrame, PageText, VideoFrame } from './OpenPage'
+import { useBackCloses } from './useBackCloses'
 import styles from './Materials.module.css'
 
 export type FoundPageRead = components['schemas']['SoloSearchPageView']
@@ -22,6 +23,7 @@ export type FoundPageLink = {
  * 專家怎麼說: any found page with a `load` can be shown. */
 export function FoundPage({ page, back, backRef, onBack }: { page: FoundPageLink; back: string; backRef?: Ref<HTMLButtonElement>; onBack(): void }) {
   const { t } = useT('materials')
+  useBackCloses(onBack)
   const [read, setRead] = useState<FoundPageRead | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
@@ -53,7 +55,8 @@ export function FoundPage({ page, back, backRef, onBack }: { page: FoundPageLink
       {failure !== null
         ? <div className={styles.pageNotice} role="alert">
           <p>{failureText(t, failure)}</p>
-          <button type="button" className={styles.outline} onClick={() => setAttempt(count => count + 1)}>{t('list.retry')}</button>
+          {/* Trying again cannot help once the activity ended */}
+          {errorCode(failure) !== 'ACTIVITY_ENDED' && <button type="button" className={styles.outline} onClick={() => setAttempt(count => count + 1)}>{t('list.retry')}</button>}
         </div>
         : read === null
           ? <div className={styles.pageNotice} role="status"><span className={styles.spinner} aria-hidden="true" /><p>{t('page.loading')}</p></div>
@@ -77,7 +80,7 @@ export function FoundPage({ page, back, backRef, onBack }: { page: FoundPageLink
                   <button type="button" className={styles.outline} onClick={() => setAttempt(count => count + 1)}>{t('list.retry')}</button>
                 </div>}
     </div>
-    {/* A browser never says a frame was refused: the page would just stay blank. */}
+    {/* A browser never says a frame was refused: it stays blank or shows the browser's own broken page. */}
     {inFrame && hasText && !asText && <p className={styles.small}>{t('page.blank')}</p>}
   </div>
 }

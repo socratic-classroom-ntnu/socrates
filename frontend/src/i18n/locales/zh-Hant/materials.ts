@@ -66,7 +66,7 @@ export default {
     failed: '這個網頁暫時打不開。',
     asText: '閱讀模式',
     asPage: '原版面',
-    blank: '畫面空白的話，改用「閱讀模式」。',
+    blank: '看不到內容的話，改用「閱讀模式」。',
     blockedTitle: '這個網站不能在這裡開',
     blockedBody: '可以按上方的「開原網頁」，在新分頁看。',
   },

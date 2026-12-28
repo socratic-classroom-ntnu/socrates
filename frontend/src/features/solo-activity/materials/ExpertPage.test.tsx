@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { api, ApiError, typedApi } from '../../../contract/classroomClient'
 import { applyLocale } from '../../../i18n'
 import type { SoloScenario } from '../soloView'
 import { SoloSide } from '../SoloSide'
 import { usePhone } from './usePhone'
+import { useSoloSearch, type SoloSearch } from './useSoloSearch'
 
 jest.mock('../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
@@ -174,4 +175,98 @@ test('on a phone the page takes the whole sheet, and is still there when the she
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '查一查' }))
   expect(await screen.findByTitle('網頁：電車難題')).toBeInTheDocument()
+})
+
+async function opened() {
+  const card = await results()
+  serve(EMBED)
+  fireEvent.click(card)
+  return screen.findByTitle('網頁：電車難題')
+}
+
+test('the browser’s back closes the page like 返回, and stays on the dialogue', async () => {
+  await opened()
+  await waitFor(() => expect(history.state).toHaveProperty('foundPage'))
+  act(() => history.back())
+  expect(await screen.findByRole('button', { name: /芙特/ })).toHaveFocus()
+  expect(screen.queryByTitle('網頁：電車難題')).not.toBeInTheDocument()
+  expect(history.state ?? {}).not.toHaveProperty('foundPage')
+  expect(screen.getByLabelText('回答')).toHaveValue('我覺得應該')
+})
+
+test('返回 takes its history entry away, so the next back is not a dead one', async () => {
+  await opened()
+  await waitFor(() => expect(history.state).toHaveProperty('foundPage'))
+  fireEvent.click(screen.getByRole('button', { name: '回到專家怎麼說' }))
+  // Opened again before the browser has stepped back: that page stays open.
+  serve(EMBED)
+  fireEvent.click(screen.getByRole('button', { name: /芙特/ }))
+  await screen.findByTitle('網頁：電車難題')
+  await waitFor(() => expect(history.state).toHaveProperty('foundPage'))
+  expect(screen.getByTitle('網頁：電車難題')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '回到專家怎麼說' }))
+  await waitFor(() => expect(history.state ?? {}).not.toHaveProperty('foundPage'))
+})
+
+test('going on to another page with a found page open is not undone', async () => {
+  await opened()
+  await waitFor(() => expect(history.state).toHaveProperty('foundPage'))
+  const back = jest.spyOn(history, 'back')
+  history.pushState({ key: 'next' }, '', '/courses')
+  cleanup()
+  expect(back).not.toHaveBeenCalled()
+  expect(location.pathname).toBe('/courses')
+  back.mockRestore()
+  history.replaceState(null, '', '/')
+})
+
+test('closing the page while it loads stops the request', async () => {
+  const card = await results()
+  jest.mocked(typedApi).mockReturnValueOnce(new Promise(() => undefined) as never)
+  fireEvent.click(card)
+  const signal = (jest.mocked(typedApi).mock.calls[0][2] as unknown as { signal: AbortSignal }).signal
+  expect(signal.aborted).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: '回到專家怎麼說' }))
+  expect(signal.aborted).toBe(true)
+})
+
+test('another search, or another record, closes the page being read', async () => {
+  const { result } = renderHook(() => useSoloSearch('a-1'))
+  const search = SEARCH as unknown as SoloSearch
+  const read = () => act(() => result.current.openExpert(search, 0, 0))
+  read()
+  expect(result.current.page).toMatchObject({ url: FOOT.url })
+  await act(async () => result.current.show({ ...search, id: 'q-2' }))
+  expect(result.current.page).toBeNull()
+  read()
+  expect(result.current.page).not.toBeNull()
+  serve(SEARCH)
+  await act(async () => result.current.run({ kind: 'terms', query: '效益主義' }))
+  expect(result.current.page).toBeNull()
+})
+
+test('an ended activity says so, with nothing to try again', async () => {
+  const card = await results()
+  serve(new ApiError(409, 'ACTIVITY_ENDED'))
+  fireEvent.click(card)
+  expect(await screen.findByRole('alert')).toHaveTextContent('活動已結束')
+  expect(screen.queryByRole('button', { name: '再試一次' })).not.toBeInTheDocument()
+})
+
+test('a refused frame has a way to the text under it', async () => {
+  await opened()
+  expect(screen.getByText('看不到內容的話，改用「閱讀模式」。')).toBeInTheDocument()
+})
+
+test('on a phone 老師的資料 opens at half height while a found page is open in 查一查', async () => {
+  jest.mocked(usePhone).mockReturnValue(true)
+  render(<Dialogue />)
+  fireEvent.click(await screen.findByRole('button', { name: '查一查' }))
+  fireEvent.click(await screen.findByRole('button', { name: /專家怎麼說.*2 筆/ }))
+  serve(EMBED)
+  fireEvent.click(await screen.findByRole('button', { name: /芙特/ }))
+  await screen.findByTitle('網頁：電車難題')
+  act(() => { fireEvent.keyDown(document, { key: 'Escape' }) })
+  fireEvent.click(screen.getByRole('button', { name: '老師的資料' }))
+  expect(screen.getByRole('button', { name: '拉高到全螢幕' })).toBeInTheDocument()
 })

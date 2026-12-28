@@ -60,7 +60,7 @@ const materials: Shape<typeof zhHant> = {
     failed: '这个网页暂时打不开。',
     asText: '阅读模式',
     asPage: '原版面',
-    blank: '画面空白的话，改用“阅读模式”。',
+    blank: '看不到内容的话，改用“阅读模式”。',
     blockedTitle: '这个网站不能在这里打开',
     blockedBody: '可以点上方的“打开原网页”，在新标签页看。',
   },

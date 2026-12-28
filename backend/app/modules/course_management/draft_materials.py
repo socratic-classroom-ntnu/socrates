@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import codecs
 import fcntl
 import io
 import ipaddress
@@ -786,6 +787,24 @@ class _PageText(HTMLParser):
         return _clean("\n".join(lines))
 
 
+# Names Python decodes but no browser reads a page with: some raise whatever the errors argument,
+# some give characters that cannot be sent on, some take very long on a large page.
+_NOT_PAGE_CHARSETS = frozenset(
+    {"idna", "punycode", "undefined", "utf-7", "unicode-escape", "raw-unicode-escape"}
+)
+
+
+def _html_text(fetched: Fetched) -> str:
+    """The page's HTML in the charset it declares, or UTF-8 when that is not one."""
+    try:
+        name = codecs.lookup(_charset(fetched.content_type, fetched.body)).name
+        if name.replace("_", "-") not in _NOT_PAGE_CHARSETS:
+            return fetched.body.decode(name, errors="replace")
+    except (LookupError, UnicodeError):
+        pass
+    return fetched.body.decode("utf-8", errors="replace")
+
+
 def _charset(content_type: str, body: bytes) -> str:
     match = re.search(r"charset=([\w-]+)", content_type, re.I) or re.search(
         rb"<meta[^>]+charset=[\"']?([\w-]+)", body[:4096], re.I
@@ -797,12 +816,8 @@ def _charset(content_type: str, body: bytes) -> str:
 
 
 def html_material(material: Material, fetched: Fetched) -> Material:
-    try:
-        html = fetched.body.decode(_charset(fetched.content_type, fetched.body), errors="replace")
-    except LookupError:
-        html = fetched.body.decode("utf-8", errors="replace")
     page = _PageText()
-    page.feed(html)
+    page.feed(_html_text(fetched))
     page.close()
     title = _clean(page.meta.get("og:title") or page.title)
     description = _clean(page.meta.get("og:description") or page.meta.get("description") or "")

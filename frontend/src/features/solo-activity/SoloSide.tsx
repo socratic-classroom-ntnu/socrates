@@ -69,7 +69,8 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
   // On a phone an opened PDF, video or page takes the whole sheet (V1-14c, V1-14e).
   // Only when it opens, not on every change of height: the student may lower it again.
   const sheetOpen = drawer !== null
-  const reading = search.page
+  // Only on its own tab: 老師的資料 opened meanwhile keeps the height it was given.
+  const reading = tab === 'search' ? search.page : null
   useEffect(() => { if ((opened || reading) && sheetOpen) setDrawer('full') }, [opened, reading, sheetOpen])
   useEffect(() => { if (!phone) setDrawer(null) }, [phone])
   useEffect(() => {

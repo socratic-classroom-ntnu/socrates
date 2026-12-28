@@ -33,6 +33,7 @@ import json
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
 
@@ -56,12 +57,21 @@ UPLOAD_PATH = re.compile(r"^/api/v2/courses/[^/]+/activity-materials/upload$")
 UPLOAD_REQUEST_LIMIT = 21 * 1024 * 1024
 # A page's HTML read for its text: the rest of a larger page is not parsed.
 HTML_LIMIT = draft_materials.LINK_BYTES
-# A page a student opens from a search: a long article is over HTML_LIMIT, a teacher's PDF is not
-# read here.
+# The most fetched for a page a student opens from a search, a PDF included (a teacher's link may
+# be up to PDF_LIMIT). Of a long article only the first HTML_LIMIT is parsed.
 FOUND_PAGE_LIMIT = 6 * 1024 * 1024
 TEXT_LIMIT = 60_000
 PDF_TEXT_PAGES = 300
 READ_SECONDS = 25.0
+# Parsing a page's HTML is slow Python: many at once would hold up every other request of this
+# process. Found pages (a whole class may open one together) are parsed FOUND_PARSERS at a time, and
+# one not done within PARSE_SECONDS, waiting included, is refused as busy. A teacher's link has its
+# own thread, so it never waits behind the students. Neither uses the loop's default executor, which
+# name lookups need.
+FOUND_PARSERS = 2
+PARSE_SECONDS = 15.0
+_found_parsers = ThreadPoolExecutor(FOUND_PARSERS, thread_name_prefix="found-page")
+_link_parser = ThreadPoolExecutor(1, thread_name_prefix="teacher-link")
 UNATTACHED_SECONDS = 2 * 24 * 3600
 # 試答's copies of the editor's materials: one sitting, then gone.
 TRIAL_SECONDS = 24 * 3600
@@ -216,6 +226,28 @@ def _lines(text: str) -> list[str]:
     return [line.strip() for line in text.split("\n") if line.strip()]
 
 
+def _page_text(fetched: draft_materials.Fetched) -> tuple[str, str]:
+    """(title, main text) of an HTML page. Runs in one of the parser threads."""
+    page = draft_materials.Fetched(fetched.url, fetched.content_type, fetched.body[:HTML_LIMIT])
+    host = _host(fetched.url)
+    material = draft_materials.html_material(Material(kind="url", index=0, name=host), page)
+    title = material.name or host
+    return title, _paragraphs(material, title) if material.ok else ""
+
+
+async def _parse(fetched: draft_materials.Fetched, found: bool) -> tuple[str, str]:
+    loop = asyncio.get_running_loop()
+    if not found:
+        return await loop.run_in_executor(_link_parser, _page_text, fetched)
+    try:
+        # Giving up takes a page still waiting out of the line; one being parsed is finished.
+        return await asyncio.wait_for(
+            loop.run_in_executor(_found_parsers, _page_text, fetched), PARSE_SECONDS
+        )
+    except TimeoutError:
+        raise DomainError("MATERIAL_BUSY", 503) from None
+
+
 async def read_link(url: str, *, found: bool = False) -> tuple[dict[str, Any], bytes | None]:
     """The row's fields for a pasted link, and a linked PDF's bytes. found: a page a search found
     (read_page), under its own size limit and tried once more when the site was not reached."""
@@ -255,17 +287,7 @@ async def read_link(url: str, *, found: bool = False) -> tuple[dict[str, Any], b
     if kind in ("text/html", "application/xhtml+xml") or (
         not kind and b"<html" in fetched.body[:2048].lower()
     ):
-        page = draft_materials.Fetched(
-            fetched.url, fetched.content_type, fetched.body[:HTML_LIMIT], None
-        )
-        # In a thread: a few megabytes of HTML would hold up every other request.
-        material = await asyncio.to_thread(
-            draft_materials.html_material,
-            Material(kind="url", index=0, name=_host(fetched.url)),
-            page,
-        )
-        title = material.name or _host(fetched.url)
-        text = _paragraphs(material, title) if material.ok else ""
+        title, text = await _parse(fetched, found)
     elif kind.startswith("text/"):
         title = _file_title(fetched.url)
         text = draft_materials._clean(draft_materials.decode_text(fetched.body[:HTML_LIMIT]))
@@ -329,7 +351,10 @@ async def read_page(url: str) -> dict[str, Any]:
         shown.update(display="youtube", video_id=fields["video_id"])
     elif fields["display"] == "embed" and _host(fields["url"]) != _host(_public_origin()):
         # Never this site itself: allow-scripts with allow-same-origin would undo the sandbox.
-        shown.update(display="embed", frame_url=fields["url"])
+        # The section the link points at (#…) is not part of what was fetched: put back.
+        section = urlsplit(url).fragment
+        frame_url = urlsplit(fields["url"])._replace(fragment=section).geturl()
+        shown.update(display="embed", frame_url=frame_url)
     elif shown["paragraphs"]:
         shown["display"] = "reader"
     return shown

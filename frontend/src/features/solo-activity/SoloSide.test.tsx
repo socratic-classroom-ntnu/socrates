@@ -112,6 +112,8 @@ test('a page that allows frames is shown in a sandboxed frame', async () => {
   const frame = screen.getByTitle('網頁：Doing vs. Allowing Harm')
   expect(frame).toHaveAttribute('src', 'https://plato.stanford.edu/entries/doing-allowing/')
   expect(frame.getAttribute('sandbox')).not.toContain('allow-top-navigation')
+  // The teacher chose this page: its links may open new tabs.
+  expect(frame.getAttribute('sandbox')?.split(' ')).toEqual(expect.arrayContaining(['allow-popups', 'allow-popups-to-escape-sandbox']))
 })
 
 test('a page that refuses frames is shown as the server read it, with the original a click away', async () => {

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { api, ApiError, openSoloVoiceSocket } from '../../contract/classroomClient'
 import { AppRoutes } from '../../app/routes'
 import { AuthProvider } from '../auth/AuthContext'
@@ -163,6 +163,27 @@ test('fb023: the resumed notice goes away once the first message is sent, and st
 
   expect(screen.queryByText(/已帶你回到那一段/)).toBeNull()
   // The history entry no longer says resumed, so a reload does not bring the notice back.
+  expect(screen.getByTestId('resumed-state')).toHaveTextContent('null')
+})
+
+test('fb023: stepping back to an entry that still says resumed does not bring the notice back', async () => {
+  // A page read in 查一查 adds an entry over this one, with the same state (useBackCloses).
+  mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': attempt, 'POST /solo/attempts/attempt-1/send_message': { ...attempt, state: 'awaiting_tutor', available_actions: [] } })
+  const entry = { pathname: '/learn/activities/a-1/dialogue', state: { resumed: true } }
+  let back = () => undefined as void
+  function Back() {
+    const navigate = useNavigate()
+    back = () => navigate(-1)
+    return null
+  }
+  render(<MemoryRouter initialEntries={[entry, entry]} initialIndex={1}>
+    <AuthProvider><AppRoutes /><ResumedState /><Back /></AuthProvider>
+  </MemoryRouter>)
+  await screen.findByText(/已帶你回到那一段/)
+  fireEvent.change(screen.getByLabelText('你的回答'), { target: { value: '主動介入和不介入不一樣。' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
+  await act(async () => back())
+  expect(screen.queryByText(/已帶你回到那一段/)).toBeNull()
   expect(screen.getByTestId('resumed-state')).toHaveTextContent('null')
 })
 

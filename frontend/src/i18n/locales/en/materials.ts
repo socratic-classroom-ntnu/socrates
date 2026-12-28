@@ -68,7 +68,7 @@ const materials: Shape<typeof zhHant> = {
     failed: 'This page cannot be opened right now.',
     asText: 'Text only',
     asPage: 'Page view',
-    blank: 'If the page stays blank, switch to “Text only”.',
+    blank: 'If you can’t see the content, switch to “Text only”.',
     blockedTitle: 'This site cannot be opened here',
     blockedBody: 'Use “Open original” above to read it in a new tab.',
   },

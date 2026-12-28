@@ -6,6 +6,8 @@ of an internal address is what is tested: that runs the real fetch and never con
 
 import asyncio
 import socket
+import threading
+import time
 
 import httpx
 import pytest
@@ -13,6 +15,7 @@ import pytest
 from app.modules.course_management import draft_materials, materials
 from app.modules.course_management.draft_materials import Fetched, LinkRefused
 from app.modules.platform import storage
+from app.modules.platform.errors import DomainError
 from app.modules.solo_activity import research
 from app.modules.solo_activity.repositories import SoloSearch
 from tests.course_management.conftest import switch, user
@@ -221,13 +224,13 @@ def test_an_internal_address_is_blocked_even_when_a_search_returned_it(client, m
     async def resolved(self, host, port, **kwargs):
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.7", port))]
 
-    async def sent(self, request, **kwargs):
+    async def sent(self, request):
         raise AssertionError(f"connected to {request.url}")
 
     s = setup(client)
     kept = keep(s, url)
     monkeypatch.setattr(asyncio.base_events.BaseEventLoop, "getaddrinfo", resolved)
-    monkeypatch.setattr(httpx.AsyncClient, "send", sent)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", sent)
     found = ok(page(client, s, kept))
     assert (found["display"], found["frame_url"], found["paragraphs"]) == ("none", None, [])
 
@@ -289,3 +292,175 @@ def test_an_ended_activity_opens_no_page(client, pages):
     response = page(client, s, kept)
     assert (response.status_code, response.json()) == (409, {"detail": "ACTIVITY_ENDED"})
     assert asked == []
+
+
+def test_a_link_to_a_section_opens_at_that_section(client, pages):
+    served, asked = pages
+    s = setup(client)
+    served[SEP] = ("text/html", PAGE, {})
+    found = ok(page(client, s, keep(s, SEP + "#TroProRev")))
+    assert asked[0].partition("#")[0] == SEP
+    assert found["frame_url"] == SEP + "#TroProRev"
+
+
+@pytest.mark.parametrize(
+    "charset", ["idna", "undefined", "utf-7", "punycode", "unicode_escape", "hex", "no-such"]
+)
+def test_a_charset_no_page_has_is_read_as_utf_8(client, pages, charset):
+    served, _ = pages
+    s = setup(client)
+    body = PAGE.replace(b"</p>", b" +2AA- \\ud800</p>", 1)
+    served[SEP] = (f"text/html; charset={charset}", body, {})
+    found = ok(page(client, s, keep(s, SEP)))
+    assert found["paragraphs"][0].startswith("一輛失控的電車")
+
+
+# ---- the real fetch, with the network replaced ------------------------------------------------
+
+
+def network(monkeypatch, addresses, answer):
+    """addresses(host) -> an address, or None when the lookup fails; answer(host) -> a response.
+    Under the client, so a redirect httpx itself followed would be seen. Returns the hosts asked."""
+    sent: list[str] = []
+
+    async def getaddrinfo(self, host, port, **kwargs):
+        address = addresses(host)
+        if address is None:
+            raise socket.gaierror(socket.EAI_AGAIN, "slow")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port))]
+
+    async def send(self, request):
+        sent.append(request.headers["host"])
+        return answer(request.headers["host"], request)
+
+    monkeypatch.setattr(asyncio.base_events.BaseEventLoop, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", send)
+    return sent
+
+
+def html(request):
+    return httpx.Response(
+        200, headers={"content-type": "text/html"}, stream=httpx.ByteStream(PAGE), request=request
+    )
+
+
+@pytest.mark.parametrize(
+    "location", ["http://127.0.0.1/admin", "http://inside.example.org/", "//169.254.169.254/"]
+)
+def test_a_redirect_to_an_internal_address_is_not_followed(client, monkeypatch, location):
+    s = setup(client)
+    kept = keep(s, "https://public.example.org/")
+    sent = network(
+        monkeypatch,
+        lambda host: "93.184.216.34" if host == "public.example.org" else "10.0.0.7",
+        lambda host, request: httpx.Response(302, headers={"location": location}, request=request),
+    )
+    assert ok(page(client, s, kept))["display"] == "none"
+    assert sent == ["public.example.org"]
+
+
+def test_a_name_that_did_not_resolve_is_looked_up_once_more(client, monkeypatch):
+    s = setup(client)
+    kept = keep(s, SEP)
+    lookups: list[str] = []
+
+    def addresses(host):
+        lookups.append(host)
+        return None if len(lookups) == 1 else "93.184.216.34"
+
+    network(monkeypatch, addresses, lambda host, request: html(request))
+    assert ok(page(client, s, kept))["display"] == "embed"
+    assert len(lookups) == 2
+
+
+def test_a_site_that_did_not_connect_is_tried_once_more_and_no_more(client, monkeypatch):
+    s = setup(client)
+    kept = keep(s, SEP)
+
+    def refuse(host, request):
+        raise httpx.ConnectError("no route", request=request)
+
+    sent = network(monkeypatch, lambda host: "93.184.216.34", refuse)
+    assert ok(page(client, s, kept))["display"] == "none"
+    assert len(sent) == 2
+
+
+def test_a_site_that_never_finishes_is_given_up_on(client, monkeypatch):
+    async def fetch(url, limit, *, follow=True):
+        await asyncio.sleep(30)
+
+    s = setup(client)
+    kept = keep(s, SEP)
+    monkeypatch.setattr(draft_materials, "fetch", fetch)
+    monkeypatch.setattr(materials, "READ_SECONDS", 0.05)
+    assert ok(page(client, s, kept))["display"] == "none"
+
+
+# ---- how many are parsed at once --------------------------------------------------------------
+
+
+def test_many_pages_are_parsed_two_at_a_time_off_the_default_executor(pages, monkeypatch):
+    served, _ = pages
+    served[SEP] = ("text/html", PAGE, {})
+    lock, running, most, threads = threading.Lock(), 0, 0, set()
+    parse = draft_materials.html_material
+
+    def slow(material, fetched):
+        nonlocal running, most
+        with lock:
+            running += 1
+            most = max(most, running)
+            threads.add(threading.current_thread().name.rpartition("_")[0])
+        time.sleep(0.02)
+        with lock:
+            running -= 1
+        return parse(material, fetched)
+
+    async def everyone():
+        return await asyncio.gather(*(materials.read_page(SEP) for _ in range(20)))
+
+    monkeypatch.setattr(draft_materials, "html_material", slow)
+    assert {read["display"] for read in asyncio.run(everyone())} == {"embed"}
+    assert most == 2 and threads == {"found-page"}
+
+
+def test_a_page_that_waits_too_long_is_busy_while_everything_else_goes_on(client, monkeypatch):
+    async def fetch(url, limit, *, follow=True):
+        return Fetched(url, "text/html", PAGE, None)
+
+    free, parsed = threading.Event(), []
+    parse = draft_materials.html_material
+
+    def stuck(material, fetched):
+        parsed.append(threading.current_thread().name)
+        if threading.current_thread().name.startswith("found-page"):
+            free.wait(20)
+        return parse(material, fetched)
+
+    async def busy():
+        reads = [asyncio.create_task(materials.read_page(SEP)) for _ in range(5)]
+        await asyncio.sleep(0.05)
+        # The default executor, and a teacher adding a link, do not wait for the students' pages.
+        assert await asyncio.wait_for(asyncio.to_thread(lambda: "free"), 5) == "free"
+        fields, _ = await asyncio.wait_for(
+            materials.read_link("https://course.example.org/week3"), 5
+        )
+        assert fields["display"] == "embed"
+        return await asyncio.gather(*reads, return_exceptions=True)
+
+    s = setup(client)
+    kept = keep(s, SEP)
+    monkeypatch.setattr(draft_materials, "fetch", fetch)
+    monkeypatch.setattr(draft_materials, "html_material", stuck)
+    monkeypatch.setattr(materials, "PARSE_SECONDS", 0.3)
+    try:
+        refused = asyncio.run(busy())
+        assert all(isinstance(e, DomainError) and e.code == "MATERIAL_BUSY" for e in refused)
+        response = page(client, s, kept)
+        assert (response.status_code, response.json()) == (503, {"detail": "MATERIAL_BUSY"})
+    finally:
+        free.set()
+    # Those given up on while waiting were never parsed: two students' pages and the teacher's.
+    assert len(parsed) == 3
+    monkeypatch.setattr(materials, "PARSE_SECONDS", 15.0)
+    assert ok(page(client, s, kept))["display"] == "embed"

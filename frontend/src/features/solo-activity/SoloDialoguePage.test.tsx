@@ -1117,6 +1117,25 @@ test('a send refused because the activity ended turns the page read-only', async
   expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(2)
 })
 
+test('the teacher moving the end time earlier while the student types: the text stays to copy', async () => {
+  // The page still holds the old end time, a day away: only the refused send tells it.
+  let ended = false
+  const tomorrow = Date.now() / 1000 + 86_400
+  renderPage({
+    'GET /solo/activities/a-1': () => ended ? { ...activity, status: 'ended', ends_at: Date.now() / 1000 - 5 } : { ...activity, ends_at: tomorrow },
+    'GET /solo/attempts/attempt-1': () => ended ? { ...dialogueAttempt, available_actions: [] } : dialogueAttempt,
+    'POST /solo/attempts/attempt-1/send_message': () => { throw new ApiError(409, 'ACTIVITY_ENDED') },
+  })
+  fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '我還在打字。' } })
+  ended = true
+  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+
+  const unsent = await screen.findByRole('region', { name: '還沒送出的內容' })
+  expect(within(unsent).getByText('我還在打字。')).toBeInTheDocument()
+  expect(within(unsent).getByRole('button', { name: '複製' })).toBeInTheDocument()
+  expect(screen.getByText('這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。')).toBeInTheDocument()
+})
+
 test('an ended activity shows the record with no composer, not even the paused one', async () => {
   renderPage({
     'GET /solo/activities/a-1': { ...activity, status: 'ended' },

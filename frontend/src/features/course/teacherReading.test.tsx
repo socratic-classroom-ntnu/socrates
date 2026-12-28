@@ -1,9 +1,10 @@
-// 老師端「閱讀用」的名稱照介面語言顯示譯文；編輯欄位、送出的內容和刪除確認認得出原文。
+// 老師端「閱讀用」的名稱照介面語言顯示譯文；編輯欄位和送出的內容是原文；課程只顯示一個名稱，刪除活動和題目時另外寫出原文。
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { mockApi, renderAt, signedInTeacher } from '../../testing/pageHarness'
 import { BankPage } from './bank/BankPage'
 import { QuestionSidebar } from './bank/QuestionSidebar'
 import { HomePage } from './home/HomePage'
+import { ActivityEditorPage } from './teach/editor/ActivityEditorPage'
 import { ActivityProjectorPage } from './teach/ProjectorPages'
 import { TeacherCoursePage } from './teach/TeacherCoursePage'
 
@@ -147,6 +148,29 @@ describe('courses and activities', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('Original: 活動一')
   })
 
+  test('a copy says which activity it is of in the language on screen', async () => {
+    openCourse('', { 'POST /activities/a-1/copy': { id: 'a-3' } })
+    await click(await button(/more actions.*Activity one/i))
+    await click(screen.getByRole('menuitem', { name: /copy|duplicate/i }))
+    expect(JSON.parse(screen.getByTestId('where').dataset.state ?? '{}')).toEqual({ copiedFrom: 'Activity one' })
+  })
+
+  test('the editor deletes and copies by the translated name, and edits the original', async () => {
+    const view = {
+      id: 'a-1', course_id: 'c-1', status: 'draft', mode: 'solo', locked: false, has_unpublished_changes: false, draft_version: '1',
+      starts_at: null, ends_at: 4102444800, published_at: null, expansion: null,
+      draft: { title: '活動一', scenario: '情境', goals: '', starts_at: null, ends_at: 4102444800 },
+      translated_title: 'Activity one', available_actions: ['update', 'publish', 'copy', 'delete'],
+    }
+    open('/teach/activities/a-1/edit', '/teach/activities/:activityId/edit', <ActivityEditorPage />, {
+      'GET /activities/a-1': view, 'GET /activities/a-1/materials': { items: [] },
+      'GET /activities/a-1/translations': { enabled: false, connected: false, locales: [] },
+    })
+    expect(await screen.findByDisplayValue('活動一')).toBeInTheDocument()
+    await click(await button('Delete activity'))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Activity one')
+  })
+
   test('course settings edit the original; saving another field never sends the translated name', async () => {
     const calls = openCourse('/settings', { 'PATCH /courses/c-1': (body: object) => ({ ...COURSE, ...body }) })
     await screen.findByRole('heading', { level: 1, name: 'Test course' })
@@ -158,7 +182,7 @@ describe('courses and activities', () => {
     expect(name).toHaveValue('測試課')
     await click(await button(/delete course/i))
     expect(screen.getByRole('dialog')).toHaveTextContent('Test course')
-    expect(screen.getByRole('dialog')).toHaveTextContent('Original: 測試課')
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('測試課')
   })
 
   test('the projector shows both names in translation', async () => {

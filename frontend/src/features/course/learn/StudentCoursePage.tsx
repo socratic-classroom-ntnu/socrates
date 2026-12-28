@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -6,7 +5,7 @@ import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { useShellBack } from '../../../shared/shellContext'
 import { nextChange, useReloadAt } from '../../../shared/useReloadAt'
 import { useIsPhone } from '../../../shared/useIsPhone'
-import { OriginalToggle, TranslatedText } from '../../../components/TranslatedText'
+import { TranslatedText } from '../../../components/TranslatedText'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
@@ -35,9 +34,6 @@ export function StudentCoursePage() {
   const [params, setParams] = useSearchParams()
   const raw = params.get('filter')
   const filter: Filter = isFilter(raw) ? raw : 'all'
-  // 看原文：課程名稱與介紹一起換
-  const [original, setOriginal] = useState(false)
-  const toggleOriginal = () => setOriginal(value => !value)
   // 手機頂部列「‹ 首頁」（S5m，P33）：首頁已經沒有課程分頁
   useShellBack('/', t('shell:nav.home'))
 
@@ -54,7 +50,6 @@ export function StudentCoursePage() {
 
   const data = course.data
   const items = list.data.items
-  const hasIntro = Boolean(data.intro.trim())
   const date = (seconds: number, style: Parameters<typeof formatDateTime>[2]) => formatDateTime(seconds, locale, style)
   const count = (key: Filter) => key === 'all' ? items.length : items.filter(item => item.status === key).length
   const shown = SECTIONS.filter(status => filter === 'all' || filter === status)
@@ -86,9 +81,6 @@ export function StudentCoursePage() {
           <Link to="/?tab=learn">{t('breadcrumb')}</Link> <span aria-hidden="true">/</span> <span aria-current="page">{data.name}</span>
         </nav>}
         <h1>{data.name}</h1>
-        {/* 老師口頭講的、課表上寫的是原名：按「看原文」才出現。介紹也是譯文時用介紹下面那一顆 */}
-        {original && data.original_name && <span className="learn-head__meta">{t('originalName', { name: data.original_name })}</span>}
-        {data.original_name && !(hasIntro && data.original_intro) && <OriginalToggle shown={original} onToggle={toggleOriginal} />}
         <span className="learn-head__meta">{t('teacher', { name: data.teacher_name })}</span>
       </div>
       {/* 手機稿沒有代碼框 */}
@@ -97,9 +89,9 @@ export function StudentCoursePage() {
         <CopyButton text={data.code} label={t('copyCode')} iconOnly tone="quiet" />
       </div>}
     </header>
-    {hasIntro && <div className="learn-about">
+    {data.intro.trim() && <div className="learn-about">
       <TranslatedText className="learn-intro" text={data.intro} original={data.original_intro} origin={data.intro_origin}
-        textLang={data.intro_lang} originalLang={data.original_intro_lang} shown={original} onToggle={toggleOriginal} />
+        textLang={data.intro_lang} originalLang={data.original_intro_lang} />
     </div>}
     {items.length === 0 ? <p className="learn-empty">{t('nothing')}</p> : <>
       <ChipGroup label={t('filterLabel')} className="learn-chips">

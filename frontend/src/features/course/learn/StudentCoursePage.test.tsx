@@ -175,25 +175,22 @@ test('the phone top bar goes back to home', async () => {
   expect(back).toHaveAttribute('href', '/')
 })
 
-test('a translated course name shows its original only when asked for', async () => {
+test('a translated course name stands alone, with no original to switch to', async () => {
   open({ name: 'Introducción a la filosofía', original_name: '哲學導論', intro: 'Leemos dilemas\ny discutimos.' })
   expect(await screen.findByRole('heading', { level: 1, name: 'Introducción a la filosofía' })).toBeInTheDocument()
-  expect(screen.queryByText(/哲學導論$/, { selector: 'p' })).toBeNull()
+  expect(document.body).not.toHaveTextContent('哲學導論')
   expect(screen.getByText(/Leemos dilemas/)).toHaveClass('learn-intro')
-  fireEvent.click(screen.getByRole('button', { name: '看原文' }))
-  expect(screen.getByText('原名：哲學導論')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: '看譯文' }))
-  expect(screen.queryByText('原名：哲學導論')).toBeNull()
+  expect(screen.queryByRole('button', { name: '看原文' })).toBeNull()
 })
 
-test('one press shows the original of both the course name and its introduction', async () => {
+test('the original of the introduction is a press away, the original course name is not', async () => {
   open({ name: 'Ética', original_name: '倫理學', intro: 'Un curso de ética', original_intro: '倫理課', intro_origin: 'ai', intro_lang: 'es', original_intro_lang: 'zh-Hant' })
   await screen.findByText('Un curso de ética')
-  expect(screen.queryByText('原名：倫理學')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '看原文' }))
-  expect(screen.getByText('原名：倫理學')).toBeInTheDocument()
   expect(screen.getByText('倫理課')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: '看原文' })).toBeNull()
+  expect(screen.queryByText(/倫理學/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '看譯文' }))
+  expect(screen.getByText('Un curso de ética')).toBeInTheDocument()
 })
 
 test.each([
@@ -209,7 +206,6 @@ test.each([
 test('an empty description and an untranslated name add nothing', async () => {
   open({ intro: '  ', original_name: null })
   await screen.findByRole('heading', { level: 1, name: '哲學導論' })
-  expect(screen.queryByText(/^原名/)).toBeNull()
   expect(document.querySelector('.learn-intro')).toBeNull()
 })
 

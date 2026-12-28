@@ -332,9 +332,10 @@ def test_the_download_says_what_was_machine_translated_and_keeps_the_original(cl
     markdown = ok(client.get(f"/api/v2/solo/attempts/{attempt['id']}/export"))["markdown"]
     given, original = markdown.split("Traducción automática. Original:")
     assert "Traducido: " in given and f"> {SCENARIO}" in original
-    assert "Nombre original: " in given
+    # One name, the one on their page.
+    assert "Nombre original" not in given and "電車難題" not in given
 
-    # A student who read the original sees neither line.
+    # Nor in the language it was written in.
     set_locale("student", "zh-Hant")
     markdown = ok(client.get(f"/api/v2/solo/attempts/{attempt['id']}/export"))["markdown"]
     assert "原名" not in markdown

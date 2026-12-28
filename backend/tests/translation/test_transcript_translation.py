@@ -143,7 +143,7 @@ def test_force_also_translates_what_seems_to_be_in_the_teachers_language(client,
             client,
             attempt["id"],
             "send_message",
-            {"text": "I would not pull it"},
+            {"text": "Not really"},  # too short to tell from a name
         )
     )
     switch(client, s["teacher"])

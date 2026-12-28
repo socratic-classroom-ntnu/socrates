@@ -195,6 +195,12 @@ class SoloScenarioChangeView(View):
     after: str
 
 
+class ScenarioTranslationView(View):
+    """Asked before starting: whether the scenario is still being translated for this student."""
+
+    translating: bool
+
+
 class SoloScenarioView(View):
     index: int
     id: str
@@ -211,8 +217,10 @@ class SoloScenarioView(View):
     # teacher's scenario and for one written before openings existed.
     lead: str | None = None
     # The teacher's scenario read in translation: the original, and who translated it.
+    # "untranslated" (no original_text): text is the original because this student's language had
+    # no translation when they started; the page says so.
     original_text: str | None = None
-    translation_origin: Literal["ai", "teacher", "bank"] | None = None
+    translation_origin: Literal["ai", "teacher", "bank", "untranslated"] | None = None
     # The languages of the two texts, for the page's lang attributes.
     text_lang: str | None = None
     original_lang: str | None = None
@@ -511,7 +519,7 @@ class TeacherScenarioView(View):
     lead: str | None = None
     # The student read the teacher's scenario translated: the original beside it.
     original_text: str | None = None
-    translation_origin: Literal["ai", "teacher", "bank"] | None = None
+    translation_origin: Literal["ai", "teacher", "bank", "untranslated"] | None = None
     # The languages of the two texts, for the page's lang attributes.
     text_lang: str | None = None
     original_lang: str | None = None

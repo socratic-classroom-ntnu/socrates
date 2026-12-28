@@ -95,6 +95,8 @@ DEFAULT_TUTOR_GOAL = "協助學生照見自己的立場與理由。"
 PRINCIPLE_HINTS = frozenset({"後果主義", "義務論", "混合"})
 # The teacher's single input is the first scenario, shown to every student as written.
 FIRST_SCENARIO_ID = "s1"
+# translation_origin of a first scenario read as written for lack of a translation.
+UNTRANSLATED = "untranslated"
 # Actions in the spec's table whose transition is not built yet: offered, but answered 501.
 NOT_READY: frozenset[str] = frozenset()
 # States after every scenario is confirmed: the review step (R1) has begun. Talking on after the
@@ -339,6 +341,18 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
             reached[0]["translation_origin"] = progress.translation_origin or "ai"
             reached[0]["text_lang"] = translation.guess_locale(progress.text)
             reached[0]["original_lang"] = translation.guess_locale(original)
+        elif index == 0 and original is not None and progress.translation_origin == UNTRANSLATED:
+            # A student who has since switched to the original's language lacks nothing.
+            if not activities.reads_original(
+                db,
+                activities.TRANSLATION_ACTIVITY,
+                activity.id,
+                "scenario",
+                original,
+                student.locale,
+            ):
+                reached[0]["translation_origin"] = UNTRANSLATED
+                reached[0]["text_lang"] = translation.guess_locale(original)
     confirming = a.state == "confirming"
     label = a.current.principle_label
     final = a.final
@@ -506,9 +520,12 @@ def _first_scenario(
     read = activities.start_reading_translation(
         db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, account.locale
     )
-    if read is None:
-        return Scenario(FIRST_SCENARIO_ID, original)
-    return Scenario(FIRST_SCENARIO_ID, *read)
+    if read is not None:
+        return Scenario(FIRST_SCENARIO_ID, *read)
+    same = activities.reads_original(
+        db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, account.locale
+    )
+    return Scenario(FIRST_SCENARIO_ID, original, None if same else UNTRANSLATED)
 
 
 def start(db, account: Account, activity_id: str, at: float) -> dict:

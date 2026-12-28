@@ -1,0 +1,2 @@
+.waiting { margin: 0; font-size: 14px; line-height: 1.6; text-align: center; }
+.waiting:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

@@ -39,6 +39,7 @@ from app.modules.solo_activity import (
     radar,
     research,
     roster,
+    scenario_wait,
     teacher_attempt,
     translating,
     trials,
@@ -54,6 +55,7 @@ from app.modules.solo_activity.contracts import (
     DecisionFactorsView,
     RadarDimensionUpdate,
     RadarView,
+    ScenarioTranslationView,
     SoloActionBody,
     SoloActivityAnalysisView,
     SoloActivityProgressView,
@@ -147,6 +149,16 @@ def get_solo_activity(activity_id: str, request: Request):
     with transaction() as db:
         current, _ = account(db, request, allow_guest=True)
         return service.activity_view(db, current, activity_id, service.now())
+
+
+@router.get(
+    "/activities/{activity_id}/scenario-translation", response_model=ScenarioTranslationView
+)
+def get_scenario_translation(activity_id: str, request: Request):
+    with transaction() as db:
+        current, _ = account(db, request, allow_guest=True)
+        waiting = scenario_wait.translating(db, current, activity_id, service.now())
+        return {"translating": waiting}
 
 
 @router.post("/activities/{activity_id}/attempt", response_model=SoloAttemptView)

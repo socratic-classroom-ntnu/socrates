@@ -8416,6 +8416,21 @@
         "title": "ScenarioAI",
         "type": "object"
       },
+      "ScenarioTranslationView": {
+        "additionalProperties": false,
+        "description": "Asked before starting: whether the scenario is still being translated for this student.",
+        "properties": {
+          "translating": {
+            "title": "Translating",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "translating"
+        ],
+        "title": "ScenarioTranslationView",
+        "type": "object"
+      },
       "ScreenshotUpload": {
         "additionalProperties": false,
         "properties": {
@@ -10438,7 +10453,8 @@
                 "enum": [
                   "ai",
                   "teacher",
-                  "bank"
+                  "bank",
+                  "untranslated"
                 ],
                 "type": "string"
               },
@@ -11801,7 +11817,8 @@
                 "enum": [
                   "ai",
                   "teacher",
-                  "bank"
+                  "bank",
+                  "untranslated"
                 ],
                 "type": "string"
               },
@@ -19874,6 +19891,48 @@
           }
         },
         "summary": "Rename Radar Dimension",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/scenario-translation": {
+      "get": {
+        "operationId": "get_scenario_translation_api_v2_solo_activities__activity_id__scenario_translation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioTranslationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Scenario Translation",
         "tags": [
           "solo"
         ]

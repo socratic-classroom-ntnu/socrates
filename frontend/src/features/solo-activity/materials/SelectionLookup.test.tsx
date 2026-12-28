@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { api, ApiError, typedApi, type ActivityMaterial } from '../../../contract/classroomClient'
 import { applyLocale } from '../../../i18n'
+import { FinalReview } from '../FinalReview'
 import { ScenarioText } from '../ScenarioText'
 import { SoloSide } from '../SoloSide'
 import { SoloTimeline } from '../SoloTimeline'
@@ -111,6 +113,33 @@ test('a translated scenario: the translation and the original can be looked up, 
   fireEvent.click(screen.getByRole('button', { name: '看原文' }))
   await select(screen.getByText('The trolley problem.'), 'trolley problem')
   expect(offered()).toHaveAccessibleName('查「trolley problem」')
+})
+
+test('the final summary and 再聊聊 can be looked up; the student’s own words in them cannot', async () => {
+  const done = {
+    ...attempt, state: 'talking_after_summary', final_status: 'confirmed',
+    final_summary: {
+      points: [{ text: '你重視整體福祉。', sources: [{ message_id: 'm1', start: 0, quote: '我會拉桿' }] }],
+      trajectory: [{ position: '先救多數人', shift_reason: '', sources: [] }],
+      final_position: '你接受結果論。', reasoning_style: '你常從後果判斷。', open_question: '',
+    },
+    messages: [
+      { id: 'a1', role: 'student', text: '那康德呢？', scenario_index: 0, after_summary: true },
+      { id: 'a2', role: 'tutor', text: '康德談的是定言令式。', scenario_index: 0, after_summary: true },
+    ],
+  } as unknown as SoloAttemptView
+  render(<SoloSide activityId="a-1" ended={false} scenario={scenario} onTalk={jest.fn()} studentName="小安">
+    {() => <MemoryRouter><FinalReview view={done} pending={false} perform={jest.fn()} /></MemoryRouter>}
+  </SoloSide>)
+  await act(async () => { await Promise.resolve() })
+  for (const [text, words] of [['你重視整體福祉。', '整體福祉'], ['先救多數人', '多數人'], ['你接受結果論。', '結果論'], ['康德談的是定言令式。', '定言令式']]) {
+    await select(screen.getByText(text), words)
+    expect(offered()).toHaveAccessibleName(`查「${words}」`)
+  }
+  for (const [text, words] of [[/我會拉桿/, '拉桿'], ['那康德呢？', '康德']] as const) {
+    await select(screen.getByText(text), words)
+    expect(offered()).toBeNull()
+  }
 })
 
 test('words in a material shown as text can be looked up, across its paragraphs too', async () => {

@@ -12,6 +12,9 @@ const SETTLE = 200
 /** A tap on the button clears the selection on a phone before its click arrives (ms). */
 const TAP = 500
 
+/** Before anything is touched: whether this device is used with a finger. */
+const byFinger = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
+
 const typing = (element: Element | null) => element instanceof HTMLElement && element.matches('input, textarea, select, [contenteditable="true"]')
 
 type Props = {
@@ -28,7 +31,7 @@ export function SelectionLookup({ studentName, onLookUp }: Props) {
   const [found, setFound] = useState<SelectedWords | null>(null)
   const [spot, setSpot] = useState<Spot | null>(null)
   const button = useRef<HTMLElement | null>(null)
-  const touch = useRef(false)
+  const touch = useRef(byFinger())
   const sent = useRef(false)
   const before = useRef<HTMLElement | null>(null)
 

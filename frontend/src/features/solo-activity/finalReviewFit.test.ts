@@ -55,3 +55,11 @@ test('the root element is painted in the dialogue paper colour, not only the bod
 test('on a phone the final card buttons follow its content instead of covering it', () => {
   expect(css.slice(phoneStart)).toContain('.solo-final .solo-viewpoint__actions { position: static; }')
 })
+
+// 同一句說明會出現在淺色卡片和深綠的整理列；整理列上用深字會跟底色一樣，完全看不見。
+test('the note that no next scenario could be written is light on the dark bar', () => {
+  const colours = [...css.matchAll(/([^{}]*)\{([^}]*)\}/g)]
+    .filter(([, selector]) => selector.split(',').some(one => one.trim() === '.solo-review .solo-final__note'))
+    .flatMap(([, , body]) => body.match(/(?<![-\w])color: [^;]+/g) ?? [])
+  expect(colours.at(-1)).toBe('color: var(--ui-color-on-dark-soft)')
+})

@@ -33,8 +33,9 @@ import json
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
 
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
@@ -56,9 +57,21 @@ UPLOAD_PATH = re.compile(r"^/api/v2/courses/[^/]+/activity-materials/upload$")
 UPLOAD_REQUEST_LIMIT = 21 * 1024 * 1024
 # A page's HTML read for its text: the rest of a larger page is not parsed.
 HTML_LIMIT = draft_materials.LINK_BYTES
+# The most fetched for a page a student opens from a search, a PDF included (a teacher's link may
+# be up to PDF_LIMIT). Of a long article only the first HTML_LIMIT is parsed.
+FOUND_PAGE_LIMIT = 6 * 1024 * 1024
 TEXT_LIMIT = 60_000
 PDF_TEXT_PAGES = 300
 READ_SECONDS = 25.0
+# Parsing a page's HTML is slow Python: many at once would hold up every other request of this
+# process. Found pages (a whole class may open one together) are parsed FOUND_PARSERS at a time, and
+# one not done within PARSE_SECONDS, waiting included, is refused as busy. A teacher's link has its
+# own thread, so it never waits behind the students. Neither uses the loop's default executor, which
+# name lookups need.
+FOUND_PARSERS = 2
+PARSE_SECONDS = 15.0
+_found_parsers = ThreadPoolExecutor(FOUND_PARSERS, thread_name_prefix="found-page")
+_link_parser = ThreadPoolExecutor(1, thread_name_prefix="teacher-link")
 UNATTACHED_SECONDS = 2 * 24 * 3600
 # 試答's copies of the editor's materials: one sitting, then gone.
 TRIAL_SECONDS = 24 * 3600
@@ -163,8 +176,9 @@ def frame_allowed(headers: dict[str, str], page_url: str, origin: str | None = N
                 return False
     if found:
         return True
-    option = headers.get("x-frame-options", "").strip().lower()
-    return not (option in ("deny", "sameorigin") or option.startswith("allow-from"))
+    # Sent twice, the header reads "SAMEORIGIN, SAMEORIGIN"; any one of them refuses.
+    options = [o.strip().lower() for o in headers.get("x-frame-options", "").split(",")]
+    return not any(o in ("deny", "sameorigin") or o.startswith("allow-from") for o in options)
 
 
 def _host(url: str) -> str:
@@ -208,8 +222,35 @@ def _paragraphs(material: Material, title: str) -> str:
     return draft_materials._clean("\n".join(lines))[:TEXT_LIMIT]
 
 
-async def read_link(url: str) -> tuple[dict[str, Any], bytes | None]:
-    """The row's fields for a pasted link, and a linked PDF's bytes."""
+def _lines(text: str) -> list[str]:
+    return [line.strip() for line in text.split("\n") if line.strip()]
+
+
+def _page_text(fetched: draft_materials.Fetched) -> tuple[str, str]:
+    """(title, main text) of an HTML page. Runs in one of the parser threads."""
+    page = draft_materials.Fetched(fetched.url, fetched.content_type, fetched.body[:HTML_LIMIT])
+    host = _host(fetched.url)
+    material = draft_materials.html_material(Material(kind="url", index=0, name=host), page)
+    title = material.name or host
+    return title, _paragraphs(material, title) if material.ok else ""
+
+
+async def _parse(fetched: draft_materials.Fetched, found: bool) -> tuple[str, str]:
+    loop = asyncio.get_running_loop()
+    if not found:
+        return await loop.run_in_executor(_link_parser, _page_text, fetched)
+    try:
+        # Giving up takes a page still waiting out of the line; one being parsed is finished.
+        return await asyncio.wait_for(
+            loop.run_in_executor(_found_parsers, _page_text, fetched), PARSE_SECONDS
+        )
+    except TimeoutError:
+        raise DomainError("MATERIAL_BUSY", 503) from None
+
+
+async def read_link(url: str, *, found: bool = False) -> tuple[dict[str, Any], bytes | None]:
+    """The row's fields for a pasted link, and a linked PDF's bytes. found: a page a search found
+    (read_page), under its own size limit and tried once more when the site was not reached."""
     try:
         target, _, _ = draft_materials.checked_url(url)
     except LinkRefused:
@@ -218,7 +259,12 @@ async def read_link(url: str) -> tuple[dict[str, Any], bytes | None]:
     if video:
         return await _youtube(target, video), None
     try:
-        fetched = await asyncio.wait_for(draft_materials.fetch(target, PDF_LIMIT), READ_SECONDS)
+        reading = (
+            _fetch_found(target, FOUND_PAGE_LIMIT)
+            if found
+            else draft_materials.fetch(target, PDF_LIMIT)
+        )
+        fetched = await asyncio.wait_for(reading, READ_SECONDS)
     except LinkRefused as refused:
         if refused.note == "blocked":
             raise DomainError("MATERIAL_LINK_BLOCKED", 422) from None
@@ -241,14 +287,7 @@ async def read_link(url: str) -> tuple[dict[str, Any], bytes | None]:
     if kind in ("text/html", "application/xhtml+xml") or (
         not kind and b"<html" in fetched.body[:2048].lower()
     ):
-        page = draft_materials.Fetched(
-            fetched.url, fetched.content_type, fetched.body[:HTML_LIMIT], None
-        )
-        material = draft_materials.html_material(
-            Material(kind="url", index=0, name=_host(fetched.url)), page
-        )
-        title = material.name or _host(fetched.url)
-        text = _paragraphs(material, title) if material.ok else ""
+        title, text = await _parse(fetched, found)
     elif kind.startswith("text/"):
         title = _file_title(fetched.url)
         text = draft_materials._clean(draft_materials.decode_text(fetched.body[:HTML_LIMIT]))
@@ -265,6 +304,60 @@ async def read_link(url: str) -> tuple[dict[str, Any], bytes | None]:
         "url": fetched.url if embed else target,
         "text": text,
     }, None
+
+
+async def _fetch_found(url: str, limit: int) -> draft_materials.Fetched:
+    """One more try when the site was never reached (a slow name lookup); a site that answered
+    with a refusal is not asked again."""
+    try:
+        return await draft_materials.fetch(url, limit)
+    except LinkRefused as refused:
+        if not refused.unreached:
+            raise
+    return await draft_materials.fetch(url, limit)
+
+
+def _narrow(url: str) -> str:
+    """The page laid out for a narrow column: Wikipedia's own phone layout, in the same language
+    and script (its m. addresses now lead back to the wide page)."""
+    parts = urlsplit(url)
+    if not (parts.hostname or "").lower().endswith(".wikipedia.org"):
+        return url
+    query = [(k, v) for k, v in parse_qsl(parts.query) if k != "useformat"]
+    return parts._replace(query=urlencode([*query, ("useformat", "mobile")])).geturl()
+
+
+async def read_page(url: str) -> dict[str, Any]:
+    """A page a search found, for the student to read beside the dialogue. Nothing is kept.
+
+    ``url`` must come from what the server kept, never from the request. The same reading as a
+    teacher's link: a frame when the page's headers allow it, YouTube's player, otherwise its
+    main text; ``none`` when it cannot be read or shown. The text comes with a frame too, for
+    when the frame stays blank."""
+    shown: dict[str, Any] = {
+        "display": "none",
+        "frame_url": None,
+        "video_id": None,
+        "paragraphs": [],
+    }
+    try:
+        fields, _ = await read_link(_narrow(url), found=True)
+    except DomainError as refused:
+        if refused.code == "MATERIAL_BUSY":  # worth trying again, unlike the others
+            raise
+        return shown
+    shown["paragraphs"] = _lines(fields.get("text", ""))
+    if fields["display"] == "youtube":
+        shown.update(display="youtube", video_id=fields["video_id"])
+    elif fields["display"] == "embed" and _host(fields["url"]) != _host(_public_origin()):
+        # Never this site itself: allow-scripts with allow-same-origin would undo the sandbox.
+        # The section the link points at (#…) is not part of what was fetched: put back.
+        section = urlsplit(url).fragment
+        frame_url = urlsplit(fields["url"])._replace(fragment=section).geturl()
+        shown.update(display="embed", frame_url=frame_url)
+    elif shown["paragraphs"]:
+        shown["display"] = "reader"
+    return shown
 
 
 # ---- rows ----
@@ -530,13 +623,12 @@ def view(row: ActivityMaterial) -> dict[str, Any]:
 def reader_view(row: ActivityMaterial) -> dict[str, Any]:
     if row.display != "reader":
         raise DomainError("MATERIAL_NOT_FOUND", 404)
-    paragraphs = [line.strip() for line in row.text.split("\n") if line.strip()]
     return {
         "id": row.id,
         "title": row.title,
         "url": row.url,
         "fetched_at": row.fetched_at,
-        "paragraphs": paragraphs,
+        "paragraphs": _lines(row.text),
     }
 
 

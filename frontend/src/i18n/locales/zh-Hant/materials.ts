@@ -61,6 +61,15 @@ export default {
     loading: '正在打開…',
     failed: '這份資料暫時打不開。',
   },
+  page: {
+    loading: '正在打開網頁…',
+    failed: '這個網頁暫時打不開。',
+    asText: '閱讀模式',
+    asPage: '原版面',
+    blank: '看不到內容的話，改用「閱讀模式」。',
+    blockedTitle: '這個網站不能在這裡開',
+    blockedBody: '可以按上方的「開原網頁」，在新分頁看。',
+  },
   pdf: {
     toolbar: 'PDF 工具列',
     prev: '上一頁',
@@ -127,7 +136,8 @@ export default {
   experts: {
     title: '專家怎麼說',
     hint: '不同立場並列，不判斷誰對',
-    original: '看原文',
+    open: '在這裡看',
+    back: '回到專家怎麼說',
     loading: '正在搜尋對這個議題發表過看法的人…',
     note: '每一位都附上搜尋到的原始網頁；看法是 AI 依網頁整理的，請以原文為準。',
   },

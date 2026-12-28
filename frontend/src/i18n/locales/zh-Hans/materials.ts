@@ -55,6 +55,15 @@ const materials: Shape<typeof zhHant> = {
     loading: '正在打开…',
     failed: '这份资料暂时打不开。',
   },
+  page: {
+    loading: '正在打开网页…',
+    failed: '这个网页暂时打不开。',
+    asText: '阅读模式',
+    asPage: '原版面',
+    blank: '看不到内容的话，改用“阅读模式”。',
+    blockedTitle: '这个网站不能在这里打开',
+    blockedBody: '可以点上方的“打开原网页”，在新标签页看。',
+  },
   pdf: { toolbar: 'PDF 工具栏', prev: '上一页', next: '下一页', zoomOut: '缩小', zoomIn: '放大', fitWidth: '适合宽度', pages: '{{title}}，可上下滚动', page: '第 {{number}} 页', position: '{{current}} / {{total}}' },
   search: {
     title: '查一查',
@@ -111,7 +120,8 @@ const materials: Shape<typeof zhHant> = {
   experts: {
     title: '专家怎么说',
     hint: '不同立场并列，不判断谁对',
-    original: '看原文',
+    open: '在这里看',
+    back: '回到专家怎么说',
     loading: '正在搜索对这个议题发表过看法的人…',
     note: '每一位都附上搜索到的原始网页；看法是 AI 依网页整理的，请以原文为准。',
   },

@@ -16,6 +16,7 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     Body,
+    Path,
     Query,
     Request,
     Response,
@@ -65,6 +66,7 @@ from app.modules.solo_activity.contracts import (
     SoloCourseRosterView,
     SoloSearchBody,
     SoloSearchList,
+    SoloSearchPageView,
     SoloSearchView,
     TeacherTranscriptView,
     TranscriptTranslate,
@@ -208,6 +210,21 @@ async def search(activity_id: str, body: SoloSearchBody, request: Request):
         current, _ = account(db, request, mutation=True, allow_guest=True)
         prepared = research.prepare(db, current, activity_id, body, service.now())
     return await research.run(prepared, service.now)
+
+
+@router.get(
+    "/activities/{activity_id}/searches/{search_id}/experts/{position}/page",
+    response_model=SoloSearchPageView,
+)
+async def expert_page(
+    activity_id: str, search_id: str, position: Annotated[int, Path(ge=0, le=50)], request: Request
+):
+    """The page behind one 專家怎麼說 card, to read beside the dialogue. No address is taken from
+    the request; the page is fetched outside the transaction that checked it is the student's."""
+    with transaction() as db:
+        current, _ = account(db, request, allow_guest=True)
+        page = research.expert_page(db, current, activity_id, search_id, position, service.now())
+    return await research.read_page(page)
 
 
 @router.get("/activities/{activity_id}/progress", response_model=SoloActivityProgressView)

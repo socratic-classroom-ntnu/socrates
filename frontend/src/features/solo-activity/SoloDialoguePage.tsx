@@ -101,8 +101,13 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const location = useLocation()
   const navigate = useNavigate()
   const routeState = location.state as { resumed?: boolean; attemptId?: string } | null
-  const resumed = routeState?.resumed === true
   const { activityId = '' } = useParams()
+  const [continued, setContinued] = useState<string | null>(null)
+  const resumed = routeState?.resumed === true && continued !== activityId
+  // 正在讀的網頁（useBackCloses）會多一筆帶著同樣 state 的瀏覽紀錄：退回哪一筆就清哪一筆。
+  useEffect(() => {
+    if (routeState?.resumed === true && !resumed) navigate(location.pathname + location.search, { replace: true, state: null })
+  }, [routeState, resumed, navigate, location.pathname, location.search])
   const activity = useResource<SoloActivityView>(frame ? null : `/solo/activities/${activityId}`)
   // 活動頁帶進來的 attemptId 讓 attempt 的 GET 跟活動的 GET 同時發出，不必等活動回來才知道 id。
   // 只帶 id、不帶資料：history state 在重新整理、上一頁後原封不動回來，內容一律以伺服器現在的為準。
@@ -294,7 +299,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
 
   /** The first message of a scenario is the student's own answer; the same action carries it. */
   async function sendMessage(body: SoloSendMessageBody) {
-    if (resumed) navigate(location.pathname + location.search, { replace: true, state: null })
+    if (resumed) setContinued(activityId)
     return sendWithSaveCheck('send_message', body, { text: body.text, first: view!.state === 'answering' })
   }
 

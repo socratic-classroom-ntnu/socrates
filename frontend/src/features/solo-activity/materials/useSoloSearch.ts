@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, typedApi } from '../../../contract/classroomClient'
 import { errorCode } from '../../../i18n/errors'
 import type { components } from '../../../contract/classroomTypes'
+import type { FoundPageLink } from './FoundPage'
 
 export type SoloSearch = components['schemas']['SoloSearchView']
 export type SoloSearchList = components['schemas']['SoloSearchList']
@@ -15,6 +16,9 @@ export type SearchProblem = 'failed' | 'limit' | 'unavailable' | 'ended'
 /** The longest query the backend takes (SEARCH_QUERY_LIMIT in its contracts). */
 export const SEARCH_QUERY_LIMIT = 200
 
+/** A page of the results opened over them: which card, and how far the results were scrolled. */
+export type OpenedPage = FoundPageLink & { searchId: string; position: number; scroll: number }
+
 export type SoloSearchState = {
   list: SoloSearchList | null
   current: SoloSearch | null
@@ -27,6 +31,11 @@ export type SoloSearchState = {
   run(request: SearchRequest): void
   cancel(): void
   show(search: SoloSearch | null): void
+  /** The page open over the results; kept here so it is still open after a switch of tabs or
+   * the phone's sheet closing. Another search or 返回 to 查一查 closes it. */
+  page: OpenedPage | null
+  openExpert(search: SoloSearch, position: number, scroll: number): void
+  closePage(): void
 }
 
 const PROBLEMS: Record<string, SearchProblem> = {
@@ -53,6 +62,7 @@ export function useSoloSearch(activityId: string): SoloSearchState {
   const [pending, setPending] = useState<SearchRequest | null>(null)
   const [problem, setProblem] = useState<SearchProblem | null>(null)
   const [last, setLast] = useState<SearchRequest | null>(null)
+  const [page, setPage] = useState<OpenedPage | null>(null)
   const running = useRef<AbortController | null>(null)
   // Each reopening's reread gets the next number; only the latest may land. Another show, 返回 or a
   // new search takes a number too, so an earlier reread (even of the same search) is dropped.
@@ -73,6 +83,7 @@ export function useSoloSearch(activityId: string): SoloSearchState {
     const controller = new AbortController()
     running.current = controller
     reread.current += 1
+    setPage(null)
     setPending(request)
     setProblem(null)
     setLast(request)
@@ -107,7 +118,22 @@ export function useSoloSearch(activityId: string): SoloSearchState {
     setPending(null)
   }, [])
 
+  const openExpert = useCallback((search: SoloSearch, position: number, scroll: number) => {
+    const expert = search.experts[position]
+    if (!expert) return
+    const { url, title, outlet } = expert
+    setPage({
+      url, title, outlet, searchId: search.id, position, scroll,
+      load: signal => typedApi('/solo/activities/{activity_id}/searches/{search_id}/experts/{position}/page', 'GET', {
+        path: { activity_id: activityId, search_id: search.id, position },
+        signal,
+      }),
+    })
+  }, [activityId])
+  const closePage = useCallback(() => setPage(null), [])
+
   const show = useCallback((search: SoloSearch | null) => {
+    setPage(null)
     setProblem(null)
     const ticket = ++reread.current
     if (search === null) {
@@ -130,5 +156,5 @@ export function useSoloSearch(activityId: string): SoloSearchState {
   // The AI cannot search now (none set for 我的練習, or a connection without web search): known
   // from the list, before the student types, and not only after a search is refused.
   const available = list?.available !== false
-  return { list, current, pending, problem, last, available, run, cancel, show }
+  return { list, current, pending, problem, last, available, run, cancel, show, page, openExpert, closePage }
 }

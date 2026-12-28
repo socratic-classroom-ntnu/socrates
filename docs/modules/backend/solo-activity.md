@@ -69,7 +69,7 @@
 
 ## 查一查結果的網頁
 
-- `GET /solo/activities/{id}/searches/{search_id}/{listed}/{position}/page`：讀某一筆結果的網頁，讓學生在站上看。`listed` 是 `experts`（專家怎麼說的卡）或 `sources`（其他查詢的網頁結果）。請求只指名「哪一次查詢、哪一份清單的第幾筆」，不收網址；只有這位學生自己在這個活動查到、已存下來的網址會被讀。別人的查詢、別的活動、沒有的那一筆都是 404 `SOLO_SEARCH_NOT_FOUND`；活動結束後是 409 `ACTIVITY_ENDED`；每人每小時 60 次（`PAGES_HOURLY`）。
+- `GET /solo/activities/{id}/searches/{search_id}/{listed}/{position}/page`：讀某一筆結果的網頁，讓學生在站上看。`listed` 是 `experts`（專家怎麼說的卡）或 `sources`（其他查詢的網頁結果）。請求只指名「哪一次查詢、哪一份清單的第幾筆」，不收網址；只有這位學生自己在這個活動查到、已存下來的網址會被讀。別人的查詢、別的活動、沒有的那一筆都是 404 `SOLO_SEARCH_NOT_FOUND`；活動結束後是 409 `ACTIVITY_ENDED`（查詢清單的 `ended` 會先告訴畫面，結果直接連到原文）；每人每小時 60 次（`PAGES_HOURLY`）。
 - 讀法與老師加連結相同（`course_management/materials.py` 的 `read_link`）：只連公開位址、每次轉址都再檢查、有時間上限；大小上限較小（`FOUND_PAGE_LIMIT`，6 MB）。根本沒連上（查不到名稱、連不上）才自動再試一次。內容不存。
 - 解析網頁同時最多 2 頁（每個 process，`FOUND_PARSERS`），用自己的執行緒；連等待超過 15 秒回 503 `MATERIAL_BUSY`，學生可以再試。老師加連結另有一條，不會排在學生後面。
 - 可不可以放進框，每次都看那一頁當下的標頭（`frame_allowed`）；網站之後改成不准嵌入，就會自動改回純文字。本站自己的網址不放進框。

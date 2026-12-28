@@ -991,9 +991,12 @@ class SoloSearchList(View):
     """used: counted searches of this activity; in 我的練習, of every start of this topic.
     available: whether the AI this activity runs on can search the web now (a course's own
     connection, or the 系統 AI for 我的練習); False shows why 查一查 cannot be used before the
-    student types."""
+    student types.
+    ended: the activity takes no more searches and reads no more pages; what was found stays
+    listed, with its links."""
 
     limit: int
     used: int
     available: bool
+    ended: bool
     items: list[SoloSearchView]

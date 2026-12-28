@@ -54,7 +54,7 @@ export function searchStops({ list, problem, available }: SoloSearchState) {
   return {
     usedUp: problem === 'limit' || (list !== null && list.used >= list.limit),
     unavailable: problem === 'unavailable' || !available,
-    ended: problem === 'ended',
+    ended: problem === 'ended' || Boolean(list?.ended),
   }
 }
 
@@ -109,6 +109,7 @@ export function useSoloSearch(activityId: string): SoloSearchState {
       const next = (code && PROBLEMS[code]) || 'failed'
       setProblem(next)
       if (next === 'limit') setList(before => before && { ...before, used: before.limit })
+      if (next === 'ended') setList(before => before && { ...before, ended: true })
     }).finally(() => {
       if (running.current !== controller) return
       running.current = null
@@ -131,6 +132,10 @@ export function useSoloSearch(activityId: string): SoloSearchState {
       load: signal => typedApi('/solo/activities/{activity_id}/searches/{search_id}/{listed}/{position}/page', 'GET', {
         path: { activity_id: activityId, search_id: search.id, listed, position },
         signal,
+      }).catch(error => {
+        // Ended meanwhile: behind this page the results become links to their originals.
+        if (errorCode(error) === 'ACTIVITY_ENDED') setList(before => before && { ...before, ended: true })
+        throw error
       }),
     })
   }, [activityId])

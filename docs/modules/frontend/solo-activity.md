@@ -84,3 +84,4 @@
 - 瀏覽器不會告訴頁面框被網站擋掉（只看到空白或破圖示），所以 `embed` 有正文時，上方可以切到「閱讀模式」，下方提示「看不到內容的話」。
 - 框的 sandbox 沒有 `allow-top-navigation`，也不能開新分頁（老師選的網頁可以）。
 - 開哪一筆由 `useSoloSearch` 的 `openFound(search, listed, position)` 決定：`listed` 是 `experts`（專家的卡）或 `sources`（其他查詢的結果）。老師試答與「我的練習」走同一套。
+- 活動結束後不再代讀網頁：同一張卡（`FoundCard.tsx`）改成直接連到原文的連結，另開分頁。清單的 `ended`（打開舊紀錄時會重讀）或任何一次 `ACTIVITY_ENDED` 都會讓它切換。

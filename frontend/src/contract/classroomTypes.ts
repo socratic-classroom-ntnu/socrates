@@ -226,7 +226,7 @@ export interface components { schemas: {
   "SoloSearchBody": { "kind": "free" | "news" | "experts" | "opposing" | "terms"; "query": string; "after"?: (string | null) };
   "SoloSearchDigestView": { "lead": string; "points": Array<components["schemas"]["SoloSearchPointView"]>; "think": string };
   "SoloSearchExpertView": { "name": string; "identity": string; "view": string; "url": string; "outlet": string; "title": string };
-  "SoloSearchList": { "limit": number; "used": number; "available": boolean; "items": Array<components["schemas"]["SoloSearchView"]> };
+  "SoloSearchList": { "limit": number; "used": number; "available": boolean; "ended": boolean; "items": Array<components["schemas"]["SoloSearchView"]> };
   "SoloSearchMaterialView": { "material_id": string; "title": string; "excerpt": string };
   "SoloSearchPageView": { "url": string; "title": string; "outlet": string; "display": "embed" | "youtube" | "reader" | "none"; "frame_url": (string | null); "video_id": (string | null); "paragraphs": Array<string> };
   "SoloSearchPointView": { "label": string; "text": string };
@@ -519,7 +519,7 @@ export interface requestComponents { schemas: {
   "SoloSearchBody": { "kind"?: "free" | "news" | "experts" | "opposing" | "terms"; "query"?: string; "after"?: (string | null) };
   "SoloSearchDigestView": { "lead": string; "points": Array<requestComponents["schemas"]["SoloSearchPointView"]>; "think": string };
   "SoloSearchExpertView": { "name": string; "identity": string; "view": string; "url": string; "outlet": string; "title": string };
-  "SoloSearchList": { "limit": number; "used": number; "available": boolean; "items": Array<requestComponents["schemas"]["SoloSearchView"]> };
+  "SoloSearchList": { "limit": number; "used": number; "available": boolean; "ended": boolean; "items": Array<requestComponents["schemas"]["SoloSearchView"]> };
   "SoloSearchMaterialView": { "material_id": string; "title": string; "excerpt": string };
   "SoloSearchPageView": { "url": string; "title": string; "outlet": string; "display": "embed" | "youtube" | "reader" | "none"; "frame_url": (string | null); "video_id": (string | null); "paragraphs": Array<string> };
   "SoloSearchPointView": { "label": string; "text": string };

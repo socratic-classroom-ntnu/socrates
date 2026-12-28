@@ -300,7 +300,7 @@ HANDOUT_PAGE = (
 
 @pytest.fixture
 def handout(client, monkeypatch):
-    """Adds the 第 3 週講義 link to an activity, ticked or not, as the teacher; returns its id."""
+    """Adds the 第 3 週講義 link to an activity, visible or hidden, as the teacher; returns its id."""
     served = {HANDOUT_URL: ("text/html", HANDOUT_PAGE, {})}
 
     async def fetch(url, limit=draft_materials.LINK_BYTES, *, follow=True):

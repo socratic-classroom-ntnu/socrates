@@ -39,9 +39,10 @@ type Props = {
 
 /**
  * 給學生看的資料 (V1-15): upload a PDF or paste a link; the server says how students will see it.
- * Each one has a 給學生看 tick, ticked when it is added (AI 出題's PDFs and links too): untick
- * one students should not open (a handout with the answers) and AI 出題 can still have read it.
- * × takes one out (復原 for UNDO_MS). Nothing here is saved to the activity until the editor's save
+ * Whatever is added here is for students (AI 出題's PDFs and links too). × takes one out (復原 for
+ * UNDO_MS), and AI 出題 can still read its own copy. One saved as hidden (visible: false) while the
+ * card still had a choice, perhaps the answers, stays hidden and says so: to show it, the teacher
+ * takes it out and adds it again. Nothing here is saved to the activity until the editor's save
  * button sends the whole list, and the materials are deleted when the activity ends.
  */
 export function MaterialsCard({
@@ -123,10 +124,6 @@ export function MaterialsCard({
       : t('teacher.pdfMeta', { count: item.page_count ?? 0 })
   }
 
-  function show(item: ActivityMaterial, visible: boolean) {
-    onChange(latest.current.map(other => other.id === item.id ? { ...other, visible } : other))
-  }
-
   function remove(item: ActivityMaterial) {
     const index = items.findIndex(other => other.id === item.id)
     onChange(items.filter(other => other.id !== item.id))
@@ -185,12 +182,8 @@ export function MaterialsCard({
               <strong>{item.title}</strong>
               {meta(item) && <span className={styles.meta}>{meta(item)}</span>}
               {status(item) && <span className={styles.statusReader}><LockIcon />{status(item)}</span>}
+              {!item.visible && <span className={styles.meta}>{t('teacher.hidden')}</span>}
             </span>
-            <label className={styles.visible}>
-              <input type="checkbox" checked={item.visible} disabled={readOnly || Boolean(busy) || locked}
-                onChange={event => show(item, event.target.checked)} />
-              {t('teacher.visible')}
-            </label>
             {!readOnly && <IconButton tone="quiet" className={styles.remove} label={t('teacher.remove', { title: item.title })}
               disabled={Boolean(busy) || locked} onClick={() => remove(item)}><CloseIcon size={16} /></IconButton>}
           </li>)}

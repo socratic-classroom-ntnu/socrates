@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const materials: Shape<typeof zhHant> = {
   teacher: {
     title: 'Materiales para el alumnado',
-    intro: 'Los materiales marcados con «Mostrar al alumnado» aparecen en la pestaña «Materiales del docente» de los estudiantes y se borran cuando termina la actividad.',
+    intro: 'Los materiales que agregues aquí aparecen en la pestaña «Materiales del docente» de los estudiantes y se borran cuando termina la actividad.',
     urlLabel: 'Pega un enlace',
     urlPlaceholder: 'Pega un enlace (página web o YouTube)',
     addLink: 'Añadir enlace',
@@ -20,7 +20,7 @@ const materials: Shape<typeof zhHant> = {
     pdfLinkMeta_other: 'PDF · {{count}} páginas · {{source}}',
     showReader: 'El sitio no permite incrustarlo; se mostrará en modo lectura',
     showUnreadable: 'El sitio no permite incrustarlo ni se pudo leer su texto: el alumnado solo podrá abrir el original',
-    visible: 'Mostrar al alumnado',
+    hidden: 'El alumnado no lo ve',
     remove: 'Quitar «{{title}}»',
     tooMany: 'El límite es {{count}} por actividad.',
     removedOne: 'Se quitó «{{title}}»',

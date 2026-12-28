@@ -6,7 +6,7 @@ import { ActivityEditorPage } from './ActivityEditorPage'
 import { type DraftMaterials, loadActivityDraft, memoryKV, saveActivityDraft, setDraftBackend } from './draftStorage'
 import { emptyForm, fromDraft } from './editorState'
 
-// 恢復這台裝置暫存的內容時，「給學生看的資料」也要回來：哪幾份、順序、「給學生看」勾選。
+// 恢復這台裝置暫存的內容時，「給學生看的資料」也要回來：哪幾份、順序；以前設成學生看不到的，仍然看不到。
 // 檔案本身在伺服器上（還沒存進活動的只留 2 天），本機只記 id；已經不在的要說是哪幾份。
 // 這頁很大，用文字和標籤找，不用整頁的 role 查詢。
 
@@ -78,19 +78,18 @@ async function restore() {
   await screen.findByText('恢復')
   await press('恢復')
 }
-const rows = () => within(document.querySelector('[aria-labelledby="editor-materials"]') as HTMLElement).queryAllByLabelText('給學生看')
-  .map(tick => [tick.closest('li')?.querySelector('strong')?.textContent, (tick as HTMLInputElement).checked])
+const rows = () => within(document.querySelector('[aria-labelledby="editor-materials"]') as HTMLElement).queryAllByRole('listitem')
+  .map(row => [row.querySelector('strong')?.textContent, within(row).queryByText('學生看不到') === null])
 const puts = (calls: { key: string; body: unknown }[]) => calls.filter(call => /^PUT .*\/materials$/.test(call.key)).map(call => (call.body as { items: unknown }).items)
 const where = () => screen.getByTestId('where').textContent
 
-test('files added to a new activity come back after a reload, with their order and ticks, and are saved', async () => {
+test('files added to a new activity come back after a reload, in their order, and are saved for students', async () => {
   openNew()
   fireEvent.change(await screen.findByLabelText(/^活動名稱/), { target: { value: '我寫到一半的' } })
   const pdf = (name: string) => new File(['%PDF-1.4'], name, { type: 'application/pdf' })
   await act(async () => { fireEvent.change(screen.getByTestId('material-file'), { target: { files: [pdf('b.pdf'), pdf('a.pdf')] } }) })
   await waitFor(() => expect(rows()).toHaveLength(2))
-  fireEvent.click(screen.getAllByLabelText('給學生看')[0])
-  await waitFor(async () => expect((await loadActivityDraft(NEW))?.materials?.items.map(item => item.visible)).toEqual([false, true]))
+  await waitFor(async () => expect((await loadActivityDraft(NEW))?.materials?.items.map(item => item.visible)).toEqual([true, true]))
 
   cleanup()
   // 時間另外補上，存檔才過得了檢查
@@ -98,9 +97,9 @@ test('files added to a new activity come back after a reload, with their order a
   const calls = openNew({ 'POST /courses/c-1/activities': view('a-9'), 'GET /activities/a-9': view('a-9'), ...server('a-9', [], ['a', 'b']) })
   await restore()
   expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('我寫到一半的')
-  expect(rows()).toEqual([['b.pdf', false], ['a.pdf', true]])
+  expect(rows()).toEqual([['b.pdf', true], ['a.pdf', true]])
   await press('儲存至活動列表')
-  expect(puts(calls)).toEqual([[{ id: 'b', visible: false }, { id: 'a', visible: true }]])
+  expect(puts(calls)).toEqual([[{ id: 'b', visible: true }, { id: 'a', visible: true }]])
 })
 
 test('files alone, with nothing written yet, are kept and offered too', async () => {
@@ -135,7 +134,7 @@ test('one the server turns out not to have: the rest is saved, nothing is publis
 })
 
 test('an existing activity: the draft goes on top of its list, whichever arrives first', async () => {
-  // Before the reload: 'removed' taken out, 'hidden' unticked and moved last, 'added' uploaded.
+  // Before the reload: 'removed' taken out, 'hidden' made hidden and moved last, 'added' uploaded.
   await save(EDIT, written, kept([material('added'), material('hidden', false)], { hidden: 0, removed: 0 }))
   const routes = server('a-1', [material('hidden'), material('removed'), material('elsewhere')], ['added'])
   let arrive!: () => void
@@ -149,6 +148,24 @@ test('an existing activity: the draft goes on top of its list, whichever arrives
   await press('儲存變更')
   expect(puts(calls)).toEqual([[{ id: 'added', visible: true }, { id: 'hidden', visible: false }, { id: 'elsewhere', visible: true }]])
   expect(await loadActivityDraft(EDIT)).toBeNull()
+})
+
+test('one saved as hidden stays hidden when the list is changed and saved', async () => {
+  const calls = openEdit(server('a-1', [material('handout'), material('answers', false)], ['new']))
+  await waitFor(() => expect(rows()).toEqual([['handout.pdf', true], ['answers.pdf', false]]))
+  await act(async () => { fireEvent.change(screen.getByTestId('material-file'), { target: { files: [new File(['%PDF-1.4'], 'new.pdf', { type: 'application/pdf' })] } }) })
+  await waitFor(() => expect(rows()).toHaveLength(3))
+  await press('儲存變更')
+  expect(puts(calls)).toEqual([[{ id: 'handout', visible: true }, { id: 'answers', visible: false }, { id: 'new', visible: true }]])
+})
+
+test('a restored draft never shows students one that is hidden on the server', async () => {
+  await save(EDIT, written, kept([material('answers', true)], { answers: 0 }))
+  const calls = openEdit(server('a-1', [material('answers', false)]))
+  await restore()
+  await waitFor(() => expect(rows()).toEqual([['answers.pdf', false]]))
+  await press('儲存變更')
+  expect(puts(calls)).toEqual([[{ id: 'answers', visible: false }]])
 })
 
 test('an existing activity whose list could not be read keeps the draft’s files, and saving reads it again', async () => {
@@ -356,7 +373,7 @@ test('the note alone comes back without asking; the list stays as another device
   expect(await screen.findByText(AGAIN)).toBeInTheDocument()
   cleanup()
 
-  // Elsewhere: the order changed, 'a' unticked, 'removed' put back.
+  // Elsewhere: the order changed, 'a' hidden, 'removed' put back.
   const calls = openEdit({ ...server('a-1', [material('b'), material('removed'), material('a', false)]), 'POST /activities/a-1/publish': view('a-1') })
   expect(await screen.findByText(AGAIN)).toBeInTheDocument()
   expect(screen.queryByText('恢復')).not.toBeInTheDocument()

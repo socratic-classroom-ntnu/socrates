@@ -5,7 +5,7 @@ import type { ActivityForm } from './editorState'
 // 編輯器的本機未完成暫存：只在這台裝置、這個帳號，7 天後過期。和後端的「草稿」是兩回事。
 // materials 只在老師動過「給學生看的資料」時才有；加入這一欄之前存的暫存沒有它，照樣能恢復表單。
 export type ActivityDraftSnapshot = { version: 1; form: ActivityForm; updatedAt: string; materials?: DraftMaterials }
-/** 給學生看的資料 as the teacher left it: the list in its order with its ticks, and every material
+/** 給學生看的資料 as the teacher left it: the list in its order, and every material
  * this page has seen, by when it was added here (ms), or 0 when it was already on the activity. Both are
  * empty when the list itself has no unsaved change and only the lost ones are to be remembered. */
 export type DraftMaterials = { items: ActivityMaterial[]; added: Record<string, number>; lost?: LostMaterial[] }

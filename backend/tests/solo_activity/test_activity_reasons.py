@@ -447,10 +447,12 @@ def test_the_prompt_says_which_rule_wins():
 # ---- without a list: as before -------------------------------------------------------------------
 
 NEW_FIELDS = {"taxonomy_source", "stance_space", "factor_label"}
+# On the report itself only; added with the translations of the analysis page.
+TRANSLATION_FIELDS = ("label_translations", "student_translations", "translation")
 
 
 def before_lists(report):
-    """The report without the fields added with the lists."""
+    """The report without the fields added with the lists and with the translations."""
 
     def strip(value):
         if isinstance(value, list):
@@ -460,7 +462,8 @@ def before_lists(report):
         return value
 
     stripped = strip(report)
-    stripped.pop("factors", None)
+    for field in ("factors", *TRANSLATION_FIELDS):
+        stripped.pop(field, None)
     return stripped
 
 
@@ -515,6 +518,7 @@ def test_without_a_list_nothing_changes(client, tutor, kind):
     act_quote = quote(1, "是我親手造成的", "tutor")
     old_quote = quote(0, "不能主動害人", "rule")
     student = report["students"][0]
+    assert report["label_translations"] == {}
     assert before_lists(report) == {
         "activity_id": s["activity_id"],
         "revision_id": report["revision_id"],

@@ -523,11 +523,20 @@ class TranslatedPage(Strict):
     excerpt: str = Field(max_length=600)
 
 
+class TranslatedText(Strict):
+    """One text of source_translation: id is the input's; text is it in output_locale."""
+
+    id: str = Field(min_length=1, max_length=40)
+    text: str = Field(max_length=4000)
+
+
 class SourceTranslation(Strict):
-    """source_translation output: 查一查's cited pages that were left in another language,
-    each page's title and excerpt put in the student's language."""
+    """source_translation output: what 查一查 found that was left in another language, put in the
+    student's: pages are the cited pages' titles and excerpts, texts what the search's own answer
+    says (重點卡, summary, experts, terms)."""
 
     pages: list[TranslatedPage] = Field(max_length=10)
+    texts: list[TranslatedText] = Field(default_factory=list, max_length=20)
 
 
 class TranslatedItem(Strict):

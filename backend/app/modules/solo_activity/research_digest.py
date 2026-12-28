@@ -161,22 +161,57 @@ def in_script(text: str, locale: str) -> str:
     return str(_TO_TAIWAN.convert(text))
 
 
+# Words almost every sentence of one language has and the other never does.
+_ENGLISH = re.compile(
+    r"\b(?:the|of|and|to|is|are|was|were|be|that|this|which|what|how|why|who|when|if|would|should"
+    r"|could|can|you|your|they|it|for|with|from|by|on|in|or|not|do|does|did|has|have)\b",
+    re.I,
+)
+_SPANISH = re.compile(
+    r"[¿¡]|\b(?:el|la|los|las|un|una|que|qué|de|del|y|en|es|son|por|para|con|se|su|sus|como|cómo"
+    r"|más|al|lo|si|sí|pero|cuando|cuál|está|están|porque|tú|te|sin|entre)\b",
+    re.I,
+)
+
+
+def telling_words(text: str, student: str) -> tuple[int, int]:
+    """How many words tell that a text is in the reader's language, and in the other one of
+    English and Spanish."""
+    english, spanish = len(_ENGLISH.findall(text)), len(_SPANISH.findall(text))
+    return (english, spanish) if student == "en" else (spanish, english)
+
+
+def _in_the_other(text: str, student: str) -> bool:
+    """English for a reader of Spanish, or the reverse; a title with too few telling words is
+    taken as the reader's."""
+    own, other = telling_words(text, student)
+    return other >= 3 and other > 2 * own
+
+
 def reads_as(text: str, locale: str) -> bool:
     """Whether ``text`` is written in the student's language at all: Chinese for a Chinese
-    locale, not Chinese otherwise. A Chinese character weighs about a word, so a Chinese title
-    keeping an English name in brackets still reads as Chinese. Empty text reads as anything."""
+    locale (either script), not Chinese otherwise, and not English for Spanish or the reverse. A
+    Chinese character weighs about a word, so a Chinese title keeping an English name in brackets
+    still reads as Chinese. Empty text reads as anything."""
     han = len(_HAN.findall(text))
     latin = sum(1 for c in text if c.isalpha() and c.isascii())
     if han + latin == 0:
         return True
     weight = han * 3 / (han * 3 + latin)
-    return weight >= 0.4 if language(locale).startswith("zh") else weight < 0.2
+    student = language(locale)
+    if student.startswith("zh"):
+        return weight >= 0.4
+    return weight < 0.2 and not (student in ("en", "es") and _in_the_other(text, student))
 
 
 # The page puts its own 想一想 label before the question.
 _THINK_LABEL = re.compile(
     r"^(?:想一想|想想看|想一想看|think about it|think|piénsalo|para pensar)\s*[:：]\s*", re.I
 )
+
+
+def without_think_label(text: str) -> str:
+    return _THINK_LABEL.sub("", text)
 
 
 # ---- reading the answer ----------------------------------------------------------------------
@@ -208,6 +243,13 @@ def _salvaged_summary(text: str) -> str:
     return ""
 
 
+def as_summary(digest: dict[str, Any]) -> str:
+    """The card's own words in one paragraph, for an answer without a summary."""
+    return " ".join(
+        [digest["lead"], *(plain(p["text"]) for p in digest["points"]), digest["think"]]
+    )
+
+
 def read(text: str) -> tuple[str, dict[str, Any] | None, list[PageText]]:
     """(summary, digest or None, the pages the model put in output_locale).
 
@@ -234,7 +276,7 @@ def read(text: str) -> tuple[str, dict[str, Any] | None, list[PageText]]:
                     for p in (raw_points if isinstance(raw_points, list) else [])[:POINTS]
                     if isinstance(p, dict)
                 ],
-                "think": _THINK_LABEL.sub("", plain(str(found.get("think") or ""))),
+                "think": without_think_label(plain(str(found.get("think") or ""))),
             }
         )
         digest = parsed.model_dump()
@@ -243,9 +285,7 @@ def read(text: str) -> tuple[str, dict[str, Any] | None, list[PageText]]:
 
     summary = plain(str(found.get("summary") or ""))[:SUMMARY]
     if not summary and digest is not None:
-        summary = " ".join(
-            [digest["lead"], *(plain(p["text"]) for p in digest["points"]), digest["think"]]
-        )
+        summary = as_summary(digest)
 
     pages: list[PageText] = []
     raw_sources = found.get("sources")

@@ -2,8 +2,12 @@ import type { SoloAttemptView } from './soloView'
 
 type Place = Pick<SoloAttemptView, 'id' | 'scenario_index' | 'messages'>
 
-export function soloDraftKey(attemptId: string, scenarioIndex: number) {
-  return `solo:draft:${attemptId}:scenario:${scenarioIndex}:composer`
+/** The boxes the student writes in: the answer box, what is wrong with the final summary, and
+ * talking on after it. Each keeps its own draft. */
+export type SoloBox = 'composer' | 'final' | 'after'
+
+export function soloDraftKey(attemptId: string, scenarioIndex: number, box: SoloBox = 'composer') {
+  return `solo:draft:${attemptId}:scenario:${scenarioIndex}:${box}`
 }
 
 export function readSoloDraft(key: string): string {
@@ -25,6 +29,11 @@ export function writeSoloDraft(key: string, value: string) {
 
 export function clearSoloDraft(key: string) {
   writeSoloDraft(key, '')
+}
+
+/** `message` is stored now. Only that text goes: words written since stay. */
+export function dropSentSoloDraft(key: string, message: string) {
+  if (readSoloDraft(key).trim() === message) clearSoloDraft(key)
 }
 
 /** The last message sent in this attempt, kept until the page has seen it stored: the page may be
@@ -97,8 +106,8 @@ export function forgetSoloSent(view: Place) {
   }
 }
 
-/** What the student wrote here and the server does not have. */
-export function unsentSoloDraft(view: Place): string {
-  const draft = readSoloDraft(soloDraftKey(view.id, view.scenario_index))
+/** What the student wrote in this box and the server does not have. */
+export function unsentSoloDraft(view: Place, box?: SoloBox): string {
+  const draft = readSoloDraft(soloDraftKey(view.id, view.scenario_index, box))
   return draft && draft.trim() === soloArrived(view) ? '' : draft
 }

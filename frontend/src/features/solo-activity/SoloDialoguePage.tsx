@@ -17,7 +17,7 @@ import { SoloTimeline } from './SoloTimeline'
 import { UnsentText } from './UnsentText'
 import { focusAnswer, useStepFocus } from './useStepFocus'
 import { usePhone } from './materials/usePhone'
-import { can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
+import { AFTER_SUMMARY_STATES, can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
 import type { VoiceSaid } from './voice/useSoloVoice'
 import { VoiceMode } from './voice/VoiceMode'
@@ -181,7 +181,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
       const notFound = gone || (activity.error instanceof ApiError && activity.error.status === 404)
       return <main className="solo-dialogue solo-dialogue--message">
         <h1>{notFound ? t('activity.notFound') : errorMessage(t, activity.error)}</h1>
-        {gone && view && <UnsentText text={unsentSoloDraft(view)} />}
+        {gone && view && <UnsentText text={unsentSoloDraft(view, view.state === 'reflecting' ? 'final' : AFTER_SUMMARY_STATES.includes(view.state) ? 'after' : 'composer')} />}
         <ButtonLink variant="outline" to="/">{t('activity.home')}</ButtonLink>
       </main>
     }

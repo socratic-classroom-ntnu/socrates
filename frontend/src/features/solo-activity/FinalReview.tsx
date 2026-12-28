@@ -4,6 +4,7 @@ import type { components } from '../../contract/classroomTypes'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import { answerExcess, AnswerTooLong } from './answerLimit'
+import { clearSoloDraft, dropSentSoloDraft, soloDraftKey, unsentSoloDraft, writeSoloDraft } from './soloDraft'
 import { AFTER_SUMMARY_STATES, can, type SoloAction, type SoloAttemptView } from './soloView'
 import { onPhone } from './SoloTimeline'
 import { UnsentText } from './UnsentText'
@@ -80,8 +81,10 @@ function FinalBar({ view, pending, perform }: Props) {
 
 function FinalCheck({ view, summary, pending, perform }: Props & { summary: FinalSummary }) {
   const { t } = useT('solo')
-  const [revising, setRevising] = useState(false)
-  const [text, setText] = useState('')
+  const draftKey = soloDraftKey(view.id, view.scenario_index, 'final')
+  const [text, setText] = useState(() => unsentSoloDraft(view, 'final'))
+  // Come back to an unsent sentence: the form is open, or the student would not know it is there.
+  const [revising, setRevising] = useState(text !== '')
   const sentence = text.trim()
   const tooLong = answerExcess(text) > 0
   const cardRef = useShowTitle(`check|${view.final_digest ?? ''}`, true)
@@ -90,6 +93,7 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
   // Stored after all: this is the summary written from it. The form closes, so that the student says
   // 對 or 不太對 to the new one instead of sending the old sentence at it.
   useSoloArrived(view, pending, arrived => {
+    dropSentSoloDraft(draftKey, arrived)
     if (text.trim() !== arrived) return
     setText('')
     setRevising(false)
@@ -100,9 +104,15 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
   async function sendRevision() {
     if (!sentence || tooLong) return
     if (await perform('continue_reflection', { text: sentence })) {
+      dropSentSoloDraft(draftKey, sentence)
       setRevising(false)
       setText('')
     }
+  }
+
+  // Right after all: a sentence begun against this summary is not coming back.
+  async function confirm() {
+    if (await perform('submit_reflection', { summary_digest: view.final_digest })) clearSoloDraft(draftKey)
   }
 
   return <section ref={cardRef} id={CARD_ID} tabIndex={-1} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
@@ -125,7 +135,10 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
           aria-describedby={tooLong ? 'solo-final-limit' : undefined}
           placeholder={t('final.revisePlaceholder')}
           disabled={pending}
-          onChange={event => setText(event.target.value)}
+          onChange={event => {
+            setText(event.target.value)
+            writeSoloDraft(draftKey, event.target.value)
+          }}
         />
         <AnswerTooLong text={text} id="solo-final-limit" />
         {view.final_revised && <p className="solo-final__last">{t('final.lastChance')}</p>}
@@ -140,7 +153,7 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
         {canRevise && <button className="solo-secondary" type="button" disabled={pending} onClick={() => setRevising(true)}>
           {t('final.revise')}
         </button>}
-        {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void perform('submit_reflection', { summary_digest: view.final_digest }) }}>
+        {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void confirm() }}>
           {t('final.confirm')}
         </button>}
       </div>}
@@ -154,9 +167,11 @@ function FinalDone({ view, finished, pending, perform }: Props) {
   const cardRef = useShowTitle('done', true)
   const [talking, setTalking] = useState(false)
   const talk = view.messages.filter(message => message.after_summary)
-  // The box shows once the student asked to talk on, or has already: the button is offered only
-  // by the backend (talk_after_summary), this only says whether it was pressed yet.
-  const open = talking || talk.length > 0
+  const [drafted] = useState(() => unsentSoloDraft(view, 'after') !== '')
+  // The box shows once the student asked to talk on, has already, or left a sentence in it: the
+  // button is offered only by the backend (talk_after_summary), this only says whether it was
+  // pressed yet.
+  const open = talking || drafted || talk.length > 0
   const askToTalk = can(view, 'talk_after_summary') && !open
   return <>
     <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
@@ -189,7 +204,8 @@ function FinalDone({ view, finished, pending, perform }: Props) {
  * What is said here changes neither the summary above nor any confirmed view. */
 function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' | 'pending' | 'perform'> & { focus: boolean }) {
   const { t } = useT('solo')
-  const [text, setText] = useState('')
+  const draftKey = soloDraftKey(view.id, view.scenario_index, 'after')
+  const [text, setText] = useState(() => unsentSoloDraft(view, 'after'))
   const [sent, setSent] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -203,14 +219,18 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
   // Only right after 再聊聊 was pressed: a reload must not raise a phone's keyboard by itself.
   useEffect(() => { if (focus) box.current?.focus() }, [focus])
   // Put back when its answer was lost, and stored after all: not to be sent again.
-  useSoloArrived(view, pending, arrived => setText(current => current.trim() === arrived ? '' : current))
+  useSoloArrived(view, pending, arrived => {
+    dropSentSoloDraft(draftKey, arrived)
+    setText(current => current.trim() === arrived ? '' : current)
+  })
 
   async function send() {
     if (!sentence || tooLong) return
     setSent(sentence)
     setText('')
     const done = await perform('talk_after_summary', { text: sentence })
-    if (!done) setText(sentence)
+    if (done) dropSentSoloDraft(draftKey, sentence)
+    else setText(sentence)
     setSent(null)
   }
 
@@ -256,7 +276,10 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
         aria-describedby={tooLong ? 'solo-after-limit' : undefined}
         placeholder={t('after.placeholder')}
         disabled={pending}
-        onChange={event => setText(event.target.value)}
+        onChange={event => {
+          setText(event.target.value)
+          writeSoloDraft(draftKey, event.target.value)
+        }}
         onKeyDown={event => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send() }
         }}

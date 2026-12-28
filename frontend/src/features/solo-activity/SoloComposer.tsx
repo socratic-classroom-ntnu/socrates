@@ -4,7 +4,7 @@ import { useT } from '../../i18n/useT'
 import { IconButton } from '../../ui'
 import { answerExcess, AnswerTooLong } from './answerLimit'
 import { afterEdit, afterSend, applyResults, newDictation, type Dictation, type SpeechSegment } from './dictationPlacement'
-import { clearSoloDraft, readSoloDraft, soloDraftKey, unsentSoloDraft, writeSoloDraft } from './soloDraft'
+import { dropSentSoloDraft, soloDraftKey, unsentSoloDraft, writeSoloDraft } from './soloDraft'
 import { can, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { useSoloArrived } from './useSoloArrived'
 import { useSoloSpeechInput, type SpeechNote } from './useSoloSpeechInput'
@@ -161,7 +161,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
 
   // Sent before this page was reloaded, left or cut off, and stored since.
   useSoloArrived(view, pending, arrived => {
-    if (readSoloDraft(draftKey).trim() === arrived) clearSoloDraft(draftKey)
+    dropSentSoloDraft(draftKey, arrived)
     if (text.trim() !== arrived) return
     setText('')
     caretRef.current = 0
@@ -201,7 +201,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     if (!sent) sentRef.current = false
     if (sent) {
       // Left and come back meanwhile, the student may have begun the next message: only this one goes.
-      if (readSoloDraft(draftKey).trim() === message) clearSoloDraft(draftKey)
+      dropSentSoloDraft(draftKey, message)
       // Drawn now, so that words held back meanwhile are placed into an empty box.
       flushSync(() => setText(''))
       caretRef.current = 0

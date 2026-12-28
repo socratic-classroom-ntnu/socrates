@@ -174,5 +174,10 @@ test('saving a new description asks for its translations; saving only the goals 
   fireEvent.change(document.getElementById('course-settings-intro') as HTMLElement, { target: { value: '新的介紹' } })
   await press('儲存')
   await waitFor(() => expect(asked()).toBe(1))
-  expect(await screen.findByDisplayValue('About the course')).toBeInTheDocument()
+  // The card stays closed; its line and the text inside follow
+  const card = screen.getByRole('button', { name: '多語版本' })
+  await waitFor(() => expect(card).toHaveAccessibleDescription('1 種語言已翻譯'))
+  expect(card).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(card)
+  expect(screen.getByDisplayValue('About the course')).toBeVisible()
 })

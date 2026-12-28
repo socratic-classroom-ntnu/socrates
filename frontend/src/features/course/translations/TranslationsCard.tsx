@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Dialog } from '../../../components/Dialog'
 import { api } from '../../../contract/classroomClient'
 import { useResource } from '../../../contract/useResource'
@@ -6,6 +6,8 @@ import { errorMessage } from '../../../i18n/errors'
 import { LANGUAGE_NAMES, LOCALES } from '../../../i18n/locale'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
+import { classNames } from '../../../ui/classNames'
+import { ChevronRightIcon } from '../bank/icons'
 import styles from './TranslationsCard.module.css'
 import { translateMissing, type TranslationKind, type TranslationLocale, type Translations, translationsPath } from './translationApi'
 
@@ -25,7 +27,32 @@ type Props = {
 const POLL_MS = 3000
 const LONG_FIELDS = ['scenario', 'intro']
 
-/** 多語版本：what students reading another interface language will see, field by field. */
+type Summary = { key: string; count?: number; tone?: 'failed' | 'unsaved' }
+
+/** What the closed card says: what needs the teacher (a failure must not hide words not saved yet),
+ * else the one thing that tells how far the languages are. */
+function summariesOf(data: Translations, isTranslating: (entry: TranslationLocale) => boolean, unsaved: boolean): Summary[] {
+  const urgent: Summary[] = []
+  const having = (status: string) => data.locales.filter(entry => !isTranslating(entry) && entry.fields.some(field => field.status === status)).length
+  // Turned off, students read the original whatever is here: a failure can be neither seen nor retried
+  if (data.enabled && having('failed')) urgent.push({ key: 'summaryFailed', count: having('failed'), tone: 'failed' })
+  if (unsaved) urgent.push({ key: 'summaryUnsaved', tone: 'unsaved' })
+  return urgent.length ? urgent : [progressOf(data, isTranslating, having)]
+}
+
+function progressOf(data: Translations, isTranslating: (entry: TranslationLocale) => boolean, having: (status: string) => number): Summary {
+  if (data.locales.some(isTranslating)) return { key: 'translating' }
+  if (!data.locales.length) return { key: 'summaryNone' }
+  if (!data.enabled) return { key: 'summaryOff' }
+  const missing = having('missing'), stale = having('stale')
+  if ((missing || stale) && !data.connected) return { key: 'summaryOffline' }
+  if (missing) return { key: 'summaryMissing', count: missing }
+  if (stale) return { key: 'summaryStale', count: stale }
+  return { key: 'summaryReady', count: data.locales.length }
+}
+
+/** 多語版本：what students reading another interface language will see, field by field. Closed it is
+ * one line; it translates, polls and keeps the drafts all the same. */
 export function TranslationsCard({ kind, id, version, dirty = false, busy = false, round = 0 }: Props) {
   const { t } = useT('editor')
   const view = useResource<Translations>(translationsPath(kind, id))
@@ -35,6 +62,7 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set())
   const [failure, setFailure] = useState<unknown>(null)
   const [redo, setRedo] = useState<TranslationLocale | null>(null)
+  const [open, setOpen] = useState(false)
   const { data, reload } = view
 
   useEffect(() => { void reload() }, [version, reload])
@@ -90,73 +118,93 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
   }
   const missing = data.locales.filter(entry => can(entry, 'generate'))
   const blocked = busy || dirty
+  const isTranslating = (entry: TranslationLocale) => working.has(entry.locale) || entry.fields.some(field => field.status === 'pending')
+  const summaries = summariesOf(data, isTranslating, data.locales.some(entry => draftsOf(entry).length > 0))
 
   return <section className={styles.card} aria-labelledby="translations-title">
     <header className={styles.head}>
-      <h2 id="translations-title">{t('translations.title')}</h2>
-      {missing.length > 0 && <Button variant="outline" disabled={blocked || working.size > 0}
-        onClick={() => void run(missing.map(entry => entry.locale), () => translateMissing(kind, id))}>{t('translations.generate')}</Button>}
+      <h2><button type="button" id="translations-title" className={styles.toggle} aria-expanded={open} aria-controls="translations-body"
+        aria-describedby="translations-summary" onClick={() => setOpen(current => !current)}>
+        <span className={styles.chevron}><ChevronRightIcon /></span>{t('translations.title')}
+      </button></h2>
+      {/* Open, each language announces its own progress */}
+      <span id="translations-summary" className={styles.summaries} role={open ? undefined : 'status'}>
+        {summaries.map(({ key, count, tone }) => <Fragment key={key}>
+          <span className={classNames(styles.summary, tone && styles[tone])}>
+            {tone && <span className={styles.mark} aria-hidden="true">{tone === 'failed' ? '!' : '●'}</span>}
+            {key === 'translating' && <span className={styles.spinner} aria-hidden="true" />}
+            {t(`translations.${key}`, { count })}
+          </span>{' '}
+        </Fragment>)}
+      </span>
     </header>
-    <p className={styles.note}>{t(!data.enabled ? 'translations.off' : !data.connected ? 'translations.offline' : 'translations.intro')}</p>
-    {dirty && <p className={styles.note}>{t('translations.dirty')}</p>}
+    {/* Outside the body: why a request was refused is not hidden by closing the card */}
     {failure !== null && <FormError role="alert">{errorMessage(t, failure)}</FormError>}
-    {data.locales.length === 0 && <p className={styles.note}>{t('translations.none')}</p>}
-    {data.locales.map(entry => {
-      const translating = working.has(entry.locale) || entry.fields.some(field => field.status === 'pending')
-      const failed = entry.fields.some(field => field.status === 'failed')
-      const edited = draftsOf(entry)
-      const changed = edited.length > 0 && edited.every(field => edits[`${entry.locale}.${field.field}`].text.trim() !== '')
-      return <section key={entry.locale} className={styles.locale} aria-label={LANGUAGE_NAMES[entry.locale]} aria-busy={translating || undefined}>
-        <div className={styles.localeHead}>
-          <h3 lang={entry.locale}>{LANGUAGE_NAMES[entry.locale]}</h3>
-          {translating && <span className={styles.progress} role="status">
-            <span className={styles.spinner} aria-hidden="true" />{t('translations.translating')}
-          </span>}
-          <span className={styles.actions}>
-            {!translating && failed && can(entry, 'generate') && <Button variant="outline" disabled={blocked} onClick={() => translate(entry.locale, false)}>{t('translations.retry')}</Button>}
-            {!translating && can(entry, 'regenerate') && <Button variant="quiet" disabled={blocked}
-              onClick={() => entry.fields.some(field => field.origin === 'teacher') ? setRedo(entry) : translate(entry.locale, true)}>{t('translations.redo')}</Button>}
-            {edited.length > 0 && <Button variant="primary" disabled={busy || translating || !changed} onClick={() => save(entry)}>{t('translations.save')}</Button>}
-          </span>
-        </div>
-        {entry.fields.filter(field => field.status !== 'same').map(field => {
-          const key = `${entry.locale}.${field.field}`
-          const inputId = `translation-${key}`
-          const draft = field.editable ? edits[key] : undefined
-          const value = draft?.text ?? field.text
-          const status = field.status === 'ready' ? field.origin : field.status === 'pending' ? null : field.status
-          const common = {
-            id: inputId, lang: entry.locale, value, maxLength: field.max_length,
-            readOnly: !field.editable || translating || busy,
-            onChange: (event: { target: { value: string } }) => {
-              const next = event.target.value
-              setEdits(current => {
-                const rest = { ...current }
-                delete rest[key]
-                return next === field.text ? rest : { ...rest, [key]: { text: next, hash: current[key]?.hash ?? field.source_hash } }
-              })
-            },
-          }
-          return <div key={field.field} className={styles.field}>
-            <div className={styles.fieldHead}>
-              <label htmlFor={inputId}>{t(`translations.fields${field.field[0].toUpperCase()}${field.field.slice(1)}`)}</label>
-              {!translating && status && <span className={`${styles.status} ${styles[status] ?? ''}`}>{t(`translations.${status}`)}</span>}
-            </div>
-            {LONG_FIELDS.includes(field.field) ? <textarea {...common} rows={4} /> : <input {...common} />}
-            {draft && draft.hash !== field.source_hash && <p className={styles.warn}>
-              {t('translations.draftOutdated')} <Button variant="quiet" disabled={busy || translating}
-                onClick={() => setEdits(current => ({ ...current, [key]: { text: draft.text, hash: field.source_hash } }))}>{t('translations.draftKeep')}</Button>
-            </p>}
-            {field.over_limit && <p className={styles.warn}>{t('translations.overLimit')}</p>}
-            {!field.editable && field.status === 'ready' && <p className={styles.note}>{t('translations.locked')}</p>}
-            {field.previous_text && <div className={styles.previous}>
-              <span>{t('translations.previous')}</span>
-              <p lang={entry.locale}>{field.previous_text}</p>
-            </div>}
+    <div id="translations-body" className={styles.body} hidden={!open}>
+      <div className={styles.intro}>
+        <p className={styles.note}>{t(!data.enabled ? 'translations.off' : !data.connected ? 'translations.offline' : 'translations.intro')}</p>
+        {missing.length > 0 && <Button variant="outline" disabled={blocked || working.size > 0}
+          onClick={() => void run(missing.map(entry => entry.locale), () => translateMissing(kind, id))}>{t('translations.generate')}</Button>}
+      </div>
+      {dirty && <p className={styles.note}>{t('translations.dirty')}</p>}
+      {data.locales.length === 0 && <p className={styles.note}>{t('translations.none')}</p>}
+      {data.locales.map(entry => {
+        const translating = isTranslating(entry)
+        const failed = entry.fields.some(field => field.status === 'failed')
+        const edited = draftsOf(entry)
+        const changed = edited.length > 0 && edited.every(field => edits[`${entry.locale}.${field.field}`].text.trim() !== '')
+        return <section key={entry.locale} className={styles.locale} aria-label={LANGUAGE_NAMES[entry.locale]} aria-busy={translating || undefined}>
+          <div className={styles.localeHead}>
+            <h3 lang={entry.locale}>{LANGUAGE_NAMES[entry.locale]}</h3>
+            {translating && <span className={styles.progress} role="status">
+              <span className={styles.spinner} aria-hidden="true" />{t('translations.translating')}
+            </span>}
+            <span className={styles.actions}>
+              {!translating && failed && can(entry, 'generate') && <Button variant="outline" disabled={blocked} onClick={() => translate(entry.locale, false)}>{t('translations.retry')}</Button>}
+              {!translating && can(entry, 'regenerate') && <Button variant="quiet" disabled={blocked}
+                onClick={() => entry.fields.some(field => field.origin === 'teacher') ? setRedo(entry) : translate(entry.locale, true)}>{t('translations.redo')}</Button>}
+              {edited.length > 0 && <Button variant="primary" disabled={busy || translating || !changed} onClick={() => save(entry)}>{t('translations.save')}</Button>}
+            </span>
           </div>
-        })}
-      </section>
-    })}
+          {entry.fields.filter(field => field.status !== 'same').map(field => {
+            const key = `${entry.locale}.${field.field}`
+            const inputId = `translation-${key}`
+            const draft = field.editable ? edits[key] : undefined
+            const value = draft?.text ?? field.text
+            const status = field.status === 'ready' ? field.origin : field.status === 'pending' ? null : field.status
+            const common = {
+              id: inputId, lang: entry.locale, value, maxLength: field.max_length,
+              readOnly: !field.editable || translating || busy,
+              onChange: (event: { target: { value: string } }) => {
+                const next = event.target.value
+                setEdits(current => {
+                  const rest = { ...current }
+                  delete rest[key]
+                  return next === field.text ? rest : { ...rest, [key]: { text: next, hash: current[key]?.hash ?? field.source_hash } }
+                })
+              },
+            }
+            return <div key={field.field} className={styles.field}>
+              <div className={styles.fieldHead}>
+                <label htmlFor={inputId}>{t(`translations.fields${field.field[0].toUpperCase()}${field.field.slice(1)}`)}</label>
+                {!translating && status && <span className={`${styles.status} ${styles[status] ?? ''}`}>{t(`translations.${status}`)}</span>}
+              </div>
+              {LONG_FIELDS.includes(field.field) ? <textarea {...common} rows={4} /> : <input {...common} />}
+              {draft && draft.hash !== field.source_hash && <p className={styles.warn}>
+                {t('translations.draftOutdated')} <Button variant="quiet" disabled={busy || translating}
+                  onClick={() => setEdits(current => ({ ...current, [key]: { text: draft.text, hash: field.source_hash } }))}>{t('translations.draftKeep')}</Button>
+              </p>}
+              {field.over_limit && <p className={styles.warn}>{t('translations.overLimit')}</p>}
+              {!field.editable && field.status === 'ready' && <p className={styles.note}>{t('translations.locked')}</p>}
+              {field.previous_text && <div className={styles.previous}>
+                <span>{t('translations.previous')}</span>
+                <p lang={entry.locale}>{field.previous_text}</p>
+              </div>}
+            </div>
+          })}
+        </section>
+      })}
+    </div>
     {redo && <Dialog title={t('translations.redoTitle')} onClose={() => setRedo(null)} footer={<>
       <Button variant="quiet" onClick={() => setRedo(null)}>{t('translations.cancel')}</Button>
       <Button variant="primary" data-autofocus onClick={() => { translate(redo.locale, true); setRedo(null) }}>{t('translations.redo')}</Button>

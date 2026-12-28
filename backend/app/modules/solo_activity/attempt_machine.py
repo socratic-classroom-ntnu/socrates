@@ -146,6 +146,9 @@ class FinalProgress:
     # times the reply to the latest one has been asked for again. Neither touches the summary.
     talks: int = 0
     talk_tries: int = 0
+    # The rule wanted another scenario and it could not be written: the student is told why the
+    # review began.
+    next_scenario_failed: bool = False
 
 
 @dataclass(frozen=True)
@@ -451,6 +454,12 @@ def extend(
     return replace(
         a, state="answering", scenario_index=a.scenario_index + 1, progress=(*a.progress, added)
     )
+
+
+def next_scenario_failed(a: AttemptState) -> AttemptState:
+    """The scenario ``wants_extension`` asked for could not be written. The student still goes on
+    to the review; this only keeps the reason, so the page can say it."""
+    return replace(a, final=replace(a.final, next_scenario_failed=True))
 
 
 def revise_viewpoint(a: AttemptState, now: float | None = None) -> AttemptState:

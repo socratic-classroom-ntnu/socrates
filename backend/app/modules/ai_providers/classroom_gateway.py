@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import json
+import logging
 import math
 import os
 import re
@@ -22,7 +23,13 @@ from app.modules.ai_providers.classroom_provider import (
     ProviderWait,
 )
 from app.modules.platform.env import env_int
-from app.modules.ai_providers.provider_schema import gemini_response_schema, openai_response_schema
+from app.modules.ai_providers.provider_schema import (
+    anthropic_response_schema,
+    gemini_response_schema,
+    openai_response_schema,
+)
+
+logger = logging.getLogger(__name__)
 
 KNOWN_BASE_URLS = {
     "openrouter": "https://openrouter.ai/api/v1",
@@ -237,6 +244,32 @@ def _provider_json(response) -> dict:
     return body
 
 
+def _field_names(value) -> set[str]:
+    """Every field name a JSON Schema defines, at any depth."""
+    if isinstance(value, list):
+        return {name for item in value for name in _field_names(item)}
+    if not isinstance(value, dict):
+        return set()
+    names = set(value.get("properties") or {})
+    return names.union(*(_field_names(item) for item in value.values()))
+
+
+def _failed_fields(exc: ValidationError, schema) -> list[tuple[str, str]]:
+    """(path, rule) of each failure. A field the contract does not have carries a name the model
+    wrote, which could be anything: it is kept only when the contract uses that name elsewhere
+    (guard put inside flags), else it is "?"."""
+    known = _field_names(schema.model_json_schema())
+    return [
+        (
+            ".".join(
+                str(part) if isinstance(part, int) or part in known else "?" for part in e["loc"]
+            ),
+            e["type"],
+        )
+        for e in exc.errors(include_url=False, include_context=False, include_input=False)
+    ]
+
+
 def _validated_structured_result(value, schema, usage: dict | None = None) -> dict:
     if value is None or (isinstance(value, str) and not value.strip()):
         raise ProviderWait("PROVIDER_EMPTY_CONTENT", 30)
@@ -245,11 +278,7 @@ def _validated_structured_result(value, schema, usage: dict | None = None) -> di
     try:
         return schema.model_validate_json(_extract_json_text(value)).model_dump()
     except ValidationError as exc:
-        errors = exc.errors()
-        if any(e["type"] == "json_invalid" for e in errors):
-            raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30) from exc
-        fields = [(".".join(map(str, e["loc"])), e["type"]) for e in errors]
-        raise ProviderSchemaMismatch(fields, usage) from exc
+        raise ProviderSchemaMismatch(_failed_fields(exc, schema), usage) from exc
     except (TypeError, ValueError) as exc:
         raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30) from exc
 
@@ -423,21 +452,47 @@ def _anthropic_messages(messages, media) -> tuple[str, list[dict]]:
     return system, ordinary
 
 
+async def _anthropic_send(binding, payload: dict, schema) -> httpx.Response:
+    """Claude held to the schema by the API (structured outputs), not by the prompt alone: asked
+    only in words, Claude Haiku 5.5 answered most messages after the final summary in plain prose.
+
+    A model or account without structured outputs answers 400 before writing anything (not
+    billed); it is then asked the way it was before, with the schema in the prompt."""
+    native = {"format": {"type": "json_schema", "schema": anthropic_response_schema(schema)}}
+    try:
+        return await _bounded_request(
+            binding,
+            method="POST",
+            path="/v1/messages",
+            payload={**payload, "output_config": native},
+            timeout=120,
+        )
+    except ProviderHTTPError as exc:
+        if exc.status != 400:
+            raise
+    logger.warning(
+        "Claude refused the structured output request, asking without it: model=%s schema=%s",
+        binding["model"],
+        schema.__name__,
+    )
+    return await _bounded_request(
+        binding, method="POST", path="/v1/messages", payload=payload, timeout=120
+    )
+
+
 async def _anthropic_generate(binding, messages, schema, media=None, max_output_tokens=None):
     system, ordinary = _anthropic_messages(messages, media)
-    response = await _bounded_request(
-        binding,
-        method="POST",
-        path="/v1/messages",
-        payload={
-            "model": binding["model"],
-            "max_tokens": sum(_anthropic_budgets(max_output_tokens)),
-            "system": system + _schema_instruction(schema),
-            "messages": ordinary,
-        },
-        timeout=120,
-    )
+    payload = {
+        "model": binding["model"],
+        "max_tokens": sum(_anthropic_budgets(max_output_tokens)),
+        "system": system + _schema_instruction(schema),
+        "messages": ordinary,
+    }
+    response = await _anthropic_send(binding, payload, schema)
     body = _provider_json(response)
+    # Models after 5.5 say so when the output never matched; what came back may be cut short.
+    if body.get("stop_reason") == "schema_enforcement_failed":
+        raise ProviderSchemaMismatch([("", "schema_enforcement_failed")], body.get("usage", {}))
     # Cut off at the token cap: the JSON is incomplete, which is not a schema mismatch.
     if body.get("stop_reason") == "max_tokens":
         raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)

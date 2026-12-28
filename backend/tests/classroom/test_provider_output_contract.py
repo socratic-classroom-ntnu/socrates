@@ -6,12 +6,21 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.modules.llm_runtime.contracts import CitedSummary, OtherSuggestionResult
+from app.modules.llm_runtime.contracts import (
+    CitedSummary,
+    OtherSuggestionResult,
+    SoloAfterSummaryTurn,
+)
 from app.modules.ai_providers.service import provider_error_status
 from app.classroom_app import create_app
 from app.modules.platform import storage as storage
 from app.modules.ai_providers import classroom_gateway as gateway
-from app.modules.ai_providers.classroom_provider import ProviderSchemaMismatch, ProviderWait
+from app.modules.ai_providers.classroom_provider import (
+    ProviderHTTPError,
+    ProviderSchemaMismatch,
+    ProviderWait,
+)
+from app.modules.ai_providers.provider_schema import anthropic_response_schema
 from app.modules.identity_access.repositories import Mail
 from app.modules.ai_providers.repositories import CallAudit
 
@@ -94,10 +103,46 @@ def test_a_schema_mismatch_names_the_fields_that_failed_and_keeps_its_code(raw, 
     assert caught.value.fields == fields
 
 
-def test_a_reply_that_is_not_json_has_no_fields_to_name():
-    with pytest.raises(ProviderWait, match="PROVIDER_SCHEMA_MISMATCH") as caught:
+def test_a_reply_that_is_not_json_is_named_as_a_whole():
+    with pytest.raises(ProviderSchemaMismatch) as caught:
         gateway._validated_structured_result("not json", OtherSuggestionResult)
-    assert not isinstance(caught.value, ProviderSchemaMismatch)
+    assert caught.value.reason == "PROVIDER_SCHEMA_MISMATCH"
+    assert caught.value.fields == [("", "json_invalid")]
+
+
+FLAGS = {"off_topic": 0, "malicious_off_topic": 0, "danger_tendency": 0}
+TALK = {"reply_text": "你覺得呢？", "flags": FLAGS, "guard": "on_topic"}
+
+
+@pytest.mark.parametrize(
+    ("reply", "fields"),
+    [
+        ({k: v for k, v in TALK.items() if k != "guard"}, [("guard", "missing")]),
+        (
+            {"reply_text": "好", "flags": {**FLAGS, "guard": "on_topic"}},
+            [("flags.guard", "extra_forbidden"), ("guard", "missing")],
+        ),
+        ({**TALK, "guard": {"status": "on_topic"}}, [("guard", "literal_error")]),
+        ({**TALK, "flags": {**FLAGS, "gave_reason": 1}}, [("flags.?", "extra_forbidden")]),
+        ({**TALK, "flags": {**FLAGS, "off_topic": 2}}, [("flags.off_topic", "less_than_equal")]),
+        ({**TALK, "學生說他很難過": "x"}, [("?", "extra_forbidden")]),
+    ],
+    ids=["no-guard", "guard-in-flags", "guard-object", "more-flags", "flag-2", "made-up-key"],
+)
+def test_each_way_a_talk_reply_breaks_the_format_is_named_without_its_words(reply, fields):
+    """A key the model made up could be the student's words: only the contract's own names stay."""
+    with pytest.raises(ProviderSchemaMismatch) as caught:
+        gateway._validated_structured_result(
+            json.dumps(reply, ensure_ascii=False), SoloAfterSummaryTurn
+        )
+    assert caught.value.fields == fields
+
+
+@pytest.mark.parametrize("zero", [False, "0", 0])
+def test_a_flag_written_as_false_or_as_text_is_the_same_flag(zero):
+    reply = {**TALK, "flags": {**FLAGS, "off_topic": zero}}
+    result = gateway._validated_structured_result(json.dumps(reply), SoloAfterSummaryTurn)
+    assert result["flags"] == FLAGS
 
 
 def test_a_schema_mismatch_carries_the_failed_calls_audit(monkeypatch):
@@ -402,6 +447,61 @@ def test_claude_cut_off_at_the_token_cap_is_truncated_not_a_schema_mismatch(monk
                 binding("anthropic"), [{"role": "user", "content": "test"}], OtherSuggestionResult
             )
         )
+
+
+def claude(monkeypatch, *answers, schema=SoloAfterSummaryTurn):
+    """One Claude call against scripted answers; returns the payloads sent and the outcome."""
+    sent, queue = [], list(answers)
+
+    async def request(*_, **kwargs):
+        sent.append(kwargs["payload"])
+        answer = queue.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return FakeResponse(answer)
+
+    monkeypatch.setattr(gateway, "_bounded_request", request)
+    call = gateway._anthropic_generate(
+        binding("anthropic"), [{"role": "user", "content": "test"}], schema
+    )
+    try:
+        return sent, asyncio.run(call)[0]
+    except ProviderWait as error:
+        return sent, error
+
+
+def test_claude_is_held_to_the_schema_by_the_api_and_still_told_it(monkeypatch):
+    sent, result = claude(monkeypatch, anthropic_body(json.dumps(TALK)))
+    assert result == TALK and len(sent) == 1
+    native = sent[0]["output_config"]["format"]
+    assert native == {
+        "type": "json_schema",
+        "schema": anthropic_response_schema(SoloAfterSummaryTurn),
+    }
+    assert "matching this schema exactly" in sent[0]["system"]
+
+
+def test_a_claude_model_without_structured_outputs_is_asked_with_the_prompt_alone(monkeypatch):
+    refused = ProviderHTTPError("PROVIDER_HTTP_400", status=400, error=None)
+    sent, result = claude(monkeypatch, refused, anthropic_body(json.dumps(TALK)))
+    assert result == TALK
+    assert [("output_config" in p) for p in sent] == [True, False]
+    assert sent[1] == {k: v for k, v in sent[0].items() if k != "output_config"}
+
+
+@pytest.mark.parametrize("status", [401, 403, 429, 529])
+def test_other_claude_errors_are_not_sent_again(monkeypatch, status):
+    sent, error = claude(monkeypatch, ProviderHTTPError("X", status=status, error=None))
+    assert len(sent) == 1 and error.status == status
+
+
+def test_claude_giving_up_on_the_schema_is_a_format_failure(monkeypatch):
+    """Even when what came back happens to parse: the API says to discard it."""
+    body = anthropic_body(json.dumps(TALK), stop_reason="schema_enforcement_failed")
+    _, error = claude(monkeypatch, body)
+    assert isinstance(error, ProviderSchemaMismatch)
+    assert error.fields == [("", "schema_enforcement_failed")]
+    assert error.usage == {"output_tokens": 30}
 
 
 def test_openrouter_model_capabilities_are_exposed(monkeypatch):

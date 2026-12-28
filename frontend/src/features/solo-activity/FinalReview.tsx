@@ -64,6 +64,7 @@ function FinalBar({ view, pending, perform }: Props) {
     <div>
       <h2 id="solo-review-title">{t('review.title')}</h2>
       <p role={writing || view.notice ? 'status' : undefined}>{subtitle}</p>
+      <NoNextScenario view={view} />
     </div>
     <div className="solo-review__action">
       {can(view, 'retry_reflection_prompt') && <button className="solo-review__start" type="button" disabled={pending} onClick={() => { void perform('retry_reflection_prompt') }}>
@@ -74,6 +75,14 @@ function FinalBar({ view, pending, perform }: Props) {
       </button>}
     </div>
   </section>
+}
+
+/** The review came early because the next scenario could not be written: said until the student has
+ * answered the first summary, so it is not mistaken for the planned end. */
+function NoNextScenario({ view }: { view: SoloAttemptView }) {
+  const { t } = useT('solo')
+  if (!view.next_scenario_failed || view.final_revised) return null
+  return <p className="solo-final__note" role="status">{t('final.noNextScenario')}</p>
 }
 
 function FinalCheck({ view, summary, pending, perform }: Props & { summary: FinalSummary }) {
@@ -100,6 +109,7 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
       <div>
         <h2 id="solo-final-title">{t('final.title')}</h2>
         <p>{t('final.subtitle')}</p>
+        <NoNextScenario view={view} />
       </div>
     </header>
     <Feedback view={view} />

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import time
 import unicodedata
@@ -29,6 +30,7 @@ from typing import Any, cast
 from app.modules.platform import interaction_log
 
 JSON = dict[str, Any]
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[3]
 RULES_DIR = Path("skills/classroom/iron-rules")
@@ -41,8 +43,7 @@ KNOWN_CHECKS = frozenset(
 )
 # Failing these twice is an error even for roles with a pull-back sentence: that sentence is
 # fixed Chinese text with no citations, so it cannot fix either.
-# Schema failures a reminder can fix: a required string left "" and a list with too few items;
-# also one of the tutor's ten flags left out (fixable() below).
+# A required string left "" and a list with too few items (Claude Haiku ignores both minimums).
 SHORT_RULES = frozenset({"string_too_short", "too_short"})
 TYPED_REASONS = frozenset({"WRONG_LANGUAGE", "NO_VALID_CITATION"})
 # 不合格產出留給 log 的開頭字數
@@ -557,27 +558,43 @@ RETRY_FIX = {
 }
 
 
-def fixable(path: str, rule: str) -> bool:
-    return rule in SHORT_RULES or (rule == "missing" and path.split(".")[0] == "flags")
+# What the reminder says about each way a field can break the format; anything else is
+# FORMAT_FIX_OTHER.
+FORMAT_FIX = {
+    "string_too_short": "是空的，必須有內容",
+    "too_short": "的項目太少，要補到格式要求的數量",
+    "missing": "漏了，必須補上",
+    "string_too_long": "太長，要縮短到格式規定的字數以內",
+    "too_long": "的項目太多，要減到格式規定的數量以內",
+    "extra_forbidden": "是格式沒有的欄位，要拿掉",
+    "json_invalid": "不是一個完整的 JSON 物件",
+}
+FORMAT_FIX_OTHER = "不符合格式要求"
+# Fields named in one reminder or record; a reply that broke more is named by its first ones.
+FORMAT_ERRORS_SHOWN = 12
 
 
-def short_note(fields: list[tuple[str, str]]) -> str:
-    notes = {
-        "string_too_short": "是空的，必須有內容",
-        "too_short": "的項目太少，要補到格式要求的數量",
-        "missing": "漏了，十個 flag 都要給 0 或 1",
-    }
-    said = "；".join(f"{path} {notes[rule]}" for path, rule in fields)
-    return f"格式提醒：上一個回應的 {said}；其餘照原本的要求。"
+def format_note(fields: list[tuple[str, str]]) -> str:
+    said = "；".join(
+        f"{path or '整個回應'} {FORMAT_FIX.get(rule, FORMAT_FIX_OTHER)}"
+        for path, rule in fields[:FORMAT_ERRORS_SHOWN]
+    )
+    return (
+        f"格式提醒：上一個回應的 {said}。只輸出一個 JSON 物件，欄位名稱與層級完全照格式；"
+        "其餘照原本的要求。"
+    )
 
 
-def fell_short(failure: Any) -> list[tuple[str, str]]:
-    """The (path, rule) pairs when the model only came in under a minimum: a required string left
-    "" or a list with too few items (Claude Haiku ignores both), or a flag left out. [] when
-    anything else broke the schema, which a reminder would not fix."""
-    if not failure.fields or not all(fixable(path, rule) for path, rule in failure.fields):
-        return []
-    return list(failure.fields)
+def format_reason(fields: list[tuple[str, str]]) -> str:
+    """The reason code of a reply that broke the format: which kind, when it is only one kind."""
+    rules = {rule for _, rule in fields}
+    if rules == {"missing"} and all(path.split(".")[0] == "flags" for path, _ in fields):
+        return "MISSING_FLAG"
+    if rules == {"string_too_short"}:
+        return "EMPTY_FIELD"
+    if rules and rules <= SHORT_RULES:
+        return "TOO_FEW_ITEMS"
+    return "BAD_FORMAT"
 
 
 def retry_note(reason: str) -> str:
@@ -719,32 +736,45 @@ async def _guarded_call(
         prompt = _note(prompt, OVERRIDE_NOTE)
     reasons: list[str] = []
     cut_codes = False
-    short: list[tuple[str, str]] = []
+    broken: list[tuple[str, str]] = []
+    format_errors: list[JSON] = []
+
+    def note_format(failure: ProviderSchemaMismatch, attempt: int) -> None:
+        """Which fields broke the format and how, for the log and the caller's audit: never the
+        student's words, the reply or the key (see ProviderSchemaMismatch)."""
+        found = failure.fields[:FORMAT_ERRORS_SHOWN]
+        format_errors.extend({"try": attempt, "path": p, "rule": r} for p, r in found)
+        failure.format_errors = list(format_errors)
+        logger.warning(
+            "AI reply broke the output format: program=%s provider=%s model=%s try=%d fields=%s",
+            kind,
+            binding.get("adapter"),
+            binding.get("model"),
+            attempt,
+            " ".join(f"{p or '(reply)'}:{r}" for p, r in found),
+        )
+
     if before_call is not None:
         await before_call()
     try:
         result, audit = await generate(binding, prompt, schema, hold)
         reason = check(kind, result, hint, context, unshown)
     except ProviderSchemaMismatch as failure:
-        short = fell_short(failure)
-        if not short:
-            raise
-        rules = {rule for _, rule in short}
-        reason = (
-            "MISSING_FLAG"
-            if "missing" in rules
-            else "TOO_FEW_ITEMS"
-            if "too_short" in rules
-            else "EMPTY_FIELD"
-        )
+        note_format(failure, 1)
+        broken = failure.fields
+        reason = format_reason(broken)
         audit = failure.audit
     if reason:
         reasons.append(reason)
         first = audit
-        note = short_note(short) if short else retry_note(reason)
+        note = format_note(broken) if format_errors else retry_note(reason)
         if before_call is not None:
             await before_call()
-        result, audit = await generate(binding, _note(prompt, note), schema, hold)
+        try:
+            result, audit = await generate(binding, _note(prompt, note), schema, hold)
+        except ProviderSchemaMismatch as failure:
+            note_format(failure, 2)
+            raise
         audit = merge_usage(first, audit)
         reason = check(kind, result, hint, context, unshown)
         if reason in TYPED_REASONS:
@@ -777,6 +807,7 @@ async def _guarded_call(
             "guard": result.get("guard", "on_topic"),
             "outcome": outcome,
             "reasons": reasons,
+            **({"format_errors": format_errors} if format_errors else {}),
         },
     }
     shown = visible_text(result)

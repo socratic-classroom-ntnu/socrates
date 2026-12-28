@@ -251,8 +251,9 @@ class SoloAfterSummaryFlags(Strict):
 
 
 class SoloAfterSummaryTurn(Strict):
-    """solo_after_summary output: talking on after the confirmed final summary (O10). A reply and
-    the flags only: no observations, no summary, no stance, so nothing confirmed can change."""
+    """solo_after_summary output: talking on after the confirmed final summary (O10). Exactly three
+    fields, all required: reply_text, flags and guard. No observations, no summary, no stance, so
+    nothing confirmed can change."""
 
     reply_text: str = Field(min_length=1, max_length=16000)
     flags: SoloAfterSummaryFlags

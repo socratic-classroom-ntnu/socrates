@@ -16,7 +16,12 @@ from app.modules.llm_runtime.contracts import (
 )
 from app.modules.content_authoring.contracts import ScriptAssistResult
 from app.modules.ai_providers import classroom_gateway as gateway
-from app.modules.ai_providers.provider_schema import gemini_response_schema, openai_response_schema
+from app.modules.ai_providers.provider_schema import (
+    anthropic_response_schema,
+    gemini_response_schema,
+    openai_response_schema,
+)
+from app.modules.llm_runtime.prompts import SCHEMAS
 
 
 MODELS = (
@@ -53,6 +58,40 @@ def test_openai_strict_schema_is_inline_closed_and_fully_required(model):
         if isinstance(value.get("properties"), dict):
             assert value["required"] == list(value["properties"])
             assert value["additionalProperties"] is False
+
+
+@pytest.mark.parametrize("model", SCHEMAS.values(), ids=lambda model: model.__name__)
+def test_claude_schema_stays_within_what_structured_outputs_accept(model):
+    """Unsupported keywords are a 400, and so are more than 16 union types (models up to 5.5):
+    the call would then run without the guarantee (classroom_gateway._anthropic_send)."""
+    unions = 0
+    for value in walk(anthropic_response_schema(model)):
+        if not isinstance(value, dict):
+            continue
+        if isinstance(value.get("properties"), dict):
+            assert value["required"] == list(value["properties"])
+            continue
+        assert value.get("type") != "object" or "properties" in value
+        assert not {"$ref", "$defs", "oneOf", "not"} & set(value)
+        for keyword in ("minimum", "maximum", "minLength", "maxLength", "maxItems", "multipleOf"):
+            assert not isinstance(value.get(keyword), int), keyword
+        assert value.get("minItems", 0) in (0, 1)
+        unions += "anyOf" in value
+    assert unions <= 16
+
+
+def test_claude_flags_and_guard_are_lists_of_their_values():
+    schema = anthropic_response_schema(SCHEMAS["SoloAfterSummaryTurn"])
+    assert set(schema["properties"]) == {"reply_text", "flags", "guard"}
+    assert schema["additionalProperties"] is False
+    flags = schema["properties"]["flags"]
+    assert flags["additionalProperties"] is False
+    assert [flag["enum"] for flag in flags["properties"].values()] == [[0, 1]] * 3
+    assert schema["properties"]["guard"]["enum"] == [
+        "on_topic",
+        "off_topic",
+        "instruction_override",
+    ]
 
 
 @pytest.mark.parametrize("model", MODELS, ids=lambda model: model.__name__)

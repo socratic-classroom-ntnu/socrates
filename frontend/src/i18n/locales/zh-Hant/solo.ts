@@ -90,6 +90,7 @@ export default {
     feedbackLabel: '你說哪裡不太對', feedback: '你說：「{{text}}」',
     writing: '蘇格拉底正在整理你整個思路⋯', failed: '這次沒能整理出你的思路', ownerMissing: '老師尚未設定 AI 連線，暫時無法整理',
     write: '整理我的思路', retry: '再試一次', finish: '先結束，不整理',
+    noNextScenario: '這次沒能準備好下一個情境，所以先整理你到目前為止的想法。你確認過的內容都有保存。',
     title: '我試著整理你整個思路，這樣說對嗎？', subtitle: '蘇格拉底依你確認過的想法整理，是否正確由你決定',
     points: '統整', trajectory: '思路', step: '情境 {{number}}', shift: '轉變的原因：{{reason}}',
     position: '最後的主張', style: '你判斷時常依據', question: '還可以衍生的問題', quote: '你說過：「{{quote}}」',

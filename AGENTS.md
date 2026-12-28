@@ -93,13 +93,13 @@
 ```bash
 docker compose up -d                                  # 起全棧（db / backend / frontend）
 
-docker compose exec backend python -m pytest tests -q # 後端測試
+docker compose exec backend python -m pytest tests/<相關檔案> -q # 後端測試：只跑和改動有關的
 docker compose exec backend ruff check .          # 後端 lint
 docker compose exec backend ruff format --check . # 後端格式
 bash scripts/check_naming.sh && python3 scripts/check_modules.py   # 命名與後端模組地圖
 # 型別：兩條 mypy（核心模組 strict、教室模組走 mypy-classroom.ini），完整參數見 .husky/pre-push（與 CI 逐字相同）
 
-cd frontend && npm test                              # 前端測試
+cd frontend && npm test -- <相關檔案>                 # 前端測試：只跑和改動有關的
 cd frontend && npm run lint && npm run typecheck && npm run build
 
 ./scripts/gen_types.sh                                # /api（health、release）schema 改了就跑這個
@@ -123,7 +123,7 @@ CI 的必要檢查 `contract` 會重跑這兩支並比對產物，沒有重新�
 
 **上面這組檢查已經用 husky 掛成 git hook，commit／push 前會自動跑**（`.husky/pre-commit`、`.husky/pre-push`）：
 - `pre-commit` 只檢查有變更的部分（改了 `frontend/` 就跑 lint+typecheck，改了 `backend/` 就跑 ruff），不含測試，速度快。
-- `pre-push` 固定跑滿上面這組，對齊 CI 的 `backend`／`frontend` 兩個 job——**包含 `npm run build`**，
+- `pre-push` 跑上面這組，但不跑測試，其餘對齊 CI 的 `backend`／`frontend` 兩個 job——**包含 `npm run build`**，
   因為那是唯一會抓到「production build 壞掉、image 建不起來」的檢查。
 
 **`pre-push` 的 `alembic upgrade head` 跑在一個拋棄式資料庫上**（建 `socrates_migration_check`、跑完整條鏈、刪掉），
@@ -143,7 +143,7 @@ pytest（fixture 一律 `create=True`）全綠，而全新資料庫的 `alembic 
 **hook 仍未涵蓋 CI 的其他部分**：必要檢查 `contract`（重跑兩支型別產生器並比對產物）、`classroom-load`，
 以及 `frontend` job 前的 `scripts/fetch_avatar.py`。改了 schema 就自己跑型別產生器，其餘看 CI 結果。
 
-**hook 的指令必須與 `.github/workflows/ci.yml` 的 `backend`／`frontend` job 逐條對應。** 型別檢查是兩條而不是一條：
+**hook 的指令必須與 `.github/workflows/ci.yml` 的 `backend`／`frontend` job 逐條對應（測試除外，hook 不跑測試）。** 型別檢查是兩條而不是一條：
 核心模組走 `strict`，教室模組走較寬的 `backend/mypy-classroom.ini`（兩者都逐檔列出教室模組，新增教室模組時兩邊都要加）。lint 的範圍是 `backend`，
 不含 `scripts/`；`backend/pyproject.toml` 已用 `extend-exclude` 排除，因為 root compose 把 `./scripts`
 掛進了 `/app/scripts`。**CI 改了就要同時改 hook**，反之亦然——2026-09 曾經因為 CI 隨
@@ -153,8 +153,8 @@ pytest（fixture 一律 `create=True`）全綠，而全新資料庫的 `alembic 
 **第一次 clone／pull 到這個設定後，要在 repo 根目錄跑一次 `npm install`**，`core.hooksPath` 才會在本機生效——這是本機 git config，不會隨 commit 自動套用到別人機器上。
 **push 前、以及 commit 有改到 `backend/` 時，backend 容器都要是開著的**（先跑 `docker compose up -d`）：hook 用 `docker compose exec` 跑後端檢查，容器沒開會直接擋下並提示。
 
-PR 送出前請把上面那一整組跑過一次；CI 除了這組，還會跑上面列的 `contract`、`classroom-load`。
-**後端 pytest 全套在 CI 只有進 `stage`／`master` 時才跑**（約 14 分鐘）；進 `develop` 的 PR 不跑，漏掉的錯不會有人擋，所以本機一定要先跑過。
+PR 送出前請把上面那一組跑過一次，測試只跑和改動有關的；CI 除了這組，還會跑上面列的 `contract`、`classroom-load`。
+**後端 pytest 全套不會自動跑**：CI（含進 `stage`／`master`）和 hook 都不跑，也不要求在本機跑全套。改了什麼就跑相關的測試。
 
 Commit 訊息用 conventional commits：`type(scope): description`。
 因為 repo 只開放 squash merge，**這條規範實際落在 PR 標題上**。

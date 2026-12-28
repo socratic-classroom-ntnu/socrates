@@ -212,7 +212,9 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
       const shown = shownView.current
       if (!shown || !unanswered(shown) || sendInFlight.current) return
       const now = await rereadAttempt(viewId)
-      if (live && now && shownView.current === shown && !sendInFlight.current) setView(now)
+      if (!live || !now || shownView.current !== shown || sendInFlight.current) return
+      setView(now)
+      return now
     }
     if (readIn.current !== locale) {
       readIn.current = locale
@@ -221,10 +223,13 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     const timer = untranslated ? window.setInterval(() => {
       checks += 1
       if (checks >= TRANSLATION_CHECKS) window.clearInterval(timer)
-      void read()
+      // The title in the header is the activity's, translated along with the scenario.
+      void read().then(now => {
+        if (now && currentScenario(now)?.translation_origin !== 'untranslated') void reloadActivity()
+      })
     }, TRANSLATION_CHECK_MS) : undefined
     return () => { live = false; window.clearInterval(timer) }
-  }, [locale, viewId, still, untranslated])
+  }, [locale, viewId, still, untranslated, reloadActivity])
 
   useStepFocus(view)
 

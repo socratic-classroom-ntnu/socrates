@@ -11,7 +11,7 @@ from tests.course_management.conftest import switch
 from tests.solo_activity.test_solo_attempts_api import join, ok, setup, start
 
 
-def progress_shown(client, world):
+def progress_shown(client, world):  # noqa: F811 — the pytest fixture
     course_id, activity_id = world["course"]["id"], world["activity_id"]
     highlight = ok(client.get("/api/v2/courses"))["learning"][0]["highlight"]
     cards = ok(client.get(f"/api/v2/courses/{course_id}/activities?role=student"))["items"]
@@ -28,7 +28,7 @@ def progress_shown(client, world):
         ("talking_after_summary", "completed"),
     ],
 )
-def test_cards_follow_the_students_own_attempt(client, state, expected):
+def test_cards_follow_the_students_own_attempt(client, state, expected):  # noqa: F811
     world = setup(client)
     assert progress_shown(client, world) == ["not_started"] * 3
 

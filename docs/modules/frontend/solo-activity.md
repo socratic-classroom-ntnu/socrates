@@ -53,6 +53,11 @@
 
 - 換語言後，課程名稱和活動標題跟著重讀，等帳號存好新語言才讀（`shared/useLocalizedResource.ts`），否則會讀回舊語言；讀到之前照舊顯示。
 - 對話頁只重讀活動（頂部的名稱），不重讀作答：對話和已開始的情境維持開始時的文字，草稿、側欄、捲動位置不動。
+- 重讀失敗時畫面留著舊語言的內容，頁首說明並可再試一次（`shared/staleContent.ts`、`features/auth/StaleLanguageBanner.tsx`）；同一帳號的其他分頁會跟著換語言。
+
+## 按鈕跟著學生的狀態
+
+- 課程卡、活動頁和加入活動頁依後端給的狀態寫「開始」「繼續」或「查看」（學生課程卡與加入預覽的 `progress`，由 `solo_activity/card_progress.py` 提供）。
 
 ## 還沒開始的活動
 

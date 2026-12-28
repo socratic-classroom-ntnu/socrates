@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { ApiError } from '../../../contract/classroomClient'
 import { mockApi } from '../../../testing/pageHarness'
 import { translateMissing } from './translationApi'
@@ -18,8 +19,12 @@ const locale = (code: string, value: Record<string, unknown>, actions: string[])
 const view = (locales: unknown[], extra: Record<string, unknown> = {}) => ({ enabled: true, connected: true, locales, ...extra })
 const PATH = '/activities/a-1/translations'
 
-const show = (props: { dirty?: boolean } = {}) => render(<TranslationsCard kind="activities" id="a-1" version="v1" {...props} />)
+const show = (props: { dirty?: boolean; round?: number } = {}) => render(<TranslationsCard kind="activities" id="a-1" version="v1" {...props} />)
 const press = async (name: string) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })) }) }
+const toggle = () => screen.findByRole('button', { name: '多語版本' })
+const flip = async () => { const button = await toggle(); await act(async () => { fireEvent.click(button) }) }
+/** What the closed line says beside the title. */
+const summary = async () => within((await screen.findByRole('heading', { level: 2, name: '多語版本' })).parentElement as HTMLElement).getByRole('status')
 
 test('says where each translation stands and shows the one the original left behind', async () => {
   mockApi({ [`GET ${PATH}`]: view([
@@ -28,6 +33,7 @@ test('says where each translation stands and shows the one the original left beh
     locale('zh-Hans', field({ status: 'failed' }), ['generate', 'edit']),
   ]) })
   show()
+  await flip()
   const english = await screen.findByRole('region', { name: 'English' })
   expect(within(english).getByRole('textbox')).toHaveValue('The trolley')
   expect(within(english).getByText('機器翻譯')).toBeInTheDocument()
@@ -46,6 +52,7 @@ test('a correction is saved with the original it was read against', async () => 
     [`PUT ${PATH}/en`]: view([]),
   })
   show()
+  await flip()
   fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Trolley' } })
   await press('儲存譯文')
   expect(calls.find(call => call.key === `PUT ${PATH}/en`)?.body).toEqual({ fields: [{ field: 'title', text: 'Trolley', source_hash: HASH }] })
@@ -57,6 +64,7 @@ test('translating again asks first when it would replace what the teacher wrote'
     [`POST ${PATH}/en`]: view([]),
   })
   show()
+  await flip()
   await screen.findByRole('textbox')
   await press('重新翻譯')
   expect(calls.filter(call => call.key.startsWith('POST'))).toEqual([])
@@ -67,6 +75,7 @@ test('translating again asks first when it would replace what the teacher wrote'
 test('unsaved text cannot be translated, and a refused request says why', async () => {
   mockApi({ [`GET ${PATH}`]: view([locale('en', field(), ['generate', 'edit'])]) })
   const first = show({ dirty: true })
+  await flip()
   expect(await screen.findByRole('button', { name: '產生翻譯' })).toBeDisabled()
   first.unmount()
   mockApi({
@@ -74,6 +83,7 @@ test('unsaved text cannot be translated, and a refused request says why', async 
     [`POST ${PATH}/en`]: () => { throw new ApiError(424, 'TRANSLATION_UNAVAILABLE') },
   })
   show()
+  await flip()
   await screen.findByRole('textbox')
   await press('再試一次')
   expect(screen.getByRole('alert')).toHaveTextContent('目前沒有可用的 AI 連線')
@@ -103,6 +113,7 @@ test('a draft typed before the original changed is kept, flagged and sent with w
     [`PUT ${PATH}/en`]: () => { throw new ApiError(409, 'TRANSLATION_SOURCE_CHANGED') },
   })
   const { rerender } = show()
+  await flip()
   fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Trolley' } })
   hash = NEW
   await act(async () => { rerender(<TranslationsCard kind="activities" id="a-1" version="v2" />) })
@@ -127,6 +138,7 @@ test('a draft of a language a student has since started with gives way to the wo
     [`PUT ${PATH}/es`]: () => { started = true; throw new ApiError(409, 'TRANSLATION_LOCKED') },
   })
   show()
+  await flip()
   const spanish = await screen.findByRole('region', { name: 'Español' })
   fireEvent.change(within(spanish).getByRole('textbox'), { target: { value: 'Un tranvía' } })
   await press('儲存譯文')
@@ -156,6 +168,7 @@ test('a title typed beside a scenario that has since been locked can still be sa
     },
   })
   show()
+  await flip()
   const [title, scenario] = await screen.findAllByRole('textbox')
   fireEvent.change(title, { target: { value: 'El dilema' } })
   fireEvent.change(scenario, { target: { value: 'No tiene frenos' } })
@@ -164,4 +177,118 @@ test('a title typed beside a scenario that has since been locked can still be sa
   expect(scenario).toHaveValue('Sin frenos')
   await press('儲存譯文')
   expect(calls.filter(call => call.key === `PUT ${PATH}/es`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'El dilema', source_hash: HASH }] })
+})
+
+const ready = (extra: Record<string, unknown> = {}) => field({ status: 'ready', origin: 'ai', text: 'The trolley', ...extra })
+
+test('starts closed on one line, and opens with a click or the keyboard', async () => {
+  mockApi({ [`GET ${PATH}`]: view([locale('en', field(), ['generate', 'edit'])]) })
+  show()
+  const button = await toggle()
+  expect(button).toHaveAttribute('aria-expanded', 'false')
+  expect(document.getElementById(button.getAttribute('aria-controls') as string)).not.toBeVisible()
+  expect(button).toHaveAccessibleDescription('1 種語言尚未翻譯')
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '產生翻譯' })).not.toBeInTheDocument()
+  fireEvent.click(button)
+  expect(button).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('textbox')).toBeVisible()
+  expect(screen.getByRole('button', { name: '產生翻譯' })).toBeVisible()
+  const user = userEvent.setup()
+  button.focus()
+  await user.keyboard('{Enter}')
+  expect(button).toHaveAttribute('aria-expanded', 'false')
+  await user.keyboard(' ')
+  expect(button).toHaveAttribute('aria-expanded', 'true')
+})
+
+test.each<[string, unknown[], Record<string, unknown>, string]>([
+  ['a failure before everything else', [locale('en', field({ status: 'failed' }), []), locale('es', field({ status: 'pending' }), []), locale('zh-Hans', field(), [])], {}, '1 種語言翻譯失敗'],
+  ['a translation being written', [locale('en', field({ status: 'pending' }), []), locale('es', field(), [])], {}, '翻譯中'],
+  ['languages without one', [locale('en', field(), []), locale('es', field(), []), locale('zh-Hans', field({ status: 'stale' }), [])], {}, '2 種語言尚未翻譯'],
+  ['an original that changed', [locale('en', ready(), []), locale('es', field({ status: 'stale' }), [])], {}, '1 種語言的譯文過期'],
+  ['all of them done', [locale('en', ready(), []), locale('es', ready(), [])], {}, '2 種語言已翻譯'],
+  ['nothing to translate', [], {}, '沒有需要翻譯的文字'],
+  ['no connection', [locale('en', field(), [])], { connected: false }, '尚未翻譯，沒有 AI 連線'],
+  ['translations done before the connection went', [locale('en', ready(), [])], { connected: false }, '1 種語言已翻譯'],
+  ['translation turned off', [locale('en', field({ status: 'failed' }), [])], { enabled: false }, '自動翻譯已停用'],
+])('the closed line tells of %s', async (_, locales, extra, text) => {
+  mockApi({ [`GET ${PATH}`]: view(locales, extra) })
+  const { unmount } = show()
+  expect((await summary()).lastChild).toHaveTextContent(text)
+  unmount()
+})
+
+test('a draft is still there after closing and opening, and the closed line says it is unsaved', async () => {
+  mockApi({ [`GET ${PATH}`]: view([locale('en', ready(), ['regenerate', 'edit'])]) })
+  show()
+  await flip()
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Trolley' } })
+  await flip()
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  expect(await summary()).toHaveTextContent('有未儲存的譯文')
+  await flip()
+  expect(screen.getByRole('textbox')).toHaveValue('Trolley')
+  expect(screen.getByRole('button', { name: '儲存譯文' })).toBeEnabled()
+})
+
+test('closed, it still translates what the page saved', async () => {
+  let written = false
+  let finish = () => {}
+  const calls = mockApi({
+    [`GET ${PATH}`]: () => view([written ? locale('en', ready(), ['edit']) : locale('en', field(), ['generate', 'edit'])]),
+    [`POST ${PATH}/en`]: () => new Promise(resolve => { finish = () => { written = true; resolve({}) } }),
+  })
+  const { rerender } = show()
+  await toggle()
+  await act(async () => { rerender(<TranslationsCard kind="activities" id="a-1" version="v2" round={1} />) })
+  expect(await summary()).toHaveTextContent('翻譯中')
+  await waitFor(() => expect(calls.filter(call => call.key === `POST ${PATH}/en`)).toHaveLength(1))
+  await act(async () => finish())
+  await waitFor(async () => expect(await summary()).toHaveTextContent('1 種語言已翻譯'))
+  expect(await toggle()).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('closed, it keeps looking until a translation someone else asked for is done', async () => {
+  jest.useFakeTimers()
+  try {
+    let done = false
+    const calls = mockApi({ [`GET ${PATH}`]: () => view([locale('en', done ? ready() : field({ status: 'pending', editable: false }), [])]) })
+    await act(async () => { show() })
+    expect(await summary()).toHaveTextContent('翻譯中')
+    done = true
+    await act(async () => { await jest.advanceTimersByTimeAsync(3000) })
+    expect(await summary()).toHaveTextContent('1 種語言已翻譯')
+    const reads = calls.length
+    await act(async () => { await jest.advanceTimersByTimeAsync(9000) })
+    expect(calls).toHaveLength(reads)
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test('closed, a refused request still says why', async () => {
+  mockApi({
+    [`GET ${PATH}`]: view([locale('en', ready(), ['regenerate', 'edit'])]),
+    [`PUT ${PATH}/en`]: () => { throw new ApiError(409, 'TRANSLATION_LOCKED') },
+  })
+  show()
+  await flip()
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Trolley' } })
+  await press('儲存譯文')
+  await flip()
+  expect(screen.getByRole('alert')).toBeVisible()
+  expect(screen.getByRole('alert')).toHaveTextContent('這個語言的情境譯文不能再修改')
+  expect(await summary()).toHaveTextContent('有未儲存的譯文')
+})
+
+test('a failed read says so without opening anything, and can be tried again', async () => {
+  let down = true
+  mockApi({ [`GET ${PATH}`]: () => { if (down) throw new ApiError(503, 'unavailable'); return view([locale('en', ready(), ['edit'])]) } })
+  show()
+  const retry = await screen.findByRole('button', { name: '再試一次' })
+  expect(retry).toBeVisible()
+  down = false
+  await act(async () => { fireEvent.click(retry) })
+  expect(await summary()).toHaveTextContent('1 種語言已翻譯')
 })

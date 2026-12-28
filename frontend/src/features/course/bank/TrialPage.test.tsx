@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from '../../auth/AuthContext'
 import { PublicConfigProvider } from '../../../shared/publicConfig'
@@ -261,4 +261,39 @@ test('看試答紀錄 has no 重新開始', async () => {
   open('/teach/trials/t-1?record=1')
   expect(await screen.findByText('試答紀錄')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '重新開始' })).not.toBeInTheDocument()
+})
+
+test('while the new trial is being prepared the dialog cannot be closed; a failure lets go of it', async () => {
+  let fail: (reason: unknown) => void = () => {}
+  open('/teach/trials/t-1', { 'POST /solo/trials': () => new Promise((_, reject) => { fail = reject }) })
+  fireEvent.click(await screen.findByRole('button', { name: '重新開始' }))
+  const dialog = screen.getByRole('dialog')
+  const cancel = within(dialog).getByRole('button', { name: '取消' })
+  const close = within(dialog).getByRole('button', { name: '關閉' })
+  fireEvent.click(within(dialog).getByRole('button', { name: '重新開始' }))
+  expect(await within(dialog).findByRole('button', { name: '試答準備中…' })).toBeDisabled()
+  expect(cancel).toBeDisabled()
+  expect(close).toBeDisabled()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  fireEvent.mouseDown(dialog.parentElement!)
+  expect(dialog).toBeInTheDocument()
+  await act(async () => { fail(new ApiError(503, 'TRIAL_UNAVAILABLE')) })
+  expect(within(dialog).getByRole('alert')).toBeInTheDocument()
+  expect(cancel).toBeEnabled()
+  expect(close).toBeEnabled()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test.each([true, false])('a restart says when the materials had expired (%s)', async expired => {
+  open('/teach/trials/t-1', {
+    'POST /solo/trials': { trial_id: 't-2', resumed: false, materials_expired: expired },
+    'GET /solo/trials/t-2': { title: '說謊救朋友', attempt: { ...attempt, id: 't-2' } },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: '重新開始' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '重新開始' }))
+  await waitFor(() => expect(where()).toHaveTextContent('/teach/trials/t-2'))
+  expect(await screen.findByLabelText('你的回答')).toBeInTheDocument()
+  expect(screen.queryAllByText(/附的資料超過一天，已經清掉/)).toHaveLength(expired ? 1 : 0)
+  expect(screen.queryByText(RESUMED)).not.toBeInTheDocument()
 })

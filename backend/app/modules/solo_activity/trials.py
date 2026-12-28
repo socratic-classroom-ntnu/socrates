@@ -35,6 +35,8 @@ TUTOR_ROLE = "socratic_tutor"
 # In the trial activity's draft: the interface language it was opened in. No column holds it, and a
 # question shown as written looks the same in every language.
 OPENED_IN = "trial_locale"
+# Beside it: how many materials it opened with, so a restart can tell they were cleared since.
+MATERIALS = "trial_materials"
 
 
 def require_teacher(account: Account) -> None:
@@ -124,16 +126,20 @@ def open_trial(
 ) -> dict:
     require_teacher(account)
     title, scenario = prepared.title, prepared.scenario
-    materials = courses.trial_materials(db, account.id, prepared.material_ids)
+    material_ids, expired = prepared.material_ids, False
+    if prepared.restart_of is not None:
+        # Read again: the sweep may have run while the question was translated.
+        material_ids, expired = _materials_left(db, account, prepared.restart_of)
+    materials = courses.trial_materials(db, account.id, material_ids)
     course = courses.ensure_practice_course(db, account, account, courses.PRACTICE_TRIAL)
     # Two presses at once: the second waits here, then finds the trial the first one opened.
     courses.lock_practice_course(db, course)
     at = service.now()
     twin = _latest(db, account, title, scenario, materials, at)
     if twin is not None and _opened_meanwhile(db, twin, prepared):
-        return _go_back(db, twin, prepared.from_bank)
+        return {**_go_back(db, twin, prepared.from_bank), "materials_expired": expired}
     activity = courses.create_private_activity(db, course, title, scenario, at)
-    activity.draft = {**activity.draft, OPENED_IN: _locale(account)}
+    activity.draft = {**activity.draft, OPENED_IN: _locale(account), MATERIALS: len(materials)}
     if prepared.translation is not None:
         courses.keep_question_translation(db, activity.id, prepared.translation, results)
     courses.copy_materials_for_trial(db, materials, activity, at)
@@ -149,7 +155,15 @@ def open_trial(
         )
     )
     db.flush()
-    return {"trial_id": attempt["id"], "resumed": False}
+    return {"trial_id": attempt["id"], "resumed": False, "materials_expired": expired}
+
+
+def _materials_left(db: Session, account: Account, trial_id: str) -> tuple[list[str], bool]:
+    """The materials a trial still has, and whether it opened with more."""
+    activity = db.get(Activity, _activity_id(db, _own_trial(db, account, trial_id)))
+    assert activity is not None  # solo_attempts.activity_id is a foreign key
+    left = courses.trial_material_ids(db, activity.id)
+    return left, len(left) < activity.draft.get(MATERIALS, 0)
 
 
 def _locale(account: Account) -> str:

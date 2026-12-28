@@ -763,6 +763,8 @@ class TrialStarted(View):
     trial_id: str  # the attempt id: the trial page and the attempt actions both use it
     # The teacher's unfinished trial of this question, with something in it, not a new one.
     resumed: bool = False
+    # A restart of a trial whose materials were cleared after a day: this one opened without them.
+    materials_expired: bool = False
 
 
 class TrialView(View):

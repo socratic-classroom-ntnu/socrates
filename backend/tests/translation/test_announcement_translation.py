@@ -42,8 +42,21 @@ def seen(client):
     return item["title"], item["content"]
 
 
+HANS = {"title": "系统维护公告", "content": "周六凌晨暂停服务，请先保存作业。"}
+
+
+def written(items, target):
+    """The fake keeps the original's characters, which is no simplified Chinese; this is."""
+    texts = HANS if target == "zh-Hans" else {k: rendered(v, target) for k, v in items.items()}
+    return {
+        "items": [{"id": key, "source_language": "zh-Hant", "text": texts[key]} for key in items]
+    }
+
+
 def in_language(locale):
-    return rendered(TITLE, locale), rendered(CONTENT, locale)
+    if locale == "zh-Hans":
+        return HANS["title"], HANS["content"]
+    return rendered(TITLE, locale).strip(), rendered(CONTENT, locale).strip()
 
 
 def rows():
@@ -67,6 +80,7 @@ def test_teachers_students_and_guests_read_it_in_their_language(client, ai):
     student = user(client, "student")
     teacher, course = teacher_course(client)
     admin(client)
+    ai.answers = [written] * 3
     ok(client.post(ADMIN, json=DRAFT), 201)
     assert {target for _, target, _ in ai.calls} == {"zh-Hans", "en", "es"}
     assert all(set(items) == {"title", "content"} for items, _, _ in ai.calls)

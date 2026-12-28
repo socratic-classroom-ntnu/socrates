@@ -2,8 +2,10 @@
 
 import asyncio
 
+import pytest
 from sqlalchemy import func, select, update
 
+from app.modules.ai_providers import classroom_gateway
 from app.modules.ai_providers import service as ai_service
 from app.modules.ai_providers.repositories import CallAudit
 from app.modules.ai_providers.service import ProviderWait
@@ -176,6 +178,34 @@ def test_a_call_lost_with_its_process_is_taken_over(client, ai):
         assert len(calls) == 3
     sweep()
     assert ai.calls == []
+    age(200)
+    sweep()
+    assert len(ai.calls) == 3
+
+
+def test_a_call_cut_off_by_a_shutdown_is_taken_over_not_failed_for_a_day(client, ai, monkeypatch):
+    admin(client)
+    published = ok(client.post(ADMIN, json=DRAFT), 201)
+    system_ai()
+
+    async def shut_down():
+        reached = asyncio.Event()
+
+        async def never_answers(*_args, **_options):
+            reached.set()
+            await asyncio.Event().wait()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(classroom_gateway, "generate", never_answers)
+            task = asyncio.create_task(notifications.translate_announcement(published["id"]))
+            await asyncio.wait_for(reached.wait(), 10)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    asyncio.run(shut_down())
+    with storage.transaction() as db:
+        assert set(db.scalars(select(ContentTranslation.status))) == {"pending"}
     age(200)
     sweep()
     assert len(ai.calls) == 3

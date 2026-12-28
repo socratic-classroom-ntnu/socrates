@@ -42,7 +42,7 @@ export function NotificationsPage() {
   const notifications = useNotifications()
   const [selected, setSelected] = useState<string | null>(null)
   if (!notifications) return null
-  const { list, reload, markRead } = notifications
+  const { list, rereadFailed, reload, markRead } = notifications
   // Looked up in the list, so an open notice changes language with it.
   const opened = list.status === 'ready' ? list.items.find(item => item.id === selected) : undefined
   return <main className={styles.page}>
@@ -54,7 +54,7 @@ export function NotificationsPage() {
         <h2>{t('all')}</h2>
       </div>
       {(list.status === 'idle' || list.status === 'loading') && <p role="status" className={styles.empty}>{t('loading')}</p>}
-      {list.status === 'failed' && <div className={styles.loadError}>
+      {(list.status === 'failed' || rereadFailed) && <div className={styles.loadError}>
         <FormError role="alert">{t('loadFailed')}</FormError>
         <Button variant="outline" onClick={reload}>{t('retry')}</Button>
       </div>}

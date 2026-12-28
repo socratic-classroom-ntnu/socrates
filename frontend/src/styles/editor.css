@@ -59,6 +59,7 @@
 .segmented button[aria-checked="true"] { background: var(--ui-color-panel); color: var(--ui-color-ink); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 /* 兩個選項長短差很多（「Open as soon as it is created」）：照字數分寬度 */
 .segmented:is(:lang(en), :lang(es)) button { flex: 1 1 auto; }
+.segmented:is(:lang(en), :lang(es)) button:last-child { flex-shrink: 0; }
 
 .editor-options { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px; }
 .editor-options legend { margin-bottom: 8px; font-size: 15px; font-weight: 700; }

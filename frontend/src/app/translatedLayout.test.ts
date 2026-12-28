@@ -57,6 +57,8 @@ test('sidebar tabs and buttons stay on one line in longer languages', () => {
   expect(css).toMatch(/\n\.cardFoot \{[^}]*flex-wrap: wrap;/)
   expect(css).toMatch(/\n\.use \{[^}]*white-space: nowrap;/)
   expect(read('styles/editor.css')).toContain('.segmented:is(:lang(en), :lang(es)) button { flex: 1 1 auto; }')
+  // 短的那顆不能被長的那顆擠成兩行
+  expect(read('styles/editor.css')).toContain('.segmented:is(:lang(en), :lang(es)) button:last-child { flex-shrink: 0; }')
   expect(read('styles/teach.css')).toContain('.activity-card__side:is(:lang(en), :lang(es)) { flex-basis: 300px; }')
   expect(read('features/solo-activity/materials/Materials.module.css')).toMatch(/\.searchInput \{[^}]*text-overflow: ellipsis;/)
 })

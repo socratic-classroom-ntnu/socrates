@@ -44,7 +44,7 @@
 ## 回覆不合格式
 
 - 回覆是 JSON 但不合 schema 時丟 `service.ProviderSchemaMismatch`：`reason` 仍是 `PROVIDER_SCHEMA_MISMATCH`、等 30 秒，現有的呼叫端不用改；`fields` 列出每個沒過的欄位 `(路徑, 規則)`，例如 `("summary.reason_summary", "string_too_short")`、`("reply_text", "missing")`，讓 llm-runtime 能附上原因重問。只帶欄位與規則，不帶模型寫的內容（可能引用學生的話）。
-- 不是 JSON 的回覆照舊丟一般的 `ProviderWait("PROVIDER_SCHEMA_MISMATCH")`，沒有欄位可指。
+- 不是 JSON 的回覆也丟 `ProviderSchemaMismatch`，`fields` 是 `[("", "json_invalid")]`：路徑空白代表整則回覆，同樣會附上原因重問。完全沒有內容的回覆仍丟一般的 `ProviderWait("PROVIDER_EMPTY_CONTENT")`。
 
 <!-- module-map:begin -->
 ## Scope（由 docs/modules/modules.json 產生；邊界 ✅）

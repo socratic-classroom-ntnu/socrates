@@ -15,6 +15,8 @@ import json
 import pytest
 from sqlalchemy import select
 
+from app.modules.ai_providers.repositories import CallAudit
+from app.modules.ai_providers.service import ProviderSchemaMismatch
 from app.modules.identity_access.repositories import Account
 from app.modules.platform import storage as storage
 from app.modules.platform.errors import DomainError
@@ -271,6 +273,54 @@ def test_a_failed_reply_keeps_the_message_and_retry_answers_it(client, tutor):
     again = ok(do(client, attempt_id, "retry"))
     assert again["state"] == "talking_after_summary"
     assert [m["role"] for m in again["messages"][-2:]] == ["student", "tutor"]
+
+
+def broken_format(*fields):
+    failure = ProviderSchemaMismatch(list(fields))
+    failure.audit = {"token_usage": {"total_tokens": 7}}
+    return failure
+
+
+def format_audits(endpoint):
+    with storage.transaction() as db:
+        metas = [row.metadata_json for row in db.scalars(select(CallAudit).order_by(CallAudit.id))]
+    return [m for m in metas if m["endpoint"] == endpoint]
+
+
+def test_a_reply_in_a_broken_format_is_asked_for_again_and_the_student_never_knows(client, tutor):
+    calls, replies = tutor
+    _, attempt_id, _ = to_talking(client, tutor)
+    before = len(calls)
+    replies.extend([broken_format(("guard", "missing")), TALK])
+    view = talk(client, attempt_id, "這句話不可以進紀錄")
+    assert (view["state"], view["notice"]) == ("talking_after_summary", None)
+    assert view["messages"][-1]["text"] == TALK["reply_text"]
+    assert len(calls) == before + 2
+    (audit,) = format_audits("solo.after_summary")
+    assert audit["state"] == "READY"
+    assert audit["format_errors"] == [{"try": 1, "path": "guard", "rule": "missing"}]
+    assert "這句話不可以進紀錄" not in json.dumps(audit, ensure_ascii=False)
+
+
+def test_a_reply_in_a_broken_format_twice_can_be_retried_and_says_why_in_the_audit(client, tutor):
+    calls, replies = tutor
+    _, attempt_id, _ = to_talking(client, tutor)
+    before = len(calls)
+    replies.extend([broken_format(("guard", "missing")), broken_format(("", "json_invalid"))])
+    failed = talk(client, attempt_id, "這句話不可以進紀錄")
+    assert (failed["state"], failed["available_actions"]) == (
+        "after_summary_unavailable",
+        ["retry"],
+    )
+    assert failed["messages"][-1]["text"] == "這句話不可以進紀錄"
+    assert len(calls) == before + 2  # never a third
+    (audit,) = format_audits("solo.after_summary")
+    assert (audit["state"], audit["reason_code"]) == ("FAILED", "PROVIDER_SCHEMA_MISMATCH")
+    assert audit["format_errors"] == [
+        {"try": 1, "path": "guard", "rule": "missing"},
+        {"try": 2, "path": "", "rule": "json_invalid"},
+    ]
+    assert "這句話不可以進紀錄" not in json.dumps(audit, ensure_ascii=False)
 
 
 def test_a_reply_lost_with_the_process_is_recovered_by_retry(client, tutor, monkeypatch):

@@ -89,6 +89,7 @@ export default {
     feedbackLabel: 'What you said was off', feedback: 'You said: “{{text}}”',
     writing: 'Socrates is summing up your whole line of thought…', failed: 'Your line of thought could not be summed up this time', ownerMissing: 'Your teacher has not set up the AI connection yet, so it cannot be summed up for now',
     write: 'Sum up my thinking', retry: 'Try again', finish: 'Finish without a summary',
+    noNextScenario: 'The next scenario could not be prepared this time, so your thinking so far is summed up now. Everything you confirmed is saved.',
     title: 'I tried to sum up your whole line of thought. Is this right?', subtitle: 'Socrates wrote this from the views you confirmed; you decide whether it is right',
     points: 'Summary', trajectory: 'Line of thought', step: 'Scenario {{number}}', shift: 'Why it changed: {{reason}}',
     position: 'Your final position', style: 'What you often judge by', question: 'A question to explore further', quote: 'You said: “{{quote}}”',

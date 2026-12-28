@@ -89,6 +89,7 @@ export default {
     feedbackLabel: 'Lo que dijiste que no encajaba', feedback: 'Dijiste: «{{text}}»',
     writing: 'Sócrates está resumiendo todo tu razonamiento…', failed: 'Esta vez no se pudo resumir tu razonamiento', ownerMissing: 'Tu docente aún no configuró la conexión de IA, así que por ahora no se puede resumir',
     write: 'Resumir mi razonamiento', retry: 'Intentar de nuevo', finish: 'Terminar sin resumen',
+    noNextScenario: 'Esta vez no se pudo preparar el siguiente escenario, así que ahora se resume lo que has pensado hasta aquí. Todo lo que confirmaste está guardado.',
     title: 'Intenté resumir todo tu razonamiento. ¿Es así?', subtitle: 'Sócrates lo escribió a partir de las posturas que confirmaste; tú decides si es correcto',
     points: 'Resumen', trajectory: 'Razonamiento', step: 'Escenario {{number}}', shift: 'Por qué cambió: {{reason}}',
     position: 'Tu postura final', style: 'En qué te basas a menudo para juzgar', question: 'Una pregunta para seguir explorando', quote: 'Dijiste: «{{quote}}»',

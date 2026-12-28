@@ -100,3 +100,44 @@ def _gemini(value: Any, *, field_map: bool = False) -> Any:
 def gemini_response_schema(model: type[BaseModel]) -> dict[str, Any]:
     """Inline, nullable-aware schema accepted by Gemini responseSchema."""
     return cast(dict[str, Any], _gemini(_base_schema(model)))
+
+
+# Not enforced by Claude's structured outputs, most of them refused with a 400: the reply is
+# still checked against the whole contract afterwards, and the prompt carries it in full.
+_ANTHROPIC_UNSUPPORTED = frozenset(
+    {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"}
+    | {"minLength", "maxLength", "maxItems", "uniqueItems"}
+)
+_SMALL_RANGE = 10
+
+
+def _anthropic(value: Any, *, field_map: bool = False) -> Any:
+    if isinstance(value, list):
+        return [_anthropic(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if field_map:
+        return {key: _anthropic(item) for key, item in value.items()}
+    result = {
+        key: _anthropic(item, field_map=key == "properties")
+        for key, item in value.items()
+        if key not in _ANTHROPIC_UNSUPPORTED
+    }
+    low, high = value.get("minimum"), value.get("maximum")
+    if (
+        value.get("type") == "integer"
+        and isinstance(low, int)
+        and isinstance(high, int)
+        and high - low < _SMALL_RANGE
+    ):
+        # A 0/1 flag or a 0-4 score: the range is not supported, a list of the values is.
+        result["enum"] = list(range(low, high + 1))
+    if result.get("minItems", 0) > 1:  # only 0 and 1 are supported
+        result["minItems"] = 1
+    return result
+
+
+def anthropic_response_schema(model: type[BaseModel]) -> dict[str, Any]:
+    """Schema for Claude's output_config.format. Every field is required, as on the OpenAI path:
+    models up to 5.5 can skip an optional field."""
+    return cast(dict[str, Any], _anthropic(openai_response_schema(model)))

@@ -9378,6 +9378,10 @@
             "title": "Messages",
             "type": "array"
           },
+          "next_scenario_failed": {
+            "title": "Next Scenario Failed",
+            "type": "boolean"
+          },
           "notice": {
             "anyOf": [
               {
@@ -9491,6 +9495,7 @@
           "final_digest",
           "final_status",
           "final_revised",
+          "next_scenario_failed",
           "after_summary_capped",
           "available_actions",
           "voice_available"

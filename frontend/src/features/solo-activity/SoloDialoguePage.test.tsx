@@ -2030,7 +2030,7 @@ const reviewAttempt = {
   }],
   candidate_summary: null,
   summary_digest: null,
-  final_summary: null, final_digest: null, final_status: null, final_revised: false,
+  final_summary: null, final_digest: null, final_status: null, final_revised: false, next_scenario_failed: false,
   available_actions: ['retry_reflection_prompt', 'submit_review'],
 }
 const finalSummary = {
@@ -2155,6 +2155,32 @@ test('while the summary is written nothing can be pressed', async () => {
 
   expect(await screen.findByText('蘇格拉底正在整理你整個思路⋯')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /再試一次|整理我的思路|先結束/ })).toBeNull()
+})
+
+const noNextScenario = /這次沒能準備好下一個情境，所以先整理你到目前為止的想法/
+
+test.each([
+  ['while the summary is written', { state: 'awaiting_reflection_prompt', available_actions: [] }],
+  ['when the summary failed too', { notice: 'tutor_unavailable' }],
+  ['beside the summary', { state: 'reflecting', final_summary: finalSummary, final_digest: 'final-digest', available_actions: ['submit_reflection', 'continue_reflection'] }],
+])('a next scenario that could not be written is said %s', async (_, changes) => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': { ...reviewAttempt, next_scenario_failed: true, ...changes },
+  })
+  expect(await screen.findByText(noNextScenario)).toHaveAttribute('role', 'status')
+})
+
+test.each([
+  ['a review that came as planned', { next_scenario_failed: false }],
+  ['a summary already turned down once', { next_scenario_failed: true, final_revised: true }],
+])('%s says nothing about the next scenario', async (_, changes) => {
+  renderPage({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': { ...reflectingAttempt, ...changes },
+  })
+  expect(await screen.findByText('你認為主動介入和任其發生不一樣。')).toBeInTheDocument()
+  expect(screen.queryByText(noNextScenario)).toBeNull()
 })
 
 test('the final summary is shown and 對 sends its digest', async () => {

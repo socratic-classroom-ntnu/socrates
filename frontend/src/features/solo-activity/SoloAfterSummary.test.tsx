@@ -39,7 +39,7 @@ const confirming = {
   messages: [message('m-1', 'student', '不拉'), message('m-2', 'tutor', '為什麼？')],
   candidate_summary: summary, summary_digest: 'digest-1', principle_hint: null,
   revising: false, rejected_summary: null, notice: null, voice_available: false,
-  final_summary: null, final_digest: null, final_status: null, final_revised: false, after_summary_capped: false,
+  final_summary: null, final_digest: null, final_status: null, final_revised: false, next_scenario_failed: false, after_summary_capped: false,
   available_actions: ['confirm_viewpoint', 'talk_more', 'revise_viewpoint'],
 }
 const finalSummary = {

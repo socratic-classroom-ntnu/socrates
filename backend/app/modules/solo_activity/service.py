@@ -374,6 +374,7 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
         "final_digest": final.digest if a.state == "reflecting" else None,
         "final_status": final.status if is_done(a.state) else None,
         "final_revised": final.rejections > 0,
+        "next_scenario_failed": final.next_scenario_failed,
         "after_summary_capped": machine.after_summary_capped(a),
         "available_actions": machine.actions_for(
             a, at, activity_ended=activity.deleted or _ended(activity, at)
@@ -835,6 +836,7 @@ async def _call_program(prepared: dict, kind: str, schema, endpoint: str):
                 state="FAILED",
                 reason_code=str(reason),
                 latency_ms=round((time.monotonic() - started) * 1000),
+                format_errors=getattr(exc, "format_errors", None),
             )
             continue
         record_direct_call_audit(
@@ -929,8 +931,8 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
                 return _attempt_view(db, row, now())
         if a.state != "reviewing":  # moved on meanwhile, or another request started the summary
             return _attempt_view(db, row, now())
-        # No next scenario: the review begins, and with it the final summary.
-        waiting, pending = machine.start_final(a, now())
+        # No next scenario: the review begins, and with it the final summary; the page says why.
+        waiting, pending = machine.start_final(machine.next_scenario_failed(a), now())
         follow = _prepare_final(db, row, waiting, pending, account, now())
     return await finish_action(follow, defer)
 
@@ -983,6 +985,7 @@ async def _call_tutor(
                 state="FAILED",
                 reason_code=str(reason),
                 latency_ms=round((time.monotonic() - started) * 1000),
+                format_errors=getattr(exc, "format_errors", None),
             )
             continue
         record_direct_call_audit(

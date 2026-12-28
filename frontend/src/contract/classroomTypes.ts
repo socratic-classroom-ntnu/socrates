@@ -225,6 +225,7 @@ export interface components { schemas: {
   "SoloSearchExpertView": { "name": string; "identity": string; "view": string; "url": string; "outlet": string; "title": string };
   "SoloSearchList": { "limit": number; "used": number; "available": boolean; "items": Array<components["schemas"]["SoloSearchView"]> };
   "SoloSearchMaterialView": { "material_id": string; "title": string; "excerpt": string };
+  "SoloSearchPageView": { "url": string; "title": string; "outlet": string; "display": "embed" | "youtube" | "reader" | "none"; "frame_url": (string | null); "video_id": (string | null); "paragraphs": Array<string> };
   "SoloSearchPointView": { "label": string; "text": string };
   "SoloSearchSourceView": { "url": string; "title": string; "outlet": string; "excerpt": string; "translated_from": (string | null) };
   "SoloSearchTermView": { "term": string; "meaning": string; "url": string };
@@ -514,6 +515,7 @@ export interface requestComponents { schemas: {
   "SoloSearchExpertView": { "name": string; "identity": string; "view": string; "url": string; "outlet": string; "title": string };
   "SoloSearchList": { "limit": number; "used": number; "available": boolean; "items": Array<requestComponents["schemas"]["SoloSearchView"]> };
   "SoloSearchMaterialView": { "material_id": string; "title": string; "excerpt": string };
+  "SoloSearchPageView": { "url": string; "title": string; "outlet": string; "display": "embed" | "youtube" | "reader" | "none"; "frame_url": (string | null); "video_id": (string | null); "paragraphs": Array<string> };
   "SoloSearchPointView": { "label": string; "text": string };
   "SoloSearchSourceView": { "url": string; "title": string; "outlet": string; "excerpt": string; "translated_from": (string | null) };
   "SoloSearchTermView": { "term": string; "meaning": string; "url": string };
@@ -976,6 +978,9 @@ export interface paths {
   "/solo/activities/{activity_id}/searches": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloSearchList"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
     "post": { body: requestComponents["schemas"]["SoloSearchBody"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["SoloSearchView"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
+  };
+  "/solo/activities/{activity_id}/searches/{search_id}/experts/{position}/page": {
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloSearchPageView"]; responseMedia: "application/json"; path: { "activity_id": string; "search_id": string; "position": number }; query: never };
   };
   "/solo/activities/{activity_id}/students/{enrollment_id}/attempt": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["TeacherTranscriptView"]; responseMedia: "application/json"; path: { "activity_id": string; "enrollment_id": string }; query: { "after"?: (string | null) } };

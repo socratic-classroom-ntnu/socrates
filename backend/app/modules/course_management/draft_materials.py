@@ -465,11 +465,13 @@ async def isolated(target: Callable[..., Any], args: tuple[Any, ...], seconds: f
 
 
 class LinkRefused(Exception):
-    """A link that may not or could not be fetched; ``note`` says why."""
+    """A link that may not or could not be fetched; ``note`` says why. ``unreached``: the site was
+    never reached (its name did not resolve, no connection), so another try may work."""
 
-    def __init__(self, note: Note) -> None:
+    def __init__(self, note: Note, *, unreached: bool = False) -> None:
         super().__init__(note)
         self.note: Note = note
+        self.unreached = unreached
 
 
 def public_address(value: str) -> bool:
@@ -519,7 +521,9 @@ async def resolve_public(host: str, port: int) -> str:
             infos = await asyncio.get_running_loop().getaddrinfo(
                 host, port, type=socket.SOCK_STREAM
             )
-        except (socket.gaierror, UnicodeError) as exc:
+        except socket.gaierror as exc:
+            raise LinkRefused("fetch_failed", unreached=True) from exc
+        except UnicodeError as exc:
             raise LinkRefused("fetch_failed") from exc
         addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
     if not addresses or not all(public_address(a) for a in addresses):
@@ -665,6 +669,8 @@ async def fetch(url: str, limit: int = LINK_BYTES, *, follow: bool = True) -> Fe
         raise
     except (TimeoutError, httpx.TimeoutException) as exc:
         raise LinkRefused("timeout") from exc
+    except httpx.ConnectError as exc:
+        raise LinkRefused("fetch_failed", unreached=True) from exc
     except (httpx.HTTPError, OSError, ValueError) as exc:
         raise LinkRefused("fetch_failed") from exc
     raise LinkRefused("fetch_failed")

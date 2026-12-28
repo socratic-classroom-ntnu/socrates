@@ -66,3 +66,10 @@
 
 - `SendMessageBody.send_id` 是前端給這則訊息的編號（可省略），存在 `solo_messages.meta`。同一段作答已經有這個編號時，直接回現在的作答：不再存一則、不再呼叫 AI。編號不同或沒帶編號，就算文字一樣也是新的一則。
 - 活動已結束時照樣回 409 `ACTIVITY_ENDED`。
+
+## 專家怎麼說的網頁
+
+- `GET /solo/activities/{id}/searches/{search_id}/experts/{position}/page`：讀某一張卡的網頁，讓學生在站上看。請求只指名「哪一次查詢的第幾張卡」，不收網址；只有這位學生自己在這個活動查到、已存下來的網址會被讀。別人的查詢、別的活動、沒有的卡都是 404 `SOLO_SEARCH_NOT_FOUND`；活動結束後是 409 `ACTIVITY_ENDED`；每人每小時 60 次（`PAGES_HOURLY`）。
+- 讀法與老師加連結相同（`course_management/materials.py` 的 `read_link`）：只連公開位址、每次轉址都再檢查、有時間上限；大小上限較小（`FOUND_PAGE_LIMIT`，6 MB）。根本沒連上（查不到名稱、連不上）才自動再試一次。內容不存。
+- 可不可以放進框，每次都看那一頁當下的標頭（`frame_allowed`）；網站之後改成不准嵌入，就會自動改回純文字。本站自己的網址不放進框。
+- 維基百科加上 `useformat=mobile`（窄版），語言與字體沿用原連結；`m.` 網址現在會轉回寬版，所以不用。

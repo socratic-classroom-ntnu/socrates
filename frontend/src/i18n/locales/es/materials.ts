@@ -63,6 +63,15 @@ const materials: Shape<typeof zhHant> = {
     loading: 'Abriendo…',
     failed: 'Este material no se puede abrir ahora.',
   },
+  page: {
+    loading: 'Abriendo la página…',
+    failed: 'Esta página no se puede abrir ahora.',
+    asText: 'Solo texto',
+    asPage: 'Ver página',
+    blank: 'Si la página se queda en blanco, cambia a «Solo texto».',
+    blockedTitle: 'Este sitio no se puede abrir aquí',
+    blockedBody: 'Usa «Abrir original», arriba, para leerla en una pestaña nueva.',
+  },
   pdf: { toolbar: 'Barra del PDF', prev: 'Anterior', next: 'Siguiente', zoomOut: 'Alejar', zoomIn: 'Acercar', fitWidth: 'Ajustar al ancho', pages: '{{title}}, desplazable', page: 'Página {{number}}', position: '{{current}} / {{total}}' },
   search: {
     title: 'Buscar',
@@ -122,7 +131,8 @@ const materials: Shape<typeof zhHant> = {
   experts: {
     title: 'Qué dicen los expertos',
     hint: 'Distintas posturas lado a lado, sin decir cuál es la correcta',
-    original: 'Ver original',
+    open: 'Leer aquí',
+    back: 'Volver a Qué dicen los expertos',
     loading: 'Buscando personas que han opinado sobre este tema…',
     note: 'Cada persona va con la página que encontró la búsqueda; la opinión es un resumen de la IA, consulta el original.',
   },

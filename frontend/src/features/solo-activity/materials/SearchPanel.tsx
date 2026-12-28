@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { useT } from '../../../i18n/useT'
 import { ExpertCards } from './ExpertCards'
+import { FoundPage } from './FoundPage'
 import { BookIcon, ChevronDown, ChevronLeft, ExternalIcon, InfoIcon, LockIcon, PencilIcon, SearchIcon } from './icons'
 import { SEARCH_QUERY_LIMIT, searchStops, type SearchKind, type SoloSearch, type SoloSearchState } from './useSoloSearch'
+import { useFoundPagePlace } from './useFoundPagePlace'
 import styles from './Materials.module.css'
 
 type Props = {
@@ -68,7 +70,12 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
     setFocusInput(true)
   }
 
-  return <div className={styles.search}>
+  // A page opened from the results takes the whole panel; the results stay behind it as they were.
+  const results = useRef<HTMLDivElement>(null)
+  const pageBack = useRef<HTMLButtonElement>(null)
+  const scrolled = useFoundPagePlace(search.page, results, pageBack)
+
+  return <><div ref={results} className={styles.search} hidden={search.page !== null} data-shown={shownId}>
     <div ref={head} className={styles.searchHead}>
       <h3 className={styles.searchTitle}>{t('search.title')}</h3>
       <span className={styles.private}><LockIcon />{t('search.private')}</span>
@@ -129,6 +136,7 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
                   ? <Result
                     found={current}
                     onOpenMaterial={onOpenMaterial}
+                    onOpenExpert={position => search.openExpert(current, position, scrolled())}
                     onTalk={onTalk}
                     onDirection={direction}
                     onAsk={ask}
@@ -145,6 +153,8 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
                   : <Start search={search} onDirection={direction} />}
     </div>
   </div>
+  {search.page && <FoundPage key={`${search.page.searchId} ${search.page.position}`} page={search.page} back={t('experts.back')} backRef={pageBack} onBack={search.closePage} />}
+  </>
 }
 
 function Directions({ onDirection, kinds = DIRECTIONS, labelKey }: { onDirection(kind: SearchKind): void; kinds?: SearchKind[]; labelKey: string }) {
@@ -208,6 +218,7 @@ function MaterialLine({ found, onOpenMaterial }: { found: SoloSearch; onOpenMate
 type ResultProps = {
   found: SoloSearch
   onOpenMaterial?(id: string): void
+  onOpenExpert(position: number): void
   onTalk(): void
   onDirection(kind: SearchKind): void
   onAsk(words: string): void
@@ -217,7 +228,7 @@ type ResultProps = {
   canFollow: boolean
 }
 
-function Result({ found, onOpenMaterial, onTalk, onDirection, onAsk, followUp, setFollowUp, onFollowUp, canFollow }: ResultProps) {
+function Result({ found, onOpenMaterial, onOpenExpert, onTalk, onDirection, onAsk, followUp, setFollowUp, onFollowUp, canFollow }: ResultProps) {
   const { t, locale } = useT('materials')
   if (found.outcome === 'off_topic') {
     // Nothing to do with the scenario: not searched, not counted; the directions stay on it.
@@ -256,7 +267,7 @@ function Result({ found, onOpenMaterial, onTalk, onDirection, onAsk, followUp, s
   if (found.kind === 'experts') {
     return <>
       <MaterialLine found={found} onOpenMaterial={onOpenMaterial} />
-      <ExpertCards found={found} />
+      <ExpertCards found={found} onOpen={onOpenExpert} />
     </>
   }
   return <>

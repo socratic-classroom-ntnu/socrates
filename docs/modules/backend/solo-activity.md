@@ -46,6 +46,11 @@
 - 已開始的作答：`available_actions` 一律是 `[]`（`attempt_machine.actions_for(..., activity_ended=True)`），任何動作都回 409 `ACTIVITY_ENDED`，在存任何東西之前就擋下。`GET /solo/attempts/{id}` 與 `POST /solo/activities/{id}/attempt` 照樣回傳這段作答，學生只能讀。
 - 做到一半的作答保留結束當下的 `state`，不補成 `completed`、不補寫最終統整：老師的進度頁看到的是「進行中」，雷達只算已完成且有最終統整的作答。
 - 結束前已經送出、正在等 AI 的那一則：學生訊息在活動開放時就存了，AI 的回覆回來後照常寫進紀錄（Tx2 不看活動是否結束），只是之後不能再回答。
+- 老師刪除課程活動後也一樣停住：`available_actions` 是 `[]`，任何動作都在存資料、呼叫 AI 之前回 404 `ACTIVITY_NOT_FOUND`；語音停下來，送 `to_typing`，`reason` 是 `unavailable`。刪除前已送出的那一則照上一條處理。
+
+## 學生下載自己的對話
+
+- `GET /solo/attempts/{id}/export?utc_offset=<分鐘>`：檔名的日期與「下載時間」用學生瀏覽器的時區（比 UTC 快幾分鐘，-840～840）；沒帶就用 UTC 並標明。
 
 ## 課程被刪除後
 

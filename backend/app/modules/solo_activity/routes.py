@@ -16,6 +16,7 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     Body,
+    Query,
     Request,
     Response,
     WebSocket,
@@ -152,11 +153,16 @@ def get_attempt(attempt_id: str, request: Request):
 
 
 @router.get("/attempts/{attempt_id}/export", response_model=SoloAttemptExportView)
-def export_attempt(attempt_id: str, request: Request):
-    """The student's own conversation and summaries as Markdown; nobody else's, teacher included."""
+def export_attempt(
+    attempt_id: str,
+    request: Request,
+    utc_offset: Annotated[int | None, Query(ge=-14 * 60, le=14 * 60)] = None,
+):
+    """The student's own conversation and summaries as Markdown; nobody else's, teacher included.
+    utc_offset: how many minutes the student's clock is ahead of UTC; the file is dated by it."""
     with transaction() as db:
         current, _ = account(db, request, allow_guest=True)
-        return own_transcript.export(db, current, attempt_id, service.now())
+        return own_transcript.export(db, current, attempt_id, service.now(), utc_offset)
 
 
 @router.post("/attempts/{attempt_id}/{action}", response_model=SoloAttemptView)

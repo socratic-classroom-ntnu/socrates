@@ -1,7 +1,7 @@
 export default {
   accountSettings: {
     avatar: {
-      edit: 'Edit',
+      edit: '編輯',
       menuTitle: '個人圖片',
       change: '更換圖片',
       remove: '刪除圖片',
@@ -111,7 +111,6 @@ export default {
       warning: '刪除帳號後，你將無法再登入此帳號。',
       irreversible: '此操作無法復原',
       impactData: '個人檔案與相關資料將永久刪除',
-      impactRestore: '刪除後無法復原帳號或資料',
       keep: '保留帳號',
       continue: '繼續刪除',
       step2: '步驟 2／2',

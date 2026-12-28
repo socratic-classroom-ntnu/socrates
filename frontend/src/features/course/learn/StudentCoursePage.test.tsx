@@ -47,11 +47,11 @@ const section = (name: string) => screen.getByRole('region', { name })
 test('groups activities into sections in order', async () => {
   open()
   expect(await screen.findByRole('heading', { level: 1, name: '哲學導論' })).toBeInTheDocument()
-  expect(screen.getByText('王思齊 老師')).toBeInTheDocument()
-  // 「課程 / 課程名」：「課程」回首頁的我學的課
+  expect(screen.getByText('王思齊')).toBeInTheDocument()
+  // 「課程 / 課程名」：「課程」回首頁
   const path = screen.getByRole('navigation', { name: '課程路徑' })
   expect(within(path).getByRole('link', { name: '課程' })).toHaveAttribute('href', '/?tab=learn')
-  expect(path).toHaveTextContent(/^課程\s*\/$/)
+  expect(path).toHaveTextContent('課程 / 哲學導論')
   const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)
   expect(headings).toEqual(['進行中', '即將開始', '已結束'])
   expect(within(section('進行中')).getByText('第三週倫理討論')).toBeInTheDocument()
@@ -163,7 +163,7 @@ test('empty filter explains itself', async () => {
   expect(await screen.findByText('沒有符合的活動')).toBeInTheDocument()
 })
 
-// P33：手機頂部列是「‹ 首頁」（畫布 S5m）：首頁已經沒有「我學的課」分頁
+// P33：手機頂部列是「‹ 首頁」（畫布 S5m）：首頁已經沒有課程分頁
 test('the phone top bar goes back to home', async () => {
   phone()
   mockApi({ 'GET /courses/c-1?role=student': course, 'GET /courses/c-1/activities?role=student': { role: 'student', items } })

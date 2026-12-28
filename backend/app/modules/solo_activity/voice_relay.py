@@ -72,6 +72,7 @@ ToTyping = Literal[
 ]
 REFUSED: dict[str, ToTyping] = {
     "ACTIVITY_ENDED": "ended",
+    "ACTIVITY_NOT_FOUND": "unavailable",
     "VOICE_TIME_USED_UP": "quota",
     "VOICE_MODE_DISABLED": "disabled",
     "PRACTICE_DAILY_LIMIT": "practice_quota",

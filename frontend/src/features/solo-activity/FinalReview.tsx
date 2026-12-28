@@ -3,8 +3,11 @@ import { api } from '../../contract/classroomClient'
 import type { components } from '../../contract/classroomTypes'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
+import { answerExcess, AnswerTooLong } from './answerLimit'
+import { clearSoloDraft, dropSentSoloDraft, soloDraftKey, writeSoloDraft } from './soloDraft'
 import { AFTER_SUMMARY_STATES, can, type SoloAction, type SoloAttemptView } from './soloView'
 import { onPhone } from './SoloTimeline'
+import { UnsentText } from './UnsentText'
 
 type ExportView = components['schemas']['SoloAttemptExportView']
 
@@ -24,15 +27,16 @@ export function showsFinalCard(view: SoloAttemptView) {
 
 /** #282: on desktop the conversation column scrolls as one; when a card appears, or is rewritten
  * after 不太對, the column stops at its title: the dialogue above, the buttons further down.
- * A phone keeps showing the latest, as before. A scenario's card stops at Socrates' question
- * above it (Fizzy 12/08). */
-export function useShowTitle(key: string) {
+ * A scenario's card stops at Socrates' question above it (Fizzy 12/08). On a phone that card is
+ * short and the latest stays in view, as before; the final summary fills more than the screen, so
+ * it stops at its title there too (`phoneToo`), to be read from the start. */
+export function useShowTitle(key: string, phoneToo = false) {
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     const card = ref.current
-    if (!card || onPhone() || typeof card.scrollIntoView !== 'function') return
+    if (!card || (onPhone() && !phoneToo) || typeof card.scrollIntoView !== 'function') return
     card.scrollIntoView({ block: 'start', behavior: 'auto' })
-  }, [key])
+  }, [key, phoneToo])
   return ref
 }
 
@@ -75,17 +79,28 @@ function FinalBar({ view, pending, perform }: Props) {
 
 function FinalCheck({ view, summary, pending, perform }: Props & { summary: FinalSummary }) {
   const { t } = useT('solo')
+  // Kept as a draft like the answer box's: the page may be replaced as a whole (activity deleted).
+  const draftKey = soloDraftKey(view.id, view.scenario_index, 'final')
   const [revising, setRevising] = useState(false)
   const [text, setText] = useState('')
   const sentence = text.trim()
-  const cardRef = useShowTitle(`check|${view.final_digest ?? ''}`)
+  const tooLong = answerExcess(text) > 0
+  const cardRef = useShowTitle(`check|${view.final_digest ?? ''}`, true)
+  // The activity ended while the sentence was being written: it can no longer be sent.
+  const canRevise = can(view, 'continue_reflection')
 
   async function sendRevision() {
-    if (!sentence) return
+    if (!sentence || tooLong) return
     if (await perform('continue_reflection', { text: sentence })) {
+      dropSentSoloDraft(draftKey, sentence)
       setRevising(false)
       setText('')
     }
+  }
+
+  // Right after all: a sentence begun against this summary is not coming back.
+  async function confirm() {
+    if (await perform('submit_reflection', { summary_digest: view.final_digest })) clearSoloDraft(draftKey)
   }
 
   return <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
@@ -98,40 +113,46 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
     </header>
     <Feedback view={view} />
     <SummaryBody summary={summary} />
-    {revising
+    {revising && canRevise
       ? <form className="solo-final__revise" onSubmit={event => { event.preventDefault(); void sendRevision() }}>
         <label htmlFor="solo-final-revise">{t('final.reviseLabel')}</label>
         <textarea
           id="solo-final-revise"
           value={text}
-          maxLength={4000}
+          aria-invalid={tooLong || undefined}
+          aria-describedby={tooLong ? 'solo-final-limit' : undefined}
           placeholder={t('final.revisePlaceholder')}
           disabled={pending}
-          onChange={event => setText(event.target.value)}
+          onChange={event => {
+            setText(event.target.value)
+            writeSoloDraft(draftKey, event.target.value)
+          }}
         />
+        <AnswerTooLong text={text} id="solo-final-limit" />
         {view.final_revised && <p className="solo-final__last">{t('final.lastChance')}</p>}
         <div className="solo-viewpoint__actions">
           <button className="solo-secondary" type="button" disabled={pending} onClick={() => setRevising(false)}>{t('final.reviseCancel')}</button>
-          <button className="solo-primary" type="submit" disabled={pending || !sentence}>
+          <button className="solo-primary" type="submit" disabled={pending || !sentence || tooLong}>
             {t(view.final_revised ? 'final.reviseEnd' : 'final.reviseSend')}
           </button>
         </div>
       </form>
       : <div className="solo-viewpoint__actions">
-        {can(view, 'continue_reflection') && <button className="solo-secondary" type="button" disabled={pending} onClick={() => setRevising(true)}>
+        {canRevise && <button className="solo-secondary" type="button" disabled={pending} onClick={() => setRevising(true)}>
           {t('final.revise')}
         </button>}
-        {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void perform('submit_reflection', { summary_digest: view.final_digest }) }}>
+        {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void confirm() }}>
           {t('final.confirm')}
         </button>}
       </div>}
+    {!canRevise && <UnsentText text={text} />}
   </section>
 }
 
 function FinalDone({ view, finished, pending, perform }: Props) {
   const { t } = useT('solo')
   const summary = view.final_summary
-  const cardRef = useShowTitle('done')
+  const cardRef = useShowTitle('done', true)
   const [talking, setTalking] = useState(false)
   const talk = view.messages.filter(message => message.after_summary)
   // The box shows once the student asked to talk on, or has already: the button is offered only
@@ -169,11 +190,13 @@ function FinalDone({ view, finished, pending, perform }: Props) {
  * What is said here changes neither the summary above nor any confirmed view. */
 function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' | 'pending' | 'perform'> & { focus: boolean }) {
   const { t } = useT('solo')
+  const draftKey = soloDraftKey(view.id, view.scenario_index, 'after')
   const [text, setText] = useState('')
   const [sent, setSent] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   const sentence = text.trim()
+  const tooLong = answerExcess(text) > 0
   const talk = view.messages.filter(message => message.after_summary)
   // A failed reply, or one that never came (the wait went stale, e.g. the server restarted
   // mid-call): the backend offers retry, so the student sees it instead of thinking forever.
@@ -183,11 +206,12 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
   useEffect(() => { if (focus) box.current?.focus() }, [focus])
 
   async function send() {
-    if (!sentence) return
+    if (!sentence || tooLong) return
     setSent(sentence)
     setText('')
     const done = await perform('talk_after_summary', { text: sentence })
-    if (!done) setText(sentence)
+    if (done) dropSentSoloDraft(draftKey, sentence)
+    else setText(sentence)
     setSent(null)
   }
 
@@ -229,19 +253,25 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
         id="solo-after-text"
         ref={box}
         value={text}
-        maxLength={4000}
+        aria-invalid={tooLong || undefined}
+        aria-describedby={tooLong ? 'solo-after-limit' : undefined}
         placeholder={t('after.placeholder')}
         disabled={pending}
-        onChange={event => setText(event.target.value)}
+        onChange={event => {
+          setText(event.target.value)
+          writeSoloDraft(draftKey, event.target.value)
+        }}
         onKeyDown={event => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send() }
         }}
       />
+      <AnswerTooLong text={text} id="solo-after-limit" />
       <div className="solo-after__actions">
-        <button className="solo-primary" type="submit" disabled={pending || !sentence}>{t('after.send')}</button>
+        <button className="solo-primary" type="submit" disabled={pending || !sentence || tooLong}>{t('after.send')}</button>
       </div>
     </form>}
     {view.state === 'talking_after_summary' && view.after_summary_capped && <p className="solo-after__intro" role="status">{t('after.stopped')}</p>}
+    {!can(view, 'talk_after_summary') && !waiting && <UnsentText text={text} />}
   </section>
 }
 
@@ -254,7 +284,9 @@ function DownloadButton({ view }: { view: SoloAttemptView }) {
     setBusy(true)
     setFailed(false)
     try {
-      const file = await api(`/solo/attempts/${view.id}/export`) as ExportView
+      // The file is dated by the student's own clock; the server only knows UTC.
+      const offset = -new Date().getTimezoneOffset()
+      const file = await api(`/solo/attempts/${view.id}/export?utc_offset=${offset}`) as ExportView
       const url = URL.createObjectURL(new Blob([file.markdown], { type: 'text/markdown;charset=utf-8' }))
       const link = document.createElement('a')
       link.href = url

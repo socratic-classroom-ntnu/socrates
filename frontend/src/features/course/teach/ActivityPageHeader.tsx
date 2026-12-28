@@ -25,8 +25,10 @@ export function ActivityPageHeader({ activity, current, onEnded }: {
   const [confirmEnd, setConfirmEnd] = useState(false)
   const [working, setWorking] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
-  const meta = activity.ends_at === null
-    ? t('live.metaNoEnd')
+  // 結束後不再更新：跟課程頁的卡片一樣只寫哪天結束
+  const meta = activity.status === 'ended'
+    ? activity.ends_at === null ? '' : t('cards.endedMeta', { end: formatDateTime(activity.ends_at, locale, 'weekdayDate') })
+    : activity.ends_at === null ? t('live.metaNoEnd')
     : t('live.meta', { end: formatDateTime(activity.ends_at, locale, 'weekdayDateTime') })
   const canEnd = detail.data?.available_actions.includes('end_now') ?? false
 

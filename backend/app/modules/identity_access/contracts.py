@@ -1,8 +1,10 @@
 """Public contracts owned by Identity & Access."""
 
+import re
 from typing import Annotated, Literal, Protocol
+import unicodedata
 
-from pydantic import Field, StringConstraints, field_validator
+from pydantic import AfterValidator, Field, StringConstraints, field_validator
 from pydantic_core import PydanticCustomError
 from sqlalchemy.orm import Session
 
@@ -65,10 +67,34 @@ class Credentials(Strict):
         return email_shape(v)
 
 
+# Where the student was going when they registered (an activity's QR, a course invite). It goes into
+# the mail we send, so only a path of this site may pass: the same rules as the frontend's safeNext
+# (shared/next.ts), and none of the one-use links. Anything else is dropped rather than refused: the
+# registration itself is fine, it only ends on the home page.
+NEXT_LIMIT = 1024
+_AUTH_SCREENS = re.compile(r"/(login|verify)(/|\?|#|$)")
+
+
+def site_path(raw: str | None) -> str | None:
+    if not raw or raw == "/" or len(raw) > NEXT_LIMIT or not raw.startswith("/"):
+        return None
+    if raw.startswith("//") or "\\" in raw or "\ufffd" in raw:
+        return None
+    if any(unicodedata.category(c) in ("Cc", "Cs") for c in raw):
+        return None
+    if _AUTH_SCREENS.match(raw) or "verify_token=" in raw or "reset_token=" in raw:
+        return None
+    return raw
+
+
+SitePath = Annotated[str | None, AfterValidator(site_path)]
+
+
 class Register(Credentials):
     # Optional so other callers (the dev console) still register; the sign-up form always sends
     # it. Missing or null makes a student.
     account_role: AccountRole | None = None
+    next: SitePath = None
 
 
 class GuestJoin(Strict):
@@ -82,6 +108,8 @@ class GuestJoin(Strict):
 class GuestUpgrade(Credentials):
     """A guest registering keeps its account id and stays a student, so it sends no role."""
 
+    next: SitePath = None
+
 
 class Login(Strict):
     login: str = Field(max_length=254)
@@ -90,6 +118,10 @@ class Login(Strict):
 
 class MailRequest(Strict):
     email: str = Field(max_length=254)
+
+
+class VerificationMailRequest(MailRequest):
+    next: SitePath = None
 
 
 class TokenRequest(Strict):

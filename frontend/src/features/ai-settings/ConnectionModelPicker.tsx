@@ -3,7 +3,7 @@ import { useT } from '../../i18n/useT'
 import { Select } from '../../ui'
 import styles from './AIConnection.module.css'
 
-export type ModelList = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; models: ModelOption[] } | { state: 'failed'; message: string }
+export type ModelList = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; models: ModelOption[] } | { state: 'failed'; code?: string; message: string }
 
 /**
  * 模型選單：共用的 Select 加搜尋框，打的字也能直接當模型代碼用；免費模型標「免費・可能限流」。

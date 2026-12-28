@@ -23,7 +23,7 @@ import { avatarSrc } from '../../../contract/accountClient'
 type Lists = components['schemas']['CourseLists']
 
 /**
- * 帳號只有一個角色（P20、P21）：學生是 M2／M2m（「我學的課」標題列＋加入課程），老師是 H1t／H2t（教的課＋建立課程），
+ * 帳號只有一個角色（P20、P21）：學生是 M2／M2m（「我的課程」標題列＋加入課程），老師是 H1t／H2t（教的課＋建立課程），
  * 手機老師是 S4m-t（請用電腦）。沒有分頁，網址上的 ?tab= 一律忽略；?create=1 只對老師開抽屜。
  */
 export function HomePage() {
@@ -135,7 +135,6 @@ function TeacherHome() {
         ? <div className="home__empty home__empty--teach">
           <EmptyClassroomIllustration />
           <h3>{t('empty.teachTitle')}</h3>
-          <p>{t('empty.teachBody')}</p>
           <Button variant="primary" className="home__create-first" onClick={openCreate}><span aria-hidden="true">+</span>{t('empty.teachCreate')}</Button>
           <ol className="home__steps" aria-label={t('empty.stepsLabel')}>
             {(['create', 'invite', 'activity'] as const).map((step, index) => <li key={step}>

@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { AppRoutes } from '../../app/routes'
 import { AuthProvider } from '../auth/AuthContext'
 import { applyLocale } from '../../i18n'
+import { ApiError } from '../../contract/classroomClient'
+import { readSoloDraft, soloDraftKey, unsentSoloDraft, writeSoloDraft } from './soloDraft'
 import { mockApi, signedIn } from '../../testing/pageHarness'
 
 // O12：情境整理卡用「再聊聊」「繼續」，「不太對」留成小連結；O10：最終統整先問對不對，確認後才問要不要再聊；
@@ -248,7 +250,183 @@ describe('O10: talking on after the confirmed final summary', () => {
   })
 })
 
+describe('sentences on the final review', () => {
+  test('one that is too long is kept whole, says by how much, and cannot be sent', async () => {
+    const calls = renderPage({ 'GET /solo/attempts/attempt-1': reflecting })
+    fireEvent.click(await screen.findByRole('button', { name: '不太對' }))
+    const box = screen.getByLabelText('哪裡不對？寫一句就好')
+    fireEvent.change(box, { target: { value: '字'.repeat(4003) } })
+    expect(box).toHaveValue('字'.repeat(4003))
+    expect(screen.getByText('超過 3 字。一則最多 4000 字，刪短後才能送出。')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '請蘇格拉底重寫' })).toBeDisabled()
+    fireEvent.submit(box.closest('form')!)
+    expect(calls.some(call => call.key.startsWith('POST'))).toBe(false)
+  })
+
+  test('the same limit holds for talking on', async () => {
+    renderPage({ 'GET /solo/attempts/attempt-1': talking })
+    fireEvent.click(await screen.findByRole('button', { name: '再聊聊' }))
+    fireEvent.change(screen.getByLabelText('你還想聊什麼？'), { target: { value: '字'.repeat(4001) } })
+    expect(screen.getByText('超過 1 字。一則最多 4000 字，刪短後才能送出。')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '送出' })).toBeDisabled()
+  })
+
+  test.each([
+    ['what was wrong', reflecting, 'continue_reflection', '不太對', '哪裡不對？寫一句就好', '請蘇格拉底重寫'],
+    ['talking on', talking, 'talk_after_summary', '再聊聊', '你還想聊什麼？', '送出'],
+  ])('%s, refused because the activity ended, stays on the page to copy', async (_, view, action, open, label, send) => {
+    let ended = false
+    renderPage({
+      'GET /solo/activities/a-1': () => ended ? { ...activity, status: 'ended' } : activity,
+      'GET /solo/attempts/attempt-1': () => ended ? { ...view, available_actions: [] } : view,
+      [`POST /solo/attempts/attempt-1/${action}`]: () => { ended = true; throw new ApiError(409, 'ACTIVITY_ENDED') },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: open }))
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '這句來不及送出' } })
+    fireEvent.click(screen.getByRole('button', { name: send }))
+    const unsent = await screen.findByRole('region', { name: '還沒送出的內容' })
+    expect(within(unsent).getByText('這句來不及送出')).toBeInTheDocument()
+    expect(within(unsent).getByRole('button', { name: '複製' })).toBeInTheDocument()
+    expect(screen.queryByLabelText(label)).toBeNull()
+  })
+})
+
+const inDialogue = {
+  ...confirming, state: 'in_dialogue', candidate_summary: null, summary_digest: null, available_actions: ['send_message'],
+}
+
+/** An answer whose reply takes over a second (the page then reads it as saved, waiting for the
+ * reply) and leads to `next`; `net.down` cuts every request about the attempt from then on. */
+async function slowAnswer(next: Record<string, unknown>) {
+  const said = message('m-9', 'student', '我想了很久')
+  const net = { down: false }
+  const offline = () => { throw new ApiError(0, 'Network Error') }
+  let sent = false
+  let reply!: (view: unknown) => void
+  renderPage({
+    'GET /solo/attempts/attempt-1': () => net.down ? offline() : sent ? { ...inDialogue, state: 'awaiting_tutor', messages: [...inDialogue.messages, said], available_actions: [] } : inDialogue,
+    'POST /solo/attempts/attempt-1/send_message': () => { sent = true; return new Promise((resolve, reject) => { reply = value => value instanceof Error ? reject(value) : resolve(value) }) },
+    'POST /solo/attempts/attempt-1/continue_reflection': offline,
+    'POST /solo/attempts/attempt-1/talk_after_summary': offline,
+    'POST /solo/attempts/attempt-1/confirm_viewpoint': offline,
+  })
+  fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '我想了很久' } })
+  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+  expect(await screen.findByText('已保存', undefined, { timeout: 3000 })).toBeInTheDocument()
+  return { net, reply: async () => { await act(async () => { reply(next) }) }, cut: async () => { net.down = true; await act(async () => { reply(new ApiError(0, 'Network Error') as never) }) } }
+}
+
+describe('offline after an answer that took over a second', () => {
+  test.each([
+    ['the sentence on what was wrong', reflecting, '不太對', '哪裡不對？寫一句就好', '請蘇格拉底重寫'],
+    ['the sentence talking on', talking, '再聊聊', '你還想聊什麼？', '送出'],
+  ])('%s stays in its box, and the page does not go back to waiting', async (_, next, open, label, send) => {
+    const { net, reply } = await slowAnswer(next)
+    await reply()
+    fireEvent.click(await screen.findByRole('button', { name: open }))
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '這句很重要' } })
+    net.down = true
+    fireEvent.click(screen.getByRole('button', { name: send }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(screen.getByLabelText(label)).toHaveValue('這句很重要')
+    expect(screen.queryByText('正在想你說的話…')).toBeNull()
+  })
+
+  test('繼續 says it was not done and can be pressed again', async () => {
+    const { net, reply } = await slowAnswer(confirming)
+    await reply()
+    const go = await screen.findByRole('button', { name: '繼續' })
+    net.down = true
+    fireEvent.click(go)
+    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(screen.getByRole('button', { name: '繼續' })).toBeEnabled()
+    expect(screen.queryByText('正在想你說的話…')).toBeNull()
+  })
+
+  test('that answer itself, cut off after it was seen saved, still counts as sent', async () => {
+    const { cut } = await slowAnswer(reflecting)
+    await cut()
+    await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(within(screen.getByRole('region', { name: '對話紀錄' })).getAllByText('我想了很久')).toHaveLength(1)
+    expect(readSoloDraft(soloDraftKey('attempt-1', 0))).toBe('')
+  })
+})
+
+describe('the teacher deletes the activity while a review sentence is being written', () => {
+  const boxes = [
+    ['what was wrong', 'final', reflecting, 'continue_reflection', '不太對', '哪裡不對？寫一句就好', '請蘇格拉底重寫'],
+    ['talking on', 'after', talking, 'talk_after_summary', '再聊聊', '你還想聊什麼？', '送出'],
+  ] as const
+
+  test.each(boxes)('%s stays on the not-found page to copy', async (_, box, view, action, open, label, send) => {
+    renderPage({
+      'GET /solo/attempts/attempt-1': view,
+      [`POST /solo/attempts/attempt-1/${action}`]: () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: open }))
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '這句來不及送出' } })
+    fireEvent.click(screen.getByRole('button', { name: send }))
+    expect(await screen.findByRole('heading', { name: '找不到這個活動' })).toBeInTheDocument()
+    const unsent = screen.getByRole('region', { name: '還沒送出的內容' })
+    expect(within(unsent).getByText('這句來不及送出')).toBeInTheDocument()
+    expect(within(unsent).getByRole('button', { name: '複製' })).toBeInTheDocument()
+    expect(readSoloDraft(soloDraftKey('attempt-1', 0, box))).toBe('這句來不及送出')
+  })
+
+  test.each(boxes)('%s, once sent, is not shown as unsent when the activity is deleted later', async (_, box, view, action, open, label, send) => {
+    const flag = box === 'final' ? { final_feedback: true } : { after_summary: true }
+    const answered = { ...view, final_digest: view.final_digest && 'final-digest-2', messages: [...view.messages, message('m-3', 'student', '這句送到了', flag)] }
+    let gone = false
+    renderPage({
+      'GET /solo/attempts/attempt-1': view,
+      [`POST /solo/attempts/attempt-1/${action}`]: () => { if (gone) throw new ApiError(404, 'ACTIVITY_NOT_FOUND'); return answered },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: open }))
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '這句送到了' } })
+    fireEvent.click(screen.getByRole('button', { name: send }))
+    await screen.findByText(box === 'final' ? '你說：「這句送到了」' : '這句送到了')
+    await waitFor(() => expect(readSoloDraft(soloDraftKey('attempt-1', 0, box))).toBe(''))
+
+    gone = true
+    if (box === 'final') fireEvent.click(await screen.findByRole('button', { name: open }))
+    expect(screen.getByLabelText(label)).toHaveValue('')
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '第二句' } })
+    fireEvent.click(screen.getByRole('button', { name: send }))
+    const unsent = await screen.findByRole('region', { name: '還沒送出的內容' })
+    expect(within(unsent).getByText('第二句')).toBeInTheDocument()
+    expect(within(unsent).queryByText('這句送到了')).toBeNull()
+  })
+
+  test('a sentence whose answer was lost but is in the record is not shown as unsent', async () => {
+    writeSoloDraft(soloDraftKey('attempt-1', 0, 'after'), '這句送到了')
+    const said = message('m-3', 'student', '這句送到了', { after_summary: true })
+    renderPage({
+      'GET /solo/attempts/attempt-1': { ...talking, available_actions: ['talk_after_summary'], messages: [...talking.messages, said] },
+    })
+    // Not put back into the box either, where it would be sent a second time.
+    expect(await screen.findByLabelText('你還想聊什麼？')).toHaveValue('')
+    const view = { id: 'attempt-1', scenario_index: 0, messages: [said] } as Parameters<typeof unsentSoloDraft>[0]
+    expect(unsentSoloDraft(view, 'after')).toBe('')
+    expect(unsentSoloDraft({ ...view, messages: [] }, 'after')).toBe('這句送到了')
+  })
+
+  test('對，確認 drops a sentence begun against that summary', async () => {
+    renderPage({ 'GET /solo/attempts/attempt-1': reflecting, 'POST /solo/attempts/attempt-1/submit_reflection': talking })
+    fireEvent.click(await screen.findByRole('button', { name: '不太對' }))
+    fireEvent.change(screen.getByLabelText('哪裡不對？寫一句就好'), { target: { value: '算了' } })
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    fireEvent.click(screen.getByRole('button', { name: '對，確認' }))
+    await screen.findByRole('heading', { name: '你的思路統整' })
+    await waitFor(() => expect(readSoloDraft(soloDraftKey('attempt-1', 0, 'final'))).toBe(''))
+  })
+})
+
 describe('downloading one\'s own conversation', () => {
+  // UTC+8，不管測試機器在哪個時區；後端只知道 UTC
+  beforeEach(() => { jest.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-480) })
+  afterEach(() => { jest.restoreAllMocks() })
+
   test('the file comes from the backend and is saved as Markdown', async () => {
     const created: Blob[] = []
     const createObjectURL = jest.fn((blob: Blob) => { created.push(blob); return 'blob:file' })
@@ -256,11 +434,11 @@ describe('downloading one\'s own conversation', () => {
     const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
     const calls = renderPage({
       'GET /solo/attempts/attempt-1': talking,
-      'GET /solo/attempts/attempt-1/export': { filename: '電車難題 2026-12-19.md', markdown: '# 電車難題\n' },
+      'GET /solo/attempts/attempt-1/export?utc_offset=480': { filename: '電車難題 2026-12-19.md', markdown: '# 電車難題\n' },
     })
     fireEvent.click(await screen.findByRole('button', { name: '下載對話與統整' }))
     await waitFor(() => expect(click).toHaveBeenCalled())
-    expect(calls.some(call => call.key === 'GET /solo/attempts/attempt-1/export')).toBe(true)
+    expect(calls.some(call => call.key === 'GET /solo/attempts/attempt-1/export?utc_offset=480')).toBe(true)
     expect(created[0].type).toBe('text/markdown;charset=utf-8')
     const link = click.mock.instances[0] as unknown as HTMLAnchorElement
     expect(link.download).toBe('電車難題 2026-12-19.md')
@@ -270,7 +448,7 @@ describe('downloading one\'s own conversation', () => {
   test('a failed download says so', async () => {
     renderPage({
       'GET /solo/attempts/attempt-1': talking,
-      'GET /solo/attempts/attempt-1/export': () => { throw new Error('offline') },
+      'GET /solo/attempts/attempt-1/export?utc_offset=480': () => { throw new Error('offline') },
     })
     fireEvent.click(await screen.findByRole('button', { name: '下載對話與統整' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('下載失敗，請再試一次。')

@@ -55,7 +55,8 @@ function TokenCard({ token, next }: { token: string; next: string }) {
       <MailIcon />
       <h1>{t('verify.title')}</h1>
       <p role="alert" className="auth-card__hint">{t('verify.failed')}</p>
-      <Link className="auth-button auth-button--primary" to={'/login?next=' + encodeURIComponent('/verify')}>{t(account ? 'verify.resend' : 'verify.loginToResend')}</Link>
+      {/* 帶著目的地去登入：還沒驗證的會到等信的畫面、能重寄，早就驗證過的（重複點）直接到活動 */}
+      <Link className="auth-button auth-button--primary" to={'/login?next=' + encodeURIComponent(next === '/' ? '/verify' : next)}>{t(account ? 'verify.resend' : 'verify.loginToResend')}</Link>
     </section>
   </main>
 }
@@ -99,7 +100,7 @@ function WaitingCard({ next }: { next: string }) {
   async function resend() {
     setBusy(true)
     try {
-      await api('/auth/verification-email', 'POST', { email: account.email })
+      await api('/auth/verification-email', 'POST', { email: account.email, ...(account.account_role === 'student' && next !== '/' && { next }) })
       setCooldown(COOLDOWN_SECONDS)
       setNote({ key: 'verify.resent' })
     } catch (error) {
@@ -145,7 +146,7 @@ export function VerifyPage() {
 
   if (token) return <AuthLayout actions={logout}><TokenCard token={token} next={next} /></AuthLayout>
   if (status === 'loading') return <LoadingScreen />
-  if (!account) return <Navigate to={'/login?next=' + encodeURIComponent('/verify' + (next === '/' ? '' : '?next=' + encodeURIComponent(next)))} replace />
+  if (!account) return <Navigate to={'/login?next=' + encodeURIComponent(next === '/' ? '/verify' : next)} replace />
   // 訪客沒有 Email，沒有東西可驗證；舊網址（書籤、自動完成、沒關的分頁）不能讓他停在一張寄到空白信箱的卡上，
   // 那裡唯一的出口是「登出」，而訪客登出就找不回自己的對話。
   if (account.verified || account.kind === 'guest') return <Navigate to={next} replace />

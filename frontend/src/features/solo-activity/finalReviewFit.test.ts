@@ -50,3 +50,8 @@ test('the root element is painted in the dialogue paper colour, not only the bod
   expect(css).toContain('html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }')
   expect(css).toContain('body:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }')
 })
+
+// 手機的按鈕原本貼在畫面底部，統整比一個畫面長，內容被蓋到只剩半行標題。
+test('on a phone the final card buttons follow its content instead of covering it', () => {
+  expect(css.slice(phoneStart)).toContain('.solo-final .solo-viewpoint__actions { position: static; }')
+})

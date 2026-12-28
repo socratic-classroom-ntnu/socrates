@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useT } from '../../i18n/useT'
 import { IconButton } from '../../ui'
+import { answerExcess, AnswerTooLong } from './answerLimit'
 import { afterEdit, afterSend, applyResults, newDictation, type Dictation, type SpeechSegment } from './dictationPlacement'
 import { clearSoloDraft, readSoloDraft, soloDraftKey, writeSoloDraft } from './soloDraft'
 import { can, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
@@ -167,9 +168,10 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
   if (!composerShown(view)) return null
 
   const disabled = pending || finishing || !canSend
+  const tooLong = answerExcess(text) > 0
   async function submit() {
     const message = text.trim()
-    if (!message || disabled) return
+    if (!message || disabled || tooLong) return
     const body: SoloSendMessageBody = { text: message }
     if (view.revising && reviseHint) body.revise_hint = reviseHint
     // Dictation no longer stops by itself: end it, or later words would land after the send. On an
@@ -233,7 +235,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     ? t('composer.sendingHint')
     : drafting ? t('composer.finishing')
     : selectedHint ? t('revise.selectedHint', { option: selectedHint }) : null
-  const sendDisabled = disabled || !text.trim()
+  const sendDisabled = disabled || !text.trim() || tooLong
 
   // data-feedback-avoid：意見回饋按鈕浮在輸入區上方
   // --voice-entry: on phones the sphere takes the idle dictation microphone's place; a site
@@ -257,7 +259,8 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
         ref={inputRef}
         id="solo-answer"
         value={text}
-        maxLength={4000}
+        aria-invalid={tooLong || undefined}
+        aria-describedby={tooLong ? 'solo-answer-limit' : undefined}
         disabled={boxDisabled}
         placeholder={drafting ? t('composer.draft') : disabled ? t('composer.waitingPlaceholder') : answering ? t('composer.answerPlaceholder') : t('composer.placeholder')}
         onChange={event => {
@@ -301,6 +304,7 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
       </button>}
     </div>
+    <AnswerTooLong text={text} id="solo-answer-limit" />
     {speech.recording && !speech.paused && <p className="solo-composer__hint solo-composer__listening" role="status">{t(speech.keepsListening ? 'composer.voiceListeningOpen' : 'composer.voiceListening')}</p>}
     {speech.paused && <p className="solo-composer__hint solo-composer__voice-paused" role="status">{t('composer.voicePaused')}</p>}
     {speech.note && !speech.recording && <p className="solo-composer__hint solo-composer__voice-note" role="status">{t(VOICE_NOTE[speech.note])}</p>}

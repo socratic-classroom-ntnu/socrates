@@ -10,7 +10,7 @@ else, the course's teacher included, finds no such attempt.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -219,10 +219,18 @@ def _final(view: dict[str, Any], words: dict[str, str]) -> list[str]:
     return lines
 
 
-def render(view: dict[str, Any], locale: str, at: float) -> str:
+def _clock(at: float, utc_offset: int | None) -> datetime:
+    """The student's own clock, `utc_offset` minutes ahead of UTC; UTC when it was not given."""
+    zone = timezone.utc if utc_offset is None else timezone(timedelta(minutes=utc_offset))
+    return datetime.fromtimestamp(at, tz=zone)
+
+
+def render(view: dict[str, Any], locale: str, at: float, utc_offset: int | None = None) -> str:
     """The student's attempt view as Markdown, in the order their page shows it."""
     words = LABELS.get(locale, LABELS[DEFAULT_LOCALE])
-    when = datetime.fromtimestamp(at, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    when = _clock(at, utc_offset).strftime("%Y-%m-%d %H:%M") + (
+        " UTC" if utc_offset is None else ""
+    )
     lines = [
         f"# {view['activity_title']}",
         "",
@@ -256,17 +264,19 @@ def render(view: dict[str, Any], locale: str, at: float) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def filename(view: dict[str, Any], at: float) -> str:
+def filename(view: dict[str, Any], at: float, utc_offset: int | None = None) -> str:
     """The activity's name and the day, safe as a file name on any common system."""
     title = _UNSAFE.sub(" ", view["activity_title"]).strip()[:60] or "socrates"
-    day = datetime.fromtimestamp(at, tz=timezone.utc).strftime("%Y-%m-%d")
+    day = _clock(at, utc_offset).strftime("%Y-%m-%d")
     return f"{title} {day}.md"
 
 
-def export(db: Session, account: Account, attempt_id: str, at: float) -> dict[str, str]:
+def export(
+    db: Session, account: Account, attempt_id: str, at: float, utc_offset: int | None = None
+) -> dict[str, str]:
     row = _own_row(db, account, attempt_id)
     view = _attempt_view(db, row, at)
     return {
-        "filename": filename(view, at),
-        "markdown": render(view, account.locale or DEFAULT_LOCALE, at),
+        "filename": filename(view, at, utc_offset),
+        "markdown": render(view, account.locale or DEFAULT_LOCALE, at, utc_offset),
     }

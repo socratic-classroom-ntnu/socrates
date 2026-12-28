@@ -163,7 +163,7 @@ export function MaterialsCard({
       {copiedFromEnded && <p className={styles.removed} role="note"><InfoIcon />{t('teacher.copiedFromEnded')}</p>}
       {lost.length > 0 && <p className={styles.removed} role="status"><InfoIcon />{t('teacher.lost', { titles: lost.join(' · ') })}</p>}
       {!readOnly && <>
-        <form className={styles.add} onSubmit={event => { const work = addLink(event); onWork?.(work); void work }}>
+        <form noValidate className={styles.add} onSubmit={event => { const work = addLink(event); onWork?.(work); void work }}>
           <label htmlFor="material-url" className={styles.srOnly}>{t('teacher.urlLabel')}</label>
           <input id="material-url" className={styles.url} type="url" inputMode="url" value={url} placeholder={t('teacher.urlPlaceholder')}
             maxLength={2000} disabled={Boolean(busy) || full || locked} aria-describedby={full ? 'material-hint' : undefined} onChange={event => setUrl(event.target.value)} />

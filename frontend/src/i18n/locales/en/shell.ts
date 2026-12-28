@@ -114,7 +114,6 @@ const shell: Shape<typeof zhHant> = {
       warning: 'After deleting your account you can no longer sign in to it.',
       irreversible: 'This cannot be undone',
       impactData: 'Your profile and related data will be deleted for good',
-      impactRestore: 'The account and its data cannot be restored',
       keep: 'Keep account',
       continue: 'Continue',
       step2: 'Step 2 of 2',

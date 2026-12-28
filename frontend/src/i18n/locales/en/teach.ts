@@ -619,8 +619,6 @@ const teach: Shape<typeof zhHant> = {
     topUp: 'Add credit on {{service}} ↗',
     replaceTitle: 'Replaced, not added',
     replaceBody: 'A new service replaces the current setting.\nIf the test fails, the current connection stays.\nEvery AI switches to the new model together.',
-    setupGuideTitle: 'Three things to get started',
-    setupGuideBody: '1. Choose the AI service you signed up for\n2. Paste that service\'s API key\n3. Pick one model for every AI',
     keyAfterService: 'You get an API key from the service’s website. Choose a service and a link appears here.',
     testingNote: 'Testing; your current connection hasn\'t changed',
     quotaTitle: 'Add credit, then try again',

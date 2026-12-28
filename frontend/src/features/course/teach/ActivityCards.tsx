@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type MouseEvent, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -26,6 +26,24 @@ const FILTERS: Record<Filter, (status: Card['status']) => boolean> = {
   ended: status => status === 'ended',
 }
 const isFilter = (value: string | null): value is Filter => value !== null && value in FILTERS
+
+/** Read a little after the moment itself, so the server's clock is past it too. */
+const AFTER_CHANGE_MS = 1000
+/** Past it on this clock and the server still has the old status: its clock is behind, look again. */
+const CLOCK_BEHIND_MS = 5000
+// setTimeout holds a signed 32-bit delay; a later change is read when the page is opened again.
+const MAX_TIMER_MS = 2 ** 31 - 1
+
+/** When the next card changes by itself: a scheduled one opens, an open one ends (seconds). */
+function nextChange(items: Card[]): number | null {
+  const times = items.flatMap(card => (card.status === 'scheduled' ? card.starts_at : card.status === 'open' ? card.ends_at : null) ?? [])
+  return times.length ? Math.min(...times) : null
+}
+
+/** 連點「確認結束」：第一下關掉視窗，第二下落在視窗後面的卡片上，不該因此跳進別的活動。 */
+function ignoreSecondClick(event: MouseEvent) {
+  if (event.detail > 1) event.preventDefault()
+}
 
 type Confirm = { kind: 'end' | 'cancel' | 'delete'; card: Card }
 
@@ -64,6 +82,18 @@ export function ActivityCards({
     const told = done.map(([, item]) => outcome(item)).filter(Boolean)
     if (told.length) setNotice(told.join(' '))
   }, [publishing, courseId])
+
+  // 到了開始或結束的時間就重讀，狀態、按鈕和篩選的數字都照後端的新狀態
+  const { data, reload } = list
+  useEffect(() => {
+    const at = data && nextChange(data.items)
+    if (at == null) return
+    const left = at * 1000 - Date.now()
+    const delay = left > 0 ? left + AFTER_CHANGE_MS : CLOCK_BEHIND_MS
+    if (delay > MAX_TIMER_MS) return
+    const timer = window.setTimeout(() => { void reload() }, delay)
+    return () => window.clearTimeout(timer)
+  }, [data, reload])
 
   function outcome(item: Publishing): string | null {
     if (item.step === 'failed') return t('cards.notPublished', { title: item.title, reason: reasonFor(item.error) })
@@ -176,7 +206,7 @@ export function ActivityCards({
       {shown.map(card => <article key={card.id} className={`activity-card activity-card--${card.status}`}>
         <div className="activity-card__main">
           <div className="activity-card__head">
-            <h3><Link className="activity-card__link" to={`/teach/activities/${card.id}`}>{card.title}</Link></h3>
+            <h3><Link className="activity-card__link" to={`/teach/activities/${card.id}`} onClick={ignoreSecondClick}>{card.title}</Link></h3>
             <StatusPill tone={card.status} className="activity-card__status">{t(`status.${card.status}`)}</StatusPill>
             {card.has_unpublished_changes && <StatusPill tone="quiet" className="activity-card__status">{t('cards.pending')}</StatusPill>}
           </div>

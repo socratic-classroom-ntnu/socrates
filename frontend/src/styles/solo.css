@@ -9,12 +9,11 @@
 .solo-activity--message { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
 .solo-activity--message h1 { margin: 0; font-size: 24px; }
 .solo-activity:not(.solo-activity--message) { display: flex; flex-direction: column; gap: 20px; }
-.solo-activity__head { display: flex; flex-direction: column; gap: 14px; }
-.solo-activity__crumb { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; }
-.solo-activity__crumb a { color: var(--ui-color-ink); font-size: 28px; font-weight: 700; text-decoration: none; }
-.solo-activity__crumb a:first-child { color: var(--ui-color-muted); }
+.solo-activity__head { display: flex; flex-direction: column; gap: 4px; }
+/* 跟課程頁的路徑同樣大小（styles/learn.css 的 .learn-head__crumb）；大字留給活動名稱 */
+.solo-activity__crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--ui-color-muted); font-size: 14px; }
+.solo-activity__crumb a { color: var(--ui-color-primary); text-decoration: none; }
 .solo-activity__crumb a:hover { text-decoration: underline; }
-.solo-activity__crumb span { margin: 0 10px; color: #a3a8a4; font-size: 24px; }
 .solo-activity__title { display: flex; align-items: center; gap: 6px; }
 .solo-activity__title h1 { margin: 0; font-size: 24px; }
 .solo-activity__back { display: flex; flex-shrink: 0; width: 40px; height: 40px; margin-left: -8px; align-items: center; justify-content: center; border-radius: 8px; color: var(--ui-color-ink); }
@@ -42,7 +41,6 @@
 .solo-activity__step--confirmed .solo-activity__step-note { color: var(--ui-color-primary); }
 .solo-activity__step--in_dialogue .solo-activity__step-label,
 .solo-activity__step--confirmed .solo-activity__step-label { font-weight: 700; }
-.solo-activity__hint { margin: 0; color: var(--ui-color-muted); font-size: 13px; line-height: 1.6; }
 .solo-activity__card { position: sticky; top: 28px; display: flex; flex: 1 1 260px; min-width: 240px; flex-direction: column; gap: 12px; padding: 22px; border: 2px solid var(--ui-color-primary); border-radius: 12px; background: var(--ui-color-panel); }
 .solo-activity__card-label { color: var(--ui-color-muted); font-size: 14px; }
 .solo-activity__card b { font-size: 17px; }
@@ -189,6 +187,12 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-action-status { margin: 10px 24px 0; color: #2f4a3f; font-size: 13px; font-weight: 700; }
 /* C7：活動結束後只能看紀錄；說明放在對話下方原本輸入框的位置 */
 .solo-ended { margin: 12px 14px 4px; padding: 14px 18px; border: 1px solid var(--ui-color-border); border-radius: 12px; background: var(--ui-color-neutral-soft); color: var(--ui-color-ink-soft); font-size: 14px; line-height: 1.6; }
+/* 活動結束時還沒送出的字：不能再送，留著讓學生看和複製 */
+.solo-unsent { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; box-sizing: border-box; max-width: 100%; margin: 8px 14px 4px; padding: 14px 18px; border: 1px solid var(--ui-color-border); border-radius: 12px; background: var(--ui-color-panel); text-align: left; }
+.solo-unsent h2 { margin: 0; color: var(--ui-color-ink-soft); font-size: 14px; }
+.solo-unsent p { max-width: 100%; max-height: 180px; margin: 0; overflow-y: auto; color: var(--ui-color-ink); line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+.solo-viewpoint .solo-unsent, .solo-after .solo-unsent { margin: 14px 0 0; }
+.solo-too-long { margin: 8px 0 0; color: var(--ui-color-danger); font-size: 14px; font-weight: 700; }
 .solo-viewpoint { margin: 0 14px 4px; padding: 22px 24px; border: 1px solid #d2c8b8; border-radius: 16px; background: #fffdf8; box-shadow: 0 10px 26px rgb(55 45 32 / 10%); }
 /* 最終統整（.solo-final）的卡片還有自己的標題列 */
 .solo-viewpoint > header { display: flex; align-items: flex-start; gap: 12px; }
@@ -416,12 +420,15 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-viewpoint dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .solo-viewpoint__actions { position: sticky; bottom: 0; flex-direction: column; margin: 16px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--solo-line); border-radius: 0 0 16px 16px; background: var(--solo-paper); }
   .solo-viewpoint__actions > * { width: 100%; }
+  /* 最終統整比一個畫面長：按鈕貼底會蓋住內容，改接在內容後面，從標題往下讀完再按 */
+  .solo-final .solo-viewpoint__actions { position: static; }
   /* 按鈕直排時，「再聊聊」緊接在它的問題下面 */
   .solo-final__ask { order: -2; }
   .solo-final__talk { order: -1; }
   .solo-review { margin: 0 12px 14px; padding: 16px; }
   .solo-review p { font-size: 18px; }
-  .solo-ended { margin: 10px 12px; }
+  .solo-ended,
+  .solo-unsent { margin: 10px 12px; }
   /* 手機的捲動區就是對話欄，按鈕貼在它底部：讓捲動區停在回饋按鈕上方，底下那一條只放回饋按鈕 */
   .solo-conversation:not(:has(> .solo-composer)) { margin-bottom: calc(16px + 44px + 12px + env(safe-area-inset-bottom)); padding-bottom: 0; }
   /* 下面還有老師的資料／查一查那一排時，回饋按鈕的位置改留在那一排下面 */
@@ -443,7 +450,6 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-activity__facts div { padding: 12px 14px; }
   .solo-activity__card { position: static; order: 2; flex: none; min-width: 0; padding: 18px; }
   .solo-activity__progress { order: 3; padding: 16px 18px 4px; }
-  .solo-activity__hint { order: 4; }
 }
 
 /* Voice mode（Figma「語音模式」：浮動視窗、全螢幕、球體三種狀態） */

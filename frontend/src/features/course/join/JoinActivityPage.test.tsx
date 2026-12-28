@@ -28,7 +28,7 @@ test('open activity, not yet a student: join and start', async () => {
   const calls = open(base, { 'POST /activities/a-1/join': { course_id: 'c-1', activity_id: 'a-1', enrolled_now: true } })
   expect(await screen.findByRole('heading', { name: '老師邀請你參加這個活動' })).toBeInTheDocument()
   expect(screen.getByText('第三週倫理討論')).toBeInTheDocument()
-  expect(screen.getByText('哲學導論 ・ 王思齊 老師')).toBeInTheDocument()
+  expect(screen.getByText('哲學導論 ・ 王思齊')).toBeInTheDocument()
   expect(screen.getByText('你還不是「哲學導論」的學生，按下開始會同時加入這門課，之後可以從首頁回來。')).toBeInTheDocument()
   expect(document.body.textContent?.replace(/\s+/g, ' ')).toContain(at(base.ends_at, 'weekdayDateTime'))
   fireEvent.change(screen.getByLabelText('在這門課，大家怎麼稱呼你？'), { target: { value: '小美' } })

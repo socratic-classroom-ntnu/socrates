@@ -23,8 +23,11 @@
 .live-bar__hit[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--ui-color-panel), 0 0 0 4px var(--ui-color-ink); }
 .live-bar__hit::after {
   content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; z-index: 3; transform: translateX(-50%); padding: 6px 10px; border-radius: 8px;
-  background: var(--ui-color-ink); color: var(--ui-color-on-dark); font-size: 12px; font-weight: 400; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.12s;
+  background: var(--ui-color-ink); color: var(--ui-color-on-dark); font-size: 12px; font-weight: 400; width: max-content; max-width: 220px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.12s;
 }
+/* 提示沒顯示時也佔位置：頭尾兩段對齊自己的外緣，窄的那段才不會把整頁撐寬 */
+.live-bar__seg:first-child .live-bar__hit::after { left: 0; transform: none; }
+.live-bar__seg:last-child .live-bar__hit::after { right: 0; left: auto; transform: none; }
 .live-bar__hit:hover::after, .live-bar__hit:focus-visible::after { opacity: 1; }
 .live-bar__label { white-space: nowrap; pointer-events: none; }
 .live-bar__flagged, .live-share__flagged-title { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

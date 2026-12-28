@@ -127,7 +127,7 @@ export interface components { schemas: {
   "GuestExpiryNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type": "guest_expiry"; "guest_expires_at": number };
   "GuestJoin": { "nickname": string; "locale": "zh-Hant" | "zh-Hans" | "en" | "es" };
   "GuestJoinResult": { "account": components["schemas"]["AccountView"]; "course_id": string; "activity_id": (string | null); "activity_status": ("scheduled" | "open" | "ended" | null) };
-  "GuestUpgrade": { "username": string; "email": string; "password": string };
+  "GuestUpgrade": { "username": string; "email": string; "password": string; "next"?: (string | null) };
   "HTTPValidationError": { "detail"?: Array<components["schemas"]["ValidationError"]> };
   "ImportQuestion": { "action_id": string; "script_id": string };
   "InteractionCountView": { "kind": "request" | "model"; "name": string; "count": number; "last_at": number };
@@ -177,7 +177,7 @@ export interface components { schemas: {
   "Reaction": { "action_id": string; "kind": "heart" | "like" | "gift"; "focus_id": string; "turn_index": number };
   "ReadinessView": { "status": "ready"; "database": "connected"; "runtime": "classroom" };
   "Reason": { "id": string; "label": string; "description": string };
-  "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null) };
+  "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null); "next"?: (string | null) };
   "ResendWebhookView": { "status": "RECORDED"; "matched": boolean; "provider_status"?: (string | null) };
   "ResetRequest": { "token": string; "password": string };
   "RevisionView": { "schema": "socrates/revision/v1"; "source_sha": string; "worktree_sha256": string; "environment": string; "feature_revision": number; "provider_profiles": boolean; "classroom_owner_routing": boolean; "observed_at": number };
@@ -269,6 +269,7 @@ export interface components { schemas: {
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
   "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
   "VerificationDelivery": { "mail_id": string; "delivery_state": string; "expires_at": number };
+  "VerificationMailRequest": { "email": string; "next"?: (string | null) };
   "VerificationMailView": { "status": "REQUEST_RECORDED" | "ALREADY_VERIFIED"; "message": string; "delivery"?: (components["schemas"]["VerificationDelivery"] | null) };
   "VerificationStatusDelivery": { "state": string; "provider"?: (string | null); "provider_message_id"?: (string | null); "provider_status"?: (string | null); "attempts"?: (number | null); "created_at"?: (number | null); "updated_at"?: (number | null); "sent_at"?: (number | null); "delivered_at"?: (number | null); "last_error"?: (string | null); "preview_url"?: (string | null) };
   "VerificationStatusView": { "verified": boolean; "email_masked": string; "authority_state": "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "delivery": components["schemas"]["VerificationStatusDelivery"] };
@@ -415,7 +416,7 @@ export interface requestComponents { schemas: {
   "GuestExpiryNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type"?: "guest_expiry"; "guest_expires_at": number };
   "GuestJoin": { "nickname": string; "locale": "zh-Hant" | "zh-Hans" | "en" | "es" };
   "GuestJoinResult": { "account": requestComponents["schemas"]["AccountView"]; "course_id": string; "activity_id": (string | null); "activity_status": ("scheduled" | "open" | "ended" | null) };
-  "GuestUpgrade": { "username": string; "email": string; "password": string };
+  "GuestUpgrade": { "username": string; "email": string; "password": string; "next"?: (string | null) };
   "HTTPValidationError": { "detail"?: Array<requestComponents["schemas"]["ValidationError"]> };
   "ImportQuestion": { "action_id": string; "script_id": string };
   "InteractionCountView": { "kind": "request" | "model"; "name": string; "count": number; "last_at": number };
@@ -465,7 +466,7 @@ export interface requestComponents { schemas: {
   "Reaction": { "action_id": string; "kind": "heart" | "like" | "gift"; "focus_id": string; "turn_index": number };
   "ReadinessView": { "status": "ready"; "database": "connected"; "runtime": "classroom" };
   "Reason": { "id": string; "label": string; "description": string };
-  "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null) };
+  "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null); "next"?: (string | null) };
   "ResendWebhookView": { "status": "RECORDED"; "matched": boolean; "provider_status"?: (string | null) };
   "ResetRequest": { "token": string; "password": string };
   "RevisionView": { "schema": "socrates/revision/v1"; "source_sha": string; "worktree_sha256": string; "environment": string; "feature_revision": number; "provider_profiles": boolean; "classroom_owner_routing": boolean; "observed_at": number };
@@ -557,6 +558,7 @@ export interface requestComponents { schemas: {
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
   "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
   "VerificationDelivery": { "mail_id": string; "delivery_state": string; "expires_at": number };
+  "VerificationMailRequest": { "email": string; "next"?: (string | null) };
   "VerificationMailView": { "status": "REQUEST_RECORDED" | "ALREADY_VERIFIED"; "message": string; "delivery"?: (requestComponents["schemas"]["VerificationDelivery"] | null) };
   "VerificationStatusDelivery": { "state": string; "provider"?: (string | null); "provider_message_id"?: (string | null); "provider_status"?: (string | null); "attempts"?: (number | null); "created_at"?: (number | null); "updated_at"?: (number | null); "sent_at"?: (number | null); "delivered_at"?: (number | null); "last_error"?: (string | null); "preview_url"?: (string | null) };
   "VerificationStatusView": { "verified": boolean; "email_masked": string; "authority_state": "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "delivery": requestComponents["schemas"]["VerificationStatusDelivery"] };
@@ -755,7 +757,7 @@ export interface paths {
     "post": { body: requestComponents["schemas"]["ResetRequest"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["PasswordResetView"]; responseMedia: "application/json"; path: never; query: never };
   };
   "/auth/verification-email": {
-    "post": { body: requestComponents["schemas"]["MailRequest"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["VerificationMailView"]; responseMedia: "application/json"; path: never; query: never };
+    "post": { body: requestComponents["schemas"]["VerificationMailRequest"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["VerificationMailView"]; responseMedia: "application/json"; path: never; query: never };
   };
   "/auth/verification-status": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["VerificationStatusView"]; responseMedia: "application/json"; path: never; query: never };
@@ -985,7 +987,7 @@ export interface paths {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloAttemptView"]; responseMedia: "application/json"; path: { "attempt_id": string }; query: never };
   };
   "/solo/attempts/{attempt_id}/export": {
-    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloAttemptExportView"]; responseMedia: "application/json"; path: { "attempt_id": string }; query: never };
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloAttemptExportView"]; responseMedia: "application/json"; path: { "attempt_id": string }; query: { "utc_offset"?: (number | null) } };
   };
   "/solo/attempts/{attempt_id}/{action}": {
     "post": { body: (requestComponents["schemas"]["SendMessageBody"] | requestComponents["schemas"]["ConfirmViewpointBody"] | null); bodyRequired: false; requestMedia: "application/json"; response: components["schemas"]["SoloAttemptView"]; responseMedia: "application/json"; path: { "attempt_id": string; "action": "send_message" | "retry" | "confirm_viewpoint" | "revise_viewpoint" | "next_scenario" | "submit_review" | "retry_reflection_prompt" | "continue_reflection" | "submit_reflection" | "continue_without_tutor" | "talk_more" | "talk_after_summary" }; query: never };

@@ -21,7 +21,7 @@ beforeEach(() => onClose.mockReset())
 test('defaults teacher name to account and opens the new course', async () => {
   const calls = mockApi({ 'POST /courses': { id: 'c-1' } })
   open()
-  expect(await screen.findByLabelText(/教師名稱/)).toHaveValue('Fizzy')
+  expect(await screen.findByLabelText(/老師稱呼/)).toHaveValue('Fizzy')
   fireEvent.change(screen.getByLabelText(/課程名稱/), { target: { value: '科技倫理' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '建立課程' })) })
   expect(calls.find(call => call.key === 'POST /courses')?.body).toEqual({ name: '科技倫理', teacher_name: 'Fizzy', intro: '', goals: '' })
@@ -50,7 +50,7 @@ test('uses custom display name as default teacher name', async () => {
 
   open()
 
-  const teacherName = await screen.findByLabelText(/教師名稱/)
+  const teacherName = await screen.findByLabelText(/老師稱呼/)
   expect(teacherName).toHaveValue('王老師')
 
   fireEvent.change(screen.getByLabelText(/課程名稱/), {
@@ -89,10 +89,10 @@ test('shows field errors from 422', async () => {
 test('blank required fields are flagged before posting', async () => {
   const calls = mockApi({})
   open()
-  fireEvent.change(await screen.findByLabelText(/教師名稱/), { target: { value: '  ' } })
+  fireEvent.change(await screen.findByLabelText(/老師稱呼/), { target: { value: '  ' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '建立課程' })) })
   expect(screen.getByLabelText(/課程名稱/)).toHaveAttribute('aria-invalid', 'true')
-  expect(screen.getByLabelText(/教師名稱/)).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.getByLabelText(/老師稱呼/)).toHaveAttribute('aria-invalid', 'true')
   expect(calls.some(call => call.key === 'POST /courses')).toBe(false)
 })
 

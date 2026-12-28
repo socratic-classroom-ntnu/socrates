@@ -1,7 +1,9 @@
 /* 學生對話頁左欄的分頁與「老師的資料」（設計稿版本 1：V1-01～V1-04、V1-13）。色值沿用 solo.css 的教室米白、深綠。 */
 
 .tabs { display: flex; flex: none; gap: 4px; padding: 4px; border-radius: 12px; background: var(--ui-classroom-line); }
-.tab { display: inline-flex; flex: 1; min-height: 44px; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; color: #57514a; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.tab { display: inline-flex; flex: 1 1 auto; min-height: 44px; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; color: #57514a; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+/* 中文字型的撇號（’）佔一整個字寬：英文、西文先用拉丁字型 */
+:is(.tab, .dockButton):is(:lang(en), :lang(es)) { font-family: 'Noto Sans', system-ui, sans-serif; }
 .tab[aria-selected='true'] { background: var(--ui-classroom-paper); color: #1e1c18; box-shadow: 0 1px 2px rgb(55 45 32 / 18%); }
 .tab:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
 .tab[aria-disabled='true'] { color: #8f877b; cursor: not-allowed; }
@@ -169,7 +171,7 @@
 
 /* 手機：底部按鈕與抽屜（V1-14a～V1-14e） */
 .dock { display: flex; gap: 8px; padding: 0 0 8px; }
-.dockButton { display: inline-flex; flex: 1; min-height: 44px; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--ui-classroom-line); border-radius: 12px; background: #edf2ef; color: var(--ui-classroom-board-green); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.dockButton { display: inline-flex; flex: 1 1 auto; min-height: 44px; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--ui-classroom-line); border-radius: 12px; background: #edf2ef; color: var(--ui-classroom-board-green); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .dockButton:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
 .dockButton[aria-disabled='true'] { color: #8f877b; cursor: not-allowed; }
 .drawerBackdrop { position: fixed; inset: 0; z-index: 60; background: rgb(30 28 24 / 40%); }

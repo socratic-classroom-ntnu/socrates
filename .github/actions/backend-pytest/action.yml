@@ -7,6 +7,31 @@ inputs:
 runs:
   using: composite
   steps:
+    # 測試資料庫用完就丟，不必等每次寫入都落到硬碟；這幾項不影響查詢結果，只影響斷電後能不能復原。
+    # service container 不能帶啟動參數，所以連上去改。沒改成功就讓這一步失敗，不要默默變慢。
+    - name: Skip disk flushes in the throwaway test database
+      shell: bash
+      run: |
+        python - <<'PY'
+        import os
+        import time
+
+        import psycopg
+
+        url = os.environ["DATABASE_URL"].replace("+psycopg", "")
+        names = ("fsync", "synchronous_commit", "full_page_writes")
+        with psycopg.connect(url, autocommit=True) as db:
+            for name in names:
+                db.execute(f"ALTER SYSTEM SET {name} = off")
+            db.execute("SELECT pg_reload_conf()")
+            for _ in range(50):
+                values = {name: db.execute(f"SHOW {name}").fetchone()[0] for name in names}
+                if set(values.values()) == {"off"}:
+                    break
+                time.sleep(0.1)
+        print(values)
+        assert set(values.values()) == {"off"}
+        PY
     - shell: bash
       working-directory: backend
       env:

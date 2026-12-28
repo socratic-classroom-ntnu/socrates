@@ -25,9 +25,6 @@ from app.modules.solo_activity import research_digest
 
 Texts = dict[str, str]
 
-# A category as the card's narrow label column can show it.
-LABEL_CHARS = 24
-
 # Characters only: the variants that also swap words (s2twp) turn 程序正义 into 程式正義.
 _TO_SCRIPT = {"zh-Hant": opencc.OpenCC("s2tw"), "zh-Hans": opencc.OpenCC("tw2s")}
 # What stands in brackets or quotes keeps its own language.
@@ -99,11 +96,11 @@ def _cleaned(key: str, original: str, said: str) -> str:
         # The same number of **key words** as before, or none: never a mark in a made-up place.
         same = text.count("**") == original.count("**")
         return text if same else research_digest.plain(text)
+    if kind == "label":
+        return research_digest.short_label(said)
     text = research_digest.plain(said)
     if kind == "think":
         return research_digest.without_think_label(text)
-    if kind == "label":
-        return text if len(text) <= LABEL_CHARS else ""
     if kind == "meaning" and not research_digest.meaning_fits(text):
         return research_digest.clipped_meaning(text) or ""
     return text

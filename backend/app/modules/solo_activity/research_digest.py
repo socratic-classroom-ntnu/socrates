@@ -17,7 +17,9 @@ import opencc  # type: ignore[import-untyped]  # ships no type hints
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 POINTS = 3
-LABEL = 12
+# As the card's label column can show it; the prompts say the same number. Chinese labels are asked
+# to be two to six characters.
+LABEL = 24
 POINT_TEXT = 400
 LEAD = 300
 THINK = 200
@@ -99,6 +101,17 @@ def plain(text: str) -> str:
     text = _LINE_MARKS.sub("", text)
     text = _MARKS.sub("", text)
     return " ".join(text.split())
+
+
+def short_label(text: str) -> str:
+    """A label over LABEL cut after its last whole word: a wordy one never costs the card."""
+    text = plain(text)
+    if len(text) <= LABEL:
+        return text
+    head = text[: LABEL - 1]
+    if text[LABEL - 1] != " " and " " in head:
+        head = head.rsplit(" ", 1)[0]
+    return head.rstrip() + "…"
 
 
 _EMPHASIS_ONLY = re.compile(r"\*\*(.+?)\*\*")
@@ -270,7 +283,7 @@ def read(text: str) -> tuple[str, dict[str, Any] | None, list[PageText]]:
                 "lead": plain(str(found.get("lead") or "")),
                 "points": [
                     {
-                        "label": plain(str(p.get("label") or "")),
+                        "label": short_label(str(p.get("label") or "")),
                         "text": emphasis_only(str(p.get("text") or "")),
                     }
                     for p in (raw_points if isinstance(raw_points, list) else [])[:POINTS]

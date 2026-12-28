@@ -360,6 +360,13 @@ def test_a_script_is_converted_by_character_only():
     assert research_language.own_script("程序正义很重要", "zh-Hant") == "程序正義很重要"
 
 
+def test_a_translated_label_over_the_limit_is_shortened():
+    texts = {"label_0": "反對的理由"}
+    said = {"label_0": "Reasons people give against it"}
+    adopted = research_language.adopt(texts, texts, said, "en")
+    assert adopted == {"label_0": "Reasons people give…"}
+
+
 def test_marks_the_translation_added_are_dropped():
     texts = {"point_0": "**調度員**把列車換到另一條軌道。"}
     said = {"point_0": "A **dispatcher** moved the **train** to a new track."}

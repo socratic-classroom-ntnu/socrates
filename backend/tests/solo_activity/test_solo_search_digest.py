@@ -256,11 +256,10 @@ def test_a_plain_prose_answer_is_the_summary_as_before(client, provider):
         ('{"lead": "導語", "summary": "這是整理。", "points": [{"label": "研', "這是整理。"),
         # Valid JSON, but points missing: no card, the summary stays.
         ('{"lead": "導語", "think": "想一想？", "summary": "只有整理。"}', "只有整理。"),
-        # In a code block, with a point label far too long: no card either.
+        # In a code block, with a point that says nothing: no card either.
         (
-            '```json\n{"lead": "導語", "points": [{"label": "'
-            + "很長" * 20
-            + '", "text": "內容"}], "think": "？", "summary": "整理"}\n```',
+            '```json\n{"lead": "導語", "points": [{"label": "研究", "text": ""}], '
+            '"think": "？", "summary": "整理"}\n```',
             "整理",
         ),
     ],
@@ -311,6 +310,36 @@ def test_a_search_kept_before_the_card_still_reads(client, provider):
     assert item["summary"] == "舊的整段摘要。" and item["digest"] is None
     assert item["sources"][0]["excerpt"] == "一个与电车问题近似的实际案例"
     assert item["sources"][0]["translated_from"] is None
+
+
+@pytest.mark.parametrize(
+    ("label", "shown"),
+    [
+        ("Recent events", "Recent events"),
+        ("Argumentos de la oposici", "Argumentos de la oposici"),  # 24 letters
+        ("Reasons people give against it", "Reasons people give…"),  # after a whole word
+        ("很長" * 20, "很長" * 11 + "很…"),
+    ],
+)
+def test_a_long_label_is_shortened_and_never_costs_the_card(client, provider, label, shown):
+    _, replies = provider
+    s = setup(client)
+    answer = {**ANSWER, "points": [{"label": label, "text": "內容"}, ANSWER["points"][1]]}
+    replies += [SCREEN, found(json.dumps(answer, ensure_ascii=False))]
+
+    digest = search(client, s["activity_id"], query="例子").json()["digest"]
+
+    assert [p["label"] for p in digest["points"]] == [shown, "研究"]
+    assert len(shown) <= research_digest.LABEL
+    listed = searches(client, s["activity_id"])["items"][0]["digest"]
+    assert listed == digest
+
+
+def test_the_prompts_ask_for_labels_within_the_limit():
+    research_prompt = template("student_research")
+    assert "二到六個字的類別" in research_prompt  # Chinese labels stay short
+    for text in (research_prompt, template("source_translation")):
+        assert f"最多 {research_digest.LABEL} 個字母" in text
 
 
 def test_the_research_prompt_writes_everything_in_the_students_language():

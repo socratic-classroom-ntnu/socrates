@@ -48,11 +48,14 @@ def prepare(
     sources: dict[str, str],
     *,
     force: bool,
+    missing_only: bool = False,
 ) -> dict[str, Any] | None:
     """None when there is nothing to write (no call, nothing counted)."""
     if not translation.enabled():
         raise DomainError("TRANSLATION_UNAVAILABLE", 424)
-    claims = translations.claim(db, kind, owner_id, locale, sources, force=force)
+    claims = translations.claim(
+        db, kind, owner_id, locale, sources, force=force, missing_only=missing_only
+    )
     if not claims:
         return None
     bindings = bindings_of(db, course)

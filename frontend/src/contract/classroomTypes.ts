@@ -263,7 +263,7 @@ export interface components { schemas: {
   "TranscriptTranslationView": { "translations": Record<string, components["schemas"]["TranscriptTranslationItem"]>; "translation": components["schemas"]["TranscriptTranslationState"]; "remaining_batches": number };
   "TranslationEdit": { "field": "title" | "scenario" | "name" | "intro"; "text": string; "source_hash": string; "replaces"?: (string | null) };
   "TranslationFieldView": { "field": "title" | "scenario" | "name" | "intro"; "status": "missing" | "stale" | "pending" | "ready" | "failed" | "same"; "origin": ("ai" | "teacher" | "bank" | null); "text": string; "source_hash": string; "previous_text": (string | null); "previous_by_teacher": boolean; "over_limit": boolean; "max_length": number; "editable": boolean };
-  "TranslationGenerate": { "force": boolean };
+  "TranslationGenerate": { "force": boolean; "missing_only": boolean };
   "TranslationLocaleView": { "locale": "zh-Hant" | "zh-Hans" | "en" | "es"; "fields": Array<components["schemas"]["TranslationFieldView"]>; "available_actions": Array<"generate" | "regenerate" | "edit"> };
   "TranslationSave": { "fields": Array<components["schemas"]["TranslationEdit"]> };
   "TranslationsView": { "enabled": boolean; "connected": boolean; "locales": Array<components["schemas"]["TranslationLocaleView"]>; "not_rewritten"?: Array<"title" | "scenario" | "name" | "intro"> };
@@ -557,7 +557,7 @@ export interface requestComponents { schemas: {
   "TranscriptTranslationView": { "translations": Record<string, requestComponents["schemas"]["TranscriptTranslationItem"]>; "translation": requestComponents["schemas"]["TranscriptTranslationState"]; "remaining_batches": number };
   "TranslationEdit": { "field": "title" | "scenario" | "name" | "intro"; "text": string; "source_hash": string; "replaces"?: (string | null) };
   "TranslationFieldView": { "field": "title" | "scenario" | "name" | "intro"; "status": "missing" | "stale" | "pending" | "ready" | "failed" | "same"; "origin": ("ai" | "teacher" | "bank" | null); "text": string; "source_hash": string; "previous_text": (string | null); "previous_by_teacher": boolean; "over_limit": boolean; "max_length": number; "editable": boolean };
-  "TranslationGenerate": { "force"?: boolean };
+  "TranslationGenerate": { "force"?: boolean; "missing_only"?: boolean };
   "TranslationLocaleView": { "locale": "zh-Hant" | "zh-Hans" | "en" | "es"; "fields": Array<requestComponents["schemas"]["TranslationFieldView"]>; "available_actions": Array<"generate" | "regenerate" | "edit"> };
   "TranslationSave": { "fields": Array<requestComponents["schemas"]["TranslationEdit"]> };
   "TranslationsView": { "enabled": boolean; "connected": boolean; "locales": Array<requestComponents["schemas"]["TranslationLocaleView"]>; "not_rewritten"?: Array<"title" | "scenario" | "name" | "intro"> };

@@ -40,6 +40,13 @@ describe('the page', () => {
     expect(within(view).getByRole('link', { name: '回到即時狀況' })).toHaveAttribute('href', '/teach/activities/a-1')
   })
 
+  test('the breadcrumb has the same separator as the other teacher pages', async () => {
+    open(transcript({ attempt: talking() }), 'en')
+    const crumb = within(await page()).getByRole('navigation')
+    await within(crumb).findByText('科技倫理')
+    expect(crumb).toHaveTextContent('My courses / 科技倫理 / 第三週倫理討論 / Live status')
+  })
+
   test('the student is named only in the chat header, never in the page header', async () => {
     open(transcript({ attempt: talking() }))
     const view = await page()
@@ -920,6 +927,15 @@ describe('translating the dialogue', () => {
     expect(within(await chat()).getByText('失控的電車。')).toBeInTheDocument()
     expect(within(await chat()).queryByText('Un tranvía sin frenos.')).toBeNull()
     expect(calls.filter(call => call.key === POST)).toHaveLength(0)
+  })
+
+  test('a scenario the student read in the teacher’s language is named in that language, as on the board', async () => {
+    const data = attempt({ scenarios: [scenario(0, { text: 'A runaway trolley.', original_text: '失控的電車。', text_lang: 'en', original_lang: 'zh-Hant' })] })
+    open({ ...transcript({ attempt: data }), translations: {}, translation: state({ locale: 'en', untranslated_count: 0 }) }, 'en')
+    const view = await page()
+    expect(await within(view).findByText('A runaway trolley')).toHaveAttribute('lang', 'en')
+    expect(within(view).getByText('A runaway trolley.')).toBeInTheDocument()
+    expect(within(view).queryByText('失控的電車')).toBeNull()
   })
 
   test('confirmed stances on the track are translated', async () => {

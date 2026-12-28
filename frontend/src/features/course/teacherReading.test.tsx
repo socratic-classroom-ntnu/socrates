@@ -104,12 +104,19 @@ describe('My questions', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('Original: 電車難題')
   })
 
-  test('using one fills in the original; the same store question is not listed again', async () => {
+  test('using one fills in the language on screen; the same store question is not listed again', async () => {
     const onApply = jest.fn()
     open('/x', '/x', <QuestionSidebar courseId="c-1" current={{ title: '', scenario: '' }} blocked={false} onApply={onApply} />)
     expect(await screen.findAllByRole('heading', { name: 'The trolley problem' })).toHaveLength(1)
     await click(screen.getAllByRole('button', { name: 'Use this question' })[0])
-    expect(onApply).toHaveBeenCalledWith({ title: TRANSLATED.title, scenario: TRANSLATED.scenario }, 'bank')
+    expect(onApply).toHaveBeenCalledWith({ title: TRANSLATED.translated_title, scenario: TRANSLATED.translated_scenario }, 'bank')
+  })
+
+  test('once its translation is in the form, the card and the picker say so', async () => {
+    const current = { title: TRANSLATED.translated_title, scenario: TRANSLATED.translated_scenario }
+    open('/x', '/x', <QuestionSidebar courseId="c-1" current={current} blocked={false} onApply={jest.fn()} />)
+    const [mine] = await screen.findAllByRole('listitem')
+    expect(mine.querySelector('button[disabled]')).not.toBeNull()
   })
 })
 

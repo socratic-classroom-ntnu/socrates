@@ -1,4 +1,4 @@
-import { isApplied, matchesSearch, pyStrip, sameQuestion } from './sameQuestion'
+import { broughtIn, isApplied, matchesSearch, pyStrip, sameQuestion } from './sameQuestion'
 
 describe('pyStrip', () => {
   it('drops the same leading and trailing whitespace as Python str.strip()', () => {
@@ -35,5 +35,29 @@ describe('isApplied', () => {
     const long = { title: 'A long question', scenario: 'word '.repeat(240) + 'end' }
     expect(isApplied({ ...long }, long)).toBe(true)
     expect(isApplied({ ...long, scenario: long.scenario.slice(0, 300) }, long)).toBe(false)
+  })
+})
+
+describe('broughtIn', () => {
+  const mine = { title: '電車難題', scenario: '一輛電車。', translated_title: 'The trolley', translated_scenario: 'A trolley.', text_lang: 'en' }
+  const original = { title: mine.title, scenario: mine.scenario }
+
+  test('is what the page shows, and then counts as applied', () => {
+    const form = broughtIn(mine)
+    expect(form).toEqual({ title: 'The trolley', scenario: 'A trolley.' })
+    expect(isApplied(form, mine)).toBe(true)
+    expect(isApplied(original, mine)).toBe(false)
+  })
+
+  test('never mixes two languages', () => {
+    expect(broughtIn({ ...mine, translated_scenario: null })).toEqual(original)
+    expect(broughtIn({ ...mine, translated_title: null })).toEqual(original)
+    // 本來就是外文的名稱沒有譯文，照常搭配情境的譯文
+    expect(broughtIn({ ...mine, title: 'AlphaProof', translated_title: null })).toEqual({ title: 'AlphaProof', scenario: 'A trolley.' })
+  })
+
+  test('a translation over the limit comes in whole', () => {
+    const long = 'The trolley problem and everything it asks of us'
+    expect(broughtIn({ ...mine, translated_title: long }).title).toBe(long)
   })
 })

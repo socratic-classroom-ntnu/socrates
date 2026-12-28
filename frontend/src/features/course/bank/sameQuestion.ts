@@ -24,8 +24,22 @@ export function sameAsMine(mine: QuestionText & { translated_title?: string | nu
   return sameQuestion(mine, item) || sameQuestion({ title: shownTitle(mine), scenario: shownScenario(mine) }, item)
 }
 
-/** 表單裡是不是已經帶入這題（帶入時整題照放，不截） */
-export const isApplied = sameQuestion
+type BankQuestion = QuestionText & { translated_title?: string | null; translated_scenario?: string | null; text_lang?: string | null }
+
+/**
+ * 「使用這題」帶進表單的兩欄：畫面上是什麼語言就帶什麼語言，整題照放、不截（超過上限由欄位提示）。
+ * 兩欄要同一種語言：情境沒有譯文，或中文題名沒有外文譯文時，兩欄都帶原文。
+ * 題名沒有譯文但本來就是外文的名稱（後端不給跟原文一樣的譯文）照常搭配情境的譯文。
+ */
+export function broughtIn(item: BankQuestion): QuestionText {
+  const original = { title: item.title, scenario: item.scenario }
+  if (!item.translated_scenario) return original
+  if (!item.translated_title && !item.text_lang?.startsWith('zh') && /\p{Script=Han}/u.test(item.title)) return original
+  return { title: shownTitle(item), scenario: item.translated_scenario }
+}
+
+/** 表單裡是不是已經帶入這題 */
+export const isApplied = (form: QuestionText, item: BankQuestion) => sameQuestion(form, broughtIn(item))
 
 /** 搜尋框：比對題目名稱和情境描述（原文和譯文都比），不分大小寫；空字串全部符合 */
 export function matchesSearch(item: QuestionText & { translated_title?: string | null; translated_scenario?: string | null }, query: string): boolean {

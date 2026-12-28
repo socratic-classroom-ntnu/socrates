@@ -161,7 +161,7 @@ export function ActivityCards({
   function copy(card: Card) {
     return busyWith(card, async () => {
       const created: components['schemas']['ActivityTeacherView'] = await api(`/activities/${card.id}/copy`, 'POST')
-      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: card.title } })
+      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: shownTitle(card) } })
     })
   }
 

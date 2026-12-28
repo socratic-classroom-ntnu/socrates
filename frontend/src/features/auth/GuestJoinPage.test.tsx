@@ -56,7 +56,7 @@ beforeEach(async () => {
 // ---- J0 -----------------------------------------------------------------------------------
 
 test('J0 puts 登入並加入課程 first, then 不想註冊？, then 免註冊加入 (方案 C)', async () => {
-  anonymous({ 'GET /course-join/public-preview?code=AB12': { course_name: '哲學導論', allow_guest: true } })
+  anonymous({ 'GET /course-join/public-preview?code=AB12&locale=zh-Hant': { course_name: '哲學導論', allow_guest: true } })
   openApp('/login?next=' + encodeURIComponent('/join?code=AB12'))
   const guestLink = await screen.findByRole('link', { name: /免註冊加入/ })
   expect(guestLink).toHaveAttribute('href', '/join/guest?next=' + encodeURIComponent('/join?code=AB12'))
@@ -70,8 +70,8 @@ test('J0 puts 登入並加入課程 first, then 不想註冊？, then 免註冊�
 })
 
 test.each([
-  ['a course that does not allow guests', '/join?code=AB12', { 'GET /course-join/public-preview?code=AB12': { course_name: '哲學導論', allow_guest: false } }, '登入以加入課程', '這門課需要登入或註冊學生帳號才能加入'],
-  ['an activity of a course that does not allow guests', '/activities/a-1/join', { 'GET /activities/a-1/public-preview': { course_name: '哲學導論', allow_guest: false, status: 'open' } }, '登入以加入活動', '這個活動的課程需要登入或註冊學生帳號才能加入'],
+  ['a course that does not allow guests', '/join?code=AB12', { 'GET /course-join/public-preview?code=AB12&locale=zh-Hant': { course_name: '哲學導論', allow_guest: false } }, '登入以加入課程', '這門課需要登入或註冊學生帳號才能加入'],
+  ['an activity of a course that does not allow guests', '/activities/a-1/join', { 'GET /activities/a-1/public-preview?locale=zh-Hant': { course_name: '哲學導論', allow_guest: false, status: 'open' } }, '登入以加入活動', '這個活動的課程需要登入或註冊學生帳號才能加入'],
 ])('J0 is login only with the G06 notice for %s', async (_, next, routes, heading, notice) => {
   anonymous(routes)
   openApp('/login?next=' + encodeURIComponent(next))
@@ -82,8 +82,8 @@ test.each([
 })
 
 test.each([
-  ['an activity that has ended', '/activities/a-1/join', { 'GET /activities/a-1/public-preview': { course_name: '哲學導論', allow_guest: true, status: 'ended' } }],
-  ['a preview that cannot be read', '/join?code=AB12', { 'GET /course-join/public-preview?code=AB12': () => { throw new ApiError(429, 'RATE_LIMITED') } }],
+  ['an activity that has ended', '/activities/a-1/join', { 'GET /activities/a-1/public-preview?locale=zh-Hant': { course_name: '哲學導論', allow_guest: true, status: 'ended' } }],
+  ['a preview that cannot be read', '/join?code=AB12', { 'GET /course-join/public-preview?code=AB12&locale=zh-Hant': () => { throw new ApiError(429, 'RATE_LIMITED') } }],
 ])('J0 is login only, without a claim about the course, for %s', async (_, next, routes) => {
   anonymous(routes)
   openApp('/login?next=' + encodeURIComponent(next))
@@ -96,7 +96,7 @@ test.each([
 // ---- the name page ------------------------------------------------------------------------
 
 function openNamePage(next = '/join?code=AB12', routes: Routes = {}) {
-  const calls = anonymous({ 'GET /course-join/public-preview?code=AB12': { course_name: '哲學導論', allow_guest: true }, ...routes })
+  const calls = anonymous({ 'GET /course-join/public-preview?code=AB12&locale=zh-Hant': { course_name: '哲學導論', allow_guest: true }, ...routes })
   openApp('/join/guest?next=' + encodeURIComponent(next))
   return calls
 }
@@ -168,7 +168,7 @@ test('joining a course goes straight to the course page with the chosen name and
 test('an activity QR goes into the open activity, and to the course page when it has not started', async () => {
   const open = { ...courseJoined, activity_id: 'a-1', activity_status: 'open' }
   openNamePage('/activities/a-1/join', {
-    'GET /activities/a-1/public-preview': { course_name: '哲學導論', allow_guest: true, status: 'open' },
+    'GET /activities/a-1/public-preview?locale=zh-Hant': { course_name: '哲學導論', allow_guest: true, status: 'open' },
     'POST /activities/a-1/guest-join': open,
   })
   await act(async () => { fireEvent.click(await screen.findByRole('button', { name: /^加入/ })) })
@@ -178,7 +178,7 @@ test('an activity QR goes into the open activity, and to the course page when it
 test('an activity that has not started yet sends the guest to the course page', async () => {
   const scheduled = { ...courseJoined, activity_id: 'a-1', activity_status: 'scheduled' }
   openNamePage('/activities/a-1/join', {
-    'GET /activities/a-1/public-preview': { course_name: '哲學導論', allow_guest: true, status: 'scheduled' },
+    'GET /activities/a-1/public-preview?locale=zh-Hant': { course_name: '哲學導論', allow_guest: true, status: 'scheduled' },
     'POST /activities/a-1/guest-join': scheduled,
   })
   await act(async () => { fireEvent.click(await screen.findByRole('button', { name: /^加入/ })) })
@@ -232,7 +232,7 @@ test('a device already signed in continues as that account instead of becoming a
       if (!signedIn) throw new ApiError(401, 'LOGIN_REQUIRED')
       return guest
     }
-    if (url === '/course-join/public-preview?code=AB12') return { course_name: '哲學導論', allow_guest: true }
+    if (url === '/course-join/public-preview?code=AB12&locale=zh-Hant') return { course_name: '哲學導論', allow_guest: true }
     if (url === '/course-join/guest') { signedIn = true; throw new ApiError(409, 'ALREADY_SIGNED_IN') }
     if (url === '/course-join/preview?code=AB12') {
       return { course_id: 'c-1', name: '哲學導論', teacher_name: '王', already_enrolled: true, default_display_name: '安靜的貓頭鷹', open_activity_title: null, allow_guest: true }

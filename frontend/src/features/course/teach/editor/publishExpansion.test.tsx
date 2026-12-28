@@ -171,7 +171,7 @@ test('leaving while the reasons are written still publishes and does not pull th
   const { gate, route } = held()
   const calls = open(view(), { 'POST /activities/a-1/expansion': route })
   await press('建立活動')
-  await act(async () => { fireEvent.click(within(screen.getByRole('navigation')).getByRole('link', { name: '我教的課' })) })
+  await act(async () => { fireEvent.click(within(screen.getByRole('navigation')).getByRole('link', { name: '我的課程' })) })
   expect(where()).toBe('/?tab=teach')
   await act(async () => { gate.finish(view({ expansion })) })
   expect(posts(calls)).toEqual(BOTH)

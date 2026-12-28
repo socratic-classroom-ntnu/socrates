@@ -68,7 +68,7 @@ const shell: Shape<typeof zhHant> = {
       failure: 'Failed to change password. Check that you are signed in and try again.',
     },
     back: 'Back',
-    title: 'Personal Settings',
+    title: 'Personal settings',
     subtitle: 'Manage your profile and account settings',
     profile: {
       title: 'Profile',
@@ -93,7 +93,7 @@ const shell: Shape<typeof zhHant> = {
       success: 'Password updated'
     },
     language: {
-      title: 'Language Settings',
+      title: 'Language settings',
       saving: 'Saving language preference…',
       failure: 'Failed to save language preference. The previous language has been restored.'
     },
@@ -176,7 +176,7 @@ const shell: Shape<typeof zhHant> = {
   },
   // 瀏覽器分頁標題的頁名（app/documentTitle.tsx）；有導覽項目的頁面直接用 nav 的名字
   pageTitle: {
-    account: 'Account settings',
+    account: 'Personal settings',
     login: 'Log in',
     register: 'Sign up',
     verify: 'Verify email',

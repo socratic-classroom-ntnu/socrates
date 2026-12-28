@@ -7,8 +7,7 @@ import { PendingSummary, ReviewSection } from './TranscriptCards'
 import { buildChat, messageIds, stageOf, type Attempt, type ChatItem, type Message, type Stop } from './transcriptModel'
 import { firstChar, stageLabel, type T } from './transcriptText'
 import type { Focus, Mark } from '../analysis/types'
-import { quoteKey, TranslationContext, useReading, useScenarioName } from './translation'
-import translationStyles from './translation.module.css'
+import { quoteKey, TranslationContext, useOriginalLang, useReading, useScenarioTitle, useShowingOriginals } from './translation'
 
 // As the student's own timeline does (SoloTimeline): within this far of the bottom the reader is "at the bottom".
 const FOLLOW_LATEST_THRESHOLD = 96
@@ -59,9 +58,11 @@ type Props = {
 
 export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptChat({ attempt, studentName, footer, onViewing, marked = {}, focus = null, startAtTop = false, toolbar }, ref) {
   const { t, locale } = useT('teach')
-  const nameOf = useScenarioName()
+  const titleOf = useScenarioTitle()
   const read = useReading()
+  const langOf = useOriginalLang()
   const shown = useContext(TranslationContext)
+  const originals = useShowingOriginals()
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(!startAtTop && focus === null)
   const [unseen, setUnseen] = useState(0)
@@ -162,15 +163,20 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
     <span className="tc-avatar tc-avatar--tutor" aria-hidden="true">{t('transcript.socratesMark')}</span>
     <div className="tc-tutor">
       <span className="tc-tutor__name">{t('transcript.socrates')}</span>
-      <p className="tc-bubble tc-bubble--tutor">{read(text, translationKey)}</p>
+      <p className="tc-bubble tc-bubble--tutor" lang={langOf(text)}>{read(text, translationKey)}</p>
     </div>
   </div>
 
-  /** The scenario in the teacher's language: its translation, or the teacher's own words when the student read a translation of them. */
-  function boardText(index: number, text: string, scenario: Attempt['scenarios'][number] | undefined) {
+  /**
+   * The words on a scenario's board and their `lang`. While the originals are shown, the teacher's own words.
+   * Otherwise the teacher's language: the translation, or the teacher's own words when the student read a
+   * translation of them; else what the student read.
+   */
+  function boardText(index: number, text: string, scenario: Attempt['scenarios'][number] | undefined): { text: string; lang?: string } {
+    if (originals && scenario?.original_text) return { text: scenario.original_text, lang: scenario.original_lang ?? undefined }
     const own = shown && scenario?.original_lang === shown.locale ? scenario.original_text : null
     const words = read('', `text:${index}`) || own
-    return words ? { translated: true, text: words } : { translated: false, text }
+    return words ? { text: words } : { text, lang: scenario?.text_lang ?? undefined }
   }
 
   /**
@@ -192,14 +198,12 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
       case 'scenario': {
         const first = item.index === 0
         const scenario = attempt.scenarios[item.index]
-        const name = nameOf(scenario).text
         const board = boardText(item.index, item.text, scenario)
         return <div key={item.key} data-scenario={item.index} className="tc-scenario">
-          <span className="tc-label">{name ? t('transcript.scenarioNamed', { number: item.index + 1, name }) : t('transcript.scenarioLabel', { number: item.index + 1 })}</span>
+          <span className="tc-label">{titleOf(item.index + 1, scenario)}</span>
           <section className="tc-board" aria-label={t(first ? 'transcript.boardFirst' : 'transcript.boardNext')}>
             <p className="tc-board__title">{t(first ? 'transcript.boardFirst' : 'transcript.boardNext')}</p>
-            {board.translated ? <p>{board.text}</p> : <p lang={scenario?.text_lang ?? undefined}>{item.text}</p>}
-            {!board.translated && scenario?.original_text && <p className={translationStyles.original} lang={scenario.original_lang ?? undefined}>{t('transcript.translation.original', { text: scenario.original_text })}</p>}
+            <p lang={board.lang}>{board.text}</p>
             {scenario?.change && <p className="tc-board__change">{t('transcript.boardChange', {
               condition: read(scenario.change.condition, `change:${item.index}`, 'condition'), before: read(scenario.change.before, `change:${item.index}`, 'before'), after: read(scenario.change.after, `change:${item.index}`, 'after'),
             })}</p>}
@@ -216,7 +220,7 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
               <time className="tc-time">{time(message)}</time>
               <div className="tc-said">
                 {marks.length > 0 && <MarkTags marks={marks} />}
-                <p className={classNames('tc-bubble tc-bubble--student', marks.length > 0 && 'tc-bubble--marked')}>{said(message, focused ? focus : null)}</p>
+                <p className={classNames('tc-bubble tc-bubble--student', marks.length > 0 && 'tc-bubble--marked')} lang={langOf(message.text, message.locale)}>{said(message, focused ? focus : null)}</p>
               </div>
             </div>
             <span className="tc-avatar tc-avatar--student" aria-hidden="true">{firstChar(studentName)}</span>

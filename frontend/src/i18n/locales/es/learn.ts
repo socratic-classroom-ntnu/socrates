@@ -3,7 +3,6 @@ import type { Shape } from '../../shape';
 
 const learn: Shape<typeof zhHant> = {
   breadcrumb: 'Cursos', breadcrumbLabel: 'Ruta del curso',
-  originalName: 'Nombre original: {{name}}',
   teacher: 'Docente: {{name}}',
   code: 'Código del curso',
   copyCode: 'Copiar código del curso',
@@ -24,6 +23,8 @@ const learn: Shape<typeof zhHant> = {
   opensAt: 'Se abre el {{start}}',
   endedAt: 'Terminó el {{end}}',
   start: 'Empezar',
+  continue: 'Continuar',
+  view: 'Ver',
   nothing: 'Tu docente todavía no abrió ninguna actividad',
   notFound: {
     title: 'No encontramos este curso',

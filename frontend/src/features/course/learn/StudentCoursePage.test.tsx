@@ -19,6 +19,7 @@ const card = (id: string, status: 'open' | 'scheduled' | 'ended', title: string)
   id, title, status, 
   starts_at: status === 'scheduled' ? now + 3600 : now - 7200,
   ends_at: status === 'ended' ? now - 60 : now + 86400,
+  progress: 'not_started',
 })
 const items = [
   card('o1', 'open', '第三週倫理討論'), card('o2', 'open', '說謊可以嗎？'),
@@ -174,17 +175,37 @@ test('the phone top bar goes back to home', async () => {
   expect(back).toHaveAttribute('href', '/')
 })
 
-test('shows the description, and the original name under a translated one', async () => {
+test('a translated course name stands alone, with no original to switch to', async () => {
   open({ name: 'Introducción a la filosofía', original_name: '哲學導論', intro: 'Leemos dilemas\ny discutimos.' })
   expect(await screen.findByRole('heading', { level: 1, name: 'Introducción a la filosofía' })).toBeInTheDocument()
-  expect(screen.getByText('原名：哲學導論')).toBeInTheDocument()
+  expect(document.body).not.toHaveTextContent('哲學導論')
   expect(screen.getByText(/Leemos dilemas/)).toHaveClass('learn-intro')
+  expect(screen.queryByRole('button', { name: '看原文' })).toBeNull()
+})
+
+test('the original of the introduction is a press away, the original course name is not', async () => {
+  open({ name: 'Ética', original_name: '倫理學', intro: 'Un curso de ética', original_intro: '倫理課', intro_origin: 'ai', intro_lang: 'es', original_intro_lang: 'zh-Hant' })
+  await screen.findByText('Un curso de ética')
+  fireEvent.click(screen.getByRole('button', { name: '看原文' }))
+  expect(screen.getByText('倫理課')).toBeInTheDocument()
+  expect(screen.queryByText(/倫理學/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '看譯文' }))
+  expect(screen.getByText('Un curso de ética')).toBeInTheDocument()
+})
+
+test.each([
+  ['in_progress', '繼續'],
+  ['completed', '查看'],
+])('an open activity the student has %s is not offered as a new start', async (progress, label) => {
+  open({}, [{ ...card('o1', 'open', '第三週倫理討論'), progress }])
+  const region = await screen.findByRole('region', { name: '進行中' })
+  expect(within(region).getByRole('link', { name: new RegExp('^' + label) })).toHaveAttribute('href', '/learn/activities/o1')
+  expect(within(region).queryByRole('link', { name: /開始/ })).toBeNull()
 })
 
 test('an empty description and an untranslated name add nothing', async () => {
   open({ intro: '  ', original_name: null })
   await screen.findByRole('heading', { level: 1, name: '哲學導論' })
-  expect(screen.queryByText(/^原名/)).toBeNull()
   expect(document.querySelector('.learn-intro')).toBeNull()
 })
 

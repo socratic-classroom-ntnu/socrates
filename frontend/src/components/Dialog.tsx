@@ -18,6 +18,8 @@ type Props = {
   placement?: 'center' | 'right' | 'bottom'
   /** `false` keeps the dialog open when the dimmed backdrop is clicked (T1: typed content survives). */
   closeOnBackdrop?: boolean
+  /** While something that cannot be taken back is under way: ×, Esc and the backdrop do nothing. */
+  locked?: boolean
   /** `wide` is 820px for two-column content (M3 topic picker); phones still get the full width. */
   size?: 'default' | 'medium' | 'wide'
   /** Extra class on the panel, for a page's own look (the feedback sheet's side margins). */
@@ -35,7 +37,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), texta
  * Modal dialog: dims the page, keeps Tab inside, closes on Esc and ×, and gives focus back to
  * whatever opened it. An element marked `data-autofocus` gets the first focus.
  */
-export function Dialog({ title, eyebrow, onClose, children, footer, description, tone = 'default', placement = 'center', closeOnBackdrop = true, size = 'default', className }: Props) {
+export function Dialog({ title, eyebrow, onClose, children, footer, description, tone = 'default', placement = 'center', closeOnBackdrop = true, locked = false, size = 'default', className }: Props) {
   const { t } = useT('common')
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
@@ -43,7 +45,7 @@ export function Dialog({ title, eyebrow, onClose, children, footer, description,
   const [order] = useState(() => ++sequence)
   // A bottom sheet sits on what is visible: above an iPhone keyboard rather than behind it.
   const visible = useVisualViewport(placement === 'bottom')
-  close.current = onClose
+  close.current = locked ? () => {} : onClose
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
@@ -62,7 +64,7 @@ export function Dialog({ title, eyebrow, onClose, children, footer, description,
       }
       if (event.key !== 'Tab') return
       const items = Array.from(panel.current.querySelectorAll<HTMLElement>(FOCUSABLE))
-      if (items.length === 0) return
+      if (items.length === 0) { event.preventDefault(); return }
       const first = items[0]
       const last = items[items.length - 1]
       const inside = panel.current.contains(document.activeElement)
@@ -81,7 +83,13 @@ export function Dialog({ title, eyebrow, onClose, children, footer, description,
   return <div
     className={`dialog dialog--${placement}`}
     style={visible ? { top: visible.top, bottom: 'auto', height: visible.height } : undefined}
-    onMouseDown={event => { if (closeOnBackdrop && event.target === event.currentTarget) onClose() }}>
+    onMouseDown={event => {
+      if (event.target !== event.currentTarget) return
+      // The press would move the focus to <body>, outside the dialog.
+      event.preventDefault()
+      if (closeOnBackdrop && !locked) onClose()
+      else if (!panel.current?.contains(document.activeElement)) panel.current?.focus()
+    }}>
     <div
       ref={panel}
       role="dialog"
@@ -96,7 +104,7 @@ export function Dialog({ title, eyebrow, onClose, children, footer, description,
           {tone === 'danger' && <span className="dialog__alert" aria-hidden="true">!</span>}
           {eyebrow ? <div className="dialog__heading">{eyebrow}<h2 id={titleId}>{title}</h2></div>
             : <h2 id={titleId}>{title}</h2>}
-          <button type="button" className="dialog__close" aria-label={t('close')} onClick={onClose}>×</button>
+          <button type="button" className="dialog__close" aria-label={t('close')} disabled={locked} onClick={onClose}>×</button>
         </header>}
       {description && <div className="dialog__description">{description}</div>}
       <div className="dialog__body">{children}</div>

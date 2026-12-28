@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
@@ -238,4 +240,34 @@ test.each([['en', 'Saturday, December 12, 2026'], ['es', 'sábado, 12 de diciemb
   } finally {
     await applyLocale('zh-Hant')
   }
+})
+
+test('a failed reread after a language switch keeps the list, says so, and can be retried', async () => {
+  viewer('student', true, 'account', 'zh-Hant')
+  jest.mocked(getNotifications).mockResolvedValueOnce([announcement('announcement:1', '維護公告')])
+  const view = render(tree('/notifications'))
+  await screen.findByText('維護公告')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+  jest.mocked(getNotifications).mockRejectedValue(new Error('offline'))
+  viewer('student', true, 'account', 'en')
+  view.rerender(tree('/notifications'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('無法載入通知。')
+  expect(screen.getByText('維護公告')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: '重試' }))
+  await waitFor(() => expect(getNotifications).toHaveBeenCalledTimes(3))
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(screen.getByText('維護公告')).toBeInTheDocument()
+
+  jest.mocked(getNotifications).mockResolvedValue([announcement('announcement:1', 'Maintenance notice')])
+  fireEvent.click(screen.getByRole('button', { name: '重試' }))
+  expect(await screen.findByText('Maintenance notice')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+// 換語言重讀失敗時，錯誤訊息和舊清單會同時出現
+test('the error above the kept list has room under it', () => {
+  const css = readFileSync(join(__dirname, 'Notifications.module.css'), 'utf8')
+  expect(css).toMatch(/\.loadError \{ margin-bottom: \d+px; \}/)
 })

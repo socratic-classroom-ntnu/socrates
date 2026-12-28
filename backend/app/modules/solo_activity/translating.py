@@ -168,16 +168,22 @@ def transcript_page(attempt_id: str, attempt: dict[str, Any], target: str) -> Pa
 def _differs(item: Item, target: str, mixed: bool) -> bool:
     """Whether this text is in another language than the teacher's, as far as can be told.
 
-    The tutor's words and the summaries follow the student's language, and English and Spanish
-    look alike from their letters: in a mixed dialogue they are all asked, and the model says
-    which are already in the teacher's language. A student's own words are in the language of
-    their interface, unless they plainly read as another one.
+    What has no words ("5", "OK") never is. The tutor's words and the summaries follow the
+    student's language: in a mixed dialogue they are all asked, and the model says which are
+    already in the teacher's language (kept as "same", not asked again). A student's own words are
+    in the language of their interface, unless they read as another one.
     """
+    if not any(translation.has_words(value) for value in item.parts.values()):
+        return False
     if item.written_in in translation.LOCALES:
         return item.written_in != target or any(
             translation.clearly_foreign(value, target) for value in item.parts.values()
         )
-    return mixed or not all(translation.reads_as(value, target) for value in item.parts.values())
+    return mixed or any(
+        not translation.reads_as(value, target)
+        or (target in ("en", "es") and translation.clearly_foreign(value, target))
+        for value in item.parts.values()
+    )
 
 
 # (attempt, item key, source_hash) → its row

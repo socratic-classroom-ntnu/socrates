@@ -108,6 +108,8 @@ const home: Shape<typeof zhHant> = {
     endedAt: 'Ended {{end}}',
     nothing: 'Your teacher has not opened an activity yet',
     start: 'Start',
+    continue: 'Continue',
+    view: 'View',
     enter: 'Open course',
   },
   loadFailed: 'The course list did not load.',

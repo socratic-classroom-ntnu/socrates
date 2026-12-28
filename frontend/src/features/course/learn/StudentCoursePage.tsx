@@ -17,6 +17,8 @@ type List = components['schemas']['ActivityStudentList']
 type Card = components['schemas']['ActivityStudentCard']
 type Status = Card['status']
 type Filter = 'all' | Status
+/** An open activity's button, by how far this student got in it. */
+const ACTION = { not_started: 'start', in_progress: 'continue', completed: 'view' } as const
 const SECTIONS: Status[] = ['open', 'scheduled', 'ended']
 const isFilter = (value: string | null): value is Filter => value === 'all' || SECTIONS.includes(value as Status)
 
@@ -62,13 +64,13 @@ export function StudentCoursePage() {
         <span className="learn-card__chevron" aria-hidden="true">›</span>
       </Link>
     </article>
-    // The title link stretches over the whole card; the start button sits above it.
+    // The title link stretches over the whole card; its button sits above it.
     return <article key={card.id} className="learn-card learn-card--open">
       <h3 className="learn-card__title"><Link className="learn-card__stretch" to={`/learn/activities/${card.id}`}>{card.title}</Link></h3>
       <div className="learn-card__content">
         <span className="learn-card__meta">{t('openUntil', { end: date(card.ends_at, 'weekdayDateTime') })}</span>
       </div>
-      <ButtonLink variant="outline" className="learn-card__start" to={`/learn/activities/${card.id}`}>{t('start')}<span aria-hidden="true">→</span></ButtonLink>
+      <ButtonLink variant="outline" className="learn-card__start" to={`/learn/activities/${card.id}`}>{t(ACTION[card.progress])}<span aria-hidden="true">→</span></ButtonLink>
     </article>
   }
 
@@ -79,8 +81,6 @@ export function StudentCoursePage() {
           <Link to="/?tab=learn">{t('breadcrumb')}</Link> <span aria-hidden="true">/</span> <span aria-current="page">{data.name}</span>
         </nav>}
         <h1>{data.name}</h1>
-        {/* 老師口頭講的、課表上寫的是原名 */}
-        {data.original_name && <span className="learn-head__meta">{t('originalName', { name: data.original_name })}</span>}
         <span className="learn-head__meta">{t('teacher', { name: data.teacher_name })}</span>
       </div>
       {/* 手機稿沒有代碼框 */}

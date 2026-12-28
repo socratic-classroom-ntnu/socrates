@@ -5,6 +5,7 @@ internal files.
 """
 
 from app.modules.course_management import course_rows, labels, practice, translating, translations
+from app.modules.course_management import translation_state
 from app.modules.course_management.activities import (  # noqa: F401
     current_revision as current_revision,
     delete as delete_activity,
@@ -65,6 +66,9 @@ practice_day_bounds = practice.day_bounds
 translated = translations.one
 translated_many = translations.localized
 start_reading_translation = translations.start_reading
+reading_translation = translations.reading
+translation_being_written = translation_state.being_written
+reads_original = translation_state.reads_original
 TRANSLATION_ACTIVITY = translations.ACTIVITY
 TRANSLATION_COURSE = translations.COURSE
 translation_bindings = translating.bindings_of

@@ -40,5 +40,6 @@
 .stale { background: #FFF6E0; color: #6E5034; }
 .missing { background: var(--ui-color-bg); }
 .warn { margin: 0; font-size: 13px; color: #7A5A1E; }
+.replaces { padding: 10px 12px; border-radius: 8px; background: var(--ui-color-warn-soft); color: var(--ui-color-warn-ink); line-height: 1.6; }
 .previous { padding: 10px 12px; border-radius: 8px; background: var(--ui-color-bg); font-size: 13px; color: var(--ui-color-muted); }
 .previous p { margin: 4px 0 0; color: var(--ui-color-ink-soft); white-space: pre-wrap; overflow-wrap: anywhere; }

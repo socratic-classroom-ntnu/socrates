@@ -195,6 +195,12 @@ class SoloScenarioChangeView(View):
     after: str
 
 
+class ScenarioTranslationView(View):
+    """Asked before starting: whether the scenario is still being translated for this student."""
+
+    translating: bool
+
+
 class SoloScenarioView(View):
     index: int
     id: str
@@ -211,8 +217,10 @@ class SoloScenarioView(View):
     # teacher's scenario and for one written before openings existed.
     lead: str | None = None
     # The teacher's scenario read in translation: the original, and who translated it.
+    # "untranslated" (no original_text): text is the original because this student's language had
+    # no translation when they started; the page says so.
     original_text: str | None = None
-    translation_origin: Literal["ai", "teacher", "bank"] | None = None
+    translation_origin: Literal["ai", "teacher", "bank", "untranslated"] | None = None
     # The languages of the two texts, for the page's lang attributes.
     text_lang: str | None = None
     original_lang: str | None = None
@@ -290,6 +298,9 @@ class SoloAttemptView(View):
     # The review began because the next scenario could not be written, not because every scenario
     # was done: the page tells the student.
     next_scenario_failed: bool
+    # The last scenario is confirmed and the next one is still being written: state is reviewing
+    # but the review has not begun, and no action is offered until the scenario is there.
+    writing_next_scenario: bool
     # Every message after the confirmed final summary is used. No action is offered once the
     # activity has ended either, so available_actions alone cannot tell the two apart.
     after_summary_capped: bool
@@ -305,6 +316,10 @@ class SendMessageBody(TrimmedModel):
     # The page's own id for this message, the same when it sends it again because the answer was
     # lost: a message already stored under it is not stored twice.
     send_id: str | None = Field(default=None, min_length=1, max_length=64)
+    # With the first message of the attempt: the scenario as the page showed it. Until then it
+    # follows the interface language, so another tab or a switch not on screen yet may have moved
+    # it; the words the student answered are the ones kept. Any other text is ignored.
+    scenario_text: str | None = Field(default=None, max_length=8000)
 
 
 class ConfirmViewpointBody(TrimmedModel):
@@ -445,6 +460,9 @@ class SoloActivityProgressView(View):
     title: str
     course_id: str
     course_name: str
+    # The names as the teacher wrote them, where title or course_name shows a translation: for 看原文.
+    original_title: str | None = None
+    original_course_name: str | None = None
     status: Literal["draft", "scheduled", "open", "ended"]
     ends_at: float | None
     generated_at: float
@@ -463,6 +481,9 @@ class TeacherActivityView(View):
     title: str
     course_id: str
     course_name: str
+    # The names as the teacher wrote them, where title or course_name shows a translation: for 看原文.
+    original_title: str | None = None
+    original_course_name: str | None = None
     status: Literal["draft", "scheduled", "open", "ended"]
 
 
@@ -508,7 +529,7 @@ class TeacherScenarioView(View):
     lead: str | None = None
     # The student read the teacher's scenario translated: the original beside it.
     original_text: str | None = None
-    translation_origin: Literal["ai", "teacher", "bank"] | None = None
+    translation_origin: Literal["ai", "teacher", "bank", "untranslated"] | None = None
     # The languages of the two texts, for the page's lang attributes.
     text_lang: str | None = None
     original_lang: str | None = None
@@ -763,6 +784,8 @@ class TrialStarted(View):
     trial_id: str  # the attempt id: the trial page and the attempt actions both use it
     # The teacher's unfinished trial of this question, with something in it, not a new one.
     resumed: bool = False
+    # A restart of a trial whose materials were cleared after a day: this one opened without them.
+    materials_expired: bool = False
 
 
 class TrialView(View):
@@ -991,9 +1014,12 @@ class SoloSearchList(View):
     """used: counted searches of this activity; in 我的練習, of every start of this topic.
     available: whether the AI this activity runs on can search the web now (a course's own
     connection, or the 系統 AI for 我的練習); False shows why 查一查 cannot be used before the
-    student types."""
+    student types.
+    ended: the activity takes no more searches and reads no more pages; what was found stays
+    listed, with its links."""
 
     limit: int
     used: int
     available: bool
+    ended: bool
     items: list[SoloSearchView]

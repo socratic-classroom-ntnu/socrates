@@ -244,10 +244,31 @@ def test_restarting_keeps_the_materials(client):
     teacher(client)
     _, ids = editor_materials(client)
     first, _ = press(client, **TYPED, material_ids=ids)
-    second, _ = press(client, restart_of=first)
-    activity_id = ok(trial(client, second))["attempt"]["activity_id"]
+    restarted = ok_restart(client, first)
+    assert restarted["materials_expired"] is False
+    activity_id = ok(trial(client, restarted["trial_id"]))["attempt"]["activity_id"]
     items = ok(client.get(f"/api/v2/activities/{activity_id}/materials"))["items"]
     assert [item["title"] for item in items] == ["補充.pdf", "電車難題講義.pdf"]
+
+
+def test_restarting_after_the_materials_were_swept_says_so(client):
+    teacher(client)
+    _, ids = editor_materials(client)
+    first, _ = press(client, **TYPED, material_ids=ids)
+    with storage.transaction() as db:
+        opened = db.get(TeacherTrial, first).created_at
+        assert materials.purge(db, opened + materials.TRIAL_SECONDS + 60) == 2
+    again = ok_restart(client, first)
+    assert again["materials_expired"] is True
+    # The same answer to a second press; and one that never had any has lost none.
+    assert ok_restart(client, first) == again
+    assert ok_restart(client, again["trial_id"])["materials_expired"] is False
+
+
+def ok_restart(client, trial_id: str) -> dict:
+    r = open_trial(client, restart_of=trial_id)
+    assert r.status_code == 201, r.text
+    return r.json()
 
 
 def test_only_the_teachers_own_trial_restarts(client):

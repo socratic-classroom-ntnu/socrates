@@ -23,7 +23,7 @@
 | `solo_after_summary` | 單人活動確認最終統整後「再聊聊」的導師：只回話＋三個旗標，不寫整理與立場（`app/modules/solo_activity/service.py`） |
 | `activity_draft`、`activity_research` | 新增活動頁的「AI 出題」：老師上傳的資料 → 活動名稱與情境；資料不夠時先用 AI 服務自己的網路搜尋找可信報導（`app/modules/course_management/activity_draft.py`）。老師的資料一律當內容，裡面的指示不照做 |
 | `student_research_screen`、`student_research`、`student_experts`、`student_terms`、`source_translation`、`term_rewrite` | 單人活動對話頁的「查一查」：學生要這一題的答案時不查、交還給他自己想；否則用 AI 服務的網路搜尋找可信來源；「專家怎麼說」只放搜尋服務真的回傳之網頁上的人物，不寫原話、不硬湊；「名詞解釋」每個詞一句口語解釋、最多 30 字、出自搜尋到的網頁；來源翻譯只忠實翻譯、不加內容（`app/modules/solo_activity/research.py`）。不選邊、不代答；學生與網頁的文字一律當內容 |
-| `content_translation` | 自動翻譯：老師的題目、課程名稱與簡介翻給學生；老師打開分析頁或學生的對話紀錄時，和老師介面語言不同的文字自動翻給老師，以譯文取代原文並標明「機器翻譯」；原文資料不動（`app/modules/llm_runtime/translation.py`）。忠實翻譯、不暗示答案、不改提問語氣；文字一律當資料；分析紀錄不記原文與譯文 |
+| `content_translation` | 自動翻譯：老師的題目、課程名稱與簡介翻給學生，課程名稱與簡介從來沒有譯文的語言在老師打開課程頁時於背景補翻；老師「先試一次」時，題目和老師介面語言不同、又沒有現成的譯文，開始前臨場翻譯，最多等 15 秒，翻不出來就用原文；老師打開分析頁或學生的對話紀錄時，和老師介面語言不同的文字自動翻給老師，以譯文取代原文並標明「機器翻譯」；原文資料不動（`app/modules/llm_runtime/translation.py`）。忠實翻譯、不暗示答案、不改提問語氣；文字一律當資料；分析紀錄不記原文與譯文 |
 | `scenario_extension` | 單人活動的延伸情境（由 solo-activity 呼叫；失敗時由它的後備做法接手） |
 | `connection_probe` | 後台「系統 AI」的測試連線（`app/modules/admin/system_ai.py`）：送一句固定內容，確認服務、金鑰、模型可用 |
 

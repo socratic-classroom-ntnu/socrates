@@ -149,6 +149,57 @@ def test_the_first_guess_of_a_language(text, locale):
     assert translation.guess_locale(text) == locale
 
 
+@pytest.mark.parametrize(
+    "text,locale,foreign",
+    [
+        ("No quiero matar a nadie", "en", True),
+        ("Yo no tiraria de la palanca", "en", True),
+        ("Sí", "en", True),
+        ("I would pull the lever because five is more than one.", "en", False),
+        ("My fiancé said no, and I agree.", "en", False),
+        ("Not really", "en", False),
+        ("Pull it", "en", False),
+        # An accent is a clue, but not in the words English borrowed or in a name.
+        ("Tienes razón", "en", True),
+        ("Quizás", "en", True),
+        ("Jamás lo haré", "en", True),
+        ("Tienes razo\u0301n", "en", True),
+        ("café", "en", False),
+        ("Two cafés, a résumé and a cliché", "en", False),
+        ("Déjà vu", "en", False),
+        ("Such a cliché", "en", False),
+        ("José", "en", False),
+        ("Beyoncé, Pokémon", "en", False),
+        ("My fiancé’s protégé", "en", False),
+        ("I would pull the lever", "es", True),
+        ("No quiero matar a nadie", "es", False),
+        ("No.", "es", False),
+        ("Kant no estaría de acuerdo", "es", False),
+    ],
+)
+def test_english_and_spanish_are_told_apart_by_their_common_words(text, locale, foreign):
+    assert translation.clearly_foreign(text, locale) is foreign
+
+
+@pytest.mark.parametrize(
+    "text,words",
+    [
+        ("5", False),
+        ("👍👍", False),
+        ("OK.", False),
+        ("AI", False),
+        ("PHIL101", False),
+        ("好", True),
+        ("Yes", True),
+        ("NO", True),
+        ("OK，我會拉", True),
+        ("5 people", True),
+    ],
+)
+def test_whether_there_is_anything_to_translate(text, words):
+    assert translation.has_words(text) is words
+
+
 # ---- what is recorded ------------------------------------------------------------------------
 
 

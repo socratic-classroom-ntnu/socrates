@@ -393,7 +393,7 @@ def test_a_passage_kept_before_is_not_shown_and_its_material_is_read_again(
     replies += [SCREEN, FOUND, SCREEN, FOUND]
     gone = search(client, s["activity_id"], query="例子").json()
     material_id = handout(s)
-    still = search(client, s["activity_id"], query="例子").json()
+    still = search(client, s["activity_id"], query="別的例子").json()
     with storage.transaction() as db:
         for found, named in ((gone, "removed-long-ago"), (still, material_id)):
             row = db.get(SoloSearch, found["id"])

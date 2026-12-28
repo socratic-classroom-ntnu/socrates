@@ -107,7 +107,8 @@ async def run(calls: Iterable[SiteCall]) -> None:
 
 
 async def _run_one(call: SiteCall) -> None:
-    results: dict[str, translation.Translated] = {}
+    """Cancelled by a shutdown, the rows stay pending: the sweep takes them over after
+    CLAIM_SECONDS, where a failure would wait RETRY_SECONDS."""
     try:
         results = await translation.translate(
             call.request,
@@ -115,9 +116,15 @@ async def _run_one(call: SiteCall) -> None:
             actor_id=call.actor_id,
             endpoint=f"translation.{call.kind}",
         )
-    finally:
-        with transaction() as db:
-            translations.finish(db, call.claims, results)
+    except Exception:
+        _keep(call, {})
+        raise
+    _keep(call, results)
+
+
+def _keep(call: SiteCall, results: dict[str, translation.Translated]) -> None:
+    with transaction() as db:
+        translations.finish(db, call.claims, results)
 
 
 def discard(db: Session, kind: str, owner_id: str) -> None:

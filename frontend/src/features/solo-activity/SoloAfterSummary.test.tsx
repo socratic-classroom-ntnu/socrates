@@ -39,7 +39,7 @@ const confirming = {
   messages: [message('m-1', 'student', '不拉'), message('m-2', 'tutor', '為什麼？')],
   candidate_summary: summary, summary_digest: 'digest-1', principle_hint: null,
   revising: false, rejected_summary: null, notice: null, voice_available: false,
-  final_summary: null, final_digest: null, final_status: null, final_revised: false, next_scenario_failed: false, after_summary_capped: false,
+  final_summary: null, final_digest: null, final_status: null, final_revised: false, next_scenario_failed: false, writing_next_scenario: false, after_summary_capped: false,
   available_actions: ['confirm_viewpoint', 'talk_more', 'revise_viewpoint'],
 }
 const finalSummary = {
@@ -578,7 +578,7 @@ describe('offline after an answer that took over a second', () => {
     fireEvent.change(screen.getByLabelText(label), { target: { value: '這句很重要' } })
     net.down = true
     fireEvent.click(screen.getByRole('button', { name: send }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(await screen.findByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
     expect(screen.getByLabelText(label)).toHaveValue('這句很重要')
     expect(screen.queryByText('正在想你說的話…')).toBeNull()
   })
@@ -589,7 +589,7 @@ describe('offline after an answer that took over a second', () => {
     const go = await screen.findByRole('button', { name: '繼續' })
     net.down = true
     fireEvent.click(go)
-    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(await screen.findByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
     expect(screen.getByRole('button', { name: '繼續' })).toBeEnabled()
     expect(screen.queryByText('正在想你說的話…')).toBeNull()
   })

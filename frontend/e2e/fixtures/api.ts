@@ -50,7 +50,7 @@ const teacherCards = [
 ]
 
 const studentCard = ({ id, title, status, starts_at, ends_at }: S['ActivityTeacherCard']) =>
-  ({ id, title, status: status === 'draft' ? 'scheduled' : status, starts_at: starts_at ?? now, ends_at: ends_at ?? now + 3 * DAY }) satisfies S['ActivityStudentCard']
+  ({ id, title, status: status === 'draft' ? 'scheduled' : status, starts_at: starts_at ?? now, ends_at: ends_at ?? now + 3 * DAY, progress: 'not_started' }) satisfies S['ActivityStudentCard']
 
 const studentCards = teacherCards.filter(card => card.status !== 'draft').map(studentCard)
 
@@ -93,7 +93,7 @@ const joinPreview = {
 const activityJoinPreview = {
   activity_id: 'a-open', title: '第三週倫理討論', course_id: 'c-1', course_name: '哲學導論', teacher_name: '王思齊',
   status: 'open', starts_at: now - 2 * HOUR, ends_at: now + 3 * DAY,
-  default_display_name: '林小華', already_enrolled: false, allow_guest: true,
+  default_display_name: '林小華', already_enrolled: false, allow_guest: true, progress: 'not_started',
 } satisfies S['ActivityJoinPreview']
 
 const attemptId = 'attempt-1'
@@ -122,7 +122,7 @@ const attempt = {
     { id: 'm-4', role: 'tutor', text: '「道理上」和「實際上」之間的落差，你覺得是什麼造成的？', scenario_index: 0, created_at: now - 100, move: 'clarify', revise_hint: null, final_feedback: false, after_summary: false, locale: null },
   ],
   candidate_summary: null, rejected_summary: null, summary_digest: null, principle_hint: null, notice: null,
-  final_summary: null, final_digest: null, final_status: null, final_revised: false, next_scenario_failed: false, after_summary_capped: false,
+  final_summary: null, final_digest: null, final_status: null, final_revised: false, next_scenario_failed: false, writing_next_scenario: false, after_summary_capped: false,
   available_actions: ['send_message'], voice_available: false,
 } satisfies S['SoloAttemptView']
 

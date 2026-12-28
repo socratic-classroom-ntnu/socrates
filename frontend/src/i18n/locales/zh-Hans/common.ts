@@ -8,6 +8,7 @@ const common: Shape<typeof zhHant> = {
   translation: { original: '原文', ai: '机器翻译', edited: '翻译', originalName: '原文：{{name}}', showOriginal: '看原文', showTranslation: '看译文' },
   copied: '已复制',
   copyFailed: '无法复制',
+  staleLanguage: { message: '有些内容还没换成新的语言。', retry: '再试一次' },
   sessionSwitched: {
     message: '这个浏览器在其他标签页登录、退出或切换了账号，这个标签页的登录状态已过期，请刷新页面。还没发送的内容请先复制下来。',
     reload: '刷新',
@@ -49,7 +50,7 @@ const common: Shape<typeof zhHant> = {
     TRIAL_UNAVAILABLE: '还没有可用的 AI 连接，请先到「AI 连接设置」设置。',
     TRANSLATION_IN_PROGRESS: '正在翻译中，请稍后再试。',
     TRANSLATION_LOCKED: '已有学生用这个语言的译文开始作答，这个语言的情境译文不能再修改。',
-    TRANSLATION_SOURCE_CHANGED: '原文改过了，请刷新后再保存译文。',
+    TRANSLATION_SOURCE_CHANGED: '原文改过了，没有保存。你打的文字还在，请对照新的原文后再保存。',
     TRANSLATION_TOO_LONG: '译文太长了，请缩短。',
     TRANSLATION_UNAVAILABLE: '目前没有可用的 AI 连接，无法自动翻译；可以自己填写。',
     LOGIN_REQUIRED: '请先登录。',
@@ -59,6 +60,7 @@ const common: Shape<typeof zhHant> = {
     GUEST_JOIN_DISABLED: '这门课目前不开放免注册加入，请登录或注册后再加入。',
     invalidInput: '有字段内容不符合格式，请检查后再试。',
     server: '服务器暂时无法处理，请稍后再试。',
+    network: '连不上服务器，请检查网络连接后再试。',
     generic: '操作没有完成，请稍后再试。',
   },
   comingSoon: {

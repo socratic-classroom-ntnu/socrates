@@ -3,7 +3,6 @@ import type { Shape } from '../../shape';
 
 const learn: Shape<typeof zhHant> = {
   breadcrumb: '课程', breadcrumbLabel: '课程路径',
-  originalName: '原名：{{name}}',
   teacher: '{{name}}',
   code: '课程代码',
   copyCode: '复制课程代码',
@@ -24,6 +23,8 @@ const learn: Shape<typeof zhHant> = {
   opensAt: '{{start}} 开放',
   endedAt: '{{end}} 结束',
   start: '开始',
+  continue: '继续',
+  view: '查看',
   nothing: '老师还没有开放活动',
   notFound: {
     title: '找不到这门课',

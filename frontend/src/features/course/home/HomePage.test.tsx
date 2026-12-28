@@ -20,7 +20,7 @@ const teaching = {
   student_count: 35, activity_count: 3, open_activity_count: 1,
 }
 const highlight = (status: 'open' | 'scheduled' | 'ended', title = '第三週倫理討論') => ({
-  id: 'a-1', title, status, starts_at: now - 60, ends_at: now + 3600,
+  id: 'a-1', title, status, starts_at: now - 60, ends_at: now + 3600, progress: 'not_started',
 })
 const learning = (extra: Record<string, unknown> = {}) => ({
   id: 'c-1', name: '哲學導論', teacher_name: '王思齊', open_activity_count: 1, highlight: highlight('open'), ...extra,
@@ -480,4 +480,14 @@ test('a student who switches language sees the course and activity names change 
   expect(screen.getByText(/Week 3 ethics/)).toBeInTheDocument()
   expect(screen.queryByText('哲學導論')).toBeNull()
   await act(async () => { await applyLocale('zh-Hant') })
+})
+
+test.each([
+  ['in_progress', '繼續'],
+  ['completed', '查看'],
+])('an open activity the student has %s is not offered as a new start', async (progress, label) => {
+  open({ learning: [learning({ highlight: { ...highlight('open'), progress } })] })
+  const card = (await screen.findByText('哲學導論')).closest('article') as HTMLElement
+  expect(within(card).getByRole('link', { name: new RegExp('^' + label) })).toHaveAttribute('href', '/learn/activities/a-1')
+  expect(within(card).queryByRole('link', { name: /開始/ })).toBeNull()
 })

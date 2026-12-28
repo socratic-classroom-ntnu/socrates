@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, cast
 from sqlalchemy import select
 
 from app.modules.course_management.contracts import (
+    ActivityProgressHook,
     ActivityStatus,
     ActivityTimes,
     TeacherAction,
@@ -540,7 +541,27 @@ def _translate_titles(db, cards: list[dict], locale: str | None) -> None:
         card["title"] = titles[card["id"]]
 
 
-def student_cards(db, course: Course, at: float, locale: str | None = None) -> list[dict]:
+# course-management cannot import the module that keeps students' answers, so it registers here.
+_progress_hooks: list[ActivityProgressHook] = []
+
+
+def register_progress_hook(hook: ActivityProgressHook) -> None:
+    if hook not in _progress_hooks:
+        _progress_hooks.append(hook)
+
+
+def _add_progress(db, cards: list[dict], account_id: str) -> None:
+    """``progress`` of this student on each card they have begun."""
+    for hook in _progress_hooks:
+        begun = hook.progress(db, account_id, [card["id"] for card in cards])
+        for card in cards:
+            if card["id"] in begun:
+                card["progress"] = begun[card["id"]]
+
+
+def student_cards(
+    db, course: Course, at: float, locale: str | None = None, account_id: str | None = None
+) -> list[dict]:
     activities = _course_activities(db, course)
     published_activities = [
         activity for activity in activities if activity.published_at is not None
@@ -557,6 +578,8 @@ def student_cards(db, course: Course, at: float, locale: str | None = None) -> l
             raise DomainError("ACTIVITY_NOT_FOUND", 404)
         cards.append(_student_card(activity, _status(activity, at)))
     _translate_titles(db, cards, locale)
+    if account_id is not None:
+        _add_progress(db, cards, account_id)
     return sorted(cards, key=lambda card: (card["starts_at"], card["id"]))
 
 
@@ -571,7 +594,11 @@ def _student_card(activity: Activity, current: ActivityStatus) -> dict:
 
 
 def course_summaries(
-    db, course_ids: list[str], at: float, locale: str | None = None
+    db,
+    course_ids: list[str],
+    at: float,
+    locale: str | None = None,
+    account_id: str | None = None,
 ) -> dict[str, dict]:
     """Home-card numbers for many courses at once, from one activity query.
 
@@ -608,8 +635,10 @@ def course_summaries(
         if current == "open":
             summaries[course_id]["open_activity_title"] = activity.title
         summaries[course_id]["highlight"] = _student_card(activity, current)
+    highlights = [s["highlight"] for s in summaries.values() if s["highlight"]]
+    if account_id is not None:
+        _add_progress(db, highlights, account_id)
     if locale is not None:
-        highlights = [s["highlight"] for s in summaries.values() if s["highlight"]]
         _translate_titles(db, highlights, locale)
         shown = {card["id"]: card["title"] for card in highlights}
         for summary in summaries.values():
@@ -631,7 +660,10 @@ def _joinable_course(db, activity: Activity, *, joining: bool = False) -> Course
 def join_preview(db, account: Account, activity: Activity, at: float) -> dict:
     _published(db, activity)
     course = _joinable_course(db, activity)
+    card = {"id": activity.id}
+    _add_progress(db, [card], account.id)
     return {
+        "progress": card.get("progress", "not_started"),
         "activity_id": activity.id,
         "title": translations.one(
             db, translations.ACTIVITY, activity.id, "title", activity.title, account.locale

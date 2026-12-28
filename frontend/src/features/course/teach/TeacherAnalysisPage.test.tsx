@@ -42,7 +42,7 @@ const students: Student[] = [
   student(8, { display_name: '', kind: 'expired_guest', guest_number: 2 }),
 ]
 const progress: S['SoloActivityProgressView'] = {
-  activity_id: 'a-1', title: '科技與選擇', course_id: 'c-1', course_name: '科技倫理', status: 'open', ends_at: T0 + 3600, generated_at: T0,
+  activity_id: 'a-1', title: '科技與選擇', course_id: 'c-1', course_name: '科技倫理', original_title: null, original_course_name: null, status: 'open', ends_at: T0 + 3600, generated_at: T0,
   summary: { enrolled: 8, started: 7, done: 1, attention: 1 }, students,
 }
 
@@ -625,7 +625,7 @@ describe('decision factors: the student’s own position in the middle', () => {
   test.each([
     ['zh-Hant', '最後立場', '目前立場（情境 2 確認）', '情境 2 時改變了立場，更早的理由是改變前說的。'],
     ['zh-Hans', '最后立场', '目前立场（情境 2 确认）', '情境 2 时改变了立场，更早的理由是改变前说的。'],
-    ['en', 'Final position', 'Current position (confirmed in scenario 2)', 'The student changed position in scenario 2; earlier reasons come from before that.'],
+    ['en', 'Final stance', 'Current stance (confirmed in scenario 2)', 'The student changed stance in scenario 2; earlier reasons come from before that.'],
     ['es', 'Postura final', 'Postura actual (confirmada en el escenario 2)', 'Cambió de postura en el escenario 2; las razones anteriores son de antes del cambio.'],
   ] as const)(
     'both labels and the note in every language: %s', async (locale, final, current, note) => {
@@ -691,6 +691,35 @@ describe('reading in the teacher’s language', () => {
     expect(details.getByText('“Fewer people die this way.”')).toBeInTheDocument()
     expect(details.queryByText(new RegExp(SAID))).toBeNull()
     expect(details.queryByText(/Words of student eight/)).toBeNull()
+  })
+
+  test('the eye puts back the names and the quotes of the class, and stays on from the class to a student', async () => {
+    const mine = { final: { status: 'ready' as const, parts: { final_position: 'I would not cause a death.' } } }
+    const calls = open({ locale: 'en', routes: { [CLASS]: translated, [STUDENT]: { ...transcript({ attempt: talked() }), translations: mine, translation: state({ untranslated_count: 0 }) } } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Show original' }))
+    fireEvent.click(screen.getByRole('button', { name: '拉桿 · 2' }))
+    expect(screen.queryByRole('button', { name: 'Pull the lever · 2' })).toBeNull()
+    const details = within(screen.getByRole('complementary', { name: 'Argument details' }))
+    fireEvent.click(details.getByRole('button', { name: /^Fewer casualties/, expanded: false }))
+    expect(details.getAllByText(new RegExp(SAID))[0]).toHaveAttribute('lang', 'zh')
+    fireEvent.click(screen.getByRole('tab', { name: 'Individual students' }))
+    expect(await screen.findByText('我不願主動讓一個人死亡，來換取更多人的生命。')).toHaveAttribute('lang', 'zh-Hant')
+    fireEvent.click(screen.getByRole('button', { name: 'Show original', pressed: true }))
+    expect(screen.getByText('I would not cause a death.')).toBeInTheDocument()
+    expect(calls.filter(call => call.key.startsWith('POST'))).toHaveLength(0)
+  })
+
+  test('the eye puts back the title and the course’s name too', async () => {
+    const names = { ...progress, title: 'Tech and choices', course_name: 'Tech ethics', original_title: '科技與選擇', original_course_name: '科技倫理' }
+    open({ locale: 'en', routes: { [CLASS]: translated, 'GET /solo/activities/a-1/progress': names } })
+    const eye = await screen.findByRole('button', { name: 'Show original' })
+    expect(screen.getByRole('heading', { level: 1, name: 'Tech and choices' })).not.toHaveAttribute('lang')
+    fireEvent.click(eye)
+    expect(screen.getByRole('heading', { level: 1, name: '科技與選擇' })).toHaveAttribute('lang', 'zh')
+    expect(screen.getByText('科技倫理')).toBeInTheDocument()
+    expect(screen.queryByText('Tech ethics')).toBeNull()
+    fireEvent.click(eye)
+    expect(screen.getByRole('heading', { level: 1, name: 'Tech and choices' })).toBeInTheDocument()
   })
 
   test('names from the bank alone are no machine translation', async () => {

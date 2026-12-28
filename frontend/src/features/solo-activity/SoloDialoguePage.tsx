@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../../contract/classroomClient'
 import { useResource } from '../../contract/useResource'
-import { useLocalizedResource } from '../../shared/useLocalizedResource'
+import { useAccountLocale, useLocalizedResource } from '../../shared/useLocalizedResource'
 import { errorMessage } from '../../i18n/errors'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
@@ -18,7 +18,7 @@ import { SoloTimeline } from './SoloTimeline'
 import { UnsentText } from './UnsentText'
 import { focusAnswer, useStepFocus } from './useStepFocus'
 import { usePhone } from './materials/usePhone'
-import { AFTER_SUMMARY_STATES, can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
+import { AFTER_SUMMARY_STATES, can, currentScenario, inReview, isDeletedPracticeActivity, unanswered, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
 import type { VoiceSaid } from './voice/useSoloVoice'
 import { VoiceMode } from './voice/VoiceMode'
@@ -27,8 +27,16 @@ const SAVE_CHECK_MS = 1000
 const LOST_CHECK_MS = 3000
 const LOST_READ_TIMEOUT_MS = 10_000
 // setTimeout holds a signed 32-bit delay; a later end time is checked again when the page reloads.
+// Started on the original for lack of a translation: ask this often, this many times, whether one is there.
+const TRANSLATION_CHECK_MS = 10_000
+const TRANSLATION_CHECKS = 12
 const MAX_TIMER_MS = 2 ** 31 - 1
 const WAITING_STATES: ReadonlyArray<SoloAttemptView['state']> = ['awaiting_tutor', 'awaiting_reflection_prompt', 'awaiting_after_summary']
+
+/** The server is at work on its own: the page reads the attempt again until it is done. */
+function serverWorking(view: SoloAttemptView): boolean {
+  return view.writing_next_scenario || WAITING_STATES.includes(view.state)
+}
 
 /** A removed course attempt or a soft-deleted private practice. */
 function attemptGone(error: unknown): boolean {
@@ -111,8 +119,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   useEffect(() => {
     if (routeState?.resumed === true && !resumed) navigate(location.pathname + location.search, { replace: true, state: null })
   }, [routeState, resumed, navigate, location.pathname, location.search])
-  // The names in the top bar follow the language. The attempt is not read again for it: the dialogue
-  // stays in the words it was held in, and an answer older than the view on screen would replace it.
+  // The names in the top bar follow the language. The attempt is read again for it only while nothing
+  // has been said (below): after that the dialogue stays in the words it was held in.
   const activity = useLocalizedResource<SoloActivityView>(frame ? null : `/solo/activities/${activityId}`)
   // 活動頁帶進來的 attemptId 讓 attempt 的 GET 跟活動的 GET 同時發出，不必等活動回來才知道 id。
   // 只帶 id、不帶資料：history state 在重新整理、上一頁後原封不動回來，內容一律以伺服器現在的為準。
@@ -158,11 +166,11 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   }, [endsAt, reloadActivity, reloadAttempt])
   // Nothing offered and no reply awaited, in an activity last read as open: it may have ended or been
   // deleted meanwhile (while the reply was awaited, say). Read it again, so the page says which.
-  const idle = view !== null && !WAITING_STATES.includes(view.state) && view.available_actions.length === 0
+  const idle = view !== null && !serverWorking(view) && view.available_actions.length === 0
   const readAsOpen = activity.data?.status === 'open'
   useEffect(() => { if (idle && readAsOpen) void reloadActivity() }, [idle, readAsOpen, reloadActivity, view])
   useEffect(() => {
-    if (frame?.still || !view || !WAITING_STATES.includes(view.state) || pendingAction) return
+    if (frame?.still || !view || !serverWorking(view) || pendingAction) return
     const timer = window.setInterval(() => { void attempt.reload() }, 3000)
     return () => window.clearInterval(timer)
   }, [attempt, frame?.still, pendingAction, view])
@@ -187,6 +195,41 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     window.addEventListener('online', online)
     return () => { live = false; window.clearInterval(timer); window.removeEventListener('online', online) }
   }, [lost])
+
+  // Until the first message the scenario follows the language; the server picks the text. An answer
+  // older than the view on screen, or one that comes while a message is being sent, is dropped: the
+  // message says which words it answers (scenario_text).
+  const locale = useAccountLocale()
+  const readIn = useRef(locale)
+  const viewId = view?.id
+  const untranslated = view !== null && !frame?.still && unanswered(view) && currentScenario(view)?.translation_origin === 'untranslated'
+  const still = frame?.still
+  useEffect(() => {
+    if (!viewId || still) return
+    let live = true
+    let checks = 0
+    const read = async () => {
+      const shown = shownView.current
+      if (!shown || !unanswered(shown) || sendInFlight.current) return
+      const now = await rereadAttempt(viewId)
+      if (!live || !now || shownView.current !== shown || sendInFlight.current) return
+      setView(now)
+      return now
+    }
+    if (readIn.current !== locale) {
+      readIn.current = locale
+      void read()
+    }
+    const timer = untranslated ? window.setInterval(() => {
+      checks += 1
+      if (checks >= TRANSLATION_CHECKS) window.clearInterval(timer)
+      // The title in the header is the activity's, translated along with the scenario.
+      void read().then(now => {
+        if (now && currentScenario(now)?.translation_origin !== 'untranslated') void reloadActivity()
+      })
+    }, TRANSLATION_CHECK_MS) : undefined
+    return () => { live = false; window.clearInterval(timer) }
+  }, [locale, viewId, still, untranslated, reloadActivity])
 
   useStepFocus(view)
 
@@ -305,7 +348,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   /** The first message of a scenario is the student's own answer; the same action carries it. */
   async function sendMessage(body: SoloSendMessageBody) {
     if (resumed) setContinued(activityId)
-    return sendWithSaveCheck('send_message', body, { text: body.text, first: view!.state === 'answering' })
+    const first = unanswered(view!) ? { ...body, scenario_text: scenario!.text } : body
+    return sendWithSaveCheck('send_message', first, { text: body.text, first: view!.state === 'answering' })
   }
 
   // Wording only: what the student may still do comes from available_actions, which is empty
@@ -319,7 +363,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   // 最後反思, and once the activity has ended. A course activity has both; 我的練習 and 試答 查一查 only.
   const sided = !frame || frame.side === true
   const dock = sided ? <div ref={setDockSlot} className="solo-dock-slot" /> : null
-  const inComposer = !ended && !frame?.still && !REVIEW_STATES.includes(view.state) && composerShown(view)
+  const inComposer = !ended && !frame?.still && !inReview(view) && composerShown(view)
 
   return <main className="solo-dialogue">
     {frame
@@ -366,7 +410,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
       return <SoloSide activityId={frame ? view.activity_id : activityId} ended={ended} scenario={scenario} onTalk={focusAnswer} dockSlot={dockSlot} materials={!frame && !practice} studentName={view.display_name}>{board}</SoloSide>
     })()}>
       <section className="solo-conversation">
-        {REVIEW_STATES.includes(view.state)
+        {inReview(view)
           ? <>
             <SoloTimeline view={view} cardBelow={showsFinalCard(view)} />
             {resumed && frame?.resumedNote && <p className="solo-ended" role="status">{frame.resumedNote}</p>}
@@ -427,7 +471,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
           </>}
         {ended && <p className="solo-ended" role="status">{t('dialogue.ended')}</p>}
         {/* The answer box is gone; what was still in it stays readable, to copy (FinalReview keeps its own). */}
-        {ended && !REVIEW_STATES.includes(view.state) && <UnsentText text={unsentSoloDraft(view)} />}
+        {ended && !inReview(view) && <UnsentText text={unsentSoloDraft(view)} />}
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}
         {actionError && <p className="solo-action-error" role="alert">{errorMessage(t, actionError, 'solo')}</p>}
       </section>

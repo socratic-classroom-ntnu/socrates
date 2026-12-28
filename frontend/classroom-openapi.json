@@ -913,6 +913,16 @@
             "title": "Ends At",
             "type": "number"
           },
+          "progress": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "completed"
+            ],
+            "title": "Progress",
+            "type": "string"
+          },
           "starts_at": {
             "title": "Starts At",
             "type": "number"
@@ -1280,6 +1290,16 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "progress": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "completed"
+            ],
+            "title": "Progress",
             "type": "string"
           },
           "starts_at": {
@@ -8396,6 +8416,21 @@
         "title": "ScenarioAI",
         "type": "object"
       },
+      "ScenarioTranslationView": {
+        "additionalProperties": false,
+        "description": "Asked before starting: whether the scenario is still being translated for this student.",
+        "properties": {
+          "translating": {
+            "title": "Translating",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "translating"
+        ],
+        "title": "ScenarioTranslationView",
+        "type": "object"
+      },
       "ScreenshotUpload": {
         "additionalProperties": false,
         "properties": {
@@ -8655,6 +8690,18 @@
               }
             ],
             "title": "Revise Hint"
+          },
+          "scenario_text": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Text"
           },
           "send_id": {
             "anyOf": [
@@ -9005,6 +9052,28 @@
           "generated_at": {
             "title": "Generated At",
             "type": "number"
+          },
+          "original_course_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Course Name"
+          },
+          "original_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Title"
           },
           "status": {
             "enum": [
@@ -9632,6 +9701,10 @@
           "voice_available": {
             "title": "Voice Available",
             "type": "boolean"
+          },
+          "writing_next_scenario": {
+            "title": "Writing Next Scenario",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9656,6 +9729,7 @@
           "final_status",
           "final_revised",
           "next_scenario_failed",
+          "writing_next_scenario",
           "after_summary_capped",
           "available_actions",
           "voice_available"
@@ -10413,7 +10487,8 @@
                 "enum": [
                   "ai",
                   "teacher",
-                  "bank"
+                  "bank",
+                  "untranslated"
                 ],
                 "type": "string"
               },
@@ -10544,10 +10619,14 @@
       },
       "SoloSearchList": {
         "additionalProperties": false,
-        "description": "used: counted searches of this activity; in 我的練習, of every start of this topic.\navailable: whether the AI this activity runs on can search the web now (a course's own\nconnection, or the 系統 AI for 我的練習); False shows why 查一查 cannot be used before the\nstudent types.",
+        "description": "used: counted searches of this activity; in 我的練習, of every start of this topic.\navailable: whether the AI this activity runs on can search the web now (a course's own\nconnection, or the 系統 AI for 我的練習); False shows why 查一查 cannot be used before the\nstudent types.\nended: the activity takes no more searches and reads no more pages; what was found stays\nlisted, with its links.",
         "properties": {
           "available": {
             "title": "Available",
+            "type": "boolean"
+          },
+          "ended": {
+            "title": "Ended",
             "type": "boolean"
           },
           "items": {
@@ -10570,6 +10649,7 @@
           "limit",
           "used",
           "available",
+          "ended",
           "items"
         ],
         "title": "SoloSearchList",
@@ -11315,6 +11395,28 @@
             "title": "Id",
             "type": "string"
           },
+          "original_course_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Course Name"
+          },
+          "original_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Title"
+          },
           "status": {
             "enum": [
               "draft",
@@ -11771,7 +11873,8 @@
                 "enum": [
                   "ai",
                   "teacher",
-                  "bank"
+                  "bank",
+                  "untranslated"
                 ],
                 "type": "string"
               },
@@ -12176,6 +12279,18 @@
             "title": "Field",
             "type": "string"
           },
+          "replaces": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          },
           "source_hash": {
             "maxLength": 64,
             "minLength": 64,
@@ -12238,6 +12353,10 @@
             "title": "Over Limit",
             "type": "boolean"
           },
+          "previous_by_teacher": {
+            "title": "Previous By Teacher",
+            "type": "boolean"
+          },
           "previous_text": {
             "anyOf": [
               {
@@ -12277,6 +12396,7 @@
           "text",
           "source_hash",
           "previous_text",
+          "previous_by_teacher",
           "over_limit",
           "max_length",
           "editable"
@@ -12290,6 +12410,11 @@
           "force": {
             "default": false,
             "title": "Force",
+            "type": "boolean"
+          },
+          "missing_only": {
+            "default": false,
+            "title": "Missing Only",
             "type": "boolean"
           }
         },
@@ -12372,6 +12497,19 @@
               "$ref": "#/components/schemas/TranslationLocaleView"
             },
             "title": "Locales",
+            "type": "array"
+          },
+          "not_rewritten": {
+            "items": {
+              "enum": [
+                "title",
+                "scenario",
+                "name",
+                "intro"
+              ],
+              "type": "string"
+            },
+            "title": "Not Rewritten",
             "type": "array"
           }
         },
@@ -12502,6 +12640,11 @@
       "TrialStarted": {
         "additionalProperties": false,
         "properties": {
+          "materials_expired": {
+            "default": false,
+            "title": "Materials Expired",
+            "type": "boolean"
+          },
           "resumed": {
             "default": false,
             "title": "Resumed",
@@ -19809,6 +19952,48 @@
           }
         },
         "summary": "Rename Radar Dimension",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/scenario-translation": {
+      "get": {
+        "operationId": "get_scenario_translation_api_v2_solo_activities__activity_id__scenario_translation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioTranslationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Scenario Translation",
         "tags": [
           "solo"
         ]

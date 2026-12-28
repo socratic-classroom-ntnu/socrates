@@ -2,7 +2,7 @@
 .dialog {
   position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
   padding: 16px; box-sizing: border-box; background: rgba(31, 36, 33, 0.38);
-  font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif; color: var(--ui-color-ink);
+  font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif; color: var(--ui-color-ink);
 }
 .dialog__panel {
   display: flex; flex-direction: column; width: 560px; max-width: 100%; max-height: calc(100dvh - 32px);

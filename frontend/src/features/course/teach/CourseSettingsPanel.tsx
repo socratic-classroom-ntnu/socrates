@@ -24,7 +24,7 @@ function valuesOf(course: Course): Values {
 
 /** 課程設定: the course's own texts with one 儲存, and 刪除課程 at the bottom. The course code and
  * 免註冊 stay in 邀請學生. Both parts show only what available_actions offers. */
-export function CourseSettingsPanel({ course, onChanged }: { course: Course; onChanged(): void }) {
+export function CourseSettingsPanel({ course, backfilled = 0, onChanged }: { course: Course; backfilled?: number; onChanged(): void }) {
   const { t } = useT('teach')
   const navigate = useNavigate()
   const [stored, setStored] = useState(() => valuesOf(course))
@@ -111,8 +111,9 @@ export function CourseSettingsPanel({ course, onChanged }: { course: Course; onC
         <p className={styles.saved} role="status">{saved ? t('settings.saved') : ''}</p>
       </div>}
     </form>
-    {canUpdate && <TranslationsCard kind="courses" id={course.id} round={translationRound} version={`${stored.name}\n${stored.intro}`}
-      dirty={values.name !== stored.name || values.intro !== stored.intro} busy={busy} onChanged={onChanged} />}
+    {canUpdate && <TranslationsCard kind="courses" id={course.id} round={translationRound} version={`${stored.name}\n${stored.intro}\n${backfilled}`}
+      dirty={values.name !== stored.name || values.intro !== stored.intro} busy={busy} onChanged={onChanged}
+      changing={(['name', 'intro'] as const).filter(field => values[field].trim() !== stored[field].trim())} />}
     {course.available_actions.includes('delete') && <section className={`${styles.card} ${styles.danger}`} aria-labelledby="course-delete-title">
       <h2 id="course-delete-title">{t('settings.delete.title')}</h2>
       <p>{t('settings.delete.body')}</p>

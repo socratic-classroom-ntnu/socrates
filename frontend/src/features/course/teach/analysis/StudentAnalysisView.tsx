@@ -8,7 +8,7 @@ import { TranscriptChat, type ChatHandle } from '../transcript/TranscriptChat'
 import { MarkTags } from '../transcript/MarkTags'
 import { Written } from '../transcript/TranscriptCards'
 import { type Attempt, type Transcript } from '../transcript/transcriptModel'
-import { anyPending, anyReady, TranslationBar, TranslationContext, useReading, useScenarioName, viewpointKeys } from '../transcript/translation'
+import { anyPending, anyReady, Originals, readTranslatedScenario, studentLang, TranslationBar, TranslationContext, useReading, useScenarioName, viewpointKeys } from '../transcript/translation'
 import { EngagementPanel } from './EngagementPanel'
 import { nodeKind, stepsByScenario } from './journey'
 import { JumpLink, Quote } from './Quote'
@@ -21,11 +21,13 @@ const TABS = ['result', 'journey', 'factors', 'dialogue', 'engagement'] as const
 export type StudentTab = typeof TABS[number]
 
 /** 個別學生：思考結果、思考脈絡、決策因素、對話歷程、思考投入。hasStances 是 false 時沒有決策因素。 */
-export function StudentAnalysisView({ activityId, student, name, scenarios, factorName, hasStances, tab: asked, onTab, labels, reloadLabels }: {
+export function StudentAnalysisView({ activityId, student, name, scenarios, factorName, hasStances, tab: asked, onTab, labels, reloadLabels, original, onOriginal }: {
   activityId: string; student: ProgressStudent; name: string; scenarios: FactorScenario[]; factorName(factorId: string): string; hasStances: boolean
   tab: string | null; onTab(tab: StudentTab): void
   /** 立場與理由的名字在全班那一份資料裡，翻完要一起重讀。 */
   labels: { translated: boolean; pending: boolean }; reloadLabels(): Promise<unknown>
+  /** 看原文：整頁一個選擇，換學生也維持。 */
+  original: boolean; onOriginal(original: boolean): void
 }) {
   const { t } = useT('teach')
   const started = student.overall !== 'not_started'
@@ -69,10 +71,10 @@ export function StudentAnalysisView({ activityId, student, name, scenarios, fact
       </div>
     </div>
 
-    {attempt && state && <TranslationBar path={path} scope="analysis" state={state} translated={labels.translated || anyReady(items)} pending={labels.pending || anyPending(items)}
+    {attempt && state && <TranslationBar path={path} scope="analysis" state={state} translated={labels.translated || anyReady(items) || (tab === 'dialogue' && readTranslatedScenario(attempt, state.locale))} pending={labels.pending || anyPending(items)} original={original} onOriginal={onOriginal}
       reload={() => Promise.all([transcript.reload(), reloadLabels()])} />}
 
-    <TranslationContext.Provider value={state ? { items, locale: state.locale } : null}><div role="tabpanel" aria-label={t(`analysis.student.tabs.${tab}`)}>
+    <Originals shown={original} lang={studentLang(attempt)}><TranslationContext.Provider value={state && !original ? { items, locale: state.locale } : null}><div role="tabpanel" aria-label={t(`analysis.student.tabs.${tab}`)}>
       {!started ? <p className={styles.empty}>{t('analysis.student.notStarted')}</p>
         : !attempt ? (transcript.error ? <FormError role="alert">{errorMessage(t, transcript.error)}</FormError> : <div aria-busy="true" />)
         : tab === 'result' ? <ResultTab factorName={factorName} attempt={attempt} scenarios={mine} onQuote={show} />
@@ -91,7 +93,7 @@ export function StudentAnalysisView({ activityId, student, name, scenarios, fact
             </li>)}</ol>
           </nav>
         </div>}
-    </div></TranslationContext.Provider>
+    </div></TranslationContext.Provider></Originals>
   </section>
 }
 
@@ -124,7 +126,7 @@ function ResultTab({ attempt, scenarios, factorName, onQuote }: { factorName(fac
       <article className={styles.box}>
         <h3>{t('analysis.student.result.conditions')}</h3>
         <p className={styles.muted}>{t('analysis.student.result.conditionsHint')}</p>
-        {conditions.length > 0 ? <ul>{conditions.map((condition, index) => <li key={condition}>{read(condition, keys.conditions, `relevant_conditions.${index}`)}</li>)}</ul> : <p>{t('analysis.student.result.noConditions')}</p>}
+        {conditions.length > 0 ? <ul>{conditions.map((condition, index) => <li key={condition}><Written text={read(condition, keys.conditions, `relevant_conditions.${index}`)} /></li>)}</ul> : <p>{t('analysis.student.result.noConditions')}</p>}
       </article>
       <article className={styles.box}>
         <h3>{t('analysis.student.result.shifts')}</h3>
@@ -145,7 +147,7 @@ function ResultTab({ attempt, scenarios, factorName, onQuote }: { factorName(fac
     {final && final.points.length > 0 && <article className={styles.box}>
       <h3>{t('analysis.student.result.points')}</h3>
       {final.points.map((point, index) => <div key={index} className={styles.point}>
-        <p>{read(point.text, 'final', `points.${index}.text`)}</p>
+        <p><Written text={read(point.text, 'final', `points.${index}.text`)} /></p>
         {point.sources.map(source => <Quote key={`${source.message_id}-${source.start}`} source={source} onQuote={onQuote} />)}
       </div>)}
     </article>}
@@ -170,9 +172,9 @@ function JourneyTab({ attempt, onQuote }: { attempt: Attempt; onQuote(focus: Foc
           <p className={styles.stepKind}>{t('analysis.student.scenario', { number: index + 1 })}<span>{t(`analysis.student.journey.kinds.${nodeKind(attempt, index)}`)}</span></p>
           {summary ? <>
             {turn && steps
-              ? <p className={styles.change}><span>{read(steps[index - 1].position, 'final', `trajectory.${index - 1}.position`)}</span><span aria-hidden="true">→</span><strong>{read(steps[index].position, 'final', `trajectory.${index}.position`)}</strong></p>
+              ? <p className={styles.change}><span><Written text={read(steps[index - 1].position, 'final', `trajectory.${index - 1}.position`)} /></span><span aria-hidden="true">→</span><strong><Written text={read(steps[index].position, 'final', `trajectory.${index}.position`)} /></strong></p>
               : <h3><Written text={read(summary.current_position, keys.position, 'current_position')} /></h3>}
-            <p>{turn && steps ? read(steps[index].shift_reason, 'final', `trajectory.${index}.shift_reason`) : <Written text={read(summary.reason_summary, keys.reason, 'reason_summary')} />}</p>
+            <p>{turn && steps ? <Written text={read(steps[index].shift_reason, 'final', `trajectory.${index}.shift_reason`)} /> : <Written text={read(summary.reason_summary, keys.reason, 'reason_summary')} />}</p>
             {turn && scenario.change && <p className={styles.muted}>{t('analysis.student.journey.changed', {
               condition: read(scenario.change.condition, `change:${scenario.index}`, 'condition'), after: read(scenario.change.after, `change:${scenario.index}`, 'after'),
             })}</p>}

@@ -155,15 +155,20 @@ test('es locale renders without Chinese', async () => {
 })
 
 test('saving a new description asks for its translations; saving only the goals does not', async () => {
-  const cell = { field: 'intro', status: 'missing', origin: null, text: '', source_hash: 'a'.repeat(64), previous_text: null, over_limit: false, max_length: 8000, editable: true }
-  let written = false
+  const cell = { field: 'intro', status: 'stale', origin: null, text: '', source_hash: 'a'.repeat(64), previous_text: 'Before', over_limit: false, max_length: 8000, editable: true }
+  // Translated when the page opens, so opening it asks for nothing
+  let written = true
   const view = () => ({ enabled: true, connected: true, locales: [{ locale: 'en',
     fields: [written ? { ...cell, status: 'ready', origin: 'ai', text: 'About the course' } : cell],
     available_actions: written ? ['edit'] : ['generate', 'edit'] }] })
   let stored: Record<string, unknown> = course
   const calls = await open({
     'GET /courses/c-1?role=teacher': () => stored,
-    'PATCH /courses/c-1': (body: Record<string, unknown>) => { stored = { ...stored, ...body }; return stored },
+    'PATCH /courses/c-1': (body: Record<string, unknown>) => {
+      stored = { ...stored, ...body }
+      if (body.intro !== undefined) written = false
+      return stored
+    },
     'GET /courses/c-1/translations': view,
     'POST /courses/c-1/translations/en': () => { written = true; return view() },
   })

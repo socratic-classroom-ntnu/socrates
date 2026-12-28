@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { useT } from '../../../i18n/useT'
 import { ExpertCards } from './ExpertCards'
+import { FoundCard } from './FoundCard'
 import { FoundPage } from './FoundPage'
-import { BookIcon, ChevronDown, ChevronLeft, ChevronRight, InfoIcon, LockIcon, PencilIcon, SearchIcon } from './icons'
+import { BookIcon, ChevronDown, ChevronLeft, InfoIcon, LockIcon, PencilIcon, SearchIcon } from './icons'
 import { SEARCH_QUERY_LIMIT, searchStops, type SearchKind, type SoloSearch, type SoloSearchState } from './useSoloSearch'
 import { useFoundPagePlace } from './useFoundPagePlace'
 import styles from './Materials.module.css'
 
 type Props = {
   search: SoloSearchState
+  /** The page knows the activity ended: nothing new to ask, what was found stays readable */
+  activityEnded?: boolean
   inputRef: RefObject<HTMLInputElement>
   /** What is in the box. Kept by the page: this panel goes away with its tab or the phone's sheet */
   query: string
@@ -24,12 +27,13 @@ type Props = {
 const DIRECTIONS: SearchKind[] = ['news', 'experts', 'opposing', 'terms']
 
 /** 查一查 (V1-05 to V1-11): search beside the dialogue; what is searched stays with the student. */
-export function SearchPanel({ search, inputRef, query, setQuery, onOpenMaterial, onShowMaterials, onTalk }: Props) {
+export function SearchPanel({ search, activityEnded = false, inputRef, query, setQuery, onOpenMaterial, onShowMaterials, onTalk }: Props) {
   const { t } = useT('materials')
   const { current, pending, problem, last } = search
   const [followUp, setFollowUp] = useState('')
   // No new search when the AI cannot search; what was looked up before stays readable.
-  const { usedUp, unavailable, ended } = searchStops(search)
+  const { usedUp, unavailable, ended: refused } = searchStops(search)
+  const ended = activityEnded || refused
   const closed = ended || unavailable
 
   function submit(event: FormEvent) {
@@ -116,10 +120,13 @@ export function SearchPanel({ search, inputRef, query, setQuery, onOpenMaterial,
           {pending.kind !== 'experts' && <span>{t('search.loadingHint')}</span>}
           <button type="button" className={styles.outline} onClick={search.cancel}>{t('search.cancel')}</button>
         </div>
-        : problem === 'limit' || (usedUp && !current)
-          ? <Limit search={search} onShowMaterials={onShowMaterials} />
-          : problem === 'ended'
-            ? <p className={styles.endedNote}><InfoIcon />{t('search.ended')}</p>
+        : ended && (problem || !current)
+          ? <>
+            <EndedNote search={search} />
+            <History search={search} />
+          </>
+          : problem === 'limit' || (usedUp && !current)
+            ? <Limit search={search} onShowMaterials={onShowMaterials} />
             : unavailable && (problem === 'unavailable' || !current)
               ? <>
                 <p className={styles.endedNote} role="alert"><InfoIcon />{t(onShowMaterials ? 'search.unavailable' : 'search.unavailableAlone')}</p>
@@ -136,8 +143,9 @@ export function SearchPanel({ search, inputRef, query, setQuery, onOpenMaterial,
                   </div>
                 </div>
                 : current
-                  ? <Result
+                  ? <>{ended && <EndedNote search={search} />}<Result
                     found={current}
+                    ended={ended}
                     onOpenMaterial={onOpenMaterial}
                     onOpenFound={position => search.openFound(current, current.kind === 'experts' ? 'experts' : 'sources', position, scrolled())}
                     onTalk={onTalk}
@@ -152,7 +160,7 @@ export function SearchPanel({ search, inputRef, query, setQuery, onOpenMaterial,
                       search.run({ kind: 'free', query: words, after: current.id })
                     }}
                     canFollow={!usedUp && !closed}
-                  />
+                  /></>
                   : <Start search={search} onDirection={direction} />}
     </div>
   </div>
@@ -191,6 +199,13 @@ function History({ search }: { search: SoloSearchState }) {
   </div>
 }
 
+/** Nothing more to ask; says so also above a result that was on screen when the activity ended. */
+function EndedNote({ search }: { search: SoloSearchState }) {
+  const { t } = useT('materials')
+  const kept = search.current?.outcome === 'results' || search.list?.items.some(item => item.outcome === 'results')
+  return <p className={styles.endedNote}><InfoIcon />{t(kept ? 'search.endedKept' : 'search.ended')}</p>
+}
+
 function Limit({ search, onShowMaterials }: { search: SoloSearchState; onShowMaterials?(): void }) {
   const { t } = useT('materials')
   return <>
@@ -220,6 +235,7 @@ function MaterialLine({ found, onOpenMaterial }: { found: SoloSearch; onOpenMate
 
 type ResultProps = {
   found: SoloSearch
+  ended: boolean
   onOpenMaterial?(id: string): void
   /** Opens the result at this position of the list on screen, in this column (FoundPage) */
   onOpenFound(position: number): void
@@ -232,7 +248,7 @@ type ResultProps = {
   canFollow: boolean
 }
 
-function Result({ found, onOpenMaterial, onOpenFound, onTalk, onDirection, onAsk, followUp, setFollowUp, onFollowUp, canFollow }: ResultProps) {
+function Result({ found, ended, onOpenMaterial, onOpenFound, onTalk, onDirection, onAsk, followUp, setFollowUp, onFollowUp, canFollow }: ResultProps) {
   const { t, locale } = useT('materials')
   if (found.outcome === 'off_topic') {
     // Nothing to do with the scenario: not searched, not counted; the directions stay on it.
@@ -271,7 +287,7 @@ function Result({ found, onOpenMaterial, onOpenFound, onTalk, onDirection, onAsk
   if (found.kind === 'experts') {
     return <>
       <MaterialLine found={found} onOpenMaterial={onOpenMaterial} />
-      <ExpertCards found={found} onOpen={onOpenFound} />
+      <ExpertCards found={found} ended={ended} onOpen={onOpenFound} />
     </>
   }
   return <>
@@ -279,18 +295,16 @@ function Result({ found, onOpenMaterial, onOpenFound, onTalk, onDirection, onAsk
     {found.glossary.length > 0 && <Glossary found={found} />}
     {found.glossary.length === 0 && (found.digest || found.summary) && <Digest found={found} />}
     <h4 className={styles.subhead}>{t('search.web')}<span>{t('search.found', { count: found.sources.length })}</span></h4>
-    {found.sources.map((source, position) => <button key={source.url} type="button" data-found={position} className={`${styles.source} ${styles.sourceButton}`} onClick={() => onOpenFound(position)}>
-      <span className={styles.sourceMeta}>
-        <span className={styles.sourceTag}>{t(`search.tags.${found.kind}`)}</span>
-        <span className={styles.sourceOutlet}>{source.outlet}</span>
-        {source.translated_from && <span className={styles.sourceTranslated}>{t('search.translatedFrom', { language: languageName(source.translated_from, locale) })}</span>}
-        <span className={styles.sourceOpen}>{t('experts.open')}<ChevronRight /></span>
-      </span>
+    {found.sources.map((source, position) => <FoundCard key={source.url} url={source.url} position={position} ended={ended} onOpen={onOpenFound} meta={<>
+      <span className={styles.sourceTag}>{t(`search.tags.${found.kind}`)}</span>
+      <span className={styles.sourceOutlet}>{source.outlet}</span>
+      {source.translated_from && <span className={styles.sourceTranslated}>{t('search.translatedFrom', { language: languageName(source.translated_from, locale) })}</span>}
+    </>}>
       <strong className={styles.sourceTitle}>{source.title}</strong>
       {source.excerpt
         ? <span className={styles.sourceExcerpt}>{source.excerpt}</span>
-        : <span className={styles.sourceNoExcerpt}>{t('search.noExcerpt')}</span>}
-    </button>)}
+        : <span className={styles.sourceNoExcerpt}>{t(ended ? 'search.noExcerptEnded' : 'search.noExcerpt')}</span>}
+    </FoundCard>)}
     {canFollow && <form className={styles.followUp} onSubmit={event => { event.preventDefault(); onFollowUp() }}>
       <label htmlFor="solo-search-follow" className={styles.visuallyHidden}>{t('search.followUp')}</label>
       <input

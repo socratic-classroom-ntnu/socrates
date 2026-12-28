@@ -68,7 +68,7 @@ const shell: Shape<typeof zhHant> = {
       failure: 'No se pudo cambiar la contraseña. Comprueba que has iniciado sesión e inténtalo de nuevo.',
     },
     back: 'Volver',
-    title: 'Configuración personal',
+    title: 'Ajustes personales',
     subtitle: 'Administra tu perfil y la configuración de tu cuenta',
     profile: {
       title: 'Perfil',
@@ -176,7 +176,7 @@ const shell: Shape<typeof zhHant> = {
   },
   // 瀏覽器分頁標題的頁名（app/documentTitle.tsx）；有導覽項目的頁面直接用 nav 的名字
   pageTitle: {
-    account: 'Configuración de la cuenta',
+    account: 'Ajustes personales',
     login: 'Iniciar sesión',
     register: 'Registrarse',
     verify: 'Verificar correo',

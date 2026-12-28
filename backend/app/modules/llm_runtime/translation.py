@@ -13,6 +13,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Literal
@@ -113,6 +114,82 @@ def _numbered_name(text: str) -> bool:
     )
 
 
+# Written the same in all four languages.
+_SAME_EVERYWHERE = frozenset({"ok", "okay", "ai"})
+
+
+def _same_everywhere(word: str) -> bool:
+    """ "OK", "PHIL101", "ChatGPT": not "NO" or "Yes", which are words."""
+    camel = sum(c.isupper() for c in word) >= 2 and any(c.islower() for c in word)
+    return word.lower() in _SAME_EVERYWHERE or any(c.isdigit() for c in word) or camel
+
+
+def has_words(text: str) -> bool:
+    """Whether there is anything to translate: not in "5", "👍" or "OK"."""
+    if any(c.isalpha() for c in _WORD.sub(" ", text)):
+        return True
+    words = [w.rstrip(".'’-") for w in _WORD.findall(text) if any(c.isalpha() for c in w)]
+    return not all(_same_everywhere(word) for word in words)
+
+
+# Common words that are not also words of the other language ("no", "me", "a", "he", "come" are
+# left out), and what people argue about here.
+_ENGLISH_WORDS = frozenset(
+    """i i'd i'm i'll it's don't the and but or because if is are was be been of to in it its this
+    that these those they them their you your we my his her would could should will not do does did
+    have what why how who when which so than then with without for from by on at there one five
+    people someone nobody person life lives think feel want kill save die let pull push lever right
+    wrong yes maybe good bad just only more all""".split()
+)
+_SPANISH_WORDS = frozenset(
+    """el la los las un una unos unas y o pero porque por para que qué si sí de del al en con su sus
+    mi mis tu tus se lo le les es son está están esta este esto eso esa ese ser hay yo tú él ella
+    ellos nosotros muy más mas también tampoco nunca nadie nada alguien algo todos todo como cómo
+    cuando quien quién quizá quizás así jamás según aquí allí ahí además creo pienso quiero quiere quieren puedo puede debo debe sería seria estaría
+    haría haria tiraría tiraria salvar matar morir vida vidas persona personas gente cinco uno
+    palanca bien mal culpa ni aunque entonces""".split()
+)
+_LETTERS = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
+
+
+# Words English borrowed with their accent (plurals and 's aside): no sign of Spanish.
+_BORROWED = frozenset(
+    """appliqué attaché blasé café canapé cliché communiqué consommé coup d'état décor déjà
+    détente début éclair élan élite émigré entrée exposé fiancé fiancée flambé glacé habitué
+    lamé macramé maté matinée mélange ménage naiveté née négligée outré papier-mâché mâché passé
+    pâté précis première protégé protégée purée recherché régime résumé risqué roué sauté séance
+    soirée soufflé touché""".split()
+)
+_ACCENTED = re.compile("[áéíóú]")
+
+
+def _accented_spanish(word: str) -> bool:
+    """An accent Spanish writes, in a word that is neither a name (José) nor one English uses."""
+    base = word.lower().partition("'")[0]
+    return (
+        bool(_ACCENTED.search(base))
+        and not word[0].isupper()
+        and word.lower() not in _BORROWED
+        and base not in _BORROWED
+        and base.removesuffix("s") not in _BORROWED
+    )
+
+
+def _in_the_other_latin_language(text: str, locale: str) -> bool:
+    """Whether a text in Latin letters has more common words of Spanish than of English for an
+    English reader, or the other way round. Without any it counts as the reader's own, so a class
+    that writes in the teacher's language asks for nothing. For an English reader an accented
+    word is Spanish too, so a short "Tienes razón" is not missed."""
+    found = [w.replace("’", "'") for w in _LETTERS.findall(unicodedata.normalize("NFC", text))]
+    words = [w.lower() for w in found]
+    english = sum(w in _ENGLISH_WORDS for w in words)
+    spanish = sum(w in _SPANISH_WORDS for w in words) + any(c in "¿¡ñÑ" for c in text)
+    if locale == "en":
+        spanish += sum(w.lower() not in _SPANISH_WORDS and _accented_spanish(w) for w in found)
+        return spanish > english
+    return locale == "es" and english > spanish
+
+
 # A sentence in Latin letters, for a Chinese reader: fewer words are "OK", a name or a term.
 _SENTENCE_WORDS = 3
 
@@ -120,9 +197,10 @@ _SENTENCE_WORDS = 3
 def clearly_foreign(text: str, locale: str) -> bool:
     """Whether a student's words are surely not in the reader's language, from the letters alone.
     For a Chinese reader either script reads, and so do "OK", "ChatGPT" or "PHIL101": only a
-    sentence counts. English and Spanish cannot be told apart this way."""
+    sentence counts. English and Spanish are told apart by their common words, so a few words with
+    none of them pass as the reader's own."""
     if not locale.startswith("zh"):
-        return not reads_as(text, locale)
+        return not reads_as(text, locale) or _in_the_other_latin_language(text, locale)
     if reads_as(text, "zh"):
         return False
     rest = _WORD.sub(" ", text)

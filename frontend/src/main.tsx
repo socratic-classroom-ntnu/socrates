@@ -1,4 +1,5 @@
 import './ui/tokens.css';
+import './ui/fonts.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './i18n';

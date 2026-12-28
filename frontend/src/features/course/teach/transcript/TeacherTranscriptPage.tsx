@@ -15,7 +15,7 @@ import { TranscriptState } from './TranscriptStates'
 import { TranscriptTrack } from './TranscriptTrack'
 import { isStopped, isTalkingOn, stopKind, type Stop, type Transcript } from './transcriptModel'
 import { studentName, type T } from './transcriptText'
-import { anyPending, anyReady, TranslationBar, TranslationContext } from './translation'
+import { anyPending, anyReady, Originals, readTranslatedScenario, studentLang, TranslationBar, TranslationContext, useShownName } from './translation'
 import { markedMessages } from '../analysis/types'
 
 const REFRESH_MS = 10_000
@@ -32,6 +32,8 @@ export function TeacherTranscriptPage() {
   const chat = useRef<ChatHandle>(null)
   // The stop the teacher is reading; until the chat reports one it is the student's own.
   const [viewing, setViewing] = useState<Stop | null>(null)
+  // 看原文：這一頁的選擇，重新整理回到譯文
+  const [original, setOriginal] = useState(false)
   const data = resource.data
   const path = `/solo/activities/${activityId}/students/${enrollmentId}/attempt`
   const stopped = data ? isStopped(data) : false
@@ -54,7 +56,7 @@ export function TeacherTranscriptPage() {
   }
 
   if (missing && isNotFound(activity.error)) return <ActivityGone />
-  const header = <TranscriptHeader transcript={data} backTo={backTo} />
+  const header = <Originals shown={original}><TranscriptHeader transcript={data} backTo={backTo} /></Originals>
   let body
   if (!data) {
     body = resource.error && !retrying && !activity.loading
@@ -72,14 +74,14 @@ export function TeacherTranscriptPage() {
     const own: Stop = attempt.review_status === 'not_started' ? attempt.scenario_index : 'review'
     const banner = stop === 'completed' ? 'completed' : stop === 'unconfirmed' ? 'unconfirmed' : capped ? 'capped' : stop === 'ended' ? 'ended' : isTalkingOn(attempt) ? 'afterSummary' : null
     const translations = data.translations ?? {}
-    const toolbar = data.translation && <TranslationBar path={path} state={data.translation} translated={anyReady(translations)} pending={anyPending(translations)} reload={resource.reload} />
-    body = <TranslationContext.Provider value={data.translation ? { items: translations, locale: data.translation.locale } : null}>
+    const toolbar = data.translation && <TranslationBar path={path} state={data.translation} translated={anyReady(translations) || readTranslatedScenario(attempt, data.translation.locale)} pending={anyPending(translations)} original={original} onOriginal={setOriginal} reload={resource.reload} />
+    body = <Originals shown={original} lang={studentLang(attempt)}><TranslationContext.Provider value={data.translation && !original ? { items: translations, locale: data.translation.locale } : null}>
       {banner && <p className={`transcript-banner transcript-banner--${banner}`} role="status">{t(`transcript.banner.${banner === 'completed' && !stopped ? 'completedOpen' : banner}`)}</p>}
       <div className="transcript-body">
         <TranscriptChat ref={chat} attempt={attempt} studentName={name} footer={footer} onViewing={setViewing} marked={markedMessages(attempt)} toolbar={toolbar} />
         <TranscriptTrack attempt={attempt} name={name} viewing={viewing ?? own} onJump={target => chat.current?.jumpTo(target)} onJumpMessage={id => chat.current?.jumpToMessage(id)} />
       </div>
-    </TranslationContext.Provider>
+    </TranslationContext.Provider></Originals>
   }
 
   return <main className="teach-page transcript-page" data-testid="teacher-transcript-page">
@@ -90,18 +92,21 @@ export function TeacherTranscriptPage() {
 
 function TranscriptHeader({ transcript, backTo }: { transcript: Transcript | null; backTo: string }) {
   const { t } = useT('teach')
+  const shownName = useShownName()
   const activity = transcript?.activity
+  const title = activity && shownName(activity.title, activity.original_title)
+  const course = activity && shownName(activity.course_name, activity.original_course_name)
   return <header className="teach-head transcript-head">
     <div className="teach-head__title">
       <nav className="teach-head__crumb" aria-label={t('transcript.crumbLabel')}>
         <Link to="/?tab=teach">{t('transcript.crumb.home')}</Link>
-        {activity && <>
-          <span aria-hidden="true"> ／ </span><Link to={`/teach/courses/${activity.course_id}`}>{activity.course_name}</Link>
-          <span aria-hidden="true"> ／ </span><Link to={backTo}>{activity.title}</Link>
-          <span aria-hidden="true"> ／ </span><span>{t('transcript.crumb.live')}</span>
+        {activity && title && course && <>
+          <span aria-hidden="true"> / </span><Link to={`/teach/courses/${activity.course_id}`} lang={course.lang}>{course.text}</Link>
+          <span aria-hidden="true"> / </span><Link to={backTo} lang={title.lang}>{title.text}</Link>
+          <span aria-hidden="true"> / </span><span>{t('transcript.crumb.live')}</span>
         </>}
       </nav>
-      <h1>{activity ? activity.title : t('transcript.title')}</h1>
+      <h1 lang={title?.lang}>{title?.text ?? t('transcript.title')}</h1>
     </div>
     <ButtonLink variant="outline" to={backTo}>{t('transcript.back')}</ButtonLink>
   </header>

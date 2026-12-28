@@ -13,7 +13,7 @@ stage 跑在 **Kubernetes 上，由 Flux 的 image automation 部署**：
 
 1. push 到 `stage` → CI 全綠 → `release / build` job 把 image 推到 ghcr，tag 是
    `sha-<sha>` 與 `stage-<UTC 時間>-<sha>`（`.github/workflows/stage-release.yml`）。
-2. Flux 每小時掃一次 ghcr，看到較新的 `stage-*` tag 就自動換上。所以 push 之後**最多約一小時**才會上線，
+2. Flux 定時掃 ghcr，看到較新的 `stage-*` tag 就自動換上。image 推出後幾分鐘內就會上線，
    但時間點不固定，不能拿這段時間差來安排資料庫操作。
 
 三個環境各自一組 Deployment 與資料庫，由 CI 的 channel（= 分支名）決定部署到哪：
@@ -28,7 +28,8 @@ Flux 每個環境有獨立的 ImagePolicy，只追自己前綴的 tag（flux-k8s
 同一個 namespace 裡 frontend 靠環境變數 `BACKEND_HOST` 決定 proxy 到哪個 backend Service。
 
 所以 **push 到這三個分支任一個都是部署到對應環境**，其中 `stage` 是 QA、`master` 是正式。GitHub 上沒有「deploy」這一步可以看；`release / build`
-成功就代表這個 SHA 會被部署。確認線上版本用 `curl -fsSL https://socrates.driseam.com/api/release`
+成功就代表這個 SHA 會被部署。`develop` 例外：push 後不等 CI，`release-develop / build` 和檢查同時跑，
+測試紅燈的版本也會部署到 dev。確認線上版本用 `curl -fsSL https://socrates.driseam.com/api/release`
 的 `source_sha`。
 
 **測試帳號：** QA（`stage`）與 dev 的後端啟動時會建好和 PR 預覽一樣的測試帳號與示範課程，

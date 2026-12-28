@@ -4,6 +4,7 @@ import { api, ApiError, openSoloVoiceSocket } from '../../contract/classroomClie
 import { AppRoutes } from '../../app/routes'
 import { AuthProvider } from '../auth/AuthContext'
 import { applyLocale } from '../../i18n'
+import { AccountLocaleContext } from '../../shared/useLocalizedResource'
 import { readableText } from '../auth/testText'
 import { mockApi, signedIn, Where } from '../../testing/pageHarness'
 import { LanguageSwitcher, languageServer, switchLanguage } from '../../testing/languageSwitch'
@@ -414,7 +415,7 @@ test('the answer composer and the reply composer share the upward arrow', async 
   expect(replySend.querySelector('path')).toHaveAttribute('d', 'M12 19V5M6 11l6-6 6 6')
 })
 
-test('the first answer posts send_message with only the text', async () => {
+test('the first answer posts send_message with the text and the scenario it answers', async () => {
   const calls = mockApi({
     'GET /auth/me': signedIn,
     'GET /solo/activities/a-1': activity,
@@ -429,7 +430,7 @@ test('the first answer posts send_message with only the text', async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
 
   expect(calls.filter(call => call.key.startsWith('POST'))).toEqual([
-    { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '主動介入和不介入不一樣。', send_id: expect.any(String) } },
+    { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '主動介入和不介入不一樣。', scenario_text: scenario, send_id: expect.any(String) } },
   ])
 })
 
@@ -860,7 +861,7 @@ test('after the first answer the scenario board is folded, and a tap opens it', 
 test.each([
   ['429', new ApiError(429, 'RATE_LIMITED'), '操作太頻繁，請稍候再試。'],
   ['409', new ApiError(409, 'SOLO_MESSAGE_LIMIT'), '這個情境的訊息已達上限。'],
-  ['network error', new ApiError(0, 'Network Error'), '操作沒有完成，請稍後再試。'],
+  ['network error', new ApiError(0, 'Network Error'), '連不上伺服器，請檢查網路連線後再試。'],
 ])('failed send keeps the text in the composer: %s', async (_case, error, expectedMessage) => {
   renderPage({
     'GET /solo/activities/a-1': activity,
@@ -1239,7 +1240,7 @@ test('a send that never arrived shows only the error and keeps the text', async 
     'POST /solo/attempts/attempt-1/send_message': () => { throw new ApiError(0, 'Network Error') },
   }, '網路可能剛剛中斷。')
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+  expect(await screen.findByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
   expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(2)
   await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toBeEnabled())
   expect(screen.queryByText('狀態已更新')).toBeNull()
@@ -2052,7 +2053,7 @@ const reviewAttempt = {
   }],
   candidate_summary: null,
   summary_digest: null,
-  final_summary: null, final_digest: null, final_status: null, final_revised: false, next_scenario_failed: false,
+  final_summary: null, final_digest: null, final_status: null, final_revised: false, next_scenario_failed: false, writing_next_scenario: false,
   available_actions: ['retry_reflection_prompt', 'submit_review'],
 }
 const finalSummary = {
@@ -3378,7 +3379,7 @@ test('cut off right after sending, for a while: once back, the message that arri
     },
     'POST /solo/attempts/attempt-1/send_message': () => { stored = true; online = false; throw down() },
   }, '斷線前其實送到了。')
-  expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+  expect(await screen.findByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
   expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('斷線前其實送到了。')
 
   online = true
@@ -3426,7 +3427,7 @@ describe('cut off, and the read after it is never answered', () => {
     await pass(200)
     expect(box()).toBeEnabled()
     expect(box()).toHaveValue(SAID)
-    expect(screen.getByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(screen.getByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
     // The request is ended too: unanswered ones would use up the browser's connections.
     const aborted = jest.mocked(api).mock.calls.filter(call => call[3]?.aborted)
     expect(aborted).toHaveLength(1)
@@ -3549,7 +3550,7 @@ describe('cut off while sending, from every box the student writes in', () => {
     await open?.()
     fireEvent.change(await screen.findByLabelText(label), { target: { value: SAID } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: send })) })
-    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(await screen.findByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
     expect(screen.getByLabelText(label)).toHaveValue(SAID)
     online = true
     await act(async () => { window.dispatchEvent(new Event('online')) })
@@ -3693,5 +3694,146 @@ describe('switching language in the middle of a dialogue', () => {
     ] }) })
     expect(await screen.findByText('我收到了。')).toBeInTheDocument()
     expect(within(timeline).getAllByText('這是我的回答。')).toHaveLength(1)
+  })
+})
+
+// The viewpoint is confirmed and the next scenario is still being written: what a reload, a second
+// tab, or coming back to the dialogue reads.
+const writingAttempt = {
+  ...reviewAttempt, writing_next_scenario: true, available_actions: [],
+}
+
+test('while the next scenario is written the page waits for it instead of showing the review', async () => {
+  jest.useFakeTimers()
+  let read: unknown = writingAttempt
+  const calls = renderPageWithCalls({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': () => read,
+  })
+
+  expect(await screen.findByText('正在準備接下來的討論…')).toBeInTheDocument()
+  expect(screen.getByText('情境 1 的觀點已確認')).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: '情境都走完了' })).toBeNull()
+  expect(screen.queryByText(/每個情境都走完了/)).toBeNull()
+  expect(screen.queryByRole('button', { name: /整理我的思路|直接完成/ })).toBeNull()
+
+  read = secondScenarioAttempt
+  await act(async () => { jest.advanceTimersByTime(3000) })
+
+  // Scenario 2 is there by itself, with its answer box.
+  expect(await screen.findByLabelText('你的回答')).toBeInTheDocument()
+  expect(screen.queryByText('正在準備接下來的討論…')).toBeNull()
+  expect(calls.some(call => call.key.startsWith('POST'))).toBe(false)
+  const reads = calls.filter(call => call.key === 'GET /solo/attempts/attempt-1').length
+  await act(async () => { jest.advanceTimersByTime(9000) })
+  expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(reads)
+})
+
+test('a review whose next scenario is not being written is the review, and is not polled', async () => {
+  jest.useFakeTimers()
+  const calls = renderPageWithCalls({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': reviewAttempt,
+  })
+
+  expect(await screen.findByRole('heading', { name: '情境都走完了' })).toBeInTheDocument()
+  await act(async () => { jest.advanceTimersByTime(9000) })
+  expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(1)
+})
+
+// 送出第一句前情境跟著介面語言，之後固定
+describe('the scenario and the interface language', () => {
+  const spanish = { ...attempt, scenarios: [{ ...attempt.scenarios[0], text: 'Un tranvía sin frenos.', original_text: scenario, translation_origin: 'bank' }] }
+  function Page({ locale }: { locale: string }) {
+    return <MemoryRouter initialEntries={['/learn/activities/a-1/dialogue']}>
+      <AuthProvider><AccountLocaleContext.Provider value={locale}><AppRoutes /></AccountLocaleContext.Provider></AuthProvider>
+    </MemoryRouter>
+  }
+  const reads = (calls: { key: string }[]) => calls.filter(call => call.key === 'GET /solo/attempts/attempt-1').length
+
+  test('before the first message a switch reads it again, and the message says which words it answers', async () => {
+    let now: unknown = attempt
+    const calls = mockApi({
+      'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': () => now,
+      'POST /solo/attempts/attempt-1/send_message': { ...spanish, state: 'awaiting_tutor', available_actions: [] },
+    })
+    const { rerender } = render(<Page locale="zh-Hant" />)
+    await screen.findByLabelText('你的回答')
+    now = spanish
+    rerender(<Page locale="es" />)
+    expect(await screen.findByText('Un tranvía sin frenos.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('你的回答'), { target: { value: '不拉。' } })
+    fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+    await waitFor(() => expect(calls.find(call => call.key.startsWith('POST'))?.body).toMatchObject({ text: '不拉。', scenario_text: 'Un tranvía sin frenos.' }))
+  })
+
+  test('a read that comes back while the first message is being sent changes nothing on screen', async () => {
+    let answer: (value: unknown) => void = () => {}
+    let late = false
+    const calls = mockApi({
+      'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': () => late ? new Promise(resolve => { answer = resolve }) : attempt,
+      'POST /solo/attempts/attempt-1/send_message': () => new Promise(() => {}),
+    })
+    const { rerender } = render(<Page locale="zh-Hant" />)
+    await screen.findByLabelText('你的回答')
+    late = true
+    rerender(<Page locale="es" />)
+    await waitFor(() => expect(reads(calls)).toBe(2))
+    fireEvent.change(screen.getByLabelText('你的回答'), { target: { value: '不拉。' } })
+    fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+    await waitFor(() => expect(calls.find(call => call.key.startsWith('POST'))?.body).toMatchObject({ scenario_text: scenario }))
+    await act(async () => { answer(spanish) })
+    expect(screen.queryByText('Un tranvía sin frenos.')).not.toBeInTheDocument()
+  })
+
+  test('started without a translation, it is there once written, until the first message', async () => {
+    jest.useFakeTimers()
+    let now: unknown = { ...attempt, scenarios: [{ ...attempt.scenarios[0], translation_origin: 'untranslated' }] }
+    const calls = mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': () => now })
+    render(<Page locale="es" />)
+    await screen.findByLabelText('你的回答')
+    now = spanish
+    await act(async () => { jest.advanceTimersByTime(10_000) })
+    expect(await screen.findByText('Un tranvía sin frenos.')).toBeInTheDocument()
+    const before = reads(calls)
+    await act(async () => { jest.advanceTimersByTime(60_000) })
+    expect(reads(calls)).toBe(before)
+  })
+
+  test('the title in the header changes together with the scenario', async () => {
+    jest.useFakeTimers()
+    let written = false
+    const untranslated = { ...attempt, scenarios: [{ ...attempt.scenarios[0], translation_origin: 'untranslated' }] }
+    const calls = mockApi({
+      'GET /auth/me': signedIn, 'GET /solo/attempts/attempt-1': () => written ? spanish : untranslated,
+      'GET /solo/activities/a-1': () => written ? { ...activity, title: 'El tranvía' } : activity,
+    })
+    render(<Page locale="es" />)
+    await screen.findByLabelText('你的回答')
+    const titles = () => calls.filter(call => call.key === 'GET /solo/activities/a-1').length
+    const before = titles()
+    await act(async () => { jest.advanceTimersByTime(10_000) })
+    // Nothing written yet: only the attempt is asked for.
+    expect(titles()).toBe(before)
+    written = true
+    await act(async () => { jest.advanceTimersByTime(10_000) })
+    expect(await screen.findByText('Un tranvía sin frenos.')).toBeInTheDocument()
+    expect((await screen.findAllByText('El tranvía')).length).toBeGreaterThan(0)
+    expect(screen.queryByText(activity.title)).not.toBeInTheDocument()
+    expect(titles()).toBe(before + 1)
+  })
+
+  test('once something was said a switch does not read it again', async () => {
+    const talking = { ...attempt, state: 'in_dialogue', messages: [
+      { id: 'm-1', scenario_index: 0, role: 'student', text: '不拉。', created_at: 1 },
+      { id: 'm-2', scenario_index: 0, role: 'tutor', text: '為什麼？', created_at: 2 }] }
+    const calls = mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': activity, 'GET /solo/attempts/attempt-1': talking })
+    const { rerender } = render(<Page locale="zh-Hant" />)
+    await screen.findByText('為什麼？')
+    const before = reads(calls)
+    rerender(<Page locale="es" />)
+    await act(async () => {})
+    expect(reads(calls)).toBe(before)
   })
 })

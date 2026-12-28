@@ -101,6 +101,8 @@ export default {
     endedAt: '{{end}} 結束',
     nothing: '老師還沒有開放活動',
     start: '開始',
+    continue: '繼續',
+    view: '查看',
     enter: '進入課程',
   },
   loadFailed: '課程清單沒有載入成功。',

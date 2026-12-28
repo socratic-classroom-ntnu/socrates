@@ -17,7 +17,7 @@ import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type TrialSource } from '../../bank/Trial'
 import { pyStrip } from '../../bank/sameQuestion'
 import { useLocalizedResource } from '../../../../shared/useLocalizedResource'
-import { shownName } from '../../reading'
+import { shownName, shownTitle } from '../../reading'
 import { ActivityGone, isNotFound } from '../ActivityGone'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
 import { NoReasonsNote } from '../NoReasonsNote'
@@ -43,6 +43,9 @@ type Course = components['schemas']['CourseTeacherView']
 type Mode = 'new' | 'draft' | 'published' | 'locked' | 'readonly'
 /** 剛建立的活動還有沒存好的：kept 會從本機暫存放回來，lost 連暫存都沒寫成 */
 type Unsaved = 'kept' | 'lost'
+/** 提示和確認視窗上的活動名稱照介面語言；表單欄位是原文 */
+const titleOf = (view: View) => shownTitle({ title: view.draft.title, translated_title: view.translated_title })
+
 type NavState = { copiedFrom?: string; copiedFromEnded?: boolean; notice?: 'savedToList' | 'draftChanged'; publishError?: string; publishStatus?: number; fromTrial?: boolean; adoptDraft?: boolean; unsaved?: Unsaved; lostMaterials?: LostMaterial[]; publishing?: boolean } | null
 
 function modeOf(view: View | null): Mode {
@@ -61,6 +64,8 @@ function detailsChanged(form: ActivityForm, view: View): boolean {
 
 const nowSeconds = () => Date.now() / 1000
 const AI_HIGHLIGHT_MS = 2400
+// The end time offered when the teacher picks the day the activity starts.
+const END_DEFAULT_AHEAD_MINUTES = 60
 /** How long the server keeps a material no activity has yet (backend materials.py UNATTACHED_SECONDS). */
 const UNATTACHED_MS = 2 * 24 * 60 * 60 * 1000
 
@@ -136,6 +141,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   // 在這裡按的發布，成功後回課程頁；離開過又回來的留在這一頁說結果
   const follow = useRef(navState?.publishing === true)
   const columns = useRef<HTMLDivElement>(null)
+  // 多語版本區塊的「手改過的譯文會被換掉」提醒，顯示在老師正在改的欄位下面
+  const [translationNotice, setTranslationNotice] = useState<HTMLDivElement | null>(null)
   useEffect(() => { columns.current?.toggleAttribute('inert', preparing) }, [preparing])
   const [closed, setClosed] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -596,6 +603,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
       await materialsSettled()
       const sent = edits.current
       const updated: View = await api(`/activities/${view.id}`, 'PUT', draftBody())
+      // 草稿換了：重讀活動，多語版本區塊跟著重讀（不讓老師等）
+      if (updated.draft_version !== view.draft_version) void reload()
       // 資料清單存好才清掉本機暫存：清單沒存成時，重新整理還找得回來
       await saveMaterials(view.id)
       setUnsaved(null)
@@ -634,7 +643,10 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
         return navigate(coursePath)
       }
       const sent = edits.current
-      if (Object.keys(body).length > 0) await api(`/activities/${view.id}`, 'PATCH', body)
+      if (Object.keys(body).length > 0) {
+        await api(`/activities/${view.id}`, 'PATCH', body)
+        void reload()
+      }
       // 改了名稱就補翻標題；不讓老師等，翻不成學生看原文
       if (body.title !== undefined) void translateMissing('activities', view.id).catch(() => 0)
       await saveMaterials(view.id)
@@ -659,7 +671,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     await run(async () => {
       const created: View = await api(`/activities/${view.id}/copy`, 'POST')
       const adoptDraft = unsavedScenario && await carryScenario(created)
-      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: view.draft.title, copiedFromEnded: view.status === 'ended', ...(adoptDraft && { adoptDraft }) } })
+      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: titleOf(view), copiedFromEnded: view.status === 'ended', ...(adoptDraft && { adoptDraft }) } })
     })
   }
 
@@ -723,6 +735,10 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     </>,
     readonly: <ButtonLink variant="quiet" className="editor-head__button" to={coursePath}>{t('actions.back')}</ButtonLink>,
   }[mode]
+
+  // 表單裡改了、還沒存的原文：多語版本區塊用它提醒
+  const changingOriginals = view ? (['title', 'scenario'] as const).filter(field =>
+    pyStrip(field === 'title' ? form.title : shownScenario) !== pyStrip(view.draft[field])) : []
 
   const canDelete = view?.available_actions.includes('delete')
   const banner = mode === 'locked' || mode === 'readonly'
@@ -800,7 +816,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
               </fieldset>
               <fieldset className="editor-window__end">
                 <legend>{t('fields.end')}<RequiredMark /></legend>
-                <DateTimeField id="end" label={t('fields.end')} value={form.end} readOnly={frozen} invalid={Boolean(fieldError('end'))}
+                <DateTimeField id="end" label={t('fields.end')} value={form.end} defaultAhead={END_DEFAULT_AHEAD_MINUTES} readOnly={frozen} invalid={Boolean(fieldError('end'))}
                   describedBy={describedBy(fieldError('end') && 'end-error', !readonlyAll && 'editor-window-hint')}
                   min={form.start.mode === 'at' && form.start.date && form.start.time ? form.start : undefined}
                   onChange={value => change({ ...form, end: value })} />
@@ -821,6 +837,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
               {mode === 'new' && <TrialButton trial={trial} source={frozen || busy || aiGenerating ? null : trialSource} className="editor-scenario__trial" />}
             </div>
             {mode === 'new' && <TrialError trial={trial} align="start" />}
+            {view && <div ref={setTranslationNotice} />}
           </div>}
         </section>
         {materialsFailed
@@ -831,6 +848,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
             importing={importing} importFailed={importFailed} lost={lostMaterials.map(item => item.title)}
             loading={materialsLoading} blocked={busy || trial.busy} onWork={trackMaterialWork} />}
         {view && !readonlyAll && <TranslationsCard kind="activities" id={view.id} dirty={dirty} busy={busy}
+          changing={changingOriginals} noticeSlot={translationNotice}
           version={`${view.draft_version}:${view.draft.title}:${publishing?.step ?? ''}`} />}
       </div>
       {mode === 'new' && <QuestionSidebar
@@ -853,7 +871,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
       </>}
     ><p className="dialog__text">{t('restore.body')}</p></Dialog>}
     {deleting && view && <DeleteActivityDialog
-      title={view.draft.title}
+      title={titleOf(view)}
+      original={view.translated_title ? view.draft.title : null}
       activityId={view.id}
       onCancel={() => setDeleting(false)}
       onDeleted={() => { void recovery.clear(); navigate(coursePath) }}

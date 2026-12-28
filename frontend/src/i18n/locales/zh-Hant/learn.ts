@@ -1,6 +1,5 @@
 export default {
   breadcrumb: '課程', breadcrumbLabel: '課程路徑',
-  originalName: '原名：{{name}}',
   teacher: '{{name}}',
   code: '課程代碼',
   copyCode: '複製課程代碼',
@@ -21,6 +20,8 @@ export default {
   opensAt: '{{start}} 開放',
   endedAt: '{{end}} 結束',
   start: '開始',
+  continue: '繼續',
+  view: '查看',
   nothing: '老師還沒有開放活動',
   notFound: {
     title: '找不到這門課',

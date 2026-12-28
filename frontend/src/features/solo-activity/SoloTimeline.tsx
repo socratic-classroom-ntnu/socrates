@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '../../i18n/useT'
 import { lookupText } from './materials/selectedWords'
 import type { VoiceSaid } from './voice/useSoloVoice'
-import { AFTER_SUMMARY_STATES, can, currentScenario, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
+import { AFTER_SUMMARY_STATES, can, currentScenario, inReview, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
 import { SummaryRows } from './SummaryRows'
 
 type Message = SoloAttemptView['messages'][number]
@@ -43,7 +43,7 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
     return onPhone() ? timeline?.closest<HTMLElement>('.solo-conversation') ?? timeline : timeline
   }
   const cardBelowRef = useRef({ cardBelow, final: false })
-  cardBelowRef.current = { cardBelow, final: REVIEW_STATES.includes(view.state) }
+  cardBelowRef.current = { cardBelow, final: inReview(view) }
 
   // Instant, not smooth: a smooth scroll is dropped when the layout changes mid-animation.
   function showLatest() {
@@ -217,7 +217,7 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
     </>}
     {/* The confirmed viewpoint closes this scenario's part of the conversation. */}
     {scenario && confirmedCard(scenario)}
-    {REVIEW_STATES.includes(view.state) && <article className="solo-message solo-message--tutor">
+    {inReview(view) && <article className="solo-message solo-message--tutor">
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{t('review.closing', { name: view.display_name })}</p></div>
     </article>}

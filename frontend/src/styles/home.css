@@ -1,7 +1,7 @@
 /* H1／H2 首頁（電腦）與 H1m／H2m（手機） */
 .home {
   box-sizing: border-box; min-height: 100%; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 24px;
-  color: var(--ui-color-ink); font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  color: var(--ui-color-ink); font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 .home__greeting { margin: 0; font-size: 30px; font-weight: 700; }
 .home__head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
@@ -89,7 +89,7 @@
 /* 錯誤卡出現時分頁不跟著往下移 */
 .home__bar { align-items: flex-start; }
 .join-code__input { text-transform: uppercase; }
-.join-code__input::placeholder { text-transform: none; font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif; letter-spacing: normal; }
+.join-code__input::placeholder { text-transform: none; font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif; letter-spacing: normal; }
 .join-code .join-code__button { flex-shrink: 0; white-space: nowrap; }
 
 

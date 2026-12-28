@@ -95,6 +95,22 @@ def test_without_a_translation_it_is_the_original(client, s, locale):
     }
 
 
+def originals(client, s):
+    """The names as written, for a page that lets the teacher look at the originals."""
+    course, activity = s["course"]["id"], s["activity_id"]
+    [student] = ok(client.get(f"/api/v2/solo/courses/{course}/students"))["students"]
+    live = ok(client.get(f"/api/v2/solo/activities/{activity}/progress"))
+    path = f"/api/v2/solo/activities/{activity}/students/{student['enrollment_id']}/attempt"
+    transcript = ok(client.get(path))["activity"]
+    return [(view["original_course_name"], view["original_title"]) for view in (live, transcript)]
+
+
+def test_the_original_names_come_along_only_where_a_translation_is_shown(client, s):
+    assert originals(client, s) == [("科技倫理", s["title"])] * 2
+    set_locale(s["teacher"]["username"], "es")
+    assert originals(client, s) == [(None, None)] * 2
+
+
 def test_saving_what_the_teacher_was_given_keeps_the_original(client, s):
     course, activity = s["course"]["id"], s["activity_id"]
     page = ok(client.get(f"/api/v2/courses/{course}"))

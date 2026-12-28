@@ -399,6 +399,19 @@ def test_results_and_experts_share_one_hourly_limit(client, pages, monkeypatch):
     assert len(asked) == 2
 
 
+def test_the_list_says_when_the_activity_ended_and_keeps_the_addresses(client, pages):
+    s = setup(client)
+    kept = keep_sources(s, SEP)
+    path = f"/api/v2/solo/activities/{s['activity_id']}/searches"
+    assert ok(client.get(path))["ended"] is False
+    switch(client, s["teacher"])
+    assert act(client, s["activity_id"], "end_now").status_code == 200
+    switch(client, s["student"])
+    listed = ok(client.get(path))
+    assert listed["ended"] is True
+    assert [(i["id"], i["sources"][0]["url"]) for i in listed["items"]] == [(kept, SEP)]
+
+
 def test_an_ended_activity_opens_no_result(client, pages):
     served, asked = pages
     s = setup(client)

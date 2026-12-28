@@ -421,3 +421,25 @@ test('ended cards show the weekday', async () => {
   const article = (await screen.findByText('活動e')).closest('article') as HTMLElement
   expect(article.textContent?.replace(/\s+/g, ' ')).toContain(`${at(ended.ends_at, 'weekdayDate')} 結束`)
 })
+
+describe('a card changes by itself when its time comes', () => {
+  beforeEach(() => { jest.useFakeTimers() })
+  afterEach(() => { jest.useRealTimers() })
+
+  test.each([
+    ['an open one ends', card('a', 'open', { ends_at: now + 60 }), 'ended', '已結束'],
+    ['a scheduled one opens', card('a', 'scheduled', { starts_at: now + 60 }), 'open', '進行中'],
+  ] as const)('%s', async (_, before, after, label) => {
+    let items: Card[] = [before, card('later', 'open')]
+    const calls = open(() => items)
+    await act(async () => {})
+    const head = () => screen.getByRole('link', { name: '活動a' }).closest('article') as HTMLElement
+    expect(within(head()).queryByText(label)).toBeNull()
+    items = [card('a', after), items[1]]
+    await act(async () => { await jest.advanceTimersByTimeAsync(40_000) })
+    expect(calls.filter(call => call.key === listKey)).toHaveLength(1)
+    await act(async () => { await jest.advanceTimersByTimeAsync(30_000) })
+    expect(calls.filter(call => call.key === listKey)).toHaveLength(2)
+    expect(within(head()).getByText(label)).toBeInTheDocument()
+  })
+})

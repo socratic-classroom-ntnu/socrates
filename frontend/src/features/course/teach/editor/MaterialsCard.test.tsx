@@ -91,6 +91,17 @@ test('a link the server refuses says why and keeps what was typed', async () => 
   expect(screen.getByLabelText('貼上網址')).toHaveValue('http://10.0.0.1/')
 })
 
+test('text that is not a link gets the site\'s own reason, not the browser\'s bubble', async () => {
+  jest.mocked(addActivityMaterialLink).mockRejectedValue(new ApiError(422, 'MATERIAL_LINK_INVALID'))
+  render(<Harness />)
+  const box = screen.getByLabelText('貼上網址')
+  fireEvent.change(box, { target: { value: '不是網址' } })
+  expect(box.closest('form')).toHaveAttribute('novalidate')
+  fireEvent.click(screen.getByRole('button', { name: '加連結' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('網址格式不對，請貼 http 或 https 開頭的網址。')
+  expect(box).toHaveValue('不是網址')
+})
+
 test('a PDF over 20 MB is refused before it is sent', async () => {
   render(<Harness />)
   const big = new File(['x'], 'big.pdf', { type: 'application/pdf' })

@@ -25,7 +25,7 @@ export default {
     title: '建立課程',
     basics: '基礎資訊',
     name: '課程名稱',
-    teacherName: '教師名稱',
+    teacherName: '老師稱呼',
     required: '（必填）',
     teacherHint: '學生會看到這個稱呼。預設是你的帳號名稱，可以改成「王老師」之類的。',
     background: '給蘇格拉底的背景',

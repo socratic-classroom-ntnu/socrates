@@ -27,6 +27,19 @@ const FILTERS: Record<Filter, (status: Card['status']) => boolean> = {
 }
 const isFilter = (value: string | null): value is Filter => value !== null && value in FILTERS
 
+/** Read a little after the moment itself, so the server's clock is past it too. */
+const AFTER_CHANGE_MS = 1000
+/** Past it on this clock and the server still has the old status: its clock is behind, look again. */
+const CLOCK_BEHIND_MS = 5000
+// setTimeout holds a signed 32-bit delay; a later change is read when the page is opened again.
+const MAX_TIMER_MS = 2 ** 31 - 1
+
+/** When the next card changes by itself: a scheduled one opens, an open one ends (seconds). */
+function nextChange(items: Card[]): number | null {
+  const times = items.flatMap(card => (card.status === 'scheduled' ? card.starts_at : card.status === 'open' ? card.ends_at : null) ?? [])
+  return times.length ? Math.min(...times) : null
+}
+
 type Confirm = { kind: 'end' | 'cancel' | 'delete'; card: Card }
 
 /** T4: filter chips and activity cards; every state change is gated by the card's available_actions. */
@@ -64,6 +77,18 @@ export function ActivityCards({
     const told = done.map(([, item]) => outcome(item)).filter(Boolean)
     if (told.length) setNotice(told.join(' '))
   }, [publishing, courseId])
+
+  // 到了開始或結束的時間就重讀，狀態、按鈕和篩選的數字都照後端的新狀態
+  const { data, reload } = list
+  useEffect(() => {
+    const at = data && nextChange(data.items)
+    if (at == null) return
+    const left = at * 1000 - Date.now()
+    const delay = left > 0 ? left + AFTER_CHANGE_MS : CLOCK_BEHIND_MS
+    if (delay > MAX_TIMER_MS) return
+    const timer = window.setTimeout(() => { void reload() }, delay)
+    return () => window.clearTimeout(timer)
+  }, [data, reload])
 
   function outcome(item: Publishing): string | null {
     if (item.step === 'failed') return t('cards.notPublished', { title: item.title, reason: reasonFor(item.error) })

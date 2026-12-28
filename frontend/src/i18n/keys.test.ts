@@ -68,6 +68,23 @@ test('english and spanish contain no CJK characters or fullwidth punctuation', (
   }
 });
 
+// 簡體字表取自 GB2312 的漢字區（B0A1–F7FE）：簡繁同形的字都在表裡，不會誤判。
+// 表裡也收了少數繁體字；其中在簡體文案裡一定是錯字的另外列出，「著」「乾」「藉」等簡體也會用的不列。
+test('zh-Hans contains no traditional characters', () => {
+  const decoder = new TextDecoder('gb18030');
+  const simplified = new Set<string>();
+  for (let high = 0xb0; high <= 0xf7; high += 1) {
+    for (let low = 0xa1; low <= 0xfe; low += 1) simplified.add(decoder.decode(new Uint8Array([high, low])));
+  }
+  for (const char of '於後麼夥') simplified.delete(char);
+  const traditional = (text: string) => [...text].filter(char => /\p{Script=Han}/u.test(char) && !simplified.has(char)).join('');
+  expect(traditional('準備確認後給於')).toBe('準備確認後給於');
+  expect(traditional('准备确认著作，乾坤，慰藉，目前的服务')).toBe('');
+  for (const ns of NAMESPACES) for (const value of flatValues(resources['zh-Hans'][ns])) {
+    expect({ value, chars: traditional(value) }).toEqual({ value, chars: '' });
+  }
+});
+
 test('interpolation placeholders match zh-Hant in every locale', () => {
   const placeholders = (text: string) => (text.match(/\{\{\s*\w+\s*\}\}/g) ?? []).sort();
   for (const ns of NAMESPACES) {

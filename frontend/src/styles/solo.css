@@ -2,7 +2,7 @@
 .solo-dialogue {
   color-scheme: light;
   color: #1e1c18;
-  font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 
 .solo-activity { min-height: 100%; padding: 28px 40px 48px; background: var(--ui-color-bg); }
@@ -76,10 +76,10 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-dialogue--message { display: grid; place-items: center; align-content: center; gap: 16px; }
 .solo-dialogue--message h1 { margin: 0; font-size: 24px; }
 .solo-dialogue__topbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 16px; min-height: 60px; padding: 8px 28px; border-bottom: 1px solid var(--solo-line); background: var(--solo-paper); }
-.solo-dialogue__brand { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%; background: #2f4a3f; color: #fffdf8; font-family: 'Noto Serif TC', serif; font-size: 20px; font-weight: 800; text-decoration: none; }
+.solo-dialogue__brand { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%; background: #2f4a3f; color: #fffdf8; font-family: var(--font-text-serif), serif; font-size: 20px; font-weight: 800; text-decoration: none; }
 .solo-dialogue__course { display: flex; min-width: 0; flex-direction: column; justify-content: center; }
 .solo-dialogue__course strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.solo-dialogue__course-name { color: #6e5034; font-family: 'Noto Serif TC', serif; font-size: 13px; }
+.solo-dialogue__course-name { color: #6e5034; font-family: var(--font-text-serif), serif; font-size: 13px; }
 .solo-dialogue__exit { padding: 7px 14px; border: 1px solid var(--ui-color-border); border-radius: 999px; color: var(--ui-color-ink); font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .solo-dialogue__exit:hover { background: var(--ui-color-panel-hover); }
 .solo-dialogue__count { padding: 7px 12px; border-radius: 999px; background: #efebe0; color: #57514a; font-size: 14px; font-weight: 700; }
@@ -114,13 +114,13 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-message p,
 .solo-choice__reason,
 .solo-viewpoint { overflow-wrap: anywhere; }
-.solo-question__scenario { margin: 0; white-space: pre-wrap; font-family: 'LXGW WenKai TC', 'Noto Serif TC', serif; font-size: 19px; line-height: 1.7; }
+.solo-question__scenario { margin: 0; white-space: pre-wrap; font-family: var(--font-text-kai), var(--font-text-serif), serif; font-size: 19px; line-height: 1.7; }
 .solo-choice { padding: 18px 20px; border-radius: 12px; background: #fffdf8; }
 .solo-choice h2 { margin: 0 0 10px; font-size: 15px; }
 .solo-choice p { margin: 6px 0 0; color: #57514a; font-size: 14px; line-height: 1.65; }
 .solo-choice__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .solo-choice__head h2 { margin: 0; }
-.solo-choice .solo-choice__reason { margin-top: 10px; color: #3a362f; font-family: 'LXGW WenKai TC', serif; font-size: 16px; line-height: 1.7; }
+.solo-choice .solo-choice__reason { margin-top: 10px; color: #3a362f; font-family: var(--font-text-kai), serif; font-size: 16px; line-height: 1.7; }
 /* 立場顏色：A 橘、B 藍、C 黃、D 綠（spec §4.9） */
 .solo-stance-chip { display: inline-flex; min-height: 30px; align-items: center; gap: 8px; padding: 0 12px; border-radius: 8px; background: #3a362f; color: #fffdf8; font-size: 14px; font-weight: 700; }
 .solo-stance-chip > span { font-size: 12px; opacity: .85; }
@@ -140,11 +140,11 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-message > div { padding: 14px 18px; border-radius: 4px 16px 16px 16px; background: var(--ui-color-dark); color: #efebe0; }
 .solo-message strong { color: #e8c46a; font-size: 13px; }
 .solo-message__move { display: inline-flex; min-height: 22px; align-items: center; margin-left: 8px; padding: 0 8px; border-radius: 6px; background: #f3dfa8; color: #4a3a0e; font-size: 12px; font-weight: 700; }
-.solo-message p { margin: 6px 0 0; white-space: pre-wrap; font-family: 'Noto Serif TC', serif; font-size: 17px; font-weight: 600; line-height: 1.75; }
-.solo-message__avatar { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: var(--ui-color-dark); color: #e8c46a; font-family: 'Noto Serif TC', serif; font-size: 17px; font-weight: 900; }
+.solo-message p { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--font-text-serif), serif; font-size: 17px; font-weight: 600; line-height: 1.75; }
+.solo-message__avatar { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: var(--ui-color-dark); color: #e8c46a; font-family: var(--font-text-serif), serif; font-size: 17px; font-weight: 900; }
 .solo-message--student { align-self: flex-end; flex-direction: column; align-items: flex-end; gap: 6px; }
 .solo-message--student > div { border: 1px solid #ddd5c6; border-radius: 16px 4px 16px 16px; background: #fffdf8; color: #1e1c18; }
-.solo-message--student p { margin: 0; font-family: 'LXGW WenKai TC', serif; font-size: 18px; font-weight: 400; line-height: 1.65; }
+.solo-message--student p { margin: 0; font-family: var(--font-text-kai), serif; font-size: 18px; font-weight: 400; line-height: 1.65; }
 .solo-message--student > .solo-message__label { color: #57514a; font-size: 12px; font-weight: 400; }
 .solo-message--student > div strong { color: #6e5034; }
 .solo-message small { display: block; margin-top: 8px; color: #2f4a3f; font-size: 12px; font-weight: 700; }
@@ -153,7 +153,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-composer > label { display: block; margin-bottom: 9px; font-size: 14px; font-weight: 700; }
 .solo-composer__entry { display: flex; align-items: flex-end; gap: 10px; padding: 10px 10px 10px 18px; border: 2px solid var(--ui-color-dark); border-radius: 14px; background: #fffdf8; }
 .solo-composer__entry:has(textarea:disabled) { border-color: #a99e8a; background: #efede7; }
-.solo-composer textarea { min-height: 56px; flex: 1; min-width: 0; resize: none; padding: 4px 0; border: 0; outline: none; background: transparent; color: #1e1c18; font-family: 'LXGW WenKai TC', serif; font-size: 18px; line-height: 1.6; }
+.solo-composer textarea { min-height: 56px; flex: 1; min-width: 0; resize: none; padding: 4px 0; border: 0; outline: none; background: transparent; color: #1e1c18; font-family: var(--font-text-kai), serif; font-size: 18px; line-height: 1.6; }
 .solo-composer textarea:disabled { color: #77716a; }
 .solo-composer__send { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 12px; background: var(--ui-color-dark); color: #efebe0; cursor: pointer; }
 .solo-composer__send:disabled { opacity: .4; cursor: default; }
@@ -182,7 +182,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 /* 題目之間：下一題的情境以老師原文逐字呈現；左欄的我的進度；下一題按鈕 */
 .solo-scenario { align-self: stretch; padding: 18px 22px; border: 10px solid #6e5034; border-radius: 6px; background: #2f4a3f; color: #efebe0; }
 .solo-scenario strong { display: block; color: #e8c46a; font-size: 14px; }
-.solo-scenario p { margin: 10px 0 0; white-space: pre-wrap; font-family: 'Noto Serif TC', serif; font-size: 17px; line-height: 1.7; }
+.solo-scenario p { margin: 10px 0 0; white-space: pre-wrap; font-family: var(--font-text-serif), serif; font-size: 17px; line-height: 1.7; }
 .solo-progress-list h2 { margin: 0 0 10px; font-size: 15px; }
 .solo-progress-list ol { margin: 0; padding: 0; list-style: none; }
 .solo-progress-list li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid #ddd5c6; }
@@ -205,7 +205,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-viewpoint { margin: 0 14px 4px; padding: 22px 24px; border: 1px solid #d2c8b8; border-radius: 16px; background: #fffdf8; box-shadow: 0 10px 26px rgb(55 45 32 / 10%); }
 /* 最終統整（.solo-final）的卡片還有自己的標題列 */
 .solo-viewpoint > header { display: flex; align-items: flex-start; gap: 12px; }
-.solo-viewpoint h2 { margin: 0; font-family: 'Noto Serif TC', serif; font-size: 20px; }
+.solo-viewpoint h2 { margin: 0; font-family: var(--font-text-serif), serif; font-size: 20px; }
 .solo-viewpoint header p { margin: 4px 0 0; color: #6c665f; font-size: 13px; }
 .solo-viewpoint dl { margin: 20px 0 0; }
 .solo-viewpoint dl > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid #ece6dc; }
@@ -261,7 +261,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 /* 輸入區的位置換成深綠橫條 */
 .solo-review { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin: 0 14px 18px; padding: 20px 24px; border-radius: 14px; background: #2f4a3f; color: #fffdf8; }
 .solo-review h2 { margin: 0; color: #e8c46a; font-size: 13px; font-weight: 700; }
-.solo-review p { margin: 4px 0 0; font-family: 'Noto Serif TC', serif; font-size: 22px; }
+.solo-review p { margin: 4px 0 0; font-family: var(--font-text-serif), serif; font-size: 22px; }
 .solo-review__action { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .solo-review__start { min-height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: #e8c46a; color: var(--ui-color-dark); font: inherit; font-weight: 700; }
 .solo-review__start:disabled { opacity: .55; }
@@ -292,6 +292,15 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-final__actions .solo-download { justify-self: start; }
   /* 試答沒有「回到活動」：最後一顆仍靠右 */
   .solo-final__talk:last-child { grid-column: 2 / -1; }
+  /* 英文、西文三顆按鈕一行放不下：整顆換行，不把字擠成兩行 */
+  .solo-final__actions:is(:lang(en), :lang(es)) { display: flex; flex-wrap: wrap; }
+  .solo-final__actions:is(:lang(en), :lang(es)) > * { white-space: nowrap; }
+  .solo-final__actions:is(:lang(en), :lang(es)) .solo-final__ask { flex-basis: 100%; white-space: normal; }
+  /* 右下角的意見回饋圓鈕（離右緣 28px、寬 56px）曾蓋到卡片最右邊的按鈕：按鈕往左讓開 */
+  .solo-conversation .solo-viewpoint__actions, .solo-conversation .solo-viewpoint__wrong,
+  .solo-conversation .solo-after__actions { padding-right: 14px; }
+  /* 英文、西文的欄名比「立場」長得多，74px 會把單字切開 */
+  .solo-viewpoint:is(:lang(en), :lang(es)) dl > div { grid-template-columns: 124px minmax(0, 1fr); }
 }
 .solo-final__trajectory { margin: 0; padding-left: 20px; }
 .solo-final__trajectory li + li { margin-top: 8px; }
@@ -318,7 +327,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-stance__option[aria-pressed='true'] span { color: inherit; opacity: .85; }
 .solo-stance label { grid-column: 1 / -1; font-weight: 700; }
 .solo-stance__entry { display: flex; align-items: flex-end; gap: 10px; padding: 10px 10px 10px 18px; border: 2px solid var(--ui-color-dark); border-radius: 14px; background: #fffdf8; }
-.solo-stance textarea { min-height: 56px; flex: 1; min-width: 0; resize: none; padding: 4px 0; border: 0; outline: none; background: transparent; color: #1e1c18; font-family: 'LXGW WenKai TC', serif; font-size: 18px; line-height: 1.6; }
+.solo-stance textarea { min-height: 56px; flex: 1; min-width: 0; resize: none; padding: 4px 0; border: 0; outline: none; background: transparent; color: #1e1c18; font-family: var(--font-text-kai), serif; font-size: 18px; line-height: 1.6; }
 .solo-stance__send { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 12px; background: var(--ui-color-dark); color: #efebe0; cursor: pointer; }
 .solo-stance__send:disabled { opacity: .4; cursor: default; }
 .solo-stance__hint { margin: 12px 0 0; color: #57514a; font-size: 13px; }
@@ -343,6 +352,9 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-dialogue__course strong { font-size: 16px; }
   .solo-dialogue__count { padding: 5px 10px; font-size: 13px; }
   .solo-dialogue__exit { padding: 5px 10px; font-size: 13px; }
+  /* 英文、西文的返回鈕和情境編號很寬，活動名只剩約 110px：兩顆縮小，活動名最多兩行 */
+  .solo-dialogue__exit:is(:lang(en), :lang(es)), .solo-dialogue__count:is(:lang(en), :lang(es)) { padding: 4px 7px; font-size: 12px; }
+  .solo-dialogue__course strong:is(:lang(en), :lang(es)) { display: -webkit-box; font-size: 14px; line-height: 1.3; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .solo-dialogue__columns { display: flex; flex: 1; min-height: 0; flex-direction: column; }
   .solo-divider { display: none; }
 
@@ -357,7 +369,8 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-question__toggle::after { position: absolute; inset: 0; content: ''; }
   .solo-question__toggle svg { transition: transform .2s; }
   .solo-question__toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
-  .solo-question__scenario { margin-top: 8px; font-size: 17px; }
+  /* 長情境（譯文可到上千字母）曾蓋住整段對話和輸入框：限高、在黑板裡捲，收合鈕留在上面 */
+  .solo-question__scenario { max-height: 36dvh; margin-top: 8px; overflow-y: auto; overscroll-behavior: contain; font-size: 17px; }
   .solo-question__scenario--folded { display: none; }
   /* 手機收起情境時，「看原文」跟著收起 */
   .solo-question__scenario--folded + p { display: none; }
@@ -514,5 +527,5 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 /* 語音開著時的輸入框（V01–V05）：只顯示狀態，打字框、麥克風、送出收起來，改成「切換回文字模式」 */
 .solo-composer__voice-label { display: block; margin-bottom: 8px; font-weight: 700; }
 .solo-composer--voice .solo-composer__entry { align-items: center; min-height: 80px; box-sizing: border-box; }
-.solo-composer__voice-status { flex: 1; min-width: 0; margin: 0; color: var(--ui-color-muted); font-family: 'LXGW WenKai TC', serif; font-size: 18px; line-height: 1.6; }
+.solo-composer__voice-status { flex: 1; min-width: 0; margin: 0; color: var(--ui-color-muted); font-family: var(--font-text-kai), serif; font-size: 18px; line-height: 1.6; }
 .solo-composer__to-text { flex: 0 0 auto; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 12px; background: var(--ui-color-dark); color: var(--ui-color-on-dark); font-weight: 700; cursor: pointer; }

@@ -27,7 +27,7 @@
   position: sticky; top: 0; height: 100dvh; box-sizing: border-box; padding: 20px 14px;
   display: flex; flex-direction: column; gap: 6px;
   background: var(--shell-panel); border-right: 1px solid var(--shell-line);
-  font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 .app-shell__brand {
   display: flex; align-items: center; gap: 10px; padding: 0 8px 22px;
@@ -110,7 +110,7 @@
 .app-shell__topbar {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 60px; box-sizing: border-box; padding: 10px 16px; background: var(--shell-panel); border-bottom: 1px solid var(--shell-line);
-  font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 .app-shell__topbar .app-shell__brand { padding: 0; }
 .app-shell__back { display: flex; align-items: center; gap: 12px; min-height: 40px; color: var(--shell-ink); font-size: 15px; font-weight: 700; text-decoration: none; }
@@ -146,7 +146,7 @@
 .app-shell__bottom-nav [aria-expanded="true"] .app-shell__avatar { box-shadow: 0 0 0 2px var(--ui-color-panel), 0 0 0 4px var(--ui-color-primary); }
 
 /* 帳號面板（從下方滑出） */
-.account-sheet { display: flex; flex-direction: column; gap: 8px; font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif; }
+.account-sheet { display: flex; flex-direction: column; gap: 8px; font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif; }
 .account-sheet__who { display: flex; align-items: center; gap: 12px; padding: 10px 8px 14px; border-bottom: 1px solid var(--ui-color-line); }
 .account-sheet__who .app-shell__avatar { width: 44px; height: 44px; font-size: 18px; }
 .account-sheet__lines { display: flex; flex-direction: column; gap: 3px; min-width: 0; }

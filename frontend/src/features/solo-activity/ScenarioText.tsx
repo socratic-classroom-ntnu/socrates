@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useT } from '../../i18n/useT'
+import { lookupText } from './materials/selectedWords'
 import styles from './ScenarioText.module.css'
 import type { SoloScenario } from './soloView'
 
@@ -9,7 +10,7 @@ export function ScenarioText({ scenario, id, className }: { scenario: SoloScenar
   const [original, setOriginal] = useState(false)
   const translated = Boolean(scenario.original_text)
   return <>
-    <p id={id} className={className} lang={(original && translated ? scenario.original_lang : scenario.text_lang) ?? undefined}>{original && translated ? scenario.original_text : scenario.text}</p>
+    <p {...lookupText} id={id} className={className} lang={(original && translated ? scenario.original_lang : scenario.text_lang) ?? undefined}>{original && translated ? scenario.original_text : scenario.text}</p>
     {translated && <p className={styles.source}>
       <span>{t(original ? 'translation.original' : scenario.translation_origin === 'ai' ? 'translation.ai' : 'translation.edited')}</span>
       <button type="button" onClick={() => setOriginal(value => !value)}>

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useT } from '../../i18n/useT'
 import { useShowTitle } from './FinalReview'
+import { lookupText } from './materials/selectedWords'
 import { can, currentScenario, principleKey, type SoloAttemptView } from './soloView'
 import { SummaryRows } from './SummaryRows'
 
@@ -34,7 +35,7 @@ export function ViewpointCard({ view, pending, confirming = false, onConfirm, on
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div>
         <strong>{t('timeline.socrates')}</strong>
-        <p id="solo-viewpoint-title">{t(capped ? 'viewpoint.cappedTitle' : 'viewpoint.title')}</p>
+        <p {...lookupText} id="solo-viewpoint-title">{t(capped ? 'viewpoint.cappedTitle' : 'viewpoint.title')}</p>
       </div>
     </article>
     <section className="solo-viewpoint" aria-labelledby="solo-viewpoint-title">

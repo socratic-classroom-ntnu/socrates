@@ -66,6 +66,7 @@ const materials: Shape<typeof zhHant> = {
   pdf: { toolbar: 'Barra del PDF', prev: 'Anterior', next: 'Siguiente', zoomOut: 'Alejar', zoomIn: 'Acercar', fitWidth: 'Ajustar al ancho', pages: '{{title}}, desplazable', page: 'Página {{number}}', position: '{{current}} / {{total}}' },
   search: {
     title: 'Buscar',
+    lookUp: 'Buscar «{{words}}»',
     placeholder: 'Busca noticias, términos, razones de cada lado…',
     submit: 'Buscar',
     startLabel: 'Para este escenario, podrías buscar',

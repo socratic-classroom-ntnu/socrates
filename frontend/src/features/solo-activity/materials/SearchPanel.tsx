@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefOb
 import { useT } from '../../../i18n/useT'
 import { ExpertCards } from './ExpertCards'
 import { BookIcon, ChevronDown, ChevronLeft, ExternalIcon, InfoIcon, LockIcon, PencilIcon, SearchIcon } from './icons'
-import type { SearchKind, SoloSearch, SoloSearchState } from './useSoloSearch'
+import { SEARCH_QUERY_LIMIT, searchStops, type SearchKind, type SoloSearch, type SoloSearchState } from './useSoloSearch'
 import styles from './Materials.module.css'
 
 type Props = {
@@ -21,14 +21,14 @@ const DIRECTIONS: SearchKind[] = ['news', 'experts', 'opposing', 'terms']
 /** 查一查 (V1-05 to V1-11): search beside the dialogue; what is searched stays with the student. */
 export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials, onTalk }: Props) {
   const { t } = useT('materials')
-  const { list, current, pending, problem, last } = search
+  const { current, pending, problem, last } = search
   const [query, setQuery] = useState('')
+  // Words that came from outside the box (selected on the page) show in it while they are searched.
+  useEffect(() => { if (pending?.query && !pending.after) setQuery(pending.query) }, [pending])
   const [followUp, setFollowUp] = useState('')
-  const left = list ? Math.max(0, list.limit - list.used) : null
-  const usedUp = problem === 'limit' || left === 0
   // No new search when the AI cannot search; what was looked up before stays readable.
-  const unavailable = problem === 'unavailable' || !search.available
-  const closed = problem === 'ended' || unavailable
+  const { usedUp, unavailable, ended } = searchStops(search)
+  const closed = ended || unavailable
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -92,7 +92,7 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
           type="search"
           className={styles.searchInput}
           value={query}
-          maxLength={200}
+          maxLength={SEARCH_QUERY_LIMIT}
           placeholder={t('search.placeholder')}
           disabled={usedUp || closed}
           onChange={event => setQuery(event.target.value)}
@@ -282,7 +282,7 @@ function Result({ found, onOpenMaterial, onTalk, onDirection, onAsk, followUp, s
         id="solo-search-follow"
         className={styles.searchInput}
         value={followUp}
-        maxLength={200}
+        maxLength={SEARCH_QUERY_LIMIT}
         placeholder={t('search.followUp')}
         onChange={event => setFollowUp(event.target.value)}
       />

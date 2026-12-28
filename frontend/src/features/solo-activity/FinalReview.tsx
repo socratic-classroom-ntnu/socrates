@@ -4,6 +4,7 @@ import type { components } from '../../contract/classroomTypes'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import { answerExcess, AnswerTooLong } from './answerLimit'
+import { lookupText } from './materials/selectedWords'
 import { AFTER_SUMMARY_STATES, can, type SoloAction, type SoloAttemptView } from './soloView'
 import { onPhone } from './SoloTimeline'
 import { UnsentText } from './UnsentText'
@@ -212,7 +213,7 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
     {talk.map(message => message.role === 'tutor'
       ? <article key={message.id} className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-        <div><strong>{t('timeline.socrates')}</strong><p>{message.text}</p></div>
+        <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{message.text}</p></div>
       </article>
       : <article key={message.id} className="solo-message solo-message--student">
         <strong className="solo-message__label">{t('timeline.me')}</strong>

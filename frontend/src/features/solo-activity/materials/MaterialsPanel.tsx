@@ -3,6 +3,7 @@ import { api, type ActivityMaterial, type ActivityMaterialReader } from '../../.
 import { useT } from '../../../i18n/useT'
 import { ChevronLeft, ChevronRight, ExternalIcon, InfoIcon, materialIcon } from './icons'
 import { PdfViewer } from './PdfViewer'
+import { lookupText } from './selectedWords'
 import styles from './Materials.module.css'
 
 type Props = {
@@ -131,7 +132,7 @@ function ReaderView({ activityId, material, onBack }: { activityId: string; mate
       {failed && <p role="alert" className={styles.notice}>{t('open.failed')}</p>}
       {!failed && !page && <p role="status" className={styles.notice}>{t('open.loading')}</p>}
       {page && (page.paragraphs.length
-        ? page.paragraphs.map((text, index) => <p key={index}>{text}</p>)
+        ? <div {...lookupText} className={styles.readerText}>{page.paragraphs.map((text, index) => <p key={index}>{text}</p>)}</div>
         : <p className={styles.notice}>{t('open.readerEmpty')}</p>)}
     </div>
     {page && page.paragraphs.length > 0 && <p className={styles.small}>{t('open.readerNote')}</p>}

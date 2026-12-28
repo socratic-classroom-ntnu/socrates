@@ -5,9 +5,10 @@ import { useT } from '../../i18n/useT'
 import { BookIcon, LockIcon, SearchIcon } from './materials/icons'
 import { MaterialsPanel } from './materials/MaterialsPanel'
 import { SearchPanel } from './materials/SearchPanel'
+import { SelectionLookup } from './materials/SelectionLookup'
 import { SideDrawer, type DrawerHeight } from './materials/SideDrawer'
 import { usePhone } from './materials/usePhone'
-import { useSoloSearch } from './materials/useSoloSearch'
+import { searchStops, useSoloSearch } from './materials/useSoloSearch'
 import { ScenarioText } from './ScenarioText'
 import type { SoloScenario } from './soloView'
 import styles from './materials/Materials.module.css'
@@ -24,6 +25,8 @@ type Props = {
   dockSlot?: HTMLElement | null
   /** 老師的資料 (default on). 試答 has none: its column is 情境 and 查一查 only. */
   materials?: boolean
+  /** Selecting it in what Socrates says does not offer to look it up */
+  studentName?: string
   /** The left column itself: ScenarioBoard with these tabs on top and, off the 情境 tab, this panel
    * alone in place of the board (the board stays mounted: voice mode's card lives in it). */
   children(tabs: ReactNode, panel: ReactNode | null): ReactNode
@@ -33,8 +36,9 @@ type Props = {
  * version 1). 查一查 closes when the activity ends; Alt+K opens it from anywhere on the page.
  * On a phone the board keeps only the scenario, and two buttons above the answer box open the
  * same tabs in a sheet from the bottom (V1-14). Without 老師的資料 (試答) its tab, its button and
- * 查一查's pointers to it are left out, and the materials are never read. */
-export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materials = true, children }: Props) {
+ * 查一查's pointers to it are left out, and the materials are never read. Words selected in the
+ * dialogue, the scenario or a material's text can be looked up here too (SelectionLookup). */
+export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materials = true, studentName, children }: Props) {
   const { t } = useT('materials')
   const [tab, setTab] = useState<SideTab>('scenario')
   const [opened, setOpened] = useState<string | null>(null)
@@ -43,10 +47,11 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
   const tabRefs = useRef<Record<SideTab, HTMLButtonElement | null>>({ scenario: null, materials: null, search: null })
   const searchInput = useRef<HTMLInputElement>(null)
   const search = useSoloSearch(activityId)
-  const [focusSearch, setFocusSearch] = useState(false)
+  const [focusSearch, setFocusSearch] = useState<'input' | 'tab' | null>(null)
   const phone = usePhone()
   const [drawer, setDrawer] = useState<DrawerHeight | null>(null)
   const opener = useRef<HTMLElement | null>(null)
+  const searchButton = useRef<HTMLButtonElement>(null)
 
   const load = useCallback(() => {
     setFailed(false)
@@ -58,7 +63,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
   const openSearch = useCallback(() => {
     if (ended) return
     setTab('search')
-    setFocusSearch(true)
+    setFocusSearch('input')
     if (phone) setDrawer(current => current ?? 'half')
   }, [ended, phone])
   // On a phone an opened PDF, video or page takes the whole sheet (V1-14c, V1-14e).
@@ -68,8 +73,9 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
   useEffect(() => { if (!phone) setDrawer(null) }, [phone])
   useEffect(() => {
     if (!focusSearch || tab !== 'search') return
-    setFocusSearch(false)
-    searchInput.current?.focus()
+    setFocusSearch(null)
+    const target = focusSearch === 'input' ? searchInput.current : tabRefs.current.search
+    target?.focus()
   }, [focusSearch, tab])
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
@@ -81,6 +87,21 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
     return () => window.removeEventListener('keydown', onKey)
   }, [openSearch])
   useEffect(() => { if (ended) setTab(current => current === 'search' ? 'scenario' : current) }, [ended])
+
+  /** Selected words, explained (名詞解釋). Focus goes to the tab, not the box: no keyboard comes up
+   * over the answer on a phone. */
+  function lookUp(words: string) {
+    setTab('search')
+    setFocusSearch('tab')
+    if (phone) {
+      opener.current = searchButton.current
+      setDrawer(current => current ?? 'half')
+    }
+    search.run({ kind: 'terms', query: words })
+  }
+  const stops = searchStops(search)
+  const canLookUp = !ended && !search.pending && !stops.usedUp && !stops.unavailable && !stops.ended
+  const lookup = canLookUp ? <SelectionLookup studentName={studentName} onLookUp={lookUp} /> : null
 
   const order = (['scenario', 'materials', 'search'] as SideTab[])
     .filter(id => (id !== 'materials' || materials) && (id !== 'search' || !ended))
@@ -161,7 +182,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
       </button>}
       {ended
         ? <button type="button" className={styles.dockButton} aria-disabled="true"><SearchIcon />{t('tabs.search')}<span className={styles.tabLock} aria-label={t('tabs.searchClosed')}><LockIcon /></span></button>
-        : <button type="button" className={styles.dockButton} aria-haspopup="dialog" onClick={event => open('search', event.currentTarget)}><SearchIcon />{t('tabs.search')}</button>}
+        : <button ref={searchButton} type="button" className={styles.dockButton} aria-haspopup="dialog" onClick={event => open('search', event.currentTarget)}><SearchIcon />{t('tabs.search')}</button>}
     </div>
     return <>
       {children(null, null)}
@@ -177,10 +198,11 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
             : body}
         </div>
       </SideDrawer>}
+      {lookup}
     </>
   }
 
   // Off the 情境 tab the column is the tabs and that tab's panel only: no scenario above it.
   const panel = tab === 'scenario' ? null : body
-  return children(tabs, panel)
+  return <>{children(tabs, panel)}{lookup}</>
 }

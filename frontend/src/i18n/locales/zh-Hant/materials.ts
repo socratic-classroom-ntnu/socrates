@@ -74,6 +74,7 @@ export default {
   },
   search: {
     title: '查一查',
+    lookUp: '查「{{words}}」',
     placeholder: '搜尋新聞、名詞、正反的理由…',
     submit: '查',
     startLabel: '依這個情境，你可以查',

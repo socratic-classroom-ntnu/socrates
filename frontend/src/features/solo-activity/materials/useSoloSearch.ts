@@ -12,6 +12,9 @@ export type SearchRequest = { kind: SearchKind; query: string; after?: string }
  * the activity ended meanwhile. */
 export type SearchProblem = 'failed' | 'limit' | 'unavailable' | 'ended'
 
+/** The longest query the backend takes (SEARCH_QUERY_LIMIT in its contracts). */
+export const SEARCH_QUERY_LIMIT = 200
+
 export type SoloSearchState = {
   list: SoloSearchList | null
   current: SoloSearch | null
@@ -30,6 +33,16 @@ const PROBLEMS: Record<string, SearchProblem> = {
   SOLO_SEARCH_LIMIT: 'limit',
   SOLO_SEARCH_UNAVAILABLE: 'unavailable',
   ACTIVITY_ENDED: 'ended',
+}
+
+/** Why no new search can be asked, as 查一查 itself reads it: every search is used up, or it is
+ * closed (the activity ended, or the AI cannot search). */
+export function searchStops({ list, problem, available }: SoloSearchState) {
+  return {
+    usedUp: problem === 'limit' || (list !== null && list.used >= list.limit),
+    unavailable: problem === 'unavailable' || !available,
+    ended: problem === 'ended',
+  }
 }
 
 /** 查一查's state, kept by the left column so it survives switching tabs. What was searched stays

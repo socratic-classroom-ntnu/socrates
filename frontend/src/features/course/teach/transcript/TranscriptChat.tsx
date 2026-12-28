@@ -7,7 +7,7 @@ import { PendingSummary, ReviewSection } from './TranscriptCards'
 import { buildChat, messageIds, stageOf, type Attempt, type ChatItem, type Message, type Stop } from './transcriptModel'
 import { firstChar, stageLabel, type T } from './transcriptText'
 import type { Focus, Mark } from '../analysis/types'
-import { quoteKey, TranslationContext, useReading, useScenarioName } from './translation'
+import { quoteKey, TranslationContext, useOriginalLang, useReading, useScenarioName } from './translation'
 import translationStyles from './translation.module.css'
 
 // As the student's own timeline does (SoloTimeline): within this far of the bottom the reader is "at the bottom".
@@ -61,6 +61,7 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
   const { t, locale } = useT('teach')
   const nameOf = useScenarioName()
   const read = useReading()
+  const langOf = useOriginalLang()
   const shown = useContext(TranslationContext)
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(!startAtTop && focus === null)
@@ -162,7 +163,7 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
     <span className="tc-avatar tc-avatar--tutor" aria-hidden="true">{t('transcript.socratesMark')}</span>
     <div className="tc-tutor">
       <span className="tc-tutor__name">{t('transcript.socrates')}</span>
-      <p className="tc-bubble tc-bubble--tutor">{read(text, translationKey)}</p>
+      <p className="tc-bubble tc-bubble--tutor" lang={langOf(text)}>{read(text, translationKey)}</p>
     </div>
   </div>
 
@@ -216,7 +217,7 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
               <time className="tc-time">{time(message)}</time>
               <div className="tc-said">
                 {marks.length > 0 && <MarkTags marks={marks} />}
-                <p className={classNames('tc-bubble tc-bubble--student', marks.length > 0 && 'tc-bubble--marked')}>{said(message, focused ? focus : null)}</p>
+                <p className={classNames('tc-bubble tc-bubble--student', marks.length > 0 && 'tc-bubble--marked')} lang={langOf(message.text, message.locale)}>{said(message, focused ? focus : null)}</p>
               </div>
             </div>
             <span className="tc-avatar tc-avatar--student" aria-hidden="true">{firstChar(studentName)}</span>

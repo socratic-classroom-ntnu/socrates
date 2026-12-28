@@ -3,7 +3,7 @@ import { ApiError, api } from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
 import { errorMessage } from '../../../../i18n/errors'
 import { useT } from '../../../../i18n/useT'
-import { Button, FormError } from '../../../../ui'
+import { Button, FormError, IconButton } from '../../../../ui'
 import { scenarioName, type Scenario, type Transcript } from './transcriptModel'
 import styles from './translation.module.css'
 
@@ -18,6 +18,32 @@ export const TranslationContext = createContext<{ items: Items; locale: string }
 
 /** The same for a whole class (the analysis page): enrollment id → that student's items. */
 export const ClassTranslationContext = createContext<{ students: Record<string, Items>; locale: string } | null>(null)
+
+/** Set while the teacher looks at the originals: the language the student answers in, null where the page does not know it. */
+const OriginalsContext = createContext<{ lang: string | null } | null>(null)
+
+/** Inside, with `shown`, texts say which language they were written in. The page gives no translations then. */
+export function Originals({ shown, lang = null, children }: { shown: boolean; lang?: string | null; children: ReactNode }) {
+  return <OriginalsContext.Provider value={shown ? { lang } : null}>{children}</OriginalsContext.Provider>
+}
+
+/** The language a student's page was in when they last wrote. */
+export const studentLang = (attempt: Transcript['attempt']) =>
+  [...attempt?.messages ?? []].reverse().find(message => message.role === 'student')?.locale ?? null
+
+/**
+ * The `lang` of an original on the page (undefined while translations are shown). The letters come before the
+ * interface the student used: Chinese typed in the English interface is Chinese.
+ */
+export function useOriginalLang() {
+  const originals = useContext(OriginalsContext)
+  return (text: string, writtenIn?: string | null): string | undefined => {
+    if (!originals) return undefined
+    const hint = writtenIn ?? originals.lang
+    if (/\p{Script=Han}/u.test(text)) return hint?.startsWith('zh') ? hint : 'zh'
+    return hint && !hint.startsWith('zh') ? hint : undefined
+  }
+}
 
 /** Inside, the translations are those of this student's words. */
 export function WordsOf({ student, children }: { student: string; children: ReactNode }) {
@@ -70,7 +96,8 @@ export function useReading() {
 export function QuotedWords({ said }: { said: { quote: string; message_id: string; start?: number; end?: number } }) {
   const { t } = useT('teach')
   const read = useReading()
-  return <>{t('analysis.quote', { text: read(said.quote, quoteKey(said)) })}</>
+  const langOf = useOriginalLang()
+  return <span lang={langOf(said.quote)}>{t('analysis.quote', { text: read(said.quote, quoteKey(said)) })}</span>
 }
 
 type Props = {
@@ -82,6 +109,9 @@ type Props = {
   translated: boolean
   /** Another request (another tab, or one this page left behind) is still writing some of it. */
   pending: boolean
+  /** The page shows the originals; the page keeps this, so it stays when another student is opened. */
+  original: boolean
+  onOriginal(original: boolean): void
   /** Read the page again: it carries what has been translated so far. */
   reload(): Promise<unknown>
 }
@@ -118,7 +148,7 @@ export function TranslationBar(props: Props) {
   return <Bar key={`${props.path}:${props.state.locale}`} {...props} />
 }
 
-function Bar({ path, scope, state, translated, pending, reload }: Props) {
+function Bar({ path, scope, state, translated, pending, original, onOriginal, reload }: Props) {
   const { t } = useT('teach')
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -190,17 +220,23 @@ function Bar({ path, scope, state, translated, pending, reload }: Props) {
   const over = limited && waiting > 0
   const failed = state.failed_count > 0 || stuck || failure !== null
   const explained = waiting > 0 && !usable
-  if (!working && !translated && !explained && !(idle && (over || failed))) return null
+  if (!working && !translated && !original && !explained && !(idle && (over || failed))) return null
 
   return <div className={styles.bar}>
     {working
       ? <span role="status">{progress && running ? t('transcript.translation.progress', progress) : t('transcript.translation.translating')}</span>
-      : translated && <span>{t('transcript.translation.machine')}</span>}
+      : (translated || original) && <span>{t(original ? 'common:translation.original' : 'transcript.translation.machine')}</span>}
     {explained && <span>{t(state.enabled ? 'transcript.translation.offline' : 'transcript.translation.off')}</span>}
     {idle && (over || failed) && <>
       {failure !== null ? <FormError role="alert">{errorMessage(t, failure)}</FormError> : <span role="status">{t(over ? 'transcript.translation.limited' : 'transcript.translation.failed')}</span>}
       <Button variant="outline" onClick={press}>{t('transcript.translation.retry')}</Button>
     </>}
+    {(translated || original) && <IconButton tone="quiet" className={styles.eye} label={t('common:translation.showOriginal')} aria-pressed={original}
+      title={t(original ? 'common:translation.showTranslation' : 'common:translation.showOriginal')} onClick={() => onOriginal(!original)}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{original && <path d="M4 4l16 16" />}
+      </svg>
+    </IconButton>}
   </div>
 }
 

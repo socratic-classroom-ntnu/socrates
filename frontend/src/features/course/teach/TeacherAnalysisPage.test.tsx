@@ -693,6 +693,22 @@ describe('reading in the teacher’s language', () => {
     expect(details.queryByText(/Words of student eight/)).toBeNull()
   })
 
+  test('the eye puts back the names and the quotes of the class, and stays on from the class to a student', async () => {
+    const mine = { final: { status: 'ready' as const, parts: { final_position: 'I would not cause a death.' } } }
+    const calls = open({ locale: 'en', routes: { [CLASS]: translated, [STUDENT]: { ...transcript({ attempt: talked() }), translations: mine, translation: state({ untranslated_count: 0 }) } } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Show original' }))
+    fireEvent.click(screen.getByRole('button', { name: '拉桿 · 2' }))
+    expect(screen.queryByRole('button', { name: 'Pull the lever · 2' })).toBeNull()
+    const details = within(screen.getByRole('complementary', { name: 'Argument details' }))
+    fireEvent.click(details.getByRole('button', { name: /^Fewer casualties/, expanded: false }))
+    expect(details.getAllByText(new RegExp(SAID))[0]).toHaveAttribute('lang', 'zh')
+    fireEvent.click(screen.getByRole('tab', { name: 'Individual students' }))
+    expect(await screen.findByText('我不願主動讓一個人死亡，來換取更多人的生命。')).toHaveAttribute('lang', 'zh-Hant')
+    fireEvent.click(screen.getByRole('button', { name: 'Show original', pressed: true }))
+    expect(screen.getByText('I would not cause a death.')).toBeInTheDocument()
+    expect(calls.filter(call => call.key.startsWith('POST'))).toHaveLength(0)
+  })
+
   test('names from the bank alone are no machine translation', async () => {
     open({ locale: 'en', routes: { [CLASS]: { ...translated, student_translations: {}, label_translations: { 'stance:s2': label('Do not pull', 'bank') } } } })
     expect(await screen.findByRole('button', { name: 'Do not pull · 1' })).toBeInTheDocument()

@@ -14,7 +14,7 @@ jest.mock('../../../contract/classroomClient', () => {
 const now = Math.floor(Date.now() / 1000)
 const base = {
   activity_id: 'a-1', title: '第三週倫理討論', course_id: 'c-1', course_name: '哲學導論', teacher_name: '王思齊',
-  starts_at: now - 60, ends_at: now + 3600, status: 'open', already_enrolled: false, default_display_name: 'Fizzy',
+  starts_at: now - 60, ends_at: now + 3600, status: 'open', already_enrolled: false, default_display_name: 'Fizzy', progress: 'not_started',
 }
 const where = () => screen.getByTestId('where').textContent
 const previewKey = 'GET /activities/a-1/join-preview'
@@ -109,4 +109,15 @@ test('switching language changes the course and activity names and keeps the nam
   expect(field).toBeInTheDocument()
   expect(field).toHaveValue('小美')
   await act(async () => { await applyLocale('zh-Hant') })
+})
+
+test.each([
+  ['in_progress', '繼續對話'],
+  ['completed', '查看紀錄'],
+])('a student who has %s the activity is not asked to start it again', async (progress, label) => {
+  open({ ...base, already_enrolled: true, progress }, { 'POST /activities/a-1/join': { course_id: 'c-1', activity_id: 'a-1', enrolled_now: false } })
+  const go = await screen.findByRole('button', { name: label })
+  expect(screen.queryByRole('button', { name: '開始對話' })).toBeNull()
+  await act(async () => { fireEvent.click(go) })
+  await waitFor(() => expect(where()).toBe('/learn/activities/a-1'))
 })

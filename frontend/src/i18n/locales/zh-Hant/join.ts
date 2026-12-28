@@ -62,6 +62,8 @@ export default {
     name: '在這門課，大家怎麼稱呼你？',
     joinAndStart: '加入並開始對話',
     start: '開始對話',
+    continue: '繼續對話',
+    view: '查看紀錄',
     joinCourse: '先加入課程',
     toCourse: '回到課程頁',
     home: '回到首頁',

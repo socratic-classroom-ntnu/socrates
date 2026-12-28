@@ -1,7 +1,7 @@
 export default {
   titleNew: '新增活動',
   titleEdit: '編輯活動',
-  crumb: '我教的課',
+  crumb: '我的課程',
   actions: {
     cancel: '取消',
     saveToList: '儲存至活動列表',

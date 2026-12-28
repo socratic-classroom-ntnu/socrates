@@ -19,7 +19,7 @@ export interface components { schemas: {
   "ActivityDraftSource": { "kind": "file" | "text" | "url" | "search"; "index": number; "name": string; "url"?: (string | null); "outlet"?: (string | null); "ok": boolean; "note"?: ("truncated" | "empty" | "unreadable" | "scanned" | "encrypted" | "too_many_images" | "blocked" | "timeout" | "too_large" | "unsupported" | "fetch_failed" | "not_used" | null); "chars"?: (number | null) };
   "ActivityExpansion": { "stances": Array<components["schemas"]["Stance"]>; "tutor_goal": string; "probe_hints": Array<string>; "reasons": Array<components["schemas"]["Reason"]> };
   "ActivityJoin": { "display_name": string };
-  "ActivityJoinPreview": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "teacher_name": string; "starts_at": number; "ends_at": number; "status": "scheduled" | "open" | "ended"; "already_enrolled": boolean; "default_display_name": string; "allow_guest": boolean };
+  "ActivityJoinPreview": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "teacher_name": string; "starts_at": number; "ends_at": number; "status": "scheduled" | "open" | "ended"; "already_enrolled": boolean; "default_display_name": string; "allow_guest": boolean; "progress": "not_started" | "in_progress" | "completed" };
   "ActivityJoinResult": { "course_id": string; "activity_id": string; "enrolled_now": boolean };
   "ActivityMaterialChoice": { "id": string; "visible": boolean };
   "ActivityMaterialLink": { "url": string };
@@ -29,7 +29,7 @@ export interface components { schemas: {
   "ActivityMaterialUpload": { "file": string };
   "ActivityMaterialView": { "id": string; "kind": "pdf" | "youtube" | "link"; "display": "pdf" | "youtube" | "embed" | "reader"; "title": string; "source": string; "url": (string | null); "video_id": (string | null); "page_count": (number | null); "visible": boolean; "readable": boolean };
   "ActivityNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type": "activity"; "course_name": string; "activity_id": string; "activity_name": string; "ended": boolean };
-  "ActivityStudentCard": { "id": string; "title": string; "status": "scheduled" | "open" | "ended"; "starts_at": number; "ends_at": number };
+  "ActivityStudentCard": { "id": string; "title": string; "status": "scheduled" | "open" | "ended"; "starts_at": number; "ends_at": number; "progress": "not_started" | "in_progress" | "completed" };
   "ActivityStudentList": { "role": "student"; "items": Array<components["schemas"]["ActivityStudentCard"]> };
   "ActivityTeacherCard": { "id": string; "title": string; "translated_title"?: (string | null); "status": "draft" | "scheduled" | "open" | "ended"; "locked": boolean; "has_unpublished_changes": boolean; "starts_at": (number | null); "ends_at": (number | null); "available_actions": Array<"update" | "update_details" | "publish" | "start_now" | "end_now" | "copy" | "delete"> };
   "ActivityTeacherList": { "role": "teacher"; "items": Array<components["schemas"]["ActivityTeacherCard"]> };
@@ -312,7 +312,7 @@ export interface requestComponents { schemas: {
   "ActivityDraftSource": { "kind": "file" | "text" | "url" | "search"; "index": number; "name": string; "url"?: (string | null); "outlet"?: (string | null); "ok": boolean; "note"?: ("truncated" | "empty" | "unreadable" | "scanned" | "encrypted" | "too_many_images" | "blocked" | "timeout" | "too_large" | "unsupported" | "fetch_failed" | "not_used" | null); "chars"?: (number | null) };
   "ActivityExpansion": { "stances": Array<requestComponents["schemas"]["Stance"]>; "tutor_goal": string; "probe_hints": Array<string>; "reasons"?: Array<requestComponents["schemas"]["Reason"]> };
   "ActivityJoin": { "display_name": string };
-  "ActivityJoinPreview": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "teacher_name": string; "starts_at": number; "ends_at": number; "status": "scheduled" | "open" | "ended"; "already_enrolled": boolean; "default_display_name": string; "allow_guest": boolean };
+  "ActivityJoinPreview": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "teacher_name": string; "starts_at": number; "ends_at": number; "status": "scheduled" | "open" | "ended"; "already_enrolled": boolean; "default_display_name": string; "allow_guest": boolean; "progress"?: "not_started" | "in_progress" | "completed" };
   "ActivityJoinResult": { "course_id": string; "activity_id": string; "enrolled_now": boolean };
   "ActivityMaterialChoice": { "id": string; "visible": boolean };
   "ActivityMaterialLink": { "url": string };
@@ -322,7 +322,7 @@ export interface requestComponents { schemas: {
   "ActivityMaterialUpload": { "file": string };
   "ActivityMaterialView": { "id": string; "kind": "pdf" | "youtube" | "link"; "display": "pdf" | "youtube" | "embed" | "reader"; "title": string; "source": string; "url": (string | null); "video_id": (string | null); "page_count": (number | null); "visible": boolean; "readable": boolean };
   "ActivityNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type"?: "activity"; "course_name": string; "activity_id": string; "activity_name": string; "ended": boolean };
-  "ActivityStudentCard": { "id": string; "title": string; "status": "scheduled" | "open" | "ended"; "starts_at": number; "ends_at": number };
+  "ActivityStudentCard": { "id": string; "title": string; "status": "scheduled" | "open" | "ended"; "starts_at": number; "ends_at": number; "progress"?: "not_started" | "in_progress" | "completed" };
   "ActivityStudentList": { "role": "student"; "items": Array<requestComponents["schemas"]["ActivityStudentCard"]> };
   "ActivityTeacherCard": { "id": string; "title": string; "translated_title"?: (string | null); "status": "draft" | "scheduled" | "open" | "ended"; "locked": boolean; "has_unpublished_changes": boolean; "starts_at": (number | null); "ends_at": (number | null); "available_actions": Array<"update" | "update_details" | "publish" | "start_now" | "end_now" | "copy" | "delete"> };
   "ActivityTeacherList": { "role": "teacher"; "items": Array<requestComponents["schemas"]["ActivityTeacherCard"]> };

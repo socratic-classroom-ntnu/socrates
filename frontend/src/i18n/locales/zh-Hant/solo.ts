@@ -6,6 +6,7 @@ export default {
     completed: '已完成', completedNext: '你已經完成這個活動，可以回頭看看最終統整。',
     back: '課程', breadcrumbLabel: '課程路徑', notFound: '找不到這個活動', home: '回到首頁',
     status: '狀態', opensAt: '開始時間', openUntil: '開放到',
+    endedAt: '結束於',
     statuses: { scheduled: '尚未開始', open: '進行中', ended: '已結束' },
     progress: '你的進度', scenarioNumber: '情境 {{number}}', review: '回顧與最後反思',
     backToCourse: '返回上一層',

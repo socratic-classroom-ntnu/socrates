@@ -5,6 +5,7 @@ export default {
   translation: { original: '原文', ai: '機器翻譯', edited: '翻譯', originalName: '原文：{{name}}', showOriginal: '看原文', showTranslation: '看譯文' },
   copied: '已複製',
   copyFailed: '無法複製',
+  staleLanguage: { message: '有些內容還沒換成新的語言。', retry: '再試一次' },
   sessionSwitched: {
     message: '這個瀏覽器在其他分頁登入、登出或換了帳號，這個分頁的登入狀態已過期，請重新整理頁面。還沒送出的內容請先複製起來。',
     reload: '重新整理',
@@ -56,6 +57,7 @@ export default {
     GUEST_JOIN_DISABLED: '這門課目前不開放免註冊加入，請登入或註冊後再加入。',
     invalidInput: '有欄位內容不符合格式，請檢查後再試。',
     server: '伺服器暫時無法處理，請稍後再試。',
+    network: '連不上伺服器，請檢查網路連線後再試。',
     generic: '操作沒有完成，請稍後再試。',
   },
   comingSoon: {

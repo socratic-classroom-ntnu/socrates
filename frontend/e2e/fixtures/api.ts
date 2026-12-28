@@ -50,7 +50,7 @@ const teacherCards = [
 ]
 
 const studentCard = ({ id, title, status, starts_at, ends_at }: S['ActivityTeacherCard']) =>
-  ({ id, title, status: status === 'draft' ? 'scheduled' : status, starts_at: starts_at ?? now, ends_at: ends_at ?? now + 3 * DAY }) satisfies S['ActivityStudentCard']
+  ({ id, title, status: status === 'draft' ? 'scheduled' : status, starts_at: starts_at ?? now, ends_at: ends_at ?? now + 3 * DAY, progress: 'not_started' }) satisfies S['ActivityStudentCard']
 
 const studentCards = teacherCards.filter(card => card.status !== 'draft').map(studentCard)
 
@@ -93,7 +93,7 @@ const joinPreview = {
 const activityJoinPreview = {
   activity_id: 'a-open', title: '第三週倫理討論', course_id: 'c-1', course_name: '哲學導論', teacher_name: '王思齊',
   status: 'open', starts_at: now - 2 * HOUR, ends_at: now + 3 * DAY,
-  default_display_name: '林小華', already_enrolled: false, allow_guest: true,
+  default_display_name: '林小華', already_enrolled: false, allow_guest: true, progress: 'not_started',
 } satisfies S['ActivityJoinPreview']
 
 const attemptId = 'attempt-1'

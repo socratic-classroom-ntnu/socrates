@@ -28,7 +28,7 @@ function setup() {
 
 async function confirm() {
   fireEvent.click(await screen.findByRole('button', { name: '繼續刪除' }))
-  const input = screen.getByRole('textbox', { name: '使用者帳號' })
+  const input = screen.getByRole('textbox', { name: '使用者名稱' })
   expect(input).toHaveFocus()
   return input
 }
@@ -118,7 +118,7 @@ test('translates an existing error when the locale changes', async () => {
   const input = await confirm()
   fireEvent.change(input, { target: { value: 'Teacher' } })
   fireEvent.submit(input.closest('form')!)
-  expect(await screen.findByRole('alert')).toHaveTextContent('帳號不一致，請再次確認使用者帳號')
+  expect(await screen.findByRole('alert')).toHaveTextContent('使用者名稱不一致，請再次確認')
   await act(async () => { await applyLocale('en') })
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The username does not match. Check it and try again.'))
 })
@@ -136,13 +136,13 @@ test('step 2 marks a username that does not match while typing', async () => {
   setup()
   const input = await confirm()
   expect(screen.getByText('步驟 2／2')).toBeInTheDocument()
-  expect(screen.getByText('輸入完全相同的帳號後，才能永久刪除。')).toBeInTheDocument()
+  expect(screen.getByText('輸入完全相同的使用者名稱後，才能永久刪除。')).toBeInTheDocument()
   expect(input).not.toHaveAttribute('aria-invalid', 'true')
 
   fireEvent.change(input, { target: { value: 'Teache' } })
 
   expect(input).toHaveAttribute('aria-invalid', 'true')
-  expect(screen.getByText('帳號不一致，請再次確認使用者帳號')).toBeInTheDocument()
+  expect(screen.getByText('使用者名稱不一致，請再次確認')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '永久刪除帳號' })).toBeDisabled()
 })
 

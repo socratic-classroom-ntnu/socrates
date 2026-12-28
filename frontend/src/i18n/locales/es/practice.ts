@@ -30,7 +30,7 @@ export default {
   inProgress: 'En curso',
   completed: 'Completado',
   tomorrow: 'Vuelve mañana',
-  quotaUsed: 'Ya usaste los {{limit}} prácticas nuevas de hoy. Vuelve mañana; puedes continuar tus prácticas anteriores.',
+  quotaUsed: 'Ya usaste las {{limit}} prácticas nuevas de hoy. Vuelve mañana; puedes continuar tus prácticas anteriores.',
   loading: 'Cargando mis prácticas…',
   loadFailed: 'No se cargaron tus prácticas.',
   pickerTitle: 'Elige un tema para conversar',

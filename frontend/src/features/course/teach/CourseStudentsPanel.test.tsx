@@ -74,7 +74,7 @@ test('lists students in the order the server gives, with guest tags and dashes (
   ])
   expect(within(rowOf('安靜的貓頭鷹')).getAllByRole('cell')[1]).toHaveTextContent('—')
   expect(within(rowOf('小美')).getAllByRole('cell')[1]).toHaveTextContent('mei.lin@example.edu')
-  for (const header of ['名稱', '電子郵件', '加入日期', '最近活動', '活動進度']) {
+  for (const header of ['名稱', 'Email', '加入日期', '最近活動', '活動進度']) {
     expect(screen.getByRole('columnheader', { name: header })).toBeInTheDocument()
   }
 })

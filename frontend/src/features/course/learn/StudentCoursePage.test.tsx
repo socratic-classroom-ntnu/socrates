@@ -19,6 +19,7 @@ const card = (id: string, status: 'open' | 'scheduled' | 'ended', title: string)
   id, title, status, 
   starts_at: status === 'scheduled' ? now + 3600 : now - 7200,
   ends_at: status === 'ended' ? now - 60 : now + 86400,
+  progress: 'not_started',
 })
 const items = [
   card('o1', 'open', '第三週倫理討論'), card('o2', 'open', '說謊可以嗎？'),
@@ -174,11 +175,35 @@ test('the phone top bar goes back to home', async () => {
   expect(back).toHaveAttribute('href', '/')
 })
 
-test('shows the description, and the original name under a translated one', async () => {
+test('a translated course name shows its original only when asked for', async () => {
   open({ name: 'Introducción a la filosofía', original_name: '哲學導論', intro: 'Leemos dilemas\ny discutimos.' })
   expect(await screen.findByRole('heading', { level: 1, name: 'Introducción a la filosofía' })).toBeInTheDocument()
-  expect(screen.getByText('原名：哲學導論')).toBeInTheDocument()
+  expect(screen.queryByText(/哲學導論$/, { selector: 'p' })).toBeNull()
   expect(screen.getByText(/Leemos dilemas/)).toHaveClass('learn-intro')
+  fireEvent.click(screen.getByRole('button', { name: '看原文' }))
+  expect(screen.getByText('原名：哲學導論')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '看譯文' }))
+  expect(screen.queryByText('原名：哲學導論')).toBeNull()
+})
+
+test('one press shows the original of both the course name and its introduction', async () => {
+  open({ name: 'Ética', original_name: '倫理學', intro: 'Un curso de ética', original_intro: '倫理課', intro_origin: 'ai', intro_lang: 'es', original_intro_lang: 'zh-Hant' })
+  await screen.findByText('Un curso de ética')
+  expect(screen.queryByText('原名：倫理學')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '看原文' }))
+  expect(screen.getByText('原名：倫理學')).toBeInTheDocument()
+  expect(screen.getByText('倫理課')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '看原文' })).toBeNull()
+})
+
+test.each([
+  ['in_progress', '繼續'],
+  ['completed', '查看'],
+])('an open activity the student has %s is not offered as a new start', async (progress, label) => {
+  open({}, [{ ...card('o1', 'open', '第三週倫理討論'), progress }])
+  const region = await screen.findByRole('region', { name: '進行中' })
+  expect(within(region).getByRole('link', { name: new RegExp('^' + label) })).toHaveAttribute('href', '/learn/activities/o1')
+  expect(within(region).queryByRole('link', { name: /開始/ })).toBeNull()
 })
 
 test('an empty description and an untranslated name add nothing', async () => {

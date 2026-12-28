@@ -193,7 +193,7 @@ def lists(db, account: Account) -> dict:
     )
     # Everyone reads course names in their own language; a teacher also gets what they wrote.
     studied = activity_service.course_summaries(
-        db, [course.id for course in learning], at, account.locale or "zh-Hant"
+        db, [course.id for course in learning], at, account.locale or "zh-Hant", account.id
     )
     names = translations.only_translated(
         db,

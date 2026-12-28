@@ -68,6 +68,7 @@ module = [
     "app.modules.course_management.translation_routes",
     "app.modules.llm_runtime.translation",
     "app.modules.solo_activity.analysis",
+    "app.modules.solo_activity.card_progress",
     "app.modules.solo_activity.enrollment_records",
     "app.modules.solo_activity.practice",
     "app.modules.solo_activity.progress",

@@ -913,6 +913,16 @@
             "title": "Ends At",
             "type": "number"
           },
+          "progress": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "completed"
+            ],
+            "title": "Progress",
+            "type": "string"
+          },
           "starts_at": {
             "title": "Starts At",
             "type": "number"
@@ -1280,6 +1290,16 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "progress": {
+            "default": "not_started",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "completed"
+            ],
+            "title": "Progress",
             "type": "string"
           },
           "starts_at": {

@@ -16,7 +16,7 @@ export default {
   optionCount: "{{count}} 个选项",
   closePreview: "关闭预览",
   pager: {
-    label: "题库分页",
+    label: "题库标签页",
     prev: "上一页",
     next: "下一页",
     page: "第 {{current}}／{{pages}} 页",
@@ -130,8 +130,8 @@ export default {
     groupSession: "组别讨论",
     wholeClass: "整班课堂",
     aiTitle: "本课程的 AI 设置",
-    aiLead: "一般课堂可沿用帐号预设模型。需要调整时，再展开进阶设置。",
-    aiLink: "前往帐号 AI 连线设置 →",
+    aiLead: "一般课堂可沿用账号预设模型。需要调整时，再展开高级设置。",
+    aiLink: "前往账号 AI 连接设置 →",
     aiAdvanced: "进阶设置：模型与使用额度",
   },
 };

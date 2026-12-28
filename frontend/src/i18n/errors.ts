@@ -62,6 +62,8 @@ const MATERIAL_CODES = new Set([
 /** New pages translate errors by code and status only; a backend sentence (often Chinese) is never shown. */
 export function errorMessage(t: Translate, error: unknown, namespace = 'common'): string {
   if (!(error instanceof ApiError)) return t('common:errors.generic');
+  // Status 0: the request never got an answer.
+  if (error.status === 0) return t('common:errors.network');
   // 錯誤碼有自己的句子就用它；429 的通用說法只是沒有句子時的退路
   if (typeof error.detail === 'string' && COMMON_CODES.has(error.detail)) return t(`common:errors.${error.detail}`);
   if (error.status === 429) return t('common:errors.RATE_LIMITED');

@@ -6,6 +6,7 @@ export default {
     completed: 'Completado', completedNext: 'Completaste esta actividad. Puedes volver a ver tu resumen final.',
     back: 'Cursos', breadcrumbLabel: 'Ruta del curso', notFound: 'No encontramos esta actividad', home: 'Volver al inicio',
     status: 'Estado', opensAt: 'Abre el', openUntil: 'Abierta hasta',
+    endedAt: 'Terminó',
     statuses: { scheduled: 'Aún no abre', open: 'En curso', ended: 'Finalizada' },
     progress: 'Tu progreso', scenarioNumber: 'Escenario {{number}}', review: 'Repaso y reflexión final',
     backToCourse: 'Volver al curso',

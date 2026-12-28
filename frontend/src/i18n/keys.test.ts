@@ -113,8 +113,33 @@ test('a teacher name that already carries the title is not titled twice', () => 
 });
 
 test('zh-Hans uses one mainland word for each of these, not the Taiwan one', () => {
-  const words = { 网路: '网络', 搜寻: '搜索', 储存: '保存', 贴上: '粘贴', 设定: '设置', 建立: '创建' };
+  const words = { 网路: '网络', 搜寻: '搜索', 储存: '保存', 贴上: '粘贴', 设定: '设置', 建立: '创建', 栏位: '字段', 载入: '加载', 帐号: '账号', 字元: '字符', 连线: '连接' };
   for (const ns of NAMESPACES) for (const value of flatValues(resources['zh-Hans'][ns])) {
     expect({ value, found: Object.keys(words).filter(word => value.includes(word)) }).toEqual({ value, found: [] });
   }
+});
+
+test('one punctuation style and one form of address inside Chinese text', () => {
+  for (const locale of ['zh-Hant', 'zh-Hans'] as const) for (const ns of NAMESPACES) for (const value of flatValues(resources[locale][ns])) {
+    expect(value).not.toContain('您');
+    if (locale === 'zh-Hans') expect({ value, mixed: value.includes('「') && value.includes('“') }).toEqual({ value, mixed: false });
+  }
+});
+
+test('spanish uses one word for the teacher and one for the API key', () => {
+  for (const ns of NAMESPACES) for (const value of flatValues(resources.es[ns])) expect(value).not.toMatch(/profesor|clave API/i);
+});
+
+test('the teacher breadcrumbs name the home page as its title does', () => {
+  for (const locale of LOCALES) {
+    const { home, editor, teach } = resources[locale] as unknown as {
+      home: { teach: { title: string } }; editor: { crumb: string }; teach: { transcript: { crumb: { home: string } } };
+    };
+    expect([locale, editor.crumb, teach.transcript.crumb.home]).toEqual([locale, home.teach.title, home.teach.title]);
+  }
+});
+
+test('a student’s view is called a stance in english wherever it is labelled', () => {
+  const { solo } = resources.en as unknown as { solo: unknown };
+  for (const value of flatValues(solo)) expect(value).not.toMatch(/\bposition\b/i);
 });

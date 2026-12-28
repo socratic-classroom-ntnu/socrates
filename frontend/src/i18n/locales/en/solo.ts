@@ -6,6 +6,7 @@ export default {
     completed: 'Completed', completedNext: 'You have completed this activity. You can look back at your final summary.',
     back: 'Courses', breadcrumbLabel: 'Course path', notFound: 'Activity not found', home: 'Back to home',
     status: 'Status', opensAt: 'Opens at', openUntil: 'Open until',
+    endedAt: 'Ended',
     statuses: { scheduled: 'Not open yet', open: 'In progress', ended: 'Ended' },
     progress: 'Your progress', scenarioNumber: 'Scenario {{number}}', review: 'Review and final reflection',
     backToCourse: 'Back to the course',
@@ -71,9 +72,9 @@ export default {
   },
   revise: {
     echoTitle: 'You felt this summary was not quite right',
-    ask: 'Thank you for saying so; I did not quite get it. Which part does not sound like you: the position, the reason, or the conditions? Say it in your own words.',
+    ask: 'Thank you for saying so; I did not quite get it. Which part does not sound like you: the stance, the reason, or the conditions? Say it in your own words.',
     quickLabel: 'What is off? (Choose one)', quickPrompt: 'What is off?',
-    quickPosition: 'The position is off', quickReason: 'The reason is off', quickConditions: 'The conditions are off', quickChanged: 'I actually changed my mind',
+    quickPosition: 'The stance is off', quickReason: 'The reason is off', quickConditions: 'The conditions are off', quickChanged: 'I actually changed my mind',
     selectedHint: '“{{option}}” is selected. Select it again to cancel. After you send, Socrates will ask at least one more question about that part before summarizing again.',
     label: 'Say what is off',
   },
@@ -102,7 +103,7 @@ export default {
     noNextScenario: 'The next scenario could not be prepared this time, so your thinking so far is summed up now. Everything you confirmed is saved.',
     title: 'I tried to sum up your whole line of thought. Is this right?', subtitle: 'Socrates wrote this from the views you confirmed; you decide whether it is right',
     points: 'Summary', trajectory: 'Line of thought', step: 'Scenario {{number}}', shift: 'Why it changed: {{reason}}',
-    position: 'Your final position', style: 'What you often judge by', question: 'A question to explore further', quote: 'You said: “{{quote}}”',
+    position: 'Your final stance', style: 'What you often judge by', question: 'A question to explore further', quote: 'You said: “{{quote}}”',
     // Two questions: first whether the summary is right (revise, confirm); once confirmed, whether to talk on (O10).
     revise: 'Not quite', confirm: 'Yes, confirm', talkAsk: 'Want to talk some more?', talkMore: 'Talk more',
     download: 'Download conversation and summary', downloadFailed: 'The download failed. Please try again.',

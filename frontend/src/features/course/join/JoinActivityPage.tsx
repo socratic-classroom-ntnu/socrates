@@ -12,6 +12,8 @@ import { GuestClosedCard } from '../../auth/GuestPanels'
 import { ChalkCard, JoinLayout } from '../../auth/JoinLayout'
 
 type Preview = components['schemas']['ActivityJoinPreview']
+/** What the button says to a student already in the course, by how far they got. */
+const ACTION = { not_started: 'activity.start', in_progress: 'activity.continue', completed: 'activity.view' } as const
 
 /** J2m／J2m-s: an activity QR. Joining the activity also enrolls in its course. */
 export function JoinActivityPage() {
@@ -86,7 +88,7 @@ export function JoinActivityPage() {
       </Field>}
       {canJoin
         ? <Button type="submit" variant="primary" className="join-sheet__submit" disabled={busy || !displayName.trim()}>
-            {status === 'open' ? (enrolled ? t('activity.start') : t('activity.joinAndStart')) : t('activity.joinCourse')}<span aria-hidden="true">→</span>
+            {status === 'open' ? (enrolled ? t(ACTION[data.progress]) : t('activity.joinAndStart')) : t('activity.joinCourse')}<span aria-hidden="true">→</span>
           </Button>
         : <ButtonLink variant="primary" className="join-sheet__submit" to={enrolled ? `/learn/courses/${data.course_id}` : '/'}>
             {enrolled ? t('activity.toCourse') : t('activity.home')}

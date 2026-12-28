@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -5,7 +6,7 @@ import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { useShellBack } from '../../../shared/shellContext'
 import { nextChange, useReloadAt } from '../../../shared/useReloadAt'
 import { useIsPhone } from '../../../shared/useIsPhone'
-import { TranslatedText } from '../../../components/TranslatedText'
+import { OriginalToggle, TranslatedText } from '../../../components/TranslatedText'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
@@ -17,6 +18,8 @@ type List = components['schemas']['ActivityStudentList']
 type Card = components['schemas']['ActivityStudentCard']
 type Status = Card['status']
 type Filter = 'all' | Status
+/** An open activity's button, by how far this student got in it. */
+const ACTION = { not_started: 'start', in_progress: 'continue', completed: 'view' } as const
 const SECTIONS: Status[] = ['open', 'scheduled', 'ended']
 const isFilter = (value: string | null): value is Filter => value === 'all' || SECTIONS.includes(value as Status)
 
@@ -32,6 +35,9 @@ export function StudentCoursePage() {
   const [params, setParams] = useSearchParams()
   const raw = params.get('filter')
   const filter: Filter = isFilter(raw) ? raw : 'all'
+  // 看原文：課程名稱與介紹一起換
+  const [original, setOriginal] = useState(false)
+  const toggleOriginal = () => setOriginal(value => !value)
   // 手機頂部列「‹ 首頁」（S5m，P33）：首頁已經沒有課程分頁
   useShellBack('/', t('shell:nav.home'))
 
@@ -48,6 +54,7 @@ export function StudentCoursePage() {
 
   const data = course.data
   const items = list.data.items
+  const hasIntro = Boolean(data.intro.trim())
   const date = (seconds: number, style: Parameters<typeof formatDateTime>[2]) => formatDateTime(seconds, locale, style)
   const count = (key: Filter) => key === 'all' ? items.length : items.filter(item => item.status === key).length
   const shown = SECTIONS.filter(status => filter === 'all' || filter === status)
@@ -62,13 +69,13 @@ export function StudentCoursePage() {
         <span className="learn-card__chevron" aria-hidden="true">›</span>
       </Link>
     </article>
-    // The title link stretches over the whole card; the start button sits above it.
+    // The title link stretches over the whole card; its button sits above it.
     return <article key={card.id} className="learn-card learn-card--open">
       <h3 className="learn-card__title"><Link className="learn-card__stretch" to={`/learn/activities/${card.id}`}>{card.title}</Link></h3>
       <div className="learn-card__content">
         <span className="learn-card__meta">{t('openUntil', { end: date(card.ends_at, 'weekdayDateTime') })}</span>
       </div>
-      <ButtonLink variant="outline" className="learn-card__start" to={`/learn/activities/${card.id}`}>{t('start')}<span aria-hidden="true">→</span></ButtonLink>
+      <ButtonLink variant="outline" className="learn-card__start" to={`/learn/activities/${card.id}`}>{t(ACTION[card.progress])}<span aria-hidden="true">→</span></ButtonLink>
     </article>
   }
 
@@ -79,8 +86,9 @@ export function StudentCoursePage() {
           <Link to="/?tab=learn">{t('breadcrumb')}</Link> <span aria-hidden="true">/</span> <span aria-current="page">{data.name}</span>
         </nav>}
         <h1>{data.name}</h1>
-        {/* 老師口頭講的、課表上寫的是原名 */}
-        {data.original_name && <span className="learn-head__meta">{t('originalName', { name: data.original_name })}</span>}
+        {/* 老師口頭講的、課表上寫的是原名：按「看原文」才出現。介紹也是譯文時用介紹下面那一顆 */}
+        {original && data.original_name && <span className="learn-head__meta">{t('originalName', { name: data.original_name })}</span>}
+        {data.original_name && !(hasIntro && data.original_intro) && <OriginalToggle shown={original} onToggle={toggleOriginal} />}
         <span className="learn-head__meta">{t('teacher', { name: data.teacher_name })}</span>
       </div>
       {/* 手機稿沒有代碼框 */}
@@ -89,9 +97,9 @@ export function StudentCoursePage() {
         <CopyButton text={data.code} label={t('copyCode')} iconOnly tone="quiet" />
       </div>}
     </header>
-    {data.intro.trim() && <div className="learn-about">
+    {hasIntro && <div className="learn-about">
       <TranslatedText className="learn-intro" text={data.intro} original={data.original_intro} origin={data.intro_origin}
-        textLang={data.intro_lang} originalLang={data.original_intro_lang} />
+        textLang={data.intro_lang} originalLang={data.original_intro_lang} shown={original} onToggle={toggleOriginal} />
     </div>}
     {items.length === 0 ? <p className="learn-empty">{t('nothing')}</p> : <>
       <ChipGroup label={t('filterLabel')} className="learn-chips">

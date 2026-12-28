@@ -49,6 +49,22 @@ class EnrollmentRecordHook(Protocol):
     def remove(self, db: Session, course_id: str, account_id: str) -> None: ...
 
 
+# How far this student has got in an activity: what its button says (開始／繼續／查看).
+ActivityProgress = Literal["not_started", "in_progress", "completed"]
+
+
+class ActivityProgressHook(Protocol):
+    """What the module that keeps students' answers provides so a student's activity cards can
+    say how far they got (the app shell registers it with activities.register_progress_hook).
+
+    progress: the activities of ``activity_ids`` this account has begun; the others are left out.
+    """
+
+    def progress(
+        self, db: Session, account_id: str, activity_ids: list[str]
+    ) -> dict[str, ActivityProgress]: ...
+
+
 class ActivityTimes(Protocol):
     # Read-only members so ORM rows (SQLAlchemy Mapped descriptors) satisfy the protocol too.
     @property
@@ -374,6 +390,7 @@ class ActivityStudentCard(Strict):
     status: Literal["scheduled", "open", "ended"]
     starts_at: float
     ends_at: float
+    progress: ActivityProgress = "not_started"
 
 
 class ActivityTeacherList(Strict):
@@ -398,6 +415,7 @@ class ActivityJoinPreview(Strict):
     already_enrolled: bool
     default_display_name: str
     allow_guest: bool
+    progress: ActivityProgress = "not_started"
 
 
 class ActivityJoin(Strict):

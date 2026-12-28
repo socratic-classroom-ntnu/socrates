@@ -8,6 +8,7 @@ const common: Shape<typeof zhHant> = {
   translation: { original: '原文', ai: '机器翻译', edited: '翻译', originalName: '原文：{{name}}', showOriginal: '看原文', showTranslation: '看译文' },
   copied: '已复制',
   copyFailed: '无法复制',
+  staleLanguage: { message: '有些内容还没换成新的语言。', retry: '再试一次' },
   sessionSwitched: {
     message: '这个浏览器在其他标签页登录、退出或切换了账号，这个标签页的登录状态已过期，请刷新页面。还没发送的内容请先复制下来。',
     reload: '刷新',
@@ -59,6 +60,7 @@ const common: Shape<typeof zhHant> = {
     GUEST_JOIN_DISABLED: '这门课目前不开放免注册加入，请登录或注册后再加入。',
     invalidInput: '有字段内容不符合格式，请检查后再试。',
     server: '服务器暂时无法处理，请稍后再试。',
+    network: '连不上服务器，请检查网络连接后再试。',
     generic: '操作没有完成，请稍后再试。',
   },
   comingSoon: {

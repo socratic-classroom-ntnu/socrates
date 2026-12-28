@@ -106,7 +106,7 @@ export function SoloActivityPage() {
         <dl className="solo-activity__facts">
           <div><dt>{t('activity.status')}</dt><dd><span className={`solo-activity__status solo-activity__status--${data.status}`}>{t(`activity.statuses.${data.status}`)}</span></dd></div>
           {scheduled && data.starts_at !== null && <div><dt>{t('activity.opensAt')}</dt><dd>{formatDateTime(data.starts_at, locale, 'weekdayDateTime')}</dd></div>}
-          {!practice && <div><dt>{t('activity.openUntil')}</dt><dd>{formatDateTime(data.ends_at, locale, 'weekdayDateTime')}</dd></div>}
+          {!practice && <div><dt>{t(data.status === 'ended' ? 'activity.endedAt' : 'activity.openUntil')}</dt><dd>{formatDateTime(data.ends_at, locale, 'weekdayDateTime')}</dd></div>}
         </dl>
         <section className="solo-activity__progress" aria-labelledby="solo-activity-progress">
           <h2 id="solo-activity-progress">{t('activity.progress')}</h2>
@@ -143,7 +143,7 @@ export function SoloActivityPage() {
         {brief && !completed && data.status === 'ended' && <p className="solo-activity__closed">{t('activity.endedReadOnly')}</p>}
         {(brief || data.status === 'open')
           ? <button className="solo-activity__cta" type="button" disabled={starting} onClick={start}>
-            {brief ? t(data.status === 'ended' ? 'activity.viewRecord' : 'activity.continue') : t('activity.start')}
+            {brief ? t(completed || data.status === 'ended' ? 'activity.viewRecord' : 'activity.continue') : t('activity.start')}
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </button>
           : <p className="solo-activity__closed">{t(scheduled ? 'activity.opensByItself' : 'activity.closed')}</p>}

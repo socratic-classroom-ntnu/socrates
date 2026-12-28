@@ -8,6 +8,7 @@ const common: Shape<typeof zhHant> = {
   translation: { original: 'Original', ai: 'Traducción automática', edited: 'Traducción', originalName: 'Original: {{name}}', showOriginal: 'Ver original', showTranslation: 'Ver traducción' },
   copied: 'Copiado',
   copyFailed: 'No se pudo copiar',
+  staleLanguage: { message: 'Parte del texto sigue en el idioma anterior.', retry: 'Reintentar' },
   sessionSwitched: {
     message: 'En otra pestaña de este navegador se inició sesión, se cerró sesión o se cambió de cuenta, así que la sesión de esta pestaña ha caducado. Vuelve a cargar la página. Antes, copia lo que aún no hayas enviado.',
     reload: 'Volver a cargar',
@@ -59,6 +60,7 @@ const common: Shape<typeof zhHant> = {
     GUEST_JOIN_DISABLED: 'Este curso no permite unirse sin cuenta por ahora. Inicia sesión o regístrate para unirte.',
     invalidInput: 'Algunos campos no tienen el formato correcto. Revísalos e inténtalo de nuevo.',
     server: 'El servidor no puede procesar esto ahora. Inténtalo más tarde.',
+    network: 'No se ha podido conectar con el servidor. Comprueba tu conexión a internet e inténtalo de nuevo.',
     generic: 'No se pudo completar. Inténtalo más tarde.',
   },
   comingSoon: {

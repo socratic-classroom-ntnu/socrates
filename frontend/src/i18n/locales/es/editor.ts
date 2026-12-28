@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const editor: Shape<typeof zhHant> = {
   titleNew: 'Nueva actividad',
   titleEdit: 'Editar actividad',
-  crumb: 'Mis clases',
+  crumb: 'Mis cursos',
   actions: {
     cancel: 'Cancelar',
     saveToList: 'Guardar en la lista',

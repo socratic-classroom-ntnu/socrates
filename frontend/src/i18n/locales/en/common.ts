@@ -8,6 +8,7 @@ const common: Shape<typeof zhHant> = {
   translation: { original: 'Original', ai: 'Machine translation', edited: 'Translation', originalName: 'Original: {{name}}', showOriginal: 'Show original', showTranslation: 'Show translation' },
   copied: 'Copied',
   copyFailed: 'Couldn\'t copy',
+  staleLanguage: { message: 'Some text is still in the previous language.', retry: 'Try again' },
   sessionSwitched: {
     message: 'Someone signed in, signed out or switched accounts in another tab of this browser, so this tab\'s session has expired. Please reload the page. Copy anything you haven\'t sent yet first.',
     reload: 'Reload',
@@ -59,6 +60,7 @@ const common: Shape<typeof zhHant> = {
     GUEST_JOIN_DISABLED: 'This course does not allow joining without an account right now. Log in or register to join.',
     invalidInput: 'Some fields are not in the right format. Please check and try again.',
     server: 'The server cannot handle this right now. Please try again later.',
+    network: 'Could not reach the server. Check your internet connection and try again.',
     generic: 'That did not go through. Please try again later.',
   },
   comingSoon: {

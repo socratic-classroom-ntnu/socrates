@@ -21,4 +21,8 @@ describe('errorMessage', () => {
   ])('%s has its own sentence', (code, status, text) => {
     expect(errorMessage(t, new ApiError(status, code))).toBe(text)
   })
+
+  test('a request that got no answer points to the connection', () => {
+    expect(errorMessage(t, new ApiError(0, 'Network Error'))).toBe('連不上伺服器，請檢查網路連線後再試。')
+  })
 })

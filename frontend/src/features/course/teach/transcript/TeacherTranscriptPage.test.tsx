@@ -32,7 +32,7 @@ describe('the page', () => {
     open(transcript({ attempt: talking() }))
     const view = await page()
     const crumb = within(view).getByRole('navigation', { name: '頁面路徑' })
-    expect(within(crumb).getByRole('link', { name: '我教的課' })).toHaveAttribute('href', '/?tab=teach')
+    expect(within(crumb).getByRole('link', { name: '我的課程' })).toHaveAttribute('href', '/?tab=teach')
     expect(await within(crumb).findByRole('link', { name: '科技倫理' })).toHaveAttribute('href', '/teach/courses/c-1')
     expect(within(crumb).getByRole('link', { name: '第三週倫理討論' })).toHaveAttribute('href', '/teach/activities/a-1')
     expect(within(crumb).getByText('即時狀況')).not.toHaveAttribute('href')

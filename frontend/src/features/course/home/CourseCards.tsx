@@ -7,6 +7,8 @@ import { shownName } from '../reading'
 
 type Teaching = components['schemas']['CourseTeachingCard']
 type Learning = components['schemas']['CourseLearningCard']
+/** The open activity's button, by how far this student got in it. */
+const ACTION = { not_started: 'learning.start', in_progress: 'learning.continue', completed: 'learning.view' } as const
 
 const BOOK = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z" /></svg>
 const CHEVRON = <span className="course-card__chevron" aria-hidden="true">›</span>
@@ -38,7 +40,7 @@ export function TeachingCard({ course, phone }: { course: Teaching; phone: boole
   </article>
 }
 
-/** H1 我的課程 (a student's): the whole card opens the course; computers also get a 「開始」 button for an open activity, phones none. */
+/** H1 我的課程 (a student's): the whole card opens the course; computers also get a 開始／繼續／查看 button for an open activity, phones none. */
 export function LearningCard({ course, phone }: { course: Learning; phone: boolean }) {
   const { t, locale } = useT('home')
   const h = course.highlight
@@ -84,7 +86,7 @@ export function LearningCard({ course, phone }: { course: Learning; phone: boole
     <div className="course-card__content">{body}</div>
     <div className="course-card__actions">
       {h?.status === 'open'
-        ? <ButtonLink variant="primary" className="course-card__button" to={`/learn/activities/${h.id}`}>{t('learning.start')}<span aria-hidden="true">→</span></ButtonLink>
+        ? <ButtonLink variant="primary" className="course-card__button" to={`/learn/activities/${h.id}`}>{t(ACTION[h.progress])}<span aria-hidden="true">→</span></ButtonLink>
         // 畫布 M2：沒有進行中活動的卡片右下是「進入課程 →」（整張卡也能點，這是看得見的入口）
         : <Link className="course-card__enter" to={`/learn/courses/${course.id}`}>{t('learning.enter')}<span aria-hidden="true">→</span></Link>}
     </div>

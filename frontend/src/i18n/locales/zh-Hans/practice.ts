@@ -6,7 +6,7 @@ export default {
   deleteDialog: {
     title: '删除练习',
     question: '确定要删除练习“{{title}}”吗？',
-    body: '删除后，这笔练习会从列表移除，也无法再打开。已使用的额度也不会退还。',
+    body: '删除后，这次练习会从列表移除，也无法再打开。已使用的额度也不会退还。',
     confirm: '确认删除',
   },
   deleteFailed: '练习未能删除，请重试。',

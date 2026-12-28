@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const editor: Shape<typeof zhHant> = {
   titleNew: '新建活动',
   titleEdit: '编辑活动',
-  crumb: '我教的课',
+  crumb: '我的课程',
   actions: {
     cancel: '取消',
     saveToList: '保存到活动列表',
@@ -44,7 +44,7 @@ const editor: Shape<typeof zhHant> = {
     lockedUnsaved: '已经有学生开始作答，这次改的题目没有存进去。下面是学生看到的版本。按「复制为新活动」，会带上你刚写的题目。',
     endedUnsaved: '活动已经结束，这次改的题目没有存进去。按「复制为新活动」，会带上你刚写的题目。',
     detailsUnsaved: '活动名称或结束时间的修改还没保存，请再按一次「保存更改」。',
-    stale: '活动状态已经改变，已重新整理',
+    stale: '活动状态已经改变，已刷新',
     noReasons: '已发布，但这次没有产生立场与理由。',
     draftChanged: '没有发布：等待期间内容又改过了。这里是最新的草稿，请确认后再发布一次。',
     notFound: '找不到这个活动',
@@ -135,7 +135,7 @@ const editor: Shape<typeof zhHant> = {
     endBeforeStart: '结束时间要晚于开始时间',
     endPast: '结束时间已经过了',
     startPast: '开始时间已经过了；要立刻开放，请选「创建后立刻开放」',
-    summary: '部分栏位尚未填写',
+    summary: '部分内容尚未填写',
     missing: '还没填',
     beforeStart: '要晚于开始时间',
     past: '已经过了',

@@ -21,6 +21,9 @@ export function ViewpointCard({ view, pending, confirming = false, onConfirm, on
   const { t } = useT('solo')
   const summary = view.candidate_summary
   const askRef = useShowTitle(`viewpoint|${view.summary_digest ?? ''}`)
+  const preparing = <Preparing text={t('viewpoint.preparing')} socrates={t('timeline.socrates')} mark={t('timeline.socratesMark')} />
+  // Confirmed, and the next scenario is still being written: also what a reloaded page shows.
+  if (view.writing_next_scenario) return preparing
   if (!summary) return null
 
   const key = principleKey(view.principle_hint)
@@ -62,7 +65,7 @@ export function ViewpointCard({ view, pending, confirming = false, onConfirm, on
         </button>}
       </div>}
     </section>
-    {confirming && <Preparing text={t('viewpoint.preparing')} socrates={t('timeline.socrates')} mark={t('timeline.socratesMark')} />}
+    {confirming && preparing}
   </>
 }
 

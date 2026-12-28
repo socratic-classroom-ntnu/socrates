@@ -15,6 +15,12 @@ export const AFTER_SUMMARY_STATES: ReadonlyArray<SoloAttemptView['state']> = ['t
 /** States after the last scenario: the review and its final summary (O6) replace the composer. */
 export const REVIEW_STATES: ReadonlyArray<SoloAttemptView['state']> = ['reviewing', 'awaiting_reflection_prompt', 'reflecting', 'completed', ...AFTER_SUMMARY_STATES]
 
+/** Whether the review is on screen. While the next scenario is being written the attempt is already
+ * `reviewing` on the server, but the dialogue goes on. */
+export function inReview(view: Pick<SoloAttemptView, 'state' | 'writing_next_scenario'>): boolean {
+  return !view.writing_next_scenario && REVIEW_STATES.includes(view.state)
+}
+
 export function isDeletedPracticeActivity(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404 && error.detail === 'PRACTICE_ACTIVITY_DELETED'
 }

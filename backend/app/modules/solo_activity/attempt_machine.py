@@ -212,6 +212,8 @@ def actions_for(a: AttemptState, now: float, activity_ended: bool = False) -> li
     state the attempt was left in: the student may only read what they wrote."""
     if activity_ended:
         return []
+    if writing_next_scenario(a, now):
+        return []
     if a.state in ("awaiting_tutor", "awaiting_reflection_prompt", "awaiting_after_summary"):
         stale = a.pending_since is not None and now - a.pending_since > STALE_SECONDS
         retry_action: SoloAction = (
@@ -433,6 +435,26 @@ def wants_extension(a: AttemptState) -> bool:
     return not should_conclude(confirmed, shifted_in_latest=current.last_shift_turn is not None)
 
 
+def write_next_scenario(a: AttemptState, now: float) -> AttemptState:
+    """The scenario ``wants_extension`` asks for is being written: until it is stored, or given up,
+    the review is not offered. The attempt stays ``reviewing``; ``pending_key`` marks the wait and
+    names the one call whose scenario may be stored."""
+    if not wants_extension(a):
+        raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)
+    key = f"{a.attempt_id}:scenario:{a.scenario_count}"
+    return replace(a, pending_key=key, pending_since=now, notice=None)
+
+
+def writing_next_scenario(a: AttemptState, now: float) -> bool:
+    """Whether the next scenario is still being written. A mark not renewed for STALE_SECONDS has
+    lost its writer (the process died), and the attempt is an ordinary review again."""
+    return (
+        a.state == "reviewing"
+        and a.pending_since is not None
+        and now - a.pending_since <= STALE_SECONDS
+    )
+
+
 def extend(
     a: AttemptState,
     scenario_id: str,
@@ -452,7 +474,12 @@ def extend(
         scenario_id, text, change=change, sources=sources, generated_by=generated_by, lead=lead
     )
     return replace(
-        a, state="answering", scenario_index=a.scenario_index + 1, progress=(*a.progress, added)
+        a,
+        state="answering",
+        scenario_index=a.scenario_index + 1,
+        progress=(*a.progress, added),
+        pending_key=None,
+        pending_since=None,
     )
 
 
@@ -518,10 +545,10 @@ def next_scenario(a: AttemptState) -> AttemptState:
     return replace(a, state="answering", scenario_index=a.scenario_index + 1)
 
 
-def submit_review(a: AttemptState) -> AttemptState:
+def submit_review(a: AttemptState, now: float = 0.0) -> AttemptState:
     """After the last confirmed scenario the review is sent and the attempt is completed."""
-    _require(a, "submit_review")
-    return replace(a, state="completed")
+    _require(a, "submit_review", now)
+    return replace(a, state="completed", pending_key=None, pending_since=None)
 
 
 # ---- the final summary (O6) ---------------------------------------------------------------

@@ -61,6 +61,8 @@ function detailsChanged(form: ActivityForm, view: View): boolean {
 
 const nowSeconds = () => Date.now() / 1000
 const AI_HIGHLIGHT_MS = 2400
+// The end time offered when the teacher picks the day the activity starts.
+const END_DEFAULT_AHEAD_MINUTES = 60
 /** How long the server keeps a material no activity has yet (backend materials.py UNATTACHED_SECONDS). */
 const UNATTACHED_MS = 2 * 24 * 60 * 60 * 1000
 
@@ -800,7 +802,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
               </fieldset>
               <fieldset className="editor-window__end">
                 <legend>{t('fields.end')}<RequiredMark /></legend>
-                <DateTimeField id="end" label={t('fields.end')} value={form.end} readOnly={frozen} invalid={Boolean(fieldError('end'))}
+                <DateTimeField id="end" label={t('fields.end')} value={form.end} defaultAhead={END_DEFAULT_AHEAD_MINUTES} readOnly={frozen} invalid={Boolean(fieldError('end'))}
                   describedBy={describedBy(fieldError('end') && 'end-error', !readonlyAll && 'editor-window-hint')}
                   min={form.start.mode === 'at' && form.start.date && form.start.time ? form.start : undefined}
                   onChange={value => change({ ...form, end: value })} />

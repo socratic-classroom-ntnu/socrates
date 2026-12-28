@@ -290,6 +290,9 @@ class SoloAttemptView(View):
     # The review began because the next scenario could not be written, not because every scenario
     # was done: the page tells the student.
     next_scenario_failed: bool
+    # The last scenario is confirmed and the next one is still being written: state is reviewing
+    # but the review has not begun, and no action is offered until the scenario is there.
+    writing_next_scenario: bool
     # Every message after the confirmed final summary is used. No action is offered once the
     # activity has ended either, so available_actions alone cannot tell the two apart.
     after_summary_capped: bool

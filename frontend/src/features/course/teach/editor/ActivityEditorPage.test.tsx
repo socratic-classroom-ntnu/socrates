@@ -999,3 +999,30 @@ describe('先試一次 while creating (題庫 3/3)', () => {
     expect(screen.queryByRole('button', { name: '先試一次' })).toBeNull()
   })
 })
+
+describe('picking today', () => {
+  // Taipei or not, both fields are read and written in local time.
+  beforeEach(() => { jest.useFakeTimers({ now: new Date(2026, 9, 9, 14, 20, 30) }) })
+  afterEach(() => { jest.useRealTimers() })
+
+  function pickToday(field: RegExp) {
+    fireEvent.click(screen.getByRole('button', { name: field }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: '選擇日期' })).getByRole('button', { name: '2026年10月9日' }))
+    fireEvent.click(screen.getByRole('button', { name: '確認' }))
+  }
+
+  test('as the end date offers an hour from now, not the next minute', async () => {
+    openNew()
+    await screen.findByLabelText(/^活動名稱/)
+    pickToday(/^結束時間/)
+    expect(screen.getByRole('button', { name: /^結束時間/ })).toHaveTextContent('2026年10月9日15:20')
+  })
+
+  test('as the start date still offers the earliest minute', async () => {
+    openNew()
+    await screen.findByLabelText(/^活動名稱/)
+    fireEvent.click(screen.getByRole('radio', { name: '指定時間' }))
+    pickToday(/^開始時間/)
+    expect(screen.getByRole('button', { name: /^開始時間/ })).toHaveTextContent('2026年10月9日14:21')
+  })
+})

@@ -18,7 +18,7 @@ import { SoloTimeline } from './SoloTimeline'
 import { UnsentText } from './UnsentText'
 import { focusAnswer, useStepFocus } from './useStepFocus'
 import { usePhone } from './materials/usePhone'
-import { AFTER_SUMMARY_STATES, can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
+import { AFTER_SUMMARY_STATES, can, currentScenario, inReview, isDeletedPracticeActivity, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
 import type { VoiceSaid } from './voice/useSoloVoice'
 import { VoiceMode } from './voice/VoiceMode'
@@ -29,6 +29,11 @@ const LOST_READ_TIMEOUT_MS = 10_000
 // setTimeout holds a signed 32-bit delay; a later end time is checked again when the page reloads.
 const MAX_TIMER_MS = 2 ** 31 - 1
 const WAITING_STATES: ReadonlyArray<SoloAttemptView['state']> = ['awaiting_tutor', 'awaiting_reflection_prompt', 'awaiting_after_summary']
+
+/** The server is at work on its own: the page reads the attempt again until it is done. */
+function serverWorking(view: SoloAttemptView): boolean {
+  return view.writing_next_scenario || WAITING_STATES.includes(view.state)
+}
 
 /** A removed course attempt or a soft-deleted private practice. */
 function attemptGone(error: unknown): boolean {
@@ -158,11 +163,11 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   }, [endsAt, reloadActivity, reloadAttempt])
   // Nothing offered and no reply awaited, in an activity last read as open: it may have ended or been
   // deleted meanwhile (while the reply was awaited, say). Read it again, so the page says which.
-  const idle = view !== null && !WAITING_STATES.includes(view.state) && view.available_actions.length === 0
+  const idle = view !== null && !serverWorking(view) && view.available_actions.length === 0
   const readAsOpen = activity.data?.status === 'open'
   useEffect(() => { if (idle && readAsOpen) void reloadActivity() }, [idle, readAsOpen, reloadActivity, view])
   useEffect(() => {
-    if (frame?.still || !view || !WAITING_STATES.includes(view.state) || pendingAction) return
+    if (frame?.still || !view || !serverWorking(view) || pendingAction) return
     const timer = window.setInterval(() => { void attempt.reload() }, 3000)
     return () => window.clearInterval(timer)
   }, [attempt, frame?.still, pendingAction, view])
@@ -319,7 +324,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   // 最後反思, and once the activity has ended. A course activity has both; 我的練習 and 試答 查一查 only.
   const sided = !frame || frame.side === true
   const dock = sided ? <div ref={setDockSlot} className="solo-dock-slot" /> : null
-  const inComposer = !ended && !frame?.still && !REVIEW_STATES.includes(view.state) && composerShown(view)
+  const inComposer = !ended && !frame?.still && !inReview(view) && composerShown(view)
 
   return <main className="solo-dialogue">
     {frame
@@ -366,7 +371,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
       return <SoloSide activityId={frame ? view.activity_id : activityId} ended={ended} scenario={scenario} onTalk={focusAnswer} dockSlot={dockSlot} materials={!frame && !practice} studentName={view.display_name}>{board}</SoloSide>
     })()}>
       <section className="solo-conversation">
-        {REVIEW_STATES.includes(view.state)
+        {inReview(view)
           ? <>
             <SoloTimeline view={view} cardBelow={showsFinalCard(view)} />
             {resumed && frame?.resumedNote && <p className="solo-ended" role="status">{frame.resumedNote}</p>}
@@ -427,7 +432,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
           </>}
         {ended && <p className="solo-ended" role="status">{t('dialogue.ended')}</p>}
         {/* The answer box is gone; what was still in it stays readable, to copy (FinalReview keeps its own). */}
-        {ended && !REVIEW_STATES.includes(view.state) && <UnsentText text={unsentSoloDraft(view)} />}
+        {ended && !inReview(view) && <UnsentText text={unsentSoloDraft(view)} />}
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}
         {actionError && <p className="solo-action-error" role="alert">{errorMessage(t, actionError, 'solo')}</p>}
       </section>

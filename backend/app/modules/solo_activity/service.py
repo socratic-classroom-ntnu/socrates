@@ -18,7 +18,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.modules.ai_providers.service import record_direct_call_audit
 from app.modules.course_management import service as activities
@@ -381,6 +381,7 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
         "final_status": final.status if is_done(a.state) else None,
         "final_revised": final.rejections > 0,
         "next_scenario_failed": final.next_scenario_failed,
+        "writing_next_scenario": machine.writing_next_scenario(a, at),
         "after_summary_capped": machine.after_summary_capped(a),
         "available_actions": machine.actions_for(
             a, at, activity_ended=activity.deleted or _ended(activity, at)
@@ -423,7 +424,7 @@ def conclusion(row: SoloAttempt) -> tuple[str | None, bool]:
     return None, False
 
 
-def _attempt_brief(row: SoloAttempt) -> dict:
+def _attempt_brief(row: SoloAttempt, at: float) -> dict:
     """C2's progress: a status per scenario of the sequence so far, never any text."""
     a = _state(row)
     return {
@@ -438,7 +439,10 @@ def _attempt_brief(row: SoloAttempt) -> dict:
             for index, entry in enumerate(a.progress)
             if index <= a.scenario_index
         ],
-        "review_status": review_status(a.state),
+        # While the next scenario is written the review has not begun.
+        "review_status": "not_started"
+        if machine.writing_next_scenario(a, at)
+        else review_status(a.state),
         "current_turn": a.current.turn_index,
     }
 
@@ -464,7 +468,7 @@ def activity_view(db, account: Account, activity_id: str, at: float) -> dict:
         "status": _status(activity, at),
         "starts_at": activity.starts_at,
         "ends_at": activity.ends_at,
-        "attempt": _attempt_brief(row) if row is not None else None,
+        "attempt": _attempt_brief(row, at) if row is not None else None,
         "practice": course.practice_account_id is not None,
     }
 
@@ -638,7 +642,7 @@ def _transition(db, row: SoloAttempt, a: AttemptState, action: str, body, at: fl
     if action == "next_scenario":
         return machine.next_scenario(a), None
     if action == "submit_review":
-        return machine.submit_review(a), None
+        return machine.submit_review(a, at), None
     if action == "submit_reflection":
         digest = cast("ConfirmViewpointBody", body).summary_digest
         return machine.submit_reflection(a, digest), None
@@ -721,7 +725,10 @@ def begin_action(
             if machine.wants_extension(new):
                 prepared = _prepare_extension(db, row, new, account)
                 if prepared is not None:
-                    return prepared
+                    # Stored with the confirmation: a reload or a second tab waits for it too.
+                    writing = machine.write_next_scenario(new, at)
+                    _store(row, writing)
+                    return {**prepared, "key": writing.pending_key}
             waiting, final_pending = machine.start_final(new, at)
             return _prepare_final(db, row, waiting, final_pending, account, at)
         return {"view": _attempt_view(db, row, at)}
@@ -798,6 +805,14 @@ async def ensure_prepared_attempt_visible(prepared: dict) -> None:
             if row is None or row.account_id != prepared["account_id"]:
                 raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
             practice_records.ensure_visible(db, row)
+            if prepared.get("extension"):
+                # Writing a scenario may take several calls; each one renews the mark, so that
+                # only a writer that is gone is ever stale.
+                db.execute(
+                    update(SoloAttempt)
+                    .where(SoloAttempt.id == attempt_id, SoloAttempt.pending_key == prepared["key"])
+                    .values(pending_since=now())
+                )
 
     await asyncio.to_thread(check)
 
@@ -902,8 +917,9 @@ def _repeats(scenario: str, context: dict) -> bool:
 async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
     """Write the scenario if it is still wanted; either way the student gets the current view.
 
-    The call ran between two transactions, so the attempt is read again: a student who has
-    already moved on keeps what they have, and a scenario is stored at most once.
+    The call ran between two transactions, so the attempt is read again: only while it still
+    carries this call's mark is anything stored. A student who has already moved on keeps what
+    they have, and a scenario is stored at most once.
     """
     called = await _call_program(
         prepared, EXTENSION_PROGRAM, ScenarioExtension, "solo.scenario_extension"
@@ -919,6 +935,9 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
         account = db.get(Account, prepared["account_id"])
         row = _locked_attempt(db, account, prepared["attempt_id"])
         a = _state(row)
+        # Moved on meanwhile (the mark went stale and the student took the review), or gone.
+        if a.pending_key != prepared["key"]:
+            return _attempt_view(db, row, now())
         if called is not None and machine.wants_extension(a):
             extension, binding = called
             sources = _located(extension.sources, prepared["message_texts"])
@@ -935,8 +954,6 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
                 )
                 _store(row, written)
                 return _attempt_view(db, row, now())
-        if a.state != "reviewing":  # moved on meanwhile, or another request started the summary
-            return _attempt_view(db, row, now())
         # No next scenario: the review begins, and with it the final summary; the page says why.
         waiting, pending = machine.start_final(machine.next_scenario_failed(a), now())
         follow = _prepare_final(db, row, waiting, pending, account, now())

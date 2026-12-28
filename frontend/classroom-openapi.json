@@ -9632,6 +9632,10 @@
           "voice_available": {
             "title": "Voice Available",
             "type": "boolean"
+          },
+          "writing_next_scenario": {
+            "title": "Writing Next Scenario",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9656,6 +9660,7 @@
           "final_status",
           "final_revised",
           "next_scenario_failed",
+          "writing_next_scenario",
           "after_summary_capped",
           "available_actions",
           "voice_available"

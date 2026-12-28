@@ -2052,7 +2052,7 @@ const reviewAttempt = {
   }],
   candidate_summary: null,
   summary_digest: null,
-  final_summary: null, final_digest: null, final_status: null, final_revised: false, next_scenario_failed: false,
+  final_summary: null, final_digest: null, final_status: null, final_revised: false, next_scenario_failed: false, writing_next_scenario: false,
   available_actions: ['retry_reflection_prompt', 'submit_review'],
 }
 const finalSummary = {
@@ -3694,4 +3694,48 @@ describe('switching language in the middle of a dialogue', () => {
     expect(await screen.findByText('我收到了。')).toBeInTheDocument()
     expect(within(timeline).getAllByText('這是我的回答。')).toHaveLength(1)
   })
+})
+
+// The viewpoint is confirmed and the next scenario is still being written: what a reload, a second
+// tab, or coming back to the dialogue reads.
+const writingAttempt = {
+  ...reviewAttempt, writing_next_scenario: true, available_actions: [],
+}
+
+test('while the next scenario is written the page waits for it instead of showing the review', async () => {
+  jest.useFakeTimers()
+  let read: unknown = writingAttempt
+  const calls = renderPageWithCalls({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': () => read,
+  })
+
+  expect(await screen.findByText('正在準備接下來的討論…')).toBeInTheDocument()
+  expect(screen.getByText('情境 1 的觀點已確認')).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: '情境都走完了' })).toBeNull()
+  expect(screen.queryByText(/每個情境都走完了/)).toBeNull()
+  expect(screen.queryByRole('button', { name: /整理我的思路|直接完成/ })).toBeNull()
+
+  read = secondScenarioAttempt
+  await act(async () => { jest.advanceTimersByTime(3000) })
+
+  // Scenario 2 is there by itself, with its answer box.
+  expect(await screen.findByLabelText('你的回答')).toBeInTheDocument()
+  expect(screen.queryByText('正在準備接下來的討論…')).toBeNull()
+  expect(calls.some(call => call.key.startsWith('POST'))).toBe(false)
+  const reads = calls.filter(call => call.key === 'GET /solo/attempts/attempt-1').length
+  await act(async () => { jest.advanceTimersByTime(9000) })
+  expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(reads)
+})
+
+test('a review whose next scenario is not being written is the review, and is not polled', async () => {
+  jest.useFakeTimers()
+  const calls = renderPageWithCalls({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': reviewAttempt,
+  })
+
+  expect(await screen.findByRole('heading', { name: '情境都走完了' })).toBeInTheDocument()
+  await act(async () => { jest.advanceTimersByTime(9000) })
+  expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(1)
 })

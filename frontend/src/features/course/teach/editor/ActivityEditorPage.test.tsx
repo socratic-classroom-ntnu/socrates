@@ -36,7 +36,7 @@ function view(extra: Record<string, unknown> = {}) {
     draft, starts_at: null, ends_at: draft.ends_at, available_actions: ['update', 'publish', 'copy', 'delete'], ...extra,
   }
 }
-// 新增活動頁右側欄會讀題庫商店（題庫 2/3）；用非中文題目，西班牙文頁面的測試才驗得出介面有沒有中文
+// 新增活動頁右側欄會讀題庫商店和老師自己的題目（題庫 2/3）；用非中文題目，西班牙文頁面的測試才驗得出介面有沒有中文
 const storeTopics = [
   { id: 't-r', title: 'Lost wallet', body: 'You find a wallet on the bus.', category: 'life', recommended: true },
   { id: 't-n', title: 'Group project', body: 'One member does nothing.', category: 'self', recommended: false },
@@ -48,7 +48,7 @@ const editorRoutes = <>
 </>
 
 function openNew(routes: Record<string, unknown> = {}) {
-  const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, ...routes })
+  const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, 'GET /teacher-bank/items': { items: [] }, ...routes })
   renderAt('/teach/courses/c-1/activities/new', '/__none', null, editorRoutes)
   return calls
 }
@@ -98,10 +98,10 @@ test('save to activity list posts the complete draft and stays in the editor', a
 })
 
 test('create activity posts then publishes then returns to course', async () => {
-  const calls = openNew({ 'POST /courses/c-1/activities': created, 'POST /activities/a-9/publish': view({ id: 'a-9', status: 'open' }) })
+  const calls = openNew({ 'POST /courses/c-1/activities': created, 'GET /activities/a-9': created, 'POST /activities/a-9/expansion': created, 'POST /activities/a-9/publish': view({ id: 'a-9', status: 'open' }) })
   await fillNew()
   await click('建立活動')
-  expect(calls.map(call => call.key).filter(key => key.startsWith('POST'))).toEqual(['POST /courses/c-1/activities', 'POST /activities/a-9/publish'])
+  expect(calls.map(call => call.key).filter(key => key.startsWith('POST'))).toEqual(['POST /courses/c-1/activities', 'POST /activities/a-9/expansion', 'POST /activities/a-9/publish'])
   await waitFor(() => expect(where()).toBe('/teach/courses/c-1'))
 })
 
@@ -121,19 +121,18 @@ test('invalid form shows the summary and calls no api', async () => {
 })
 
 test('field errors and hints are read as each control’s description', async () => {
-  const scenarioHint = '蘇格拉底會以這段描述為起點，替每位學生寫出第一個情境。'
   const windowHint = '時間到會自動結束；你也可以在活動頁提早開始或結束。結束後，學生只能回看自己的紀錄。'
   openNew()
   const title = await screen.findByLabelText(/^活動名稱/)
   const scenario = screen.getByLabelText(/^情境描述/)
   expect(title).toHaveAccessibleDescription('')
-  expect(scenario).toHaveAccessibleDescription(scenarioHint)
+  expect(scenario).toHaveAccessibleDescription('')
   expect(screen.getByRole('button', { name: /^結束時間/ })).toHaveAccessibleDescription(windowHint)
   fireEvent.click(screen.getByRole('radio', { name: '指定時間' }))
   await click('建立活動')
 
   expect(title).toHaveAccessibleDescription('請填活動名稱')
-  expect(scenario).toHaveAccessibleDescription(`請填情境描述 ${scenarioHint}`)
+  expect(scenario).toHaveAccessibleDescription('請填情境描述')
   expect(screen.getByRole('button', { name: /^開始時間/ })).toHaveAccessibleDescription(`請填開始時間 ${windowHint}`)
   expect(screen.getByRole('button', { name: /^結束時間/ })).toHaveAccessibleDescription(`請填結束時間 ${windowHint}`)
 
@@ -141,18 +140,20 @@ test('field errors and hints are read as each control’s description', async ()
   fireEvent.change(title, { target: { value: '第三週倫理討論' } })
   fireEvent.change(scenario, { target: { value: '一輛失控的電車' } })
   expect(title).toHaveAccessibleDescription('')
-  expect(scenario).toHaveAccessibleDescription(scenarioHint)
+  expect(scenario).toHaveAccessibleDescription('')
 })
 
 test('the editor has a name and a scenario input and no question, option or panel controls', async () => {
   openNew()
   const name = await screen.findByLabelText(/^活動名稱/)
   const scenario = screen.getByLabelText(/^情境描述/)
-  expect(screen.getAllByRole('textbox')).toEqual([name, scenario])
+  // 給學生看的資料只多一個貼網址的欄位，沒有「給學生的話」之類的其他欄位
+  expect(screen.getAllByRole('textbox')).toEqual([name, scenario, screen.getByLabelText('貼上網址')])
   expect(name.tagName).toBe('INPUT')
-  expect(name).toHaveAttribute('maxlength', '40')
   expect(scenario.tagName).toBe('TEXTAREA')
-  expect(scenario).toHaveAttribute('maxlength', '300')
+  // 超過上限不截斷，改成顯示字數並擋下儲存
+  expect(name).not.toHaveAttribute('maxlength')
+  expect(scenario).not.toHaveAttribute('maxlength')
   expect(screen.queryByLabelText(/^主題方向/)).toBeNull()
   expect(screen.queryByRole('button', { name: /新增空白題目|增加選項/ })).toBeNull()
   // 分頁只有題庫 2/3 的右側欄那兩個（舊的題目／選項面板已經拿掉）
@@ -182,6 +183,7 @@ test('invalid submit reopens a collapsed section and focuses the first missing f
 test('publish failure after create keeps the draft and flags end time', async () => {
   openNew({
     'POST /courses/c-1/activities': created,
+    'POST /activities/a-9/expansion': created,
     'POST /activities/a-9/publish': () => { throw new ApiError(422, 'ACTIVITY_TIME_INVALID') },
     'GET /activities/a-9': created,
   })
@@ -353,8 +355,101 @@ test('put rejected as locked reloads into the locked mode', async () => {
   fireEvent.change(await screen.findByLabelText(/^活動名稱/), { target: { value: '我改的名稱' } })
   await click('儲存變更')
   expect(await screen.findByText('題目已鎖定')).toBeInTheDocument()
-  expect(screen.getByText('活動狀態已經改變，已重新整理')).toBeInTheDocument()
+  expect(screen.getByText('活動名稱或結束時間的修改還沒儲存，請再按一次「儲存變更」。')).toBeInTheDocument()
   expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('我改的名稱')
+  // The question was not touched: nothing about it is lost.
+  expect(screen.queryByText(/題目沒有存進去/)).toBeNull()
+})
+
+describe('a student starts while the teacher is rewriting the question', () => {
+  const NEW = '老師剛寫的新情境'
+  const LOCKED = '已經有學生開始作答，這次改的題目沒有存進去。下面是學生看到的版本。按「複製成新活動」，會帶上你剛寫的題目。'
+  const published = view({ status: 'open', revision: 1, starts_at: now - 600, available_actions: ['update', 'update_details', 'publish', 'end_now', 'copy', 'delete'] })
+  const DRAFT_KEY = 'u-1:activity:a-1'
+
+  /** Opens the published activity, writes a new question (and title), and is refused on saving. */
+  async function refused(after: ReturnType<typeof view>, routes: Record<string, unknown> = {}, title?: string) {
+    let locked = false
+    const calls = openEdit(published, {
+      'GET /activities/a-1': () => locked ? after : published,
+      'PUT /activities/a-1': () => { locked = true; throw new ApiError(409, 'ACTIVITY_LOCKED') },
+      ...routes,
+    })
+    fireEvent.change(await screen.findByLabelText(/^情境描述/), { target: { value: NEW } })
+    if (title) fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: title } })
+    await click('儲存變更')
+    return calls
+  }
+
+  test('says the question was not saved and shows the one students have', async () => {
+    await refused(lockedView, {}, '新名稱')
+    expect(await screen.findByText(LOCKED)).toHaveAttribute('role', 'status')
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue(draft.scenario)
+    // The title can still change: the teacher's stays, and is said to need saving.
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('新名稱')
+    expect(screen.getByText('活動名稱或結束時間的修改還沒儲存，請再按一次「儲存變更」。')).toBeInTheDocument()
+    expect(screen.queryByText('活動狀態已經改變，已重新整理')).toBeNull()
+    await waitFor(async () => expect((await loadActivityDraft(DRAFT_KEY))?.form.scenario).toBe(NEW))
+  })
+
+  test('the copy takes the new question, and this activity stops keeping it', async () => {
+    const copied = view({ id: 'a-2' })
+    const calls = await refused(lockedView, {
+      'POST /activities/a-1/copy': copied, 'PUT /activities/a-2': { ...copied, draft: { ...draft, scenario: NEW } },
+      'GET /activities/a-2': { ...copied, draft: { ...draft, scenario: NEW } },
+    })
+    await screen.findByText(LOCKED)
+    await click('複製成新活動')
+    await waitFor(() => expect(where()).toBe('/teach/activities/a-2/edit'))
+    expect(calls.find(call => call.key === 'PUT /activities/a-2')?.body).toEqual({ ...draft, scenario: NEW })
+    expect(await screen.findByDisplayValue(NEW)).toBeInTheDocument()
+    expect(await loadActivityDraft(DRAFT_KEY)).toBeNull()
+  })
+
+  test('a copy that cannot take it on the server gets it from this device', async () => {
+    const copied = view({ id: 'a-2' })
+    await refused(lockedView, {
+      'POST /activities/a-1/copy': copied, 'PUT /activities/a-2': () => { throw new ApiError(500, 'BOOM') }, 'GET /activities/a-2': copied,
+    }, '新名稱')
+    await screen.findByText(LOCKED)
+    await click('複製成新活動')
+    await waitFor(() => expect(where()).toBe('/teach/activities/a-2/edit'))
+    expect(await screen.findByDisplayValue(NEW)).toBeInTheDocument()
+    // The unsaved title belongs to the first activity and is still kept for it.
+    expect((await loadActivityDraft(DRAFT_KEY))?.form).toMatchObject({ title: '新名稱', scenario: draft.scenario })
+  })
+
+  test('restored later, saving the title does not throw the question away', async () => {
+    await saveActivityDraft(DRAFT_KEY, { ...fromDraft(draft), title: '新名稱', scenario: NEW }, new Date().toISOString())
+    const calls = openEdit(lockedView, { 'PATCH /activities/a-1': lockedView })
+    await screen.findByLabelText(/^活動名稱/)
+    await waitFor(() => expect(screen.getByRole('button', { name: '恢復' })).toBeInTheDocument())
+    await click('恢復')
+    expect(screen.getByText(LOCKED)).toBeInTheDocument()
+    await click('儲存變更')
+    expect(calls.find(call => call.key === 'PATCH /activities/a-1')?.body).toEqual({ title: '新名稱' })
+    expect(where()).toBe('/teach/activities/a-1/edit')
+    expect(screen.getByText(LOCKED)).toBeInTheDocument()
+    expect((await loadActivityDraft(DRAFT_KEY))?.form.scenario).toBe(NEW)
+  })
+
+  test('the activity having ended is not put down to a student starting', async () => {
+    await refused(view({ status: 'ended', revision: 1, locked: true, starts_at: now - 600, available_actions: ['copy', 'delete'] }))
+    expect(await screen.findByText('活動已經結束，這次改的題目沒有存進去。按「複製成新活動」，會帶上你剛寫的題目。')).toBeInTheDocument()
+    expect(screen.queryByText(/已經有學生開始作答/)).toBeNull()
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue(draft.scenario)
+  })
+})
+
+test('an old link to a deleted activity says so with the way home', async () => {
+  openEdit(view(), { 'GET /activities/a-1': () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') } })
+  expect(await screen.findByRole('heading', { name: '找不到這個活動，可能已經被刪除。' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '回到首頁' })).toHaveAttribute('href', '/')
+})
+
+test('an activity that could not be read keeps the sentence that says to try again', async () => {
+  openEdit(view(), { 'GET /activities/a-1': () => { throw new ApiError(500, 'BOOM') } })
+  expect(await screen.findByRole('heading', { name: '伺服器暫時無法處理，請稍後再試。' })).toBeInTheDocument()
 })
 
 test('deleted elsewhere shows not found', async () => {
@@ -445,7 +540,7 @@ describe('question from the URL (題庫 1/3)', () => {
   const draftKey = 'u-1:new:c-1'
 
   function openWith(search: string, routes: Record<string, unknown> = {}) {
-    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, ...routes })
+    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, 'GET /teacher-bank/items': { items: [] }, ...routes })
     renderAt('/teach/courses/c-1/activities/new' + search, '/__none', null, editorRoutes)
     return calls
   }
@@ -464,6 +559,14 @@ describe('question from the URL (題庫 1/3)', () => {
     expect(screen.getByLabelText(/^情境描述/)).toHaveValue('朋友向你借了錢，一直沒有還。')
     // 個人題庫的題目直接讀那一題（題庫商店那份只有右側欄會讀）
     expect(calls.some(call => call.key === 'GET /teacher-bank/items/b-1')).toBe(true)
+  })
+
+  test('?bankItem= fills in the language the bank showed; a title over the limit comes in whole and says so', async () => {
+    const title = 'The friend who never paid back what they borrowed'
+    openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': { ...item, translated_title: title, translated_scenario: 'A friend borrowed money.', text_lang: 'en' } })
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue(title))
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue('A friend borrowed money.')
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveAttribute('aria-invalid', 'true')
   })
 
   test('both parameters: topic wins', async () => {
@@ -502,11 +605,31 @@ describe('question from the URL (題庫 1/3)', () => {
     openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => { if (fail) throw new ApiError(500, 'INTERNAL'); return item } })
     const retry = await screen.findByRole('button', { name: '重試' })
     expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('')
-    expect(where()).toBe('/teach/courses/c-1/activities/new?bankItem=b-1')
+    // 讀過就從網址拿掉，重試只在這一頁（重新整理不會再讀一次，免得蓋掉之後寫的）
+    expect(where()).toBe('/teach/courses/c-1/activities/new')
     fail = false
     await act(async () => { fireEvent.click(retry) })
     await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('借錢不還'))
     expect(screen.queryByRole('button', { name: '重試' })).toBeNull()
+  })
+
+  // 讀取失敗後老師自己寫了：重試拿掉，讀到的題目沒有機會蓋過他寫的
+  test('after a failed read, writing the name or scenario takes the retry away', async () => {
+    openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => { throw new ApiError(500, 'INTERNAL') } })
+    await screen.findByText('重試')
+    fireEvent.change(screen.getByLabelText(/^情境描述/), { target: { value: '我自己寫的情境' } })
+    expect(screen.queryByText('重試')).toBeNull()
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue('我自己寫的情境')
+  })
+
+  test('after a failed read, restoring the local draft takes the retry away too', async () => {
+    await saveActivityDraft(draftKey, { ...emptyForm(), title: '本機寫到一半' }, new Date().toISOString())
+    openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => { throw new ApiError(500, 'INTERNAL') } })
+    await screen.findByText('重試')
+    await screen.findByRole('dialog', { name: /找到/ })
+    await click('恢復')
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('本機寫到一半')
+    expect(screen.queryByText('重試')).toBeNull()
   })
 
   test('the question wins over a local draft and becomes the new local draft', async () => {
@@ -518,8 +641,7 @@ describe('question from the URL (題庫 1/3)', () => {
   })
 
   test('after the question is filled, reloading offers the latest content instead of the question', async () => {
-    const first = openWith('?topic=t-1', { 'GET /solo/practice/bank': [topic] })
-    void first
+    openWith('?topic=t-1', { 'GET /solo/practice/bank': [topic] })
     await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('偷看答案'))
     fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: '偷看答案（改過）' } })
     await waitFor(async () => expect((await loadActivityDraft(draftKey))?.form.title).toBe('偷看答案（改過）'))
@@ -578,16 +700,29 @@ describe('pick a question while creating (題庫 2/3)', () => {
     expect(screen.queryByRole('button', { name: '已帶入' })).toBeNull()
   })
 
-  // #289 review：題目超過活動上限時，帶入的是截過的內容；「已帶入」也要拿截過的比，不然卡片永遠是「使用這題」、每按一次都問要不要取代
-  test('a question longer than the limits is cut on use and still shows 已帶入', async () => {
-    const long = { id: 't-long', title: 'T'.repeat(45), body: 'S'.repeat(310), category: 'life', recommended: true }
-    openNew({ 'GET /solo/practice/bank': [long] })
-    const use = await cardButton('T'.repeat(45))
+  // 英、西文題目比中文長：整題帶入，一個字都不截，帶入後顯示「已帶入」、字數和自己的上限
+  test('a long English question is used whole and can be saved', async () => {
+    const body = 'word '.repeat(240) + 'Would you?'
+    openNew({ 'GET /solo/practice/bank': [{ id: 't-long', title: 'Long one', body, category: 'life', recommended: true }] })
+    const use = await cardButton('Long one')
     await act(async () => { fireEvent.click(use) })
-    expect(nameField()).toHaveValue('T'.repeat(40))
-    expect(scenarioField()).toHaveValue('S'.repeat(300))
+    expect(scenarioField()).toHaveValue(body)
+    expect(screen.getByText(`${body.length}／1500 字`)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '已帶入' })).toBeDisabled()
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByText('超過字數上限，請刪減後再儲存')).toBeNull()
+  })
+
+  test('text of the teacher over the limit is kept, counted and not saved', async () => {
+    const calls = openNew()
+    await screen.findByLabelText(/^活動名稱/)
+    type('題'.repeat(41), '字'.repeat(301))
+    expect(nameField()).toHaveValue('題'.repeat(41))
+    expect(scenarioField()).toHaveValue('字'.repeat(301))
+    expect(screen.getByText('41／40 字')).toBeInTheDocument()
+    expect(screen.getByText('301／300 字')).toBeInTheDocument()
+    expect(screen.getAllByText('超過字數上限，請刪減後再儲存')).toHaveLength(2)
+    await click('儲存至活動列表')
+    expect(calls.filter(call => call.key.startsWith('POST /courses/'))).toEqual([])
   })
 
   test('only spaces counts as empty', async () => {
@@ -705,7 +840,7 @@ describe('pick a question while creating (題庫 2/3)', () => {
     await screen.findByRole('list', { name: '推薦題目' })
     fireEvent.click(screen.getByRole('button', { name: '查看所有題目' }))
     const dialog = await screen.findByRole('dialog', { name: '從題庫挑選題目' })
-    fireEvent.click(within(dialog).getByRole('tab', { name: '個人題庫' }))
+    fireEvent.click(within(dialog).getByRole('tab', { name: '我的題目' }))
     await within(dialog).findByRole('heading', { name: 'Borrowed money' })
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '使用這題' })) })
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -743,8 +878,7 @@ describe('pick a question while creating (題庫 2/3)', () => {
   })
 
   test('using a question clears the "question not found" notice from the URL', async () => {
-    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics })
-    void calls
+    mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, 'GET /teacher-bank/items': { items: [] } })
     renderAt('/teach/courses/c-1/activities/new?topic=t-9', '/__none', null, editorRoutes)
     expect(await screen.findByText(/找不到這個題目/)).toBeInTheDocument()
     const use = await cardButton('Lost wallet')
@@ -755,8 +889,8 @@ describe('pick a question while creating (題庫 2/3)', () => {
 
 describe('先試一次 while creating (題庫 3/3)', () => {
   const trialRoute = <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />
-  function openNewAt(url: string | { pathname: string; state?: unknown }, routes: Record<string, unknown> = {}) {
-    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, ...routes })
+  function openNewAt(url: string | { pathname: string; search?: string; state?: unknown }, routes: Record<string, unknown> = {}) {
+    const calls = mockApi({ 'GET /courses/c-1?role=teacher': course, 'GET /solo/practice/bank': storeTopics, 'GET /teacher-bank/items': { items: [] }, ...routes })
     renderAt(url, '/__none', null, <>{editorRoutes}{trialRoute}</>)
     return calls
   }
@@ -793,6 +927,54 @@ describe('先試一次 while creating (題庫 3/3)', () => {
     expect(screen.queryByRole('dialog', { name: /找到/ })).toBeNull()
     // navigation state 拿掉了：之後重新整理照平常的規則
     await waitFor(() => expect(screen.getByTestId('where').dataset.state).toBe(''))
+  })
+
+  // 第四輪審查：題目第一次讀取失敗、老師自己寫完並試答，回來時同一題讀得到了——不能拿原題蓋掉老師寫的。
+  // 拆成兩段：出發時試答的返回網址已經不帶題目；回來時就算網址還帶著題目，也用這一頁剛才的表單
+  test('a question that failed to load is not carried to the trial and back', async () => {
+    openNewAt('/teach/courses/c-1/activities/new?bankItem=b-1', {
+      'GET /teacher-bank/items/b-1': () => { throw new ApiError(500, 'INTERNAL') }, 'POST /solo/trials': { trial_id: 't-1' },
+    })
+    // 這頁很大，用文字和標籤找，不用整頁的 role 查詢
+    await screen.findByText('重試')
+    fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: '第三週倫理討論' } })
+    fireEvent.change(screen.getByLabelText(/^情境描述/), { target: { value: '一輛失控的電車正駛向五名工人。' } })
+    await act(async () => { fireEvent.click(screen.getByText('先試一次')) })
+    await waitFor(() => expect(where()).toMatch(/^\/teach\/trials\/t-1\?returnTo=/))
+    expect(new URLSearchParams(where()!.split('?')[1]).get('returnTo')).toBe('/teach/courses/c-1/activities/new')
+  })
+
+  test('back from a trial, a question still in the address does not overwrite the form or its local copy', async () => {
+    const written = { ...emptyForm(), title: '第三週倫理討論', scenario: '一輛失控的電車正駛向五名工人。', end: endPicked }
+    await saveActivityDraft('u-1:new:c-1', written, new Date().toISOString())
+    const item = { id: 'b-1', title: '原題', scenario: '原題的情境', created_at: 1, updated_at: 1 }
+    const calls = openNewAt({ pathname: '/teach/courses/c-1/activities/new', search: '?bankItem=b-1', state: { fromTrial: true } }, { 'GET /teacher-bank/items/b-1': item })
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('第三週倫理討論'))
+    await waitFor(() => expect(where()).toBe('/teach/courses/c-1/activities/new'))
+    // 等過本機暫存的 300ms，確定沒有把原題存回去
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)) })
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('第三週倫理討論')
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue('一輛失控的電車正駛向五名工人。')
+    const kept = await loadActivityDraft('u-1:new:c-1')
+    expect(kept?.form.title).toBe('第三週倫理討論')
+    expect(kept?.form.end).toEqual(endPicked)
+    // 從試答回來不再讀那一題
+    expect(calls.some(call => call.key === 'GET /teacher-bank/items/b-1')).toBe(false)
+  })
+
+  // 同一件事走重新整理：讀取失敗後網址已經不帶題目，重新整理照平常的規則問要不要恢復，不會再讀原題蓋上去
+  test('after a failed read, a reload offers what was written instead of the question', async () => {
+    const item = { id: 'b-1', title: '原題', scenario: '原題的情境', created_at: 1, updated_at: 1 }
+    openNewAt('/teach/courses/c-1/activities/new?bankItem=b-1', { 'GET /teacher-bank/items/b-1': () => { throw new ApiError(500, 'INTERNAL') } })
+    await screen.findByText('重試')
+    fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: '我自己寫的' } })
+    await waitFor(async () => expect((await loadActivityDraft('u-1:new:c-1'))?.form.title).toBe('我自己寫的'))
+    const url = where()!
+    cleanup()
+    openNewAt(url, { 'GET /teacher-bank/items/b-1': item })
+    await screen.findByRole('dialog', { name: /找到/ })
+    await click('恢復')
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('我自己寫的')
   })
 
   test('a reload after coming back follows the usual rule and offers to restore', async () => {

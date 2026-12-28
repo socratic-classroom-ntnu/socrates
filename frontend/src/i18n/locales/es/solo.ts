@@ -1,28 +1,31 @@
+import decisionFactors from './decisionFactors.json';
+
 export default {
+  decisionFactors,
   activity: {
     completed: 'Completado', completedNext: 'Completaste esta actividad. Puedes volver a ver tu resumen final.',
     back: 'Cursos', breadcrumbLabel: 'Ruta del curso', notFound: 'No encontramos esta actividad', home: 'Volver al inicio',
-    status: 'Estado', openUntil: 'Abierta hasta',
+    status: 'Estado', opensAt: 'Abre el', openUntil: 'Abierta hasta',
     statuses: { scheduled: 'Aún no abre', open: 'En curso', ended: 'Finalizada' },
     progress: 'Tu progreso', scenarioNumber: 'Escenario {{number}}', review: 'Repaso y reflexión final',
     backToCourse: 'Volver al curso',
     notStarted: 'Sin empezar', inProgress: 'En curso', inDialogue: 'En diálogo', confirmed: 'Confirmado', capped: 'Sin definir',
-    progressHint: 'No hay límite de tiempo. Puedes salir y volver cuando quieras. Cada escenario permanece oculto hasta que llegues a él.',
     startTitle: 'Lee el escenario y responde con tus palabras',
     lastStop: 'Te quedaste en', resumeAt: 'Escenario {{number}}, ronda {{turn}} del diálogo', reviewNext: 'Terminaste todos los escenarios. Lo siguiente es resumir tu razonamiento.',
-    startBody: 'Cuenta con tus palabras qué harías y por qué, escribiendo o usando la voz. Después Sócrates te hará más preguntas. No hay respuestas correctas ni límite de intervenciones.',
-    start: 'Iniciar diálogo', continue: 'Continuar diálogo', viewRecord: 'Ver tu diálogo', endedReadOnly: 'Esta actividad terminó. Puedes repasar tu diálogo, pero ya no puedes responder.', closed: 'Esta actividad no se puede iniciar ahora.',
-    saved: 'El diálogo se guarda automáticamente para que puedas volver al mismo punto.',
+    startBody: 'Puedes escribir o usar la voz; Sócrates te hará más preguntas. No hay respuestas correctas.',
+    start: 'Iniciar diálogo', continue: 'Continuar diálogo', viewRecord: 'Ver tu diálogo', endedReadOnly: 'Esta actividad terminó. Puedes repasar tu diálogo, pero ya no puedes responder.', opensByItself: 'Podrás empezar aquí en cuanto abra, sin recargar la página.', closed: 'Esta actividad no se puede iniciar ahora.',
+    saved: 'El diálogo se guarda automáticamente. Puedes salir y volver cuando quieras.',
   },
   practiceUnavailable: 'Esta práctica ya no está disponible.',
-  dialogue: { resize: 'Cambiar el ancho de la columna del escenario', resizeHint: 'Arrastra para cambiar el ancho; doble clic para restablecer', back: 'Volver a la actividad', backToCourse: 'Volver al curso', backToPractice: 'Volver a Mis prácticas', logo: 'S', subtitle: 'Explora tus ideas con Sócrates', count: 'Escenario {{current}}', ended: 'Esta actividad terminó, así que ya no puedes responder. Todo lo que escribiste sigue aquí para repasarlo.', resumed: 'Has vuelto a tu práctica pendiente sobre este tema. Termínala para empezar otra.' },
+  dialogueUnavailable: 'Este diálogo ya no está disponible.',
+  dialogue: { resize: 'Cambiar el ancho de la columna del escenario', resizeHint: 'Arrastra para cambiar el ancho; doble clic para restablecer', back: 'Volver a la actividad', backToCourse: 'Volver al curso', backToPractice: 'Volver a Mis prácticas', logo: 'S', count: 'Escenario {{current}}', ended: 'Esta actividad terminó, así que ya no puedes responder. Todo lo que escribiste sigue aquí para repasarlo.', resumed: 'Has vuelto a tu práctica pendiente sobre este tema. Termínala para empezar otra.' },
   scenarioTitle: 'Escenario {{number}}',
   board: { expand: 'Mostrar el escenario', collapse: 'Ocultar el escenario' },
   myAnswer: 'Mi respuesta',
   timeline: {
     finishing: 'Terminando la respuesta…',
     label: 'Historial del diálogo', socratesMark: 'S', socrates: 'Sócrates', me: 'Yo', meFirst: 'Yo · Primera respuesta',
-    opening: '{{name}}, lee primero la situación de la pizarra. Si tuvieras que decidir ahora mismo, ¿qué harías? Cuéntamelo con tus palabras, escribiendo o usando la voz. No hay una respuesta estándar; quiero saber qué piensas de verdad.',
+    opening: '{{name}}, lee primero el escenario de la pizarra. Si tuvieras que decidir ahora mismo, ¿qué harías? Cuéntamelo con tus palabras, escribiendo o usando la voz. No hay una respuesta estándar; quiero saber qué piensas de verdad.',
     saved: 'Guardado', thinking: 'Estoy pensando en lo que dijiste…', hypothetical: 'Prueba otro escenario · La pregunta original no cambia',
   },
   // fb015: an earlier scenario's whole dialogue, folded under its summary card
@@ -32,9 +35,8 @@ export default {
     voiceNetwork: 'Este navegador no puede usar un servicio de reconocimiento de voz (los navegadores sin servicios de Google, como Helium o Brave, no lo incluyen). Usa Chrome o Edge, o escribe.', voiceDenied: 'El micrófono no está permitido. Permítelo en la configuración del sitio, a la izquierda de la barra de direcciones, y vuelve a pulsar el micrófono.', voiceNoMic: 'No se encontró un micrófono. Comprueba que esté conectado y que otra aplicación no lo esté usando.', voiceNoSpeech: 'No se oyó nada. Acércate al micrófono y vuelve a intentarlo, o escribe.', voiceLanguage: 'El reconocimiento de voz de este navegador no admite este idioma. Usa Chrome o Edge.', voiceOther: 'La entrada por voz se detuvo. Lo que escribiste sigue aquí; vuelve a pulsar el micrófono o escribe.', pauseVoice: 'Pausar el dictado', resumeVoice: 'Reanudar el dictado', voiceListeningOpen: 'Escuchando… envía cuando termines, no hace falta volver a pulsar el micrófono; púlsalo para pausar.', voicePaused: 'En pausa: lo que digas ahora no entra en el cuadro. El micrófono del iPhone sigue encendido hasta que salgas de esta conversación.', voiceCooling: 'El micrófono se acaba de cerrar. Un iPhone necesita unos {{seconds}} s antes de poder escuchar otra vez; mientras tanto puedes escribir.', voiceHidden: 'Un iPhone retira el micrófono al salir de la pantalla (bloqueo u otra app), así que se terminó el dictado. Lo que escribiste sigue aquí.',
     label: 'Responder a Sócrates', placeholder: 'Cuéntame tus razones, o qué te hace dudar…', waitingPlaceholder: 'Podrás continuar cuando Sócrates responda', unavailablePlaceholder: 'Podrás seguir respondiendo cuando Sócrates responda',
     answerLabel: 'Tu respuesta', answerPlaceholder: 'Cuenta con tus palabras qué harías y por qué…',
-    answerHint: 'Responde con tus palabras. No hace falta elegir un bando y no hay una respuesta estándar. El borrador se guarda automáticamente.',
-    send: 'Enviar respuesta', voice: 'Usar la voz', stopVoice: 'Detener la grabación', voiceListening: 'Escuchando… vuelve a pulsar el micrófono cuando termines.', hint: 'No hay límite de respuestas; tómate tu tiempo. Tu mensaje se guarda primero, así que no se pierde si se corta la conexión.',
-    sendingHint: 'Enviando tu mensaje…', savedHint: 'Tu mensaje está guardado. El campo se abrirá de nuevo cuando Sócrates responda.',
+    send: 'Enviar respuesta', voice: 'Usar la voz', stopVoice: 'Detener la grabación', voiceListening: 'Escuchando… vuelve a pulsar el micrófono cuando termines.',
+    sendingHint: 'Enviando tu mensaje…',
   },
   unavailable: {
     title: 'Sócrates no puede responder ahora', ownerMissing: 'Tu docente aún no configuró una conexión de IA',
@@ -47,7 +49,19 @@ export default {
     connecting: 'Conectando…', listening: 'Escuchando…', thinking: 'Pensando en lo que dijiste…', speaking: 'Sócrates está hablando', youSaid: 'Dijiste: {{text}}',
     micDenied: 'Se negó el acceso al micrófono. Permítelo en el navegador o sigue escribiendo.', unsupported: 'Este navegador no admite el modo de voz. Puedes seguir escribiendo.',
     unavailable: 'El modo de voz no está disponible ahora. Puedes seguir escribiendo.', service: 'El servicio de voz tuvo un problema. Puedes seguir escribiendo.',
+    // Why voice stopped, by the backend's reason code.
+    end: {
+      done: 'La conversación ha terminado. El resumen final está en la pantalla.',
+      capped: 'Este escenario llegó al límite de mensajes. Lee el resumen en la pantalla y pulsa «De acuerdo, entendido» para continuar.',
+      ended: 'El docente terminó esta actividad, así que la voz se detiene aquí.',
+      quota: 'Ya usaste el tiempo de voz de hoy. Puedes seguir escribiendo.',
+      disabled: 'El modo de voz está desactivado. Puedes seguir escribiendo.',
+      idle: 'Hace un rato que no te oímos hablar, así que volvimos al modo de texto.',
+      error: 'El servicio de voz no está disponible por ahora. Puedes seguir escribiendo.',
+    },
   },
+  tooLong: 'Te pasas por {{excess}} caracteres. Un mensaje admite hasta {{limit}}; acórtalo para enviarlo.',
+  unsent: { title: 'Sin enviar', copy: 'Copiar' },
   statusUpdated: 'El estado se actualizó',
   next: {
     button: 'Siguiente escenario',
@@ -61,7 +75,7 @@ export default {
     quickLabel: '¿Qué no encaja? (Elige una opción)', quickPrompt: '¿Qué no encaja?',
     quickPosition: 'La postura no encaja', quickReason: 'La razón no encaja', quickConditions: 'Las condiciones no encajan', quickChanged: 'En realidad cambié de opinión',
     selectedHint: 'Seleccionaste «{{option}}». Vuelve a pulsarla para cancelar. Al enviar, Sócrates hará al menos otra pregunta sobre esa parte antes de volver a resumir.',
-    label: 'Di qué no encaja', hint: 'Después, Sócrates puede hacerte una o dos preguntas y luego volverá a resumirlo para que lo confirmes.',
+    label: 'Di qué no encaja',
   },
   viewpoint: {
     title: 'Intenté resumir tu postura. ¿Está bien expresada?',
@@ -70,7 +84,8 @@ export default {
     blank: '(Aún sin explicar)',
     position: 'Postura', reason: 'Razón', conditions: 'Condiciones',
     principle: 'Idea relacionada: {{principle}}', principleNote: 'Es solo una referencia, no una etiqueta para ti.',
-    confirm: 'Sí, eso es lo que pienso', revise: 'No del todo, quiero explicarlo mejor',
+    // O12: 繼續 and 再聊聊; 不太對 stays, as a small link.
+    confirm: 'Continuar', talkMore: 'Seguir hablando', revise: '¿El resumen no encaja? Explícalo mejor',
     cappedTitle: 'Llegaste al límite de mensajes. Así queda hasta ahora. Este escenario no se marcará como confirmado.', cappedConfirm: 'De acuerdo, entendido',
     principles: { consequentialism: 'Consecuencialismo', deontology: 'Deontología', mixed: 'Enfoque mixto' },
   },
@@ -84,13 +99,21 @@ export default {
     feedbackLabel: 'Lo que dijiste que no encajaba', feedback: 'Dijiste: «{{text}}»',
     writing: 'Sócrates está resumiendo todo tu razonamiento…', failed: 'Esta vez no se pudo resumir tu razonamiento', ownerMissing: 'Tu docente aún no configuró la conexión de IA, así que por ahora no se puede resumir',
     write: 'Resumir mi razonamiento', retry: 'Intentar de nuevo', finish: 'Terminar sin resumen',
+    noNextScenario: 'Esta vez no se pudo preparar el siguiente escenario, así que ahora se resume lo que has pensado hasta aquí. Todo lo que confirmaste está guardado.',
     title: 'Intenté resumir todo tu razonamiento. ¿Es así?', subtitle: 'Sócrates lo escribió a partir de las posturas que confirmaste; tú decides si es correcto',
     points: 'Resumen', trajectory: 'Razonamiento', step: 'Escenario {{number}}', shift: 'Por qué cambió: {{reason}}',
     position: 'Tu postura final', style: 'En qué te basas a menudo para juzgar', question: 'Una pregunta para seguir explorando', quote: 'Dijiste: «{{quote}}»',
-    confirm: 'Sí, este es mi razonamiento', revise: 'No del todo',
+    // Two questions: first whether the summary is right (revise, confirm); once confirmed, whether to talk on (O10).
+    revise: 'No del todo', confirm: 'Sí, confirmar', talkAsk: '¿Quieres seguir hablando?', talkMore: 'Seguir hablando',
+    download: 'Descargar conversación y resumen', downloadFailed: 'La descarga falló. Inténtalo de nuevo.',
     reviseLabel: '¿Qué no encaja? Basta con una frase', revisePlaceholder: 'Por ejemplo: en realidad no estoy tan seguro', reviseSend: 'Pedir a Sócrates que lo reescriba', reviseCancel: 'Cancelar',
     lastChance: 'Después de esto la actividad termina y este resumen queda marcado como «no confirmado».', reviseEnd: 'Enviar y terminar',
     doneTitle: 'Tu razonamiento', confirmed: 'Confirmado', unconfirmed: 'No confirmado', doneNoSummary: 'Esta actividad está completa', back: 'Volver a la actividad',
+  },
+  // O10: talking on after the confirmed final summary.
+  after: {
+    title: 'Seguir hablando', intro: 'Tu resumen ya está confirmado; lo que digas ahora no lo cambiará. Cuéntale a Sócrates lo que aún tengas en mente.',
+    label: '¿De qué más quieres hablar?', placeholder: 'Por ejemplo: aún no puedo dejar de pensar en esa persona', send: 'Enviar', stopped: 'Llegaste al límite de mensajes de esta conversación de seguimiento.',
   },
   errors: {
     ACTIVITY_ENDED: 'Esta actividad terminó; ya no puedes responder.',

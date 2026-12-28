@@ -1,17 +1,20 @@
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Avatar } from '../../../components/Avatar'
 import { DesktopOnlyIllustration } from '../../../components/DesktopOnlyIllustration'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { useAuth } from '../../auth/AuthContext'
 import { GuestHomeNotices } from '../../auth/GuestPanels'
 import { accountName } from '../../../shared/accountName'
-import { useIsPhone } from '../../../shared/useIsPhone'
+import { nextChange, useReloadAt } from '../../../shared/useReloadAt'
+import { useIsPhone, useNeedsComputer } from '../../../shared/useIsPhone'
 import { EmptyClassroomIllustration } from '../../../components/EmptyClassroomIllustration'
 import { greetingKey } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, FormError } from '../../../ui'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { CreateCourseDrawer } from '../teach/CreateCourseDrawer'
+import type { CourseDeleted } from '../teach/DeleteCourseDialog'
 import { questionSource } from '../teach/editor/useQuestionPrefill'
 import { LearningCard, TeachingCard } from './CourseCards'
 import { JoinCodeForm } from './JoinCodeForm'
@@ -21,14 +24,15 @@ import { avatarSrc } from '../../../contract/accountClient'
 type Lists = components['schemas']['CourseLists']
 
 /**
- * 帳號只有一個角色（P20、P21）：學生是 M2／M2m（「我學的課」標題列＋加入課程），老師是 H1t／H2t（教的課＋建立課程），
+ * 帳號只有一個角色（P20、P21）：學生是 M2／M2m（「我的課程」標題列＋加入課程），老師是 H1t／H2t（教的課＋建立課程），
  * 手機老師是 S4m-t（請用電腦）。沒有分頁，網址上的 ?tab= 一律忽略；?create=1 只對老師開抽屜。
  */
 export function HomePage() {
   const { account } = useAuth()
   const phone = useIsPhone()
   const teacher = account?.account_role === 'teacher'
-  if (teacher && phone) return <TeacherPhoneHome />
+  const needsComputer = useNeedsComputer()
+  if (teacher && needsComputer) return <TeacherPhoneHome />
   return teacher ? <TeacherHome /> : <StudentHome phone={phone} />
 }
 
@@ -41,20 +45,23 @@ function Greeting() {
 function StudentHome({ phone }: { phone: boolean }) {
   const { t } = useT('home')
   const { account } = useAuth()
-  const lists = useResource<Lists>('/courses')
+  const lists = useLocalizedResource<Lists>('/courses')
+  const dialogueGone = useTold()?.dialogueGone
   const data = lists.data
-  const count = data?.learning.length ?? 0
+  // 卡片上的活動到了開始或結束的時間，換成新的狀態
+  useReloadAt(data && nextChange(data.learning.flatMap(course => course.highlight ?? [])), lists.reload)
   return <main className={'home' + (phone ? ' home--phone' : '')}>
     {/* 畫布 M2m：手機的掃描＋代碼列排在問候語下面；電腦版的加入課程在面板標題列右邊（Fizzy 11/16） */}
     <div className="home__head">
       <Greeting />
       {phone && <JoinCodeForm variant="phone" />}
     </div>
+    {dialogueGone && <p className="home__notice" role="status">{t('dialogueGone')}</p>}
     <GuestHomeNotices account={account} />
     <section className="home__panel" aria-labelledby="home-learning-title">
       <div className="home__bar">
         <h2 id="home-learning-title" className="home__title">
-          {t('learn.title')}{count > 0 && <span className="home__count"> {t('learn.count', { count })}</span>}
+          {t('learn.title')}
         </h2>
         {!phone && <JoinCodeForm variant="inline" />}
       </div>
@@ -76,9 +83,29 @@ function StudentHome({ phone }: { phone: boolean }) {
   </main>
 }
 
+type Told = Partial<CourseDeleted> & { dialogueGone?: boolean }
+
+/** What the page before left to say here (a deleted course, a dialogue that is gone), said once: a
+ * reload or 上一頁 does not say it again. */
+function useTold(): Told | null {
+  const { state, pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const left = state as Told | null
+  const deletedCourse = typeof left?.deletedCourse === 'string' ? left.deletedCourse : undefined
+  const dialogueGone = left?.dialogueGone === true
+  const [told, setTold] = useState<Told | null>(null)
+  useEffect(() => {
+    if (deletedCourse === undefined && !dialogueGone) return
+    setTold({ deletedCourse, dialogueGone })
+    navigate(pathname + search, { replace: true, state: null })
+  }, [deletedCourse, dialogueGone, navigate, pathname, search])
+  return told
+}
+
 function TeacherHome() {
   const { t } = useT('home')
-  const lists = useResource<Lists>('/courses')
+  const deletedCourse = useTold()?.deletedCourse
+  const lists = useLocalizedResource<Lists>('/courses')
   const [params, setParams] = useSearchParams()
   const creating = params.get('create') === '1'
   const data = lists.data
@@ -98,10 +125,11 @@ function TeacherHome() {
   const empty = data !== null && data.teaching.length === 0
   return <main className="home">
     <Greeting />
+    {deletedCourse !== undefined && <p className="home__notice" role="status">{t('courseDeleted', { name: deletedCourse })}</p>}
     <section className="home__panel" aria-labelledby="home-teaching-title">
       <div className="home__bar">
         <h2 id="home-teaching-title" className="home__title">
-          {t('teach.title')}{data && data.teaching.length > 0 && <span className="home__count"> {t('teach.count', { count: data.teaching.length })}</span>}
+          {t('teach.title')}
         </h2>
         {!empty && <Button variant="primary" onClick={openCreate}><span aria-hidden="true">+</span>{t('create')}</Button>}
       </div>
@@ -111,7 +139,6 @@ function TeacherHome() {
         ? <div className="home__empty home__empty--teach">
           <EmptyClassroomIllustration />
           <h3>{t('empty.teachTitle')}</h3>
-          <p>{t('empty.teachBody')}</p>
           <Button variant="primary" className="home__create-first" onClick={openCreate}><span aria-hidden="true">+</span>{t('empty.teachCreate')}</Button>
           <ol className="home__steps" aria-label={t('empty.stepsLabel')}>
             {(['create', 'invite', 'activity'] as const).map((step, index) => <li key={step}>

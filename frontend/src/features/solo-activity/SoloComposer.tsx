@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useT } from '../../i18n/useT'
 import { IconButton } from '../../ui'
+import { answerExcess, AnswerTooLong } from './answerLimit'
 import { afterEdit, afterSend, applyResults, newDictation, type Dictation, type SpeechSegment } from './dictationPlacement'
-import { clearSoloDraft, readSoloDraft, soloDraftKey, writeSoloDraft } from './soloDraft'
+import { dropSentSoloDraft, soloDraftKey, unsentSoloDraft, writeSoloDraft } from './soloDraft'
 import { can, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
+import { useSoloArrived } from './useSoloArrived'
 import { useSoloSpeechInput, type SpeechNote } from './useSoloSpeechInput'
 import { HobermanSphere } from './voice/HobermanSphere'
 import type { VoiceEntry } from './voice/VoiceMode'
@@ -26,12 +28,21 @@ type Props = {
   sending?: boolean
   voiceEntry?: VoiceEntry
   onSend(body: SoloSendMessageBody): Promise<boolean>
+  /** On a phone, the 老師的資料／查一查 buttons right above the answer box (SoloSide puts them there) */
+  dock?: ReactNode
 }
 
-export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend }: Props) {
+/** Whether SoloComposer draws anything for this view. When it does not (確認想法, 回顧, 最後反思),
+ * the page puts the phone's 老師的資料／查一查 dock on its own instead of inside it. */
+export function composerShown(view: SoloAttemptView): boolean {
+  // Waiting students can prepare the next message. Sending still requires a server action.
+  return view.state === 'tutor_unavailable' || view.state === 'awaiting_tutor' || can(view, 'send_message')
+}
+
+export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend, dock = null }: Props) {
   const { t, locale } = useT('solo')
   const draftKey = soloDraftKey(view.id, view.scenario_index)
-  const [text, setText] = useState(() => readSoloDraft(draftKey))
+  const [text, setText] = useState(() => unsentSoloDraft(view))
   const [reviseHint, setReviseHint] = useState<NonNullable<SoloSendMessageBody['revise_hint']> | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const canSend = can(view, 'send_message')
@@ -148,21 +159,29 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     inputRef.current?.focus()
   }, [boxDisabled])
 
-  // Waiting students can prepare the next message. Sending still requires a server action.
-  const awaiting = view.state === 'awaiting_tutor'
+  // Sent before this page was reloaded, left or cut off, and stored since.
+  useSoloArrived(view, pending, arrived => {
+    dropSentSoloDraft(draftKey, arrived)
+    if (text.trim() !== arrived) return
+    setText('')
+    caretRef.current = 0
+    setReviseHint(null)
+  })
+
   // The first message of a scenario is the student's own answer, in the same box.
   const answering = view.state === 'answering'
   // X2: the retry lives in the conversation; here only a note that answering resumes later.
   if (view.state === 'tutor_unavailable') {
-    return <section className="solo-composer" data-feedback-avoid=""><p className="solo-composer__paused">{t('composer.unavailablePlaceholder')}</p></section>
+    return <section className="solo-composer" data-feedback-avoid="">{dock}<p className="solo-composer__paused">{t('composer.unavailablePlaceholder')}</p></section>
   }
 
-  if (!canSend && !awaiting) return null
+  if (!composerShown(view)) return null
 
   const disabled = pending || finishing || !canSend
+  const tooLong = answerExcess(text) > 0
   async function submit() {
     const message = text.trim()
-    if (!message || disabled) return
+    if (!message || disabled || tooLong) return
     const body: SoloSendMessageBody = { text: message }
     if (view.revising && reviseHint) body.revise_hint = reviseHint
     // Dictation no longer stops by itself: end it, or later words would land after the send. On an
@@ -181,7 +200,8 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     const sent = await onSend(body)
     if (!sent) sentRef.current = false
     if (sent) {
-      clearSoloDraft(draftKey)
+      // Left and come back meanwhile, the student may have begun the next message: only this one goes.
+      dropSentSoloDraft(draftKey, message)
       // Drawn now, so that words held back meanwhile are placed into an empty box.
       flushSync(() => setText(''))
       caretRef.current = 0
@@ -221,12 +241,18 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
   }
 
   const selectedHint = quick.find(option => option.value === reviseHint)?.label
-  const sendDisabled = disabled || !text.trim()
+  // 只放當下動作的回饋（送出中、草稿等上一句、已選的快速選項）；常駐說明都拿掉了
+  const hint = sending
+    ? t('composer.sendingHint')
+    : drafting ? t('composer.finishing')
+    : selectedHint ? t('revise.selectedHint', { option: selectedHint }) : null
+  const sendDisabled = disabled || !text.trim() || tooLong
 
   // data-feedback-avoid：意見回饋按鈕浮在輸入區上方
   // --voice-entry: on phones the sphere takes the idle dictation microphone's place; a site
   // without voice mode has no sphere, so the microphone stays (solo.css).
   return <section className={voiceEntry ? 'solo-composer solo-composer--voice-entry' : 'solo-composer'} data-feedback-avoid="">
+    {dock}
     {view.revising && canSend && <div className="solo-composer__quick" role="group" aria-label={t('revise.quickLabel')}>
       <strong>{t('revise.quickPrompt')}</strong>
       {quick.map(option => <button
@@ -244,7 +270,8 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
         ref={inputRef}
         id="solo-answer"
         value={text}
-        maxLength={4000}
+        aria-invalid={tooLong || undefined}
+        aria-describedby={tooLong ? 'solo-answer-limit' : undefined}
         disabled={boxDisabled}
         placeholder={drafting ? t('composer.draft') : disabled ? t('composer.waitingPlaceholder') : answering ? t('composer.answerPlaceholder') : t('composer.placeholder')}
         onChange={event => {
@@ -288,17 +315,12 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
       </button>}
     </div>
+    <AnswerTooLong text={text} id="solo-answer-limit" />
     {speech.recording && !speech.paused && <p className="solo-composer__hint solo-composer__listening" role="status">{t(speech.keepsListening ? 'composer.voiceListeningOpen' : 'composer.voiceListening')}</p>}
     {speech.paused && <p className="solo-composer__hint solo-composer__voice-paused" role="status">{t('composer.voicePaused')}</p>}
     {speech.note && !speech.recording && <p className="solo-composer__hint solo-composer__voice-note" role="status">{t(VOICE_NOTE[speech.note])}</p>}
     {speech.cooling > 0 && !speech.recording && <p className="solo-composer__hint solo-composer__voice-cooling" role="status">{t('composer.voiceCooling', { seconds: speech.cooling })}</p>}
-    <p className="solo-composer__hint">{sending
-      ? t('composer.sendingHint')
-      : drafting ? t('composer.finishing')
-      : pending || awaiting
-        ? t('composer.savedHint')
-        : selectedHint
-          ? t('revise.selectedHint', { option: selectedHint })
-          : view.revising ? t('revise.hint') : answering ? t('composer.answerHint') : t('composer.hint')}</p>
+    {/* 輸入框下面不放常駐小字（12/14）：平常、第一次回答、修改整理時這裡都是空的 */}
+    {hint && <p className="solo-composer__hint">{hint}</p>}
   </section>
 }

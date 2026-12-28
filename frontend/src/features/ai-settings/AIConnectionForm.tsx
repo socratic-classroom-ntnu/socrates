@@ -95,7 +95,7 @@ export function AIConnectionForm({ view, onApplied, onDeleted, onCancel, onState
       listAIConnectionModels(JSON.parse(source) as AIConnectionModelsInput)
         .then(found => { if (mine === listRequest.current) setList({ state: 'ready', models: found.models }) })
         .catch((problem: unknown) => {
-          if (mine === listRequest.current) setList({ state: 'failed', message: failureText(problem).message })
+          if (mine === listRequest.current) setList({ state: 'failed', ...failureText(problem) })
         })
     }, form.apiKey.trim() ? LIST_DELAY_MS : 0)
     return () => clearTimeout(timer)
@@ -172,8 +172,11 @@ export function AIConnectionForm({ view, onApplied, onDeleted, onCancel, onState
     void apply()
   }
 
+  // A key the service turns away already fails the model list, before 測試 can be pressed (it needs a
+  // model): said on the key field, not only inside the model menu.
+  const refusedKey = list.state === 'failed' && FIELD_OF[list.code ?? ''] === 'apiKey' ? list.message : null
   const fieldWithError = failure ? FIELD_OF[failure.code] : undefined
-  const errorOn = (name: FieldName) => (fieldWithError === name ? failure?.message ?? '' : null)
+  const errorOn = (name: FieldName) => (fieldWithError === name ? failure?.message ?? '' : name === 'apiKey' ? refusedKey : null)
   // A02：沒選服務時提醒步驟；留空可沿用已存的金鑰時說一聲（A04–A07）；失敗時說這把金鑰還沒存（A10、A12）。
   const keyHint = errorOn('apiKey') ? null
     : failure ? (form.apiKey.trim() ? t('aiSettings.keyNotSaved') : null)

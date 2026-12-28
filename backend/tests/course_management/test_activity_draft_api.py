@@ -326,6 +326,83 @@ def test_when_every_search_fails_the_question_comes_with_a_suggestion(
     assert response.json()["suggestion"] == "學生用 AI 寫作業的爭議"
 
 
+ENGLISH = draft_reply(
+    why_contested="One side guards the original idea, the other the practice of writing.",
+    pro_case="The ideas and the argument are the student's own; AI is only a tool.",
+    con_case="Homework is there to practise writing; skipping that step teaches nothing.",
+    title="Is homework written by AI still yours?",
+    scenario="Your classmate plans the topic and three points, then has AI write the essay.",
+    source_ids=["s1"],
+)
+
+
+def test_a_question_that_fails_the_language_check_after_the_search_is_written_without_it(
+    client, provider, capsys
+):
+    """The search brought English reports and the question came back in English twice: instead
+    of failing the whole request, the question is written from the teacher's materials alone,
+    and what the search was for goes back as a suggestion (as when no search can be made)."""
+    calls, replies = provider
+    _, course = teacher_course(client)
+    replies += [NEEDS_SEARCH, RESEARCH_REPLY, ENGLISH, ENGLISH, draft_reply()]
+    response = generate(client, course["id"], texts=["AI 作業"])
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["title"] == TITLE
+    assert body["suggestion"] == "學生用 AI 寫作業的爭議"
+    assert [s["kind"] for s in body["sources"]] == ["text"]
+    last = context(calls[4])
+    assert last["allow_research"] == 0
+    assert not [m for m in last["materials"] if m["kind"] == "search"]
+    log = capsys.readouterr().out
+    assert "ACTIVITY_DRAFT_RESEARCH_DROPPED" in log and "WRONG_LANGUAGE" in log
+    assert "One side guards the original idea" in log
+
+
+def test_when_the_question_without_the_search_fails_too_it_answers_ai_draft_failed(
+    client, provider, capsys
+):
+    calls, replies = provider
+    _, course = teacher_course(client)
+    replies += [NEEDS_SEARCH, RESEARCH_REPLY, ENGLISH, ENGLISH, ENGLISH, ENGLISH]
+    response = generate(client, course["id"], texts=["AI 作業"])
+    assert response.status_code == 502
+    assert response.json()["detail"] == "AI_DRAFT_FAILED"
+    assert len(calls) == 6
+    log = capsys.readouterr().out
+    # Why this connection gave up, with the start of what failed; never the key.
+    failed = [line for line in log.splitlines() if line.startswith("ACTIVITY_DRAFT_FAILED")]
+    assert len(failed) == 1
+    assert "WRONG_LANGUAGE" in failed[0] and "One side guards" in failed[0]
+    assert "key" not in failed[0].lower()
+
+
+def test_a_connection_that_errors_logs_why(client, provider, capsys):
+    _, replies = provider
+    _, course = teacher_course(client)
+    replies += [RuntimeError("provider down")]
+    assert generate(client, course["id"], texts=["AI 作業"]).status_code == 502
+    log = capsys.readouterr().out
+    assert any(
+        line.startswith("ACTIVITY_DRAFT_FAILED") and "RuntimeError" in line
+        for line in log.splitlines()
+    )
+
+
+def test_the_ids_of_cited_reports_do_not_count_against_the_language():
+    from app.modules.llm_runtime import iron_rules
+
+    reply = draft_reply(
+        why_contested="點子",
+        pro_case="是工具",
+        con_case="要練習",
+        title="AI 作業",
+        scenario="誰的",
+        source_ids=[f"s{n}" for n in range(1, 13)],
+    )
+    assert iron_rules.check("activity_draft", reply, context={"output_locale": "zh-Hant"}) == ""
+
+
 def test_no_search_starts_without_time_left_for_the_writing_after_it(client, provider, monkeypatch):
     calls, replies = provider
     monkeypatch.setattr(activity_draft, "DRAFT_RESERVE", activity_draft.REQUEST_SECONDS)

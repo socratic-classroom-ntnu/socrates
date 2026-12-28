@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
-import { ROUTER_FUTURE } from '../../../app/routerFuture'
+import { ROUTER_OPTIONS } from '../../../app/routerOptions'
 import { ApiError } from '../../../contract/classroomClient'
 import { Where, mockApi } from '../../../testing/pageHarness'
 import { loadQrDetector } from './qrDetector'
@@ -67,7 +67,7 @@ function Home() {
 
 function open() {
   mockNavigations.length = 0
-  return render(<MemoryRouter future={ROUTER_FUTURE} initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
+  return render(<MemoryRouter {...ROUTER_OPTIONS} initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
     <Routes>
       <Route path="/scan" element={<ScanPage />} />
       <Route path="/" element={<Home />} />
@@ -330,7 +330,7 @@ test('after going to the join page, browser back does not return to the scan pag
   jest.useFakeTimers()
   detect.mockResolvedValue(COURSE_QR)
   getUserMedia.mockResolvedValue(fakeStream().stream)
-  render(<MemoryRouter future={ROUTER_FUTURE} initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
+  render(<MemoryRouter {...ROUTER_OPTIONS} initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
     <Routes>
       <Route path="/scan" element={<ScanPage />} />
       <Route path="/join" element={<Home />} />
@@ -452,7 +452,7 @@ test('a correct code goes to the confirm page by replace and stops the camera', 
   mockApi({ 'GET /course-join/preview?code=KNB6ZE33': { course_id: 'c-9', already_enrolled: false } })
   const { stream, track } = fakeStream()
   getUserMedia.mockResolvedValue(stream)
-  render(<MemoryRouter future={ROUTER_FUTURE} initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
+  render(<MemoryRouter {...ROUTER_OPTIONS} initialEntries={['/elsewhere', '/scan']} initialIndex={1}>
     <Routes>
       <Route path="/scan" element={<ScanPage />} />
       <Route path="/join" element={<Home />} />
@@ -463,7 +463,7 @@ test('a correct code goes to the confirm page by replace and stops the camera', 
   await flush()
   await typeCode(' knb6 ze33 ')
   expect(where()).toHaveTextContent('/join?code=KNB6ZE33')
-  expect(JSON.parse(where().dataset.state!)).toEqual({ preview: { course_id: 'c-9', already_enrolled: false, code: 'KNB6ZE33' } })
+  expect(JSON.parse(where().dataset.state!)).toEqual({ preview: { course_id: 'c-9', already_enrolled: false, code: 'KNB6ZE33', locale: null } })
   expect(track.stop).toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'browser back' }))
   expect(where()).toHaveTextContent('/elsewhere')

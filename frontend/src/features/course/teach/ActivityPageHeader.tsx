@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { Dialog } from '../../../components/Dialog'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
+import { useReloadAt } from '../../../shared/useReloadAt'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError, StatusPill } from '../../../ui'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
+import { OriginalName } from '../reading'
 import { InviteDialog } from './InviteDialog'
 
 type Activity = Pick<components['schemas']['SoloActivityProgressView'],
@@ -20,13 +22,24 @@ export function ActivityPageHeader({ activity, current, onEnded }: {
   onEnded(): Promise<void> | void
 }) {
   const { t, locale } = useT('teach')
-  const detail = useResource<ActivityView>(`/activities/${activity.activity_id}`)
+  const detail = useLocalizedResource<ActivityView>(`/activities/${activity.activity_id}`)
+  // 時間到自己結束時，按鈕要跟著狀態一起換：兩份資料都重讀
+  const reloadDetail = detail.reload
+  useReloadAt(activity.status === 'open' ? activity.ends_at : null, onEnded)
+  const read = useRef(activity.status)
+  useEffect(() => {
+    if (read.current === activity.status) return
+    read.current = activity.status
+    void reloadDetail()
+  }, [activity.status, reloadDetail])
   const [inviting, setInviting] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
   const [working, setWorking] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
-  const meta = activity.ends_at === null
-    ? t('live.metaNoEnd')
+  // 結束後不再更新：跟課程頁的卡片一樣只寫哪天結束
+  const meta = activity.status === 'ended'
+    ? activity.ends_at === null ? '' : t('cards.endedMeta', { end: formatDateTime(activity.ends_at, locale, 'weekdayDate') })
+    : activity.ends_at === null ? t('live.metaNoEnd')
     : t('live.meta', { end: formatDateTime(activity.ends_at, locale, 'weekdayDateTime') })
   const canEnd = detail.data?.available_actions.includes('end_now') ?? false
 
@@ -87,6 +100,7 @@ export function ActivityPageHeader({ activity, current, onEnded }: {
         <Button variant="quiet" onClick={() => setConfirmEnd(false)}>{t('live.endDialog.cancel')}</Button>
         <Button variant="primary" onClick={() => void endActivity()}>{t('live.endDialog.confirm')}</Button>
       </>}
-    ><p className="dialog__text">{t('live.endDialog.body', { title: activity.title })}</p></Dialog>}
+    ><p className="dialog__text">{t('live.endDialog.body', { title: activity.title })}</p>
+      <OriginalName original={detail.data?.translated_title ? detail.data.draft.title : null} /></Dialog>}
   </>
 }

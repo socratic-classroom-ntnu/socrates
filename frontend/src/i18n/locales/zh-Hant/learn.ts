@@ -1,6 +1,7 @@
 export default {
   breadcrumb: '課程', breadcrumbLabel: '課程路徑',
-  teacher: '{{name}} 老師',
+  originalName: '原名：{{name}}',
+  teacher: '{{name}}',
   code: '課程代碼',
   copyCode: '複製課程代碼',
   filterLabel: '篩選活動',

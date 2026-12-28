@@ -7,7 +7,9 @@ const home: Shape<typeof zhHant> = {
     afternoon: '下午好，{{name}}',
     evening: '晚上好，{{name}}',
   },
-  learn: { title: '我学的课', count: '{{count}} 门' },
+  learn: { title: '我的课程' },
+  courseDeleted: '已删除课程「{{name}}」。',
+  dialogueGone: '这段对话已经不能使用，可能是老师删除了课程或活动。',
   join: {
     label: '课程代码',
     placeholder: '输入 8 位课程代码',
@@ -67,7 +69,6 @@ const home: Shape<typeof zhHant> = {
     learnPractice: '也可以先到「我的练习」练习。',
     toPractice: '去我的练习',
     teachTitle: '还没有任何课程',
-    teachBody: '创建第一门课，邀请学生用代码或二维码加入，就可以开始出题，看见每位学生的想法。',
     teachCreate: '创建第一门课',
     stepsLabel: '开始的三个步骤',
     steps: {
@@ -76,7 +77,7 @@ const home: Shape<typeof zhHant> = {
       activity: { title: '新增活动', body: '写下情境，学生和苏格拉底对话后，你会看到全班的想法。' },
     },
   },
-  teach: { title: '我的课程', count: '{{count}} 门' },
+  teach: { title: '我的课程' },
   teacherPhone: {
     title: '老师的功能请用电脑打开',
     body: '创建课程、出题和查看学生的想法，目前只能在电脑上使用。请用电脑登录同一个账号。',

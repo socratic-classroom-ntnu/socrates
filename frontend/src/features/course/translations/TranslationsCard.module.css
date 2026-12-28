@@ -1,0 +1,44 @@
+.card { display: flex; flex-direction: column; gap: 14px; padding: 18px 22px; border: 1px solid var(--ui-color-line); border-radius: 12px; background: var(--ui-color-panel); }
+/* The whole line is the button: its ::after covers the head and the card's own padding */
+.head { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 24px; }
+.head h2, .title { margin: 0; font-size: 16px; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.toggle::after { content: ''; position: absolute; inset: -18px -22px -14px; border-radius: 12px; }
+/* .head: outranks app-shell's .app-shell button:focus-visible, or there would be two rings */
+.head .toggle:focus-visible { outline: none; }
+.toggle:focus-visible::after { outline: 2px solid var(--ui-color-primary); outline-offset: -2px; }
+.chevron { display: inline-flex; flex-shrink: 0; color: var(--ui-color-ink-soft); transition: transform 0.15s; }
+.toggle[aria-expanded="true"] .chevron { transform: rotate(90deg); }
+.summaries { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 6px; margin-left: auto; }
+.summary { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--ui-color-muted); }
+.summary.failed, .summary.unsaved { padding: 2px 10px; border-radius: 999px; font-weight: 700; }
+.summary.unsaved { background: var(--ui-color-warn-soft); color: var(--ui-color-warn-ink); }
+.mark { flex-shrink: 0; font-size: 10px; }
+.failed .mark { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: var(--ui-color-error-ink); color: var(--ui-color-panel); font-size: 12px; line-height: 1; }
+.body { display: flex; flex-direction: column; gap: 14px; padding-bottom: 4px; }
+.body[hidden] { display: none; }
+.intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.intro .note { flex: 1 1 240px; }
+@media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
+.note { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ui-color-muted); }
+.locale { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--ui-color-line); }
+.localeHead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 40px; }
+.localeHead h3 { margin: 0; font-size: 15px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.progress { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ui-color-muted); }
+.spinner { width: 14px; height: 14px; border: 2px solid var(--ui-color-line); border-top-color: var(--ui-color-primary); border-radius: 50%; animation: translations-spin 0.9s linear infinite; }
+@keyframes translations-spin { to { transform: rotate(360deg); } }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fieldHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.fieldHead label { font-size: 14px; font-weight: 700; }
+.field input, .field textarea { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--ui-color-line); border-radius: 8px; background: var(--ui-color-panel); color: var(--ui-color-ink); font: inherit; font-size: 15px; line-height: 1.6; }
+.field textarea { resize: vertical; }
+.field input[readonly], .field textarea[readonly] { background: var(--ui-color-panel-hover); color: var(--ui-color-ink-soft); }
+.status { padding: 2px 10px; border-radius: 999px; background: var(--ui-color-bg); color: var(--ui-color-muted); font-size: 12px; }
+.ai, .bank, .teacher { background: var(--ui-color-primary-soft); color: var(--ui-color-primary); }
+.failed, .summary.failed { background: var(--ui-color-danger-soft); color: var(--ui-color-error-ink); }
+.stale { background: #FFF6E0; color: #6E5034; }
+.missing { background: var(--ui-color-bg); }
+.warn { margin: 0; font-size: 13px; color: #7A5A1E; }
+.previous { padding: 10px 12px; border-radius: 8px; background: var(--ui-color-bg); font-size: 13px; color: var(--ui-color-muted); }
+.previous p { margin: 4px 0 0; color: var(--ui-color-ink-soft); white-space: pre-wrap; overflow-wrap: anywhere; }

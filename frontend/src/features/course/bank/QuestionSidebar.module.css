@@ -111,6 +111,16 @@
   font-size: 12px;
 }
 
+/* 老師自己的題目：在分類的位置放「我的題目」小標（跟題庫頁的來源標籤同色），跟商店題分得出來 */
+.mineTag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 /* 「使用這題」：主色外框、30 高（Figma 4-2；Figma 裡字沒有上下置中，這裡置中） */
 .use {
   min-height: 30px;

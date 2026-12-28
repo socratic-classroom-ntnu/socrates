@@ -1,9 +1,11 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { useShellBack } from '../../../shared/shellContext'
+import { nextChange, useReloadAt } from '../../../shared/useReloadAt'
 import { useIsPhone } from '../../../shared/useIsPhone'
+import { TranslatedText } from '../../../components/TranslatedText'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
@@ -23,12 +25,14 @@ export function StudentCoursePage() {
   const { t, locale } = useT('learn')
   const { courseId = '' } = useParams()
   const phone = useIsPhone()
-  const course = useResource<Course>(`/courses/${courseId}?role=student`)
-  const list = useResource<List>(`/courses/${courseId}/activities?role=student`)
+  const course = useLocalizedResource<Course>(`/courses/${courseId}?role=student`)
+  const list = useLocalizedResource<List>(`/courses/${courseId}/activities?role=student`)
+  // 到了開始或結束的時間，卡片自己換到對的分類，按鈕跟著換
+  useReloadAt(list.data && nextChange(list.data.items), list.reload)
   const [params, setParams] = useSearchParams()
   const raw = params.get('filter')
   const filter: Filter = isFilter(raw) ? raw : 'all'
-  // 手機頂部列「‹ 首頁」（S5m，P33）：首頁已經沒有「我學的課」分頁
+  // 手機頂部列「‹ 首頁」（S5m，P33）：首頁已經沒有課程分頁
   useShellBack('/', t('shell:nav.home'))
 
   if ((course.loading && !course.data) || (list.loading && !list.data)) return <main className="learn-page" aria-busy="true" />
@@ -72,9 +76,11 @@ export function StudentCoursePage() {
     <header className="learn-head">
       <div className="learn-head__title">
         {!phone && <nav className="learn-head__crumb" aria-label={t('breadcrumbLabel')}>
-          <Link to="/?tab=learn">{t('breadcrumb')}</Link> <span aria-hidden="true">/</span>
+          <Link to="/?tab=learn">{t('breadcrumb')}</Link> <span aria-hidden="true">/</span> <span aria-current="page">{data.name}</span>
         </nav>}
         <h1>{data.name}</h1>
+        {/* 老師口頭講的、課表上寫的是原名 */}
+        {data.original_name && <span className="learn-head__meta">{t('originalName', { name: data.original_name })}</span>}
         <span className="learn-head__meta">{t('teacher', { name: data.teacher_name })}</span>
       </div>
       {/* 手機稿沒有代碼框 */}
@@ -83,6 +89,10 @@ export function StudentCoursePage() {
         <CopyButton text={data.code} label={t('copyCode')} iconOnly tone="quiet" />
       </div>}
     </header>
+    {data.intro.trim() && <div className="learn-about">
+      <TranslatedText className="learn-intro" text={data.intro} original={data.original_intro} origin={data.intro_origin}
+        textLang={data.intro_lang} originalLang={data.original_intro_lang} />
+    </div>}
     {items.length === 0 ? <p className="learn-empty">{t('nothing')}</p> : <>
       <ChipGroup label={t('filterLabel')} className="learn-chips">
         {(['all', ...SECTIONS] as Filter[]).map(key => <Chip key={key} className="learn-chip" pressed={filter === key}

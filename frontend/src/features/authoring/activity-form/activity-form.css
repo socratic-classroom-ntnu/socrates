@@ -1,5 +1,4 @@
 /* 教師出題表單（ActivityFormModal）。對應 Figma「教師端・新增活動開啟」。 */
-@import url('https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap');
 .activity-form-backdrop{
   --form-bg:#eef7ff;--form-ink:#202d29;--form-green:#315d50;--form-muted:#77817b;--form-line:#dce2dc;
   --form-blue-line:#b8d6ec;--form-thumb:#729eb7;--form-error:#b85b4b;

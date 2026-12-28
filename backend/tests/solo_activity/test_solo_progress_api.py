@@ -25,7 +25,6 @@ from tests.solo_activity.test_solo_attempts_api import (
     start_and_answer,
     to_confirming,
 )
-from tests.solo_activity.test_solo_roster_api import set_times, touch
 
 
 def progress(client, activity_id):
@@ -183,16 +182,13 @@ def test_summary_counts(client, tutor):
     ]
 
 
-def test_attention_after_300_seconds(client, tutor, monkeypatch):
+def test_idle_time_never_asks_for_attention(client, tutor, monkeypatch):
+    """需要留意 counts only the tutor's marks (#232); an hour idle is not one of them."""
     _, replies = tutor
     s = setup(client)
     attempt = ok(start(client, s["activity_id"]))
     replies.append(OPENING)
     answer(client, attempt["id"])
-    join(client, s["course"], "review")
-    review_attempt = start_and_answer(client, s["activity_id"], tutor)
-    add_scenario(review_attempt["id"], SECOND)
-    set_attempt(review_attempt["id"], "completed", 1)
     with storage.transaction() as db:
         last_message = max(
             db.scalars(
@@ -202,48 +198,15 @@ def test_attention_after_300_seconds(client, tutor, monkeypatch):
         row = db.get(SoloAttempt, attempt["id"])
         # The attempt row looks stale, but the latest message is recent: the later one counts.
         row.updated_at = last_message - 1000
-    touch(review_attempt["id"], last_message - 3600)
 
     switch(client, s["teacher"])
-    monkeypatch.setattr(solo_progress, "now", lambda: last_message + 299)
+    monkeypatch.setattr(solo_progress, "now", lambda: last_message + 3600)
     view = ok(progress(client, s["activity_id"]))
     talking = student_row(view, "student同學")
     assert talking["last_activity_at"] == pytest.approx(last_message)
     assert talking["attention"] is False
     assert view["summary"]["attention"] == 0
-    assert view["generated_at"] == pytest.approx(last_message + 299)
-
-    monkeypatch.setattr(solo_progress, "now", lambda: last_message + 301)
-    view = ok(progress(client, s["activity_id"]))
-    assert student_row(view, "student同學")["attention"] is True
-    # Done students are never waiting on anyone, however long ago they acted.
-    completed = student_row(view, "review同學")
-    assert completed["last_activity_at"] == last_message - 3600
-    assert completed["attention"] is False
-    assert view["summary"]["attention"] == 1
-
-
-def test_no_attention_once_the_activity_has_ended(client, tutor, monkeypatch):
-    """C7: after the end no one can answer any more, so no one is waiting to be looked at."""
-    _, replies = tutor
-    s = setup(client)
-    attempt = ok(start(client, s["activity_id"]))
-    replies.append(OPENING)
-    answer(client, attempt["id"])
-    with storage.transaction() as db:
-        last_message = max(db.scalars(select(SoloMessage.created_at)))
-    set_times(s["activity_id"], ends_at=last_message + 100)
-
-    switch(client, s["teacher"])
-    monkeypatch.setattr(solo_progress, "now", lambda: last_message + 301)
-    view = ok(progress(client, s["activity_id"]))
-    assert view["status"] == "ended"
-    row = student_row(view, "student同學")
-    # Still shown as unfinished and idle; only the flag asking the teacher to look is off.
-    assert row["overall"] == "in_progress"
-    assert row["last_activity_at"] == pytest.approx(last_message)
-    assert row["attention"] is False
-    assert view["summary"] == {"enrolled": 1, "started": 1, "done": 0, "attention": 0}
+    assert view["generated_at"] == pytest.approx(last_message + 3600)
 
 
 def test_enrolled_without_attempt_is_not_started(client, tutor):

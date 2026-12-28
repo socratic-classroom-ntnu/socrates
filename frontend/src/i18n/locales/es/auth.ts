@@ -3,9 +3,7 @@ import type { Shape } from '../../shape';
 
 const auth: Shape<typeof zhHant> = {
   hero: {
-    eyebrow: 'SOCRATES CLASSROOM',
     tagline: 'Pregunta a pregunta, descubre los principios que sostienes.',
-    sub: 'Expresar, repreguntar, encontrarse. Cada punto de vista tiene su lugar.',
   },
   fields: {
     identifier: 'Nombre de usuario o correo',

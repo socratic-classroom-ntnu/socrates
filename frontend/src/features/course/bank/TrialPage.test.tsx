@@ -8,7 +8,11 @@ import { DEFAULT_RETURN, safeReturnTo, TrialPage } from './TrialPage'
 
 jest.mock('../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
-  return { ApiError: actual.ApiError, api: jest.fn(), command: jest.fn(), setCSRF: jest.fn() }
+  const api = jest.fn()
+  return {
+    ApiError: actual.ApiError, api, command: jest.fn(), setCSRF: jest.fn(),
+    typedApi: (path: string, method: string, options: { body?: unknown } = {}) => api(path, method, options.body),
+  }
 })
 
 const attempt = {
@@ -54,7 +58,9 @@ test('shows the dialogue under the trial header, with the note and no avatar', a
   open('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fstore%3Fitem%3Dlie')
   expect(await screen.findByText('試答 · 說謊救朋友')).toBeInTheDocument()
   expect(screen.getByText('試答中')).toBeInTheDocument()
-  expect(screen.getByText('和蘇格拉底談談你的想法')).toBeInTheDocument()
+  // 頁首只有標題那一列；說明框只講試答的隱私，不再有「蘇格拉底不評對錯…」
+  expect(screen.queryByText('和蘇格拉底談談你的想法')).toBeNull()
+  expect(screen.queryByText(/不評對錯/)).toBeNull()
   // 第一個情境是原文
   expect(screen.getByText('你的朋友躲進了你家。那個人敲門，問你朋友在不在裡面。')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: '這段對話在做什麼' })).toBeInTheDocument()
@@ -167,4 +173,92 @@ describe('voice, when the admin has it on', () => {
     await screen.findByText('試答紀錄', { exact: true })
     expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
   })
+})
+
+// 試答左邊只有情境和查一查：老師的資料是給學生的，試答不顯示、也不去讀
+test('the trial has 情境 and 查一查 only, no 老師的資料', async () => {
+  const calls = open('/teach/trials/t-1?returnTo=%2Fteach%2Fcourses%2Fc-1%2Factivities%2Fnew', {
+    'GET /solo/activities/a-1/searches': { limit: 20, used: 0, items: [] },
+  })
+  const tabs = await screen.findAllByRole('tab')
+  expect(tabs.map(tab => tab.textContent)).toEqual(['情境', '查一查Alt K'])
+  fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
+  expect(screen.getByRole('tab', { name: /查一查/ })).toHaveAttribute('aria-selected', 'true')
+  expect(calls.map(call => call.key)).not.toContain('GET /activities/a-1/materials')
+})
+
+test('看試答紀錄 keeps the board alone', async () => {
+  open('/teach/trials/t-1?record=1&returnTo=%2Fteach%2Fbank%2Fstore')
+  expect(await screen.findByText('試答 · 說謊救朋友')).toBeInTheDocument()
+  expect(screen.queryByRole('tab')).toBeNull()
+})
+
+test('a teacher cut off while sending in a trial gets the same: what arrived leaves the box', async () => {
+  let cut = false
+  let online = true
+  const down = () => new ApiError(0, 'Network Error')
+  const stored = { ...attempt, state: 'in_dialogue', messages: [
+    { id: 'm-1', scenario_index: 0, role: 'student', text: '我會說謊。', created_at: 1 },
+    { id: 'm-2', scenario_index: 0, role: 'tutor', text: '為什麼？', created_at: 2 }] }
+  const read = () => { if (!online) throw down(); return cut ? stored : attempt }
+  const calls = open('/teach/trials/t-1', {
+    'GET /solo/trials/t-1': () => ({ title: '說謊救朋友', attempt: read() }),
+    'GET /solo/attempts/t-1': read,
+    'POST /solo/attempts/t-1/send_message': () => { cut = true; online = false; throw down() },
+  })
+  fireEvent.change(await screen.findByLabelText('你的回答'), { target: { value: '我會說謊。' } })
+  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  online = true
+  fireEvent(window, new Event('online'))
+  expect(await screen.findByText('為什麼？')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
+  expect(calls.filter(call => call.key.startsWith('POST'))).toHaveLength(1)
+})
+
+// 離開後再試同一題：接回上一場；要從頭來按「重新開始」
+const RESUMED = '這題上次的試答還沒聊完，已接回那一場。想從頭來，按右上的「重新開始」。'
+
+test('says so when it is the trial left unfinished, and only then', async () => {
+  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /solo/trials/t-1': { title: '說謊救朋友', attempt } })
+  const { unmount } = renderAt({ pathname: '/teach/trials/t-1', state: { resumed: true } }, '/teach/trials/:trialId', <TrialPage />)
+  expect(await screen.findByText(RESUMED)).toBeInTheDocument()
+  unmount()
+  open('/teach/trials/t-1')
+  expect(await screen.findByLabelText('你的回答')).toBeInTheDocument()
+  expect(screen.queryByText(RESUMED)).not.toBeInTheDocument()
+})
+
+test('重新開始 asks first, then opens a new trial in place of this one, back to the same page', async () => {
+  const calls = open('/teach/trials/t-1?returnTo=%2Fteach%2Fbank%2Fmine', {
+    'POST /solo/trials': { trial_id: 't-2', resumed: false },
+    'GET /solo/trials/t-2': { title: '說謊救朋友', attempt: { ...attempt, id: 't-2' } },
+  })
+  const posts = () => calls.filter(call => call.key === 'POST /solo/trials')
+  fireEvent.click(await screen.findByRole('button', { name: '重新開始' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: '重新開始這題試答？' })).getByRole('button', { name: '取消' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(posts()).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: '重新開始' }))
+  const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: '重新開始' })
+  fireEvent.click(confirm)
+  fireEvent.click(confirm)
+  await waitFor(() => expect(where()).toHaveTextContent('/teach/trials/t-2?returnTo=%2Fteach%2Fbank%2Fmine'))
+  expect(posts()).toEqual([{ key: 'POST /solo/trials', body: { restart_of: 't-1' } }])
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByText(RESUMED)).not.toBeInTheDocument()
+})
+
+test('a restart that fails says why and stays on this trial', async () => {
+  open('/teach/trials/t-1', { 'POST /solo/trials': () => { throw new ApiError(503, 'TRIAL_UNAVAILABLE') } })
+  fireEvent.click(await screen.findByRole('button', { name: '重新開始' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '重新開始' }))
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(where()).toHaveTextContent('/teach/trials/t-1')
+})
+
+test('看試答紀錄 has no 重新開始', async () => {
+  open('/teach/trials/t-1?record=1')
+  expect(await screen.findByText('試答紀錄')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '重新開始' })).not.toBeInTheDocument()
 })

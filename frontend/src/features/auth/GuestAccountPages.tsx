@@ -56,7 +56,7 @@ export function GuestUpgradePage() {
     setBusy(true)
     setFailure(null)
     try {
-      const view = await api('/auth/guest/upgrade', 'POST', body)
+      const view = await api('/auth/guest/upgrade', 'POST', { ...body, ...(next !== '/' && { next }) })
       signIn(view)
       leaveHomeNotice('upgraded', view.id)
       setDone(true)

@@ -462,9 +462,9 @@ def test_switching_voice_mode_off_ends_it_after_the_current_reply(client, tutor,
         with storage.transaction() as db:
             toggles.set_toggle(db, "voice_mode", False, "admin", 0.0)
         await play(h, vr.LiveEvent("output_text", REPLY), vr.LiveEvent("turn_complete"))
+        assert (await ended(h))["reason"] == "disabled"
 
     asyncio.run(with_relay(h, script))
-    assert h.json[-1]["reason"] == "disabled"
 
 
 def test_a_voice_connection_dropped_mid_session_ends_it_after_the_current_reply(
@@ -478,9 +478,9 @@ def test_a_voice_connection_dropped_mid_session_ends_it_after_the_current_reply(
         await play(h, *student_says("不能主動害人"), vr.LiveEvent("audio", b"\x01"))
         drop_voice()
         await play(h, vr.LiveEvent("output_text", REPLY), vr.LiveEvent("turn_complete"))
+        assert (await ended(h))["reason"] == "disabled"
 
     asyncio.run(with_relay(h, script))
-    assert h.json[-1]["reason"] == "disabled"
 
 
 def test_voice_cannot_join_when_switched_off_or_out_of_time(client, tutor, voice_on, monkeypatch):
@@ -583,9 +583,29 @@ def test_a_written_scenario_without_an_opening_gets_the_fixed_sentence():
         "scenario_index": 1,
         "scenarios": [{"index": 0, "lead": None}, {"index": 1, "lead": None}],
     }
-    assert vr.opening_of(view) == vr.NEXT_SCENARIO
+    assert vr.opening_of(view, "zh-Hant") == vr.NEXT_SCENARIO
+    said_in = {locale: vr.opening_of(view, locale) for locale in ("zh-Hans", "en", "es")}
+    assert said_in["zh-Hans"].startswith("我们看下一个情境")
+    assert said_in["en"].startswith("Let's look at the next scenario")
+    assert said_in["es"].startswith("Veamos el siguiente escenario")
     view["scenarios"][1]["lead"] = "你剛剛說……你的直覺是什麼？"
-    assert vr.opening_of(view) == "你剛剛說……你的直覺是什麼？"
+    assert vr.opening_of(view, "en") == "你剛剛說……你的直覺是什麼？"
+
+
+def test_the_fixed_sentence_is_said_in_the_dialogues_language(client, tutor, voice_on):
+    from tests.solo_activity.test_solo_attempts_api import SECOND, add_scenario
+
+    attempt_id, h, _ = begin(client, tutor)
+    add_scenario(attempt_id, SECOND)
+
+    async def script():
+        # The dialogue's language is its student's, read again as each scenario opens.
+        with storage.transaction() as db:
+            db.get(Account, db.get(SoloAttempt, attempt_id).account_id).locale = "en"
+        await h.relay._enter_scenario({"scenario_index": 1, "scenarios": []})
+        await said(h, vr.READ_VERBATIM.format(vr.opening_of({}, "en")))
+
+    asyncio.run(with_relay(h, script))
 
 
 def test_each_voice_session_records_its_token_usage_for_the_cost_readback(client, tutor, voice_on):

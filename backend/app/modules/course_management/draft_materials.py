@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import codecs
 import fcntl
 import io
 import ipaddress
@@ -33,7 +34,7 @@ import zipfile
 import zlib
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Literal
@@ -465,11 +466,13 @@ async def isolated(target: Callable[..., Any], args: tuple[Any, ...], seconds: f
 
 
 class LinkRefused(Exception):
-    """A link that may not or could not be fetched; ``note`` says why."""
+    """A link that may not or could not be fetched; ``note`` says why. ``unreached``: the site was
+    never reached (its name did not resolve, no connection), so another try may work."""
 
-    def __init__(self, note: Note) -> None:
+    def __init__(self, note: Note, *, unreached: bool = False) -> None:
         super().__init__(note)
         self.note: Note = note
+        self.unreached = unreached
 
 
 def public_address(value: str) -> bool:
@@ -519,7 +522,9 @@ async def resolve_public(host: str, port: int) -> str:
             infos = await asyncio.get_running_loop().getaddrinfo(
                 host, port, type=socket.SOCK_STREAM
             )
-        except (socket.gaierror, UnicodeError) as exc:
+        except socket.gaierror as exc:
+            raise LinkRefused("fetch_failed", unreached=True) from exc
+        except UnicodeError as exc:
             raise LinkRefused("fetch_failed") from exc
         addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
     if not addresses or not all(public_address(a) for a in addresses):
@@ -533,6 +538,8 @@ class Fetched:
     content_type: str
     body: bytes
     location: str | None = None
+    # The headers that say whether another site may show the page in a frame (給學生看的資料)
+    frame_headers: dict[str, str] = field(default_factory=dict)
 
 
 async def _get_pinned(client: httpx.AsyncClient, url: str, limit: int) -> Fetched:
@@ -576,7 +583,14 @@ async def _get_pinned(client: httpx.AsyncClient, url: str, limit: int) -> Fetche
                 decoder.feed(chunk, body, limit)
             if len(body) > limit:
                 raise LinkRefused("too_large")
-        return Fetched(target, response.headers.get("content-type", ""), bytes(body))
+        framing = {
+            name: response.headers[name]
+            for name in ("x-frame-options", "content-security-policy")
+            if name in response.headers
+        }
+        return Fetched(
+            target, response.headers.get("content-type", ""), bytes(body), frame_headers=framing
+        )
     finally:
         await response.aclose()
 
@@ -656,6 +670,8 @@ async def fetch(url: str, limit: int = LINK_BYTES, *, follow: bool = True) -> Fe
         raise
     except (TimeoutError, httpx.TimeoutException) as exc:
         raise LinkRefused("timeout") from exc
+    except httpx.ConnectError as exc:
+        raise LinkRefused("fetch_failed", unreached=True) from exc
     except (httpx.HTTPError, OSError, ValueError) as exc:
         raise LinkRefused("fetch_failed") from exc
     raise LinkRefused("fetch_failed")
@@ -771,6 +787,24 @@ class _PageText(HTMLParser):
         return _clean("\n".join(lines))
 
 
+# Names Python decodes but no browser reads a page with: some raise whatever the errors argument,
+# some give characters that cannot be sent on, some take very long on a large page.
+_NOT_PAGE_CHARSETS = frozenset(
+    {"idna", "punycode", "undefined", "utf-7", "unicode-escape", "raw-unicode-escape"}
+)
+
+
+def _html_text(fetched: Fetched) -> str:
+    """The page's HTML in the charset it declares, or UTF-8 when that is not one."""
+    try:
+        name = codecs.lookup(_charset(fetched.content_type, fetched.body)).name
+        if name.replace("_", "-") not in _NOT_PAGE_CHARSETS:
+            return fetched.body.decode(name, errors="replace")
+    except (LookupError, UnicodeError):
+        pass
+    return fetched.body.decode("utf-8", errors="replace")
+
+
 def _charset(content_type: str, body: bytes) -> str:
     match = re.search(r"charset=([\w-]+)", content_type, re.I) or re.search(
         rb"<meta[^>]+charset=[\"']?([\w-]+)", body[:4096], re.I
@@ -782,12 +816,8 @@ def _charset(content_type: str, body: bytes) -> str:
 
 
 def html_material(material: Material, fetched: Fetched) -> Material:
-    try:
-        html = fetched.body.decode(_charset(fetched.content_type, fetched.body), errors="replace")
-    except LookupError:
-        html = fetched.body.decode("utf-8", errors="replace")
     page = _PageText()
-    page.feed(html)
+    page.feed(_html_text(fetched))
     page.close()
     title = _clean(page.meta.get("og:title") or page.title)
     description = _clean(page.meta.get("og:description") or page.meta.get("description") or "")
@@ -961,11 +991,52 @@ OUTLETS: dict[str, str] = {
 }
 
 
-def outlet(url: str) -> str:
+# The Chinese names above, for a reader of Simplified Chinese and for one who reads no Chinese: the
+# outlet's own name for itself. One whose own name is not certain is left out, and goes by its site.
+OUTLETS_HANS: dict[str, str] = {
+    "twreporter.org": "报导者",
+    "pts.org.tw": "公视新闻",
+    "cw.com.tw": "天下杂志",
+    "theinitium.com": "端传媒",
+    "nytimes.com": "纽约时报",
+    "storm.mg": "风传媒",
+    "udn.com": "联合新闻网",
+    "ltn.com.tw": "自由时报",
+    "chinatimes.com": "中时新闻网",
+    "rti.org.tw": "中央广播电台",
+}
+OUTLETS_LATIN: dict[str, str] = {
+    "twreporter.org": "The Reporter",
+    "pts.org.tw": "PTS",
+    "cna.com.tw": "Central News Agency",
+    "cw.com.tw": "CommonWealth Magazine",
+    "theinitium.com": "Initium Media",
+    "nytimes.com": "The New York Times",
+    "ltn.com.tw": "Liberty Times Net",
+    "chinatimes.com": "China Times",
+    "rti.org.tw": "Radio Taiwan International",
+}
+
+
+def _outlet_in(domain: str, name: str, locale: str) -> str:
+    if locale == "zh-Hans":
+        return OUTLETS_HANS.get(domain, name)
+    if locale.startswith("zh") or name.isascii():
+        return name
+    return OUTLETS_LATIN.get(domain, domain)
+
+
+def outlet_names(url: str) -> frozenset[str]:
+    """Every name the page's outlet goes by here, for telling a title that is only that name."""
+    return frozenset(outlet(url, locale) for locale in ("zh-Hant", "zh-Hans", "en"))
+
+
+def outlet(url: str, locale: str = "zh-Hant") -> str:
+    """The outlet's name for a reader of ``locale``; the site when it is not one listed above."""
     host = (urlsplit(url).hostname or "").lower()
     for domain, name in OUTLETS.items():
         if host == domain or host.endswith("." + domain):
-            return name
+            return _outlet_in(domain, name, locale)
     for prefix in _HOST_PREFIXES:
         if host.startswith(prefix):
             return host[len(prefix) :]

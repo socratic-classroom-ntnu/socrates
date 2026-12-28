@@ -5,6 +5,7 @@ import { AppRoutes } from '../../app/routes'
 import { AuthProvider } from '../auth/AuthContext'
 import { applyLocale } from '../../i18n'
 import { mockApi, Where } from '../../testing/pageHarness'
+import { LanguageSwitcher, languageServer, switchLanguage } from '../../testing/languageSwitch'
 
 jest.mock('../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
@@ -295,4 +296,42 @@ describe('a private practice activity', () => {
       Object.defineProperty(window, 'matchMedia', { configurable: true, value: desktop })
     }
   })
+})
+
+test('an activity that has not opened says when it does, and can be started once it has', async () => {
+  let status = 'scheduled'
+  const starts_at = Date.now() / 1000 + 0.2
+  mockApi({ 'GET /solo/activities/a-1': () => ({ ...activity, status, starts_at, ends_at: starts_at + 86400 }) })
+  renderPage()
+  expect(await screen.findByText('開始時間')).toBeInTheDocument()
+  expect(screen.getByText('時間到就可以開始，不用重新整理。')).toBeInTheDocument()
+  expect(screen.queryByText('活動已結束，可以回頭看自己的記錄，但不能再回答。')).toBeNull()
+  expect(screen.queryByRole('button', { name: '開始對話' })).toBeNull()
+  status = 'open'
+  expect(await screen.findByRole('button', { name: '開始對話' }, { timeout: 3000 })).toBeInTheDocument()
+  expect(screen.queryByText('開始時間')).toBeNull()
+})
+
+test('switching language reads the activity again once the account has it, and shows the old title until then', async () => {
+  const server = languageServer()
+  const calls = mockApi({ ...server.routes, 'GET /solo/activities/a-1': () => ({
+    ...activity, title: server.say('第三週倫理討論', 'Week 3 ethics'), course_name: server.say('哲學導論', 'Introduction to Philosophy'),
+  }) })
+  const reads = () => calls.filter(call => call.key === 'GET /solo/activities/a-1').length
+  render(<MemoryRouter initialEntries={['/learn/activities/a-1']}>
+    <AuthProvider><LanguageSwitcher /><AppRoutes /></AuthProvider>
+  </MemoryRouter>)
+  expect(await screen.findByRole('heading', { level: 1, name: '第三週倫理討論' })).toBeInTheDocument()
+  const before = reads()
+
+  server.holdSaving()
+  await switchLanguage('en')
+  // The buttons are English already; the server would still answer in Chinese.
+  expect(reads()).toBe(before)
+  expect(screen.getByRole('heading', { level: 1, name: '第三週倫理討論' })).toBeInTheDocument()
+
+  await server.finishSaving()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Week 3 ethics' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Introduction to Philosophy' })).toBeInTheDocument()
+  expect(reads()).toBe(before + 1)
 })

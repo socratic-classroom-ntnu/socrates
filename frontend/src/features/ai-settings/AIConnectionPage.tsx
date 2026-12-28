@@ -257,9 +257,9 @@ function OwnCard({ view, onReplace }: { view: AIConnectionView; onReplace: () =>
   </section>
 }
 
-/** 說明卡：預設和左邊表單一樣高（A02–A07）；失敗時的卡片（A10–A12）只有自己的高度。 */
-function SideCard({ title, tone, fit, children }: { title: string; tone?: 'soft'; fit?: boolean; children: ReactNode }) {
-  return <aside className={`${styles.card} ${styles.side}`} data-tone={tone} data-fit={fit}>
+/** 說明卡：預設和左邊表單一樣高（A02–A07）；失敗時的卡片（A10–A12）只有自己的高度，compact 就跟內容一樣高。 */
+function SideCard({ title, tone, fit, compact, children }: { title: string; tone?: 'soft'; fit?: boolean; compact?: boolean; children: ReactNode }) {
+  return <aside className={`${styles.card} ${styles.side}`} data-tone={tone} data-fit={fit} data-compact={compact}>
     <h2 className={styles.sideTitle}>{title}</h2>
     {children}
   </aside>
@@ -300,18 +300,18 @@ function FormSide({ view, form }: { view: AIConnectionView; form: FormState }) {
       <SideCard title={t('aiSettings.sharedTitle')} tone="soft"><p className={styles.sideText}>{t('aiSettings.sharedBody')}</p></SideCard>
     </div>
   }
-  return <SideCard title={t(view.own ? 'aiSettings.replaceTitle' : 'aiSettings.setupGuideTitle')}>
-    <p className={styles.sideText}>{t(view.own ? 'aiSettings.replaceBody' : 'aiSettings.setupGuideBody')}</p>
-    {view.own && <>
-      <h3 className={styles.sideSubtitle}>{t('aiSettings.setupGuideTitle')}</h3>
-      <p className={styles.sideText}>{t('aiSettings.setupGuideBody')}</p>
-    </>}
+  const keyPage = KEY_PAGES[form.adapter]
+    && <a className={styles.link} href={KEY_PAGES[form.adapter]} target="_blank" rel="noreferrer">{t('aiSettings.getKeyShort')}</a>
+  // 第一次設定時只說金鑰從哪裡來；怎麼填，左邊的表單自己會說
+  if (!view.own) return <SideCard title={t('aiSettings.keyLabel')} compact>
+    <p className={styles.sideText}>{form.busy ? t('aiSettings.testingNote') : !form.adapter ? t('aiSettings.keyAfterService') : keyPage}</p>
+  </SideCard>
+  return <SideCard title={t('aiSettings.replaceTitle')}>
+    <p className={styles.sideText}>{t('aiSettings.replaceBody')}</p>
     {form.busy
       ? <div className={styles.sideFoot}><p className={styles.testingNote}>{t('aiSettings.testingNote')}</p></div>
       : !form.adapter
         ? <p className={`${styles.sideFoot} ${styles.sideHint}`}>{t('aiSettings.keyAfterService')}</p>
-        : KEY_PAGES[form.adapter] && <p className={`${styles.sideFoot} ${styles.sideHint}`}>
-          <a className={styles.link} href={KEY_PAGES[form.adapter]} target="_blank" rel="noreferrer">{t('aiSettings.getKeyShort')}</a>
-        </p>}
+        : keyPage && <p className={`${styles.sideFoot} ${styles.sideHint}`}>{keyPage}</p>}
   </SideCard>
 }

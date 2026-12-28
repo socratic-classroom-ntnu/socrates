@@ -35,6 +35,7 @@ from app.modules.notifications.guest_records import HOOK as notification_guest_r
 from app.modules.admin import voice_ai
 from app.modules.platform.interaction_log import GUEST_HOOK as interaction_log_guest_records
 from app.modules.platform.toggles import register_ready_check
+from app.modules.solo_activity.account_records import HOOK as solo_account_records
 from app.modules.solo_activity.enrollment_records import HOOK as solo_enrollment_records
 from app.modules.solo_activity.guest_records import HOOK as solo_guest_records
 
@@ -48,7 +49,7 @@ REQUIRED_GUEST_HOOKS = frozenset(
 REQUIRED_ENROLLMENT_HOOKS = frozenset({"solo-activity"})
 # Every module that keeps something tied to an account. Without one, deleting an account would
 # leave that module's secrets behind, or delete a teacher who still owns courses.
-REQUIRED_ACCOUNT_HOOKS = frozenset({"ai-providers", "course-management"})
+REQUIRED_ACCOUNT_HOOKS = frozenset({"ai-providers", "course-management", "solo-activity"})
 
 
 def install() -> None:
@@ -72,6 +73,7 @@ def install() -> None:
     register_enrollment_hook("solo-activity", solo_enrollment_records)
     register_account_hook("ai-providers", provider_account_records)
     register_account_hook("course-management", course_account_records)
+    register_account_hook("solo-activity", solo_account_records)
 
 
 def check_guest_hooks() -> None:

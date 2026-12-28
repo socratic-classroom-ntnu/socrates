@@ -15,6 +15,10 @@ const STATUS_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
   speaking: 'voice.speaking',
 }
 
+/** Why the backend hands back to typing, as said in the reader's language (voice.end). The text it
+ * sends along is Chinese, and only shown for a reason not listed here. */
+const END_REASONS = ['done', 'capped', 'ended', 'quota', 'disabled', 'idle', 'error']
+
 /** One star polygon {count/step} of the Hoberman sphere, as SVG points around (0, 0). */
 /** Voice mode for the solo dialogue: the entry, the 蘇格拉底 card and the full screen.
  *
@@ -48,14 +52,20 @@ export type VoiceEntry = { startable: boolean; startFull: () => void }
  * 「全螢幕」開始。語音開著時，輸入框換成狀態列與「切換回文字模式」（Fizzy 12/05：打字會跟語音模型
  * 脫節，所以收起打字框、麥克風與送出）。`composer` 是不用語音時的輸入框。
  */
-export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer = null }: {
+export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, dock = null, barSlot = null, composer = null, practice = false }: {
   view: SoloAttemptView
   onView: (view: SoloAttemptView) => void
   /** What was said since the last view, for the chat (useSoloVoice). */
   onSaid?: (said: VoiceSaid) => void
   /** Voice was left (切換回文字模式, a lost connection): the page reads the attempt again. */
   onLeft?: () => void | Promise<void>
+  /** 我的練習: names what is gone when the dialogue can no longer be used. */
+  practice?: boolean
   slot?: HTMLElement | null
+  /** On a phone, the 老師的資料／查一查 buttons the composer carries; the status bar carries them in its place. */
+  dock?: ReactNode
+  /** Where the status bar goes instead of in place, when a card with its own bottom buttons is above it */
+  barSlot?: HTMLElement | null
   /** The typing composer: given the voice entry for its sphere button, and whether voice is still finishing. */
   composer?: ReactNode | ((entry: VoiceEntry | undefined, finishing: boolean) => ReactNode)
 }) {
@@ -81,8 +91,9 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
   // backend offers a spoken step (not while Socrates is still replying to a typed message).
   const offered = view.voice_available && !refused
   const startable = !voice.finishing && micAllowed(view)
-  const ended = reason === 'unavailable' ? t('practiceUnavailable')
+  const ended = reason === 'unavailable' ? t(practice ? 'practiceUnavailable' : 'dialogueUnavailable')
     : reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
+    : reason && END_REASONS.includes(reason) ? t(`voice.end.${reason}`)
     : voice.ended?.text
   const error = voice.error === 'micLost' ? t('composer.voiceNoMic')
     : voice.error === 'forbidden' ? t('voice.unavailable')
@@ -163,21 +174,24 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, composer 
       </div>
       : null
 
+  const bar = <section className="solo-composer solo-composer--voice" data-feedback-avoid={barSlot ? undefined : ''}>
+    {dock}
+    <span className="solo-composer__voice-label">{t('composer.label')}</span>
+    <div className="solo-composer__entry">
+      <p className="solo-composer__voice-status" aria-live="polite">
+        {voice.status !== 'off' && t(COMPOSER_KEY[voice.status])}
+      </p>
+      <button type="button" className="solo-composer__to-text" onClick={() => { setWantsFull(false); voice.stop() }}>
+        {t('voice.toText')}
+      </button>
+    </div>
+  </section>
+
   return <>
     {card && (slot && !full ? createPortal(card, slot) : card)}
     {note && <div ref={noteRef} className="solo-voice-entry" data-feedback-avoid=""><p className="solo-voice-entry__note" role="status">{note}</p></div>}
     {voice.active
-      ? <section className="solo-composer solo-composer--voice" data-feedback-avoid="">
-        <span className="solo-composer__voice-label">{t('composer.label')}</span>
-        <div className="solo-composer__entry">
-          <p className="solo-composer__voice-status" aria-live="polite">
-            {voice.status !== 'off' && t(COMPOSER_KEY[voice.status])}
-          </p>
-          <button type="button" className="solo-composer__to-text" onClick={() => { setWantsFull(false); voice.stop() }}>
-            {t('voice.toText')}
-          </button>
-        </div>
-      </section>
+      ? barSlot ? createPortal(bar, barSlot) : bar
       : typeof composer === 'function'
         ? composer(offered ? { startable, startFull: () => begin(true) } : undefined, voice.finishing)
         : composer}

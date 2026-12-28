@@ -1,0 +1,27 @@
+{
+  "unclassified": "Sin clasificar",
+  "labels": {
+    "lives": "Reducir el número de víctimas",
+    "agency": "Daños causados al intervenir",
+    "duty": "Deber de ayudar cuando se puede",
+    "consent": "Respeto por las decisiones personales",
+    "means": "No usar a otras personas como medio",
+    "intent": "Intención y efectos secundarios",
+    "role": "Deberes y autoridad",
+    "blame": "Reproches de otras personas",
+    "law": "Responsabilidad legal",
+    "ties": "Vínculos personales",
+    "uncertainty": "Incertidumbre sobre los resultados",
+    "fate": "Destino o curso natural de los hechos",
+    "precedent": "Precedentes y consecuencias a largo plazo",
+    "volunteer": "Sacrificio voluntario",
+    "fairness": "Equidad y coherencia de criterios",
+    "conscience": "Conciencia y culpa",
+    "empathy": "Empatía hacia los demás",
+    "safety": "Seguridad y distribución del riesgo",
+    "privacy": "Privacidad personal",
+    "trust": "Honestidad y compromisos",
+    "welfare": "Calidad de vida y bienestar",
+    "rights": "Protección de los derechos individuales"
+  }
+}

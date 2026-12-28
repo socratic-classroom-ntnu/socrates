@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError } from '../../../../contract/classroomClient'
+import type { components } from '../../../../contract/classroomTypes'
 import { useResource } from '../../../../contract/useResource'
 import { formatDateTime } from '../../../../i18n/format'
 import { useT } from '../../../../i18n/useT'
@@ -8,11 +8,15 @@ import { ButtonLink } from '../../../../ui'
 import '../../../../styles/teach.css'
 import '../../../../styles/teacher-live.css'
 import '../../../../styles/teacher-transcript.css'
+import { useLocalizedResource } from '../../../../shared/useLocalizedResource'
+import { ActivityGone, isNotFound } from '../ActivityGone'
 import { TranscriptChat, type ChatHandle } from './TranscriptChat'
 import { TranscriptState } from './TranscriptStates'
 import { TranscriptTrack } from './TranscriptTrack'
-import { isStopped, stopKind, type Stop, type Transcript } from './transcriptModel'
+import { isStopped, isTalkingOn, stopKind, type Stop, type Transcript } from './transcriptModel'
 import { studentName, type T } from './transcriptText'
+import { anyPending, anyReady, TranslationBar, TranslationContext } from './translation'
+import { markedMessages } from '../analysis/types'
 
 const REFRESH_MS = 10_000
 
@@ -20,33 +24,41 @@ const REFRESH_MS = 10_000
 export function TeacherTranscriptPage() {
   const { activityId, enrollmentId } = useParams()
   const { t, locale } = useT('teach')
-  const resource = useResource<Transcript>(activityId && enrollmentId ? `/solo/activities/${activityId}/students/${enrollmentId}/attempt` : null)
+  const resource = useLocalizedResource<Transcript>(activityId && enrollmentId ? `/solo/activities/${activityId}/students/${enrollmentId}/attempt` : null)
+  // 活動不在和學生不在課裡都是同一個 404：再讀一次老師自己的活動就分得出來
+  const missing = isNotFound(resource.error)
+  const activity = useResource<components['schemas']['ActivityTeacherView']>(missing && activityId ? `/activities/${activityId}` : null)
   const [retrying, setRetrying] = useState(false)
   const chat = useRef<ChatHandle>(null)
   // The stop the teacher is reading; until the chat reports one it is the student's own.
   const [viewing, setViewing] = useState<Stop | null>(null)
   const data = resource.data
+  const path = `/solo/activities/${activityId}/students/${enrollmentId}/attempt`
   const stopped = data ? isStopped(data) : false
+  // Its translation can still be on its way: written by another request, or waiting for the next hour.
+  const words = data?.translation
+  const translating = Boolean(words?.enabled && words.connected && (words.untranslated_count > 0 || anyPending(data?.translations ?? {})))
+  const settled = stopped && !translating
   const backTo = activityId ? `/teach/activities/${activityId}` : '/'
 
   // Every 10 seconds, like the live page; a failed refresh keeps what is on screen and the next one tries again.
   useEffect(() => {
-    if (stopped) return
+    if (settled) return
     const timer = window.setInterval(() => { void resource.reload() }, REFRESH_MS)
     return () => window.clearInterval(timer)
-  }, [resource.reload, stopped])
+  }, [resource.reload, settled])
 
   async function retry() {
     setRetrying(true)
     try { await resource.reload() } finally { setRetrying(false) }
   }
 
+  if (missing && isNotFound(activity.error)) return <ActivityGone />
   const header = <TranscriptHeader transcript={data} backTo={backTo} />
   let body
   if (!data) {
-    const notFound = resource.error instanceof ApiError && resource.error.status === 404
-    body = resource.error && !retrying
-      ? <TranscriptState kind={notFound ? 'notFound' : 'failed'} backTo={backTo} onRetry={() => { void retry() }} />
+    body = resource.error && !retrying && !activity.loading
+      ? <TranscriptState kind={missing ? 'notFound' : 'failed'} backTo={backTo} onRetry={() => { void retry() }} />
       : <TranscriptState kind="loading" backTo={backTo} />
   } else if (data.attempt === null) {
     body = <TranscriptState kind="notStarted" backTo={backTo} />
@@ -58,14 +70,16 @@ export function TeacherTranscriptPage() {
     const attempt = data.attempt
     const capped = attempt.state === 'confirming' && attempt.scenarios.find(scenario => scenario.index === attempt.scenario_index)?.status === 'capped'
     const own: Stop = attempt.review_status === 'not_started' ? attempt.scenario_index : 'review'
-    const banner = stop === 'completed' ? 'completed' : stop === 'unconfirmed' ? 'unconfirmed' : capped ? 'capped' : stop === 'ended' ? 'ended' : null
-    body = <>
-      {banner && <p className={`transcript-banner transcript-banner--${banner}`} role="status">{t(`transcript.banner.${banner}`)}</p>}
+    const banner = stop === 'completed' ? 'completed' : stop === 'unconfirmed' ? 'unconfirmed' : capped ? 'capped' : stop === 'ended' ? 'ended' : isTalkingOn(attempt) ? 'afterSummary' : null
+    const translations = data.translations ?? {}
+    const toolbar = data.translation && <TranslationBar path={path} state={data.translation} translated={anyReady(translations)} pending={anyPending(translations)} reload={resource.reload} />
+    body = <TranslationContext.Provider value={data.translation ? { items: translations, locale: data.translation.locale } : null}>
+      {banner && <p className={`transcript-banner transcript-banner--${banner}`} role="status">{t(`transcript.banner.${banner === 'completed' && !stopped ? 'completedOpen' : banner}`)}</p>}
       <div className="transcript-body">
-        <TranscriptChat ref={chat} attempt={attempt} studentName={name} footer={footer} onViewing={setViewing} />
-        <TranscriptTrack attempt={attempt} name={name} viewing={viewing ?? own} onJump={target => chat.current?.jumpTo(target)} />
+        <TranscriptChat ref={chat} attempt={attempt} studentName={name} footer={footer} onViewing={setViewing} marked={markedMessages(attempt)} toolbar={toolbar} />
+        <TranscriptTrack attempt={attempt} name={name} viewing={viewing ?? own} onJump={target => chat.current?.jumpTo(target)} onJumpMessage={id => chat.current?.jumpToMessage(id)} />
       </div>
-    </>
+    </TranslationContext.Provider>
   }
 
   return <main className="teach-page transcript-page" data-testid="teacher-transcript-page">

@@ -245,6 +245,14 @@
 }
 
 /* 已加入的檔案、文字、連結：同一種列 */
+.toStudents {
+  flex-shrink: 0;
+  margin: 0;
+  color: var(--ui-color-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 .items {
   flex-shrink: 0;
   display: flex;

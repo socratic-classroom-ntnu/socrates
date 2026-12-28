@@ -32,21 +32,9 @@ function open(url = '/teach/courses/c-1', overrides: Record<string, unknown> = {
 test('empty course shows T2 and new-activity link', async () => {
   open()
   expect(await screen.findByRole('heading', { name: '這門課還沒有活動' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: '新增活動' }))
-  expect(screen.getByRole('menuitem', { name: /^空白活動/ })).toHaveAttribute('href', '/teach/courses/c-1/activities/new')
-})
-
-test('the pick dialog from the empty state is drawn outside it, so the empty state styles do not leak in (題庫 2/3)', async () => {
-  open('/teach/courses/c-1', {}, 'zh-Hant', {
-    'GET /solo/practice/bank': [{ id: 't-1', title: '電車難題', body: '一輛失控的電車。', category: 'life', recommended: true }],
-    'GET /teacher-bank/items': { items: [] },
-  })
-  expect(await screen.findByRole('heading', { name: '這門課還沒有活動' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: '新增活動' }))
-  const item = screen.getByRole('menuitem', { name: /^從題庫挑選/ })
-  await act(async () => { fireEvent.click(item) })
-  const dialog = screen.getByRole('dialog', { name: '從題庫挑選題目' })
-  expect(dialog.closest('.teach-empty')).toBeNull()
+  // 「+ 新增活動」直接到新增活動頁，沒有下拉（挑題在新增活動頁右欄）
+  expect(screen.getByRole('link', { name: '新增活動' })).toHaveAttribute('href', '/teach/courses/c-1/activities/new')
+  expect(screen.queryByRole('button', { name: '新增活動' })).toBeNull()
 })
 
 test('header shows teacher name and student count', async () => {
@@ -64,7 +52,8 @@ test('header shows the course name under a course breadcrumb', async () => {
 
   const path = await screen.findByRole('navigation', { name: '課程路徑' })
   expect(within(path).getByRole('link', { name: '課程' })).toHaveAttribute('href', '/?tab=teach')
-  expect(path).toHaveTextContent('課程 /')
+  expect(path).toHaveTextContent('課程 / 科技倫理')
+  expect(within(path).getByText('科技倫理')).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('heading', { level: 1, name: '科技倫理' })).toBeInTheDocument()
 })
 
@@ -80,9 +69,10 @@ test('students tab shows the roster instead of coming soon', async () => {
   expect(screen.getAllByRole('main')).toHaveLength(1)
 })
 
-test('settings tab has its own coming soon text', async () => {
+test('settings tab shows the course form', async () => {
   open('/teach/courses/c-1/settings')
-  expect(await screen.findByText('課程設定之後會放在這裡。現在可以先回到活動清單。')).toBeInTheDocument()
+  expect(await screen.findByRole('textbox', { name: /課程名稱/ })).toHaveValue('科技倫理')
+  expect(screen.queryByRole('heading', { name: '功能開發中' })).toBeNull()
 })
 
 test('invite opens the course QR dialog', async () => {

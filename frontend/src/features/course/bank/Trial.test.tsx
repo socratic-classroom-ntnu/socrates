@@ -2,8 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route } from 'react-router-dom'
 import { ApiError } from '../../../contract/classroomClient'
 import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
-import { MinePage } from './MinePage'
-import { StorePage } from './StorePage'
+import { BankPage } from './BankPage'
 
 jest.mock('../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
@@ -15,7 +14,7 @@ jest.mock('../../../contract/classroomClient', () => {
   }
 })
 
-// 先試一次（題庫 3/3）的按鈕與試答紀錄：題庫商店、個人題庫用同一個元件（挑選視窗在 NewActivityMenu.test）
+// 先試一次（題庫 3/3）的按鈕與試答紀錄：題庫商店、個人題庫用同一個元件（挑選視窗在 ActivityEditorPage.test）
 const BANK = [
   { id: 'trolley', title: '電車難題', body: '一輛失控的電車正駛向五名工人。', category: 'life', recommended: true },
   { id: 'lie', title: '說謊救朋友', body: '你的朋友躲進了你家。', category: 'honesty', recommended: true },
@@ -36,7 +35,7 @@ function openStore(routes: Record<string, unknown> = {}, url = '/teach/bank/stor
     'GET /solo/trials/records': RECORDS,
     ...routes,
   })
-  renderAt(url, '/teach/bank/store', <StorePage />, <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />)
+  renderAt(url, '/teach/bank/:tab', <BankPage />, <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />)
   return calls
 }
 
@@ -44,10 +43,11 @@ function openMine(routes: Record<string, unknown> = {}, url = '/teach/bank/mine?
   const calls = mockApi({
     'GET /auth/me': signedInTeacher,
     'GET /teacher-bank/items': { items: ITEMS },
+    'GET /solo/practice/bank': BANK,
     'GET /solo/trials/records': RECORDS,
     ...routes,
   })
-  renderAt(url, '/teach/bank/mine', <MinePage />, <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />)
+  renderAt(url, '/teach/bank/:tab', <BankPage />, <Route path="/teach/trials/:trialId" element={<p>trial-page</p>} />)
   return calls
 }
 
@@ -77,6 +77,12 @@ test('the same question in 個人題庫 shares the record', async () => {
   expect(await within(preview).findByText('你試過這題 2 次（12/5）')).toBeInTheDocument()
 })
 
+test('a 個人題庫 question shown in translation finds the record under either text', async () => {
+  const item = { id: 'b-lie', title: 'Lying for a friend', scenario: 'A friend hides.', translated_title: '說謊救朋友', translated_scenario: '你的朋友躲進了你家。' }
+  openMine({ 'GET /teacher-bank/items': { items: [item] } })
+  expect(await screen.findByText('你試過這題 2 次（12/5）')).toBeInTheDocument()
+})
+
 test('trying a store topic opens a trial on it and goes to the trial page, back to this topic', async () => {
   let finish: (value: unknown) => void = () => {}
   const calls = openStore({ 'POST /solo/trials': () => new Promise(resolve => { finish = resolve }) })
@@ -85,6 +91,8 @@ test('trying a store topic opens a trial on it and goes to the trial page, back 
   fireEvent.click(button)
   // 開好之前不能再按
   await waitFor(() => expect(button).toBeDisabled())
+  expect(button).toHaveTextContent('試答準備中…')
+  expect(button).toHaveAttribute('aria-busy', 'true')
   fireEvent.click(button)
   expect(calls.filter(call => call.key === 'POST /solo/trials')).toEqual([{ key: 'POST /solo/trials', body: { topic_id: 'lie' } }])
   await act(async () => { finish({ trial_id: 't-1' }) })
@@ -120,4 +128,12 @@ test('a records request that fails only hides the line', async () => {
   const preview = await screen.findByRole('region', { name: '說謊救朋友' })
   expect(within(preview).getByRole('button', { name: '先試一次' })).toBeInTheDocument()
   expect(within(preview).queryByText(/你試過這題/)).not.toBeInTheDocument()
+})
+
+test.each([true, false])('the trial page is told whether it is the trial left unfinished (%s)', async resumed => {
+  openStore({ 'POST /solo/trials': { trial_id: 't-1', resumed } })
+  const preview = await screen.findByRole('region', { name: '說謊救朋友' })
+  fireEvent.click(within(preview).getByRole('button', { name: '先試一次' }))
+  await waitFor(() => expect(where()).toContain('/teach/trials/t-1'))
+  expect(JSON.parse(screen.getByTestId('where').dataset.state ?? '{}')).toEqual({ resumed })
 })

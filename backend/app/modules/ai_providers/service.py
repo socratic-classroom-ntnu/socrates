@@ -90,8 +90,12 @@ def record_direct_call_audit(
     audit: dict | None = None,
     reason_code: str | None = None,
     latency_ms: int | None = None,
+    format_errors: list[dict] | None = None,
 ) -> dict:
-    """Persist one interactive LLM attempt without requiring a classroom Job row."""
+    """Persist one interactive LLM attempt without requiring a classroom Job row.
+
+    ``format_errors``: which fields of the reply broke the output format, as {try, path, rule} and
+    never what was in them; a call that passed on its second try has them in its audit."""
     audit = deepcopy(audit or {})
     metadata = {
         "state": state,
@@ -112,6 +116,9 @@ def record_direct_call_audit(
         "estimated_cost": audit.get("estimated_cost"),
         "voice_source": audit.get("voice_source"),
         "reason_code": reason_code,
+        "format_errors": deepcopy(
+            format_errors or (audit.get("iron_rules") or {}).get("format_errors") or []
+        ),
         "recorded_at": time.time(),
     }
     with transaction() as db:

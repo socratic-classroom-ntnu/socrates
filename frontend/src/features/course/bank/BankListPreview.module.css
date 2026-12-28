@@ -65,6 +65,8 @@
 }
 
 .rowDetail {
+  /* 不設上限時，不換行的長句會把這一行撐得比按鈕寬，省略號出不來、字被列表邊緣切掉 */
+  max-width: 100%;
   overflow: hidden;
   color: var(--ui-color-muted);
   font-size: 12px;
@@ -126,6 +128,29 @@
   background: var(--ui-color-neutral-soft);
   color: var(--ui-color-ink-soft);
   font-size: 12px;
+}
+
+/* 題庫頁：來源標籤＋分類並排；來源用顏色分（我的題目主色、題庫商店暖色） */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.tags .tag {
+  margin-top: 0;
+  font-weight: 700;
+}
+
+.mine {
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+}
+
+.store {
+  background: var(--ui-color-warn-soft);
+  color: var(--ui-color-warn-ink);
 }
 
 .scenario {

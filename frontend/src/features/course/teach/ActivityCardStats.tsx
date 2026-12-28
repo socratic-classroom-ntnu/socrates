@@ -24,13 +24,11 @@ export function ActivityCardStats({ activityId, status }: { activityId: string; 
   const readsProgress = status === 'open' || status === 'ended'
   const progress = useResource<Progress>(readsProgress ? `/solo/activities/${activityId}/progress` : null)
 
-  if (status === 'draft') return <>{t('cards.hidden')}</>
-  if (status === 'scheduled') return <>{t('cards.notYetOpen')}</>
-  if (!progress.data) return null
+  if (!readsProgress || !progress.data) return null
 
   const { enrolled, started, done } = progress.data.summary
   return <div className="activity-card-stats">
-    {status === 'open' && <Stat label={t('cards.started', { started, enrolled })} value={started} total={enrolled} />}
+    <Stat label={t('cards.started', { started, enrolled })} value={started} total={enrolled} />
     <Stat label={t('cards.done', { done, enrolled })} value={done} total={enrolled} />
   </div>
 }

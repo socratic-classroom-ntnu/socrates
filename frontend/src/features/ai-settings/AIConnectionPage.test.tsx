@@ -289,6 +289,33 @@ test('editing while a test is on its way ends 測試中 and drops the old result
   expect(screen.queryByText('連線成功')).not.toBeInTheDocument()
 })
 
+test('a pasted key the service turns away is said on the key field, without opening the model menu', async () => {
+  models.mockRejectedValue(new ApiError(424, 'AI_CONNECTION_KEY_INVALID'))
+  await openPage({ mode: 'system', system: SYSTEM_OFF, own: null })
+  chooseService('Anthropic')
+  fireEvent.change(keyField(), { target: { value: 'sk-ant-wrong' } })
+  expect(await screen.findByText('金鑰無效，請重新貼上後再試一次。', undefined, { timeout: 2000 })).toBeInTheDocument()
+  expect(keyField()).toHaveAttribute('aria-invalid', 'true')
+  expect(keyField()).toHaveAccessibleDescription('金鑰無效，請重新貼上後再試一次。')
+
+  // Another key is given a fresh chance.
+  models.mockResolvedValue({ models: [] })
+  fireEvent.change(keyField(), { target: { value: 'sk-ant-right' } })
+  expect(screen.queryByText('金鑰無效，請重新貼上後再試一次。')).toBeNull()
+  await waitFor(() => expect(models).toHaveBeenCalledTimes(2), { timeout: 2000 })
+  expect(keyField()).not.toHaveAttribute('aria-invalid')
+})
+
+test('a model list that fails for another reason does not blame the key', async () => {
+  models.mockRejectedValue(new ApiError(504, 'AI_CONNECTION_TIMEOUT'))
+  await openPage({ mode: 'system', system: SYSTEM_OFF, own: null })
+  chooseService('Anthropic')
+  fireEvent.change(keyField(), { target: { value: 'sk-ant-some' } })
+  await waitFor(() => expect(models).toHaveBeenCalled(), { timeout: 2000 })
+  await act(async () => {})
+  expect(keyField()).not.toHaveAttribute('aria-invalid')
+})
+
 test('an invalid key marks only the key field, no banner (A11)', async () => {
   await openPage({ mode: 'system', system: SYSTEM_OFF, own: null })
   await fillForm()

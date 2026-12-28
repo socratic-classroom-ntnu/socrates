@@ -2,6 +2,7 @@
 .form { display: flex; flex-direction: column; gap: 16px; }
 .field { position: relative; }
 .count { position: absolute; top: 2px; right: 0; color: var(--ui-color-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.count.over { color: var(--ui-color-danger); font-weight: 700; }
 .notice {
   display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px;
   border: 1px solid var(--ui-color-warning-ink); border-color: color-mix(in srgb, var(--ui-color-warning-ink) 30%, transparent);

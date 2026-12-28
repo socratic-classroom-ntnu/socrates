@@ -2,6 +2,7 @@
 
 import asyncio
 
+import opencc
 import pytest
 
 from app.modules.llm_runtime import iron_rules
@@ -161,7 +162,11 @@ def test_only_the_solo_tutor_uses_the_script_check():
     assert sorted(k for k, r in routes.items() if "language" in r["checks"]) == sorted(
         LANGUAGE_ROLES
     )
-    assert [k for k, r in routes.items() if "script" in r["checks"]] == ["solo_tutor"]
+    # The same tutor talking on after the confirmed final summary (O10) keeps the same check.
+    assert [k for k, r in routes.items() if "script" in r["checks"]] == [
+        "solo_tutor",
+        "solo_after_summary",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -183,6 +188,18 @@ def test_only_the_solo_tutor_uses_the_script_check():
 )
 def test_in_script(text, locale, expected):
     assert iron_rules.in_script(text, locale) is expected
+
+
+def test_the_simplified_list_has_no_character_taiwan_writes():
+    """峰, 床, 群, 秘 … are written the same in Taiwan: OpenCC's s2tw leaves them as they are."""
+    to_taiwan = opencc.OpenCC("s2tw")
+    assert {c for c in iron_rules._only_in("Hans") if to_taiwan.convert(c) == c} == set()
+
+
+@pytest.mark.parametrize("word", ["社群", "秘密", "山峰", "起床"])
+def test_ordinary_taiwan_words_are_traditional(word):
+    assert iron_rules.in_script(f"{word}對我來說最重要。", "zh-Hant")
+    assert not iron_rules.in_script("社群对我来说最重要。", "zh-Hant")
 
 
 @pytest.mark.parametrize("text", [MIXED, STUDENT_ENGLISH, TRADITIONAL])

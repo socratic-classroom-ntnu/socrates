@@ -1,0 +1,27 @@
+{
+  "unclassified": "未归类",
+  "labels": {
+    "lives": "减少总伤亡",
+    "agency": "介入造成的伤害",
+    "duty": "有能力时的救助义务",
+    "consent": "尊重当事人决定",
+    "means": "不把他人当作手段",
+    "intent": "行动目的与附带后果",
+    "role": "职责与权限",
+    "blame": "他人的责难",
+    "law": "法律责任",
+    "ties": "亲疏关系",
+    "uncertainty": "结果的不确定性",
+    "fate": "尊重命运或自然发展",
+    "precedent": "先例与长期影响",
+    "volunteer": "自愿承担牺牲",
+    "fairness": "公平与一致标准",
+    "conscience": "良心与自责",
+    "empathy": "对他人遭遇的感受",
+    "safety": "安全与风险分配",
+    "privacy": "个人隐私",
+    "trust": "诚信与承诺",
+    "welfare": "生活质量与福祉",
+    "rights": "保障个人权利"
+  }
+}

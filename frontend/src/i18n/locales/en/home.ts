@@ -7,7 +7,9 @@ const home: Shape<typeof zhHant> = {
     afternoon: 'Good afternoon, {{name}}',
     evening: 'Good evening, {{name}}',
   },
-  learn: { title: 'My courses', count: '{{count}}' },
+  learn: { title: 'My courses' },
+  courseDeleted: 'Course "{{name}}" was deleted.',
+  dialogueGone: 'This conversation can no longer be used. Your teacher may have deleted the course or activity.',
   join: {
     label: 'Course code',
     placeholder: 'Enter 8-character code',
@@ -67,7 +69,6 @@ const home: Shape<typeof zhHant> = {
     learnPractice: 'You can also practise in My practice first.',
     toPractice: 'Go to My practice',
     teachTitle: 'No courses yet',
-    teachBody: 'Create your first course and invite students with its code or QR code. Then add a question and see what each student thinks.',
     teachCreate: 'Create your first course',
     stepsLabel: 'Three steps to start',
     steps: {
@@ -76,7 +77,7 @@ const home: Shape<typeof zhHant> = {
       activity: { title: 'Add an activity', body: 'Write a scenario. After students talk it through with Socrates, you see what the class thinks.' },
     },
   },
-  teach: { title: 'My courses', count: '{{count}}' },
+  teach: { title: 'My courses' },
   teacherPhone: {
     title: 'Teacher features need a computer',
     body: 'Creating courses, writing questions and reading what students think only work on a computer for now. Sign in to the same account there.',

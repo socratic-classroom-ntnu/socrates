@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ApiError } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
-import { Button, QrCode } from '../../../ui'
+import { Button, ButtonLink, QrCode } from '../../../ui'
 import { useT } from '../../../i18n/useT'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
+import { shownName } from '../reading'
+import { isNotFound } from './ActivityGone'
 import styles from './projector.module.css'
 
 type Course = components['schemas']['CourseTeacherView']
@@ -55,14 +56,16 @@ function StatusScreen({
   title,
   description,
   action,
+  home,
   icon = '!',
   busy = false,
 }: {
   eyebrow: string
   title: string
-  description: string
+  description?: string
   icon?: string
   action?: { label: string; onClick(): void; disabled?: boolean }
+  home?: string
   busy?: boolean
 }) {
   return <main className={cx('page', 'statusPage')} aria-busy={busy}>
@@ -70,7 +73,8 @@ function StatusScreen({
       <div className={cx('statusIcon')} aria-hidden="true">{icon}</div>
       <div className={cx('eyebrow')}>{eyebrow}</div>
       <h1>{title}</h1>
-      <p>{description}</p>
+      {description && <p>{description}</p>}
+      {home && <ButtonLink className={cx('retry')} to="/">{home}</ButtonLink>}
       {action && <Button className={cx('retry')} onClick={action.onClick} disabled={action.disabled}>{action.label}</Button>}
     </section>
     <EscapeHint />
@@ -87,17 +91,23 @@ function LoadError({
   reload(): Promise<void>
 }) {
   const { t } = useT('teach')
-  const notFound = error instanceof ApiError && error.status === 404
   const resourceName = t(`projectorPage.resources.${resource}`)
   const [retrying, setRetrying] = useState(false)
   const retry = () => {
     setRetrying(true)
     void reload().finally(() => setRetrying(false))
   }
+  // 找不到就不叫人再試，只給回首頁
+  if (isNotFound(error)) return <StatusScreen
+    eyebrow={t('projectorPage.loadError')}
+    title={resource === 'course' ? t('projectorPage.notFoundTitle', { resource: resourceName }) : t('activityGone')}
+    description={resource === 'course' ? t('projectorPage.notFoundDescription', { resource: resourceName }) : undefined}
+    home={t('course.notFound.back')}
+  />
   return <StatusScreen
     eyebrow={t('projectorPage.loadError')}
-    title={notFound ? t('projectorPage.notFoundTitle', { resource: resourceName }) : t('projectorPage.loadErrorTitle')}
-    description={notFound ? t('projectorPage.notFoundDescription', { resource: resourceName }) : t('projectorPage.loadErrorDescription')}
+    title={t('projectorPage.loadErrorTitle')}
+    description={t('projectorPage.loadErrorDescription')}
     action={{ label: retrying ? t('projectorPage.retrying') : t('projectorPage.retry'), onClick: retry, disabled: retrying }}
     busy={retrying}
   />
@@ -148,14 +158,15 @@ function CourseDisabled({ name }: { name: string }) {
 
 function ActivityScreen({ activity, courseName }: { activity: Activity; courseName: string }) {
   const { t } = useT('teach')
+  const name = activity.translated_title ?? activity.draft.title
   if (activity.status === 'ended') {
-    return <StatusScreen eyebrow={t('projectorPage.activityStatus')} title={t('projectorPage.activityEnded')} description={t('projectorPage.activityEndedDescription', { name: activity.draft.title })} icon="✓" />
+    return <StatusScreen eyebrow={t('projectorPage.activityStatus')} title={t('projectorPage.activityEnded')} description={t('projectorPage.activityEndedDescription', { name })} icon="✓" />
   }
   if (activity.status === 'draft') {
-    return <StatusScreen eyebrow={t('projectorPage.activityStatus')} title={t('projectorPage.activityDraft')} description={t('projectorPage.activityDraftDescription', { name: activity.draft.title })} icon="▤" />
+    return <StatusScreen eyebrow={t('projectorPage.activityStatus')} title={t('projectorPage.activityDraft')} description={t('projectorPage.activityDraftDescription', { name })} icon="▤" />
   }
   return <JoinScreen
-    name={activity.draft.title}
+    name={name}
     parentCourse={courseName}
     url={`${window.location.origin}/activities/${activity.id}/join`}
     upcoming={activity.status === 'scheduled'}
@@ -165,14 +176,14 @@ function ActivityScreen({ activity, courseName }: { activity: Activity; courseNa
 export function CourseProjectorPage() {
   const { courseId = '' } = useParams()
   useEscapeToCourse(courseId)
-  const course = useResource<Course>(courseId ? `/courses/${courseId}?role=teacher` : null)
+  const course = useLocalizedResource<Course>(courseId ? `/courses/${courseId}?role=teacher` : null)
 
   if (course.loading && !course.data) return <LoadingScreen />
   if (!course.data) return <LoadError error={course.error} resource="course" reload={course.reload} />
-  if (!course.data.code_enabled) return <CourseDisabled name={course.data.name} />
+  if (!course.data.code_enabled) return <CourseDisabled name={shownName(course.data)} />
 
   return <JoinScreen
-    name={course.data.name}
+    name={shownName(course.data)}
     code={course.data.code}
     url={`${window.location.origin}/join?code=${course.data.code}`}
   />
@@ -180,8 +191,8 @@ export function CourseProjectorPage() {
 
 export function ActivityProjectorPage() {
   const { activityId = '' } = useParams()
-  const activity = useResource<Activity>(activityId ? `/activities/${activityId}` : null)
-  const course = useResource<Course>(activity.data ? `/courses/${activity.data.course_id}?role=teacher` : null)
+  const activity = useLocalizedResource<Activity>(activityId ? `/activities/${activityId}` : null)
+  const course = useLocalizedResource<Course>(activity.data ? `/courses/${activity.data.course_id}?role=teacher` : null)
   useEscapeToCourse(activity.data?.course_id ?? '')
 
   if (activity.loading && !activity.data) return <LoadingScreen />
@@ -189,5 +200,5 @@ export function ActivityProjectorPage() {
   if (course.loading && !course.data) return <LoadingScreen />
   if (!course.data) return <LoadError error={course.error} resource="parentCourse" reload={course.reload} />
 
-  return <ActivityScreen activity={activity.data} courseName={course.data.name} />
+  return <ActivityScreen activity={activity.data} courseName={shownName(course.data)} />
 }

@@ -5,9 +5,11 @@ from app.modules.llm_runtime.contracts import Citation, LocatedCitation, Observa
 # Public surface for other modules (they import from service, not from these files).
 from app.modules.llm_runtime.iron_rules import (  # noqa: E402
     IronRuleCheckFailed as IronRuleCheckFailed,
+    IronRuleViolation as IronRuleViolation,
     check as check,
     fallback_text as fallback_text,
     guarded_generate as guarded_generate,
+    in_script as in_script,
     leaks as leaks,
     rules_for as rules_for,
     screen_input as screen_input,
@@ -16,6 +18,7 @@ from app.modules.llm_runtime.prompts import (  # noqa: E402
     compile_program as compile_program,
 )
 from app.modules.llm_runtime import evals as _evals  # noqa: E402
+from app.modules.llm_runtime import translation as translation  # noqa: E402
 
 # The eval set and its scorer, for the 後台 report (admin) as for tests/evals/run_evals.py.
 EVAL_DEFAULT_LOCALE = _evals.DEFAULT_LOCALE

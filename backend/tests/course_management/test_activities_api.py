@@ -87,7 +87,8 @@ def test_draft_hidden_from_students(client):
         {"title": "x" * 41},
         {"scenario": ""},
         {"scenario": None},
-        {"scenario": "x" * 301},
+        {"scenario": "字" * 301},  # Chinese: 300
+        {"scenario": "x" * 1501},  # anything else: 1500
         {"ends_at": None},
         {"questions": [{"id": "q1", "title": "多題", "scenario": "x", "options": []}]},
         {"topic_direction": "已移除的欄位"},
@@ -422,6 +423,40 @@ def test_teacher_list_includes_drafts_with_actions(client):
     assert "question_count" not in body["items"][0]
 
 
+def test_teacher_list_groups_by_status(client, monkeypatch):
+    """Drafts newest first, then open (ending soonest), scheduled (starting soonest), and ended
+    (ended latest), so a newly created activity never sinks below a pile of old ended ones."""
+    teacher, course = teacher_with_course(client)
+    base = time.time()
+
+    def published(title, **times):
+        activity = create_activity(client, course["id"], title=title, **times)
+        assert act(client, activity["id"], "publish").status_code == 200
+
+    published("ended_early", ends_at=base + 100)
+    published("open_late", ends_at=base + 5000)
+    published("scheduled_late", starts_at=base + 3000, ends_at=base + 6000)
+    published("ended_late", ends_at=base + 500)
+    published("open_soon", ends_at=base + 2000)
+    published("scheduled_soon", starts_at=base + 1500, ends_at=base + 6000)
+    create_activity(client, course["id"], title="draft_old")
+    create_activity(client, course["id"], title="draft_new")
+    monkeypatch.setattr(activity_service, "now", lambda: base + 1000)
+
+    items = client.get(f"/api/v2/courses/{course['id']}/activities").json()["items"]
+
+    assert [item["title"] for item in items] == [
+        "draft_new",
+        "draft_old",
+        "open_soon",
+        "open_late",
+        "scheduled_soon",
+        "scheduled_late",
+        "ended_late",
+        "ended_early",
+    ]
+
+
 def test_server_clock_decides(client, monkeypatch):
     teacher, course = teacher_with_course(client)
     starts = time.time() + 600
@@ -522,7 +557,8 @@ def test_activity_cards_batch_load_revisions_in_constant_queries(client):
             event.remove(engine, "before_cursor_execute", before_exec)
 
     assert teacher_queries == 2
-    assert student_queries == 2
+    # The third is the titles in the reader's language, one query for the whole list.
+    assert student_queries == 3
     assert len(teacher_list) == 9
     assert len(student_list) == 8
     by_id = {card["id"]: card for card in teacher_list}

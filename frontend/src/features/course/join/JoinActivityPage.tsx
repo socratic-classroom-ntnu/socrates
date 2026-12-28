@@ -2,7 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { errorCode, errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
@@ -19,7 +19,7 @@ export function JoinActivityPage() {
   const { activityId = '' } = useParams()
   const navigate = useNavigate()
   const { account } = useAuth()
-  const preview = useResource<Preview>(`/activities/${activityId}/join-preview`)
+  const preview = useLocalizedResource<Preview>(`/activities/${activityId}/join-preview`)
   const [name, setName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)

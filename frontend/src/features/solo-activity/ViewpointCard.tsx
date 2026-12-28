@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { useT } from '../../i18n/useT'
 import { useShowTitle } from './FinalReview'
+import { lookupText } from './materials/selectedWords'
 import { can, currentScenario, principleKey, type SoloAttemptView } from './soloView'
 import { SummaryRows } from './SummaryRows'
+import { CARD_ID } from './useStepFocus'
 
 type Props = {
   view: SoloAttemptView
@@ -10,10 +12,12 @@ type Props = {
   /** 對 (or 好，我知道了) has been pressed and what follows is being written. */
   confirming?: boolean
   onConfirm(): Promise<void>
+  /** 再聊聊: back to the dialogue without saying the summary is wrong (talk_more). */
+  onTalkMore(): Promise<void>
   onRevise(): Promise<void>
 }
 
-export function ViewpointCard({ view, pending, confirming = false, onConfirm, onRevise }: Props) {
+export function ViewpointCard({ view, pending, confirming = false, onConfirm, onTalkMore, onRevise }: Props) {
   const { t } = useT('solo')
   const summary = view.candidate_summary
   const askRef = useShowTitle(`viewpoint|${view.summary_digest ?? ''}`)
@@ -32,10 +36,10 @@ export function ViewpointCard({ view, pending, confirming = false, onConfirm, on
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div>
         <strong>{t('timeline.socrates')}</strong>
-        <p id="solo-viewpoint-title">{t(capped ? 'viewpoint.cappedTitle' : 'viewpoint.title')}</p>
+        <p {...lookupText} id="solo-viewpoint-title">{t(capped ? 'viewpoint.cappedTitle' : 'viewpoint.title')}</p>
       </div>
     </article>
-    <section className="solo-viewpoint" aria-labelledby="solo-viewpoint-title">
+    <section id={CARD_ID} tabIndex={-1} className="solo-viewpoint" aria-labelledby="solo-viewpoint-title">
       <SummaryRows summary={summary} />
       {principle && <div className="solo-viewpoint__principle">
         <strong>{t('viewpoint.principle', { principle })}</strong>
@@ -43,12 +47,18 @@ export function ViewpointCard({ view, pending, confirming = false, onConfirm, on
         <small>{t('viewpoint.principleNote')}</small>
       </div>}
       {/* Pressed: nothing is left to press (Fizzy 12/08); a failed press brings them back. */}
+      {/* O12: 繼續 and 再聊聊; 不太對 (the summary is wrong) stays, as a small link under them. */}
+      {!confirming && can(view, 'revise_viewpoint') && <p className="solo-viewpoint__wrong">
+        <button className="solo-link" type="button" disabled={pending} onClick={() => { void onRevise() }}>
+          {t('viewpoint.revise')}
+        </button>
+      </p>}
       {!confirming && <div className="solo-viewpoint__actions">
+        {can(view, 'talk_more') && <button className="solo-secondary" type="button" disabled={pending} onClick={() => { void onTalkMore() }}>
+          {t('viewpoint.talkMore')}
+        </button>}
         {can(view, 'confirm_viewpoint') && <button className="solo-primary" type="button" disabled={pending || !view.summary_digest} onClick={() => { void onConfirm() }}>
           {t(capped ? 'viewpoint.cappedConfirm' : 'viewpoint.confirm')}
-        </button>}
-        {can(view, 'revise_viewpoint') && <button className="solo-secondary" type="button" disabled={pending} onClick={() => { void onRevise() }}>
-          {t('viewpoint.revise')}
         </button>}
       </div>}
     </section>

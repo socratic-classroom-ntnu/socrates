@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../contract/classroomClient'
-import { useResource } from '../../contract/useResource'
 import { useShellActive, useShellBack } from '../../shared/shellContext'
+import { useLocalizedResource } from '../../shared/useLocalizedResource'
+import { useReloadAt } from '../../shared/useReloadAt'
 import { errorMessage } from '../../i18n/errors'
 import { formatDateTime } from '../../i18n/format'
 import { useT } from '../../i18n/useT'
@@ -10,15 +11,21 @@ import { ButtonLink } from '../../ui'
 import '../../styles/solo.css'
 import { isDeletedPracticeActivity, type SoloActivityView, type SoloAttemptView } from './soloView'
 
+/** While waiting for the start, look this often: the teacher may open it early or move the time. */
+const WAITING_CHECK_MS = 30_000
+
 const SCENARIO_NOTE = { confirmed: 'confirmed', capped: 'capped', in_dialogue: 'inDialogue' } as const
 
 export function SoloActivityPage() {
   const { t, locale } = useT('solo')
   const { activityId = '' } = useParams()
   const navigate = useNavigate()
-  const activity = useResource<SoloActivityView>(`/solo/activities/${activityId}`)
+  const activity = useLocalizedResource<SoloActivityView>(`/solo/activities/${activityId}`)
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<unknown>(null)
+  // The page opens, or closes, on its own when the time comes.
+  const scheduled = activity.data?.status === 'scheduled'
+  useReloadAt(scheduled ? activity.data?.starts_at ?? null : activity.data?.status === 'open' ? activity.data.ends_at : null, activity.reload, scheduled ? WAITING_CHECK_MS : undefined)
   // 我的對話的私人活動（spec §10 M16、M20）：沒有課程頁可回，所有返回都回「我的對話」，導覽也亮它
   const deletedPractice = isDeletedPracticeActivity(activity.error)
   const practice = deletedPractice || activity.data?.practice === true
@@ -98,6 +105,7 @@ export function SoloActivityPage() {
       <div className="solo-activity__main">
         <dl className="solo-activity__facts">
           <div><dt>{t('activity.status')}</dt><dd><span className={`solo-activity__status solo-activity__status--${data.status}`}>{t(`activity.statuses.${data.status}`)}</span></dd></div>
+          {scheduled && data.starts_at !== null && <div><dt>{t('activity.opensAt')}</dt><dd>{formatDateTime(data.starts_at, locale, 'weekdayDateTime')}</dd></div>}
           {!practice && <div><dt>{t('activity.openUntil')}</dt><dd>{formatDateTime(data.ends_at, locale, 'weekdayDateTime')}</dd></div>}
         </dl>
         <section className="solo-activity__progress" aria-labelledby="solo-activity-progress">
@@ -115,7 +123,6 @@ export function SoloActivityPage() {
             </li>
           </ol>
         </section>
-        <p className="solo-activity__hint">{t('activity.progressHint')}</p>
       </div>
       <aside className="solo-activity__card">
         {!brief && <>
@@ -139,7 +146,7 @@ export function SoloActivityPage() {
             {brief ? t(data.status === 'ended' ? 'activity.viewRecord' : 'activity.continue') : t('activity.start')}
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </button>
-          : <p className="solo-activity__closed">{t('activity.closed')}</p>}
+          : <p className="solo-activity__closed">{t(scheduled ? 'activity.opensByItself' : 'activity.closed')}</p>}
         {startError && <p role="alert">{errorMessage(t, startError, 'solo')}</p>}
         <small>{t('activity.saved')}</small>
       </aside>

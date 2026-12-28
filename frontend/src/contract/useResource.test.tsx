@@ -43,3 +43,14 @@ test('reload on the same path keeps showing the old data until the answer arrive
   await answer('/a', { id: 'A2' })
   await waitFor(() => expect(result.current.data).toEqual({ id: 'A2' }))
 })
+
+test('an answer asked for before the one already shown does not replace it', async () => {
+  const { result } = renderHook(() => useResource<{ id: string }>('/a'))
+  let reloading: Promise<void> = Promise.resolve()
+  act(() => { reloading = result.current.reload() })
+  const [first, second] = pending['/a']
+  await act(async () => { second.resolve({ id: 'new' }); await reloading })
+  expect(result.current.data).toEqual({ id: 'new' })
+  await act(async () => { first.resolve({ id: 'old' }) })
+  expect(result.current.data).toEqual({ id: 'new' })
+})

@@ -10,10 +10,11 @@ export function PasswordRules({ password, id }: { password: string; id?: string 
   const { t } = useT('shell')
   const met = evaluatePasswordRules(password)
   return <ul id={id} className={styles.rules} aria-label={t('accountSettings.passwordDialog.rulesLabel')}>
-    {PASSWORD_RULE_KEYS.map(key => <li key={key} data-met={met[key]} className={met[key] ? styles.met : styles.unmet}>
-      <span className={styles.icon} aria-hidden="true">{met[key] ? '✓' : '!'}</span>
+    {/* 還沒輸入就只列規則：這時說「不符合」像是已經做錯了 */}
+    {PASSWORD_RULE_KEYS.map(key => <li key={key} data-met={met[key]} className={!password ? styles.idle : met[key] ? styles.met : styles.unmet}>
+      <span className={styles.icon} aria-hidden="true">{!password ? '' : met[key] ? '✓' : '!'}</span>
       <span>{t(`accountSettings.passwordDialog.rules.${key}`)}</span>
-      <span className="sr-only">{t(`accountSettings.passwordDialog.${met[key] ? 'met' : 'unmet'}`)}</span>
+      {password && <span className="sr-only">{t(`accountSettings.passwordDialog.${met[key] ? 'met' : 'unmet'}`)}</span>}
     </li>)}
   </ul>
 }

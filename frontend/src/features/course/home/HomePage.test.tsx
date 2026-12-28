@@ -5,6 +5,7 @@ import { Route, useNavigate } from 'react-router-dom'
 import { ApiError } from '../../../contract/classroomClient'
 import { applyLocale } from '../../../i18n'
 import { mockApi, renderAt, signedIn, signedInTeacher } from '../../../testing/pageHarness'
+import { LanguageSwitcher, languageServer, switchLanguage } from '../../../testing/languageSwitch'
 import { readableText } from '../../auth/testText'
 import { HomePage } from './HomePage'
 
@@ -56,9 +57,9 @@ test('a student account sees only the courses it learns, with no tabs', async ()
   expect(screen.queryByRole('button', { name: '建立課程' })).toBeNull()
   expect(screen.getByLabelText('課程代碼')).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^(早安|午安|晚安)，Fizzy$/)
-  // Fizzy 11/16：面板頂端是「我學的課 N 門」標題列（跟老師的「我的課程」一樣），電腦版的加入課程放在這一列右邊
-  const panel = screen.getByRole('region', { name: /^我學的課/ })
-  expect(within(panel).getByRole('heading', { level: 2, name: '我學的課 1 門' })).toBeInTheDocument()
+  // Fizzy 11/16：面板頂端是「我的課程」標題列（跟老師的「我的課程」一樣，不顯示門數），電腦版的加入課程放在這一列右邊
+  const panel = screen.getByRole('region', { name: /^我的課程/ })
+  expect(within(panel).getByRole('heading', { level: 2, name: '我的課程' })).toBeInTheDocument()
   expect(panel).toContainElement(screen.getByLabelText('課程代碼'))
   expect(panel).toContainElement(screen.getByText('哲學導論'))
 })
@@ -69,7 +70,7 @@ test('a teacher account sees only the courses it teaches, with create course', a
   expect(screen.queryByText('哲學導論')).toBeNull()
   expect(screen.queryByRole('tab')).toBeNull()
   expect(screen.queryByLabelText('課程代碼')).toBeNull()
-  expect(screen.getByRole('heading', { name: '我的課程 1 門' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '我的課程' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '建立課程' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^(早安|午安|晚安)，Wang$/)
 })
@@ -97,8 +98,8 @@ test('a student with no courses sees the empty state and the code form', async (
   expect(screen.getByLabelText('課程代碼')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '掃描' })).toBeNull()
   // 沒有課時標題不帶數量，加入課程照樣在標題列
-  const panel = screen.getByRole('region', { name: /^我學的課/ })
-  expect(within(panel).getByRole('heading', { level: 2, name: '我學的課' })).toBeInTheDocument()
+  const panel = screen.getByRole('region', { name: /^我的課程/ })
+  expect(within(panel).getByRole('heading', { level: 2, name: '我的課程' })).toBeInTheDocument()
   expect(panel).toContainElement(screen.getByLabelText('課程代碼'))
 })
 
@@ -134,8 +135,8 @@ test('phone student home has the scan and code join row', async () => {
 test('phone student home keeps the join row under the greeting and titles the panel', async () => {
   phone()
   open({ learning: [learning(), learning({ id: 'c-2', name: '科技倫理' })] })
-  const panel = await screen.findByRole('region', { name: /^我學的課/ })
-  expect(await within(panel).findByRole('heading', { level: 2, name: '我學的課 2 門' })).toBeInTheDocument()
+  const panel = await screen.findByRole('region', { name: /^我的課程/ })
+  expect(await within(panel).findByRole('heading', { level: 2, name: '我的課程' })).toBeInTheDocument()
   // 畫布 M2m：掃描＋代碼列仍在問候語下面，不進面板
   expect(panel).not.toContainElement(screen.getByLabelText('課程代碼'))
 })
@@ -175,7 +176,7 @@ test('the preview is handed to the confirm page so it is not fetched twice', asy
   await typeCode('3cktge7q')
   await waitFor(() => expect(where()).toBe('/join?code=3CKTGE7Q'))
   expect(JSON.parse(screen.getByTestId('where').dataset.state!)).toEqual({
-    preview: { course_id: 'c-9', already_enrolled: false, course_name: '哲學導論', code: '3CKTGE7Q' },
+    preview: { course_id: 'c-9', already_enrolled: false, course_name: '哲學導論', code: '3CKTGE7Q', locale: 'zh-Hant' },
   })
 })
 
@@ -436,4 +437,47 @@ test('back after creating does not reopen the drawer', async () => {
   fireEvent.click(screen.getByRole('button', { name: '上一頁' }))
   await waitFor(() => expect(where()).toBe('/?tab=teach'))
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('the teacher is told once which course was deleted', async () => {
+  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /courses': { teaching: [], learning: [] } })
+  renderAt({ pathname: '/', search: '?tab=teach', state: { deletedCourse: '科技倫理' } }, '/', <HomePage />)
+  expect(await screen.findByText('已刪除課程「科技倫理」。')).toHaveAttribute('role', 'status')
+  // 重新整理或上一頁不會再說一次
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveAttribute('data-state', ''))
+  expect(where()).toBe('/?tab=teach')
+  expect(screen.getByText('已刪除課程「科技倫理」。')).toBeInTheDocument()
+})
+
+test('a student sent back from a dialogue that is gone is told why, once', async () => {
+  mockApi({ 'GET /courses': { teaching: [], learning: [] } })
+  renderAt({ pathname: '/', state: { dialogueGone: true } }, '/', <HomePage />)
+  expect(await screen.findByText('這段對話已經不能使用，可能是老師刪除了課程或活動。')).toHaveAttribute('role', 'status')
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveAttribute('data-state', ''))
+  expect(screen.getByText('這段對話已經不能使用，可能是老師刪除了課程或活動。')).toBeInTheDocument()
+})
+
+test('the card of an activity whose time is up stops offering 開始 without a reload', async () => {
+  const ends_at = Date.now() / 1000 + 0.3
+  const over = () => Date.now() / 1000 > ends_at
+  mockApi({ 'GET /courses': () => ({ teaching: [], learning: [over()
+    ? learning({ open_activity_count: 0, highlight: { ...highlight('ended'), ends_at } })
+    : learning({ highlight: { ...highlight('open'), ends_at } })] }) })
+  renderAt('/', '/', <HomePage />)
+  expect(await screen.findByRole('link', { name: /開始/ })).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('link', { name: /開始/ })).toBeNull(), { timeout: 3500 })
+})
+
+test('a student who switches language sees the course and activity names change without reloading the page', async () => {
+  const server = languageServer()
+  mockApi({ ...server.routes, 'GET /courses': () => ({ teaching: [], learning: [learning({
+    name: server.say('哲學導論', 'Introduction to Philosophy'), highlight: highlight('open', server.say('第三週倫理討論', 'Week 3 ethics')),
+  })] }) })
+  renderAt('/', '/', <><LanguageSwitcher /><HomePage /></>)
+  expect(await screen.findByText('哲學導論')).toBeInTheDocument()
+  await switchLanguage('en')
+  expect(await screen.findByText('Introduction to Philosophy')).toBeInTheDocument()
+  expect(screen.getByText(/Week 3 ethics/)).toBeInTheDocument()
+  expect(screen.queryByText('哲學導論')).toBeNull()
+  await act(async () => { await applyLocale('zh-Hant') })
 })

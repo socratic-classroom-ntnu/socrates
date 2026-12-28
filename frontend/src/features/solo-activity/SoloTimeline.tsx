@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '../../i18n/useT'
+import { lookupText } from './materials/selectedWords'
 import type { VoiceSaid } from './voice/useSoloVoice'
-import { can, currentScenario, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
+import { AFTER_SUMMARY_STATES, can, currentScenario, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
 import { SummaryRows } from './SummaryRows'
 
 type Message = SoloAttemptView['messages'][number]
@@ -22,7 +23,8 @@ type Props = {
   waiting?: boolean
   retrying?: boolean
   onRetry?: () => void
-  /** #282: the final review card follows the timeline; on desktop the card decides where the column scrolls. */
+  /** #282: a summary card follows the timeline. On desktop the card decides where the column scrolls;
+   * on a phone only the final one does (useShowTitle), a scenario's keeps the latest in view. */
   cardBelow?: boolean
 }
 
@@ -40,20 +42,21 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
     const timeline = timelineRef.current
     return onPhone() ? timeline?.closest<HTMLElement>('.solo-conversation') ?? timeline : timeline
   }
-  const cardBelowRef = useRef(cardBelow)
-  cardBelowRef.current = cardBelow
+  const cardBelowRef = useRef({ cardBelow, final: false })
+  cardBelowRef.current = { cardBelow, final: REVIEW_STATES.includes(view.state) }
 
   // Instant, not smooth: a smooth scroll is dropped when the layout changes mid-animation.
   function showLatest() {
-    // #282: on desktop the column scrolls as one and stops at the card's title (FinalReview), not at the bottom.
-    if (cardBelowRef.current && !onPhone()) return
+    // #282: the column stops at the card's title (FinalReview), not at the bottom.
+    if (cardBelowRef.current.cardBelow && (cardBelowRef.current.final || !onPhone())) return
     const target = scroller()
     if (target && followLatest.current && typeof target.scrollTo === 'function') {
       target.scrollTo({ top: target.scrollHeight, behavior: 'auto' })
     }
   }
 
-  useEffect(showLatest, [contentKey])
+  // cardBelow too: a card can arrive without a new message.
+  useEffect(showLatest, [contentKey, cardBelow])
 
   // The composer below changes height (waiting hint, X2 notice), and fonts load after the
   // first render; either shortens the timeline, so stay on the latest message when it does.
@@ -85,7 +88,8 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
   const awaitingReply = view.state === 'awaiting_tutor' || view.state === 'tutor_unavailable'
   const savedId = awaitingReply ? messages.filter(message => message.role === 'student').at(-1)?.id : undefined
   // X2, or a reply that never came (stale wait): retry in the conversation instead of thinking.
-  const offerRetry = can(view, 'retry') && !retrying
+  // After the confirmed summary (O10) a retry answers the talk below it, so FinalReview offers it there.
+  const offerRetry = can(view, 'retry') && !retrying && !AFTER_SUMMARY_STATES.includes(view.state)
   // Voice mode: the student's first line in a scenario with no stored answer yet is its first answer.
   const replyBegun = pendingVoice.some(item => item.role === 'tutor')
   const firstVoiceAnswer = messages.some(message => message.role === 'student') ? -1 : pendingVoice.findIndex(item => item.role === 'student')
@@ -99,7 +103,7 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
         <div>
           <strong>{t('timeline.socrates')}</strong>
           {message.move === 'hypothetical' && <span className="solo-message__move">{t('timeline.hypothetical')}</span>}
-          <p>{message.text}</p>
+          <p {...lookupText}>{message.text}</p>
         </div>
       </article>
       // Design A1: the student's label sits above the bubble, outside it.
@@ -125,7 +129,7 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
     })
   }
   function earlierPart(item: SoloScenario) {
-    const all = view.messages.filter(message => message.scenario_index === item.index && !message.final_feedback)
+    const all = view.messages.filter(message => message.scenario_index === item.index && !message.final_feedback && !message.after_summary)
     // As it read when the scenario closed: the tutor's reply to the confirming turn was left out then too.
     const said = all.at(-1)?.role === 'tutor' ? all.slice(0, -1) : all
     const opened = openEarlier.has(item.index)
@@ -139,7 +143,7 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
           ? scenarioOpening(item)
           : <article className="solo-scenario">
             <strong>{t('scenarioTitle', { number })}</strong>
-            <p>{item.text}</p>
+            <p {...lookupText}>{item.text}</p>
           </article>}
         {messageList(said)}
       </section>}
@@ -156,12 +160,12 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div><strong>{t('timeline.socrates')}</strong>{body}</div>
     </article>
-    if (item.lead) return tutor(`opening-${item.id}`, <p>{item.lead}</p>)
+    if (item.lead) return tutor(`opening-${item.id}`, <p {...lookupText}>{item.lead}</p>)
     return <>
-      {!item.change && tutor(`scenario-${item.id}`, <p>{item.text}</p>)}
+      {!item.change && tutor(`scenario-${item.id}`, <p {...lookupText}>{item.text}</p>)}
       {tutor(`opening-${item.id}`, <>
-        {item.change && <p>{t('next.change', { condition: item.change.condition, before: item.change.before, after: item.change.after })}</p>}
-        <p>{t('next.intuition')}</p>
+        {item.change && <p {...lookupText}>{t('next.change', { condition: item.change.condition, before: item.change.before, after: item.change.after })}</p>}
+        <p {...lookupText}>{t('next.intuition')}</p>
       </>)}
     </>
   }
@@ -181,13 +185,13 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
       ? scenarioOpening(scenario)
       : <article className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-        <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.opening', { name: view.display_name })}</p></div>
+        <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{t('timeline.opening', { name: view.display_name })}</p></div>
       </article>}
     {messageList(messages)}
     {pendingVoice.map((item, index) => item.role === 'tutor'
       ? <article key={`voice-${index}`} className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-        <div><strong>{t('timeline.socrates')}</strong><p>{item.text}</p></div>
+        <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{item.text}</p></div>
       </article>
       : <article key={`voice-${index}`} className="solo-message solo-message--student">
         {/* Labelled as messageList will label it once stored: this scenario's first answer, or not. */}
@@ -208,14 +212,14 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
       </article>
       <article className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-        <div><strong>{t('timeline.socrates')}</strong><p>{t('revise.ask')}</p></div>
+        <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{t('revise.ask')}</p></div>
       </article>
     </>}
     {/* The confirmed viewpoint closes this scenario's part of the conversation. */}
     {scenario && confirmedCard(scenario)}
     {REVIEW_STATES.includes(view.state) && <article className="solo-message solo-message--tutor">
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-      <div><strong>{t('timeline.socrates')}</strong><p>{t('review.closing', { name: view.display_name })}</p></div>
+      <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{t('review.closing', { name: view.display_name })}</p></div>
     </article>}
     {/* X2: the failure sits in the conversation, right after the saved message it concerns. */}
     {offerRetry && <div className="solo-unavailable" role="status">
@@ -240,7 +244,8 @@ const SETTLED: ReadonlyArray<SoloAttemptView['state']> = ['confirming', 'between
  * things at once (the designs put the summary right after the student's last message). */
 function withoutConfirmingFollowUp(view: SoloAttemptView) {
   // 對最終統整說「不太對」的那句屬於回顧，不是這個情境的對話
-  const messages = view.messages.filter(message => message.scenario_index === view.scenario_index && !message.final_feedback)
+  // Talking on after the confirmed summary (O10) is the review's too: FinalReview shows it.
+  const messages = view.messages.filter(message => message.scenario_index === view.scenario_index && !message.final_feedback && !message.after_summary)
   const last = messages[messages.length - 1]
   if ((SETTLED.includes(view.state) || view.revising) && last?.role === 'tutor') return messages.slice(0, -1)
   return messages

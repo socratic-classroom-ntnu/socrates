@@ -13,7 +13,7 @@
 | 條款 | 為什麼 |
 |---|---|
 | 未進入的階段不回傳 `title` | 學生若知道下一題是什麼，答第一題時就會自我保護，鏡子照不到真實直覺 |
-| 情境開場白逐字輸出、不經 LLM | 經典難題的效力在於敘述的精確，換句話說會稀釋掉它 |
+| 情境開場白逐字輸出、不經 LLM；唯一例外是「跨語言翻譯」（見下方） | 經典難題的效力在於敘述的精確，換句話說會稀釋掉它 |
 | 學生訊息先落地才呼叫 provider | 學生想很久寫的一段話因模型超時而消失，是最不能發生的事 |
 | 推進判準（地板 + 三條件 + 未改變立場）**全部**住在 `backend/app/modules/llm_runtime/policy.py`（`should_advance`／`stage_goal_met`，測試 `backend/tests/invariants/test_stage_advance_policy.py`） | 讓模型自己說「達成了」等於把規則藏進模型，換家模型就變；規則散到 Orchestrator，讀 policy.py 的人就會以為看到了全部 |
 | 上限到了未達成標 `capped` 不標 `goal_met` | 照見包含照見自己的模糊 |
@@ -23,6 +23,12 @@
 | Orchestrator 不得 import 任何 provider | 這條線是腳本驗收與真 API 共用流程的原因 |
 | 前後端各自模組化，兩端只透過契約接：跨模組 import 只走 `docs/modules/modules.json` 的 uses；後端 route 不互相 import、ORM 只在 repositories | 一個模組交給一個人時，他只改得到自己的檔；`scripts/check_modules.py` 擋新違規，`docs/modules/violations.json` 只能變短 |
 | 每個 LLM 呼叫都經過鐵則：`backend/app/modules/llm_runtime/iron_rules.py` 依 L0 路由（`backend/skills/classroom/iron-rules/ROUTER.json`）載入 L1 共通＋該角色的 L2；LLM 功能不得削弱 `docs/IRON-RULES.md` | 學生端的 AI 被帶離題或被改寫角色，課堂就不再是照見自己立場的地方；`backend/tests/classroom/test_iron_rules.py` 列舉所有呼叫點，新呼叫點沒接鐵則會擋 |
+
+**跨語言翻譯例外**：學生的介面語言與老師原文不同時，可以顯示老師情境的譯文。條件：
+1. 譯文只能是 `content_translation` 的機器翻譯、老師的人工校訂，或內建題庫的人工譯文；三者都要忠實於老師原文，不得改寫、摘要、增刪條件或暗示答案。學生閱讀或開始作答時只取已存好的文字，不臨場呼叫 LLM 翻譯或改寫；與原文同語言的學生看逐字原文。
+2. 畫面標明是譯文（機器翻譯標「機器翻譯」，老師校訂與題庫譯文標「翻譯」），學生隨時可切換看原文。新作答開始時沒有可用的譯文（尚未產生、翻譯失敗或翻譯停用）就用原文；已開始的作答沿用開始時存下的文字，之後修訂譯文或停用翻譯都不改變它。
+3. 老師的原文、content_hash 與鎖定不受譯文影響；老師可以修改譯文，直到有學生用該語言的譯文開始作答。
+4. 學生開始後，他的情境文字固定不變；導師 AI 使用學生實際讀到的那一份，立場歸類使用原文。
 
 ## 範本索引
 
@@ -51,7 +57,7 @@
 
 - 修改 `backend/tests/invariants/` 與 `frontend/src/invariants/` 讓程式碼通過。要改先開 issue
 - 在前端由 `flow_state` 推導按鈕
-- 讓 LLM 改寫情境開場白
+- 讓 LLM 改寫情境開場白（符合「跨語言翻譯例外」的忠實翻譯不在此限）
 - `git commit --no-verify`
 - 未經使用者明確要求，由 AI 執行 `git add`／`git commit`／`git push`／`git fetch`／`git pull`
 - 手寫 `frontend/src/contract/types.ts`、`frontend/openapi.json`（產生物，跑 `./scripts/gen_types.sh`）或 `frontend/src/contract/classroomTypes.ts`、`frontend/classroom-openapi.json`（產生物，跑 `python scripts/gen_classroom_types.py`）
@@ -145,6 +151,7 @@ pytest（fixture 一律 `create=True`）全綠，而全新資料庫的 `alembic 
 **push 前、以及 commit 有改到 `backend/` 時，backend 容器都要是開著的**（先跑 `docker compose up -d`）：hook 用 `docker compose exec` 跑後端檢查，容器沒開會直接擋下並提示。
 
 PR 送出前請把上面那一整組跑過一次；CI 除了這組，還會跑上面列的 `contract`、`classroom-load`。
+**後端 pytest 全套在 CI 只有進 `stage`／`master` 時才跑**（約 14 分鐘）；進 `develop` 的 PR 不跑，漏掉的錯不會有人擋，所以本機一定要先跑過。
 
 Commit 訊息用 conventional commits：`type(scope): description`。
 因為 repo 只開放 squash merge，**這條規範實際落在 PR 標題上**。

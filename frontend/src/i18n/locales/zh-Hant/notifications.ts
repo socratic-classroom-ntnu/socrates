@@ -1,7 +1,6 @@
 export default {
   "title": "通知中心",
   "all": "所有通知",
-  "count": "{{count}} 則",
   "empty": "目前沒有通知",
   "loading": "正在載入通知…",
   "loadFailed": "無法載入通知。",
@@ -24,6 +23,7 @@ export default {
     "register": "前往註冊帳號"
   },
   "activity": {
+    "ended": "已結束",
     "title": "新活動開放",
     "detailTitle": "【{{course}}】新活動開放",
     "summary": "「{{course}}」已開放新活動：「{{activity}}」。",

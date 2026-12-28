@@ -44,7 +44,7 @@ const submit = async (name: string) => {
 
 beforeEach(() => jest.mocked(api).mockReset())
 
-// 未登入時打開舊的 /teacher/home?view=bank 書籤，登入後要落在新的個人題庫頁，不能只剩 /teacher/home
+// 未登入時打開舊的 /teacher/home?view=bank 書籤，登入後要落在新的題庫頁「我的題目」分頁，不能只剩 /teacher/home
 test('login after an old bank bookmark lands on the new bank page', async () => {
   anonymous(url => (url === '/auth/login' ? { ...account, account_role: 'teacher' } : []))
   openApp('/teacher/home?view=bank#teacher-content')
@@ -55,7 +55,7 @@ test('login after an old bank bookmark lands on the new bank page', async () => 
 
   await waitFor(() => expect(api).toHaveBeenCalledWith('/auth/login', 'POST', { login: 'Fizzy', password: 'secret' }))
   await waitFor(() => expect(window.location.pathname + window.location.search + window.location.hash).toBe('/teach/bank/mine'))
-  expect(await screen.findByRole('link', { name: /個人題庫/ })).toHaveAttribute('aria-current', 'page')
+  expect(await screen.findByRole('link', { name: '題庫' })).toHaveAttribute('aria-current', 'page')
 })
 
 async function openRegister() {
@@ -153,7 +153,23 @@ describe('account role on register (P11–P13)', () => {
     fill(f, 'goose', 'a@b.co', 'Socratic-123456', null)
     await submit('註冊')
     expect(api).toHaveBeenCalledWith('/auth/register', 'POST', {
-      username: 'goose', email: 'a@b.co', password: 'Socratic-123456', account_role: 'student',
+      username: 'goose', email: 'a@b.co', password: 'Socratic-123456', account_role: 'student', next,
+    })
+  })
+
+  test('a teacher registering from a link sends no destination: their mail stays as it was', async () => {
+    anonymous()
+    openApp('/login?mode=register&next=' + encodeURIComponent('/teach/bank/mine'))
+    const f = {
+      username: await screen.findByLabelText('使用者名稱'),
+      email: screen.getByLabelText('Email'),
+      password: screen.getByLabelText('密碼'),
+    }
+    fill(f, 'goose', 'a@b.co', 'Socratic-123456', null)
+    fireEvent.click(screen.getByRole('radio', { name: /我是老師/ }))
+    await submit('註冊')
+    expect(api).toHaveBeenCalledWith('/auth/register', 'POST', {
+      username: 'goose', email: 'a@b.co', password: 'Socratic-123456', account_role: 'teacher',
     })
   })
 

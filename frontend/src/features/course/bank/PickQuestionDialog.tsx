@@ -1,13 +1,15 @@
 import { useId, useMemo, useState } from 'react'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { Dialog } from '../../../components/Dialog'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
-import { BankListPreview } from './BankListPreview'
+import { shownScenario } from '../reading'
+import { BankListPreview, type BankListItem } from './BankListPreview'
 import { TrialAction, trialNote, useTrialRecords } from './Trial'
 import { CheckIcon } from './icons'
 import { isApplied, type QuestionText } from './sameQuestion'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
+import { useBankTopics } from './useLocalized'
 import { tabPanel, Tabs } from './Tabs'
 import styles from './PickQuestionDialog.module.css'
 
@@ -15,7 +17,7 @@ type Topic = components['schemas']['PracticeTopic']
 type BankList = components['schemas']['TeacherBankItemList']
 
 /** 選中的題目：kind 是新增活動頁網址要帶的參數名（題庫商店 `topic`、個人題庫 `bankItem`） */
-export type PickedQuestion = { kind: 'topic' | 'bankItem'; id: string; title: string; scenario: string }
+export type PickedQuestion = BankListItem & { kind: 'topic' | 'bankItem' }
 type StoreRow = PickedQuestion & { category: Topic['category'] }
 
 type Tab = 'store' | 'mine'
@@ -40,8 +42,8 @@ const firstLine = (text: string) => text.split('\n').find(line => line.trim()) ?
 export function PickQuestionDialog({ onClose, onUse, current, disabled = false }: Props) {
   const { t } = useT('teacherBank')
   const idBase = useId()
-  const store = useResource<Topic[]>('/solo/practice/bank')
-  const mine = useResource<BankList>('/teacher-bank/items')
+  const store = useBankTopics()
+  const mine = useLocalizedResource<BankList>('/teacher-bank/items')
   const records = useTrialRecords()
   const [tab, setTab] = useState<Tab>('store')
   // 每個分頁自己選中的題目；null 表示第一題
@@ -50,9 +52,7 @@ export function PickQuestionDialog({ onClose, onUse, current, disabled = false }
   const storeRows = useMemo<StoreRow[]>(() => (store.data ?? []).map(topic => ({
     kind: 'topic', id: topic.id, title: topic.title, scenario: topic.body, category: topic.category,
   })), [store.data])
-  const mineRows = useMemo<PickedQuestion[]>(() => (mine.data?.items ?? []).map(item => ({
-    kind: 'bankItem', id: item.id, title: item.title, scenario: item.scenario,
-  })), [mine.data])
+  const mineRows = useMemo<PickedQuestion[]>(() => (mine.data?.items ?? []).map(item => ({ kind: 'bankItem', ...item })), [mine.data])
 
   const resource = tab === 'store' ? store : mine
   const rows: PickedQuestion[] = tab === 'store' ? storeRows : mineRows
@@ -69,7 +69,6 @@ export function PickQuestionDialog({ onClose, onUse, current, disabled = false }
 
   return <Dialog
     title={t('pick.title')}
-    description={<p>{t('pick.lead')}</p>}
     size="wide"
     onClose={onClose}
     footer={<>
@@ -118,7 +117,7 @@ export function PickQuestionDialog({ onClose, onUse, current, disabled = false }
               onSelect={id => setPicked(previous => ({ ...previous, mine: id }))}
               fieldLabel={t('pick.fieldLabel')}
               emptyText={loading ? t('loading') : t('pick.mineEmpty')}
-              rowDetail={row => firstLine(row.scenario)}
+              rowDetail={row => firstLine(shownScenario(row))}
               headerActions={row => <TrialAction source={{ kind: 'bankItem', id: row.id }} />}
               note={row => trialNote(records.data, row)}
             />}

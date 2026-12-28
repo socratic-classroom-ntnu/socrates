@@ -28,7 +28,7 @@ const join: Shape<typeof zhHant> = {
   },
   course: {
     phoneTitle: '要加入这门课吗？',
-    teacher: '{{name}} 老师',
+    teacher: '{{name}}',
     teacherLabel: '老师',
     host: '主持',
     socrates: '苏格拉底',
@@ -54,7 +54,7 @@ const join: Shape<typeof zhHant> = {
     endedTitle: '这个活动已经结束',
     notFoundTitle: '找不到这个活动',
     notFoundBody: '链接可能已经失效，或老师已经删除这个活动。',
-    byline: '{{course}} ・ {{teacher}} 老师',
+    byline: '{{course}} ・ {{teacher}}',
     openUntil: '开放到',
     opens: '开放',
     opensAt: '{{start}} 起',

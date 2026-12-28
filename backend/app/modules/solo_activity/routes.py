@@ -16,6 +16,8 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     Body,
+    Path,
+    Query,
     Request,
     Response,
     WebSocket,
@@ -30,11 +32,15 @@ from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
 from app.modules.solo_activity import (
     analysis,
+    analysis_translation,
+    own_transcript,
     practice,
     progress,
     radar,
+    research,
     roster,
     teacher_attempt,
+    translating,
     trials,
 )
 from app.modules.solo_activity import service as service
@@ -43,12 +49,16 @@ from app.modules.solo_activity import voice_selection
 from app.modules.solo_activity.repositories import SoloAttempt
 from app.modules.solo_activity.contracts import (
     ACTION_BODIES,
+    AnalysisTranslate,
+    AnalysisTranslationView,
+    DecisionFactorsView,
     RadarDimensionUpdate,
     RadarView,
     SoloActionBody,
     SoloActivityAnalysisView,
     SoloActivityProgressView,
     SoloActivityView,
+    SoloAttemptExportView,
     SoloAttemptView,
     SoloAction,
     PracticeList,
@@ -56,7 +66,13 @@ from app.modules.solo_activity.contracts import (
     PracticeStarted,
     PracticeTopic,
     SoloCourseRosterView,
+    SoloSearchBody,
+    SoloSearchList,
+    SoloSearchPageView,
+    SoloSearchView,
     TeacherTranscriptView,
+    TranscriptTranslate,
+    TranscriptTranslationView,
     TrialRecord,
     TrialStart,
     TrialStarted,
@@ -70,8 +86,8 @@ router = APIRouter(prefix="/solo", tags=["solo"])
 def get_practice_bank(request: Request):
     """The main-flow bank; guests may read it (their 我的對話 page shows the topics locked)."""
     with transaction() as db:
-        account(db, request, allow_guest=True)
-        return practice.bank_view()
+        current, _ = account(db, request, allow_guest=True)
+        return practice.bank_view(current)
 
 
 @router.get("/practice", response_model=PracticeList)
@@ -97,11 +113,18 @@ def delete_practice(attempt_id: str, request: Request) -> Response:
 
 
 @router.post("/trials", response_model=TrialStarted, status_code=201)
-def start_trial(body: TrialStart, request: Request):
-    """老師的「先試一次」：開一場新的試答；對話之後照樣走 POST /solo/attempts/{id}/{action}。"""
+async def start_trial(body: TrialStart, request: Request):
+    """老師的「先試一次」：同一題有還沒聊完的試答就接回那一場，否則開一場新的；對話之後照樣走 POST /solo/attempts/{id}/{action}。"""
+    # A question in another language is translated first, between the two transactions.
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        return trials.start_trial(db, current, body)
+        prepared = trials.prepare_trial(db, current, body)
+    if isinstance(prepared, dict):
+        return prepared
+    results = await trials.translate_trial(prepared)
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        return trials.open_trial(db, current, prepared, results)
 
 
 @router.get("/trials/records", response_model=list[TrialRecord])
@@ -140,6 +163,19 @@ def get_attempt(attempt_id: str, request: Request):
         return service.attempt_view(db, current, attempt_id, service.now())
 
 
+@router.get("/attempts/{attempt_id}/export", response_model=SoloAttemptExportView)
+def export_attempt(
+    attempt_id: str,
+    request: Request,
+    utc_offset: Annotated[int | None, Query(ge=-14 * 60, le=14 * 60)] = None,
+):
+    """The student's own conversation and summaries as Markdown; nobody else's, teacher included.
+    utc_offset: how many minutes the student's clock is ahead of UTC; the file is dated by it."""
+    with transaction() as db:
+        current, _ = account(db, request, allow_guest=True)
+        return own_transcript.export(db, current, attempt_id, service.now(), utc_offset)
+
+
 @router.post("/attempts/{attempt_id}/{action}", response_model=SoloAttemptView)
 async def act_on_attempt(
     attempt_id: str,
@@ -168,11 +204,87 @@ async def act_on_attempt(
     )
 
 
+@router.get("/activities/{activity_id}/searches", response_model=SoloSearchList)
+def get_searches(activity_id: str, request: Request):
+    """The student's own 查一查 in this activity (剛才查過的)."""
+    with transaction() as db:
+        current, _ = account(db, request, allow_guest=True)
+        return research.searches(db, current, activity_id, service.now())
+
+
+@router.post("/activities/{activity_id}/searches", response_model=SoloSearchView, status_code=201)
+async def search(activity_id: str, body: SoloSearchBody, request: Request):
+    """查一查: the provider is awaited outside the transaction that checked the student may."""
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True, allow_guest=True)
+        prepared = research.prepare(db, current, activity_id, body, service.now())
+    return await research.run(prepared, service.now)
+
+
+@router.get(
+    "/activities/{activity_id}/searches/{search_id}/{listed}/{position}/page",
+    response_model=SoloSearchPageView,
+)
+async def found_page(
+    activity_id: str,
+    search_id: str,
+    listed: research.FoundList,
+    position: Annotated[int, Path(ge=0, le=50)],
+    request: Request,
+):
+    """The page behind one result of 查一查 (experts: a 專家怎麼說 card; sources: a web result), to
+    read beside the dialogue. No address is taken from the request; the page is fetched outside the
+    transaction that checked it is the student's."""
+    with transaction() as db:
+        current, _ = account(db, request, allow_guest=True)
+        page = research.found_page(
+            db, current, activity_id, search_id, listed, position, service.now()
+        )
+    return await research.read_page(page)
+
+
 @router.get("/activities/{activity_id}/progress", response_model=SoloActivityProgressView)
 def get_activity_progress(activity_id: str, request: Request):
     with transaction() as db:
         current, _ = account(db, request)
         return progress.progress_view(db, current, activity_id, progress.now())
+
+
+@router.get("/activities/{activity_id}/decision-factors", response_model=DecisionFactorsView)
+def get_decision_factors(activity_id: str, request: Request):
+    """Teacher only. Reasons grounded in the student's confirmed, cited viewpoints, and beside
+    them what is already translated for this teacher; a read never asks the AI."""
+    with transaction() as db:
+        current, _ = account(db, request)
+        return analysis_translation.class_view(db, current, activity_id)
+
+
+async def _translate(claimed: translating.Claimed, endpoint: str) -> None:
+    """Send what was claimed, outside any transaction, and keep what came back."""
+    results: list = []
+    try:
+        if claimed.batches or claimed.labels is not None:
+            results = await translating.write(claimed, endpoint=endpoint)
+    finally:
+        with transaction() as db:
+            translating.finish(db, claimed, results)
+
+
+@router.post(
+    "/activities/{activity_id}/decision-factors/translations",
+    response_model=AnalysisTranslationView,
+)
+async def translate_class_analysis(activity_id: str, body: AnalysisTranslate, request: Request):
+    """Translate the next part of the class's analysis into the course owner's language."""
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        claimed = analysis_translation.start(
+            db, current, activity_id, force=body.force, retry=body.retry
+        )
+    await _translate(claimed, "translation.analysis")
+    with transaction() as db:
+        current, _ = account(db, request)
+        return analysis_translation.class_result(db, current, activity_id, force=body.force)
 
 
 @router.get("/activities/{activity_id}/analysis", response_model=SoloActivityAnalysisView)
@@ -216,18 +328,45 @@ def get_course_roster(course_id: str, request: Request):
     response_model=TeacherTranscriptView,
 )
 def get_student_attempt(
-    activity_id: str, enrollment_id: str, request: Request, after: str | None = None
+    activity_id: str,
+    enrollment_id: str,
+    request: Request,
+    after: str | None = None,
+    scope: Literal["transcript", "analysis"] = "transcript",
 ):
     """One student's whole conversation, for the course owner; read only.
 
     ``after`` is a message id: only the messages after it come back (the page's refresh). A GET
-    under /activities, so POST /solo/attempts/{id}/{action} never takes it.
+    under /activities, so POST /solo/attempts/{id}/{action} never takes it. ``scope`` is the page
+    that reads it: the analysis shows more texts than the transcript, so more is translated.
     """
+    analysed = scope == "analysis"
+    read = analysis_translation.student_translated if analysed else teacher_attempt.translated
     with transaction() as db:
         current, _ = account(db, request)
         return teacher_attempt.transcript_view(
-            db, current, activity_id, enrollment_id, teacher_attempt.now(), after
+            db, current, activity_id, enrollment_id, teacher_attempt.now(), after, read
         )
+
+
+@router.post(
+    "/activities/{activity_id}/students/{enrollment_id}/attempt/translations",
+    response_model=TranscriptTranslationView,
+)
+async def translate_student_attempt(
+    activity_id: str, enrollment_id: str, body: TranscriptTranslate, request: Request
+):
+    """Translate the next part of this dialogue into the course owner's language."""
+    page = analysis_translation if body.scope == "analysis" else None
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        begin = page.start if page else teacher_attempt.start_translation
+        claimed = begin(db, current, activity_id, enrollment_id, force=body.force, retry=body.retry)
+    await _translate(claimed, f"translation.{body.scope}")
+    with transaction() as db:
+        current, _ = account(db, request)
+        result = page.student_result if page else teacher_attempt.translation_result
+        return result(db, current, activity_id, enrollment_id, force=body.force)
 
 
 # ---- voice mode ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@ import { AppShell } from '../../../app/AppShell'
 import { ApiError } from '../../../contract/classroomClient'
 import { applyLocale } from '../../../i18n'
 import { mockApi, renderAt, signedIn } from '../../../testing/pageHarness'
+import { LanguageSwitcher, languageServer, switchLanguage } from '../../../testing/languageSwitch'
 import { readableText } from '../../auth/testText'
 import { StudentCoursePage } from './StudentCoursePage'
 
@@ -47,11 +48,11 @@ const section = (name: string) => screen.getByRole('region', { name })
 test('groups activities into sections in order', async () => {
   open()
   expect(await screen.findByRole('heading', { level: 1, name: '哲學導論' })).toBeInTheDocument()
-  expect(screen.getByText('王思齊 老師')).toBeInTheDocument()
-  // 「課程 / 課程名」：「課程」回首頁的我學的課
+  expect(screen.getByText('王思齊')).toBeInTheDocument()
+  // 「課程 / 課程名」：「課程」回首頁
   const path = screen.getByRole('navigation', { name: '課程路徑' })
   expect(within(path).getByRole('link', { name: '課程' })).toHaveAttribute('href', '/?tab=learn')
-  expect(path).toHaveTextContent(/^課程\s*\/$/)
+  expect(path).toHaveTextContent('課程 / 哲學導論')
   const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)
   expect(headings).toEqual(['進行中', '即將開始', '已結束'])
   expect(within(section('進行中')).getByText('第三週倫理討論')).toBeInTheDocument()
@@ -163,7 +164,7 @@ test('empty filter explains itself', async () => {
   expect(await screen.findByText('沒有符合的活動')).toBeInTheDocument()
 })
 
-// P33：手機頂部列是「‹ 首頁」（畫布 S5m）：首頁已經沒有「我學的課」分頁
+// P33：手機頂部列是「‹ 首頁」（畫布 S5m）：首頁已經沒有課程分頁
 test('the phone top bar goes back to home', async () => {
   phone()
   mockApi({ 'GET /courses/c-1?role=student': course, 'GET /courses/c-1/activities?role=student': { role: 'student', items } })
@@ -171,4 +172,62 @@ test('the phone top bar goes back to home', async () => {
   // 底部導覽也有一個「首頁」，一開始就在；頂部列的返回連結要等頁面把返回目標設好才出現，所以要等的是頂部列那一個。
   const back = await within(await screen.findByRole('banner')).findByRole('link', { name: '首頁' })
   expect(back).toHaveAttribute('href', '/')
+})
+
+test('shows the description, and the original name under a translated one', async () => {
+  open({ name: 'Introducción a la filosofía', original_name: '哲學導論', intro: 'Leemos dilemas\ny discutimos.' })
+  expect(await screen.findByRole('heading', { level: 1, name: 'Introducción a la filosofía' })).toBeInTheDocument()
+  expect(screen.getByText('原名：哲學導論')).toBeInTheDocument()
+  expect(screen.getByText(/Leemos dilemas/)).toHaveClass('learn-intro')
+})
+
+test('an empty description and an untranslated name add nothing', async () => {
+  open({ intro: '  ', original_name: null })
+  await screen.findByRole('heading', { level: 1, name: '哲學導論' })
+  expect(screen.queryByText(/^原名/)).toBeNull()
+  expect(document.querySelector('.learn-intro')).toBeNull()
+})
+
+test('a machine-translated introduction says so and shows the original', async () => {
+  open({ intro: 'Un curso de ética', original_intro: '倫理課', intro_origin: 'ai', intro_lang: 'es', original_intro_lang: 'zh-Hant' })
+  const intro = await screen.findByText('Un curso de ética')
+  expect(intro).toHaveAttribute('lang', 'es')
+  expect(screen.getByText('機器翻譯')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '看原文' }))
+  expect(screen.getByText('倫理課')).toHaveAttribute('lang', 'zh-Hant')
+  expect(screen.queryByText('Un curso de ética')).toBeNull()
+})
+
+test('cards change section by themselves when an activity opens or ends', async () => {
+  const at = Date.now() / 1000 + 0.3
+  const over = () => Date.now() / 1000 > at
+  mockApi({
+    'GET /courses/c-1?role=student': course,
+    'GET /courses/c-1/activities?role=student': () => ({ role: 'student', items: [
+      { ...card('o1', over() ? 'ended' : 'open', '快到期的'), ends_at: at },
+      { ...card('s1', over() ? 'open' : 'scheduled', '快開始的'), starts_at: at },
+    ] }),
+  })
+  renderAt('/learn/courses/c-1', '/learn/courses/:courseId', <StudentCoursePage />)
+  expect(within(await screen.findByRole('region', { name: '進行中' })).getByText('快到期的')).toBeInTheDocument()
+  expect(within(section('即將開始')).getByText('快開始的')).toBeInTheDocument()
+  expect(await within(section('進行中')).findByText('快開始的', {}, { timeout: 3500 })).toBeInTheDocument()
+  expect(within(section('已結束')).getByText('快到期的')).toBeInTheDocument()
+})
+
+test('switching language changes the course name, the intro and the activity titles, and keeps the filter', async () => {
+  const server = languageServer()
+  mockApi({
+    ...server.routes,
+    'GET /courses/c-1?role=student': () => ({ ...course, name: server.say('哲學導論', 'Introduction to Philosophy'), intro: server.say('一起想問題', 'Thinking together') }),
+    'GET /courses/c-1/activities?role=student': () => ({ role: 'student', items: [card('o1', 'open', server.say('第三週倫理討論', 'Week 3 ethics')), card('e1', 'ended', 'x')] }),
+  })
+  renderAt('/learn/courses/c-1?filter=open', '/learn/courses/:courseId', <><LanguageSwitcher /><StudentCoursePage /></>)
+  expect(await screen.findByRole('heading', { level: 1, name: '哲學導論' })).toBeInTheDocument()
+  await switchLanguage('en')
+  expect(await screen.findByRole('heading', { level: 1, name: 'Introduction to Philosophy' })).toBeInTheDocument()
+  expect(screen.getByText('Thinking together')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Week 3 ethics' })).toBeInTheDocument()
+  expect(where()).toBe('/learn/courses/c-1?filter=open')
+  await act(async () => { await applyLocale('zh-Hant') })
 })

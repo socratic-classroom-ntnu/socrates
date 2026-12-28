@@ -11,6 +11,7 @@ import json
 import pytest
 from sqlalchemy import select
 
+from app.modules.ai_providers.service import ProviderSchemaMismatch
 from app.modules.platform import storage as storage
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity import attempt_machine as sm
@@ -236,8 +237,40 @@ def test_a_failed_call_leaves_the_student_in_the_review(client, tutor):
     assert view["state"] == "reviewing"
     assert view["available_actions"] == ["retry_reflection_prompt", "submit_review"]
     assert len(view["scenarios"]) == 1
+    assert view["next_scenario_failed"] is True
     # The review was never taken away: nothing is left half-made.
     assert ok(client.get(f"/api/v2/solo/attempts/{attempt_id}"))["state"] == "reviewing"
+
+
+TOO_LONG = [("lead", "string_too_long")]
+
+
+def test_a_scenario_in_a_broken_format_is_asked_for_again(client, tutor):
+    calls, replies = tutor
+    broken = ProviderSchemaMismatch(TOO_LONG)
+    _, _, view = to_confirmed_view(client, replies, [broken, EXTENSION])
+    assert len(extension_calls(calls)) == 2
+    assert (view["state"], view["scenario_index"]) == ("answering", 1)
+    assert view["next_scenario_failed"] is False
+
+
+def test_a_scenario_in_a_broken_format_twice_says_so_beside_the_final_summary(client, tutor):
+    """The flow stays: the review begins. What is new is that the student is told why."""
+    from tests.solo_activity.test_solo_final_confirmation import FINAL  # it imports this module
+
+    calls, replies = tutor
+    broken = [ProviderSchemaMismatch(TOO_LONG), ProviderSchemaMismatch(TOO_LONG), FINAL]
+    _, attempt_id, _ = to_confirmed_view(client, replies, broken)
+    assert len(extension_calls(calls)) == 2
+    view = ok(client.get(f"/api/v2/solo/attempts/{attempt_id}"))
+    assert (view["state"], view["notice"]) == ("reflecting", None)
+    assert view["next_scenario_failed"] is True
+
+
+def test_a_review_that_came_as_planned_does_not_say_a_scenario_failed():
+    a = confirm_current(sm.next_scenario(confirm_current(fresh(2))))
+    waiting, _ = sm.start_final(a, T0)
+    assert waiting.final.next_scenario_failed is False
 
 
 def test_quotes_that_are_not_the_students_words_write_no_scenario(client, tutor):

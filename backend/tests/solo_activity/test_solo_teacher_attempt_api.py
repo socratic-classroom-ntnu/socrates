@@ -87,7 +87,7 @@ def test_the_owner_reads_the_whole_conversation(client, tutor):
     switch(client, s["teacher"])
 
     body = ok(read(client, s))
-    assert set(body) == {"activity", "student", "attempt"}
+    assert set(body) == {"activity", "student", "attempt", "translations", "translation"}
     assert body["activity"] == {
         "id": s["activity_id"],
         "title": "電車難題",
@@ -238,7 +238,12 @@ def test_the_attempt_lists_its_fields_and_no_more(client, tutor):
         "rejected_at",
         "first_message_id",
         "stances",
+        "marked_messages",
         "lead",
+        "original_text",
+        "translation_origin",
+        "text_lang",
+        "original_lang",
     }
     assert set(seen["messages"][0]) == {
         "id",
@@ -248,6 +253,7 @@ def test_the_attempt_lists_its_fields_and_no_more(client, tutor):
         "created_at",
         "move",
         "revise_hint",
+        "after_summary",
         "final_feedback",
         "locale",
     }
@@ -305,7 +311,8 @@ def test_a_confirmed_final_summary_is_shown(client, tutor):
     ok(do(client, attempt_id, "submit_reflection", {"summary_digest": view["final_digest"]}))
     switch(client, s["teacher"])
     seen = ok(read(client, s))["attempt"]
-    assert (seen["state"], seen["final_status"]) == ("completed", "confirmed")
+    # O10: done, and the student may talk on after the confirmed summary.
+    assert (seen["state"], seen["final_status"]) == ("talking_after_summary", "confirmed")
     assert seen["final_summary"]["final_position"] == view["final_summary"]["final_position"]
 
 

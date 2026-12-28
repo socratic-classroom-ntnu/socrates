@@ -62,17 +62,21 @@ import hantShell from './locales/zh-Hant/shell';
 import hantSolo from './locales/zh-Hant/solo';
 import hantPractice from './locales/zh-Hant/practice';
 import hantTeach from './locales/zh-Hant/teach';
+import hantMaterials from './locales/zh-Hant/materials';
+import hansMaterials from './locales/zh-Hans/materials';
+import enMaterials from './locales/en/materials';
+import esMaterials from './locales/es/materials';
 import type { Locale } from './locale';
 
-export const NAMESPACES = ['common', 'auth', 'shell', 'teach', 'home', 'join', 'learn', 'editor', 'solo', 'practice', 'guest', 'feedback', 'admin', 'notifications', 'bank', 'teacherBank'] as const;
+export const NAMESPACES = ['common', 'auth', 'shell', 'teach', 'home', 'join', 'learn', 'editor', 'solo', 'practice', 'guest', 'feedback', 'admin', 'notifications', 'bank', 'teacherBank', 'materials'] as const;
 export type Namespace = typeof NAMESPACES[number];
 
 // Bundled up front: four small locales are cheaper than a loading state on every page.
-const sourceResources = { common: hantCommon, auth: hantAuth, shell: hantShell, teach: hantTeach, home: hantHome, join: hantJoin, learn: hantLearn, editor: hantEditor, solo: hantSolo, practice: hantPractice, guest: hantGuest, feedback: hantFeedback, admin: hantAdmin, notifications: hantNotifications, bank: hantBank, teacherBank: hantTeacherBank };
+const sourceResources = { common: hantCommon, auth: hantAuth, shell: hantShell, teach: hantTeach, home: hantHome, join: hantJoin, learn: hantLearn, editor: hantEditor, solo: hantSolo, practice: hantPractice, guest: hantGuest, feedback: hantFeedback, admin: hantAdmin, notifications: hantNotifications, bank: hantBank, teacherBank: hantTeacherBank, materials: hantMaterials };
 
 export const resources: Record<Locale, Record<Namespace, unknown>> = {
   'zh-Hant': sourceResources,
-  'zh-Hans': { common: hansCommon, auth: hansAuth, shell: hansShell, teach: hansTeach, home: hansHome, join: hansJoin, learn: hansLearn, editor: hansEditor, solo: hansSolo, practice: hansPractice, guest: hansGuest, feedback: hansFeedback, admin: hansAdmin, notifications: hansNotifications, bank: hansBank, teacherBank: hansTeacherBank },
-  en: { common: enCommon, auth: enAuth, shell: enShell, teach: enTeach, home: enHome, join: enJoin, learn: enLearn, editor: enEditor, solo: enSolo, practice: enPractice, guest: enGuest, feedback: enFeedback, admin: enAdmin, notifications: enNotifications, bank: enBank, teacherBank: enTeacherBank },
-  es: { common: esCommon, auth: esAuth, shell: esShell, teach: esTeach, home: esHome, join: esJoin, learn: esLearn, editor: esEditor, solo: esSolo, practice: esPractice, guest: esGuest, feedback: esFeedback, admin: esAdmin, notifications: esNotifications, bank: esBank, teacherBank: esTeacherBank },
+  'zh-Hans': { common: hansCommon, auth: hansAuth, shell: hansShell, teach: hansTeach, home: hansHome, join: hansJoin, learn: hansLearn, editor: hansEditor, solo: hansSolo, practice: hansPractice, guest: hansGuest, feedback: hansFeedback, admin: hansAdmin, notifications: hansNotifications, bank: hansBank, teacherBank: hansTeacherBank, materials: hansMaterials },
+  en: { common: enCommon, auth: enAuth, shell: enShell, teach: enTeach, home: enHome, join: enJoin, learn: enLearn, editor: enEditor, solo: enSolo, practice: enPractice, guest: enGuest, feedback: enFeedback, admin: enAdmin, notifications: enNotifications, bank: enBank, teacherBank: enTeacherBank, materials: enMaterials },
+  es: { common: esCommon, auth: esAuth, shell: esShell, teach: esTeach, home: esHome, join: esJoin, learn: esLearn, editor: esEditor, solo: esSolo, practice: esPractice, guest: esGuest, feedback: esFeedback, admin: esAdmin, notifications: esNotifications, bank: esBank, teacherBank: esTeacherBank, materials: esMaterials },
 };

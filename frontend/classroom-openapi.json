@@ -622,7 +622,7 @@
             "type": "number"
           },
           "scenario": {
-            "maxLength": 300,
+            "maxLength": 1500,
             "minLength": 1,
             "title": "Scenario",
             "type": "string"
@@ -702,7 +702,7 @@
         "properties": {
           "files": {
             "items": {
-              "format": "binary",
+              "contentMediaType": "application/octet-stream",
               "type": "string"
             },
             "title": "Files",
@@ -822,7 +822,7 @@
       },
       "ActivityExpansion": {
         "additionalProperties": false,
-        "description": "activity_expansion output: the teacher's narrative → a stance space and probe directions.\n\nThe teacher reviews and edits this before it is locked into the ActivityRevision.",
+        "description": "activity_expansion output: the teacher's narrative → a stance space, the reasons students\nmay give, and probe directions.\n\nThe teacher reviews and edits this before it is locked into the ActivityRevision.",
         "properties": {
           "probe_hints": {
             "items": {
@@ -831,6 +831,15 @@
             "maxItems": 6,
             "minItems": 1,
             "title": "Probe Hints",
+            "type": "array"
+          },
+          "reasons": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "maxItems": 13,
+            "title": "Reasons",
             "type": "array"
           },
           "stances": {
@@ -966,6 +975,238 @@
         "title": "ActivityJoinResult",
         "type": "object"
       },
+      "ActivityMaterialChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "visible": {
+            "title": "Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "visible"
+        ],
+        "title": "ActivityMaterialChoice",
+        "type": "object"
+      },
+      "ActivityMaterialLink": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "ActivityMaterialLink",
+        "type": "object"
+      },
+      "ActivityMaterialList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityMaterialView"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ActivityMaterialList",
+        "type": "object"
+      },
+      "ActivityMaterialReader": {
+        "additionalProperties": false,
+        "description": "A reader material's main text, as the server read it when the teacher added the link.",
+        "properties": {
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "paragraphs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Paragraphs",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "url",
+          "fetched_at",
+          "paragraphs"
+        ],
+        "title": "ActivityMaterialReader",
+        "type": "object"
+      },
+      "ActivityMaterialSelection": {
+        "additionalProperties": false,
+        "description": "The whole list as the editor shows it, in order: materials not named are removed.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityMaterialChoice"
+            },
+            "maxItems": 12,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ActivityMaterialSelection",
+        "type": "object"
+      },
+      "ActivityMaterialUpload": {
+        "additionalProperties": false,
+        "description": "給學生看的資料's upload (multipart/form-data): one PDF.",
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "ActivityMaterialUpload",
+        "type": "object"
+      },
+      "ActivityMaterialView": {
+        "additionalProperties": false,
+        "properties": {
+          "display": {
+            "enum": [
+              "pdf",
+              "youtube",
+              "embed",
+              "reader"
+            ],
+            "title": "Display",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pdf",
+              "youtube",
+              "link"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "readable": {
+            "title": "Readable",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          },
+          "visible": {
+            "title": "Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "display",
+          "title",
+          "source",
+          "url",
+          "video_id",
+          "page_count",
+          "visible",
+          "readable"
+        ],
+        "title": "ActivityMaterialView",
+        "type": "object"
+      },
       "ActivityNotice": {
         "properties": {
           "activity_id": {
@@ -983,6 +1224,10 @@
           "course_name": {
             "title": "Course Name",
             "type": "string"
+          },
+          "ended": {
+            "title": "Ended",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -1020,7 +1265,8 @@
           "pop_up",
           "course_name",
           "activity_id",
-          "activity_name"
+          "activity_name",
+          "ended"
         ],
         "title": "ActivityNotice",
         "type": "object"
@@ -1153,6 +1399,17 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "translated_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Title"
           }
         },
         "required": [
@@ -1216,6 +1473,10 @@
           },
           "draft": {
             "$ref": "#/components/schemas/ActivityDraft"
+          },
+          "draft_version": {
+            "title": "Draft Version",
+            "type": "string"
           },
           "ends_at": {
             "anyOf": [
@@ -1281,6 +1542,17 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "translated_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Title"
           }
         },
         "required": [
@@ -1291,12 +1563,33 @@
           "has_unpublished_changes",
           "revision",
           "draft",
+          "draft_version",
           "expansion",
           "starts_at",
           "ends_at",
           "available_actions"
         ],
         "title": "ActivityTeacherView",
+        "type": "object"
+      },
+      "ActivityTransition": {
+        "additionalProperties": false,
+        "description": "Only publish reads it: with a ``draft_version``, a draft changed since is not published.",
+        "properties": {
+          "draft_version": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Version"
+          }
+        },
+        "title": "ActivityTransition",
         "type": "object"
       },
       "AddAIStudents": {
@@ -1738,6 +2031,61 @@
           "mark_message_ids"
         ],
         "title": "AnalysisPersonView",
+        "type": "object"
+      },
+      "AnalysisTranslate": {
+        "additionalProperties": false,
+        "description": "force and retry as in TranscriptTranslate.",
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "retry": {
+            "default": true,
+            "title": "Retry",
+            "type": "boolean"
+          }
+        },
+        "title": "AnalysisTranslate",
+        "type": "object"
+      },
+      "AnalysisTranslationView": {
+        "additionalProperties": false,
+        "properties": {
+          "label_translations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LabelTranslationView"
+            },
+            "title": "Label Translations",
+            "type": "object"
+          },
+          "remaining_batches": {
+            "title": "Remaining Batches",
+            "type": "integer"
+          },
+          "student_translations": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/TranscriptTranslationItem"
+              },
+              "type": "object"
+            },
+            "title": "Student Translations",
+            "type": "object"
+          },
+          "translation": {
+            "$ref": "#/components/schemas/TranscriptTranslationState"
+          }
+        },
+        "required": [
+          "label_translations",
+          "student_translations",
+          "translation",
+          "remaining_batches"
+        ],
+        "title": "AnalysisTranslationView",
         "type": "object"
       },
       "AnalysisTreeNodeView": {
@@ -2986,9 +3334,69 @@
             "title": "Intro",
             "type": "string"
           },
+          "intro_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intro Lang"
+          },
+          "intro_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "teacher",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intro Origin"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "original_intro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Intro"
+          },
+          "original_intro_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Intro Lang"
+          },
+          "original_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Name"
           },
           "role": {
             "const": "student",
@@ -3030,7 +3438,8 @@
                 "rotate_code",
                 "disable_code",
                 "enable_code",
-                "create_activity"
+                "create_activity",
+                "delete"
               ],
               "type": "string"
             },
@@ -3073,6 +3482,17 @@
           "teacher_name": {
             "title": "Teacher Name",
             "type": "string"
+          },
+          "translated_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Name"
           }
         },
         "required": [
@@ -3137,6 +3557,17 @@
           "teacher_name": {
             "title": "Teacher Name",
             "type": "string"
+          },
+          "translated_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Name"
           }
         },
         "required": [
@@ -3390,6 +3821,218 @@
           "credential_mode"
         ],
         "title": "CredentialUpdate",
+        "type": "object"
+      },
+      "DecisionFactorCountView": {
+        "additionalProperties": false,
+        "properties": {
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "factor_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Label"
+          },
+          "student_count": {
+            "title": "Student Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "factor_id",
+          "factor_label",
+          "student_count"
+        ],
+        "title": "DecisionFactorCountView",
+        "type": "object"
+      },
+      "DecisionFactorView": {
+        "additionalProperties": false,
+        "properties": {
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "factor_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Label"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionSourceView"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "factor_id",
+          "factor_label",
+          "sources"
+        ],
+        "title": "DecisionFactorView",
+        "type": "object"
+      },
+      "DecisionFactorsView": {
+        "additionalProperties": false,
+        "description": "Class counts cover the shared opening scenario only. Later questions are individual.\n\ntaxonomy_source: ``activity`` when this revision has its own reason list, else ``catalog``.\ntaxonomy_version: the catalog's version, or the revision that holds the list.\nfactors, stance_space: every reason and every stance on offer, those nobody used included.",
+        "properties": {
+          "activity_id": {
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/FactorOptionView"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "label_translations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LabelTranslationView"
+            },
+            "title": "Label Translations",
+            "type": "object"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "stance_space": {
+            "items": {
+              "$ref": "#/components/schemas/FactorStanceOptionView"
+            },
+            "title": "Stance Space",
+            "type": "array"
+          },
+          "stances": {
+            "items": {
+              "$ref": "#/components/schemas/FactorStanceView"
+            },
+            "title": "Stances",
+            "type": "array"
+          },
+          "student_translations": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/TranscriptTranslationItem"
+              },
+              "type": "object"
+            },
+            "title": "Student Translations",
+            "type": "object"
+          },
+          "students": {
+            "items": {
+              "$ref": "#/components/schemas/FactorStudentView"
+            },
+            "title": "Students",
+            "type": "array"
+          },
+          "taxonomy_source": {
+            "enum": [
+              "catalog",
+              "activity"
+            ],
+            "title": "Taxonomy Source",
+            "type": "string"
+          },
+          "taxonomy_version": {
+            "title": "Taxonomy Version",
+            "type": "string"
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranscriptTranslationState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "activity_id",
+          "revision_id",
+          "taxonomy_source",
+          "taxonomy_version",
+          "factors",
+          "stance_space",
+          "stances",
+          "students"
+        ],
+        "title": "DecisionFactorsView",
+        "type": "object"
+      },
+      "DecisionSourceView": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "Zero-based exclusive offset in UTF-16 code units into SoloMessageView.text; text.slice(start, end) equals quote.",
+            "minimum": 1.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "message_id": {
+            "description": "ID of the student message whose exact text contains quote.",
+            "minLength": 1,
+            "title": "Message Id",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "tutor",
+              "rule"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "quote": {
+            "description": "Exact, unnormalised substring of the referenced SoloMessageView.text.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Quote",
+            "type": "string"
+          },
+          "start": {
+            "description": "Zero-based inclusive offset in UTF-16 code units to quote's first exact occurrence in SoloMessageView.text.",
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "message_id",
+          "quote",
+          "start",
+          "end",
+          "method"
+        ],
+        "title": "DecisionSourceView",
         "type": "object"
       },
       "DeleteAccountCoursesView": {
@@ -3759,6 +4402,191 @@
           "cases"
         ],
         "title": "EvalReportView",
+        "type": "object"
+      },
+      "FactorOptionView": {
+        "additionalProperties": false,
+        "description": "One reason the tutor could mark. factor_label comes from the activity's own list; it is\nnull for the catalog, whose names the page translates.",
+        "properties": {
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "factor_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Label"
+          }
+        },
+        "required": [
+          "factor_id",
+          "factor_label"
+        ],
+        "title": "FactorOptionView",
+        "type": "object"
+      },
+      "FactorScenarioView": {
+        "additionalProperties": false,
+        "properties": {
+          "current_position": {
+            "title": "Current Position",
+            "type": "string"
+          },
+          "evidence_status": {
+            "enum": [
+              "classified",
+              "no_verified_quote",
+              "unclassified"
+            ],
+            "title": "Evidence Status",
+            "type": "string"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionFactorView"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "scenario_index": {
+            "title": "Scenario Index",
+            "type": "integer"
+          },
+          "stance_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Id"
+          },
+          "stance_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Label"
+          }
+        },
+        "required": [
+          "scenario_index",
+          "current_position",
+          "stance_id",
+          "stance_label",
+          "evidence_status",
+          "factors"
+        ],
+        "title": "FactorScenarioView",
+        "type": "object"
+      },
+      "FactorStanceOptionView": {
+        "additionalProperties": false,
+        "properties": {
+          "stance_id": {
+            "title": "Stance Id",
+            "type": "string"
+          },
+          "stance_label": {
+            "title": "Stance Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stance_id",
+          "stance_label"
+        ],
+        "title": "FactorStanceOptionView",
+        "type": "object"
+      },
+      "FactorStanceView": {
+        "additionalProperties": false,
+        "properties": {
+          "classified_count": {
+            "title": "Classified Count",
+            "type": "integer"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionFactorCountView"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "stance_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Id"
+          },
+          "stance_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance Label"
+          },
+          "student_count": {
+            "title": "Student Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stance_id",
+          "stance_label",
+          "student_count",
+          "classified_count",
+          "factors"
+        ],
+        "title": "FactorStanceView",
+        "type": "object"
+      },
+      "FactorStudentView": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "enrollment_id": {
+            "title": "Enrollment Id",
+            "type": "string"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/FactorScenarioView"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enrollment_id",
+          "display_name",
+          "scenarios"
+        ],
+        "title": "FactorStudentView",
         "type": "object"
       },
       "FeaturesView": {
@@ -4981,6 +5809,17 @@
             "title": "Email",
             "type": "string"
           },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
           "password": {
             "maxLength": 32,
             "minLength": 8,
@@ -5269,6 +6108,40 @@
           "alias"
         ],
         "title": "JoinRoom",
+        "type": "object"
+      },
+      "LabelTranslationView": {
+        "additionalProperties": false,
+        "description": "The name of a stance or a reason in the teacher's language. bank: the built-in bank's own\nwords, written by people, there without asking; ai: a machine translation.",
+        "properties": {
+          "origin": {
+            "enum": [
+              "bank",
+              "ai"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "text",
+          "origin"
+        ],
+        "title": "LabelTranslationView",
         "type": "object"
       },
       "LegacyGroupView": {
@@ -6923,6 +7796,37 @@
         "title": "ReadinessView",
         "type": "object"
       },
+      "Reason": {
+        "additionalProperties": false,
+        "description": "One thing a student may care about in this narrative. It says what matters, not which side\nit supports, so it belongs to no stance: students on different stances can share a reason.",
+        "properties": {
+          "description": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "description"
+        ],
+        "title": "Reason",
+        "type": "object"
+      },
       "Register": {
         "additionalProperties": false,
         "properties": {
@@ -6946,6 +7850,17 @@
             "minLength": 3,
             "title": "Email",
             "type": "string"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
           },
           "password": {
             "maxLength": 32,
@@ -7741,6 +8656,19 @@
             ],
             "title": "Revise Hint"
           },
+          "send_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Id"
+          },
           "text": {
             "maxLength": 4000,
             "minLength": 1,
@@ -8150,6 +9078,17 @@
             "title": "Practice",
             "type": "boolean"
           },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
           "status": {
             "enum": [
               "scheduled",
@@ -8170,6 +9109,7 @@
           "course_id",
           "course_name",
           "status",
+          "starts_at",
           "ends_at",
           "attempt",
           "practice"
@@ -8211,6 +9151,16 @@
             ],
             "title": "Final Status"
           },
+          "final_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinalSummaryView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "guest_number": {
             "anyOf": [
               {
@@ -8231,6 +9181,24 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "mark_message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mark Message Ids",
+            "type": "array"
+          },
+          "marks": {
+            "items": {
+              "enum": [
+                "danger_tendency",
+                "malicious_off_topic"
+              ],
+              "type": "string"
+            },
+            "title": "Marks",
+            "type": "array"
           },
           "reason_summary": {
             "title": "Reason Summary",
@@ -8253,7 +9221,10 @@
           "current_position",
           "reason_summary",
           "relevant_conditions",
-          "final_status"
+          "final_status",
+          "marks",
+          "mark_message_ids",
+          "final_summary"
         ],
         "title": "SoloAnalysisStudentView",
         "type": "object"
@@ -8285,6 +9256,94 @@
           "in_progress"
         ],
         "title": "SoloAnalysisSummaryView",
+        "type": "object"
+      },
+      "SoloAnswerEvidenceView": {
+        "additionalProperties": false,
+        "properties": {
+          "behaviors": {
+            "items": {
+              "enum": [
+                "off_topic",
+                "built_on_tutor",
+                "gave_reason",
+                "asked_question",
+                "used_example",
+                "considered_counterpoint",
+                "self_corrected"
+              ],
+              "type": "string"
+            },
+            "title": "Behaviors",
+            "type": "array"
+          },
+          "judged": {
+            "title": "Judged",
+            "type": "boolean"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "position_shifted": {
+            "title": "Position Shifted",
+            "type": "boolean"
+          },
+          "prompt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Id"
+          },
+          "prompt_move": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Move"
+          },
+          "scenario_index": {
+            "title": "Scenario Index",
+            "type": "integer"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          }
+        },
+        "required": [
+          "message_id",
+          "scenario_index",
+          "prompt_id",
+          "prompt_move",
+          "judged",
+          "behaviors",
+          "stage",
+          "position_shifted"
+        ],
+        "title": "SoloAnswerEvidenceView",
         "type": "object"
       },
       "SoloAttemptBrief": {
@@ -8330,7 +9389,10 @@
               "awaiting_reflection_prompt",
               "reflecting",
               "budget_exhausted",
-              "completed"
+              "completed",
+              "talking_after_summary",
+              "awaiting_after_summary",
+              "after_summary_unavailable"
             ],
             "title": "State",
             "type": "string"
@@ -8347,6 +9409,26 @@
         "title": "SoloAttemptBrief",
         "type": "object"
       },
+      "SoloAttemptExportView": {
+        "additionalProperties": false,
+        "description": "The student's own conversation and summaries as one Markdown file (only theirs to download).",
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "markdown": {
+            "title": "Markdown",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "markdown"
+        ],
+        "title": "SoloAttemptExportView",
+        "type": "object"
+      },
       "SoloAttemptView": {
         "additionalProperties": false,
         "properties": {
@@ -8357,6 +9439,10 @@
           "activity_title": {
             "title": "Activity Title",
             "type": "string"
+          },
+          "after_summary_capped": {
+            "title": "After Summary Capped",
+            "type": "boolean"
           },
           "available_actions": {
             "items": {
@@ -8370,7 +9456,9 @@
                 "retry_reflection_prompt",
                 "continue_reflection",
                 "submit_reflection",
-                "continue_without_tutor"
+                "continue_without_tutor",
+                "talk_more",
+                "talk_after_summary"
               ],
               "type": "string"
             },
@@ -8450,6 +9538,10 @@
             "title": "Messages",
             "type": "array"
           },
+          "next_scenario_failed": {
+            "title": "Next Scenario Failed",
+            "type": "boolean"
+          },
           "notice": {
             "anyOf": [
               {
@@ -8518,7 +9610,10 @@
               "awaiting_reflection_prompt",
               "reflecting",
               "budget_exhausted",
-              "completed"
+              "completed",
+              "talking_after_summary",
+              "awaiting_after_summary",
+              "after_summary_unavailable"
             ],
             "title": "State",
             "type": "string"
@@ -8560,6 +9655,8 @@
           "final_digest",
           "final_status",
           "final_revised",
+          "next_scenario_failed",
+          "after_summary_capped",
           "available_actions",
           "voice_available"
         ],
@@ -8607,9 +9704,58 @@
         "title": "SoloCourseRosterView",
         "type": "object"
       },
+      "SoloDiscussionView": {
+        "additionalProperties": false,
+        "properties": {
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloReasonComparisonView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SoloMetricView"
+          },
+          "limited_responses": {
+            "$ref": "#/components/schemas/SoloMetricView"
+          },
+          "needs_support": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Support"
+          },
+          "scenario_index": {
+            "title": "Scenario Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scenario_index",
+          "coverage",
+          "limited_responses",
+          "needs_support",
+          "comparison"
+        ],
+        "title": "SoloDiscussionView",
+        "type": "object"
+      },
       "SoloMessageView": {
         "additionalProperties": false,
         "properties": {
+          "after_summary": {
+            "title": "After Summary",
+            "type": "boolean"
+          },
           "created_at": {
             "title": "Created At",
             "type": "number"
@@ -8695,6 +9841,7 @@
           "move",
           "revise_hint",
           "final_feedback",
+          "after_summary",
           "locale"
         ],
         "title": "SoloMessageView",
@@ -8703,6 +9850,10 @@
       "SoloMetricView": {
         "additionalProperties": false,
         "properties": {
+          "denominator": {
+            "title": "Denominator",
+            "type": "integer"
+          },
           "message_ids": {
             "items": {
               "type": "string"
@@ -8710,12 +9861,17 @@
             "title": "Message Ids",
             "type": "array"
           },
-          "trend": {
+          "numerator": {
+            "title": "Numerator",
+            "type": "integer"
+          },
+          "unavailable_reason": {
             "anyOf": [
               {
                 "enum": [
-                  "up",
-                  "down"
+                  "no_data",
+                  "no_opportunity",
+                  "missing_context"
                 ],
                 "type": "string"
               },
@@ -8723,16 +9879,25 @@
                 "type": "null"
               }
             ],
-            "title": "Trend"
+            "title": "Unavailable Reason"
           },
           "value": {
-            "title": "Value",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
           }
         },
         "required": [
           "value",
-          "trend",
+          "numerator",
+          "denominator",
+          "unavailable_reason",
           "message_ids"
         ],
         "title": "SoloMetricView",
@@ -8741,14 +9906,62 @@
       "SoloMetricsView": {
         "additionalProperties": false,
         "properties": {
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_off_topic_streak": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Off Topic Streak"
+          },
           "depth": {
             "$ref": "#/components/schemas/SoloMetricView"
+          },
+          "discussion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloDiscussionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "distraction": {
             "$ref": "#/components/schemas/SoloMetricView"
           },
+          "elaboration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "engagement": {
             "$ref": "#/components/schemas/SoloMetricView"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/SoloAnswerEvidenceView"
+            },
+            "title": "Evidence",
+            "type": "array"
           },
           "initiative": {
             "$ref": "#/components/schemas/SoloMetricView"
@@ -8757,9 +9970,53 @@
             "title": "Judged Messages",
             "type": "integer"
           },
+          "longest_off_topic_streak": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longest Off Topic Streak"
+          },
+          "low_effort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "position_shifts": {
             "title": "Position Shifts",
             "type": "integer"
+          },
+          "recent_distraction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloMetricView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reflection": {
+            "$ref": "#/components/schemas/SoloMetricView"
           }
         },
         "required": [
@@ -8767,6 +10024,7 @@
           "distraction",
           "depth",
           "initiative",
+          "reflection",
           "position_shifts",
           "judged_messages"
         ],
@@ -8833,6 +10091,52 @@
           "attention"
         ],
         "title": "SoloProgressSummaryView",
+        "type": "object"
+      },
+      "SoloReasonComparisonView": {
+        "additionalProperties": false,
+        "properties": {
+          "context_message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Context Message Ids",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "position_shift",
+              "adjacent_reasons"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "message_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Message Ids",
+            "type": "array"
+          },
+          "shift_message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Message Id"
+          }
+        },
+        "required": [
+          "kind",
+          "message_ids",
+          "shift_message_id",
+          "context_message_ids"
+        ],
+        "title": "SoloReasonComparisonView",
         "type": "object"
       },
       "SoloRosterStudentView": {
@@ -9057,6 +10361,28 @@
             ],
             "title": "Lead"
           },
+          "original_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Lang"
+          },
+          "original_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Text"
+          },
           "status": {
             "enum": [
               "in_progress",
@@ -9069,6 +10395,33 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "text_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Lang"
+          },
+          "translation_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "teacher",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Origin"
           }
         },
         "required": [
@@ -9081,6 +10434,441 @@
           "confirmed_summary"
         ],
         "title": "SoloScenarioView",
+        "type": "object"
+      },
+      "SoloSearchBody": {
+        "additionalProperties": false,
+        "description": "query: the student's words (may be empty when a suggested direction is picked).\nafter: the search this one follows up (追問一句).",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "kind": {
+            "default": "free",
+            "enum": [
+              "free",
+              "news",
+              "experts",
+              "opposing",
+              "terms"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "query": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "title": "SoloSearchBody",
+        "type": "object"
+      },
+      "SoloSearchDigestView": {
+        "additionalProperties": false,
+        "description": "查一查's 重點卡: a lead, up to three points and a 想一想 question. The whole summary stays in\nSoloSearchView.summary (看完整摘要).",
+        "properties": {
+          "lead": {
+            "title": "Lead",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchPointView"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "think": {
+            "title": "Think",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lead",
+          "points",
+          "think"
+        ],
+        "title": "SoloSearchDigestView",
+        "type": "object"
+      },
+      "SoloSearchExpertView": {
+        "additionalProperties": false,
+        "description": "One card of 專家怎麼說: a person (or an institution) who spoke on this issue, as a page the\nweb search returned says. identity is who they are (電腦科學家, 環境部); view is their view in\nthe student's language; url is that page, outlet its site and title its title.",
+        "properties": {
+          "identity": {
+            "title": "Identity",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outlet": {
+            "title": "Outlet",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "view": {
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "identity",
+          "view",
+          "url",
+          "outlet",
+          "title"
+        ],
+        "title": "SoloSearchExpertView",
+        "type": "object"
+      },
+      "SoloSearchList": {
+        "additionalProperties": false,
+        "description": "used: counted searches of this activity; in 我的練習, of every start of this topic.\navailable: whether the AI this activity runs on can search the web now (a course's own\nconnection, or the 系統 AI for 我的練習); False shows why 查一查 cannot be used before the\nstudent types.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "used",
+          "available",
+          "items"
+        ],
+        "title": "SoloSearchList",
+        "type": "object"
+      },
+      "SoloSearchMaterialView": {
+        "additionalProperties": false,
+        "description": "The teacher's material whose words match the search best (local match, no AI).",
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "material_id",
+          "title",
+          "excerpt"
+        ],
+        "title": "SoloSearchMaterialView",
+        "type": "object"
+      },
+      "SoloSearchPageView": {
+        "additionalProperties": false,
+        "description": "One found page, read on the site. display: embed (frame_url in a sandboxed frame), youtube\n(video_id in YouTube's player), reader (paragraphs, plain text only) or none (only the\noriginal, url). paragraphs also come with embed, for a frame that stays blank.",
+        "properties": {
+          "display": {
+            "enum": [
+              "embed",
+              "youtube",
+              "reader",
+              "none"
+            ],
+            "title": "Display",
+            "type": "string"
+          },
+          "frame_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frame Url"
+          },
+          "outlet": {
+            "title": "Outlet",
+            "type": "string"
+          },
+          "paragraphs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Paragraphs",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "outlet",
+          "display",
+          "frame_url",
+          "video_id",
+          "paragraphs"
+        ],
+        "title": "SoloSearchPageView",
+        "type": "object"
+      },
+      "SoloSearchPointView": {
+        "additionalProperties": false,
+        "description": "One 重點 of the 重點卡: label is its kind as the AI named it (真實案例, 研究 …); text may mark\nits key words with **…**, nothing else.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "text"
+        ],
+        "title": "SoloSearchPointView",
+        "type": "object"
+      },
+      "SoloSearchSourceView": {
+        "additionalProperties": false,
+        "description": "title and excerpt are in the student's language when the search translated them; then\ntranslated_from is the page's own language (BCP 47: en, ja, zh-Hans …). None: shown as cited.",
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "outlet": {
+            "title": "Outlet",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "translated_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated From"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "outlet",
+          "excerpt",
+          "translated_from"
+        ],
+        "title": "SoloSearchSourceView",
+        "type": "object"
+      },
+      "SoloSearchTermView": {
+        "additionalProperties": false,
+        "description": "One line of 名詞解釋: a term of the scenario and a short, plain meaning, on the page url.",
+        "properties": {
+          "meaning": {
+            "title": "Meaning",
+            "type": "string"
+          },
+          "term": {
+            "title": "Term",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "term",
+          "meaning",
+          "url"
+        ],
+        "title": "SoloSearchTermView",
+        "type": "object"
+      },
+      "SoloSearchView": {
+        "additionalProperties": false,
+        "properties": {
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "number"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloSearchDigestView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "experts": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchExpertView"
+            },
+            "title": "Experts",
+            "type": "array"
+          },
+          "glossary": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchTermView"
+            },
+            "title": "Glossary",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "free",
+              "news",
+              "experts",
+              "opposing",
+              "terms"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoloSearchMaterialView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "results",
+              "empty",
+              "declined",
+              "off_topic"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "search_terms": {
+            "title": "Search Terms",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SoloSearchSourceView"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "query",
+          "search_terms",
+          "outcome",
+          "counted",
+          "summary",
+          "digest",
+          "sources",
+          "material",
+          "suggestions",
+          "experts",
+          "glossary",
+          "created_at"
+        ],
+        "title": "SoloSearchView",
         "type": "object"
       },
       "SoloStudentProgressView": {
@@ -9648,7 +11436,10 @@
               "awaiting_reflection_prompt",
               "reflecting",
               "budget_exhausted",
-              "completed"
+              "completed",
+              "talking_after_summary",
+              "awaiting_after_summary",
+              "after_summary_unavailable"
             ],
             "title": "State",
             "type": "string"
@@ -9676,7 +11467,7 @@
         "description": "題目名稱＋情境描述, with the same limits as an activity. Both are sent on every write.",
         "properties": {
           "scenario": {
-            "maxLength": 300,
+            "maxLength": 1500,
             "minLength": 1,
             "title": "Scenario",
             "type": "string"
@@ -9714,18 +11505,79 @@
       },
       "TeacherBankItemView": {
         "additionalProperties": false,
+        "description": "title and scenario are the original; the rest is how this teacher reads it (translated_*\nas on a course), who translated the scenario, and the language of each.",
         "properties": {
           "id": {
             "title": "Id",
             "type": "string"
           },
+          "original_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Lang"
+          },
           "scenario": {
             "title": "Scenario",
             "type": "string"
           },
+          "text_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Lang"
+          },
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "translated_scenario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Scenario"
+          },
+          "translated_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Title"
+          },
+          "translation_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "teacher",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Origin"
           }
         },
         "required": [
@@ -9753,6 +11605,33 @@
           "created"
         ],
         "title": "TeacherBankSaveResult",
+        "type": "object"
+      },
+      "TeacherMarkedMessageView": {
+        "additionalProperties": false,
+        "description": "A student message the tutor marked (危險傾向／惡意離題); only the teacher's views carry it.",
+        "properties": {
+          "marks": {
+            "items": {
+              "enum": [
+                "danger_tendency",
+                "malicious_off_topic"
+              ],
+              "type": "string"
+            },
+            "title": "Marks",
+            "type": "array"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "marks"
+        ],
+        "title": "TeacherMarkedMessageView",
         "type": "object"
       },
       "TeacherScenarioView": {
@@ -9819,6 +11698,35 @@
             ],
             "title": "Lead"
           },
+          "marked_messages": {
+            "items": {
+              "$ref": "#/components/schemas/TeacherMarkedMessageView"
+            },
+            "title": "Marked Messages",
+            "type": "array"
+          },
+          "original_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Lang"
+          },
+          "original_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Text"
+          },
           "rejected_at": {
             "items": {
               "type": "number"
@@ -9845,6 +11753,33 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "text_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Lang"
+          },
+          "translation_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "teacher",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Origin"
           }
         },
         "required": [
@@ -9857,7 +11792,8 @@
           "confirmed_summary",
           "rejected_at",
           "first_message_id",
-          "stances"
+          "stances",
+          "marked_messages"
         ],
         "title": "TeacherScenarioView",
         "type": "object"
@@ -9973,6 +11909,23 @@
           },
           "student": {
             "$ref": "#/components/schemas/TeacherStudentView"
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranscriptTranslationState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "translations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TranscriptTranslationItem"
+            },
+            "title": "Translations",
+            "type": "object"
           }
         },
         "required": [
@@ -10092,6 +12045,344 @@
         "title": "TokenRequest",
         "type": "object"
       },
+      "TranscriptTranslate": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "retry": {
+            "default": true,
+            "title": "Retry",
+            "type": "boolean"
+          },
+          "scope": {
+            "default": "transcript",
+            "enum": [
+              "transcript",
+              "analysis"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "title": "TranscriptTranslate",
+        "type": "object"
+      },
+      "TranscriptTranslationItem": {
+        "additionalProperties": false,
+        "properties": {
+          "parts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "parts"
+        ],
+        "title": "TranscriptTranslationItem",
+        "type": "object"
+      },
+      "TranscriptTranslationState": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "locale": {
+            "title": "Locale",
+            "type": "string"
+          },
+          "untranslated_count": {
+            "title": "Untranslated Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "locale",
+          "enabled",
+          "connected",
+          "available",
+          "untranslated_count",
+          "failed_count"
+        ],
+        "title": "TranscriptTranslationState",
+        "type": "object"
+      },
+      "TranscriptTranslationView": {
+        "additionalProperties": false,
+        "properties": {
+          "remaining_batches": {
+            "title": "Remaining Batches",
+            "type": "integer"
+          },
+          "translation": {
+            "$ref": "#/components/schemas/TranscriptTranslationState"
+          },
+          "translations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TranscriptTranslationItem"
+            },
+            "title": "Translations",
+            "type": "object"
+          }
+        },
+        "required": [
+          "translations",
+          "translation",
+          "remaining_batches"
+        ],
+        "title": "TranscriptTranslationView",
+        "type": "object"
+      },
+      "TranslationEdit": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "enum": [
+              "title",
+              "scenario",
+              "name",
+              "intro"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "source_hash": {
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Source Hash",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "text",
+          "source_hash"
+        ],
+        "title": "TranslationEdit",
+        "type": "object"
+      },
+      "TranslationFieldView": {
+        "additionalProperties": false,
+        "properties": {
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "field": {
+            "enum": [
+              "title",
+              "scenario",
+              "name",
+              "intro"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "max_length": {
+            "title": "Max Length",
+            "type": "integer"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "teacher",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "over_limit": {
+            "title": "Over Limit",
+            "type": "boolean"
+          },
+          "previous_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Text"
+          },
+          "source_hash": {
+            "title": "Source Hash",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "missing",
+              "stale",
+              "pending",
+              "ready",
+              "failed",
+              "same"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "status",
+          "origin",
+          "text",
+          "source_hash",
+          "previous_text",
+          "over_limit",
+          "max_length",
+          "editable"
+        ],
+        "title": "TranslationFieldView",
+        "type": "object"
+      },
+      "TranslationGenerate": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          }
+        },
+        "title": "TranslationGenerate",
+        "type": "object"
+      },
+      "TranslationLocaleView": {
+        "additionalProperties": false,
+        "properties": {
+          "available_actions": {
+            "items": {
+              "enum": [
+                "generate",
+                "regenerate",
+                "edit"
+              ],
+              "type": "string"
+            },
+            "title": "Available Actions",
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationFieldView"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "locale": {
+            "enum": [
+              "zh-Hant",
+              "zh-Hans",
+              "en",
+              "es"
+            ],
+            "title": "Locale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "locale",
+          "fields",
+          "available_actions"
+        ],
+        "title": "TranslationLocaleView",
+        "type": "object"
+      },
+      "TranslationSave": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationEdit"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "title": "TranslationSave",
+        "type": "object"
+      },
+      "TranslationsView": {
+        "additionalProperties": false,
+        "properties": {
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "locales": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationLocaleView"
+            },
+            "title": "Locales",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "connected",
+          "locales"
+        ],
+        "title": "TranslationsView",
+        "type": "object"
+      },
       "TrialRecord": {
         "additionalProperties": false,
         "description": "Trials of one question (same stripped title and scenario) opened from a bank, counting only\nthose the teacher replied in at least once.",
@@ -10129,7 +12420,7 @@
       },
       "TrialStart": {
         "additionalProperties": false,
-        "description": "Exactly one source: a 題庫商店 topic, a 個人題庫 item, or the 新增活動 page's two fields\n(with an activity's limits). The first two count in the trial record.",
+        "description": "Exactly one source: a 題庫商店 topic, a 個人題庫 item, the 新增活動 page's two fields (with\nan activity's limits), or an earlier trial to start over (重新開始). The first two count in the\ntrial record; a restart counts as its trial did. An unfinished trial of the same question from\nthe last day is gone back to, except on a restart.",
         "properties": {
           "bank_item_id": {
             "anyOf": [
@@ -10144,10 +12435,31 @@
             ],
             "title": "Bank Item Id"
           },
+          "material_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Material Ids",
+            "type": "array"
+          },
+          "restart_of": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restart Of"
+          },
           "scenario": {
             "anyOf": [
               {
-                "maxLength": 300,
+                "maxLength": 1500,
                 "minLength": 1,
                 "type": "string"
               },
@@ -10190,6 +12502,11 @@
       "TrialStarted": {
         "additionalProperties": false,
         "properties": {
+          "resumed": {
+            "default": false,
+            "title": "Resumed",
+            "type": "boolean"
+          },
           "trial_id": {
             "title": "Trial Id",
             "type": "string"
@@ -10301,6 +12618,13 @@
       },
       "ValidationError": {
         "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
           "loc": {
             "items": {
               "anyOf": [
@@ -10354,6 +12678,32 @@
           "expires_at"
         ],
         "title": "VerificationDelivery",
+        "type": "object"
+      },
+      "VerificationMailRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "title": "Email",
+            "type": "string"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "VerificationMailRequest",
         "type": "object"
       },
       "VerificationMailView": {
@@ -11577,7 +13927,7 @@
     },
     "/api/v2/activities/{activity_id}/expansion": {
       "post": {
-        "description": "Write a stance space from the draft's narrative with the teacher's AI connection.",
+        "description": "Write a stance space from the draft's narrative with the teacher's AI connection; a\nquestion of the built-in bank already has one and needs no AI.",
         "operationId": "write_expansion_api_v2_activities__activity_id__expansion_post",
         "parameters": [
           {
@@ -11816,6 +14166,198 @@
         ]
       }
     },
+    "/api/v2/activities/{activity_id}/materials": {
+      "get": {
+        "operationId": "list_activity_materials_api_v2_activities__activity_id__materials_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityMaterialList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Activity Materials",
+        "tags": [
+          "activities"
+        ]
+      },
+      "put": {
+        "description": "The editor's whole 給學生看的資料 list. It is not part of the revision, so it may change\nafter the questions lock, as long as the activity can still be edited at all.",
+        "operationId": "choose_activity_materials_api_v2_activities__activity_id__materials_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityMaterialSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityMaterialList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose Activity Materials",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/api/v2/activities/{activity_id}/materials/{material_id}/file": {
+      "get": {
+        "description": "An uploaded PDF for the site's viewer. Typed as bytes so the contract gate sees a\nresponse model; returning a Response skips it.",
+        "operationId": "activity_material_file_api_v2_activities__activity_id__materials__material_id__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activity Material File",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
+    "/api/v2/activities/{activity_id}/materials/{material_id}/reader": {
+      "get": {
+        "operationId": "activity_material_reader_api_v2_activities__activity_id__materials__material_id__reader_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityMaterialReader"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activity Material Reader",
+        "tags": [
+          "activities"
+        ]
+      }
+    },
     "/api/v2/activities/{activity_id}/public-preview": {
       "get": {
         "operationId": "activity_public_preview_api_v2_activities__activity_id__public_preview_get",
@@ -11827,6 +14369,28 @@
             "schema": {
               "title": "Activity Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh-Hant",
+                    "zh-Hans",
+                    "en",
+                    "es"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locale"
             }
           }
         ],
@@ -11858,6 +14422,187 @@
         ]
       }
     },
+    "/api/v2/activities/{activity_id}/translations": {
+      "get": {
+        "operationId": "activity_translations_api_v2_activities__activity_id__translations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activity Translations",
+        "tags": [
+          "translations"
+        ]
+      }
+    },
+    "/api/v2/activities/{activity_id}/translations/{locale}": {
+      "post": {
+        "operationId": "generate_activity_translation_api_v2_activities__activity_id__translations__locale__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "enum": [
+                "zh-Hant",
+                "zh-Hans",
+                "en",
+                "es"
+              ],
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TranslationGenerate"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Activity Translation",
+        "tags": [
+          "translations"
+        ]
+      },
+      "put": {
+        "operationId": "save_activity_translation_api_v2_activities__activity_id__translations__locale__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "enum": [
+                "zh-Hant",
+                "zh-Hans",
+                "en",
+                "es"
+              ],
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Activity Translation",
+        "tags": [
+          "translations"
+        ]
+      }
+    },
     "/api/v2/activities/{activity_id}/{action}": {
       "post": {
         "operationId": "transition_activity_api_v2_activities__activity_id___action__post",
@@ -11886,6 +14631,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ActivityTransition"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -13533,7 +16295,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MailRequest"
+                "$ref": "#/components/schemas/VerificationMailRequest"
               }
             }
           },
@@ -14300,6 +17062,28 @@
               "title": "Code",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh-Hant",
+                    "zh-Hans",
+                    "en",
+                    "es"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locale"
+            }
           }
         ],
         "responses": {
@@ -14432,6 +17216,40 @@
       }
     },
     "/api/v2/courses/{course_id}": {
+      "delete": {
+        "description": "Delete the course for everyone; there is no undo. Anyone but its teacher finds no course.",
+        "operationId": "delete_course_api_v2_courses__course_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Course",
+        "tags": [
+          "courses"
+        ]
+      },
       "get": {
         "operationId": "get_course_api_v2_courses__course_id__get",
         "parameters": [
@@ -14452,8 +17270,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "student",
-                    "teacher"
+                    "teacher",
+                    "student"
                   ],
                   "type": "string"
                 },
@@ -14572,8 +17390,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "student",
-                    "teacher"
+                    "teacher",
+                    "student"
                   ],
                   "type": "string"
                 },
@@ -14724,6 +17542,111 @@
         ]
       }
     },
+    "/api/v2/courses/{course_id}/activity-materials/link": {
+      "post": {
+        "description": "The server reads the link now: YouTube, a PDF, a page that may be framed, or reader text.",
+        "operationId": "add_activity_material_link_api_v2_courses__course_id__activity_materials_link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityMaterialLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityMaterialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Activity Material Link",
+        "tags": [
+          "courses"
+        ]
+      }
+    },
+    "/api/v2/courses/{course_id}/activity-materials/upload": {
+      "post": {
+        "operationId": "upload_activity_material_api_v2_courses__course_id__activity_materials_upload_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityMaterialUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityMaterialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Activity Material",
+        "tags": [
+          "courses"
+        ]
+      }
+    },
     "/api/v2/courses/{course_id}/students/{enrollment_id}": {
       "delete": {
         "description": "Remove a student from the course with every answer of theirs in it; there is no undo.",
@@ -14766,6 +17689,187 @@
         "summary": "Remove Student",
         "tags": [
           "courses"
+        ]
+      }
+    },
+    "/api/v2/courses/{course_id}/translations": {
+      "get": {
+        "operationId": "course_translations_api_v2_courses__course_id__translations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Course Translations",
+        "tags": [
+          "translations"
+        ]
+      }
+    },
+    "/api/v2/courses/{course_id}/translations/{locale}": {
+      "post": {
+        "operationId": "generate_course_translation_api_v2_courses__course_id__translations__locale__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "enum": [
+                "zh-Hant",
+                "zh-Hans",
+                "en",
+                "es"
+              ],
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TranslationGenerate"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Course Translation",
+        "tags": [
+          "translations"
+        ]
+      },
+      "put": {
+        "operationId": "save_course_translation_api_v2_courses__course_id__translations__locale__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "enum": [
+                "zh-Hant",
+                "zh-Hans",
+                "en",
+                "es"
+              ],
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Course Translation",
+        "tags": [
+          "translations"
         ]
       }
     },
@@ -16468,6 +19572,102 @@
         ]
       }
     },
+    "/api/v2/solo/activities/{activity_id}/decision-factors": {
+      "get": {
+        "description": "Teacher only. Reasons grounded in the student's confirmed, cited viewpoints, and beside\nthem what is already translated for this teacher; a read never asks the AI.",
+        "operationId": "get_decision_factors_api_v2_solo_activities__activity_id__decision_factors_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionFactorsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Decision Factors",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/decision-factors/translations": {
+      "post": {
+        "description": "Translate the next part of the class's analysis into the course owner's language.",
+        "operationId": "translate_class_analysis_api_v2_solo_activities__activity_id__decision_factors_translations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisTranslate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisTranslationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Translate Class Analysis",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
     "/api/v2/solo/activities/{activity_id}/progress": {
       "get": {
         "operationId": "get_activity_progress_api_v2_solo_activities__activity_id__progress_get",
@@ -16614,9 +19814,179 @@
         ]
       }
     },
+    "/api/v2/solo/activities/{activity_id}/searches": {
+      "get": {
+        "description": "The student's own 查一查 in this activity (剛才查過的).",
+        "operationId": "get_searches_api_v2_solo_activities__activity_id__searches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoloSearchList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Searches",
+        "tags": [
+          "solo"
+        ]
+      },
+      "post": {
+        "description": "查一查: the provider is awaited outside the transaction that checked the student may.",
+        "operationId": "search_api_v2_solo_activities__activity_id__searches_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SoloSearchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoloSearchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/searches/{search_id}/{listed}/{position}/page": {
+      "get": {
+        "description": "The page behind one result of 查一查 (experts: a 專家怎麼說 card; sources: a web result), to\nread beside the dialogue. No address is taken from the request; the page is fetched outside the\ntransaction that checked it is the student's.",
+        "operationId": "found_page_api_v2_solo_activities__activity_id__searches__search_id___listed___position__page_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "listed",
+            "required": true,
+            "schema": {
+              "enum": [
+                "experts",
+                "sources"
+              ],
+              "title": "Listed",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "position",
+            "required": true,
+            "schema": {
+              "maximum": 50,
+              "minimum": 0,
+              "title": "Position",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoloSearchPageView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Found Page",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
     "/api/v2/solo/activities/{activity_id}/students/{enrollment_id}/attempt": {
       "get": {
-        "description": "One student's whole conversation, for the course owner; read only.\n\n``after`` is a message id: only the messages after it come back (the page's refresh). A GET\nunder /activities, so POST /solo/attempts/{id}/{action} never takes it.",
+        "description": "One student's whole conversation, for the course owner; read only.\n\n``after`` is a message id: only the messages after it come back (the page's refresh). A GET\nunder /activities, so POST /solo/attempts/{id}/{action} never takes it. ``scope`` is the page\nthat reads it: the analysis shows more texts than the transcript, so more is translated.",
         "operationId": "get_student_attempt_api_v2_solo_activities__activity_id__students__enrollment_id__attempt_get",
         "parameters": [
           {
@@ -16652,6 +20022,20 @@
               ],
               "title": "After"
             }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "transcript",
+              "enum": [
+                "transcript",
+                "analysis"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -16677,6 +20061,68 @@
           }
         },
         "summary": "Get Student Attempt",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/students/{enrollment_id}/attempt/translations": {
+      "post": {
+        "description": "Translate the next part of this dialogue into the course owner's language.",
+        "operationId": "translate_student_attempt_api_v2_solo_activities__activity_id__students__enrollment_id__attempt_translations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "enrollment_id",
+            "required": true,
+            "schema": {
+              "title": "Enrollment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscriptTranslate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptTranslationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Translate Student Attempt",
         "tags": [
           "solo"
         ]
@@ -16724,6 +20170,67 @@
         ]
       }
     },
+    "/api/v2/solo/attempts/{attempt_id}/export": {
+      "get": {
+        "description": "The student's own conversation and summaries as Markdown; nobody else's, teacher included.\nutc_offset: how many minutes the student's clock is ahead of UTC; the file is dated by it.",
+        "operationId": "export_attempt_api_v2_solo_attempts__attempt_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "utc_offset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 840,
+                  "minimum": -840,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Utc Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoloAttemptExportView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Attempt",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
     "/api/v2/solo/attempts/{attempt_id}/{action}": {
       "post": {
         "operationId": "act_on_attempt_api_v2_solo_attempts__attempt_id___action__post",
@@ -16752,7 +20259,9 @@
                 "retry_reflection_prompt",
                 "continue_reflection",
                 "submit_reflection",
-                "continue_without_tutor"
+                "continue_without_tutor",
+                "talk_more",
+                "talk_after_summary"
               ],
               "title": "Action",
               "type": "string"
@@ -16972,7 +20481,7 @@
     },
     "/api/v2/solo/trials": {
       "post": {
-        "description": "老師的「先試一次」：開一場新的試答；對話之後照樣走 POST /solo/attempts/{id}/{action}。",
+        "description": "老師的「先試一次」：同一題有還沒聊完的試答就接回那一場，否則開一場新的；對話之後照樣走 POST /solo/attempts/{id}/{action}。",
         "operationId": "start_trial_api_v2_solo_trials_post",
         "requestBody": {
           "content": {

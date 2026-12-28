@@ -1,4 +1,6 @@
-fastapi==0.115.6
+fastapi==0.136.3
+# FastAPI 只要求 starlette>=0.46.0；鎖住補完漏洞的版本，不讓安裝時自己換版
+starlette==1.3.1
 uvicorn[standard]==0.34.0
 sqlalchemy==2.0.36
 alembic==1.14.0
@@ -11,10 +13,10 @@ argon2-cffi==23.1.0
 
 httpx==0.28.1
 # AI 出題：老師上傳的檔案（multipart 表單）與 PDF 抽文字（course_management.draft_materials）
-python-multipart==0.0.20
-pypdf==6.21.4
+python-multipart==0.0.37
+pypdf==7.4.2
 # 圖片縮到模型收得下的大小再送（Anthropic 單張 5 MB）
-pillow==12.3.0
+pillow==13.0.0
 
 websockets==14.2
 # One Chinese script when comparing Gemini Live transcripts (solo_activity.voice_readout)

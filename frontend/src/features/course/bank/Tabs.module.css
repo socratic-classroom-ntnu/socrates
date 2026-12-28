@@ -43,3 +43,30 @@
   outline: 2px solid var(--ui-color-primary);
   outline-offset: 2px;
 }
+
+/* 題庫頁標題下的分段切換：灰底膠囊，選中的白底、加粗，沒有底線 */
+.segmented {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-bottom: 0;
+  border-radius: 12px;
+  background: var(--ui-color-neutral-soft);
+}
+
+.segmented .tab {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+
+.segmented .tab[aria-selected='true'] {
+  background: var(--ui-color-panel);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+.segmented .tab[aria-selected='true']::after {
+  content: none;
+}
+

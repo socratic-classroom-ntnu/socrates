@@ -24,7 +24,7 @@ function Page({ path = '/s/1', locale = 'en' }: { path?: string; locale?: string
   const read = () => ({ locale, enabled: true, connected: true, available: true, untranslated_count: untranslated, failed_count: failedCount })
   const [, setState] = useState(read)
   poll = () => setState(read())
-  return <TranslationBar path={path} state={read()} translated pending={false} reload={async () => { setState(read()) }} />
+  return <TranslationBar path={path} state={read()} translated pending={false} original={false} onOriginal={() => {}} reload={async () => { setState(read()) }} />
 }
 let poll = () => {}
 

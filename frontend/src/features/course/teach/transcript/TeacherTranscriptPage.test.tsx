@@ -847,18 +847,31 @@ describe('translating the dialogue', () => {
     expect(calls.filter(call => call.key === POST).map(call => call.body)).toEqual([{ retry: true }])
   })
 
-  test('the row only says it is a machine translation, with nothing to press; with nothing translated there is no row', async () => {
+  test('the eye shows the originals and the translation again, asking nothing; with nothing translated there is no row', async () => {
     let data: Transcript = { ...transcript({ attempt: spanish() }), translations: ready, translation: state({ untranslated_count: 0 }) }
-    open(() => data, 'zh-Hant')
-    const row = (await within(await chat()).findByText('機器翻譯')).parentElement!
-    expect(row).toHaveTextContent(/^機器翻譯$/)
-    expect(row.querySelector('button, details')).toBeNull()
+    const calls = open(() => data, 'zh-Hant')
+    const c = await chat()
+    const before = calls.length
+    const eye = within(c).getByRole('button', { name: '看原文' })
+    expect(eye).toHaveAttribute('aria-pressed', 'false')
+    expect(eye).toHaveAttribute('title', '看原文')
+    fireEvent.click(eye)
+    expect(within(c).getByText('No quiero matar a nadie.')).toHaveAttribute('lang', 'es')
+    expect(within(c).queryByText('我不想害死任何人。')).toBeNull()
+    expect(within(c).queryByText('機器翻譯')).toBeNull()
+    expect(within(c).getByText('原文')).toBeInTheDocument()
+    expect(eye).toHaveAttribute('aria-pressed', 'true')
+    expect(eye).toHaveAttribute('title', '看譯文')
+    fireEvent.click(eye)
+    expect(within(c).getByText('我不想害死任何人。')).not.toHaveAttribute('lang')
+    expect(calls).toHaveLength(before)
     cleanup()
     data = { ...data, translations: {} }
     open(() => data, 'zh-Hant')
-    const c = await chat()
-    expect(within(c).getByText('No quiero matar a nadie.')).toBeInTheDocument()
-    expect(within(c).queryByText('機器翻譯')).toBeNull()
+    const again = await chat()
+    expect(within(again).getByText('No quiero matar a nadie.')).toBeInTheDocument()
+    expect(within(again).queryByText('機器翻譯')).toBeNull()
+    expect(within(again).queryByRole('button', { name: '看原文' })).toBeNull()
   })
 
   test('without an AI connection the original stays and the page says why', async () => {

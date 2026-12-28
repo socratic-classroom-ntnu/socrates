@@ -151,6 +151,7 @@ pytest（fixture 一律 `create=True`）全綠，而全新資料庫的 `alembic 
 **push 前、以及 commit 有改到 `backend/` 時，backend 容器都要是開著的**（先跑 `docker compose up -d`）：hook 用 `docker compose exec` 跑後端檢查，容器沒開會直接擋下並提示。
 
 PR 送出前請把上面那一整組跑過一次；CI 除了這組，還會跑上面列的 `contract`、`classroom-load`。
+**後端 pytest 全套在 CI 只有進 `stage`／`master` 時才跑**（約 14 分鐘）；進 `develop` 的 PR 不跑，漏掉的錯不會有人擋，所以本機一定要先跑過。
 
 Commit 訊息用 conventional commits：`type(scope): description`。
 因為 repo 只開放 squash merge，**這條規範實際落在 PR 標題上**。

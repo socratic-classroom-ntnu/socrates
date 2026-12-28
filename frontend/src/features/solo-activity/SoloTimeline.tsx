@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '../../i18n/useT'
+import { lookupText } from './materials/selectedWords'
 import type { VoiceSaid } from './voice/useSoloVoice'
 import { AFTER_SUMMARY_STATES, can, currentScenario, REVIEW_STATES, type SoloAttemptView, type SoloScenario } from './soloView'
 import { SummaryRows } from './SummaryRows'
@@ -102,7 +103,7 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
         <div>
           <strong>{t('timeline.socrates')}</strong>
           {message.move === 'hypothetical' && <span className="solo-message__move">{t('timeline.hypothetical')}</span>}
-          <p>{message.text}</p>
+          <p {...lookupText}>{message.text}</p>
         </div>
       </article>
       // Design A1: the student's label sits above the bubble, outside it.
@@ -142,7 +143,7 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
           ? scenarioOpening(item)
           : <article className="solo-scenario">
             <strong>{t('scenarioTitle', { number })}</strong>
-            <p>{item.text}</p>
+            <p {...lookupText}>{item.text}</p>
           </article>}
         {messageList(said)}
       </section>}
@@ -159,12 +160,12 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div><strong>{t('timeline.socrates')}</strong>{body}</div>
     </article>
-    if (item.lead) return tutor(`opening-${item.id}`, <p>{item.lead}</p>)
+    if (item.lead) return tutor(`opening-${item.id}`, <p {...lookupText}>{item.lead}</p>)
     return <>
-      {!item.change && tutor(`scenario-${item.id}`, <p>{item.text}</p>)}
+      {!item.change && tutor(`scenario-${item.id}`, <p {...lookupText}>{item.text}</p>)}
       {tutor(`opening-${item.id}`, <>
-        {item.change && <p>{t('next.change', { condition: item.change.condition, before: item.change.before, after: item.change.after })}</p>}
-        <p>{t('next.intuition')}</p>
+        {item.change && <p {...lookupText}>{t('next.change', { condition: item.change.condition, before: item.change.before, after: item.change.after })}</p>}
+        <p {...lookupText}>{t('next.intuition')}</p>
       </>)}
     </>
   }
@@ -184,13 +185,13 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
       ? scenarioOpening(scenario)
       : <article className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-        <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.opening', { name: view.display_name })}</p></div>
+        <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{t('timeline.opening', { name: view.display_name })}</p></div>
       </article>}
     {messageList(messages)}
     {pendingVoice.map((item, index) => item.role === 'tutor'
       ? <article key={`voice-${index}`} className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-        <div><strong>{t('timeline.socrates')}</strong><p>{item.text}</p></div>
+        <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{item.text}</p></div>
       </article>
       : <article key={`voice-${index}`} className="solo-message solo-message--student">
         {/* Labelled as messageList will label it once stored: this scenario's first answer, or not. */}
@@ -211,14 +212,14 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
       </article>
       <article className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-        <div><strong>{t('timeline.socrates')}</strong><p>{t('revise.ask')}</p></div>
+        <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{t('revise.ask')}</p></div>
       </article>
     </>}
     {/* The confirmed viewpoint closes this scenario's part of the conversation. */}
     {scenario && confirmedCard(scenario)}
     {REVIEW_STATES.includes(view.state) && <article className="solo-message solo-message--tutor">
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-      <div><strong>{t('timeline.socrates')}</strong><p>{t('review.closing', { name: view.display_name })}</p></div>
+      <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{t('review.closing', { name: view.display_name })}</p></div>
     </article>}
     {/* X2: the failure sits in the conversation, right after the saved message it concerns. */}
     {offerRetry && <div className="solo-unavailable" role="status">

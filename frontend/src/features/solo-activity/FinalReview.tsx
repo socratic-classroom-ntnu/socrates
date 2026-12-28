@@ -4,6 +4,7 @@ import type { components } from '../../contract/classroomTypes'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import { answerExcess, AnswerTooLong } from './answerLimit'
+import { lookupText } from './materials/selectedWords'
 import { clearSoloDraft, dropSentSoloDraft, soloDraftKey, unsentSoloDraft, writeSoloDraft } from './soloDraft'
 import { AFTER_SUMMARY_STATES, can, type SoloAction, type SoloAttemptView } from './soloView'
 import { onPhone } from './SoloTimeline'
@@ -259,7 +260,7 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
     {talk.map(message => message.role === 'tutor'
       ? <article key={message.id} ref={message === last && !failed && !waiting ? latestRef : undefined} className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
-        <div><strong>{t('timeline.socrates')}</strong><p>{message.text}</p></div>
+        <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{message.text}</p></div>
       </article>
       : <article key={message.id} className="solo-message solo-message--student">
         <strong className="solo-message__label">{t('timeline.me')}</strong>
@@ -360,21 +361,23 @@ function Quotes({ sources }: { sources: FinalSummary['points'][number]['sources'
   </ul>
 }
 
+/** What Socrates wrote about the student's thinking can be looked up; the student's own sentences
+ * under it (Quotes) cannot. */
 function SummaryBody({ summary }: { summary: FinalSummary }) {
   const { t } = useT('solo')
   return <dl>
     <div><dt>{t('final.points')}</dt><dd><ul>
-      {summary.points.map((point, index) => <li key={index}>{point.text}<Quotes sources={point.sources} /></li>)}
+      {summary.points.map((point, index) => <li key={index}><span {...lookupText}>{point.text}</span><Quotes sources={point.sources} /></li>)}
     </ul></dd></div>
     <div><dt>{t('final.trajectory')}</dt><dd><ol className="solo-final__trajectory">
       {summary.trajectory.map((step, index) => <li key={index}>
-        <strong>{t('final.step', { number: index + 1 })}</strong> {step.position}
-        {step.shift_reason && <p>{t('final.shift', { reason: step.shift_reason })}</p>}
+        <strong>{t('final.step', { number: index + 1 })}</strong> <span {...lookupText}>{step.position}</span>
+        {step.shift_reason && <p {...lookupText}>{t('final.shift', { reason: step.shift_reason })}</p>}
         <Quotes sources={step.sources} />
       </li>)}
     </ol></dd></div>
-    <div><dt>{t('final.position')}</dt><dd>{summary.final_position}</dd></div>
-    <div><dt>{t('final.style')}</dt><dd>{summary.reasoning_style}</dd></div>
-    {summary.open_question && <div><dt>{t('final.question')}</dt><dd>{summary.open_question}</dd></div>}
+    <div><dt>{t('final.position')}</dt><dd {...lookupText}>{summary.final_position}</dd></div>
+    <div><dt>{t('final.style')}</dt><dd {...lookupText}>{summary.reasoning_style}</dd></div>
+    {summary.open_question && <div><dt>{t('final.question')}</dt><dd {...lookupText}>{summary.open_question}</dd></div>}
   </dl>
 }

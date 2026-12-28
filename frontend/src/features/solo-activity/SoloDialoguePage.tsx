@@ -353,7 +353,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
       />
       // 老師的資料 belongs to a course activity; 我的練習 and 試答 have 情境／查一查 only; 看試答紀錄 keeps the board alone.
       if (!sided) return board()
-      return <SoloSide activityId={frame ? view.activity_id : activityId} ended={ended} scenario={scenario} onTalk={focusAnswer} dockSlot={dockSlot} materials={!frame && !practice}>{board}</SoloSide>
+      return <SoloSide activityId={frame ? view.activity_id : activityId} ended={ended} scenario={scenario} onTalk={focusAnswer} dockSlot={dockSlot} materials={!frame && !practice} studentName={view.display_name}>{board}</SoloSide>
     })()}>
       <section className="solo-conversation">
         {REVIEW_STATES.includes(view.state)

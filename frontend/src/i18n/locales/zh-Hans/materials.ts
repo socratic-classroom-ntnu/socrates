@@ -58,6 +58,7 @@ const materials: Shape<typeof zhHant> = {
   pdf: { toolbar: 'PDF 工具栏', prev: '上一页', next: '下一页', zoomOut: '缩小', zoomIn: '放大', fitWidth: '适合宽度', pages: '{{title}}，可上下滚动', page: '第 {{number}} 页', position: '{{current}} / {{total}}' },
   search: {
     title: '查一查',
+    lookUp: '查“{{words}}”',
     placeholder: '搜索新闻、名词、正反的理由…',
     submit: '查',
     startLabel: '依这个情境，你可以查',
@@ -74,7 +75,6 @@ const materials: Shape<typeof zhHant> = {
     openPassage: '打开',
     web: '网络上找到的',
     glossaryTitle: '名词解释',
-    glossaryHint: '情境里的专有名词，一句话说明',
     found: '{{count}} 笔',
     original: '看原文',
     noExcerpt: '这个网页没有可显示的摘录，请点「看原文」阅读。',

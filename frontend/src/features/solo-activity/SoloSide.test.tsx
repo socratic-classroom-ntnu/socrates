@@ -532,6 +532,8 @@ test('名詞解釋 lists each term with a short meaning, no overview card, sourc
   searchTab()
   fireEvent.click(await screen.findByRole('button', { name: /名詞解釋/ }))
   const glossary = await screen.findByRole('region', { name: '名詞解釋' })
+  // The label is all there is above the terms: no line explaining what the card is.
+  expect(within(glossary).getByText('名詞解釋').parentElement).toHaveTextContent(/^名詞解釋$/)
   expect(within(glossary).getByText('效益主義')).toBeInTheDocument()
   expect(within(glossary).getByText('看一件事讓多少人過得更好，來決定它對不對。')).toBeInTheDocument()
   expect(within(glossary).getByText('義務論')).toBeInTheDocument()

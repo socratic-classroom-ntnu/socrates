@@ -74,6 +74,7 @@ export default {
   },
   search: {
     title: '查一查',
+    lookUp: '查「{{words}}」',
     placeholder: '搜尋新聞、名詞、正反的理由…',
     submit: '查',
     startLabel: '依這個情境，你可以查',
@@ -90,7 +91,6 @@ export default {
     openPassage: '打開',
     web: '網路上找到的',
     glossaryTitle: '名詞解釋',
-    glossaryHint: '情境裡的專有名詞，一句話說明',
     found: '{{count}} 筆',
     original: '看原文',
     noExcerpt: '這個網頁沒有可顯示的摘錄，請點「看原文」閱讀。',

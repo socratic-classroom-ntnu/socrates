@@ -1,14 +1,14 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useResource } from '../../../../contract/useResource'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { errorMessage } from '../../../../i18n/errors'
 import { useT } from '../../../../i18n/useT'
 import { Button, FormError } from '../../../../ui'
 import { classNames } from '../../../../ui/classNames'
+import { useLocalizedResource } from '../../../../shared/useLocalizedResource'
 import { TranscriptChat, type ChatHandle } from '../transcript/TranscriptChat'
 import { MarkTags } from '../transcript/MarkTags'
 import { Written } from '../transcript/TranscriptCards'
 import { type Attempt, type Transcript } from '../transcript/transcriptModel'
-import { Translated, TranslationBar, TranslationContext, useScenarioName, viewpointKeys } from '../transcript/translation'
+import { anyPending, anyReady, TranslationBar, TranslationContext, useReading, useScenarioName, viewpointKeys } from '../transcript/translation'
 import { EngagementPanel } from './EngagementPanel'
 import { nodeKind, stepsByScenario } from './journey'
 import { JumpLink, Quote } from './Quote'
@@ -21,16 +21,16 @@ const TABS = ['result', 'journey', 'factors', 'dialogue', 'engagement'] as const
 export type StudentTab = typeof TABS[number]
 
 /** 個別學生：思考結果、思考脈絡、決策因素、對話歷程、思考投入。hasStances 是 false 時沒有決策因素。 */
-export function StudentAnalysisView({ activityId, student, name, scenarios, factorName, hasStances, tab: asked, onTab, hidden, onToggle, reloadLabels }: {
+export function StudentAnalysisView({ activityId, student, name, scenarios, factorName, hasStances, tab: asked, onTab, hidden, onToggle, labels, reloadLabels }: {
   activityId: string; student: ProgressStudent; name: string; scenarios: FactorScenario[]; factorName(factorId: string): string; hasStances: boolean
   tab: string | null; onTab(tab: StudentTab): void
-  /** 譯文是不是收起來了；立場與理由的名字在全班那一份資料裡，翻完要一起重讀。 */
-  hidden: boolean; onToggle(): void; reloadLabels(): Promise<unknown>
+  /** 是不是在看原文；立場與理由的名字在全班那一份資料裡，翻完要一起重讀。 */
+  hidden: boolean; onToggle(): void; labels: { translated: boolean; pending: boolean }; reloadLabels(): Promise<unknown>
 }) {
   const { t } = useT('teach')
   const started = student.overall !== 'not_started'
   const path = `/solo/activities/${activityId}/students/${student.enrollment_id}/attempt`
-  const transcript = useResource<Transcript>(started ? `${path}?scope=analysis` : null)
+  const transcript = useLocalizedResource<Transcript>(started ? `${path}?scope=analysis` : null)
   const [focus, setFocus] = useState<Focus | null>(null)
   const chat = useRef<ChatHandle>(null)
   const tabs = TABS.filter(key => hasStances || key !== 'factors')
@@ -69,7 +69,8 @@ export function StudentAnalysisView({ activityId, student, name, scenarios, fact
       </div>
     </div>
 
-    {attempt && state && <TranslationBar path={path} scope="analysis" state={state} translated={Object.keys(items).length > 0} hidden={hidden} onToggle={onToggle}
+    {attempt && state && <TranslationBar path={path} scope="analysis" state={state} translated={labels.translated || anyReady(items)} pending={labels.pending || anyPending(items)}
+      hidden={hidden} onToggle={onToggle}
       reload={() => Promise.all([transcript.reload(), reloadLabels()])} />}
 
     <TranslationContext.Provider value={hidden || !state ? null : { items, locale: state.locale }}><div role="tabpanel" aria-label={t(`analysis.student.tabs.${tab}`)}>
@@ -98,6 +99,7 @@ export function StudentAnalysisView({ activityId, student, name, scenarios, fact
 /** 思考結果：目前立場與核心理由，下面三張卡是判斷條件、思考轉變、尚未釐清。 */
 function ResultTab({ attempt, scenarios, factorName, onQuote }: { factorName(factorId: string): string; attempt: Attempt; scenarios: FactorScenario[]; onQuote(focus: Focus): void }) {
   const { t } = useT('teach')
+  const read = useReading()
   const final = attempt.final_summary
   const last = [...attempt.scenarios].reverse().find(scenario => scenario.confirmed_summary) ?? null
   const summary = last?.confirmed_summary ?? null
@@ -106,31 +108,31 @@ function ResultTab({ attempt, scenarios, factorName, onQuote }: { factorName(fac
   const factors = scenarios.find(item => item.scenario_index === last?.index)?.factors ?? []
   const known = stepsByScenario(attempt) !== null
   const shifts = (final?.trajectory ?? []).map((step, index) => ({ step, index })).filter(({ step }) => step.shift_reason.trim())
-  const open = final?.open_question.trim() || summary?.unresolved_issue.trim() || ''
   const conditions = summary?.relevant_conditions ?? []
   const keys = viewpointKeys(last?.index ?? 0, attempt.final_status)
+  const open = final?.open_question.trim() ? read(final.open_question, 'final', 'open_question') : read(summary?.unresolved_issue.trim() ?? '', keys.unresolved, 'unresolved_issue')
+  const shiftReason = (step: { shift_reason: string }, index: number) => read(step.shift_reason, 'final', `trajectory.${index}.shift_reason`)
   return <div className={styles.stack}>
     {!final && <p className={styles.muted}>{t('analysis.student.result.noFinal')}</p>}
     <article className={styles.hero}>
       <h3>{t('analysis.student.result.position')}</h3>
-      <p className={styles.heroPosition}><Written text={final?.final_position ?? summary?.current_position ?? ''} />{final ? <Translated of="final" part="final_position" /> : <Translated of={keys.position} part="current_position" />}</p>
+      <p className={styles.heroPosition}><Written text={final ? read(final.final_position, 'final', 'final_position') : read(summary?.current_position ?? '', keys.position, 'current_position')} /></p>
       <h3>{t('analysis.student.result.reason')}</h3>
       {factors.length > 0 && <ul className={styles.heroTags}>{factors.map(factor => <li key={factor.factor_id}>{factorName(factor.factor_id)}</li>)}</ul>}
-      <p><Written text={final?.reasoning_style ?? summary?.reason_summary ?? ''} />{final ? <Translated of="final" part="reasoning_style" /> : <Translated of={keys.reason} part="reason_summary" />}</p>
+      <p><Written text={final ? read(final.reasoning_style, 'final', 'reasoning_style') : read(summary?.reason_summary ?? '', keys.reason, 'reason_summary')} /></p>
     </article>
     <div className={styles.cards}>
       <article className={styles.box}>
         <h3>{t('analysis.student.result.conditions')}</h3>
         <p className={styles.muted}>{t('analysis.student.result.conditionsHint')}</p>
-        {conditions.length > 0 ? <ul>{conditions.map((condition, index) => <li key={condition}>{condition}<Translated of={keys.conditions} part={`relevant_conditions.${index}`} /></li>)}</ul> : <p>{t('analysis.student.result.noConditions')}</p>}
+        {conditions.length > 0 ? <ul>{conditions.map((condition, index) => <li key={condition}>{read(condition, keys.conditions, `relevant_conditions.${index}`)}</li>)}</ul> : <p>{t('analysis.student.result.noConditions')}</p>}
       </article>
       <article className={styles.box}>
         <h3>{t('analysis.student.result.shifts')}</h3>
         <p className={styles.muted}>{t('analysis.student.result.shiftsHint')}</p>
         {shifts.length > 0
           ? <ul>{shifts.map(({ step, index }) => <li key={index}>
-            {known ? t('analysis.student.result.shiftLine', { number: index + 1, reason: step.shift_reason }) : step.shift_reason}
-            <Translated of="final" part={`trajectory.${index}.shift_reason`} />
+            {known ? t('analysis.student.result.shiftLine', { number: index + 1, reason: shiftReason(step, index) }) : shiftReason(step, index)}
             <JumpLink source={step.sources[0]} label={t('analysis.student.jump')} onQuote={onQuote} />
           </li>)}</ul>
           : <p>{t(final ? 'analysis.student.result.noShifts' : 'analysis.student.result.shiftsLater')}</p>}
@@ -138,13 +140,13 @@ function ResultTab({ attempt, scenarios, factorName, onQuote }: { factorName(fac
       <article className={styles.box}>
         <h3>{t('analysis.student.result.open')}</h3>
         <p className={styles.muted}>{t('analysis.student.result.openHint')}</p>
-        <p>{open || t('analysis.student.result.noOpen')}{final?.open_question.trim() ? <Translated of="final" part="open_question" /> : <Translated of={keys.unresolved} part="unresolved_issue" />}</p>
+        <p>{open || t('analysis.student.result.noOpen')}</p>
       </article>
     </div>
     {final && final.points.length > 0 && <article className={styles.box}>
       <h3>{t('analysis.student.result.points')}</h3>
       {final.points.map((point, index) => <div key={index} className={styles.point}>
-        <p>{point.text}<Translated of="final" part={`points.${index}.text`} /></p>
+        <p>{read(point.text, 'final', `points.${index}.text`)}</p>
         {point.sources.map(source => <Quote key={`${source.message_id}-${source.start}`} source={source} onQuote={onQuote} />)}
       </div>)}
     </article>}
@@ -154,6 +156,7 @@ function ResultTab({ attempt, scenarios, factorName, onQuote }: { factorName(fac
 /** 思考脈絡：每個情境一個節點；有轉變理由的那一個展開，帶出換了什麼條件和學生原句。 */
 function JourneyTab({ attempt, onQuote }: { attempt: Attempt; onQuote(focus: Focus): void }) {
   const { t } = useT('teach')
+  const read = useReading()
   const steps = stepsByScenario(attempt)
   return <ol className={styles.timeline}>
     {attempt.scenarios.map((scenario, index) => {
@@ -168,11 +171,12 @@ function JourneyTab({ attempt, onQuote }: { attempt: Attempt; onQuote(focus: Foc
           <p className={styles.stepKind}>{t('analysis.student.scenario', { number: index + 1 })}<span>{t(`analysis.student.journey.kinds.${nodeKind(attempt, index)}`)}</span></p>
           {summary ? <>
             {turn && steps
-              ? <p className={styles.change}><span>{steps[index - 1].position}<Translated of="final" part={`trajectory.${index - 1}.position`} /></span><span aria-hidden="true">→</span><strong>{steps[index].position}<Translated of="final" part={`trajectory.${index}.position`} /></strong></p>
-              : <h3><Written text={summary.current_position} /><Translated of={keys.position} part="current_position" /></h3>}
-            <p>{turn && steps ? <>{steps[index].shift_reason}<Translated of="final" part={`trajectory.${index}.shift_reason`} /></> : <><Written text={summary.reason_summary} /><Translated of={keys.reason} part="reason_summary" /></>}</p>
-            {turn && scenario.change && <p className={styles.muted}>{t('analysis.student.journey.changed', { condition: scenario.change.condition, after: scenario.change.after })}
-              <Translated of={`change:${scenario.index}`} part="condition" /><Translated of={`change:${scenario.index}`} part="after" /></p>}
+              ? <p className={styles.change}><span>{read(steps[index - 1].position, 'final', `trajectory.${index - 1}.position`)}</span><span aria-hidden="true">→</span><strong>{read(steps[index].position, 'final', `trajectory.${index}.position`)}</strong></p>
+              : <h3><Written text={read(summary.current_position, keys.position, 'current_position')} /></h3>}
+            <p>{turn && steps ? read(steps[index].shift_reason, 'final', `trajectory.${index}.shift_reason`) : <Written text={read(summary.reason_summary, keys.reason, 'reason_summary')} />}</p>
+            {turn && scenario.change && <p className={styles.muted}>{t('analysis.student.journey.changed', {
+              condition: read(scenario.change.condition, `change:${scenario.index}`, 'condition'), after: read(scenario.change.after, `change:${scenario.index}`, 'after'),
+            })}</p>}
             {quote && turn && <Quote source={quote} onQuote={onQuote} />}
             {!turn && <JumpLink source={quote ?? (first ? { message_id: first } : undefined)} label={t('analysis.student.jump')} onQuote={onQuote} />}
           </> : <>
@@ -204,6 +208,7 @@ const RING = 6
 /** 決策因素：學生的立場在中間，因素圍一圈，點一個看原句。 */
 function FactorsTab({ attempt, scenarios, factorName, onQuote }: { factorName(factorId: string): string; attempt: Attempt; scenarios: FactorScenario[]; onQuote(focus: Focus): void }) {
   const { t } = useT('teach')
+  const read = useReading()
   const rows = factorRows(scenarios)
   const [picked, setPicked] = useState<string | null>(null)
   const [ringRef, layout] = useRingLayout()
@@ -218,7 +223,8 @@ function FactorsTab({ attempt, scenarios, factorName, onQuote }: { factorName(fa
   // 學生確認過最後總結才用最後立場，否則用最近一個確認過的情境；兩者都是學生的自由文字
   const final = attempt.final_status === 'confirmed' ? attempt.final_summary : null
   const latest = [...attempt.scenarios].reverse().find(item => item.confirmed_summary)
-  const stance = final?.final_position ?? latest?.confirmed_summary?.current_position ?? ''
+  const stance = final ? read(final.final_position, 'final', 'final_position')
+    : latest?.confirmed_summary ? read(latest.confirmed_summary.current_position, viewpointKeys(latest.index, attempt.final_status).position, 'current_position') : ''
   // 最後一次改變立場的情境；更早的理由也連著最後立場，要說明是改變前說的
   const turn = final ? Math.max(...attempt.scenarios.map((_, index) => nodeKind(attempt, index) === 'turn' ? index : 0)) : 0
   const earlier = rows.some(row => row.sources.some(source => source.scenario < turn))
@@ -233,7 +239,7 @@ function FactorsTab({ attempt, scenarios, factorName, onQuote }: { factorName(fa
       {ring && <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{spots.map((spot, index) =>
         <line key={index} x1={50} y1={layout ? percent(layout.center) : 50} x2={spot.x} y2={layout ? percent(layout.factors[index]) : spot.y} />)}</svg>}
       <StanceBlock label={final ? t('analysis.student.factors.finalStance') : t('analysis.student.factors.currentStance', { number: (latest?.index ?? 0) + 1 })} text={stance} count={rows.length}
-        translated={final ? <Translated of="final" part="final_position" /> : latest && <Translated of={viewpointKeys(latest.index, attempt.final_status).position} part="current_position" />} top={ring && layout ? layout.center : undefined}
+        top={ring && layout ? layout.center : undefined}
         fullId={fullId} open={opened === stance} onToggle={() => setOpened(opened === stance ? null : stance)} />
       {rows.map((row, index) => <button key={row.id} type="button" aria-pressed={row.id === current.id} className={styles.factor}
         data-above={ring ? spots[index].above : undefined} style={ring ? { left: `${spots[index].x}%`, top: top(index) } : undefined} onClick={() => setPicked(row.id)}>
@@ -282,7 +288,7 @@ function useRingLayout() {
 }
 
 /** 立場最多三行；放不下時可以展開，全文排在圖的下面，不蓋到因素。 */
-function StanceBlock({ label, text, translated, count, top, fullId, open, onToggle }: { label: string; text: string; translated: ReactNode; count: number; top?: number; fullId: string; open: boolean; onToggle(): void }) {
+function StanceBlock({ label, text, count, top, fullId, open, onToggle }: { label: string; text: string; count: number; top?: number; fullId: string; open: boolean; onToggle(): void }) {
   const { t } = useT('teach')
   const body = useRef<HTMLParagraphElement>(null)
   const [clipped, setClipped] = useState(false)
@@ -299,7 +305,6 @@ function StanceBlock({ label, text, translated, count, top, fullId, open, onTogg
   return <div className={styles.stance} data-count={count} style={top === undefined ? undefined : { top }}>
     <small>{label}</small>
     <p ref={body}><Written text={text} /></p>
-    {translated}
     {(clipped || open) && <Button variant="quiet" className={styles.stanceToggle} aria-expanded={open} aria-controls={fullId} onClick={onToggle}>
       {t(open ? 'analysis.student.factors.hideStance' : 'analysis.student.factors.fullStance')}
     </Button>}

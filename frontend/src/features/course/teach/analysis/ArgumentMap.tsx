@@ -2,7 +2,7 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useT } from '../../../../i18n/useT'
 import { Button } from '../../../../ui'
 import { classNames } from '../../../../ui/classNames'
-import { quoteKey, Translated, WordsOf } from '../transcript/translation'
+import { QuotedWords, WordsOf } from '../transcript/translation'
 import type { DecisionFactors, Stance } from './types'
 import { buildArgumentMap, HEIGHT, LABEL_BASELINE, WIDTH, distinct, type ArgumentEdge, type ArgumentNode, type Corner, type Said, type StanceCount, textWidth, shorten } from './argumentLayout'
 import { StanceMark, toneClass } from './StanceMark'
@@ -264,7 +264,7 @@ function People({ people, tone, nameOf, onOpenStudent }: { people: Person[]; ton
     <ul className={styles.quotes}>
       {shown.map(person => <li key={person.id} className={toneClass(tone)}><WordsOf student={person.id}>
         <button type="button" className={styles.link} onClick={() => onOpenStudent(person.id)}>{nameOf(person.id)}</button>
-        {person.quotes.map(said => <span key={said.quote}>{t('analysis.quote', { text: said.quote })}<Translated of={quoteKey(said)} /></span>)}
+        {person.quotes.map(said => <span key={said.quote}><QuotedWords said={said} /></span>)}
       </WordsOf></li>)}
     </ul>
     {people.length > shown.length && <button type="button" className={styles.link} onClick={() => setAll(true)}>{t('analysis.arguments.morePeople', { count: people.length - shown.length })}</button>}
@@ -297,7 +297,7 @@ function FactorDetail({ name, node, linked, total, stanceLabel, nameOf, onPick, 
         <ul className={styles.quotes}>
           {people.map(person => <li key={person.enrollmentId} className={toneClass(part.tone)}><WordsOf student={person.enrollmentId}>
             <button type="button" className={styles.link} onClick={() => onOpenStudent(person.enrollmentId)}>{nameOf(person.enrollmentId)}</button>
-            {person.quotes.map(said => <span key={said.quote}>{t('analysis.quote', { text: said.quote })}<Translated of={quoteKey(said)} /></span>)}
+            {person.quotes.map(said => <span key={said.quote}><QuotedWords said={said} /></span>)}
           </WordsOf></li>)}
         </ul>
       </div>

@@ -186,7 +186,6 @@ export default {
     noMatch: '沒有符合的活動',
   },
   analysis: {
-    machineLabels: '立場與理由的名稱是機器翻譯',
     viewpoints: {
       title: '學生確認過的想法',
       count: '{{count}} 人有確認過的想法',
@@ -377,21 +376,17 @@ export default {
   },
   transcript: {
     translation: {
-      translate: '翻譯成{{language}}',
-      rest: '翻譯剩下的',
       translating: '翻譯中…',
       progress: '翻譯中（第 {{done}}／{{total}} 批）',
-      hide: '隱藏譯文',
-      show: '顯示譯文',
-      untranslated: '還有 {{count}} 段沒翻譯',
+      hide: '看原文',
+      show: '看譯文',
       offline: '目前沒有可用的 AI 連線，無法翻譯。',
       off: '翻譯功能目前關閉，所以顯示原文。',
-      stop: '停止翻譯',
-      stopping: '正在停止…',
       more: '更多翻譯選項',
       force: '仍要翻譯',
       machine: '機器翻譯',
-      failed: '翻譯失敗',
+      failed: '有些內容翻譯失敗，先顯示原文。',
+      retry: '再試一次',
       original: '原文：{{text}}',
     },
     blank: '（還沒說明）',

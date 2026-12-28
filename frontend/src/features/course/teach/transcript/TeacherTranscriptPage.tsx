@@ -15,7 +15,7 @@ import { TranscriptState } from './TranscriptStates'
 import { TranscriptTrack } from './TranscriptTrack'
 import { isStopped, isTalkingOn, stopKind, type Stop, type Transcript } from './transcriptModel'
 import { studentName, type T } from './transcriptText'
-import { TranslationBar, TranslationContext } from './translation'
+import { anyPending, anyReady, TranslationBar, TranslationContext } from './translation'
 import { markedMessages } from '../analysis/types'
 
 const REFRESH_MS = 10_000
@@ -69,7 +69,7 @@ export function TeacherTranscriptPage() {
     const own: Stop = attempt.review_status === 'not_started' ? attempt.scenario_index : 'review'
     const banner = stop === 'completed' ? 'completed' : stop === 'unconfirmed' ? 'unconfirmed' : capped ? 'capped' : stop === 'ended' ? 'ended' : isTalkingOn(attempt) ? 'afterSummary' : null
     const translations = data.translations ?? {}
-    const toolbar = data.translation && <TranslationBar path={path} state={data.translation} translated={Object.keys(translations).length > 0}
+    const toolbar = data.translation && <TranslationBar path={path} state={data.translation} translated={anyReady(translations)} pending={anyPending(translations)}
       hidden={hidden} onToggle={() => setHidden(value => !value)} reload={resource.reload} />
     body = <TranslationContext.Provider value={hidden || !data.translation ? null : { items: translations, locale: data.translation.locale }}>
       {banner && <p className={`transcript-banner transcript-banner--${banner}`} role="status">{t(`transcript.banner.${banner === 'completed' && !stopped ? 'completedOpen' : banner}`)}</p>}

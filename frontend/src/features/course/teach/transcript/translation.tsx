@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { api } from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
 import { errorMessage } from '../../../../i18n/errors'
-import { LANGUAGE_NAMES, type Locale } from '../../../../i18n/locale'
 import { useT } from '../../../../i18n/useT'
 import { Button, FormError } from '../../../../ui'
 import { scenarioName, type Scenario, type Transcript } from './transcriptModel'
@@ -14,7 +13,7 @@ type Result = Pick<components['schemas']['TranscriptTranslationView'], 'remainin
 // The server takes at most this many batches in one request (solo_activity/translating.py).
 const BATCHES_PER_REQUEST = 3
 
-/** What to show under the originals; null where there are no translations or they are hidden. */
+/** What to show in place of the originals; null where there are no translations or the teacher asked for the originals. */
 export const TranslationContext = createContext<{ items: Items; locale: string } | null>(null)
 
 /** The same for a whole class (the analysis page): enrollment id → that student's items. */
@@ -32,7 +31,7 @@ export const quoteKey = (source: { message_id: string; start?: number; end?: num
 
 /**
  * A scenario's short name (its first sentence) in the teacher's language once the scenario is translated:
- * a way to tell scenarios apart, not a quote. The board has the whole original with the translation under it.
+ * a way to tell scenarios apart, not a quote.
  */
 export function useScenarioName() {
   const shown = useContext(TranslationContext)
@@ -41,9 +40,6 @@ export function useScenarioName() {
     return translated ? { text: scenarioName(translated), lang: shown?.locale } : { text: scenarioName(scenario?.original_text ?? scenario?.text ?? '') }
   }
 }
-
-/** Items holding one confirmed viewpoint field each: they say themselves that they are waiting or failed. */
-const SINGLE = /^(reason|unresolved):/
 
 /**
  * Where each field of a scenario's confirmed viewpoint is translated: one item for the whole card once
@@ -58,25 +54,20 @@ export function viewpointKeys(index: number | 'latest', finalStatus: string | nu
   }
 }
 
-/**
- * The translation of one part of one text, under its original and marked as a machine's. `part` is
- * "text" for a plain text; a summary card has one part per field.
- */
-export function Translated({ of, part = 'text' }: { of: string; part?: string }) {
-  const { t } = useT('teach')
+/** Reads one part of one text in the teacher's language, or the original where there is no translation of it. */
+export function useReading() {
   const shown = useContext(TranslationContext)
-  const item = shown?.items[of]
-  if (!shown || !item) return null
-  if (item.status === 'ready') {
-    const text = item.parts[part]
-    return text ? <span className={styles.translated}>
-      <span className={styles.tag}>{t('transcript.translation.machine')}</span>
-      <span lang={shown.locale}>{text}</span>
-    </span> : null
+  return (original: string, of: string, part = 'text'): string => {
+    const item = shown?.items[of]
+    return (item?.status === 'ready' && item.parts[part]) || original
   }
-  // A card says once that it is waiting or failed, not under every field.
-  if (part !== 'text' && part !== 'current_position' && part !== 'final_position' && !SINGLE.test(of)) return null
-  return <span className={styles.status}>{t(item.status === 'failed' ? 'transcript.translation.failed' : 'transcript.translation.translating')}</span>
+}
+
+/** One quote of a student's words, inside WordsOf. Its place always stays the one in the original. */
+export function QuotedWords({ said }: { said: { quote: string; message_id: string; start?: number; end?: number } }) {
+  const { t } = useT('teach')
+  const read = useReading()
+  return <>{t('analysis.quote', { text: read(said.quote, quoteKey(said)) })}</>
 }
 
 type Props = {
@@ -84,70 +75,102 @@ type Props = {
   /** The page asking, where the server offers more than one: the analysis shows more texts of a student. */
   scope?: 'analysis'
   state: NonNullable<Transcript['translation']>
+  /** Something on the page is a machine translation. */
   translated: boolean
+  /** Another request (another tab, or one this page left behind) is still writing some of it. */
+  pending: boolean
   hidden: boolean
   onToggle(): void
   /** Read the page again: it carries what has been translated so far. */
   reload(): Promise<unknown>
 }
 
-/** The teacher's one button: translate what is in another language, batch after batch, only when pressed. */
-export function TranslationBar({ path, scope, state, translated, hidden, onToggle, reload }: Props) {
+/** What students write while the page is open waits this long after the last round, however often the page is read again. */
+export const AGAIN_MS = 60_000
+
+/**
+ * The page in the teacher's language without being asked: what is in another language is translated
+ * when the page opens, batch after batch, and again (seldom) when students write more. Never retried
+ * by itself: what failed stays as written until the teacher presses the button.
+ */
+export function TranslationBar(props: Props) {
+  // Another student, page or language starts over; the round under way asks for no more.
+  return <Bar key={`${props.path}:${props.state.locale}`} {...props} />
+}
+
+function Bar({ path, scope, state, translated, pending, hidden, onToggle, reload }: Props) {
   const { t } = useT('teach')
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
+  // A round that got nowhere: asking again by itself would only repeat it.
+  const [stuck, setStuck] = useState(false)
+  const busy = useRef(false)
+  const endedAt = useRef<number | null>(null)
   // Leaving the page stops asking for more: nothing is translated that nobody waits for.
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  // Stopping lets the batches already sent finish and keeps them; it asks for no more.
-  const [stopping, setStopping] = useState(false)
-  const stop = useRef(false)
 
-  async function translate(force: boolean) {
+  async function translate({ force = false, retry = false } = {}) {
+    if (busy.current) return
+    busy.current = true
     setRunning(true)
     setFailure(null)
+    setStuck(false)
     setProgress(null)
-    setStopping(false)
-    stop.current = false
     const body = { force, ...(scope && { scope }) }
     try {
-      let result: Result = await api(`${path}/translations`, 'POST', { ...body, retry: true })
+      let result: Result = await api(`${path}/translations`, 'POST', { ...body, retry })
       const total = result.remaining_batches + BATCHES_PER_REQUEST
-      while (alive.current && !stop.current && result.remaining_batches > 0) {
+      while (alive.current && result.remaining_batches > 0) {
         const left = result.remaining_batches
         setProgress({ done: total - left, total })
         await reload()
-        if (!alive.current || stop.current) break
+        if (!alive.current) break
         result = await api(`${path}/translations`, 'POST', { ...body, retry: false })
-        if (result.remaining_batches >= left) break
+        if (result.remaining_batches >= left) { setStuck(true); break }
       }
     } catch (error) {
       setFailure(error)
     } finally {
-      await reload()
+      if (alive.current) await reload()
+      endedAt.current = Date.now()
+      busy.current = false
       setRunning(false)
     }
   }
 
-  const language = LANGUAGE_NAMES[state.locale as Locale] ?? state.locale
+  const usable = state.enabled && state.connected
+  // Every reading of the page brings a new `state`, so new words are noticed without a timer of their own.
+  useEffect(() => {
+    if (!usable || hidden || stuck || failure !== null || state.untranslated_count === 0) return
+    if (endedAt.current !== null && Date.now() - endedAt.current < AGAIN_MS) return
+    void translate()
+  }, [state, hidden])
+
   const waiting = state.untranslated_count + state.failed_count
-  // Nothing to press, say or explain.
-  if (!running && waiting === 0 && !translated && !(state.enabled && state.connected)) return null
-  const label = running
-    ? progress ? t('transcript.translation.progress', progress) : t('transcript.translation.translating')
-    : translated || state.failed_count > 0 ? t('transcript.translation.rest') : t('transcript.translation.translate', { language })
+  // Nothing to say, press or explain.
+  if (!running && waiting === 0 && !translated && !usable) return null
+  const failed = !running && usable && (state.failed_count > 0 || stuck || failure !== null)
 
   return <div className={styles.bar}>
-    {(waiting > 0 || running) && <Button variant="outline" disabled={running || !state.enabled || !state.connected} onClick={() => void translate(false)}>{label}</Button>}
-    {running && progress && <Button variant="quiet" disabled={stopping} onClick={() => { stop.current = true; setStopping(true) }}>{t(stopping ? 'transcript.translation.stopping' : 'transcript.translation.stop')}</Button>}
+    {running || pending
+      ? <span role="status">{progress ? t('transcript.translation.progress', progress) : t('transcript.translation.translating')}</span>
+      : translated && !hidden && <span className={styles.tag}>{t('transcript.translation.machine')}</span>}
     {translated && <Button variant="quiet" onClick={onToggle}>{t(hidden ? 'transcript.translation.show' : 'transcript.translation.hide')}</Button>}
-    {translated && !running && state.untranslated_count > 0 && <span role="status">{t('transcript.translation.untranslated', { count: state.untranslated_count })}</span>}
-    {waiting > 0 && !(state.enabled && state.connected) && <span>{t(state.enabled ? 'transcript.translation.offline' : 'transcript.translation.off')}</span>}
-    {state.enabled && state.connected && !running && <details className={styles.more}>
+    {waiting > 0 && !usable && <span>{t(state.enabled ? 'transcript.translation.offline' : 'transcript.translation.off')}</span>}
+    {failed && <>
+      {failure !== null ? <FormError role="alert">{errorMessage(t, failure)}</FormError> : <span role="status">{t('transcript.translation.failed')}</span>}
+      <Button variant="outline" onClick={() => void translate({ retry: true })}>{t('transcript.translation.retry')}</Button>
+    </>}
+    {usable && !running && <details className={styles.more}>
       <summary aria-label={t('transcript.translation.more')}>⋯</summary>
-      <Button variant="outline" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void translate(true) }}>{t('transcript.translation.force')}</Button>
+      <Button variant="outline" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void translate({ force: true, retry: true }) }}>{t('transcript.translation.force')}</Button>
     </details>}
-    {failure !== null && <FormError role="alert">{errorMessage(t, failure)}</FormError>}
   </div>
 }
+
+/** Whether some of these texts are being translated by a request still under way. */
+export const anyPending = (items: Record<string, { status: string }>) => Object.values(items).some(item => item.status === 'pending')
+/** Whether some of these texts are shown in translation. */
+export const anyReady = (items: Record<string, { status: string }>) => Object.values(items).some(item => item.status === 'ready')

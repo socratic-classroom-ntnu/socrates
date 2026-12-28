@@ -22,9 +22,6 @@
 .card button:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 2px; }
 
 /* 立場與理由的名稱是機器翻譯：一行說明，展開看原文 */
-.machineLabels { color: var(--ui-color-ink-soft); font-size: 13px; line-height: 1.6; }
-.machineLabels summary { cursor: pointer; }
-.machineLabels ul { margin: 4px 0 0; padding-left: 18px; }
 
 /* 全班：已歸立場／未納入 */
 .summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }

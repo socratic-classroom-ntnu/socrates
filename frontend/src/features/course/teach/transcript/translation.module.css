@@ -3,7 +3,5 @@
 .more summary { cursor: pointer; list-style: none; padding: 4px 10px; font-size: 18px; }
 .more summary::-webkit-details-marker { display: none; }
 .more button { position: absolute; right: 0; top: 100%; z-index: 2; white-space: nowrap; background: var(--ui-color-panel); }
-.translated { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px dashed currentColor; opacity: 0.82; white-space: pre-wrap; overflow-wrap: anywhere; }
-.tag { display: block; font-size: 11px; line-height: 16px; opacity: 0.8; }
-.status { display: block; margin-top: 4px; font-size: 12px; opacity: 0.8; }
+.tag { font-size: 12px; opacity: 0.8; }
 .original { font-size: 13px; opacity: 0.82; }

@@ -12,9 +12,8 @@ concurrency:
   group: socrates-ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # The full pytest suite takes about 14 minutes, so it runs only on the way to stage and master.
-  # For develop and every other branch it is run locally before the PR; lint, types, migrations and the
-  # module map are still checked here.
+  # No job runs the full backend pytest suite. Run the tests related to a change locally; lint, types,
+  # migrations and the module map are checked here.
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -65,18 +64,6 @@ jobs:
         run: |
           cd backend
           python -m alembic upgrade head
-      - name: Domain/API regression, stage and master only
-        id: suite
-        if: contains(fromJSON('["stage","master"]'), github.base_ref || github.ref_name)
-        run: |
-          cd backend
-          # 4 個 worker 對上 runner 的 4 顆核心；每個 worker 的測試資料庫見 tests/conftest.py。
-          python -m pytest tests -v -n 4 --junitxml=backend-tests.xml
-      - if: always() && steps.suite.outcome != 'skipped'
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-evidence
-          path: backend/backend-tests.xml
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15

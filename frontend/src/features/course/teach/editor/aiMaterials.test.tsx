@@ -256,8 +256,8 @@ test('AI 出題\'s PDFs are saved for students, and one taken out with × is not
   const tab = (await screen.findByText('AI 出題', { selector: '[role="tab"], [role="tab"] *' })).closest('[role="tab"]') as HTMLElement
   fireEvent.click(tab)
   const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '') as HTMLElement
-  // The panel says nothing about where they go.
-  expect(within(panel).queryByText(/給學生看/)).not.toBeInTheDocument()
+  // The panel says students will see them, and how to keep one from them.
+  expect(within(panel).getByText(/PDF 和連結會一併加進「給學生看的資料」，學生看得到；.*請在那裡按 × 移除。/)).toBeInTheDocument()
   // They come in when dropped, without generating; the question is typed instead (the generate
   // path is in the 先試一次 test below).
   fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: [pdf('講義.pdf'), pdf('解答.pdf')] } })

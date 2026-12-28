@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route } from 'react-router-dom'
-import { ApiError, uploadActivityMaterial, type ActivityMaterial } from '../../../../contract/classroomClient'
+import { addActivityMaterialLink, ApiError, uploadActivityMaterial, type ActivityMaterial } from '../../../../contract/classroomClient'
 import { mockApi, renderAt } from '../../../../testing/pageHarness'
 import { ActivityEditorPage } from './ActivityEditorPage'
 import { type DraftMaterials, loadActivityDraft, memoryKV, saveActivityDraft, setDraftBackend } from './draftStorage'
@@ -44,6 +44,7 @@ beforeEach(() => {
   setDraftBackend(memoryKV())
   sessionStorage.clear()
   jest.mocked(uploadActivityMaterial).mockReset().mockImplementation(async (_course, file) => ({ ...material('x'), id: file.name.replace('.pdf', ''), title: file.name }))
+  jest.mocked(addActivityMaterialLink).mockReset().mockImplementation(async (_course, url) => ({ ...material('link'), kind: 'link', display: 'embed', title: 'Trolley problem', url }))
 })
 afterAll(() => setDraftBackend(null))
 
@@ -416,4 +417,137 @@ test('this device’s copy could not be moved but the server has everything: no 
   expect(await loadActivityDraft(NEW)).toBeNull()
   await press('建立活動')
   await waitFor(() => expect(published(calls)).toBe(1))
+})
+
+describe('taken out with × on the card, then dropped into AI 出題 again after a reload', () => {
+  const PAGE = 'https://en.wikipedia.org/wiki/Trolley_problem'
+  const pdf = (name: string) => new File(['%PDF-1.4'], name, { type: 'application/pdf' })
+  const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+  const titles = () => rows().map(([title]) => title)
+  async function aiPanel() {
+    const tab = (await screen.findByText('AI 出題', { selector: '[role="tab"], [role="tab"] *' })).closest('[role="tab"]') as HTMLElement
+    fireEvent.click(tab)
+    return document.getElementById(tab.getAttribute('aria-controls') ?? '') as HTMLElement
+  }
+  async function toAi(names: string[], url?: string) {
+    const panel = await aiPanel()
+    if (names.length) fireEvent.drop(within(panel).getByTestId('ai-drop'), { dataTransfer: { files: names.map(pdf) } })
+    if (url) {
+      fireEvent.click(within(panel).getByText(/加入連結/))
+      fireEvent.change(within(panel).getByLabelText('要加入的網址'), { target: { value: url } })
+      fireEvent.click(within(panel).getByText('加入'))
+    }
+    await settle()
+  }
+  const takeOut = (title: string) => fireEvent.click(within(document.querySelector('[aria-labelledby="editor-materials"]') as HTMLElement).getByLabelText(`移除「${title}」`))
+  /** What was taken out has been written to this device. */
+  const remembered = (count: number) => waitFor(async () => expect((await loadActivityDraft(NEW))?.materials?.dismissed?.length ?? 0).toBeGreaterThanOrEqual(count))
+  const uploads = () => jest.mocked(uploadActivityMaterial).mock.calls.length
+
+  test('the same file and the same link stay out, the others come back', async () => {
+    openNew()
+    fireEvent.change(await screen.findByLabelText(/^活動名稱/), { target: { value: '我寫到一半的' } })
+    await toAi(['解答.pdf', '講義.pdf'], PAGE)
+    expect(titles()).toEqual(['解答.pdf', '講義.pdf', 'Trolley problem'])
+    takeOut('解答.pdf')
+    takeOut('Trolley problem')
+    await remembered(2)
+
+    cleanup()
+    openNew()
+    await restore()
+    expect(titles()).toEqual(['講義.pdf'])
+    await toAi(['解答.pdf'], PAGE)
+    expect(titles()).toEqual(['講義.pdf'])
+    expect(uploads()).toBe(2)
+    expect(addActivityMaterialLink).toHaveBeenCalledTimes(1)
+  })
+
+  test('the only one stays out too, and an empty page asks nothing', async () => {
+    openNew()
+    await toAi(['解答.pdf'])
+    takeOut('解答.pdf')
+    await remembered(1)
+
+    cleanup()
+    openNew()
+    await aiPanel()
+    await settle()
+    expect(screen.queryByText('恢復')).not.toBeInTheDocument()
+    await toAi(['解答.pdf'])
+    expect(titles()).toEqual([])
+    expect(uploads()).toBe(1)
+  })
+
+  test('the only one, with a question written: restoring remembers it', async () => {
+    openNew()
+    fireEvent.change(await screen.findByLabelText(/^活動名稱/), { target: { value: '我寫到一半的' } })
+    await toAi(['解答.pdf'])
+    takeOut('解答.pdf')
+    await remembered(1)
+
+    cleanup()
+    openNew()
+    await restore()
+    await toAi(['解答.pdf'])
+    expect(titles()).toEqual([])
+  })
+
+  test('taken out after the reload, a link the server stored under another address stays out', async () => {
+    const short = 'https://youtu.be/abc'
+    jest.mocked(addActivityMaterialLink).mockImplementation(async () => ({ ...material('video'), kind: 'youtube', display: 'youtube', title: '影片', url: 'https://www.youtube.com/watch?v=abc' }))
+    openNew()
+    await toAi([], short)
+    await waitFor(async () => expect((await loadActivityDraft(NEW))?.materials?.items).toHaveLength(1))
+
+    cleanup()
+    openNew()
+    await restore()
+    takeOut('影片')
+    await toAi([], short)
+    expect(titles()).toEqual([])
+    expect(addActivityMaterialLink).toHaveBeenCalledTimes(1)
+  })
+
+  test('復原 forgets it: after a reload AI 出題 may bring that file in again', async () => {
+    openNew()
+    await toAi(['講義.pdf'])
+    takeOut('講義.pdf')
+    await remembered(1)
+    await press('復原')
+    await waitFor(async () => expect((await loadActivityDraft(NEW))?.materials).toMatchObject({ items: [{ title: '講義.pdf' }] }))
+    expect((await loadActivityDraft(NEW))?.materials?.dismissed ?? []).toEqual([])
+  })
+
+  test('the teacher can still give it to students by adding it on the card, and it stays after another reload', async () => {
+    openNew()
+    await toAi(['解答.pdf'], PAGE)
+    takeOut('解答.pdf')
+    takeOut('Trolley problem')
+    await remembered(2)
+
+    cleanup()
+    openNew()
+    await aiPanel()
+    await settle()
+    await act(async () => { fireEvent.change(screen.getByTestId('material-file'), { target: { files: [pdf('解答.pdf')] } }) })
+    fireEvent.change(screen.getByLabelText('貼上網址'), { target: { value: PAGE } })
+    await press('加連結')
+    expect(rows()).toEqual([['解答.pdf', true], ['Trolley problem', true]])
+    await waitFor(async () => expect((await loadActivityDraft(NEW))?.materials?.items).toHaveLength(2))
+
+    cleanup()
+    openNew()
+    await restore()
+    expect(rows()).toEqual([['解答.pdf', true], ['Trolley problem', true]])
+  })
+
+  test('a draft kept before this was remembered restores its list, and AI 出題 brings files in as before', async () => {
+    await save(NEW, written, kept([material('講義')]))
+    openNew()
+    await restore()
+    expect(titles()).toEqual(['講義.pdf'])
+    await toAi(['補充.pdf'])
+    expect(titles()).toEqual(['講義.pdf', '補充.pdf'])
+  })
 })

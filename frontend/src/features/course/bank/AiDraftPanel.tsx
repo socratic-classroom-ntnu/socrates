@@ -361,6 +361,9 @@ export function AiDraftPanel({ courseId, current, blocked, onApply, onGenerating
         </button>)}
       </div>
 
+      {/* 新增活動頁才會帶進「給學生看的資料」（個人題庫沒有那張卡） */}
+      {onMaterials && <p className={styles.toStudents}>{t('ai.toStudents')}</p>}
+
       {composer && <div ref={composerRef} id={`${idBase}-composer`} className={styles.composer}>
         {composer === 'text'
           ? <textarea className={styles.composerText} rows={4} value={draft} autoFocus aria-label={t('ai.text.label')}

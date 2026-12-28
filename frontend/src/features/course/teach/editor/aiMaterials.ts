@@ -3,8 +3,8 @@ import { materialKey } from '../../bank/AiDraftPanel'
 
 /**
  * AI 出題 → 給學生看的資料 (新增活動): which rows AI 出題 brought in (material id → its key) and
- * which keys the teacher took out with × (never brought back). Page state only: nothing about it
- * reaches the server before the editor saves the list.
+ * which keys the teacher took out with × (never brought back). Kept on this device with the list
+ * (draftStorage DraftMaterials); nothing about it reaches the server.
  */
 export type AiMaterialState = { fromAi: Record<string, string>; dismissed: string[] }
 

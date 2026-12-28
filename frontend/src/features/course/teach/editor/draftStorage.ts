@@ -7,8 +7,13 @@ import type { ActivityForm } from './editorState'
 export type ActivityDraftSnapshot = { version: 1; form: ActivityForm; updatedAt: string; materials?: DraftMaterials }
 /** 給學生看的資料 as the teacher left it: the list in its order, and every material
  * this page has seen, by when it was added here (ms), or 0 when it was already on the activity. Both are
- * empty when the list itself has no unsaved change and only the lost ones are to be remembered. */
-export type DraftMaterials = { items: ActivityMaterial[]; added: Record<string, number>; lost?: LostMaterial[] }
+ * empty when the list itself has no unsaved change and only the lost ones are to be remembered.
+ * dismissed and fromAi are the page's AiMaterialState: what AI 出題 must not bring back, and what it
+ * brought in. A draft kept before they were part of it has neither. */
+export type DraftMaterials = {
+  items: ActivityMaterial[]; added: Record<string, number>; lost?: LostMaterial[]
+  dismissed?: string[]; fromAi?: Record<string, string>
+}
 /** One the server no longer has. told: a press on 建立活動／儲存變更 stopped to say so, the next goes on. */
 export type LostMaterial = { id: string; title: string; told?: boolean }
 export type DraftTarget = { kind: 'new'; courseId: string } | { kind: 'activity'; activityId: string }
@@ -69,6 +74,8 @@ function materialsOf(value: unknown): DraftMaterials | undefined {
   const m = value as DraftMaterials | undefined
   return m && Array.isArray(m.items) && m.items.every(item => item && isString(item.id) && isString(item.title)) && m.added && typeof m.added === 'object'
     && (m.lost === undefined || (Array.isArray(m.lost) && m.lost.every(item => item && isString(item.id) && isString(item.title))))
+    && (m.dismissed === undefined || (Array.isArray(m.dismissed) && m.dismissed.every(isString)))
+    && (m.fromAi === undefined || (!!m.fromAi && typeof m.fromAi === 'object' && Object.values(m.fromAi).every(isString)))
     ? m : undefined
 }
 

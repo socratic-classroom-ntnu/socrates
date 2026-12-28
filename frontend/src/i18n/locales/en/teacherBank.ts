@@ -113,6 +113,7 @@ export default {
       label: 'Link to add',
     },
     add: 'Add',
+    toStudents: 'PDFs and links are also added to “Materials for students”, where students can open them; remove (×) there any they should not see, such as one with the answers.',
     listLabel: 'Added materials',
     remove: 'Remove “{{name}}”',
     unread: 'Not read',

@@ -152,7 +152,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   const [snapshot] = useState(() => fromTrial && account ? readMaterialSnapshot(account.id, course.id) : null)
   const [materials, setMaterials] = useState<ActivityMaterial[]>(snapshot?.materials ?? [])
   const [materialsFailed, setMaterialsFailed] = useState(false)
-  // AI 出題帶入的是哪幾筆、老師按 × 移除過哪些（不再帶回）；只在這一頁，存檔前不打後端
+  // AI 出題帶入的是哪幾筆、老師按 × 移除過哪些（不再帶回）；跟著清單一起暫存在這台裝置，不打後端
   const [ai, setAi] = useState<AiMaterialState>(snapshot?.ai ?? emptyAiState())
   const [importing, setImporting] = useState(false)
   const [importFailed, setImportFailed] = useState(0)
@@ -226,13 +226,16 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     if (waitingDraft.current) restoreMaterials(waitingDraft.current)
   }
 
-  /** What this device keeps of the list; undefined when the teacher has not touched it and no file is gone. */
+  /** What this device keeps of the list; undefined when the teacher has not touched it and no file is
+   * gone. A new activity's empty list is kept when something was taken out: perhaps the answers, which
+   * AI 出題 must not bring back after a reload. */
   function keptMaterials(): DraftMaterials | undefined {
     if (waitingDraft.current) return waitingDraft.current
     const lost = lostNow.current
-    if (!lost.length && (!changedNow.current || (!viewId && !materialsNow.current.length))) return undefined
+    const { dismissed, fromAi } = aiNow.current
+    if (!lost.length && (viewId ? !changedNow.current : !materialsNow.current.length && !dismissed.length)) return undefined
     const list = changedNow.current ? { items: materialsNow.current, added: addedAt.current } : { items: [], added: {} }
-    return { ...list, ...(lost.length && { lost }) }
+    return { ...list, ...(lost.length && { lost }), ...(dismissed.length && { dismissed }), ...(Object.keys(fromAi).length && { fromAi }) }
   }
 
   /** The list as the teacher left it: order and what they took out. One the server has deleted
@@ -240,6 +243,11 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
    * from students, here or on the server, stays hidden. */
   function restoreMaterials(kept: DraftMaterials) {
     addLost(kept.lost ?? [])
+    aiNow.current = {
+      fromAi: { ...kept.fromAi, ...aiNow.current.fromAi },
+      dismissed: [...new Set([...(kept.dismissed ?? []), ...aiNow.current.dismissed])],
+    }
+    setAi(aiNow.current)
     // 清單沒有沒存的改動，只記著缺了哪些：清單用伺服器上的
     if (!Object.keys(kept.added).length) return
     waitingDraft.current = listRead.current ? null : kept

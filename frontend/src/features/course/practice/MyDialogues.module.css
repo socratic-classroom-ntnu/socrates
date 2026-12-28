@@ -122,6 +122,7 @@
 }
 .dateField input:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 2px; }
 .filterFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 40px; border-top: 1px solid var(--ui-color-line); padding-top: 6px; }
+.srOnly { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .filterCount { margin: 0; font-size: 13px; color: var(--ui-color-muted); }
 /* 手機的頁面底色就是淺灰：分段按鈕的底加深、面板改白底，才分得出來 */
 .phone .segments { flex: 1 1 auto; background: var(--ui-color-line); }

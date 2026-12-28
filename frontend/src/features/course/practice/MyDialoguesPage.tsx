@@ -259,6 +259,7 @@ function DialogueFilters({ filter, total }: { filter: ReturnType<typeof useDialo
   const { t } = useT('practice')
   const { open, setOpen, toggle } = filter
   const panelId = useId()
+  const shown = t('filter.shown', { shown: filter.shown.length, total })
   return <div className={styles.filters} role="group" aria-label={t('filter.label')}>
     <div className={styles.filterBar}>
       <ChipGroup label={t('filter.status')} className={styles.segments}>
@@ -268,12 +269,15 @@ function DialogueFilters({ filter, total }: { filter: ReturnType<typeof useDialo
       </ChipGroup>
       <div ref={toggle} className={styles.filterToggleBox}>
         <Button variant="quiet" className={styles.filterToggle + (filter.applied > 0 ? ' ' + styles.filterApplied : '')}
-          aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+          aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
+          aria-label={filter.applied > 0 ? t('filter.toggleApplied', { count: filter.applied }) : undefined}>
           <span>{t('filter.toggle')}{filter.applied > 0 && ` ${filter.applied}`}</span>
           <svg className={styles.chevron} width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
         </Button>
       </div>
     </div>
+    {/* 在面板外：面板收著時按狀態按鈕，報讀器也聽得到結果。面板裡看得到的那一句就不再唸一次 */}
+    <p role="status" className={styles.srOnly}>{shown}</p>
     <div id={panelId} className={styles.filterPanel} hidden={!open}>
       <FilterOptions label={t('filter.category')} options={CATEGORIES} value={filter.category} onChange={filter.setCategory}
         labelOf={category => category === 'all' ? t('filter.allTags') : t(`category.${category}`)} />
@@ -289,7 +293,7 @@ function DialogueFilters({ filter, total }: { filter: ReturnType<typeof useDialo
       </FilterOptions>
       <FilterOptions label={t('filter.order')} options={ORDERS} value={filter.order} onChange={filter.setOrder} labelOf={order => t(`filter.${order}`)} />
       <div className={styles.filterFoot}>
-        <p role="status" className={styles.filterCount}>{t('filter.shown', { shown: filter.shown.length, total })}</p>
+        <p aria-hidden="true" className={styles.filterCount}>{shown}</p>
         {filter.active && <button type="button" className={styles.linkButton} onClick={filter.clear}>{t('filter.clear')}</button>}
       </div>
     </div>

@@ -55,6 +55,7 @@ export default {
   filter: {
     label: '篩選最近的練習',
     toggle: '篩選',
+    toggleApplied: '篩選 {{count}} 項已套用',
     status: '狀態',
     all: '全部',
     category: '標籤',

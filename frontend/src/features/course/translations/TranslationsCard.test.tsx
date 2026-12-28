@@ -215,7 +215,7 @@ test.each<[string, unknown[], Record<string, unknown>, string]>([
 ])('the closed line tells of %s', async (_, locales, extra, text) => {
   mockApi({ [`GET ${PATH}`]: view(locales, extra) })
   const { unmount } = show()
-  expect((await summary()).lastChild).toHaveTextContent(text)
+  expect((await summary()).lastElementChild).toHaveTextContent(text)
   unmount()
 })
 
@@ -230,6 +230,16 @@ test('a draft is still there after closing and opening, and the closed line says
   await flip()
   expect(screen.getByRole('textbox')).toHaveValue('Trolley')
   expect(screen.getByRole('button', { name: '儲存譯文' })).toBeEnabled()
+})
+
+test('a language that failed does not hide a draft of another one: the closed line tells of both', async () => {
+  mockApi({ [`GET ${PATH}`]: view([locale('en', ready(), ['regenerate', 'edit']), locale('es', field({ status: 'failed' }), ['generate', 'edit'])]) })
+  show()
+  expect(await toggle()).toHaveAccessibleDescription('1 種語言翻譯失敗')
+  await flip()
+  fireEvent.change(within(screen.getByRole('region', { name: 'English' })).getByRole('textbox'), { target: { value: 'Trolley' } })
+  await flip()
+  expect(await toggle()).toHaveAccessibleDescription('1 種語言翻譯失敗 有未儲存的譯文')
 })
 
 test('closed, it still translates what the page saved', async () => {

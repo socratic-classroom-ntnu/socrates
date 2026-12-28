@@ -1,3 +1,4 @@
+/** @jest-environment <rootDir>/test/taipeiTimeEnvironment.cjs */
 import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { ApiError } from '../../../contract/classroomClient'
@@ -172,7 +173,7 @@ describe('no new dialogues left today (MyDialogQuota)', () => {
   test('new dialogue is off, the notice explains, topic cards say come back tomorrow', async () => {
     open([dialogue()], 5)
     expect(await screen.findByRole('button', { name: '新練習' })).toBeDisabled()
-    expect(screen.getByRole('status')).toHaveTextContent('今天的 5 次新練習用完了，明天再來。之前的練習可以繼續。')
+    expect(screen.getByText('今天的 5 次新練習用完了，明天再來。之前的練習可以繼續。')).toHaveAttribute('role', 'status')
     const more = screen.getByRole('region', { name: '還可以聊這些' })
     const cards = within(more).getAllByRole('button').filter(button => button.textContent !== '看全部題目')
     expect(cards).toHaveLength(2)
@@ -349,7 +350,7 @@ describe('filtering and ordering recent dialogues', () => {
 
   const status = () => within(screen.getByRole('group', { name: '狀態' })).getAllByRole('button').map(button => button.textContent)
   const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
-  const toggle = () => screen.getByRole('button', { name: /^篩選( \d+)?$/ })
+  const toggle = () => screen.getByRole('button', { name: /^篩選( \d+ 項已套用)?$/ })
   async function openPanel(dialogues: unknown[] = three()) {
     open(dialogues, 1)
     await screen.findByRole('list', { name: '最近的練習' })
@@ -386,7 +387,7 @@ describe('filtering and ordering recent dialogues', () => {
     expect(status()).toEqual(['全部 3', '練習中 2', '已完成 1'])
     press('已完成 1')
     expect(titles()).toEqual(['電車難題'])
-    expect(screen.getByText('符合的練習 1 段，共 3 段')).toBeInTheDocument()
+    expect(screen.getByText('符合的練習 1 段，共 3 段', { selector: '[aria-hidden]' })).toBeVisible()
     expect(toggle()).toHaveTextContent(/^篩選$/)
     press('誠實')
     expect(status()).toEqual(['全部 1', '練習中 1', '已完成 0'])
@@ -412,6 +413,30 @@ describe('filtering and ordering recent dialogues', () => {
     expect(titles()).toEqual(['電車難題', '說謊救朋友', '語言模型與學校學習'])
     expect(screen.queryByLabelText('從')).toBeNull()
     expect(screen.queryByRole('button', { name: '清除篩選' })).toBeNull()
+  })
+
+  test('clearing puts the status back to 全部 and empties the custom dates', async () => {
+    await openPanel()
+    press('自訂日期…')
+    fireEvent.change(screen.getByLabelText('從'), { target: { value: day(THURSDAY - 5 * DAY) } })
+    fireEvent.change(screen.getByLabelText('到'), { target: { value: day(THURSDAY) } })
+    press('練習中 2')
+    press('清除篩選')
+    expect(screen.getByRole('button', { name: '全部 3', pressed: true })).toBeInTheDocument()
+    expect(titles()).toHaveLength(3)
+    press('自訂日期…')
+    expect(screen.getByLabelText('從')).toHaveValue('')
+    expect(screen.getByLabelText('到')).toHaveValue('')
+  })
+
+  test('with the panel closed, the result is still announced and 篩選 says what its number means', async () => {
+    await openPanel()
+    press('誠實')
+    fireEvent.click(toggle())
+    expect(toggle()).toHaveAccessibleName('篩選 1 項已套用')
+    expect(screen.getByRole('status')).toHaveTextContent('符合的練習 1 段，共 3 段')
+    press('已完成 0')
+    expect(screen.getByRole('status')).toHaveTextContent('符合的練習 0 段，共 3 段')
   })
 
   test('with no match, 清除篩選 sits under the message while the panel is closed, and only in the panel while it is open', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Dialog } from '../../../components/Dialog'
 import { api } from '../../../contract/classroomClient'
 import { useResource } from '../../../contract/useResource'
@@ -29,12 +29,18 @@ const LONG_FIELDS = ['scenario', 'intro']
 
 type Summary = { key: string; count?: number; tone?: 'failed' | 'unsaved' }
 
-/** The one thing the closed card says: what needs the teacher first, else how far the languages are. */
-function summaryOf(data: Translations, isTranslating: (entry: TranslationLocale) => boolean, unsaved: boolean): Summary {
+/** What the closed card says: what needs the teacher (a failure must not hide words not saved yet),
+ * else the one thing that tells how far the languages are. */
+function summariesOf(data: Translations, isTranslating: (entry: TranslationLocale) => boolean, unsaved: boolean): Summary[] {
+  const urgent: Summary[] = []
   const having = (status: string) => data.locales.filter(entry => !isTranslating(entry) && entry.fields.some(field => field.status === status)).length
   // Turned off, students read the original whatever is here: a failure can be neither seen nor retried
-  if (data.enabled && having('failed')) return { key: 'summaryFailed', count: having('failed'), tone: 'failed' }
-  if (unsaved) return { key: 'summaryUnsaved', tone: 'unsaved' }
+  if (data.enabled && having('failed')) urgent.push({ key: 'summaryFailed', count: having('failed'), tone: 'failed' })
+  if (unsaved) urgent.push({ key: 'summaryUnsaved', tone: 'unsaved' })
+  return urgent.length ? urgent : [progressOf(data, isTranslating, having)]
+}
+
+function progressOf(data: Translations, isTranslating: (entry: TranslationLocale) => boolean, having: (status: string) => number): Summary {
   if (data.locales.some(isTranslating)) return { key: 'translating' }
   if (!data.locales.length) return { key: 'summaryNone' }
   if (!data.enabled) return { key: 'summaryOff' }
@@ -113,7 +119,7 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
   const missing = data.locales.filter(entry => can(entry, 'generate'))
   const blocked = busy || dirty
   const isTranslating = (entry: TranslationLocale) => working.has(entry.locale) || entry.fields.some(field => field.status === 'pending')
-  const summary = summaryOf(data, isTranslating, data.locales.some(entry => draftsOf(entry).length > 0))
+  const summaries = summariesOf(data, isTranslating, data.locales.some(entry => draftsOf(entry).length > 0))
 
   return <section className={styles.card} aria-labelledby="translations-title">
     <header className={styles.head}>
@@ -122,10 +128,14 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
         <span className={styles.chevron}><ChevronRightIcon /></span>{t('translations.title')}
       </button></h2>
       {/* Open, each language announces its own progress */}
-      <span id="translations-summary" className={classNames(styles.summary, summary.tone && styles[summary.tone])} role={open ? undefined : 'status'}>
-        {summary.tone && <span className={styles.mark} aria-hidden="true">{summary.tone === 'failed' ? '!' : '●'}</span>}
-        {summary.key === 'translating' && <span className={styles.spinner} aria-hidden="true" />}
-        {t(`translations.${summary.key}`, { count: summary.count })}
+      <span id="translations-summary" className={styles.summaries} role={open ? undefined : 'status'}>
+        {summaries.map(({ key, count, tone }) => <Fragment key={key}>
+          <span className={classNames(styles.summary, tone && styles[tone])}>
+            {tone && <span className={styles.mark} aria-hidden="true">{tone === 'failed' ? '!' : '●'}</span>}
+            {key === 'translating' && <span className={styles.spinner} aria-hidden="true" />}
+            {t(`translations.${key}`, { count })}
+          </span>{' '}
+        </Fragment>)}
       </span>
     </header>
     {/* Outside the body: why a request was refused is not hidden by closing the card */}

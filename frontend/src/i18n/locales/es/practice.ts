@@ -55,6 +55,9 @@ export default {
   filter: {
     label: 'Filtrar prácticas recientes',
     toggle: 'Filtrar',
+    toggleApplied: 'Filtrar {{count}} aplicados',
+    toggleApplied_one: 'Filtrar {{count}} aplicado',
+    toggleApplied_other: 'Filtrar {{count}} aplicados',
     status: 'Estado',
     all: 'Todas',
     category: 'Etiqueta',

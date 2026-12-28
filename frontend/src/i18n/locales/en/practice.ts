@@ -55,6 +55,7 @@ export default {
   filter: {
     label: 'Filter recent practice',
     toggle: 'Filter',
+    toggleApplied: 'Filter {{count}} applied',
     status: 'Status',
     all: 'All',
     category: 'Tag',

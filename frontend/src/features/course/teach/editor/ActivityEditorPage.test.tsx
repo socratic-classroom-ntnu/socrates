@@ -355,8 +355,90 @@ test('put rejected as locked reloads into the locked mode', async () => {
   fireEvent.change(await screen.findByLabelText(/^活動名稱/), { target: { value: '我改的名稱' } })
   await click('儲存變更')
   expect(await screen.findByText('題目已鎖定')).toBeInTheDocument()
-  expect(screen.getByText('活動狀態已經改變，已重新整理')).toBeInTheDocument()
+  expect(screen.getByText('活動名稱或結束時間的修改還沒儲存，請再按一次「儲存變更」。')).toBeInTheDocument()
   expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('我改的名稱')
+  // The question was not touched: nothing about it is lost.
+  expect(screen.queryByText(/題目沒有存進去/)).toBeNull()
+})
+
+describe('a student starts while the teacher is rewriting the question', () => {
+  const NEW = '老師剛寫的新情境'
+  const LOCKED = '已經有學生開始作答，這次改的題目沒有存進去。下面是學生看到的版本。按「複製成新活動」，會帶上你剛寫的題目。'
+  const published = view({ status: 'open', revision: 1, starts_at: now - 600, available_actions: ['update', 'update_details', 'publish', 'end_now', 'copy', 'delete'] })
+  const DRAFT_KEY = 'u-1:activity:a-1'
+
+  /** Opens the published activity, writes a new question (and title), and is refused on saving. */
+  async function refused(after: ReturnType<typeof view>, routes: Record<string, unknown> = {}, title?: string) {
+    let locked = false
+    const calls = openEdit(published, {
+      'GET /activities/a-1': () => locked ? after : published,
+      'PUT /activities/a-1': () => { locked = true; throw new ApiError(409, 'ACTIVITY_LOCKED') },
+      ...routes,
+    })
+    fireEvent.change(await screen.findByLabelText(/^情境描述/), { target: { value: NEW } })
+    if (title) fireEvent.change(screen.getByLabelText(/^活動名稱/), { target: { value: title } })
+    await click('儲存變更')
+    return calls
+  }
+
+  test('says the question was not saved and shows the one students have', async () => {
+    await refused(lockedView, {}, '新名稱')
+    expect(await screen.findByText(LOCKED)).toHaveAttribute('role', 'status')
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue(draft.scenario)
+    // The title can still change: the teacher's stays, and is said to need saving.
+    expect(screen.getByLabelText(/^活動名稱/)).toHaveValue('新名稱')
+    expect(screen.getByText('活動名稱或結束時間的修改還沒儲存，請再按一次「儲存變更」。')).toBeInTheDocument()
+    expect(screen.queryByText('活動狀態已經改變，已重新整理')).toBeNull()
+    await waitFor(async () => expect((await loadActivityDraft(DRAFT_KEY))?.form.scenario).toBe(NEW))
+  })
+
+  test('the copy takes the new question, and this activity stops keeping it', async () => {
+    const copied = view({ id: 'a-2' })
+    const calls = await refused(lockedView, {
+      'POST /activities/a-1/copy': copied, 'PUT /activities/a-2': { ...copied, draft: { ...draft, scenario: NEW } },
+      'GET /activities/a-2': { ...copied, draft: { ...draft, scenario: NEW } },
+    })
+    await screen.findByText(LOCKED)
+    await click('複製成新活動')
+    await waitFor(() => expect(where()).toBe('/teach/activities/a-2/edit'))
+    expect(calls.find(call => call.key === 'PUT /activities/a-2')?.body).toEqual({ ...draft, scenario: NEW })
+    expect(await screen.findByDisplayValue(NEW)).toBeInTheDocument()
+    expect(await loadActivityDraft(DRAFT_KEY)).toBeNull()
+  })
+
+  test('a copy that cannot take it on the server gets it from this device', async () => {
+    const copied = view({ id: 'a-2' })
+    await refused(lockedView, {
+      'POST /activities/a-1/copy': copied, 'PUT /activities/a-2': () => { throw new ApiError(500, 'BOOM') }, 'GET /activities/a-2': copied,
+    }, '新名稱')
+    await screen.findByText(LOCKED)
+    await click('複製成新活動')
+    await waitFor(() => expect(where()).toBe('/teach/activities/a-2/edit'))
+    expect(await screen.findByDisplayValue(NEW)).toBeInTheDocument()
+    // The unsaved title belongs to the first activity and is still kept for it.
+    expect((await loadActivityDraft(DRAFT_KEY))?.form).toMatchObject({ title: '新名稱', scenario: draft.scenario })
+  })
+
+  test('restored later, saving the title does not throw the question away', async () => {
+    await saveActivityDraft(DRAFT_KEY, { ...fromDraft(draft), title: '新名稱', scenario: NEW }, new Date().toISOString())
+    const calls = openEdit(lockedView, { 'PATCH /activities/a-1': lockedView })
+    await screen.findByLabelText(/^活動名稱/)
+    await waitFor(() => expect(screen.getByRole('button', { name: '恢復' })).toBeInTheDocument())
+    await click('恢復')
+    expect(screen.getByText(LOCKED)).toBeInTheDocument()
+    await click('儲存變更')
+    expect(calls.find(call => call.key === 'PATCH /activities/a-1')?.body).toEqual({ title: '新名稱' })
+    expect(where()).toBe('/teach/activities/a-1/edit')
+    expect(screen.getByText(LOCKED)).toBeInTheDocument()
+    expect((await loadActivityDraft(DRAFT_KEY))?.form.scenario).toBe(NEW)
+  })
+
+  test('the activity having ended is not put down to a student starting', async () => {
+    await refused(view({ status: 'ended', revision: 1, locked: true, starts_at: now - 600, available_actions: ['copy', 'delete'] }))
+    expect(await screen.findByText('活動已經結束，這次改的題目沒有存進去。按「複製成新活動」，會帶上你剛寫的題目。')).toBeInTheDocument()
+    expect(screen.queryByText(/已經有學生開始作答/)).toBeNull()
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue(draft.scenario)
+  })
 })
 
 test('an old link to a deleted activity says so with the way home', async () => {

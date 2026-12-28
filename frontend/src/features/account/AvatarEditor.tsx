@@ -309,7 +309,7 @@ export function AvatarEditor({ name, avatarUrl, onUpdated }: EditorProps) {
 
   function change() {
     setMenuOpen(false)
-    if (phone) navigate('/account/avatar')
+    if (phone) navigate('/account/avatar', { state: { fromSettings: true } })
     else setFlowOpen(true)
   }
 

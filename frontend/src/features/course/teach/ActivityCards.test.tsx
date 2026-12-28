@@ -443,3 +443,12 @@ describe('a card changes by itself when its time comes', () => {
     expect(within(head()).getByText(label)).toBeInTheDocument()
   })
 })
+
+test('the second click of a double click never opens a card (it fell through the dialog the first one closed)', async () => {
+  open([card('a', 'open')])
+  const link = await screen.findByRole('link', { name: '活動a' })
+  fireEvent.click(link, { detail: 2 })
+  expect(where()).toBe('/teach/courses/c-1')
+  fireEvent.click(link, { detail: 1 })
+  expect(where()).toBe('/teach/activities/a')
+})

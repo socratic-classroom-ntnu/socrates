@@ -21,7 +21,7 @@ import { DeleteActivityDialog } from '../DeleteActivityDialog'
 import { dismissPublishing, isRunning, publishActivity, usePublishing } from '../publishActivity'
 import { TranslationsCard } from '../../translations/TranslationsCard'
 import { translateMissing } from '../../translations/translationApi'
-import { activityDraftKey, type DraftMaterials, type LostMaterial } from './draftStorage'
+import { activityDraftKey, type DraftMaterials, type LostMaterial, saveActivityDraft } from './draftStorage'
 import {
   type ActivityForm, emptyForm, fromDraft, fromEpochSeconds, LIMITS, type Problem, problemsFrom422, toDraft, tooLong,
   toEpochSeconds, validate,
@@ -48,6 +48,12 @@ function modeOf(view: View | null): Mode {
   if (!can('update') && !can('update_details')) return 'readonly'
   if (view.locked) return 'locked'
   return view.status === 'draft' ? 'draft' : 'published'
+}
+
+/** The two fields a locked activity still takes, not yet as the server has them. */
+function detailsChanged(form: ActivityForm, view: View): boolean {
+  const saved = fromDraft(view.draft)
+  return form.title.trim() !== saved.title || form.end.date !== saved.end.date || form.end.time !== saved.end.time
 }
 
 const nowSeconds = () => Date.now() / 1000
@@ -110,6 +116,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   const problems = [...clientProblems, ...serverProblems.filter(p => !clientProblems.some(c => c.field === p.field))]
   const [gone, setGone] = useState(false)
   const [notice, setNotice] = useState<string | null>(navState?.notice ? t(`notices.${navState.notice}`) : null)
+  // 存檔時活動的狀態已經不是這一頁以為的；原因看重讀後的模式，不看錯誤碼（鎖住又結束的活動回的是「鎖住」）
+  const [stale, setStale] = useState(false)
   const [publishFailed, setPublishFailed] = useState(false)
   const [unsaved, setUnsaved] = useState(navState?.unsaved ?? null)
   // 建立後發布失敗、而且不是時間問題：到了編輯頁要說明原因
@@ -135,6 +143,10 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   // AI 出題生成中不能「先試一次」：試答會離開這頁，右側欄加入的資料和生成結果都會不見
   const [aiGenerating, setAiGenerating] = useState(false)
   const coursePath = `/teach/courses/${course.id}`
+  // 老師改題目時剛好有學生開始（或活動結束）：題目存不進去了。欄位顯示學生看到的那一版，
+  // 老師寫的留在 form.scenario：本機暫存照樣記著，「複製成新活動」時帶過去。
+  const unsavedScenario = view !== null && (mode === 'locked' || mode === 'readonly') && pyStrip(form.scenario) !== pyStrip(view.draft.scenario)
+  const shownScenario = unsavedScenario ? view.draft.scenario : form.scenario
   // 給學生看的資料：上傳與加連結時就存進伺服器（還沒掛到活動上），按儲存時才把整份清單送出
   // 從「先試一次」回來：去之前的清單（含 AI 帶入的標記）還在這個分頁的 sessionStorage 裡
   const [snapshot] = useState(() => fromTrial && account ? readMaterialSnapshot(account.id, course.id) : null)
@@ -464,6 +476,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     setServerProblems([])
     setFailure(null)
     setNotice(null)
+    setStale(false)
     reveal(found)
     return found.length === 0
   }
@@ -487,7 +500,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     } else if (code === 'ACTIVITY_LOCKED' || code === 'ACTIVITY_ACTION_UNAVAILABLE' || code === 'EXPANSION_LOCKED') {
       // 別人（或第一位學生）先改了狀態：重新載入，模式依新的狀態重算，表單內容保留
       await reload()
-      setNotice(t('notices.stale'))
+      setStale(true)
     } else {
       setFailure(error)
     }
@@ -602,13 +615,23 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     await run(async () => {
       await materialsSettled()
       // 沒有改任何東西：和成功一樣回課程頁，不送 PATCH
-      if (Object.keys(body).length === 0 && !changedNow.current && !waitingDraft.current && !lostNow.current.length) return navigate(coursePath)
+      if (Object.keys(body).length === 0 && !changedNow.current && !waitingDraft.current && !lostNow.current.length) {
+        // 還有沒存進去的題目：留在這一頁，提醒還在畫面上
+        if (unsavedScenario) return recovery.saveNow()
+        return navigate(coursePath)
+      }
       const sent = edits.current
       if (Object.keys(body).length > 0) await api(`/activities/${view.id}`, 'PATCH', body)
       // 改了名稱就補翻標題；不讓老師等，翻不成學生看原文
       if (body.title !== undefined) void translateMissing('activities', view.id).catch(() => 0)
       await saveMaterials(view.id)
       if (stopForLost()) {
+        await recovery.saveNow()
+        setNotice(t('notices.saved'))
+        return void reload()
+      }
+      if (unsavedScenario) {
+        // 題目沒有存進去：暫存不能清，也不離開，讓老師決定要不要複製
         await recovery.saveNow()
         setNotice(t('notices.saved'))
         return void reload()
@@ -622,8 +645,30 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     if (!view) return
     await run(async () => {
       const created: View = await api(`/activities/${view.id}/copy`, 'POST')
-      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: view.draft.title, copiedFromEnded: view.status === 'ended' } })
+      const adoptDraft = unsavedScenario && await carryScenario(created)
+      navigate(`/teach/activities/${created.id}/edit`, { state: { copiedFrom: view.draft.title, copiedFromEnded: view.status === 'ended', ...(adoptDraft && { adoptDraft }) } })
     })
+  }
+
+  /** The question that could not be saved here goes onto the copy. True when only this device could
+   * take it (too long for the server, say): the copy's page then puts it back from there. */
+  async function carryScenario(created: View): Promise<boolean> {
+    let onDevice = false
+    try {
+      await api(`/activities/${created.id}`, 'PUT', { ...created.draft, scenario: pyStrip(form.scenario) })
+    } catch (error) {
+      const target = account && activityDraftKey(account.id, { kind: 'activity', activityId: created.id })
+      onDevice = target !== null && await saveActivityDraft(target, { ...fromDraft(created.draft), scenario: form.scenario }, new Date().toISOString())
+      // Nowhere to keep it: stay here, where it still is.
+      if (!onDevice) throw error
+    }
+    // It lives on the copy now; what else is unsaved here stays kept for this activity.
+    await recovery.flush()
+    await recovery.clear()
+    if (account && view && mode === 'locked' && (detailsChanged(form, view) || keptMaterials())) {
+      await saveActivityDraft(activityDraftKey(account.id, { kind: 'activity', activityId: view.id }), { ...form, scenario: view.draft.scenario }, new Date().toISOString(), keptMaterials())
+    }
+    return onDevice
   }
 
   async function cancel() {
@@ -633,7 +678,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     navigate(coursePath)
   }
 
-  const fieldError = (field: string) => { const p = [...tooLong(form), ...problems].find(x => x.field === field); return p ? locate(p, t).message : null }
+  const fieldError = (field: string) => { const p = [...tooLong({ title: form.title, scenario: shownScenario }), ...problems].find(x => x.field === field); return p ? locate(p, t).message : null }
   const count = (value: string, max: number) => value ? t('fields.count', { count: textLength(value), max }) : undefined
   const startEditable = mode === 'new' || mode === 'draft' || (mode === 'published' && view?.status === 'scheduled')
   const readonlyAll = mode === 'readonly'
@@ -697,6 +742,10 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
 
     {navState?.copiedFrom && <p className="editor-banner">{t('notices.copied', { title: navState.copiedFrom })}</p>}
     {notice && <p className="editor-banner editor-banner--ok" role="status">{notice}</p>}
+    {unsavedScenario && <p className="editor-banner editor-banner--warn" role="status">{t(mode === 'locked' ? 'notices.lockedUnsaved' : 'notices.endedUnsaved')}</p>}
+    {stale && (view && mode === 'locked' && detailsChanged(form, view)
+      ? <p className="editor-banner editor-banner--warn" role="status">{t('notices.detailsUnsaved')}</p>
+      : !unsavedScenario && <p className="editor-banner editor-banner--ok" role="status">{t('notices.stale')}</p>)}
     {unsaved && <p className="editor-banner editor-banner--warn" role="status">{t(unsaved === 'kept' ? 'notices.materialsUnsaved' : 'notices.unsavedNotKept')}</p>}
     {lostMaterials.some(item => item.told) && <p className="editor-banner editor-banner--warn" role="status">
       {t(mode === 'locked' ? 'notices.lostThenLeave' : 'notices.lostThenPublish', { titles: lostMaterials.map(item => item.title).join(' · ') })}
@@ -751,8 +800,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
                 aria-invalid={fieldError('title') ? true : undefined} aria-describedby={describedBy(fieldError('title') && 'title-error')} onChange={event => change({ ...form, title: event.target.value })} />
             </EditorField>
             <div className="editor-scenario">
-              <EditorField id="scenario" label={t('fields.scenario')} required error={fieldError('scenario')} hint={count(form.scenario, scenarioLimit(form.scenario))} t={t}>
-                <textarea id="scenario" className={highlight ? 'editor-scenario__input editor-ai-filled' : 'editor-scenario__input'} rows={4} value={form.scenario} readOnly={frozen || mode === 'locked'}
+              <EditorField id="scenario" label={t('fields.scenario')} required error={fieldError('scenario')} hint={count(shownScenario, scenarioLimit(shownScenario))} t={t}>
+                <textarea id="scenario" className={highlight ? 'editor-scenario__input editor-ai-filled' : 'editor-scenario__input'} rows={4} value={shownScenario} readOnly={frozen || mode === 'locked'}
                   aria-invalid={fieldError('scenario') ? true : undefined} aria-describedby={describedBy(fieldError('scenario') && 'scenario-error')} onChange={event => change({ ...form, scenario: event.target.value })} />
               </EditorField>
               {/* 先試一次（Figma 1721-10955）：用目前兩欄的內容，還沒存也可以；不記試答紀錄 */}

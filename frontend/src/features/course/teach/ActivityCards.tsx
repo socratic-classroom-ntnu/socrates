@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type MouseEvent, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -38,6 +38,11 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 function nextChange(items: Card[]): number | null {
   const times = items.flatMap(card => (card.status === 'scheduled' ? card.starts_at : card.status === 'open' ? card.ends_at : null) ?? [])
   return times.length ? Math.min(...times) : null
+}
+
+/** 連點「確認結束」：第一下關掉視窗，第二下落在視窗後面的卡片上，不該因此跳進別的活動。 */
+function ignoreSecondClick(event: MouseEvent) {
+  if (event.detail > 1) event.preventDefault()
 }
 
 type Confirm = { kind: 'end' | 'cancel' | 'delete'; card: Card }
@@ -201,7 +206,7 @@ export function ActivityCards({
       {shown.map(card => <article key={card.id} className={`activity-card activity-card--${card.status}`}>
         <div className="activity-card__main">
           <div className="activity-card__head">
-            <h3><Link className="activity-card__link" to={`/teach/activities/${card.id}`}>{card.title}</Link></h3>
+            <h3><Link className="activity-card__link" to={`/teach/activities/${card.id}`} onClick={ignoreSecondClick}>{card.title}</Link></h3>
             <StatusPill tone={card.status} className="activity-card__status">{t(`status.${card.status}`)}</StatusPill>
             {card.has_unpublished_changes && <StatusPill tone="quiet" className="activity-card__status">{t('cards.pending')}</StatusPill>}
           </div>

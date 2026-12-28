@@ -67,6 +67,13 @@ afterEach(() => {
   applyLocale('zh-Hant')
 })
 
+test('an ended activity says when it ended, as its card does, and no longer promises live updates', async () => {
+  open({ view: { ...progress, status: 'ended' } })
+  const page = await screen.findByTestId('teacher-live-page')
+  expect(within(page).getByText(/^\d+\/\d+（.）\s*結束$/)).toBeInTheDocument()
+  expect(within(page).queryByText(/開放到|即時更新/)).toBeNull()
+})
+
 test('renders the live header, the class status bar, progress table and timestamps', async () => {
   open()
   const page = await screen.findByTestId('teacher-live-page')

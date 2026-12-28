@@ -15,6 +15,10 @@ const STATUS_KEY: Record<Exclude<VoiceStatus, 'off'>, string> = {
   speaking: 'voice.speaking',
 }
 
+/** Why the backend hands back to typing, as said in the reader's language (voice.end). The text it
+ * sends along is Chinese, and only shown for a reason not listed here. */
+const END_REASONS = ['done', 'capped', 'ended', 'quota', 'disabled', 'idle', 'error']
+
 /** One star polygon {count/step} of the Hoberman sphere, as SVG points around (0, 0). */
 /** Voice mode for the solo dialogue: the entry, the 蘇格拉底 card and the full screen.
  *
@@ -89,6 +93,7 @@ export function VoiceMode({ view, onView, onSaid, onLeft, slot = null, dock = nu
   const startable = !voice.finishing && micAllowed(view)
   const ended = reason === 'unavailable' ? t(practice ? 'practiceUnavailable' : 'dialogueUnavailable')
     : reason === 'practice_quota' ? t('common:errors.PRACTICE_DAILY_LIMIT')
+    : reason && END_REASONS.includes(reason) ? t(`voice.end.${reason}`)
     : voice.ended?.text
   const error = voice.error === 'micLost' ? t('composer.voiceNoMic')
     : voice.error === 'forbidden' ? t('voice.unavailable')

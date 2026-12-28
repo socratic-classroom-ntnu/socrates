@@ -583,9 +583,29 @@ def test_a_written_scenario_without_an_opening_gets_the_fixed_sentence():
         "scenario_index": 1,
         "scenarios": [{"index": 0, "lead": None}, {"index": 1, "lead": None}],
     }
-    assert vr.opening_of(view) == vr.NEXT_SCENARIO
+    assert vr.opening_of(view, "zh-Hant") == vr.NEXT_SCENARIO
+    said_in = {locale: vr.opening_of(view, locale) for locale in ("zh-Hans", "en", "es")}
+    assert said_in["zh-Hans"].startswith("我们看下一个情境")
+    assert said_in["en"].startswith("Let's look at the next scenario")
+    assert said_in["es"].startswith("Veamos el siguiente escenario")
     view["scenarios"][1]["lead"] = "你剛剛說……你的直覺是什麼？"
-    assert vr.opening_of(view) == "你剛剛說……你的直覺是什麼？"
+    assert vr.opening_of(view, "en") == "你剛剛說……你的直覺是什麼？"
+
+
+def test_the_fixed_sentence_is_said_in_the_dialogues_language(client, tutor, voice_on):
+    from tests.solo_activity.test_solo_attempts_api import SECOND, add_scenario
+
+    attempt_id, h, _ = begin(client, tutor)
+    add_scenario(attempt_id, SECOND)
+
+    async def script():
+        # The dialogue's language is its student's, read again as each scenario opens.
+        with storage.transaction() as db:
+            db.get(Account, db.get(SoloAttempt, attempt_id).account_id).locale = "en"
+        await h.relay._enter_scenario({"scenario_index": 1, "scenarios": []})
+        await said(h, vr.READ_VERBATIM.format(vr.opening_of({}, "en")))
+
+    asyncio.run(with_relay(h, script))
 
 
 def test_each_voice_session_records_its_token_usage_for_the_cost_readback(client, tutor, voice_on):

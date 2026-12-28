@@ -74,6 +74,7 @@
   background: var(--ui-color-primary);
 }
 .dot[data-read='true'] { visibility: hidden; }
+.labels { display: inline-flex; flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: 6px; }
 .label {
   display: inline-block;
   flex-shrink: 0;

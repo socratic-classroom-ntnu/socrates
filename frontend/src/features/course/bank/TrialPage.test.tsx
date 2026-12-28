@@ -188,3 +188,26 @@ test('看試答紀錄 keeps the board alone', async () => {
   expect(await screen.findByText('試答 · 說謊救朋友')).toBeInTheDocument()
   expect(screen.queryByRole('tab')).toBeNull()
 })
+
+test('a teacher cut off while sending in a trial gets the same: what arrived leaves the box', async () => {
+  let cut = false
+  let online = true
+  const down = () => new ApiError(0, 'Network Error')
+  const stored = { ...attempt, state: 'in_dialogue', messages: [
+    { id: 'm-1', scenario_index: 0, role: 'student', text: '我會說謊。', created_at: 1 },
+    { id: 'm-2', scenario_index: 0, role: 'tutor', text: '為什麼？', created_at: 2 }] }
+  const read = () => { if (!online) throw down(); return cut ? stored : attempt }
+  const calls = open('/teach/trials/t-1', {
+    'GET /solo/trials/t-1': () => ({ title: '說謊救朋友', attempt: read() }),
+    'GET /solo/attempts/t-1': read,
+    'POST /solo/attempts/t-1/send_message': () => { cut = true; online = false; throw down() },
+  })
+  fireEvent.change(await screen.findByLabelText('你的回答'), { target: { value: '我會說謊。' } })
+  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  online = true
+  fireEvent(window, new Event('online'))
+  expect(await screen.findByText('為什麼？')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
+  expect(calls.filter(call => call.key.startsWith('POST'))).toHaveLength(1)
+})

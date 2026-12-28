@@ -5,6 +5,7 @@ const common: Shape<typeof zhHant> = {
   brand: 'Socrates Classroom',
   loading: 'Cargando…',
   close: 'Cerrar',
+  translation: { original: 'Original', ai: 'Traducción automática', edited: 'Traducción', showOriginal: 'Ver original', showTranslation: 'Ver traducción' },
   copied: 'Copiado',
   copyFailed: 'No se pudo copiar',
   sessionSwitched: {

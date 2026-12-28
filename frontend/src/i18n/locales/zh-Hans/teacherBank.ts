@@ -66,9 +66,9 @@ export default {
     go: '前往新建活动',
     loadFailed: '课程加载失败，请稍后再试。',
     noCourseTitle: '你还没有课程',
-    noCourseBody: '先建立一门课，才能把“{{title}}”放进去，建好课程后会直接带入这题。',
+    noCourseBody: '先创建一门课，才能把“{{title}}”放进去，建好课程后会直接带入这题。',
     saveFirst: '先收进我的题目',
-    createCourse: '建立课程',
+    createCourse: '创建课程',
   },
   // 题库 2/3：出题时挑题
   pick: {

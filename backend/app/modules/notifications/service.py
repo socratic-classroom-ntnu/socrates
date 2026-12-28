@@ -169,6 +169,7 @@ def list_notifications(db: Session, account: Account) -> list[Notification]:
                     course_name=course_name,
                     activity_id=activity.id,
                     activity_name=title,
+                    ended=activity.ends_at is not None and activity.ends_at <= now,
                 )
             )
     return sorted(items, key=lambda item: (item.time, item.id), reverse=True)

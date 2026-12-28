@@ -10,7 +10,7 @@ import { AccountSheet } from './AccountSheet'
 import { useLogout } from './accountSummary'
 import { InsideAppShell, ShellActiveContext, ShellBackContext, ShellNavHiddenContext, type ShellActive, type ShellBack } from '../shared/shellContext'
 import { useFeatures } from '../shared/publicConfig'
-import { useIsPhone } from '../shared/useIsPhone'
+import { useIsPhone, useNeedsComputer } from '../shared/useIsPhone'
 import { avatarSrc } from '../contract/accountClient'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 import { NotificationBell } from '../features/notifications/NotificationBell'
@@ -75,8 +75,10 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
   const { account } = useAuth()
   const hasUnread = useNotifications()?.hasUnread ?? false
   const { pathname, search } = useLocation()
-  const phone = useIsPhone()
-  const [collapsed, setCollapsed] = useState(readCollapsed)
+  const narrow = useIsPhone()
+  const needsComputer = useNeedsComputer()
+  const [wideCollapsed, setCollapsed] = useState(readCollapsed)
+  const [narrowOpen, setNarrowOpen] = useState(false)
   const [back, setBack] = useState<ShellBack>(null)
   const [navHidden, setNavHidden] = useState(false)
   // 直接包進來的一頁（跨角色說明頁）不屬於任何導覽項目，不標目前頁
@@ -85,6 +87,9 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
   const active = children ? null : declared ?? activeItem(pathname, search)
   const { status: featuresStatus, features } = useFeatures()
   const role = account?.account_role === 'teacher' ? 'teacher' : 'student'
+  // 老師在放大或縮窄的電腦上照用側欄（頂部列沒有題庫、AI 設定），先收成一排圖示，把寬度留給內容
+  const phone = role === 'teacher' ? needsComputer : narrow
+  const collapsed = narrow ? !narrowOpen : wideCollapsed
   const groupsOpen = featuresStatus === 'ready' && features.group_mode
   const navItems: NavEntry[] = ITEMS
     .filter(item => NAV_BY_ROLE[role].includes(item.key) && (item.key !== 'groups' || groupsOpen))
@@ -93,6 +98,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
   if (account?.is_admin) navItems.push({ key: 'admin', label: t('nav.admin'), href: '/admin', icon: ADMIN_ICON, separated: true })
 
   function toggleCollapsed() {
+    if (narrow) return setNarrowOpen(open => !open)
     setCollapsed(value => { writeCollapsed(!value); return !value })
   }
 

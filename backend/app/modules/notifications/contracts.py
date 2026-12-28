@@ -52,6 +52,7 @@ class ActivityNotice(Notice):
     course_name: str
     activity_id: str
     activity_name: str
+    ended: bool
 
 
 Notification = Annotated[

@@ -311,12 +311,13 @@ http.interceptors.response.use(
   },
 )
 
-export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>) {
+/** `signal`：給沒有 body 的請求（GET 不能帶 body）。 */
+export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>, signal?: AbortSignal) {
   const response = await http.request({
     url: path,
     method,
     data: body,
-    signal: body?.signal,
+    signal: signal ?? body?.signal,
   })
   return response.data
 }

@@ -111,3 +111,10 @@ test('a teacher name that already carries the title is not titled twice', () => 
     }
   }
 });
+
+test('zh-Hans uses one mainland word for each of these, not the Taiwan one', () => {
+  const words = { 网路: '网络', 搜寻: '搜索', 储存: '保存', 贴上: '粘贴', 设定: '设置', 建立: '创建' };
+  for (const ns of NAMESPACES) for (const value of flatValues(resources['zh-Hans'][ns])) {
+    expect({ value, found: Object.keys(words).filter(word => value.includes(word)) }).toEqual({ value, found: [] });
+  }
+});

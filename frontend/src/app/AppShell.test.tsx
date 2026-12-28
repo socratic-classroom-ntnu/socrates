@@ -541,3 +541,17 @@ test('a teacher page outside the shell keeps its own sidebar', () => {
   render(<MemoryRouter><TeacherShell active="bank"><p>bank-body</p></TeacherShell></MemoryRouter>)
   expect(document.querySelector('nav[aria-label="教師端"]')).not.toBeNull()
 })
+
+test('a teacher on a zoomed computer keeps the side nav, folded to icons without changing the saved choice', async () => {
+  localStorage.removeItem('socrates.shell.collapsed')
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => ({
+    matches: query.includes('max-width: 767px') || query === '(hover: hover) and (pointer: fine)', media: query, onchange: null,
+    addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true },
+  }) })
+  const { container } = open('/')
+  await waitFor(() => expect(container.querySelector('.app-shell__nav a[href="/teach/ai-settings"]')).toBeInTheDocument())
+  expect(container.querySelector('.app-shell')).toHaveClass('app-shell--collapsed')
+  fireEvent.click(container.querySelector('.app-shell__collapse') as HTMLElement)
+  expect(container.querySelector('.app-shell')).not.toHaveClass('app-shell--collapsed')
+  expect(localStorage.getItem('socrates.shell.collapsed')).toBeNull()
+})

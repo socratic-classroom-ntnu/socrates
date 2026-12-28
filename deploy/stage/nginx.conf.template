@@ -60,6 +60,14 @@ server {
     proxy_read_timeout 130s;
   }
 
+  # The page itself: ask every time whether it changed (304 when not), or a browser keeps showing
+  # the old site after a release. `/` and /learn/... end up here too: try_files below hands them
+  # over internally. The files it names carry a hash and keep the browser's own caching.
+  # An add_header here replaces any set at server level: repeat those here if some are added.
+  location = /index.html {
+    add_header Cache-Control "no-cache";
+  }
+
   location / {
     try_files $uri $uri/ /index.html;
   }

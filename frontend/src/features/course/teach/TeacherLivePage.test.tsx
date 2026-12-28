@@ -241,7 +241,7 @@ test('confirms before ending and posts the state-machine action', async () => {
   await activityLoaded()
   fireEvent.click(within(page).getByRole('button', { name: '提早結束' }))
   const dialog = screen.getByRole('dialog', { name: '提早結束活動' })
-  expect(dialog).toHaveTextContent('裡面的 PDF 和連結會永久刪除，無法復原。')
+  expect(dialog).toHaveTextContent('結束後學生不能再開始。如果放了「給學生看的資料」，裡面的 PDF 和連結會永久刪除，無法復原。結束後，這個活動不能再打開。')
   expect(calls.some(call => call.key === 'POST /activities/a-1/end_now')).toBe(false)
   fireEvent.click(within(dialog).getByRole('button', { name: '確認結束' }))
   await waitFor(() => expect(calls.some(call => call.key === 'POST /activities/a-1/end_now')).toBe(true))
@@ -366,4 +366,18 @@ describe('an activity that is gone', () => {
     at()
     expect(await screen.findByRole('alert')).toHaveTextContent('伺服器暫時無法處理，請稍後再試。')
   })
+})
+
+test('when the time runs out on an open page, 提早結束 goes away with the status', async () => {
+  const ends_at = Date.now() / 1000 + 0.3
+  const over = () => Date.now() / 1000 > ends_at
+  mockApi({
+    'GET /auth/me': signedIn,
+    'GET /solo/activities/a-1/progress': () => ({ ...progress, ends_at, status: over() ? 'ended' : 'open' }),
+    'GET /activities/a-1': () => ({ ...activity(over() ? [] : ['end_now']), ends_at }),
+  })
+  renderAt('/teach/activities/a-1', '/teach/activities/:activityId', <TeacherLivePage />)
+  expect(await screen.findByRole('button', { name: '提早結束' })).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('button', { name: '提早結束' })).toBeNull(), { timeout: 3500 })
+  expect(screen.getByText('已結束', { selector: '.pill' })).toBeInTheDocument()
 })

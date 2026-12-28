@@ -23,6 +23,7 @@ export default {
     "register": "前往註冊帳號"
   },
   "activity": {
+    "ended": "已結束",
     "title": "新活動開放",
     "detailTitle": "【{{course}}】新活動開放",
     "summary": "「{{course}}」已開放新活動：「{{activity}}」。",

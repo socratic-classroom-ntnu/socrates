@@ -58,12 +58,13 @@ afterEach(() => {
   jest.useRealTimers()
 })
 
-function page({ ended = false, name = '小安', at = scenario } = {}) {
-  return <SoloSide activityId="a-1" ended={ended} scenario={at} onTalk={jest.fn()} studentName={name} dockSlot={null}>
+function page({ ended = false, name = '小安', at = scenario, says = '', dock = null as HTMLElement | null } = {}) {
+  return <SoloSide activityId="a-1" ended={ended} scenario={at} onTalk={jest.fn()} studentName={name} dockSlot={dock}>
     {(tabs, panel) => <main>
       <aside>{tabs}{panel}<ScenarioText key={at.id} scenario={at} /></aside>
       <h2>頁面標題文字</h2>
       <p {...lookupText} data-testid="long">{'字'.repeat(201)}</p>
+      <p {...lookupText} data-testid="says">{says}</p>
       <SoloTimeline view={attempt} />
       <label>回答<textarea defaultValue="打到一半的字" /></label>
     </main>}
@@ -167,13 +168,51 @@ test('pressing it searches those words once as 名詞解釋, in 查一查, and s
   expect(offered()).toBeNull()
   expect(screen.getByRole('tab', { name: /查一查/ })).toHaveAttribute('aria-selected', 'true')
   expect(screen.getByRole('tab', { name: /查一查/ })).toHaveFocus()
-  expect(screen.getByRole('searchbox')).toHaveValue('效益主義')
+  expect(screen.getByRole('status')).toHaveTextContent('查「效益主義」')
+  expect(screen.getByRole('searchbox')).toHaveValue('')
   // One at a time: nothing is offered while that search runs.
   await select(tutor(), '後果')
   expect(offered()).toBeNull()
   await act(async () => { answer(found) })
   expect(screen.getByText('看哪個選擇讓最多人過得好。')).toBeInTheDocument()
   expect(screen.getByRole('textbox', { name: '回答' })).toHaveValue('打到一半的字')
+})
+
+test.each([[false, 'found'], [false, 'failed'], [false, 'cancelled'], [true, 'found'], [true, 'failed'], [true, 'cancelled']] as const)(
+  'words typed in 查一查 and not sent yet are kept through a look-up (phone %s, %s)', async (phone, outcome) => {
+    jest.mocked(usePhone).mockReturnValue(phone)
+    let finish: () => void = () => undefined
+    jest.mocked(typedApi).mockReturnValue(new Promise((resolve, reject) => {
+      finish = () => outcome === 'failed' ? reject(new ApiError(502, 'SOLO_SEARCH_FAILED')) : resolve(found)
+    }) as never)
+    const dock = document.body.appendChild(document.createElement('div'))
+    render(page({ dock }))
+    await act(async () => { await Promise.resolve() })
+    if (phone) fireEvent.click(screen.getByRole('button', { name: /查一查/ }))
+    else fireEvent.click(screen.getByRole('tab', { name: /查一查/ }))
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '自駕車撞人誰負責' } })
+    if (phone) fireEvent.click(screen.getByRole('button', { name: '關閉' }))
+    else fireEvent.click(screen.getByRole('tab', { name: '情境' }))
+    await select(tutor(), '效益主義')
+    fireEvent.click(offered()!)
+    // Which words are being looked up is said beside the spinner; the box is the student's own.
+    expect(screen.getByRole('status')).toHaveTextContent('查「效益主義」')
+    expect(screen.getByRole('searchbox')).toHaveValue('自駕車撞人誰負責')
+    if (outcome === 'cancelled') fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    else await act(async () => { finish() })
+    if (outcome === 'found') fireEvent.click(screen.getByRole('button', { name: '回到查一查' }))
+    if (outcome === 'failed') expect(screen.getByRole('alert')).toHaveTextContent('你剛才打的字還在')
+    expect(screen.getByRole('searchbox')).toHaveValue('自駕車撞人誰負責')
+    dock.remove()
+  })
+
+test('a failed look-up does not say the typed words are kept when there are none', async () => {
+  jest.mocked(typedApi).mockRejectedValue(new ApiError(502, 'SOLO_SEARCH_FAILED'))
+  await show()
+  await select(tutor(), '效益主義')
+  await act(async () => { offered()!.click() })
+  expect(screen.getByRole('alert')).toHaveTextContent('網路搜尋暫時沒有回應')
+  expect(screen.getByRole('alert')).not.toHaveTextContent('打的字還在')
 })
 
 test('a long selection is shortened on the button only: its name and the search keep every word', async () => {
@@ -204,6 +243,58 @@ test.each([
 ])('nothing is offered for %s', async (_, where) => {
   await show()
   await select(...(where() as [Element, string, Element?]))
+  expect(offered()).toBeNull()
+})
+
+test.each([
+  // Part of the name where it is written, cut anywhere
+  ['王小明', '王小明，先讀一讀。', '小明，先讀'],
+  ['王小明', '王小明，先讀一讀。', '明，先讀'],
+  ['王小明', '請王小明先讀。', '請王'],
+  ['王小明', '請王小明先讀。', '明先讀'],
+  ['John Smith', 'John Smith，先讀一讀。', 'Smith，先讀一讀'],
+  ['John Smith', 'Read this, John Smith.', 'this, John Sm'],
+  ['John Smith', 'John Smith, read this.', 'ith, read this'],
+  // The given name or the surname on its own
+  ['王小明', '小明，先讀一讀。', '小明，先讀'],
+  ['王小明', '我懂小明你的意思。', '明你的意思'],
+  ['王小明', '王，你怎麼看？', '王，你怎麼看'],
+  ['王小明', '你好王同學，你怎麼看？', '你好王'],
+  ['王明', '明，你怎麼看？', '明，你怎麼看'],
+  ['歐陽小明', '歐陽同學怎麼看？', '歐陽同學'],
+  ['王 小明', '王小明，先讀。', '王小明'],
+  ['John Smith', 'So John thinks lives matter.', 'John thinks'],
+  ['John Smith', 'That is Smith’s view.', 'Smith’s view'],
+  ['John Smith', 'JOHN thinks so.', 'JOHN thinks'],
+  ['John Smith', 'john smith thinks so.', 'smith thinks'],
+  ['Jean-Luc O’Brien', 'Luc, read this.', 'Luc, read'],
+  ['José Núñez', 'Jose\u0301, lee esto.', 'lee', true],
+  ['José Núñez', 'Jose\u0301, lee esto.', 'Jose\u0301, lee'],
+  ['王小明 John', 'John 覺得呢？', 'John 覺得'],
+  // The same letters in other words
+  ['John Smith', 'Is it right to pull it?', 'it', true],
+  ['John Smith', 'The blacksmith met Johnson.', 'blacksmith met Johnson', true],
+  ['Will Smith', 'You will see the difference.', 'will see', true],
+  ['Al', 'Although it is hard', 'Although', true],
+  ['王小明', '國王的權力從哪裡來？', '國王', true],
+  ['王小明', '國王的權力從哪裡來？', '國王的權力', true],
+  ['王小明', '大、中、小三種傷害。', '大、中、小三種', true],
+  ['王小明', '明天再說明理由。', '說明理由', true],
+  ['王小明', '王小明，效益主義是什麼？', '效益主義', true],
+] as const)('for %s in “%s”, “%s” is offered only when it holds no part of the name', async (name, says, words, allowed = false) => {
+  await show({ name, says })
+  await select(screen.getByTestId('says'), words)
+  if (allowed) expect(offered()).not.toBeNull()
+  else expect(offered()).toBeNull()
+})
+
+test('the name is checked again when the button is pressed: one that came meanwhile is not sent', async () => {
+  const view = await show({ name: '', says: '王小明，先讀一讀。' })
+  await select(screen.getByTestId('says'), '小明，先讀')
+  const button = offered()!
+  view.rerender(page({ name: '王小明', says: '王小明，先讀一讀。' }))
+  fireEvent.click(button)
+  expect(typedApi).not.toHaveBeenCalled()
   expect(offered()).toBeNull()
 })
 

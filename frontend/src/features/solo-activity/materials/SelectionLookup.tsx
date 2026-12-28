@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useT } from '../../../i18n/useT'
 import { Button } from '../../../ui'
 import { SearchIcon } from './icons'
-import { selectedWords, shortWords, spotFor, stillThere, type SelectedWords, type Spot } from './selectedWords'
+import { selectedWords, shortWords, spotFor, stillGood, type SelectedWords, type Spot } from './selectedWords'
 import { SEARCH_QUERY_LIMIT } from './useSoloSearch'
 import styles from './Materials.module.css'
 
@@ -18,7 +18,7 @@ const byFinger = () => typeof window.matchMedia === 'function' && window.matchMe
 const typing = (element: Element | null) => element instanceof HTMLElement && element.matches('input, textarea, select, [contenteditable="true"]')
 
 type Props = {
-  /** Never looked up: it is in what Socrates says to the student */
+  /** Never looked up, whole or in part: it is in what Socrates says to the student */
   studentName?: string
   onLookUp(words: string): void
 }
@@ -37,14 +37,14 @@ export function SelectionLookup({ studentName, onLookUp }: Props) {
 
   const place = useCallback(() => {
     if (!found) return
-    if (!stillThere(found)) {
+    if (!stillGood(found, studentName)) {
       setFound(null)
       return
     }
     const size = { width: button.current?.offsetWidth ?? 0, height: button.current?.offsetHeight ?? 0 }
     const next = spotFor(found, size, touch.current)
     setSpot(now => now && next && now.left === next.left && now.top === next.top ? now : next)
-  }, [found])
+  }, [found, studentName])
 
   // After every render: first with the button's real size, then whenever the page changes under it
   // (a new message, another scenario, another tab).
@@ -158,9 +158,10 @@ export function SelectionLookup({ studentName, onLookUp }: Props) {
       onClick={() => {
         if (sent.current) return
         sent.current = true
+        const good = stillGood(found, studentName)
         window.getSelection()?.removeAllRanges()
         setFound(null)
-        onLookUp(found.words)
+        if (good) onLookUp(found.words)
       }}
     ><SearchIcon />{t('search.lookUp', { words: shortWords(found.words) })}</Button>
   </span>, host)

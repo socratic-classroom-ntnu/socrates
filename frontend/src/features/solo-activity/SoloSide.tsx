@@ -25,7 +25,7 @@ type Props = {
   dockSlot?: HTMLElement | null
   /** 老師的資料 (default on). 試答 has none: its column is 情境 and 查一查 only. */
   materials?: boolean
-  /** Selecting it in what Socrates says does not offer to look it up */
+  /** Selecting any part of it in what Socrates says does not offer to look it up */
   studentName?: string
   /** The left column itself: ScenarioBoard with these tabs on top and, off the 情境 tab, this panel
    * alone in place of the board (the board stays mounted: voice mode's card lives in it). */
@@ -47,6 +47,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
   const tabRefs = useRef<Record<SideTab, HTMLButtonElement | null>>({ scenario: null, materials: null, search: null })
   const searchInput = useRef<HTMLInputElement>(null)
   const search = useSoloSearch(activityId)
+  const [searchWords, setSearchWords] = useState('')
   const [focusSearch, setFocusSearch] = useState<'input' | 'tab' | null>(null)
   const phone = usePhone()
   const [drawer, setDrawer] = useState<DrawerHeight | null>(null)
@@ -148,6 +149,8 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
       ? <SearchPanel
         search={search}
         inputRef={searchInput}
+        query={searchWords}
+        setQuery={setSearchWords}
         onOpenMaterial={materials ? showMaterials : undefined}
         onShowMaterials={materials ? () => showMaterials(null) : undefined}
         onTalk={() => {

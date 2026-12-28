@@ -468,6 +468,7 @@
         "frontend/src/shared/clipboard.test.ts",
         "frontend/src/shared/clipboard.ts",
         "frontend/src/shared/shellContext.ts",
+        "frontend/src/shared/staleContent.ts",
         "frontend/src/shared/useIsPhone.ts",
         "frontend/src/shared/useReloadAt.ts",
         "frontend/src/shared/useLocalizedResource.ts",

@@ -4,7 +4,7 @@ import { useResource } from '../../../../contract/useResource'
 import { errorMessage } from '../../../../i18n/errors'
 import { useT } from '../../../../i18n/useT'
 import { FormError } from '../../../../ui'
-import { useReading, viewpointKeys, WordsOf } from '../transcript/translation'
+import { useOriginalLang, useReading, viewpointKeys, WordsOf } from '../transcript/translation'
 import { StudentName } from '../StudentName'
 import styles from './analysis.module.css'
 
@@ -43,9 +43,10 @@ export function ConfirmedViewpoints({ activityId, onOpenStudent }: { activityId:
 function Viewpoint({ student, onOpenStudent }: { student: Analysis['students'][number]; onOpenStudent(enrollmentId: string): void }) {
   const { t } = useT('teach')
   const read = useReading()
+  const langOf = useOriginalLang()
   const keys = viewpointKeys('latest', student.final_status)
   // A field the student has not written yet (some models leave it empty): grey words in its place.
-  const written = (text: string) => text.trim() ? text : <span className={styles.muted}>{t('analysis.viewpoints.blank')}</span>
+  const written = (text: string) => text.trim() ? <span lang={langOf(text)}>{text}</span> : <span className={styles.muted}>{t('analysis.viewpoints.blank')}</span>
   return <>
     <div>
       <button type="button" className={styles.link} onClick={() => onOpenStudent(student.enrollment_id)}><StudentName student={student} /></button>
@@ -55,7 +56,7 @@ function Viewpoint({ student, onOpenStudent }: { student: Analysis['students'][n
     <p>{written(read(student.reason_summary, keys.reason, 'reason_summary'))}</p>
     {student.relevant_conditions.length > 0 && <div className={styles.viewpointConditions}>
       <span className={styles.muted}>{t('analysis.student.result.conditions')}</span>
-      <ul>{student.relevant_conditions.map((condition, index) => <li key={index}>{read(condition, keys.conditions, `relevant_conditions.${index}`)}</li>)}</ul>
+      <ul>{student.relevant_conditions.map((condition, index) => <li key={index} lang={langOf(condition)}>{read(condition, keys.conditions, `relevant_conditions.${index}`)}</li>)}</ul>
     </div>}
   </>
 }

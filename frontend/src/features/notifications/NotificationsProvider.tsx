@@ -8,6 +8,8 @@ type ListState =
 
 type Notifications = {
   list: ListState
+  /** The list shown is an older one: reading it again (in the new language) failed. */
+  rereadFailed: boolean
   start(): void
   reload(): void
   markRead(item: Notification): Promise<void>
@@ -28,6 +30,7 @@ function emptySnapshot(session: ReturnType<typeof entrySession>) {
   return {
     session,
     list: { status: 'idle' } as ListState,
+    rereadFailed: false,
     dismissed: new Set<string>(),
     failed: new Map<string, Notification>(),
   }
@@ -56,11 +59,14 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   // Only the latest read counts. A list already shown stays until the new one arrives, or if it fails.
   const load = useCallback(() => {
     const turn = ++session.turn
+    update(current => ({ ...current, rereadFailed: false }))
     void getNotifications().then(
       items => update(current => turn === session.turn
         ? { ...current, list: { status: 'ready', items: keepRead(items, current.list) } } : current),
-      () => update(current => turn === session.turn && current.list.status !== 'ready'
-        ? { ...current, list: { status: 'failed' } } : current),
+      () => update(current => {
+        if (turn !== session.turn) return current
+        return current.list.status === 'ready' ? { ...current, rereadFailed: true } : { ...current, list: { status: 'failed' } }
+      }),
     )
   }, [session, update])
 
@@ -84,7 +90,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     if (snapshot.list.status === 'failed') {
       session.started = false
       start()
-    }
+    } else if (snapshot.rereadFailed) load()
   }
 
   function markRead(item: Notification): Promise<void> {
@@ -113,11 +119,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     update(current => ({ ...current, dismissed: new Set(current.dismissed).add(item.id) }))
   }
 
-  const { list, dismissed, failed } = snapshot
+  const { list, rereadFailed, dismissed, failed } = snapshot
   const items = list.status === 'ready' ? list.items : []
 
   return <NotificationsContext.Provider value={{
-    list, start, reload, markRead, closePopup,
+    list, rereadFailed, start, reload, markRead, closePopup,
     popup: items.find(item => item.pop_up && !dismissed.has(item.id)),
     hasUnread: items.some(item => !item.read),
     readFailed: failed.size > 0,

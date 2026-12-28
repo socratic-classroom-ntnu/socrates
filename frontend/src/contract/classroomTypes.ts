@@ -226,7 +226,7 @@ export interface components { schemas: {
   "SoloSearchBody": { "kind": "free" | "news" | "experts" | "opposing" | "terms"; "query": string; "after"?: (string | null) };
   "SoloSearchDigestView": { "lead": string; "points": Array<components["schemas"]["SoloSearchPointView"]>; "think": string };
   "SoloSearchExpertView": { "name": string; "identity": string; "view": string; "url": string; "outlet": string; "title": string };
-  "SoloSearchList": { "limit": number; "used": number; "available": boolean; "items": Array<components["schemas"]["SoloSearchView"]> };
+  "SoloSearchList": { "limit": number; "used": number; "available": boolean; "ended": boolean; "items": Array<components["schemas"]["SoloSearchView"]> };
   "SoloSearchMaterialView": { "material_id": string; "title": string; "excerpt": string };
   "SoloSearchPageView": { "url": string; "title": string; "outlet": string; "display": "embed" | "youtube" | "reader" | "none"; "frame_url": (string | null); "video_id": (string | null); "paragraphs": Array<string> };
   "SoloSearchPointView": { "label": string; "text": string };
@@ -268,7 +268,7 @@ export interface components { schemas: {
   "TranslationsView": { "enabled": boolean; "connected": boolean; "locales": Array<components["schemas"]["TranslationLocaleView"]> };
   "TrialRecord": { "title": string; "scenario": string; "count": number; "last_at": number; "latest_trial_id": string };
   "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null); "restart_of"?: (string | null); "material_ids"?: Array<string> };
-  "TrialStarted": { "trial_id": string; "resumed": boolean };
+  "TrialStarted": { "trial_id": string; "resumed": boolean; "materials_expired": boolean };
   "TrialView": { "title": string; "attempt": components["schemas"]["SoloAttemptView"] };
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
   "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
@@ -519,7 +519,7 @@ export interface requestComponents { schemas: {
   "SoloSearchBody": { "kind"?: "free" | "news" | "experts" | "opposing" | "terms"; "query"?: string; "after"?: (string | null) };
   "SoloSearchDigestView": { "lead": string; "points": Array<requestComponents["schemas"]["SoloSearchPointView"]>; "think": string };
   "SoloSearchExpertView": { "name": string; "identity": string; "view": string; "url": string; "outlet": string; "title": string };
-  "SoloSearchList": { "limit": number; "used": number; "available": boolean; "items": Array<requestComponents["schemas"]["SoloSearchView"]> };
+  "SoloSearchList": { "limit": number; "used": number; "available": boolean; "ended": boolean; "items": Array<requestComponents["schemas"]["SoloSearchView"]> };
   "SoloSearchMaterialView": { "material_id": string; "title": string; "excerpt": string };
   "SoloSearchPageView": { "url": string; "title": string; "outlet": string; "display": "embed" | "youtube" | "reader" | "none"; "frame_url": (string | null); "video_id": (string | null); "paragraphs": Array<string> };
   "SoloSearchPointView": { "label": string; "text": string };
@@ -561,7 +561,7 @@ export interface requestComponents { schemas: {
   "TranslationsView": { "enabled": boolean; "connected": boolean; "locales": Array<requestComponents["schemas"]["TranslationLocaleView"]> };
   "TrialRecord": { "title": string; "scenario": string; "count": number; "last_at": number; "latest_trial_id": string };
   "TrialStart": { "topic_id"?: (string | null); "bank_item_id"?: (string | null); "title"?: (string | null); "scenario"?: (string | null); "restart_of"?: (string | null); "material_ids"?: Array<string> };
-  "TrialStarted": { "trial_id": string; "resumed"?: boolean };
+  "TrialStarted": { "trial_id": string; "resumed"?: boolean; "materials_expired"?: boolean };
   "TrialView": { "title": string; "attempt": requestComponents["schemas"]["SoloAttemptView"] };
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
   "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };

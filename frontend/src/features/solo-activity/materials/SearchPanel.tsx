@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { useT } from '../../../i18n/useT'
 import { ExpertCards } from './ExpertCards'
+import { FoundCard } from './FoundCard'
 import { FoundPage } from './FoundPage'
-import { BookIcon, ChevronDown, ChevronLeft, ChevronRight, InfoIcon, LockIcon, PencilIcon, SearchIcon } from './icons'
+import { BookIcon, ChevronDown, ChevronLeft, InfoIcon, LockIcon, PencilIcon, SearchIcon } from './icons'
 import { SEARCH_QUERY_LIMIT, searchStops, type SearchKind, type SoloSearch, type SoloSearchState } from './useSoloSearch'
 import { useFoundPagePlace } from './useFoundPagePlace'
 import styles from './Materials.module.css'
@@ -118,8 +119,11 @@ export function SearchPanel({ search, inputRef, query, setQuery, onOpenMaterial,
         </div>
         : problem === 'limit' || (usedUp && !current)
           ? <Limit search={search} onShowMaterials={onShowMaterials} />
-          : problem === 'ended'
-            ? <p className={styles.endedNote}><InfoIcon />{t('search.ended')}</p>
+          : ended && (problem === 'ended' || !current)
+            ? <>
+              <p className={styles.endedNote}><InfoIcon />{t('search.ended')}</p>
+              <History search={search} />
+            </>
             : unavailable && (problem === 'unavailable' || !current)
               ? <>
                 <p className={styles.endedNote} role="alert"><InfoIcon />{t(onShowMaterials ? 'search.unavailable' : 'search.unavailableAlone')}</p>
@@ -138,6 +142,7 @@ export function SearchPanel({ search, inputRef, query, setQuery, onOpenMaterial,
                 : current
                   ? <Result
                     found={current}
+                    ended={ended}
                     onOpenMaterial={onOpenMaterial}
                     onOpenFound={position => search.openFound(current, current.kind === 'experts' ? 'experts' : 'sources', position, scrolled())}
                     onTalk={onTalk}
@@ -220,6 +225,7 @@ function MaterialLine({ found, onOpenMaterial }: { found: SoloSearch; onOpenMate
 
 type ResultProps = {
   found: SoloSearch
+  ended: boolean
   onOpenMaterial?(id: string): void
   /** Opens the result at this position of the list on screen, in this column (FoundPage) */
   onOpenFound(position: number): void
@@ -232,7 +238,7 @@ type ResultProps = {
   canFollow: boolean
 }
 
-function Result({ found, onOpenMaterial, onOpenFound, onTalk, onDirection, onAsk, followUp, setFollowUp, onFollowUp, canFollow }: ResultProps) {
+function Result({ found, ended, onOpenMaterial, onOpenFound, onTalk, onDirection, onAsk, followUp, setFollowUp, onFollowUp, canFollow }: ResultProps) {
   const { t, locale } = useT('materials')
   if (found.outcome === 'off_topic') {
     // Nothing to do with the scenario: not searched, not counted; the directions stay on it.
@@ -271,7 +277,7 @@ function Result({ found, onOpenMaterial, onOpenFound, onTalk, onDirection, onAsk
   if (found.kind === 'experts') {
     return <>
       <MaterialLine found={found} onOpenMaterial={onOpenMaterial} />
-      <ExpertCards found={found} onOpen={onOpenFound} />
+      <ExpertCards found={found} ended={ended} onOpen={onOpenFound} />
     </>
   }
   return <>
@@ -279,18 +285,16 @@ function Result({ found, onOpenMaterial, onOpenFound, onTalk, onDirection, onAsk
     {found.glossary.length > 0 && <Glossary found={found} />}
     {found.glossary.length === 0 && (found.digest || found.summary) && <Digest found={found} />}
     <h4 className={styles.subhead}>{t('search.web')}<span>{t('search.found', { count: found.sources.length })}</span></h4>
-    {found.sources.map((source, position) => <button key={source.url} type="button" data-found={position} className={`${styles.source} ${styles.sourceButton}`} onClick={() => onOpenFound(position)}>
-      <span className={styles.sourceMeta}>
-        <span className={styles.sourceTag}>{t(`search.tags.${found.kind}`)}</span>
-        <span className={styles.sourceOutlet}>{source.outlet}</span>
-        {source.translated_from && <span className={styles.sourceTranslated}>{t('search.translatedFrom', { language: languageName(source.translated_from, locale) })}</span>}
-        <span className={styles.sourceOpen}>{t('experts.open')}<ChevronRight /></span>
-      </span>
+    {found.sources.map((source, position) => <FoundCard key={source.url} url={source.url} position={position} ended={ended} onOpen={onOpenFound} meta={<>
+      <span className={styles.sourceTag}>{t(`search.tags.${found.kind}`)}</span>
+      <span className={styles.sourceOutlet}>{source.outlet}</span>
+      {source.translated_from && <span className={styles.sourceTranslated}>{t('search.translatedFrom', { language: languageName(source.translated_from, locale) })}</span>}
+    </>}>
       <strong className={styles.sourceTitle}>{source.title}</strong>
       {source.excerpt
         ? <span className={styles.sourceExcerpt}>{source.excerpt}</span>
-        : <span className={styles.sourceNoExcerpt}>{t('search.noExcerpt')}</span>}
-    </button>)}
+        : <span className={styles.sourceNoExcerpt}>{t(ended ? 'search.noExcerptEnded' : 'search.noExcerpt')}</span>}
+    </FoundCard>)}
     {canFollow && <form className={styles.followUp} onSubmit={event => { event.preventDefault(); onFollowUp() }}>
       <label htmlFor="solo-search-follow" className={styles.visuallyHidden}>{t('search.followUp')}</label>
       <input

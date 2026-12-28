@@ -97,6 +97,7 @@ const materials: Shape<typeof zhHant> = {
     found_other: '{{count}} resultados',
     backToResults: 'Volver a los resultados',
     noExcerpt: 'Esta página no dio ningún fragmento para mostrar. Elige «Leer aquí» para leerla.',
+    noExcerptEnded: 'Esta página no dio ningún fragmento para mostrar. Elige «Abrir original» para leerla.',
     followUp: 'Haz una pregunta más',
     declineTitle: 'Esto te toca pensarlo a ti',
     declineBody: 'Busco información para ti; no respondo por ti ni digo qué respuesta es mejor. Cuéntale a Sócrates lo que piensas ahora, aunque no lo tengas claro. Él lo pensará contigo.',

@@ -87,6 +87,7 @@ const materials: Shape<typeof zhHant> = {
     found: '{{count}} 笔',
     backToResults: '回到查询结果',
     noExcerpt: '这个网页没有可显示的摘录，请点「在这里看」阅读。',
+    noExcerptEnded: '这个网页没有可显示的摘录，请点「打开原网页」阅读。',
     followUp: '追问一句',
     declineTitle: '这一题要你自己想',
     declineBody: '我是帮你找资料的，不会替你回答，也不会说哪个答案比较对。你现在的想法，就算还没想清楚，直接告诉苏格拉底就好，他会陪你一起想。',

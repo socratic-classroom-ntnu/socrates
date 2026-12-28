@@ -4,7 +4,7 @@ import { buildTrack, stageOf } from './transcriptModel'
 import { stageLabel, type T } from './transcriptText'
 import { MarkTags } from './MarkTags'
 import { Written } from './TranscriptCards'
-import { useReading, useScenarioName } from './translation'
+import { useOriginalLang, useReading, useScenarioName } from './translation'
 
 /**
  * The right column: one stop per scenario the student has reached, then the review once it begins (Figma 03–12).
@@ -78,6 +78,7 @@ function ReviewRow({ attempt, viewed, onJump }: { attempt: Attempt; viewed: bool
 function MarkedSentences({ attempt, index, onJump }: { attempt: Attempt; index: number; onJump(messageId: string): void }) {
   const { t } = useT('teach')
   const read = useReading()
+  const langOf = useOriginalLang()
   const marked = attempt.scenarios.find(scenario => scenario.index === index)?.marked_messages ?? []
   if (marked.length === 0) return null
   return <div className="tt-marked">
@@ -85,7 +86,7 @@ function MarkedSentences({ attempt, index, onJump }: { attempt: Attempt; index: 
     <ul>{marked.map(item => <li key={item.message_id}>
       <button type="button" onClick={() => onJump(item.message_id)}>
         <MarkTags marks={item.marks} />
-        <span className="tt-marked__text">{t('analysis.quote', { text: read(attempt.messages.find(message => message.id === item.message_id)?.text ?? '', `message:${item.message_id}`) })}</span>
+        <span className="tt-marked__text" lang={langOf(attempt.messages.find(message => message.id === item.message_id)?.text ?? '')}>{t('analysis.quote', { text: read(attempt.messages.find(message => message.id === item.message_id)?.text ?? '', `message:${item.message_id}`) })}</span>
         <span className="sr-only">{t('live.marks.jump')}</span>
       </button>
     </li>)}</ul>

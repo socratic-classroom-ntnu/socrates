@@ -384,7 +384,6 @@ export default {
       failed: '有些內容翻譯失敗，先顯示原文。',
       retry: '再試一次',
       limited: '這一小時的翻譯次數用完了，先顯示原文，下個整點會接著翻。',
-      original: '原文：{{text}}',
     },
     blank: '（還沒說明）',
     title: '完整對話',

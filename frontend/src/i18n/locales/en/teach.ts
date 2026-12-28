@@ -407,7 +407,6 @@ const teach: Shape<typeof zhHant> = {
       failed: 'Some of this could not be translated, so the original is shown.',
       retry: 'Try again',
       limited: 'This hour’s translation limit is used up. The original is shown, and translating goes on at the next full hour.',
-      original: 'Original: {{text}}',
     },
     blank: '(Not explained yet)',
     title: 'Full conversation',

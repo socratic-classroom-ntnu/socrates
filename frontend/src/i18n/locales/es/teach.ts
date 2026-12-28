@@ -396,7 +396,6 @@ const teach: Shape<typeof zhHant> = {
       failed: 'Parte del contenido no se pudo traducir; se muestra el original.',
       retry: 'Intentar de nuevo',
       limited: 'Se agotó el límite de traducciones de esta hora. Se muestra el original y la traducción seguirá en la próxima hora en punto.',
-      original: 'Original: {{text}}',
     },
     blank: '(Aún sin explicar)',
     title: 'Conversación completa',

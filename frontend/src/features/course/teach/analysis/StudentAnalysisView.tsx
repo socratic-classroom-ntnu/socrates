@@ -8,7 +8,7 @@ import { TranscriptChat, type ChatHandle } from '../transcript/TranscriptChat'
 import { MarkTags } from '../transcript/MarkTags'
 import { Written } from '../transcript/TranscriptCards'
 import { type Attempt, type Transcript } from '../transcript/transcriptModel'
-import { anyPending, anyReady, Originals, studentLang, TranslationBar, TranslationContext, useReading, useScenarioName, viewpointKeys } from '../transcript/translation'
+import { anyPending, anyReady, Originals, readTranslatedScenario, studentLang, TranslationBar, TranslationContext, useReading, useScenarioName, viewpointKeys } from '../transcript/translation'
 import { EngagementPanel } from './EngagementPanel'
 import { nodeKind, stepsByScenario } from './journey'
 import { JumpLink, Quote } from './Quote'
@@ -71,7 +71,7 @@ export function StudentAnalysisView({ activityId, student, name, scenarios, fact
       </div>
     </div>
 
-    {attempt && state && <TranslationBar path={path} scope="analysis" state={state} translated={labels.translated || anyReady(items)} pending={labels.pending || anyPending(items)} original={original} onOriginal={onOriginal}
+    {attempt && state && <TranslationBar path={path} scope="analysis" state={state} translated={labels.translated || anyReady(items) || (tab === 'dialogue' && readTranslatedScenario(attempt, state.locale))} pending={labels.pending || anyPending(items)} original={original} onOriginal={onOriginal}
       reload={() => Promise.all([transcript.reload(), reloadLabels()])} />}
 
     <Originals shown={original} lang={studentLang(attempt)}><TranslationContext.Provider value={state && !original ? { items, locale: state.locale } : null}><div role="tabpanel" aria-label={t(`analysis.student.tabs.${tab}`)}>

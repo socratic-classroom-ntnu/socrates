@@ -654,7 +654,7 @@ const teach: Shape<typeof zhHant> = {
     formHint: 'Elige un servicio y un modelo; luego prueba y aplica.',
     pickModel: 'Elige un modelo',
     needKeyForModels: 'Pega una clave para elegir un modelo.',
-    searchModels: 'Buscar modelos o proveedores',
+    searchModels: 'Buscar modelo o proveedor',
     useTyped: 'Usar «{{id}}»',
     free: 'Gratis · puede tener límites',
     loadingModels: 'Cargando modelos…',

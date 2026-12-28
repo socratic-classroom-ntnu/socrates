@@ -63,6 +63,15 @@ const materials: Shape<typeof zhHant> = {
     loading: 'Opening…',
     failed: 'This material cannot be opened right now.',
   },
+  page: {
+    loading: 'Opening the page…',
+    failed: 'This page cannot be opened right now.',
+    asText: 'Text only',
+    asPage: 'Page view',
+    blank: 'If you can’t see the content, switch to “Text only”.',
+    blockedTitle: 'This site cannot be opened here',
+    blockedBody: 'Use “Open original” above to read it in a new tab.',
+  },
   pdf: { toolbar: 'PDF toolbar', prev: 'Previous', next: 'Next', zoomOut: 'Zoom out', zoomIn: 'Zoom in', fitWidth: 'Fit width', pages: '{{title}}, scrollable', page: 'Page {{number}}', position: '{{current}} / {{total}}' },
   search: {
     title: 'Look it up',
@@ -123,7 +132,8 @@ const materials: Shape<typeof zhHant> = {
   experts: {
     title: 'What experts say',
     hint: 'Different views side by side, none called right',
-    original: 'Open source',
+    open: 'Read here',
+    back: 'Back to What experts say',
     loading: 'Looking for people who have spoken on this issue…',
     note: 'Each person comes with the page the search found; the view is the AI\'s summary of that page, so check the original.',
   },

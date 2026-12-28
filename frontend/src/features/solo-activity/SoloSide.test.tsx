@@ -112,6 +112,8 @@ test('a page that allows frames is shown in a sandboxed frame', async () => {
   const frame = screen.getByTitle('網頁：Doing vs. Allowing Harm')
   expect(frame).toHaveAttribute('src', 'https://plato.stanford.edu/entries/doing-allowing/')
   expect(frame.getAttribute('sandbox')).not.toContain('allow-top-navigation')
+  // The teacher chose this page: its links may open new tabs.
+  expect(frame.getAttribute('sandbox')?.split(' ')).toEqual(expect.arrayContaining(['allow-popups', 'allow-popups-to-escape-sandbox']))
 })
 
 test('a page that refuses frames is shown as the server read it, with the original a click away', async () => {
@@ -552,7 +554,7 @@ const FOOT = {
 }
 const PROFESSOR = { name: '某位教授', identity: '倫理學者', view: '認為救多數人比較好。', url: 'https://www.cna.com.tw/news/2', outlet: '中央社', title: '中央社' }
 
-test('專家怎麼說 shows one card per person, each opening its page', async () => {
+test('專家怎麼說 shows one card per person', async () => {
   routes({ '/activities/a-1/materials': { items } })
   jest.mocked(typedApi).mockResolvedValue(found({ kind: 'experts', sources: [], summary: '', experts: [FOOT, PROFESSOR] }) as never)
   show()
@@ -563,9 +565,8 @@ test('專家怎麼說 shows one card per person, each opening its page', async (
     body: { kind: 'experts', query: '', after: null },
   }))
   expect(await screen.findByText('不同立場並列，不判斷誰對')).toBeInTheDocument()
-  const cards = screen.getAllByRole('link', { name: /看原文/ })
+  const cards = screen.getAllByRole('button', { name: /在這裡看/ })
   expect(cards).toHaveLength(2)
-  expect(cards[0]).toHaveAttribute('href', FOOT.url)
   expect(within(cards[0]).getByText('哲學家')).toBeInTheDocument()
   expect(within(cards[0]).getByText(FOOT.name)).toBeInTheDocument()
   expect(within(cards[0]).getByText(FOOT.view)).toBeInTheDocument()
@@ -579,7 +580,7 @@ test('專家怎麼說 that found no one says so, with no card made up', async ()
   searchTab()
   fireEvent.click(await screen.findByRole('button', { name: /專家怎麼說/ }))
   expect(await screen.findByText('網路上也沒有找到相符的資料')).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: /看原文/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /在這裡看/ })).not.toBeInTheDocument()
 })
 
 // ---- on a phone ------------------------------------------------------------------------------

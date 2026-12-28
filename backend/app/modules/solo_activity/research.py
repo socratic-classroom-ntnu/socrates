@@ -117,6 +117,8 @@ PREVIOUS_SUMMARY = 600
 # Every search, whatever its outcome, per student per hour: declines and empty searches are free
 # for the limit but not for the provider.
 HOURLY = 30
+# Found pages opened on the site, per student per hour: each one is fetched by the server.
+PAGES_HOURLY = 60
 
 
 # ---- Tx1 ---------------------------------------------------------------------------------------
@@ -1240,3 +1242,28 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
         "available": _can_search(db, course),
         "items": items,
     }
+
+
+def expert_page(
+    db: Session, account: Account, activity_id: str, search_id: str, position: int, at: float
+) -> dict[str, Any]:
+    """The page behind one card of 專家怎麼說 in the student's own search, to be read outside the
+    transaction (read_page). The request names the card, never an address: only a page the search
+    service returned, as kept then, is ever fetched."""
+    activity, _, _ = _open_activity(db, account, activity_id, at)
+    if service._ended(activity, at):
+        raise DomainError("ACTIVITY_ENDED", 409)
+    row = db.get(SoloSearch, search_id)
+    if row is None or row.activity_id != activity.id or row.account_id != account.id:
+        raise DomainError("SOLO_SEARCH_NOT_FOUND", 404)
+    experts = view(row, service._student_locale(account), {})["experts"]
+    if position >= len(experts):
+        raise DomainError("SOLO_SEARCH_NOT_FOUND", 404)
+    enforce_rate_limit(
+        db, f"solo-search-page:{account.id}", PAGES_HOURLY, 3600, error_code="RATE_LIMITED"
+    )
+    return {key: experts[position][key] for key in ("url", "title", "outlet")}
+
+
+async def read_page(page: dict[str, Any]) -> dict[str, Any]:
+    return {**page, **await course_service.read_found_page(page["url"])}

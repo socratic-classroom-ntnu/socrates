@@ -938,6 +938,20 @@ class SoloSearchExpertView(View):
     title: str
 
 
+class SoloSearchPageView(View):
+    """One found page, read on the site. display: embed (frame_url in a sandboxed frame), youtube
+    (video_id in YouTube's player), reader (paragraphs, plain text only) or none (only the
+    original, url). paragraphs also come with embed, for a frame that stays blank."""
+
+    url: str
+    title: str
+    outlet: str
+    display: Literal["embed", "youtube", "reader", "none"]
+    frame_url: str | None
+    video_id: str | None
+    paragraphs: list[str]
+
+
 class SoloSearchTermView(View):
     """One line of 名詞解釋: a term of the scenario and a short, plain meaning, on the page url."""
 

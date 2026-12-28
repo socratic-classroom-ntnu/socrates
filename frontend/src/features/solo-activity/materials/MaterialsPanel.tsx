@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { api, type ActivityMaterial, type ActivityMaterialReader } from '../../../contract/classroomClient'
 import { useT } from '../../../i18n/useT'
-import { ChevronLeft, ChevronRight, ExternalIcon, InfoIcon, materialIcon } from './icons'
+import { ChevronRight, ExternalIcon, InfoIcon, materialIcon } from './icons'
+import { OpenHead, PageFrame, PageText, VideoFrame } from './OpenPage'
 import { PdfViewer } from './PdfViewer'
-import { lookupText } from './selectedWords'
 import styles from './Materials.module.css'
 
 type Props = {
@@ -58,17 +58,6 @@ export function MaterialsPanel({ activityId, items, failed, onRetry, ended, open
   </div>
 }
 
-/** One row: back (icon, named 老師的資料), the title cut to fit, and the way out to the original. */
-function OpenHead({ onBack, title, href, label }: { onBack(): void; title: string; href?: string | null; label?: string }) {
-  const { t } = useT('materials')
-  const outside = label ?? t('open.original')
-  return <div className={styles.openHead}>
-    <button type="button" className={styles.back} aria-label={t('open.back')} title={t('open.back')} onClick={onBack}><ChevronLeft /></button>
-    <h3 className={styles.openTitle} title={title}>{title}</h3>
-    {href && <a className={styles.outlineLink} href={href} target="_blank" rel="noopener noreferrer" title={outside}><ExternalIcon /><span className={styles.linkLabel}>{outside}</span></a>}
-  </div>
-}
-
 function MaterialView({ activityId, material, onBack }: { activityId: string; material: ActivityMaterial; onBack(): void }) {
   const { t } = useT('materials')
   if (material.display === 'pdf') {
@@ -80,15 +69,7 @@ function MaterialView({ activityId, material, onBack }: { activityId: string; ma
   if (material.display === 'youtube' && material.video_id) {
     return <div className={styles.open}>
       <OpenHead onBack={onBack} title={material.title} href={material.url} label={t('open.youtube')} />
-      <div className={styles.video}>
-        <iframe
-          src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(material.video_id)}?rel=0`}
-          title={t('open.videoTitle', { title: material.title })}
-          allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-          allowFullScreen
-          referrerPolicy="strict-origin-when-cross-origin"
-        />
-      </div>
+      <VideoFrame videoId={material.video_id} title={material.title} />
     </div>
   }
   if (material.display === 'embed' && material.url) {
@@ -99,12 +80,7 @@ function MaterialView({ activityId, material, onBack }: { activityId: string; ma
           <span className={styles.embedUrl}>{material.url.replace(/^https?:\/\//, '')}</span>
           <a className={styles.embedOpen} href={material.url} target="_blank" rel="noopener noreferrer"><ExternalIcon />{t('open.original')}</a>
         </div>
-        <iframe
-          src={material.url}
-          title={t('open.embedTitle', { title: material.title })}
-          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms"
-          referrerPolicy="no-referrer"
-        />
+        <PageFrame src={material.url} title={material.title} newTabs />
       </div>
     </div>
   }
@@ -132,7 +108,7 @@ function ReaderView({ activityId, material, onBack }: { activityId: string; mate
       {failed && <p role="alert" className={styles.notice}>{t('open.failed')}</p>}
       {!failed && !page && <p role="status" className={styles.notice}>{t('open.loading')}</p>}
       {page && (page.paragraphs.length
-        ? <div {...lookupText} className={styles.readerText}>{page.paragraphs.map((text, index) => <p key={index}>{text}</p>)}</div>
+        ? <PageText paragraphs={page.paragraphs} />
         : <p className={styles.notice}>{t('open.readerEmpty')}</p>)}
     </div>
     {page && page.paragraphs.length > 0 && <p className={styles.small}>{t('open.readerNote')}</p>}

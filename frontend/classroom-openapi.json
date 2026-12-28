@@ -10600,6 +10600,74 @@
         "title": "SoloSearchMaterialView",
         "type": "object"
       },
+      "SoloSearchPageView": {
+        "additionalProperties": false,
+        "description": "One found page, read on the site. display: embed (frame_url in a sandboxed frame), youtube\n(video_id in YouTube's player), reader (paragraphs, plain text only) or none (only the\noriginal, url). paragraphs also come with embed, for a frame that stays blank.",
+        "properties": {
+          "display": {
+            "enum": [
+              "embed",
+              "youtube",
+              "reader",
+              "none"
+            ],
+            "title": "Display",
+            "type": "string"
+          },
+          "frame_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frame Url"
+          },
+          "outlet": {
+            "title": "Outlet",
+            "type": "string"
+          },
+          "paragraphs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Paragraphs",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "outlet",
+          "display",
+          "frame_url",
+          "video_id",
+          "paragraphs"
+        ],
+        "title": "SoloSearchPageView",
+        "type": "object"
+      },
       "SoloSearchPointView": {
         "additionalProperties": false,
         "description": "One 重點 of the 重點卡: label is its kind as the AI named it (真實案例, 研究 …); text may mark\nits key words with **…**, nothing else.",
@@ -19817,6 +19885,69 @@
           }
         },
         "summary": "Search",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/searches/{search_id}/experts/{position}/page": {
+      "get": {
+        "description": "The page behind one 專家怎麼說 card, to read beside the dialogue. No address is taken from\nthe request; the page is fetched outside the transaction that checked it is the student's.",
+        "operationId": "expert_page_api_v2_solo_activities__activity_id__searches__search_id__experts__position__page_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "search_id",
+            "required": true,
+            "schema": {
+              "title": "Search Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "position",
+            "required": true,
+            "schema": {
+              "maximum": 50,
+              "minimum": 0,
+              "title": "Position",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoloSearchPageView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Expert Page",
         "tags": [
           "solo"
         ]

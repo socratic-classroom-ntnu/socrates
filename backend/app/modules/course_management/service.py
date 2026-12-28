@@ -44,6 +44,8 @@ live_course = course_rows.live
 practice_daily_limit = practice.daily_limit
 # 查一查 matches a student's search against the words of the teacher's visible materials.
 visible_material_texts = _materials.visible_texts
+# A page 查一查 found, read for the student on the site.
+read_found_page = _materials.read_page
 # 先試一次 from 新增活動: the editor's materials, copied onto the 試答 activity.
 trial_materials = _materials.trial_materials
 copy_materials_for_trial = _materials.copy_for_trial

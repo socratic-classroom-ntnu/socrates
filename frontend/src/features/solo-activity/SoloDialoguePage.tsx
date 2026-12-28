@@ -102,8 +102,13 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const location = useLocation()
   const navigate = useNavigate()
   const routeState = location.state as { resumed?: boolean; attemptId?: string } | null
-  const resumed = routeState?.resumed === true
   const { activityId = '' } = useParams()
+  const [continued, setContinued] = useState<string | null>(null)
+  const resumed = routeState?.resumed === true && continued !== activityId
+  // 正在讀的網頁（useBackCloses）會多一筆帶著同樣 state 的瀏覽紀錄：退回哪一筆就清哪一筆。
+  useEffect(() => {
+    if (routeState?.resumed === true && !resumed) navigate(location.pathname + location.search, { replace: true, state: null })
+  }, [routeState, resumed, navigate, location.pathname, location.search])
   // The names in the top bar follow the language. The attempt is not read again for it: the dialogue
   // stays in the words it was held in, and an answer older than the view on screen would replace it.
   const activity = useLocalizedResource<SoloActivityView>(frame ? null : `/solo/activities/${activityId}`)
@@ -297,7 +302,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
 
   /** The first message of a scenario is the student's own answer; the same action carries it. */
   async function sendMessage(body: SoloSendMessageBody) {
-    if (resumed) navigate(location.pathname + location.search, { replace: true, state: null })
+    if (resumed) setContinued(activityId)
     return sendWithSaveCheck('send_message', body, { text: body.text, first: view!.state === 'answering' })
   }
 

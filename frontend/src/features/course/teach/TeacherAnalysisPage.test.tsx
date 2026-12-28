@@ -42,7 +42,7 @@ const students: Student[] = [
   student(8, { display_name: '', kind: 'expired_guest', guest_number: 2 }),
 ]
 const progress: S['SoloActivityProgressView'] = {
-  activity_id: 'a-1', title: '科技與選擇', course_id: 'c-1', course_name: '科技倫理', status: 'open', ends_at: T0 + 3600, generated_at: T0,
+  activity_id: 'a-1', title: '科技與選擇', course_id: 'c-1', course_name: '科技倫理', original_title: null, original_course_name: null, status: 'open', ends_at: T0 + 3600, generated_at: T0,
   summary: { enrolled: 8, started: 7, done: 1, attention: 1 }, students,
 }
 
@@ -707,6 +707,19 @@ describe('reading in the teacher’s language', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show original', pressed: true }))
     expect(screen.getByText('I would not cause a death.')).toBeInTheDocument()
     expect(calls.filter(call => call.key.startsWith('POST'))).toHaveLength(0)
+  })
+
+  test('the eye puts back the title and the course’s name too', async () => {
+    const names = { ...progress, title: 'Tech and choices', course_name: 'Tech ethics', original_title: '科技與選擇', original_course_name: '科技倫理' }
+    open({ locale: 'en', routes: { [CLASS]: translated, 'GET /solo/activities/a-1/progress': names } })
+    const eye = await screen.findByRole('button', { name: 'Show original' })
+    expect(screen.getByRole('heading', { level: 1, name: 'Tech and choices' })).not.toHaveAttribute('lang')
+    fireEvent.click(eye)
+    expect(screen.getByRole('heading', { level: 1, name: '科技與選擇' })).toHaveAttribute('lang', 'zh')
+    expect(screen.getByText('科技倫理')).toBeInTheDocument()
+    expect(screen.queryByText('Tech ethics')).toBeNull()
+    fireEvent.click(eye)
+    expect(screen.getByRole('heading', { level: 1, name: 'Tech and choices' })).toBeInTheDocument()
   })
 
   test('names from the bank alone are no machine translation', async () => {

@@ -35,6 +35,7 @@ from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from app.modules.solo_activity.service import (
     _attempt_view,
     _state,
+    _original_titles,
     _titles,
     review_status,
 )
@@ -275,6 +276,7 @@ def transcript_view(
             "title": title,
             "course_id": course.id,
             "course_name": course_name,
+            **_original_titles(activity, course, title, course_name),
             "status": status(cast(ActivityTimes, activity), at),
         },
         "student": {

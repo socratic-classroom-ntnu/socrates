@@ -117,6 +117,7 @@ const materials: Shape<typeof zhHant> = {
     limitBodyAlone: 'You can still read what you looked up. For more ideas, talk with Socrates.',
     history: 'What you looked up',
     ended: 'The activity has ended: Look it up is closed.',
+    endedKept: 'The activity has ended: you can’t look up anything new, but what you found is still here.',
     unavailable: 'The current AI connection does not support web search. You can read your teacher’s materials or talk with Socrates.',
     unavailableAlone: 'The AI in use is not set up yet or does not support web search, so search is not available for now. You can talk with Socrates.',
     private: 'Socrates does not see what you look up.',

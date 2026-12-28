@@ -17,12 +17,14 @@ export function bottomOffset(base: number, buttonWidth: number, right: number): 
   const height = window.innerHeight
   const width = window.innerWidth
   let offset = base
-  for (const element of Array.from(document.querySelectorAll<HTMLElement>(SELECTOR))) {
-    const rect = element.getBoundingClientRect()
-    const visible = rect.width > 0 && rect.height > 0
-    const atBottom = rect.bottom >= height - NEAR_BOTTOM && rect.top < height
-    const underButton = rect.right > width - right - buttonWidth && rect.left < width - right
-    if (visible && atBottom && underButton) offset = Math.max(offset, height - rect.top + GAP)
+  const rects = Array.from(document.querySelectorAll<HTMLElement>(SELECTOR), element => element.getBoundingClientRect())
+    .filter(rect => rect.width > 0 && rect.height > 0 && rect.top < height
+      && rect.right > width - right - buttonWidth && rect.left < width - right)
+    // 由下往上：讓開輸入區之後，圓鈕（高度同寬度）可能正好壓到它上面那一則提示，要再往上讓
+    .sort((a, b) => b.bottom - a.bottom)
+  for (const rect of rects) {
+    const covered = rect.bottom > height - offset - buttonWidth
+    if (rect.bottom >= height - NEAR_BOTTOM || covered) offset = Math.max(offset, height - rect.top + GAP)
   }
   return offset
 }

@@ -15,7 +15,7 @@ import { TranscriptState } from './TranscriptStates'
 import { TranscriptTrack } from './TranscriptTrack'
 import { isStopped, isTalkingOn, stopKind, type Stop, type Transcript } from './transcriptModel'
 import { studentName, type T } from './transcriptText'
-import { anyPending, anyReady, Originals, readTranslatedScenario, studentLang, TranslationBar, TranslationContext } from './translation'
+import { anyPending, anyReady, Originals, readTranslatedScenario, studentLang, TranslationBar, TranslationContext, useShownName } from './translation'
 import { markedMessages } from '../analysis/types'
 
 const REFRESH_MS = 10_000
@@ -56,7 +56,7 @@ export function TeacherTranscriptPage() {
   }
 
   if (missing && isNotFound(activity.error)) return <ActivityGone />
-  const header = <TranscriptHeader transcript={data} backTo={backTo} />
+  const header = <Originals shown={original}><TranscriptHeader transcript={data} backTo={backTo} /></Originals>
   let body
   if (!data) {
     body = resource.error && !retrying && !activity.loading
@@ -92,18 +92,21 @@ export function TeacherTranscriptPage() {
 
 function TranscriptHeader({ transcript, backTo }: { transcript: Transcript | null; backTo: string }) {
   const { t } = useT('teach')
+  const shownName = useShownName()
   const activity = transcript?.activity
+  const title = activity && shownName(activity.title, activity.original_title)
+  const course = activity && shownName(activity.course_name, activity.original_course_name)
   return <header className="teach-head transcript-head">
     <div className="teach-head__title">
       <nav className="teach-head__crumb" aria-label={t('transcript.crumbLabel')}>
         <Link to="/?tab=teach">{t('transcript.crumb.home')}</Link>
-        {activity && <>
-          <span aria-hidden="true"> / </span><Link to={`/teach/courses/${activity.course_id}`}>{activity.course_name}</Link>
-          <span aria-hidden="true"> / </span><Link to={backTo}>{activity.title}</Link>
+        {activity && title && course && <>
+          <span aria-hidden="true"> / </span><Link to={`/teach/courses/${activity.course_id}`} lang={course.lang}>{course.text}</Link>
+          <span aria-hidden="true"> / </span><Link to={backTo} lang={title.lang}>{title.text}</Link>
           <span aria-hidden="true"> / </span><span>{t('transcript.crumb.live')}</span>
         </>}
       </nav>
-      <h1>{activity ? activity.title : t('transcript.title')}</h1>
+      <h1 lang={title?.lang}>{title?.text ?? t('transcript.title')}</h1>
     </div>
     <ButtonLink variant="outline" to={backTo}>{t('transcript.back')}</ButtonLink>
   </header>

@@ -33,7 +33,8 @@ type Props = {
 }
 
 /** The dialogue page's left column for a course activity: 情境 / 老師的資料 / 查一查 (design
- * version 1). 查一查 closes when the activity ends; Alt+K opens it from anywhere on the page.
+ * version 1). 查一查 closes when the activity ends, unless it found something before: that stays
+ * readable, with nothing new to ask. Alt+K opens it from anywhere on the page.
  * On a phone the board keeps only the scenario, and two buttons above the answer box open the
  * same tabs in a sheet from the bottom (V1-14). Without 老師的資料 (試答) its tab, its button and
  * 查一查's pointers to it are left out, and the materials are never read. Words selected in the
@@ -47,6 +48,9 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
   const tabRefs = useRef<Record<SideTab, HTMLButtonElement | null>>({ scenario: null, materials: null, search: null })
   const searchInput = useRef<HTMLInputElement>(null)
   const search = useSoloSearch(activityId)
+  // What was found before can still be read after the end; with nothing found there is nothing to open.
+  const kept = search.current?.outcome === 'results' || Boolean(search.list?.items.some(item => item.outcome === 'results'))
+  const searchClosed = ended && !kept
   const [searchWords, setSearchWords] = useState('')
   const [focusSearch, setFocusSearch] = useState<'input' | 'tab' | null>(null)
   const phone = usePhone()
@@ -62,11 +66,11 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
   useEffect(() => { if (materials) void load() }, [load, materials])
 
   const openSearch = useCallback(() => {
-    if (ended) return
+    if (searchClosed) return
     setTab('search')
-    setFocusSearch('input')
+    setFocusSearch(ended ? 'tab' : 'input')
     if (phone) setDrawer(current => current ?? 'half')
-  }, [ended, phone])
+  }, [ended, searchClosed, phone])
   // On a phone an opened PDF, video or page takes the whole sheet (V1-14c, V1-14e).
   // Only when it opens, not on every change of height: the student may lower it again.
   const sheetOpen = drawer !== null
@@ -89,7 +93,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [openSearch])
-  useEffect(() => { if (ended) setTab(current => current === 'search' ? 'scenario' : current) }, [ended])
+  useEffect(() => { if (searchClosed) setTab(current => current === 'search' ? 'scenario' : current) }, [searchClosed])
 
   /** Selected words, explained (名詞解釋). Focus goes to the tab, not the box: no keyboard comes up
    * over the answer on a phone. */
@@ -107,7 +111,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
   const lookup = canLookUp ? <SelectionLookup studentName={studentName} onLookUp={lookUp} /> : null
 
   const order = (['scenario', 'materials', 'search'] as SideTab[])
-    .filter(id => (id !== 'materials' || materials) && (id !== 'search' || !ended))
+    .filter(id => (id !== 'materials' || materials) && (id !== 'search' || !searchClosed))
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
     if (!step) return
@@ -134,7 +138,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
   const tabs = <div role="tablist" aria-label={t('tabs.label')} className={styles.tabs} onKeyDown={onKeyDown}>
     {tabButton('scenario', t('tabs.scenario'))}
     {materials && tabButton('materials', <>{t('tabs.materials')}{count > 0 && <span className={styles.badge} aria-label={t('tabs.count', { count })}>{count}</span>}</>)}
-    {ended
+    {searchClosed
       ? tabButton('search', <>{t('tabs.search')}<span className={styles.tabLock} aria-label={t('tabs.searchClosed')}><LockIcon /></span></>, true)
       : tabButton('search', <>{t('tabs.search')}{!phone && <kbd className={styles.kbd} aria-label={t('tabs.shortcut')}>Alt K</kbd>}</>)}
   </div>
@@ -150,6 +154,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
     {tab === 'search'
       ? <SearchPanel
         search={search}
+        activityEnded={ended}
         inputRef={searchInput}
         query={searchWords}
         setQuery={setSearchWords}
@@ -185,7 +190,7 @@ export function SoloSide({ activityId, ended, scenario, onTalk, dockSlot, materi
       {materials && <button type="button" className={styles.dockButton} aria-haspopup="dialog" onClick={event => open('materials', event.currentTarget)}>
         <BookIcon />{t('tabs.materials')}{count > 0 && <span className={styles.badge} aria-label={t('tabs.count', { count })}>{count}</span>}
       </button>}
-      {ended
+      {searchClosed
         ? <button type="button" className={styles.dockButton} aria-disabled="true"><SearchIcon />{t('tabs.search')}<span className={styles.tabLock} aria-label={t('tabs.searchClosed')}><LockIcon /></span></button>
         : <button ref={searchButton} type="button" className={styles.dockButton} aria-haspopup="dialog" onClick={event => open('search', event.currentTarget)}><SearchIcon />{t('tabs.search')}</button>}
     </div>

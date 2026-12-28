@@ -13,6 +13,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Literal
@@ -144,21 +145,49 @@ _SPANISH_WORDS = frozenset(
     """el la los las un una unos unas y o pero porque por para que qué si sí de del al en con su sus
     mi mis tu tus se lo le les es son está están esta este esto eso esa ese ser hay yo tú él ella
     ellos nosotros muy más mas también tampoco nunca nadie nada alguien algo todos todo como cómo
-    cuando quien quién creo pienso quiero quiere quieren puedo puede debo debe sería seria estaría
+    cuando quien quién quizá quizás así jamás según aquí allí ahí además creo pienso quiero quiere quieren puedo puede debo debe sería seria estaría
     haría haria tiraría tiraria salvar matar morir vida vidas persona personas gente cinco uno
     palanca bien mal culpa ni aunque entonces""".split()
 )
 _LETTERS = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
 
 
+# Words English borrowed with their accent (plurals and 's aside): no sign of Spanish.
+_BORROWED = frozenset(
+    """appliqué attaché blasé café canapé cliché communiqué consommé coup d'état décor déjà
+    détente début éclair élan élite émigré entrée exposé fiancé fiancée flambé glacé habitué
+    lamé macramé maté matinée mélange ménage naiveté née négligée outré papier-mâché mâché passé
+    pâté précis première protégé protégée purée recherché régime résumé risqué roué sauté séance
+    soirée soufflé touché""".split()
+)
+_ACCENTED = re.compile("[áéíóú]")
+
+
+def _accented_spanish(word: str) -> bool:
+    """An accent Spanish writes, in a word that is neither a name (José) nor one English uses."""
+    base = word.lower().partition("'")[0]
+    return (
+        bool(_ACCENTED.search(base))
+        and not word[0].isupper()
+        and word.lower() not in _BORROWED
+        and base not in _BORROWED
+        and base.removesuffix("s") not in _BORROWED
+    )
+
+
 def _in_the_other_latin_language(text: str, locale: str) -> bool:
     """Whether a text in Latin letters has more common words of Spanish than of English for an
     English reader, or the other way round. Without any it counts as the reader's own, so a class
-    that writes in the teacher's language asks for nothing."""
-    words = [w.lower().replace("’", "'") for w in _LETTERS.findall(text)]
+    that writes in the teacher's language asks for nothing. For an English reader an accented
+    word is Spanish too, so a short "Tienes razón" is not missed."""
+    found = [w.replace("’", "'") for w in _LETTERS.findall(unicodedata.normalize("NFC", text))]
+    words = [w.lower() for w in found]
     english = sum(w in _ENGLISH_WORDS for w in words)
     spanish = sum(w in _SPANISH_WORDS for w in words) + any(c in "¿¡ñÑ" for c in text)
-    return spanish > english if locale == "en" else locale == "es" and english > spanish
+    if locale == "en":
+        spanish += sum(w.lower() not in _SPANISH_WORDS and _accented_spanish(w) for w in found)
+        return spanish > english
+    return locale == "es" and english > spanish
 
 
 # A sentence in Latin letters, for a Chinese reader: fewer words are "OK", a name or a term.

@@ -456,6 +456,9 @@ class SoloActivityProgressView(View):
     title: str
     course_id: str
     course_name: str
+    # The names as the teacher wrote them, where title or course_name shows a translation: for 看原文.
+    original_title: str | None = None
+    original_course_name: str | None = None
     status: Literal["draft", "scheduled", "open", "ended"]
     ends_at: float | None
     generated_at: float
@@ -474,6 +477,9 @@ class TeacherActivityView(View):
     title: str
     course_id: str
     course_name: str
+    # The names as the teacher wrote them, where title or course_name shows a translation: for 看原文.
+    original_title: str | None = None
+    original_course_name: str | None = None
     status: Literal["draft", "scheduled", "open", "ended"]
 
 

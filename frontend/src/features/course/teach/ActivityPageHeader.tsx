@@ -10,10 +10,11 @@ import { useT } from '../../../i18n/useT'
 import { Button, FormError, StatusPill } from '../../../ui'
 import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { OriginalName } from '../reading'
+import { useShownName } from './transcript/translation'
 import { InviteDialog } from './InviteDialog'
 
 type Activity = Pick<components['schemas']['SoloActivityProgressView'],
-  'activity_id' | 'title' | 'course_id' | 'course_name' | 'status' | 'ends_at'>
+  'activity_id' | 'title' | 'course_id' | 'course_name' | 'original_title' | 'original_course_name' | 'status' | 'ends_at'>
 type ActivityView = components['schemas']['ActivityTeacherView']
 
 export function ActivityPageHeader({ activity, current, onEnded }: {
@@ -22,6 +23,9 @@ export function ActivityPageHeader({ activity, current, onEnded }: {
   onEnded(): Promise<void> | void
 }) {
   const { t, locale } = useT('teach')
+  const shownName = useShownName()
+  const title = shownName(activity.title, activity.original_title)
+  const course = shownName(activity.course_name, activity.original_course_name)
   const detail = useLocalizedResource<ActivityView>(`/activities/${activity.activity_id}`)
   // 時間到自己結束時，按鈕要跟著狀態一起換：兩份資料都重讀
   const reloadDetail = detail.reload
@@ -64,10 +68,10 @@ export function ActivityPageHeader({ activity, current, onEnded }: {
         <nav className="teach-head__crumb" aria-label={t('live.breadcrumbLabel')}>
           <Link to={`/teach/courses/${activity.course_id}`}>{t('course.breadcrumb')}</Link>
           <span aria-hidden="true"> / </span>
-          <span>{activity.course_name}</span>
+          <span lang={course.lang}>{course.text}</span>
         </nav>
         <div className="teacher-live__title-row">
-          <h1>{activity.title}</h1>
+          <h1 lang={title.lang}>{title.text}</h1>
           <StatusPill tone={activity.status}>{t(`status.${activity.status}`)}</StatusPill>
         </div>
         <span className="teach-head__meta">{meta}</span>

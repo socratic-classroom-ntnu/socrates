@@ -305,6 +305,16 @@ def _titles(db, activity: Activity, course: Course, account: Account | None) -> 
     )
 
 
+def _original_titles(
+    activity: Activity, course: Course, title: str, course_name: str
+) -> dict[str, str | None]:
+    """The names as the teacher wrote them, where _titles gave a translation: for 看原文."""
+    return {
+        "original_title": activity.title if title != activity.title else None,
+        "original_course_name": course.name if course_name != course.name else None,
+    }
+
+
 def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
     a = _state(row)
     activity = db.get(Activity, row.activity_id)

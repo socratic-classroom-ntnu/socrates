@@ -83,7 +83,13 @@ export function Dialog({ title, eyebrow, onClose, children, footer, description,
   return <div
     className={`dialog dialog--${placement}`}
     style={visible ? { top: visible.top, bottom: 'auto', height: visible.height } : undefined}
-    onMouseDown={event => { if (closeOnBackdrop && !locked && event.target === event.currentTarget) onClose() }}>
+    onMouseDown={event => {
+      if (event.target !== event.currentTarget) return
+      // The press would move the focus to <body>, outside the dialog.
+      event.preventDefault()
+      if (closeOnBackdrop && !locked) onClose()
+      else if (!panel.current?.contains(document.activeElement)) panel.current?.focus()
+    }}>
     <div
       ref={panel}
       role="dialog"

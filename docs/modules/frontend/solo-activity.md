@@ -90,3 +90,4 @@
 - 框的 sandbox 沒有 `allow-top-navigation`，也不能開新分頁（老師選的網頁可以）。
 - 開哪一筆由 `useSoloSearch` 的 `openFound(search, listed, position)` 決定：`listed` 是 `experts`（專家的卡）或 `sources`（其他查詢的結果）。老師試答與「我的練習」走同一套。
 - 活動結束後不再代讀網頁：同一張卡（`FoundCard.tsx`）改成直接連到原文的連結，另開分頁。清單的 `ended`（打開舊紀錄時會重讀）或任何一次 `ACTIVITY_ENDED` 都會讓它切換。
+- 活動結束後，查到過東西的學生仍可打開「查一查」看舊結果（說明「不能再查新的」，搜尋框停用）；從沒查到過的，分頁維持鎖住。

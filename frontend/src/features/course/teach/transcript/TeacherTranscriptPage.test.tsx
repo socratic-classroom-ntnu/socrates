@@ -874,6 +874,22 @@ describe('translating the dialogue', () => {
     expect(within(again).queryByRole('button', { name: '看原文' })).toBeNull()
   })
 
+  test('the eye puts back the title and the course’s name in the heading and the breadcrumb', async () => {
+    const data: Transcript = { ...transcript({ attempt: spanish() }), translations: ready, translation: state({ untranslated_count: 0 }) }
+    data.activity = { ...data.activity, original_title: 'Dilemas de la semana', original_course_name: null }
+    open(() => data, 'zh-Hant')
+    const eye = within(await chat()).getByRole('button', { name: '看原文' })
+    const crumb = within(screen.getByRole('navigation', { name: '頁面路徑' }))
+    expect(screen.getByRole('heading', { level: 1, name: '第三週倫理討論' })).toBeInTheDocument()
+    fireEvent.click(eye)
+    expect(screen.getByRole('heading', { level: 1, name: 'Dilemas de la semana' })).toBeInTheDocument()
+    expect(crumb.getByRole('link', { name: 'Dilemas de la semana' })).toHaveAttribute('href', '/teach/activities/a-1')
+    // Never translated: as it is.
+    expect(crumb.getByRole('link', { name: '科技倫理' })).toBeInTheDocument()
+    fireEvent.click(eye)
+    expect(screen.getByRole('heading', { level: 1, name: '第三週倫理討論' })).toBeInTheDocument()
+  })
+
   test('without an AI connection the original stays and the page says why', async () => {
     open({ ...transcript({ attempt: spanish() }), translations: {}, translation: state({ connected: false }) })
     const c = await chat()

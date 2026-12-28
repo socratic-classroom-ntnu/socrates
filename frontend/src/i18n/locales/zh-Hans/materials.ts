@@ -107,6 +107,7 @@ const materials: Shape<typeof zhHant> = {
     limitBodyAlone: '刚才查过的结果还可以再看。更多想法，可以直接跟苏格拉底聊。',
     history: '刚才查过的',
     ended: '活动已结束：“查一查”已经关闭。',
+    endedKept: '活动已结束：不能再查新的，之前查到的还可以看。',
     unavailable: '目前使用的 AI 连接不支持网络搜索。可以先看老师的资料，或直接跟苏格拉底聊。',
     unavailableAlone: '目前使用的 AI 还没有设置好，或不支持网络搜索，查一查暂时不能用。可以直接跟苏格拉底聊。',
     private: '你查了什么，苏格拉底不会知道。',

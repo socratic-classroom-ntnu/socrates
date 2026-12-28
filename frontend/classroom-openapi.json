@@ -9041,6 +9041,28 @@
             "title": "Generated At",
             "type": "number"
           },
+          "original_course_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Course Name"
+          },
+          "original_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Title"
+          },
           "status": {
             "enum": [
               "draft",
@@ -11360,6 +11382,28 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "original_course_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Course Name"
+          },
+          "original_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Title"
           },
           "status": {
             "enum": [

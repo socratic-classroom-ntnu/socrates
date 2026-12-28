@@ -93,6 +93,8 @@ def test_the_owner_reads_the_whole_conversation(client, tutor):
         "title": "電車難題",
         "course_id": s["course"]["id"],
         "course_name": s["course"]["name"],
+        "original_title": None,
+        "original_course_name": None,
         "status": "open",
     }
     assert body["student"]["display_name"] == "student同學"

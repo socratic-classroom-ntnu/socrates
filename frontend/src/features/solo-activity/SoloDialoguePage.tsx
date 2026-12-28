@@ -12,11 +12,11 @@ import { SoloColumns } from './SoloColumns'
 import { composerShown, SoloComposer } from './SoloComposer'
 import { SoloProgress } from './SoloProgress'
 import { SoloSide } from './SoloSide'
-import { readSoloDraft, soloDraftKey } from './soloDraft'
+import { readSoloDraft, soloDraftKey, unsentSoloDraft } from './soloDraft'
 import { SoloTimeline } from './SoloTimeline'
 import { UnsentText } from './UnsentText'
 import { usePhone } from './materials/usePhone'
-import { can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
+import { AFTER_SUMMARY_STATES, can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
 import type { VoiceSaid } from './voice/useSoloVoice'
 import { VoiceMode } from './voice/VoiceMode'
@@ -162,7 +162,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
       const notFound = gone || (activity.error instanceof ApiError && activity.error.status === 404)
       return <main className="solo-dialogue solo-dialogue--message">
         <h1>{notFound ? t('activity.notFound') : errorMessage(t, activity.error)}</h1>
-        {gone && view && <UnsentText text={readSoloDraft(soloDraftKey(view.id, view.scenario_index))} />}
+        {gone && view && <UnsentText text={unsentSoloDraft(view, view.state === 'reflecting' ? 'final' : AFTER_SUMMARY_STATES.includes(view.state) ? 'after' : 'composer')} />}
         <ButtonLink variant="outline" to="/">{t('activity.home')}</ButtonLink>
       </main>
     }
@@ -235,6 +235,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     } finally {
       window.clearTimeout(saveCheck.current)
       sendInFlight.current = false
+      // Only this send may fall back on it: for any later action it is an old state of the attempt.
+      savedView.current = null
       setSavedEarly(false)
       setPendingStudent(null)
     }

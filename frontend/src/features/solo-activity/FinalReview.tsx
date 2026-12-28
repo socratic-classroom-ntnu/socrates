@@ -4,6 +4,7 @@ import type { components } from '../../contract/classroomTypes'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import { answerExcess, AnswerTooLong } from './answerLimit'
+import { clearSoloDraft, dropSentSoloDraft, soloDraftKey, writeSoloDraft } from './soloDraft'
 import { AFTER_SUMMARY_STATES, can, type SoloAction, type SoloAttemptView } from './soloView'
 import { onPhone } from './SoloTimeline'
 import { UnsentText } from './UnsentText'
@@ -78,6 +79,8 @@ function FinalBar({ view, pending, perform }: Props) {
 
 function FinalCheck({ view, summary, pending, perform }: Props & { summary: FinalSummary }) {
   const { t } = useT('solo')
+  // Kept as a draft like the answer box's: the page may be replaced as a whole (activity deleted).
+  const draftKey = soloDraftKey(view.id, view.scenario_index, 'final')
   const [revising, setRevising] = useState(false)
   const [text, setText] = useState('')
   const sentence = text.trim()
@@ -89,9 +92,15 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
   async function sendRevision() {
     if (!sentence || tooLong) return
     if (await perform('continue_reflection', { text: sentence })) {
+      dropSentSoloDraft(draftKey, sentence)
       setRevising(false)
       setText('')
     }
+  }
+
+  // Right after all: a sentence begun against this summary is not coming back.
+  async function confirm() {
+    if (await perform('submit_reflection', { summary_digest: view.final_digest })) clearSoloDraft(draftKey)
   }
 
   return <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
@@ -114,7 +123,10 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
           aria-describedby={tooLong ? 'solo-final-limit' : undefined}
           placeholder={t('final.revisePlaceholder')}
           disabled={pending}
-          onChange={event => setText(event.target.value)}
+          onChange={event => {
+            setText(event.target.value)
+            writeSoloDraft(draftKey, event.target.value)
+          }}
         />
         <AnswerTooLong text={text} id="solo-final-limit" />
         {view.final_revised && <p className="solo-final__last">{t('final.lastChance')}</p>}
@@ -129,7 +141,7 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
         {canRevise && <button className="solo-secondary" type="button" disabled={pending} onClick={() => setRevising(true)}>
           {t('final.revise')}
         </button>}
-        {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void perform('submit_reflection', { summary_digest: view.final_digest }) }}>
+        {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void confirm() }}>
           {t('final.confirm')}
         </button>}
       </div>}
@@ -178,6 +190,7 @@ function FinalDone({ view, finished, pending, perform }: Props) {
  * What is said here changes neither the summary above nor any confirmed view. */
 function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' | 'pending' | 'perform'> & { focus: boolean }) {
   const { t } = useT('solo')
+  const draftKey = soloDraftKey(view.id, view.scenario_index, 'after')
   const [text, setText] = useState('')
   const [sent, setSent] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
@@ -197,7 +210,8 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
     setSent(sentence)
     setText('')
     const done = await perform('talk_after_summary', { text: sentence })
-    if (!done) setText(sentence)
+    if (done) dropSentSoloDraft(draftKey, sentence)
+    else setText(sentence)
     setSent(null)
   }
 
@@ -243,7 +257,10 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
         aria-describedby={tooLong ? 'solo-after-limit' : undefined}
         placeholder={t('after.placeholder')}
         disabled={pending}
-        onChange={event => setText(event.target.value)}
+        onChange={event => {
+          setText(event.target.value)
+          writeSoloDraft(draftKey, event.target.value)
+        }}
         onKeyDown={event => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send() }
         }}

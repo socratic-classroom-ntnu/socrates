@@ -33,3 +33,30 @@ test('only the message that arrived is no longer unsent', () => {
   forgetSoloSent(said('會'))
   expect(unsentSoloDraft(said('會'))).toBe('會')
 })
+
+describe('where the browser has less to offer', () => {
+  const before = globalThis.crypto
+  const offer = (value: unknown) => { Object.defineProperty(globalThis, 'crypto', { configurable: true, value }) }
+  afterEach(() => { offer(before); forgetSoloSent(said()) })
+
+  test.each([
+    ['plain http: getRandomValues only', { getRandomValues: (bytes: Uint8Array) => bytes.map(() => Math.floor(Math.random() * 256)) }],
+    ['one that throws', { randomUUID: () => { throw new Error('no') } }],
+    ['no crypto at all', undefined],
+  ])('%s: a message still gets its own long id', (_, value) => {
+    offer(value)
+    const id = soloSendId(said(), '會')
+    expect(id).toMatch(/^[0-9a-f]{32}$/)
+    expect(soloSendId(said(), '會')).toBe(id)
+    expect(soloSendId(said('會'), '會')).not.toBe(id)
+  })
+
+  test('nothing can be saved: it is sent all the same, and again under the same id', () => {
+    jest.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('full') })
+    jest.spyOn(localStorage, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+    expect(soloSendId(said(), '會')).toBe('id-1')
+    expect(soloSendId(said(), '會')).toBe('id-1')
+    expect(soloArrived(said('會'))).toBe('會')
+    expect(soloSendId(said('會'), '會')).toBe('id-2')
+  })
+})

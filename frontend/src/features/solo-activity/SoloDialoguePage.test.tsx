@@ -3361,3 +3361,21 @@ test('a message that never arrived stays after the connection is back, and goes 
   await waitFor(() => expect(ids).toEqual(['id-1', 'id-1']))
   jest.mocked(crypto.randomUUID).mockRestore()
 })
+
+test('opened over plain http, where crypto.randomUUID does not exist, a message is still sent', async () => {
+  const before = globalThis.crypto
+  Object.defineProperty(globalThis, 'crypto', { configurable: true, value: { getRandomValues: (bytes: Uint8Array) => bytes.fill(7) } })
+  try {
+    const calls = await sendFrom({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': dialogueAttempt,
+      'POST /solo/attempts/attempt-1/send_message': { ...dialogueAttempt, messages: [...dialogueAttempt.messages,
+        { id: 'm-3', scenario_index: 0, role: 'student', text: '區網也要能送。', created_at: 3 }] },
+    }, '區網也要能送。')
+    expect(calls.find(call => call.key.startsWith('POST'))?.body).toEqual({ text: '區網也要能送。', send_id: '07'.repeat(16) })
+    await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
+    expect(screen.getByText('區網也要能送。', { selector: 'p' })).toBeInTheDocument()
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', { configurable: true, value: before })
+  }
+})

@@ -199,9 +199,9 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     setStatusMessage(null)
     setPendingAction(action)
     setLost(null)
-    // Only a message needs it: any other action done twice is refused by the state it left.
-    const sent = typeof body?.text === 'string' ? { ...body, send_id: soloSendId(view!, body.text) } : body
     try {
+      // Only a message needs it: any other action done twice is refused by the state it left.
+      const sent = typeof body?.text === 'string' ? { ...body, send_id: soloSendId(view!, body.text) } : body
       const next = await api(`/solo/attempts/${view!.id}/${action}`, 'POST', sent) as SoloAttemptView
       setView(next)
       return true

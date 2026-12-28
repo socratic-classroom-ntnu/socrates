@@ -31,6 +31,9 @@ export function clearSoloDraft(key: string) {
  * left, reloaded or cut off before the answer comes. */
 type Sent = { id: string; scenario_index: number; text: string; stored: number }
 
+// Where the browser keeps nothing, for as long as the page is open.
+const unsaved = new Map<string, Sent>()
+
 const sentKey = (attemptId: string) => `solo:draft:${attemptId}:sent`
 
 /** How many times the student has this message stored in the current scenario. */
@@ -39,12 +42,26 @@ function stored(view: Place, text: string): number {
 }
 
 function lastSent(view: Place): Sent | null {
+  let sent = unsaved.get(view.id) ?? null
   try {
-    const sent = JSON.parse(window.localStorage.getItem(sentKey(view.id)) ?? 'null') as Sent | null
-    return sent?.scenario_index === view.scenario_index ? sent : null
+    sent ??= JSON.parse(window.localStorage.getItem(sentKey(view.id)) ?? 'null') as Sent | null
   } catch {
-    return null
+    // Unreadable: as if nothing had been sent.
   }
+  return sent?.scenario_index === view.scenario_index ? sent : null
+}
+
+/** 32 random characters or a UUID (the server takes up to 64). crypto.randomUUID is only there on
+ * https and localhost; a school may open the site over plain http by its LAN address. */
+function newSendId(): string {
+  const source = globalThis.crypto as Partial<Crypto> | undefined
+  try {
+    if (source?.randomUUID) return source.randomUUID()
+    if (source?.getRandomValues) return Array.from(source.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+  } catch {
+    // Below: it only has to differ from the other messages of this attempt.
+  }
+  return Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
 }
 
 /** Call right before sending `text`: the id to send it under. The same id when this message was
@@ -53,11 +70,13 @@ function lastSent(view: Place): Sent | null {
 export function soloSendId(view: Place, text: string): string {
   const last = lastSent(view)
   if (last && last.text === text && stored(view, text) <= last.stored) return last.id
-  const sent: Sent = { id: crypto.randomUUID(), scenario_index: view.scenario_index, text, stored: stored(view, text) }
+  const sent: Sent = { id: newSendId(), scenario_index: view.scenario_index, text, stored: stored(view, text) }
   try {
     window.localStorage.setItem(sentKey(view.id), JSON.stringify(sent))
+    unsaved.delete(view.id)
   } catch {
-    // Draft persistence must never block the conversation UI.
+    // Sent all the same; sent again from this page, it still goes under this id.
+    unsaved.set(view.id, sent)
   }
   return sent.id
 }
@@ -70,6 +89,7 @@ export function soloArrived(view: Place): string | null {
 
 /** Seen as stored: the same words written from now on are a new message. */
 export function forgetSoloSent(view: Place) {
+  unsaved.delete(view.id)
   try {
     window.localStorage.removeItem(sentKey(view.id))
   } catch {

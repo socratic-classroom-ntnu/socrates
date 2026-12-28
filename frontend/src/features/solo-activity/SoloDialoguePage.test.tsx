@@ -407,7 +407,7 @@ test('the first answer posts send_message with only the text', async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
 
   expect(calls.filter(call => call.key.startsWith('POST'))).toEqual([
-    { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '主動介入和不介入不一樣。' } },
+    { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '主動介入和不介入不一樣。', send_id: expect.any(String) } },
   ])
 })
 
@@ -1527,7 +1527,7 @@ test('quick option is single-select, cancellable, and sends revise_hint', async 
 
   await waitFor(() => expect(calls).toContainEqual({
     key: 'POST /solo/attempts/attempt-1/send_message',
-    body: { text: '我在意的是那個人是不是因為我才死的。', revise_hint: 'reason' },
+    body: { text: '我在意的是那個人是不是因為我才死的。', revise_hint: 'reason', send_id: expect.any(String) },
   }))
 })
 
@@ -1563,7 +1563,7 @@ test('changed mind is only a hint: no new stance to pick', async () => {
   fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
   await waitFor(() => expect(calls).toContainEqual({
     key: 'POST /solo/attempts/attempt-1/send_message',
-    body: { text: '我發現不行動也是選擇。', revise_hint: 'changed_mind' },
+    body: { text: '我發現不行動也是選擇。', revise_hint: 'changed_mind', send_id: expect.any(String) },
   }))
 })
 
@@ -1594,8 +1594,8 @@ test('a later revision starts with no quick option carried over', async () => {
   fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
   await waitFor(() => expect(sends).toHaveLength(2))
   expect(calls.filter(call => call.key === 'POST /solo/attempts/attempt-1/send_message').map(call => call.body)).toEqual([
-    { text: '我發現不行動也是選擇。', revise_hint: 'changed_mind' },
-    { text: '其實是條件不對。' },
+    { text: '我發現不行動也是選擇。', revise_hint: 'changed_mind', send_id: expect.any(String) },
+    { text: '其實是條件不對。', send_id: expect.any(String) },
   ])
 })
 
@@ -2120,7 +2120,7 @@ describe('Enter in the answer box (fb003)', () => {
   test('Enter sends the message', async () => {
     const { calls, box } = await openBox()
     await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }) })
-    expect(sendCalls(calls)).toEqual([{ key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '我覺得沒有行動也算一種選擇。' } }])
+    expect(sendCalls(calls)).toEqual([{ key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '我覺得沒有行動也算一種選擇。', send_id: expect.any(String) } }])
   })
 
   test('Shift+Enter starts a new line instead of sending', async () => {
@@ -2196,7 +2196,7 @@ test('不太對 asks for one sentence before the summary is written again', asyn
   fireEvent.click(send)
   await waitFor(() => expect(calls).toContainEqual({
     key: 'POST /solo/attempts/attempt-1/continue_reflection',
-    body: { text: '我其實有猶豫' },
+    body: { text: '我其實有猶豫', send_id: expect.any(String) },
   }))
   expect(await screen.findByRole('button', { name: '對，確認' })).toBeEnabled()
 })
@@ -2791,7 +2791,7 @@ describe('on an iPhone the microphone stays open (#283)', () => {
       act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['這是我的理由。', true], ['再說下一句。', false]) }))
       expect(box()).toHaveValue('再說下一句。')
       expect(calls.filter(call => call.key.startsWith('POST'))).toEqual([
-        { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '這是我的理由。' } },
+        { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '這是我的理由。', send_id: expect.any(String) } },
       ])
     })
 
@@ -3314,4 +3314,50 @@ describe('on a phone the 老師的資料／查一查 buttons are there in every 
     fireEvent.click(within(dock).getByRole('button', { name: /老師的資料/ }))
     expect(await screen.findByRole('dialog', { name: '老師的資料與查一查' })).toBeInTheDocument()
   })
+})
+
+test('cut off right after sending, for a while: once back, the message that arrived leaves the box and is no failure', async () => {
+  let online = true
+  let stored = false
+  const down = () => new ApiError(0, 'Network Error')
+  const calls = await sendFrom({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': () => {
+      if (!online) throw down()
+      return stored ? { ...dialogueAttempt, messages: [...dialogueAttempt.messages,
+        { id: 'm-3', scenario_index: 0, role: 'student', text: '斷線前其實送到了。', created_at: 3 },
+        { id: 'm-4', scenario_index: 0, role: 'tutor', text: '我收到了。', created_at: 4 }] } : dialogueAttempt
+    },
+    'POST /solo/attempts/attempt-1/send_message': () => { stored = true; online = false; throw down() },
+  }, '斷線前其實送到了。')
+  expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+  expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('斷線前其實送到了。')
+
+  online = true
+  await act(async () => { window.dispatchEvent(new Event('online')) })
+  expect(await screen.findByText('我收到了。')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).toBeNull()
+  await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
+  expect(calls.filter(call => call.key.startsWith('POST'))).toHaveLength(1)
+})
+
+test('a message that never arrived stays after the connection is back, and goes again under the same id', async () => {
+  let online = false
+  const ids: unknown[] = []
+  let next = 0
+  jest.spyOn(crypto, 'randomUUID').mockImplementation(() => `id-${++next}` as ReturnType<typeof crypto.randomUUID>)
+  await sendFrom({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': () => { if (!online && ids.length) throw new ApiError(0, 'Network Error'); return dialogueAttempt },
+    'POST /solo/attempts/attempt-1/send_message': (body: { send_id?: string }) => { ids.push(body.send_id); throw new ApiError(0, 'Network Error') },
+  }, '這句真的沒送到。')
+  await screen.findByRole('alert')
+  online = true
+  await act(async () => { window.dispatchEvent(new Event('online')) })
+  expect(screen.getByRole('alert')).toBeInTheDocument()
+  const box = screen.getByLabelText('回答蘇格拉底')
+  expect(box).toHaveValue('這句真的沒送到。')
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
+  await waitFor(() => expect(ids).toEqual(['id-1', 'id-1']))
+  jest.mocked(crypto.randomUUID).mockRestore()
 })

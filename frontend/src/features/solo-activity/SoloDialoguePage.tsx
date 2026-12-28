@@ -12,9 +12,10 @@ import { SoloColumns } from './SoloColumns'
 import { composerShown, SoloComposer } from './SoloComposer'
 import { SoloProgress } from './SoloProgress'
 import { SoloSide } from './SoloSide'
-import { readSoloDraft, soloDraftKey } from './soloDraft'
+import { soloSendId, unsentSoloDraft } from './soloDraft'
 import { SoloTimeline } from './SoloTimeline'
 import { UnsentText } from './UnsentText'
+import { focusAnswer, useStepFocus } from './useStepFocus'
 import { usePhone } from './materials/usePhone'
 import { can, currentScenario, isDeletedPracticeActivity, REVIEW_STATES, type SoloAction, type SoloActivityView, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
 import { ViewpointCard } from './ViewpointCard'
@@ -22,6 +23,7 @@ import type { VoiceSaid } from './voice/useSoloVoice'
 import { VoiceMode } from './voice/VoiceMode'
 
 const SAVE_CHECK_MS = 1000
+const LOST_CHECK_MS = 3000
 // setTimeout holds a signed 32-bit delay; a later end time is checked again when the page reloads.
 const MAX_TIMER_MS = 2 ** 31 - 1
 const WAITING_STATES: ReadonlyArray<SoloAttemptView['state']> = ['awaiting_tutor', 'awaiting_reflection_prompt', 'awaiting_after_summary']
@@ -74,11 +76,6 @@ export interface SoloDialogueFrame {
 
 type Framed = { attempt: SoloAttemptView }
 
-/** 查一查's 回到對話，告訴蘇格拉底: the answer box, when there is one now. */
-function focusAnswer() {
-  document.getElementById('solo-answer')?.focus()
-}
-
 export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) {
   const { t } = useT('solo')
   // fb023: 從挑題視窗開始，但這題還有沒聊完的對話，後端把學生帶回那一段（resumed）。
@@ -97,6 +94,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const loaded = attempt.data ? (frame ? (attempt.data as Framed).attempt : attempt.data as SoloAttemptView) : null
   const [view, setView] = useState<SoloAttemptView | null>(null)
   const [actionError, setActionError] = useState<unknown>(null)
+  // An action whose answer was lost while the attempt could not be read either.
+  const [lost, setLost] = useState<{ before: SoloAttemptView; body?: Record<string, unknown> } | null>(null)
   const [pendingStudent, setPendingStudent] = useState<{ text: string; first: boolean } | null>(null)
   const [pendingAction, setPendingAction] = useState<SoloAction | null>(null)
   const [voiceSlot, setVoiceSlot] = useState<HTMLDivElement | null>(null)
@@ -138,6 +137,26 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     return () => window.clearInterval(timer)
   }, [attempt, frame?.still, pendingAction, view])
 
+  // Cut off for longer than a moment: once the attempt can be read again, it says whether the action
+  // arrived. If it did, it is no failure; if not, the text is still there to be sent.
+  useEffect(() => {
+    if (!lost) return
+    let live = true
+    const read = async () => {
+      const now = await (api(`/solo/attempts/${lost.before.id}`) as Promise<SoloAttemptView>).catch(() => null)
+      if (!live || !now) return
+      setLost(null)
+      setView(now)
+      if (arrived(lost.before, now, lost.body)) setActionError(null)
+    }
+    const timer = window.setInterval(() => { void read() }, LOST_CHECK_MS)
+    const online = () => { void read() }
+    window.addEventListener('online', online)
+    return () => { live = false; window.clearInterval(timer); window.removeEventListener('online', online) }
+  }, [lost])
+
+  useStepFocus(view)
+
   // history state 裡的 attemptId 可能已經不在（被移出課程、換了帳號）：等活動回來確認它就是這個活動的 attempt，才算不見了。
   const attemptConfirmed = frame || (activity.data != null && activity.data.attempt?.id === attemptId)
   const missingAttempt = (attemptConfirmed && attemptGone(attempt.error)) || attemptGone(actionError)
@@ -162,7 +181,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
       const notFound = gone || (activity.error instanceof ApiError && activity.error.status === 404)
       return <main className="solo-dialogue solo-dialogue--message">
         <h1>{notFound ? t('activity.notFound') : errorMessage(t, activity.error)}</h1>
-        {gone && view && <UnsentText text={readSoloDraft(soloDraftKey(view.id, view.scenario_index))} />}
+        {gone && view && <UnsentText text={unsentSoloDraft(view)} />}
         <ButtonLink variant="outline" to="/">{t('activity.home')}</ButtonLink>
       </main>
     }
@@ -179,8 +198,11 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     setActionError(null)
     setStatusMessage(null)
     setPendingAction(action)
+    setLost(null)
+    // Only a message needs it: any other action done twice is refused by the state it left.
+    const sent = typeof body?.text === 'string' ? { ...body, send_id: soloSendId(view!, body.text) } : body
     try {
-      const next = await api(`/solo/attempts/${view!.id}/${action}`, 'POST', body) as SoloAttemptView
+      const next = await api(`/solo/attempts/${view!.id}/${action}`, 'POST', sent) as SoloAttemptView
       setView(next)
       return true
     } catch (error) {
@@ -193,9 +215,12 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
         setStatusMessage(t('statusUpdated'))
       } else if (!(error instanceof ApiError) || error.status === 0) {
         // The answer was lost, not necessarily the action. Only what the server has now can tell;
-        // while it cannot be read either, the action counts as not done and the text stays.
-        const now = await (api(`/solo/attempts/${view!.id}`) as Promise<SoloAttemptView>).catch(() => savedView.current)
+        // while it cannot be read either, the action counts as not done, the text stays, and the
+        // effect above goes on asking.
+        const read = await (api(`/solo/attempts/${view!.id}`) as Promise<SoloAttemptView>).catch(() => null)
+        const now = read ?? savedView.current
         if (now) setView(now)
+        if (!read) setLost({ before: view!, body })
         if (now && arrived(view!, now, body)) return true
         setActionError(error)
       } else {
@@ -364,7 +389,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
           </>}
         {ended && <p className="solo-ended" role="status">{t('dialogue.ended')}</p>}
         {/* The answer box is gone; what was still in it stays readable, to copy (FinalReview keeps its own). */}
-        {ended && !REVIEW_STATES.includes(view.state) && <UnsentText text={readSoloDraft(soloDraftKey(view.id, view.scenario_index))} />}
+        {ended && !REVIEW_STATES.includes(view.state) && <UnsentText text={unsentSoloDraft(view)} />}
         {statusMessage && <p className="solo-action-status" role="status">{statusMessage}</p>}
         {actionError && <p className="solo-action-error" role="alert">{errorMessage(t, actionError, 'solo')}</p>}
       </section>

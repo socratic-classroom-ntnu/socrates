@@ -100,7 +100,7 @@ const attemptId = 'attempt-1'
 
 const soloActivity = {
   activity_id: 'a-open', title: '第三週倫理討論', course_id: 'c-1', course_name: '哲學導論', status: 'open',
-  ends_at: now + 3 * DAY,
+  starts_at: now - DAY, ends_at: now + 3 * DAY,
   attempt: {
     id: attemptId, state: 'in_dialogue', scenario_index: 0, current_turn: 2, review_status: 'not_started',
     progress: [{ index: 0, status: 'in_dialogue' }],

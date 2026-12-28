@@ -171,7 +171,7 @@ describe('O10: talking on after the confirmed final summary', () => {
     fireEvent.change(screen.getByLabelText('你還想聊什麼？'), { target: { value: '  我還是覺得很難選 ' } })
     fireEvent.click(screen.getByRole('button', { name: '送出' }))
     await waitFor(() => expect(calls).toContainEqual({
-      key: 'POST /solo/attempts/attempt-1/talk_after_summary', body: { text: '我還是覺得很難選' },
+      key: 'POST /solo/attempts/attempt-1/talk_after_summary', body: { text: '我還是覺得很難選', send_id: expect.any(String) },
     }))
     const talk = await screen.findByRole('region', { name: '再聊聊' })
     expect(within(talk).getByText('最讓你放不下的是哪一點？')).toBeInTheDocument()

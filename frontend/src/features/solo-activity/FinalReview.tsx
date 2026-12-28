@@ -6,7 +6,9 @@ import { ButtonLink } from '../../ui'
 import { answerExcess, AnswerTooLong } from './answerLimit'
 import { AFTER_SUMMARY_STATES, can, type SoloAction, type SoloAttemptView } from './soloView'
 import { onPhone } from './SoloTimeline'
+import { forgetSoloSent, soloArrived } from './soloDraft'
 import { UnsentText } from './UnsentText'
+import { CARD_ID } from './useStepFocus'
 
 type ExportView = components['schemas']['SoloAttemptExportView']
 
@@ -94,7 +96,7 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
     }
   }
 
-  return <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
+  return <section ref={cardRef} id={CARD_ID} tabIndex={-1} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
     <header>
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div>
@@ -191,6 +193,13 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
   const waiting = (view.state === 'awaiting_after_summary' || sent !== null || retrying) && !offerRetry
   // Only right after 再聊聊 was pressed: a reload must not raise a phone's keyboard by itself.
   useEffect(() => { if (focus) box.current?.focus() }, [focus])
+  // Put back when its answer was lost, and stored after all: not to be sent again.
+  useEffect(() => {
+    const arrived = pending ? null : soloArrived(view)
+    if (arrived === null) return
+    forgetSoloSent(view)
+    setText(current => current.trim() === arrived ? '' : current)
+  }, [pending, view])
 
   async function send() {
     if (!sentence || tooLong) return

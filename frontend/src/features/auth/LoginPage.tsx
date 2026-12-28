@@ -104,6 +104,8 @@ export function LoginPage() {
         setIssues({})
         signIn(await api('/auth/register', 'POST', {
           username: name, email: email.trim(), password, account_role: studentOnly ? 'student' : role,
+          // 學生驗證完直接到原本要去的活動或課程，在別的瀏覽器打開信也一樣
+          ...((studentOnly || role === 'student') && next !== '/' && { next }),
         }))
       } else if (mode === 'forgot') {
         await api('/auth/forgot-password', 'POST', { email })

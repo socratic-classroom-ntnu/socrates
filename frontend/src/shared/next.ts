@@ -25,6 +25,12 @@ export function safeNext(raw: string | null): string {
   return raw
 }
 
+/** 網址上帶著站內目的地；沒有（或不安全）就是空字串。 */
+export function nextParam(next: string): string {
+  const safe = safeNext(next)
+  return safe === '/' ? '' : 'next=' + encodeURIComponent(safe)
+}
+
 export function loginPath(pathname: string, search = '', hash = ''): string {
   return '/login?next=' + encodeURIComponent(deepLink(pathname, search, hash))
 }

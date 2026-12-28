@@ -27,6 +27,7 @@ from app.modules.identity_access.contracts import (
     ResetRequest,
     SignedOutView,
     TokenRequest,
+    VerificationMailRequest,
     VerificationMailView,
     VerificationStatusView,
     VerifiedView,
@@ -237,7 +238,7 @@ def verify(body: TokenRequest, request: Request):
     response_model=VerificationMailView,
     response_model_exclude_unset=True,
 )
-def verification_email(body: MailRequest, request: Request):
+def verification_email(body: VerificationMailRequest, request: Request):
     auth_limit(request, "mail")
     with transaction() as db:
         current, _ = account(db, request, True, False)
@@ -253,6 +254,7 @@ def verification_email(body: MailRequest, request: Request):
         email,
         "verify",
         expected_account_id=account_id,
+        next_path=body.next,
     )
 
 

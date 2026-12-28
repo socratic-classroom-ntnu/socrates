@@ -98,10 +98,11 @@ export function useSoloSearch(activityId: string): SoloSearchState {
     }).then(found => {
       if (controller.signal.aborted) return
       setCurrent(found)
+      // The same question again comes back as the search already listed: not counted or listed twice.
       setList(before => before && {
         ...before,
-        used: before.used + (found.counted ? 1 : 0),
-        items: [found, ...before.items],
+        used: before.used + (found.counted && !before.items.some(item => item.id === found.id) ? 1 : 0),
+        items: [found, ...before.items.filter(item => item.id !== found.id)],
       })
     }, error => {
       if (controller.signal.aborted) return

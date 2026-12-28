@@ -128,7 +128,7 @@ def test_each_practice_topic_has_its_own_limit_across_starting_again(client, pro
 
     replies += [SCREEN, FOUND]
     assert search(client, again["activity_id"], kind="news").status_code == 201
-    used_up = search(client, again["activity_id"], kind="news")
+    used_up = search(client, again["activity_id"], kind="opposing")
     assert used_up.status_code == 429 and used_up.json()["detail"] == "SOLO_SEARCH_LIMIT"
     assert searches(client, again["activity_id"])["used"] == SEARCH_LIMIT
 

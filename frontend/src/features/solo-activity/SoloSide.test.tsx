@@ -304,6 +304,21 @@ test('a failed search keeps the words and can be tried again', async () => {
   expect(typedApi).toHaveBeenCalledTimes(2)
 })
 
+test('the same question again shows its result at once and is listed and counted once', async () => {
+  // The last search but one is used: counted twice, it would close 查一查.
+  routes({ '/activities/a-1/materials': { items }, '/solo/activities/a-1/searches': { limit: 10, used: 9, items: [found({ query: '例子', counted: true })] } })
+  jest.mocked(typedApi).mockResolvedValue(found({ query: '例子', counted: true }) as never)
+  show()
+  searchTab()
+  await screen.findByRole('button', { name: /例子.*1 筆/ })
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '例子' } })
+  fireEvent.click(screen.getByRole('button', { name: '查' }))
+  expect(await screen.findByRole('button', { name: /The Moral Machine/ })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '回到查一查' }))
+  expect(await screen.findAllByRole('button', { name: /例子.*1 筆/ })).toHaveLength(1)
+  expect(screen.getByRole('searchbox')).toBeEnabled()
+})
+
 test('once the limit is used up only what was found stays', async () => {
   routes({
     '/activities/a-1/materials': { items },

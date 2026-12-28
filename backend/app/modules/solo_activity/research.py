@@ -33,12 +33,18 @@ and searches that found nothing are kept but not counted, failures are not kept.
 activity; in 我的練習 it is per topic (_counted_activities): starting a topic again, or deleting
 its dialogue, does not give its searches back. 我的練習 searches on the 系統 AI, the owner of its
 private course. The tutor never sees any of it, and neither does the teacher.
+
+The same question asked again by the same account (_asked: direction, words, scenario, language and
+the search it follows up) is answered with what was kept (_remembered): no AI, not counted, also
+with the limit used up. Another account's searches are never used. Nothing found is searched again.
 """
 
 from __future__ import annotations
 
 import asyncio
 import functools
+import hashlib
+import json
 import re
 import time
 import unicodedata
@@ -121,6 +127,8 @@ PREVIOUS_SUMMARY = 600
 HOURLY = 30
 # Found pages opened on the site, per student per hour: each one is fetched by the server.
 PAGES_HOURLY = 60
+# The outcomes that answer the same question again; one that found nothing may find something later.
+REMEMBERED = ("results", "declined", "off_topic")
 
 
 # ---- Tx1 ---------------------------------------------------------------------------------------
@@ -193,6 +201,83 @@ def _scenario(db: Session, activity_id: str, account_id: str, revision: Activity
     return str((revision.content or {}).get("scenario", ""))
 
 
+def _remembered_in(activity: Activity, course: Course) -> Any:
+    """The activities whose kept searches may answer this one: itself; in 我的練習, every start of
+    the same topic; in 先試一次, the teacher's other trials (_asked tells the question). A deleted
+    dialogue's are not brought back."""
+    mine = course.practice_account_id is not None
+    same_topic = Activity.bank_item_id == activity.bank_item_id
+    if course.practice_kind == course_service.PRACTICE_DIALOGUE and mine and activity.bank_item_id:
+        others = [same_topic]
+    elif course.practice_kind == course_service.PRACTICE_TRIAL and mine:
+        others = []
+    else:
+        return [activity.id]
+    return select(Activity.id).where(
+        Activity.course_id == course.id, Activity.deleted.is_(False), *others
+    )
+
+
+def _origin(row: SoloSearch) -> str:
+    """The search a copy was made from; its own id otherwise."""
+    return str((row.result or {}).get("origin") or row.id)
+
+
+def _asked(body: SoloSearchBody, before: SoloSearch | None, *read: str) -> str:
+    """What makes two searches the same question: the direction, the words (spacing, width and case
+    aside), the search followed up, and what the student ``read`` then (title, scenario, language).
+    Kept in result["asked"]; searches kept before it have none and are never used again."""
+    words = " ".join(unicodedata.normalize("NFKC", body.query).casefold().split())
+    parts = [body.kind, words, _origin(before) if before is not None else "", *read]
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()
+
+
+def _remembered(
+    db: Session, account: Account, activity: Activity, course: Course, asked: str
+) -> SoloSearch | None:
+    """This account's own kept search of the same question, this activity's before another's."""
+    rows = db.scalars(
+        select(SoloSearch)
+        .where(
+            SoloSearch.activity_id.in_(_remembered_in(activity, course)),
+            SoloSearch.account_id == account.id,
+            SoloSearch.outcome.in_(REMEMBERED),
+        )
+        .order_by((SoloSearch.activity_id == activity.id).desc(), SoloSearch.created_at.desc())
+    )
+    return next((row for row in rows if (row.result or {}).get("asked") == asked), None)
+
+
+def _again(
+    db: Session, kept: SoloSearch, activity: Activity, query: str, locale: str, at: float
+) -> dict[str, Any]:
+    """A kept search as the answer: itself in its own activity, a copy (not counted) in another.
+    老師的資料 is matched again, against what this activity shows now."""
+    materials = _visible_materials(db, activity.id)
+    matched = None
+    if kept.outcome == "results":
+        terms = kept.result.get("search_terms", "")
+        matched = match_material(list(materials.values()), terms, query)
+    material = {"material_id": matched["material_id"]} if matched else None
+    if kept.activity_id == activity.id:
+        if material is not None:
+            kept.result = {**kept.result, "material": material}
+        return view(kept, locale, materials)
+    copy = SoloSearch(
+        activity_id=activity.id,
+        account_id=kept.account_id,
+        kind=kept.kind,
+        query=query,
+        outcome=kept.outcome,
+        counted=False,
+        result={**kept.result, "material": material, "origin": _origin(kept)},
+        created_at=at,
+    )
+    db.add(copy)
+    db.flush()
+    return view(copy, locale, materials)
+
+
 def prepare(
     db: Session, account: Account, activity_id: str, body: SoloSearchBody, at: float
 ) -> dict[str, Any]:
@@ -201,6 +286,28 @@ def prepare(
         raise DomainError("ACTIVITY_ENDED", 409)
     if service._status(activity, at) != "open":
         raise DomainError("ACTIVITY_NOT_OPEN", 409)
+    before: SoloSearch | None = None
+    if body.after is not None:
+        before = db.get(SoloSearch, body.after)
+        if (
+            before is None
+            or before.activity_id != activity.id
+            or before.account_id != account.id
+            or before.outcome != "results"
+        ):
+            raise DomainError("SOLO_SEARCH_NOT_FOUND", 404)
+    locale = service._student_locale(account)
+    scenario = _scenario(db, activity.id, account.id, revision)
+    # As the student reads it, like the scenario beside it.
+    title = course_service.translated(
+        db,
+        course_service.TRANSLATION_ACTIVITY,
+        activity.id,
+        "title",
+        activity.title,
+        account.locale,
+    )
+    asked = _asked(body, before, title, scenario, locale)
     # Serialize reservations across tabs/processes; no lock spans the provider call.
     db.scalar(select(Account).where(Account.id == account.id).with_for_update())
     # Stale slots are reclaimed over the same activities the limit counts: in 我的練習 a slot left
@@ -213,6 +320,9 @@ def prepare(
             SoloSearch.created_at < at - REQUEST_SECONDS - 60,
         )
     )
+    kept = _remembered(db, account, activity, course, asked)
+    if kept is not None:
+        return {"kept": _again(db, kept, activity, body.query, locale, at)}
     if _used(db, activity, course, account.id) >= SEARCH_LIMIT:
         raise DomainError("SOLO_SEARCH_LIMIT", 429)
     enforce_rate_limit(db, f"solo-search:{account.id}", HOURLY, 3600, error_code="RATE_LIMITED")
@@ -220,25 +330,17 @@ def prepare(
     if not searchers:
         raise DomainError("SOLO_SEARCH_UNAVAILABLE", 424)
     previous: dict[str, str] | None = None
-    if body.after is not None:
-        before = db.get(SoloSearch, body.after)
-        if (
-            before is None
-            or before.activity_id != activity.id
-            or before.account_id != account.id
-            or before.outcome != "results"
-        ):
-            raise DomainError("SOLO_SEARCH_NOT_FOUND", 404)
+    if before is not None:
         previous = {
             "query": before.result.get("search_terms", ""),
             "summary": before.result.get("summary", "")[:PREVIOUS_SUMMARY],
         }
     context: dict[str, Any] = {
         # A teacher key (llm_runtime's TEACHER_KEYS): never screened as student input.
-        "scenario": _scenario(db, activity.id, account.id, revision),
+        "scenario": scenario,
         "student_query": body.query,
         "search_kind": body.kind,
-        "output_locale": service._student_locale(account),
+        "output_locale": locale,
     }
     if previous is not None:
         context["previous"] = previous
@@ -256,20 +358,13 @@ def prepare(
     db.flush()
     return {
         "reservation_id": reservation.id,
-        "locale": service._student_locale(account),
+        "locale": locale,
+        "asked": asked,
         "account_id": account.id,
         "activity_id": activity.id,
         "kind": body.kind,
         "query": body.query,
-        # As the student reads it, like the scenario beside it.
-        "title": course_service.translated(
-            db,
-            course_service.TRANSLATION_ACTIVITY,
-            activity.id,
-            "title",
-            activity.title,
-            account.locale,
-        ),
+        "title": title,
         # The course's connections, in order: any of them screens; only searchers search.
         "bindings": bindings,
         "searchers": searchers,
@@ -1019,7 +1114,10 @@ def _asks_in_words(prepared: dict[str, Any]) -> bool:
 
 async def run(prepared: dict[str, Any], at_end: Callable[[], float]) -> dict[str, Any]:
     """The search, then Tx2 keeps it. ``at_end`` is the clock read when keeping it.
-    SOLO_SEARCH_FAILED past REQUEST_SECONDS: the proxy in front gives up at 130 seconds."""
+    SOLO_SEARCH_FAILED past REQUEST_SECONDS: the proxy in front gives up at 130 seconds.
+    A question already answered (prepare's kept) is returned as it is."""
+    if "kept" in prepared:
+        return dict(prepared["kept"])
     try:
         try:
             prepared["deadline"] = time.monotonic() + REQUEST_SECONDS
@@ -1116,7 +1214,7 @@ def _keep(
             raise DomainError("SOLO_SEARCH_FAILED", 502)
         row.outcome = outcome
         row.counted = outcome == "results"
-        row.result = result
+        row.result = {**result, "asked": prepared["asked"]}
         row.created_at = at
         db.flush()
         shown = view(row, prepared["locale"], _visible_materials(db, activity.id))

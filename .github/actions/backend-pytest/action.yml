@@ -1,0 +1,20 @@
+# ci.yml 的 backend job 與半夜全套共用：兩邊跑後端測試的指令只寫在這裡。
+name: Backend pytest
+inputs:
+  targets:
+    description: 每行一個 pytest 目標（相對 backend/）的檔案；不給就跑全套
+    default: ''
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: backend
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        set -euo pipefail
+        targets=()
+        if [ -n "$TARGETS" ]; then mapfile -t targets < "$TARGETS"; fi
+        python -m alembic upgrade head
+        # 4 個 worker 對上 runner 的 4 顆核心；每個 worker 的測試資料庫見 tests/conftest.py。
+        python -m pytest "${targets[@]:-tests}" -v -n 4 --junitxml=backend-tests.xml

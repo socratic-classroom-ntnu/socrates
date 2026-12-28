@@ -93,10 +93,13 @@ def read(db: Session, activity_id: str, content: Content, target: str) -> dict[s
     labels = names(content)
     if not labels:
         return {}
-    banked = from_bank(content, target) if translation.enabled() else {}
+    # Switched off, the names stay as written: neither the bank's nor what was translated before.
+    enabled = translation.enabled()
+    banked = from_bank(content, target) if enabled else {}
+    kept = translations._rows(db, translations.ACTIVITY, [activity_id]) if enabled else []
     rows = {
         (row.field, row.source_hash): row
-        for row in translations._rows(db, translations.ACTIVITY, [activity_id])
+        for row in kept
         if row.field in (STANCE, REASON) and row.locale == target
     }
     at, differs = time.time(), _differs(labels, target)

@@ -224,6 +224,24 @@ def test_a_quote_that_is_the_whole_message_is_that_message(client, ai):
     assert keys == [f"message:{one['message_id']}"]
 
 
+def write_with(s, locale):
+    """The student's interface was in ``locale`` when they wrote."""
+    with storage.transaction() as db:
+        db.get(SoloMessage, s["said"][0]["message_id"]).locale = locale
+
+
+def test_a_quote_in_another_language_than_the_interface_is_offered(client, ai):
+    s = classroom(client, ai)
+    everything = ok(client.get(s["path"]))["translation"]["untranslated_count"]
+    write_with(s, "en")
+    assert ok(client.get(s["path"]))["translation"]["untranslated_count"] == everything
+    press_all(client, s["path"])
+    assert QUOTE in sent(ai)
+    view = ok(client.get(s["path"]))
+    [quotes] = view["student_translations"].values()
+    assert quotes[s["said"][0]["quote"]]["parts"] == {"text": english(QUOTE)}
+
+
 def test_the_transcript_page_counts_and_sends_only_its_own_texts(client, ai):
     s = classroom(client, ai)
     plain, analysis = (
@@ -289,6 +307,16 @@ def test_no_connection_or_switched_off_is_said_and_keeps_nothing(client, ai, mon
 # ---- questions of the built-in bank ------------------------------------------------------------
 
 TOPIC = practice.load_bank()[0]
+
+
+def test_switched_off_hides_the_names_already_translated(client, ai, monkeypatch):
+    s = classroom(client, ai)
+    press_all(client, s["path"])
+    assert ok(client.get(s["path"]))["label_translations"]["stance:s1"]["status"] == "ready"
+    monkeypatch.setenv("SOCRATES_TRANSLATION", "off")
+    view = ok(client.get(s["path"]))
+    assert "ready" not in {label["status"] for label in view["label_translations"].values()}
+    assert view["student_translations"] == {}
 
 
 def bank_space(locale="zh-Hant"):

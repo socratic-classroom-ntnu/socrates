@@ -415,7 +415,7 @@ test('the answer composer and the reply composer share the upward arrow', async 
   expect(replySend.querySelector('path')).toHaveAttribute('d', 'M12 19V5M6 11l6-6 6 6')
 })
 
-test('the first answer posts send_message with only the text', async () => {
+test('the first answer posts send_message with the text and the scenario it answers', async () => {
   const calls = mockApi({
     'GET /auth/me': signedIn,
     'GET /solo/activities/a-1': activity,
@@ -430,7 +430,7 @@ test('the first answer posts send_message with only the text', async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
 
   expect(calls.filter(call => call.key.startsWith('POST'))).toEqual([
-    { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '主動介入和不介入不一樣。', send_id: expect.any(String) } },
+    { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '主動介入和不介入不一樣。', scenario_text: scenario, send_id: expect.any(String) } },
   ])
 })
 

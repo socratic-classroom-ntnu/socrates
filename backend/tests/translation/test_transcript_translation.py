@@ -247,6 +247,37 @@ def test_the_tutor_is_translated_between_latin_languages(client, ai, teacher, st
     assert len(ai.calls) == calls
 
 
+CHINESE = "我不會拉，因為我不想親手害人。"
+ENGLISH = "I would pull the lever because five is more than one."
+
+
+@pytest.mark.parametrize(
+    ("teacher", "said"), [("en", CHINESE), ("es", CHINESE), ("zh-Hant", ENGLISH)]
+)
+def test_words_in_another_language_than_the_interface_are_offered(client, ai, teacher, said):
+    """A student may read the page in the teacher's language and still answer in their own."""
+    reply = {"en": "Why?", "es": "¿Por qué?", "zh-Hant": "為什麼這樣想？"}[teacher]
+    s = spanish_dialogue(client, ai, teacher, teacher, said, reply)
+    before = ok(client.get(s["path"]))
+    [message] = [m for m in before["attempt"]["messages"] if m["role"] == "student"]
+    left = before["translation"]["untranslated_count"]
+    assert before["translation"]["available"] is True
+
+    after = ok(press(client, s))
+    assert said in [text for items, _, _ in ai.calls for text in items.values()]
+    assert after["translations"][f"message:{message['id']}"] == {
+        "status": "ready",
+        "parts": {"text": rendered(said, teacher)},
+    }
+    assert left >= 1 and after["translation"]["untranslated_count"] == 0
+
+
+@pytest.mark.parametrize("said", ["OK", "ChatGPT", "PHIL101", "我会拉，这样说对吗？"])
+def test_a_short_word_or_the_other_script_does_not_light_the_button(client, ai, said):
+    s = spanish_dialogue(client, ai, "zh-Hant", "zh-Hant", said, "為什麼這樣想？")
+    assert ok(client.get(s["path"]))["translation"]["untranslated_count"] == 0
+
+
 def test_a_tutor_in_the_teachers_own_language_is_not_asked(client, ai):
     s = spanish_dialogue(client, ai, teacher="es")
     ok(press(client, s))

@@ -253,3 +253,32 @@ def test_the_names_of_a_request_reach_the_judge(db, fake):
         translation.translate(request, [BINDING], actor_id="actor-t", endpoint="translation.test")
     )
     assert (out["a"].status, out["b"].status) == ("same", "failed")
+
+
+@pytest.mark.parametrize(
+    ("text", "locale", "foreign"),
+    [
+        ("我不會拉。", "en", True),
+        ("我不会拉。", "es", True),
+        ("OK", "en", False),
+        ("I would pull it.", "en", False),
+        # A Chinese reader: a sentence, not a word, a name or a term.
+        ("I would pull it.", "zh-Hant", True),
+        ("no quiero matar a nadie", "zh-Hans", True),
+        ("OK", "zh-Hant", False),
+        ("ok thanks", "zh-Hant", False),
+        ("ChatGPT", "zh-Hant", False),
+        ("PHIL101", "zh-Hant", False),
+        ("Open AI ChatGPT Plus", "zh-Hant", False),
+        ("John Stuart Mill", "zh-Hant", False),
+        ("我用 ChatGPT 寫 PHIL101 的 essay", "zh-Hant", False),
+        ("我用 machine learning model", "zh-Hant", False),
+        # The other Chinese script is still read.
+        ("我不会拉，这样说不对。", "zh-Hant", False),
+        ("我不會拉，這樣說不對。", "zh-Hans", False),
+        ("🙂", "zh-Hant", False),
+        ("123", "en", False),
+    ],
+)
+def test_a_students_words_plainly_in_another_language(text, locale, foreign):
+    assert translation.clearly_foreign(text, locale) is foreign

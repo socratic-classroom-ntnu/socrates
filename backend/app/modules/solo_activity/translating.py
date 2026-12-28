@@ -170,10 +170,13 @@ def _differs(item: Item, target: str, mixed: bool) -> bool:
 
     The tutor's words and the summaries follow the student's language, and English and Spanish
     look alike from their letters: in a mixed dialogue they are all asked, and the model says
-    which are already in the teacher's language.
+    which are already in the teacher's language. A student's own words are in the language of
+    their interface, unless they plainly read as another one.
     """
     if item.written_in in translation.LOCALES:
-        return item.written_in != target
+        return item.written_in != target or any(
+            translation.clearly_foreign(value, target) for value in item.parts.values()
+        )
     return mixed or not all(translation.reads_as(value, target) for value in item.parts.values())
 
 

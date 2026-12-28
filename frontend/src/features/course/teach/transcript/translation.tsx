@@ -130,14 +130,14 @@ function Bar({ path, scope, state, translated, pending, reload }: Props) {
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const wanted = () => alive.current && !document.hidden
 
-  async function translate({ force, retry }: { force: boolean; retry: boolean }) {
+  async function translate({ retry }: { retry: boolean }) {
     if (busy.current) return
     busy.current = true
     setRunning(true)
     setFailure(null)
     setStuck(false)
     setProgress(null)
-    const body = { force, ...(scope && { scope }) }
+    const body = scope ? { scope } : {}
     let finished = true
     try {
       let result: Result = await api(`${path}/translations`, 'POST', { ...body, retry })
@@ -165,9 +165,9 @@ function Bar({ path, scope, state, translated, pending, reload }: Props) {
     }
   }
 
-  function press(force: boolean) {
+  function press() {
     limitedUntil = 0
-    void translate({ force, retry: true })
+    void translate({ retry: true })
   }
 
   const usable = state.enabled && state.connected
@@ -177,7 +177,7 @@ function Bar({ path, scope, state, translated, pending, reload }: Props) {
   // Every reading of the page brings a new `state`, so new words are noticed without a timer of their own.
   useEffect(() => {
     if (!due || running) return
-    const timer = window.setTimeout(() => { void translate({ force: false, retry: false }) }, SETTLE_MS)
+    const timer = window.setTimeout(() => { void translate({ retry: false }) }, SETTLE_MS)
     return () => window.clearTimeout(timer)
   }, [due, running, path])
 
@@ -196,12 +196,8 @@ function Bar({ path, scope, state, translated, pending, reload }: Props) {
     {explained && <span>{t(state.enabled ? 'transcript.translation.offline' : 'transcript.translation.off')}</span>}
     {idle && (over || failed) && <>
       {failure !== null ? <FormError role="alert">{errorMessage(t, failure)}</FormError> : <span role="status">{t(over ? 'transcript.translation.limited' : 'transcript.translation.failed')}</span>}
-      <Button variant="outline" onClick={() => press(false)}>{t('transcript.translation.retry')}</Button>
+      <Button variant="outline" onClick={press}>{t('transcript.translation.retry')}</Button>
     </>}
-    {idle && <details className={styles.more}>
-      <summary aria-label={t('transcript.translation.more')}>⋯</summary>
-      <Button variant="outline" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); press(true) }}>{t('transcript.translation.force')}</Button>
-    </details>}
   </div>
 }
 

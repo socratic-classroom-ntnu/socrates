@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { ApiError, api } from '../../../../contract/classroomClient'
 import { applyLocale } from '../../../../i18n'
 import { mockApi, renderAt, signedInTeacher, type ApiRoutes } from '../../../../testing/pageHarness'
@@ -823,7 +823,7 @@ describe('translating the dialogue', () => {
     expect(within(c).getByRole('status')).toHaveTextContent('翻譯中…')
     const translated = await within(c).findByText('我不想害死任何人。', undefined, { timeout: 3000 })
     expect(translated.closest('.tc-bubble')).not.toHaveTextContent('No quiero matar a nadie.')
-    expect(calls.filter(call => call.key === POST).map(call => call.body)).toEqual([{ force: false, retry: false }])
+    expect(calls.filter(call => call.key === POST).map(call => call.body)).toEqual([{ retry: false }])
     expect(await within(c).findByText('機器翻譯')).toBeInTheDocument()
   })
 
@@ -837,17 +837,21 @@ describe('translating the dialogue', () => {
     expect(within(c).getByText('有些內容翻譯失敗，先顯示原文。')).toBeInTheDocument()
     expect(calls.filter(call => call.key === POST)).toHaveLength(0)
     await act(async () => { fireEvent.click(within(c).getByRole('button', { name: '再試一次' })) })
-    expect(calls.filter(call => call.key === POST).map(call => call.body)).toEqual([{ force: false, retry: true }])
+    expect(calls.filter(call => call.key === POST).map(call => call.body)).toEqual([{ retry: true }])
   })
 
-  test('translate anyway sends force; with nothing translated and nothing to say there is no row at all', async () => {
+  test('the row only says it is a machine translation, with nothing to press; with nothing translated there is no row', async () => {
     let data: Transcript = { ...transcript({ attempt: spanish() }), translations: ready, translation: state({ untranslated_count: 0 }) }
-    const calls = open(() => data, 'zh-Hant', { [POST]: () => { data = { ...data, translations: {} }; return done } })
+    open(() => data, 'zh-Hant')
+    const row = (await within(await chat()).findByText('機器翻譯')).parentElement!
+    expect(row).toHaveTextContent(/^機器翻譯$/)
+    expect(row.querySelector('button, details')).toBeNull()
+    cleanup()
+    data = { ...data, translations: {} }
+    open(() => data, 'zh-Hant')
     const c = await chat()
-    await act(async () => { fireEvent.click(within(c).getByRole('button', { name: '仍要翻譯', hidden: true })) })
-    expect(calls.filter(call => call.key === POST).map(call => call.body)).toEqual([{ force: true, retry: true }])
+    expect(within(c).getByText('No quiero matar a nadie.')).toBeInTheDocument()
     expect(within(c).queryByText('機器翻譯')).toBeNull()
-    expect(within(c).queryByRole('button', { name: '仍要翻譯', hidden: true })).toBeNull()
   })
 
   test('without an AI connection the original stays and the page says why', async () => {
@@ -957,6 +961,6 @@ describe('translating the dialogue', () => {
     const c = await chat()
     expect(within(c).getByText('原文：一輛電車。')).toBeInTheDocument()
     expect(within(c).getByText('翻譯功能目前關閉，所以顯示原文。')).toBeInTheDocument()
-    expect(within(c).queryByRole('button', { name: '仍要翻譯', hidden: true })).toBeNull()
+    expect(within(c).queryByRole('button', { name: '再試一次' })).toBeNull()
   })
 })

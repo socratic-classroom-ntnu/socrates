@@ -51,12 +51,12 @@ afterEach(() => { setTabHidden(false); jest.useRealTimers(); void applyLocale('z
 test('readings every ten seconds ask once; what students write later waits three minutes, and never asks for the failed ones', async () => {
   render(<Page />)
   await pass(SETTLE_MS)
-  expect(bodies()).toEqual([{ force: false, retry: false }])
+  expect(bodies()).toEqual([{ retry: false }])
   untranslated = 1
   await pass(AGAIN_MS - 2 * POLL_MS)
   expect(bodies()).toHaveLength(1)
   await pass(3 * POLL_MS)
-  expect(bodies()).toEqual([{ force: false, retry: false }, { force: false, retry: false }])
+  expect(bodies()).toEqual([{ retry: false }, { retry: false }])
 })
 
 test('readings while a request is under way do not send another', async () => {
@@ -131,7 +131,7 @@ test('a failed request is not repeated by itself, only when the teacher presses'
   expect(bodies()).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await pass(SETTLE_MS)
-  expect(bodies()[1]).toEqual({ force: false, retry: true })
+  expect(bodies()[1]).toEqual({ retry: true })
   expect(screen.queryByRole('alert')).toBeNull()
 })
 

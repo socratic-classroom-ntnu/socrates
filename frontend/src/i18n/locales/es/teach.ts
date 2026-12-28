@@ -390,8 +390,6 @@ const teach: Shape<typeof zhHant> = {
       progress: 'Traduciendo (lote {{done}} de {{total}})',
       offline: 'No hay ninguna conexión de IA disponible para traducir.',
       off: 'La traducción está desactivada en este sitio, así que se muestran los originales.',
-      more: 'Más opciones de traducción',
-      force: 'Traducir de todos modos',
       machine: 'Traducción automática',
       failed: 'Parte del contenido no se pudo traducir; se muestra el original.',
       retry: 'Intentar de nuevo',

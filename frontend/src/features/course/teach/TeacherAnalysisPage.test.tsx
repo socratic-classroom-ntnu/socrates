@@ -659,7 +659,7 @@ describe('reading in the teacher’s language', () => {
     expect(await screen.findByRole('button', { name: 'Pull the lever · 2' }, { timeout: 3000 })).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('Machine translation')).toBeInTheDocument())
     // The class's texts only: no student's page is translated before it is opened.
-    expect(calls.filter(call => call.key.startsWith('POST')).map(call => [call.key, call.body])).toEqual([[POST, { force: false, retry: false }], [POST, { force: false, retry: false }]])
+    expect(calls.filter(call => call.key.startsWith('POST')).map(call => [call.key, call.body])).toEqual([[POST, { retry: false }], [POST, { retry: false }]])
   })
 
   test('the names follow a switch of the interface language at once, in the class’s view and a student’s', async () => {
@@ -770,7 +770,7 @@ describe('reading in the teacher’s language', () => {
       const calls = open({ locale: 'en', url: '?view=students&student=e-1', routes: { ...routes, [CLASS]: { ...translated, translation: state() },
         [STUDENT]: () => data, [path]: () => { data = { ...data, translations: mine, translation: state({ untranslated_count: 0 }) }; return { translations: mine, translation: state(), remaining_batches: 0 } } } })
       expect(await screen.findByText('I would not cause a death.', undefined, { timeout: 3000 })).toBeInTheDocument()
-      expect(calls.filter(call => call.key.startsWith('POST')).map(call => [call.key, call.body])).toEqual([[path, { force: false, scope: 'analysis', retry: false }]])
+      expect(calls.filter(call => call.key.startsWith('POST')).map(call => [call.key, call.body])).toEqual([[path, { scope: 'analysis', retry: false }]])
       // The names of the stances and reasons come with the class's numbers.
       expect(calls.filter(call => call.key === CLASS).length).toBeGreaterThan(1)
     })

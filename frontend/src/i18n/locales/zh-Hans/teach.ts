@@ -369,8 +369,6 @@ const teach: Shape<typeof zhHant> = {
       progress: '翻译中（第 {{done}}／{{total}} 批）',
       offline: '目前没有可用的 AI 连接，无法翻译。',
       off: '翻译功能目前关闭，所以显示原文。',
-      more: '更多翻译选项',
-      force: '仍要翻译',
       machine: '机器翻译',
       failed: '有些内容翻译失败，先显示原文。',
       retry: '再试一次',

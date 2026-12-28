@@ -31,13 +31,16 @@ export const quoteKey = (source: { message_id: string; start?: number; end?: num
 
 /**
  * A scenario's short name (its first sentence) in the teacher's language once the scenario is translated:
- * a way to tell scenarios apart, not a quote.
+ * a way to tell scenarios apart, not a quote. A student who already read it in that language is shown
+ * what they read, as the board is.
  */
 export function useScenarioName() {
   const shown = useContext(TranslationContext)
-  return (scenario: Pick<Scenario, 'index' | 'text' | 'original_text'> | undefined): { text: string; lang?: string } => {
+  return (scenario: Pick<Scenario, 'index' | 'text' | 'original_text' | 'text_lang' | 'original_lang'> | undefined): { text: string; lang?: string } => {
     const translated = shown?.items[`text:${scenario?.index}`]?.parts.text
-    return translated ? { text: scenarioName(translated), lang: shown?.locale } : { text: scenarioName(scenario?.original_text ?? scenario?.text ?? '') }
+    const read = shown && scenario?.text_lang === shown.locale && scenario.original_lang !== shown.locale ? scenario.text : null
+    const own = translated || read
+    return own ? { text: scenarioName(own), lang: shown?.locale } : { text: scenarioName(scenario?.original_text ?? scenario?.text ?? '') }
   }
 }
 

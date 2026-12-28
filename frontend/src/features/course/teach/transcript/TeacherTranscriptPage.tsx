@@ -96,9 +96,9 @@ function TranscriptHeader({ transcript, backTo }: { transcript: Transcript | nul
       <nav className="teach-head__crumb" aria-label={t('transcript.crumbLabel')}>
         <Link to="/?tab=teach">{t('transcript.crumb.home')}</Link>
         {activity && <>
-          <span aria-hidden="true"> ／ </span><Link to={`/teach/courses/${activity.course_id}`}>{activity.course_name}</Link>
-          <span aria-hidden="true"> ／ </span><Link to={backTo}>{activity.title}</Link>
-          <span aria-hidden="true"> ／ </span><span>{t('transcript.crumb.live')}</span>
+          <span aria-hidden="true"> / </span><Link to={`/teach/courses/${activity.course_id}`}>{activity.course_name}</Link>
+          <span aria-hidden="true"> / </span><Link to={backTo}>{activity.title}</Link>
+          <span aria-hidden="true"> / </span><span>{t('transcript.crumb.live')}</span>
         </>}
       </nav>
       <h1>{activity ? activity.title : t('transcript.title')}</h1>

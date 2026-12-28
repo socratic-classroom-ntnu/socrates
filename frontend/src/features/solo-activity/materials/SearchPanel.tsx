@@ -8,6 +8,9 @@ import styles from './Materials.module.css'
 type Props = {
   search: SoloSearchState
   inputRef: RefObject<HTMLInputElement>
+  /** What is in the box. Kept by the page: this panel goes away with its tab or the phone's sheet */
+  query: string
+  setQuery(words: string): void
   /** 打開 on a matched passage: the material, under 老師的資料. Both are left out where there is
    * no 老師的資料 (試答): no passage line and no button pointing there. */
   onOpenMaterial?(id: string): void
@@ -19,12 +22,9 @@ type Props = {
 const DIRECTIONS: SearchKind[] = ['news', 'experts', 'opposing', 'terms']
 
 /** 查一查 (V1-05 to V1-11): search beside the dialogue; what is searched stays with the student. */
-export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials, onTalk }: Props) {
+export function SearchPanel({ search, inputRef, query, setQuery, onOpenMaterial, onShowMaterials, onTalk }: Props) {
   const { t } = useT('materials')
   const { current, pending, problem, last } = search
-  const [query, setQuery] = useState('')
-  // Words that came from outside the box (selected on the page) show in it while they are searched.
-  useEffect(() => { if (pending?.query && !pending.after) setQuery(pending.query) }, [pending])
   const [followUp, setFollowUp] = useState('')
   // No new search when the AI cannot search; what was looked up before stays readable.
   const { usedUp, unavailable, ended } = searchStops(search)
@@ -103,6 +103,8 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
       {pending
         ? <div className={styles.searchLoading} role="status">
           <span className={styles.spinner} aria-hidden="true" />
+          {/* Not what is in the box (words selected on the page, a follow-up): say what it is */}
+          {pending.query && pending.query !== query.trim() && <strong className={styles.searchLoadingWords}>{t('search.lookUp', { words: pending.query })}</strong>}
           <strong>{t(pending.kind === 'experts' ? 'experts.loading' : 'search.loading')}</strong>
           {pending.kind !== 'experts' && <span>{t('search.loadingHint')}</span>}
           <button type="button" className={styles.outline} onClick={search.cancel}>{t('search.cancel')}</button>
@@ -120,6 +122,7 @@ export function SearchPanel({ search, inputRef, onOpenMaterial, onShowMaterials,
                 ? <div className={styles.searchCard} role="alert">
                   <strong>{t('search.failedTitle')}</strong>
                   <p>{t('search.failedBody')}</p>
+                  {query.trim() && <p>{t('search.failedKept')}</p>}
                   <div className={styles.actions}>
                     <button type="button" className={styles.primary} onClick={() => { if (last) search.run(last) }}>{t('search.retry')}</button>
                     {onShowMaterials && <button type="button" className={styles.outline} onClick={onShowMaterials}>{t('search.toMaterials')}</button>}

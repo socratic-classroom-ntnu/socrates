@@ -19,14 +19,56 @@ function clipped(range: Range, region: HTMLElement): Range {
   return inside
 }
 
-/** Whether the words hold the student's own name (or are part of it): it is not sent to a search. */
-function holdsName(words: string, name: string): boolean {
+const HAN = '\\p{Script=Han}'
+const LATIN = '[\\p{Script=Latin}\\p{M}]'
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Where a text names the student, as the patterns to look for. What counts:
+ * - the whole name, in any case and spacing;
+ * - a word of it on its own (John, Smith), never letters inside another word (it, blacksmith). A
+ *   word the name capitalizes does not count in small letters: Will is not in "you will";
+ * - two characters of a Chinese name side by side (小明 of 王小明), an everyday word or not: a name
+ *   kept back matters more than a word that cannot be looked up;
+ * - its surname (either character of a two-character name) only where it stands alone or before
+ *   同學, 先生…: 王 is not in 國王. */
+function namePatterns(name: string): RegExp[] {
+  const patterns: RegExp[] = []
+  const words = name.match(/\p{Script=Han}+|(?:(?!\p{Script=Han})[\p{L}\p{M}])+/gu) ?? []
+  const whole = [...bare(name)]
+  if (whole.length > 1 && words[0] !== name) {
+    patterns.push(new RegExp(`(?<!${LATIN})${whole.map(literal).join('\\s*')}(?!${LATIN})`, 'giu'))
+  }
+  for (const word of words) {
+    const characters = [...word]
+    if (!/\p{Script=Han}/u.test(word)) {
+      // One letter (an initial) names nobody.
+      if (characters.length < 2) continue
+      const forms = new Set([word, word.toUpperCase(), word[0].toUpperCase() + word.slice(1).toLowerCase()])
+      patterns.push(new RegExp(`(?<!${LATIN})(?:${[...forms].join('|')})(?!${LATIN})`, 'gu'))
+      continue
+    }
+    characters.slice(1).forEach((character, index) => patterns.push(new RegExp(characters[index] + character, 'gu')))
+    const alone = characters.length === 2 ? word : characters[0]
+    patterns.push(new RegExp(`(?<!${HAN})[${alone}](?!${HAN})|[${alone}](?=同學|同学|先生|小姐|女士)`, 'gu'))
+  }
+  return patterns
+}
+
+/** Whether looking the words up would send any part of the student's name: the words name the
+ * student themselves, or they were cut out of a place in the text that does. */
+function holdsName({ words, range, region }: SelectedWords, studentName: string): boolean {
+  const name = studentName.normalize('NFC').trim()
   if (!name) return false
-  if (name.includes(words)) return true
-  if (name.length < 2) return false
-  // A Latin name counts as a whole word only: Al is not in Although.
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(?<!\\p{Script=Latin})${escaped}(?!\\p{Script=Latin})`, 'u').test(words)
+  const letters = words.replace(/[^\p{L}\p{N}]/gu, '')
+  if (/^\p{Script=Han}+$/u.test(letters) && name.includes(letters)) return true
+  const lead = document.createRange()
+  lead.selectNodeContents(region)
+  const text = lead.toString().normalize('NFC')
+  lead.setEnd(range.startContainer, range.startOffset)
+  const start = lead.toString().normalize('NFC').length
+  const end = start + range.toString().normalize('NFC').length
+  return namePatterns(name).some(pattern => words.normalize('NFC').search(pattern) >= 0
+    || [...text.matchAll(pattern)].some(({ index, 0: match }) => index < end && index + match.length > start))
 }
 
 /** The selection now, when it can be looked up whole: inside one piece of text marked with
@@ -43,13 +85,15 @@ export function selectedWords(limit: number, studentName = ''): SelectedWords | 
     .filter(part => bare(part.range.toString()))
   if (parts.length !== 1 || bare(parts[0].range.toString()) !== bare(range.toString())) return null
   const words = selection.toString().replace(/\s+/g, ' ').trim()
-  if (words.length > limit || !/[\p{L}\p{N}]/u.test(words) || holdsName(words, studentName.trim())) return null
-  return { words, ...parts[0] }
+  if (words.length > limit || !/[\p{L}\p{N}]/u.test(words)) return null
+  const found = { words, ...parts[0] }
+  return holdsName(found, studentName) ? null : found
 }
 
-/** Whether the text it was selected from is still there, unchanged. */
-export function stillThere(found: SelectedWords): boolean {
-  return found.region.isConnected && bare(found.range.toString()) === bare(found.words)
+/** Whether it can still be looked up: the text it was selected from is there, unchanged, and it
+ * holds nothing of the student's name (asked again before anything is sent). */
+export function stillGood(found: SelectedWords, studentName = ''): boolean {
+  return found.region.isConnected && bare(found.range.toString()) === bare(found.words) && !holdsName(found, studentName)
 }
 
 const SHOWN_WIDTH = 20

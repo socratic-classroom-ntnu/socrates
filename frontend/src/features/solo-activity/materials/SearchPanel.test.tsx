@@ -1,4 +1,4 @@
-import { createRef } from 'react'
+import { createRef, useState } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { applyLocale } from '../../../i18n'
 import { SearchPanel } from './SearchPanel'
@@ -11,8 +11,12 @@ function show(used: number, problem: SoloSearchState['problem'] = null) {
     list: { limit: 20, used, available: true, items: [] }, current: null, pending: null,
     problem, last: null, available: true, run: jest.fn(), cancel: jest.fn(), show: jest.fn(),
   }
-  const result = render(<SearchPanel search={search} inputRef={createRef<HTMLInputElement>()}
-    onOpenMaterial={jest.fn()} onShowMaterials={jest.fn()} onTalk={jest.fn()} />)
+  function Page() {
+    const [query, setQuery] = useState('')
+    return <SearchPanel search={search} inputRef={createRef<HTMLInputElement>()} query={query} setQuery={setQuery}
+      onOpenMaterial={jest.fn()} onShowMaterials={jest.fn()} onTalk={jest.fn()} />
+  }
+  const result = render(<Page />)
   return { ...result, search }
 }
 

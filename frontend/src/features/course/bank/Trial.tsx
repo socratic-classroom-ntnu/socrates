@@ -8,7 +8,7 @@ import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
 import { TrialIcon } from './icons'
 import { sameQuestion, type QuestionText } from './sameQuestion'
-import { useLocalizedResource } from './useLocalized'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import styles from './Trial.module.css'
 
 type TrialRecord = components['schemas']['TrialRecord']

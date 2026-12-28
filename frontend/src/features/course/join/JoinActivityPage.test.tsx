@@ -2,6 +2,8 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { ApiError } from '../../../contract/classroomClient'
 import { formatDateTime } from '../../../i18n/format'
 import { mockApi, renderAt } from '../../../testing/pageHarness'
+import { applyLocale } from '../../../i18n'
+import { LanguageSwitcher, languageServer, switchLanguage } from '../../../testing/languageSwitch'
 import { JoinActivityPage } from './JoinActivityPage'
 
 jest.mock('../../../contract/classroomClient', () => {
@@ -91,4 +93,20 @@ test('deleted activity shows not found', async () => {
   open(() => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') })
   expect(await screen.findByRole('heading', { name: '找不到這個活動' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '回到首頁' })).toHaveAttribute('href', '/')
+})
+
+test('switching language changes the course and activity names and keeps the name typed so far', async () => {
+  const server = languageServer()
+  mockApi({ ...server.routes, [previewKey]: () => ({
+    ...base, title: server.say('第三週倫理討論', 'Week 3 ethics'), course_name: server.say('哲學導論', 'Introduction to Philosophy'),
+  }) })
+  renderAt('/activities/a-1/join', '/activities/:activityId/join', <><LanguageSwitcher /><JoinActivityPage /></>)
+  const field = await screen.findByLabelText('在這門課，大家怎麼稱呼你？')
+  fireEvent.change(field, { target: { value: '小美' } })
+  await switchLanguage('en')
+  expect(await screen.findByRole('heading', { name: 'Week 3 ethics' })).toBeInTheDocument()
+  expect(document.body).toHaveTextContent('Introduction to Philosophy')
+  expect(field).toBeInTheDocument()
+  expect(field).toHaveValue('小美')
+  await act(async () => { await applyLocale('zh-Hant') })
 })

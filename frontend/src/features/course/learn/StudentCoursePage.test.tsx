@@ -4,6 +4,7 @@ import { AppShell } from '../../../app/AppShell'
 import { ApiError } from '../../../contract/classroomClient'
 import { applyLocale } from '../../../i18n'
 import { mockApi, renderAt, signedIn } from '../../../testing/pageHarness'
+import { LanguageSwitcher, languageServer, switchLanguage } from '../../../testing/languageSwitch'
 import { readableText } from '../../auth/testText'
 import { StudentCoursePage } from './StudentCoursePage'
 
@@ -212,4 +213,21 @@ test('cards change section by themselves when an activity opens or ends', async 
   expect(within(section('即將開始')).getByText('快開始的')).toBeInTheDocument()
   expect(await within(section('進行中')).findByText('快開始的', {}, { timeout: 3500 })).toBeInTheDocument()
   expect(within(section('已結束')).getByText('快到期的')).toBeInTheDocument()
+})
+
+test('switching language changes the course name, the intro and the activity titles, and keeps the filter', async () => {
+  const server = languageServer()
+  mockApi({
+    ...server.routes,
+    'GET /courses/c-1?role=student': () => ({ ...course, name: server.say('哲學導論', 'Introduction to Philosophy'), intro: server.say('一起想問題', 'Thinking together') }),
+    'GET /courses/c-1/activities?role=student': () => ({ role: 'student', items: [card('o1', 'open', server.say('第三週倫理討論', 'Week 3 ethics')), card('e1', 'ended', 'x')] }),
+  })
+  renderAt('/learn/courses/c-1?filter=open', '/learn/courses/:courseId', <><LanguageSwitcher /><StudentCoursePage /></>)
+  expect(await screen.findByRole('heading', { level: 1, name: '哲學導論' })).toBeInTheDocument()
+  await switchLanguage('en')
+  expect(await screen.findByRole('heading', { level: 1, name: 'Introduction to Philosophy' })).toBeInTheDocument()
+  expect(screen.getByText('Thinking together')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Week 3 ethics' })).toBeInTheDocument()
+  expect(where()).toBe('/learn/courses/c-1?filter=open')
+  await act(async () => { await applyLocale('zh-Hant') })
 })

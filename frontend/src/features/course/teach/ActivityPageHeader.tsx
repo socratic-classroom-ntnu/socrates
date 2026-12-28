@@ -8,7 +8,7 @@ import { formatDateTime } from '../../../i18n/format'
 import { useReloadAt } from '../../../shared/useReloadAt'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError, StatusPill } from '../../../ui'
-import { useLocalizedResource } from '../bank/useLocalized'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { OriginalName } from '../reading'
 import { InviteDialog } from './InviteDialog'
 

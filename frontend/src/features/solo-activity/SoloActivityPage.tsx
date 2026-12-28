@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../contract/classroomClient'
-import { useResource } from '../../contract/useResource'
 import { useShellActive, useShellBack } from '../../shared/shellContext'
+import { useLocalizedResource } from '../../shared/useLocalizedResource'
 import { useReloadAt } from '../../shared/useReloadAt'
 import { errorMessage } from '../../i18n/errors'
 import { formatDateTime } from '../../i18n/format'
@@ -20,7 +20,7 @@ export function SoloActivityPage() {
   const { t, locale } = useT('solo')
   const { activityId = '' } = useParams()
   const navigate = useNavigate()
-  const activity = useResource<SoloActivityView>(`/solo/activities/${activityId}`)
+  const activity = useLocalizedResource<SoloActivityView>(`/solo/activities/${activityId}`)
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<unknown>(null)
   // The page opens, or closes, on its own when the time comes.

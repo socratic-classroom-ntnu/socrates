@@ -2,8 +2,8 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { useIsPhone } from '../../../shared/useIsPhone'
+import { useAccountLocale, useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, CopyButton, Field, FieldError, FieldHint, FormError } from '../../../ui'
@@ -12,8 +12,8 @@ import { GuestClosedCard } from '../../auth/GuestPanels'
 import { ChalkCard, JoinLayout } from '../../auth/JoinLayout'
 
 type Preview = components['schemas']['JoinPreview']
-/** What the code form hands over so J1 does not ask for the same preview twice. */
-export type HandedPreview = Preview & { code: string }
+/** What the code form hands over so J1 does not ask for the same preview twice; `locale`: the account language it was read in. */
+export type HandedPreview = Preview & { code: string; locale: string | null }
 
 /** J1: confirm joining the course behind a course code; already-enrolled students skip it. */
 export function JoinCoursePage() {
@@ -30,8 +30,11 @@ function JoinCourse({ code }: { code: string }) {
   const { account } = useAuth()
   const handed = (useLocation().state as { preview?: HandedPreview } | null)?.preview
   const reused = handed?.code === code ? handed : null
-  const fetched = useResource<Preview>(reused ? null : '/course-join/preview?code=' + encodeURIComponent(code))
-  const preview = reused ? { data: reused, loading: false, error: null } : fetched
+  const locale = useAccountLocale()
+  // Handed over in another language (switched here, or before a refresh, which keeps the history
+  // state): read it again, and show the handed one until the answer comes.
+  const fetched = useLocalizedResource<Preview>(reused && reused.locale === locale ? null : '/course-join/preview?code=' + encodeURIComponent(code))
+  const preview = reused && !fetched.data ? { data: reused, loading: false, error: null } : fetched
   const [name, setName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)

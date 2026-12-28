@@ -3,7 +3,6 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 import { Avatar } from '../../../components/Avatar'
 import { DesktopOnlyIllustration } from '../../../components/DesktopOnlyIllustration'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { useAuth } from '../../auth/AuthContext'
 import { GuestHomeNotices } from '../../auth/GuestPanels'
 import { accountName } from '../../../shared/accountName'
@@ -13,7 +12,7 @@ import { EmptyClassroomIllustration } from '../../../components/EmptyClassroomIl
 import { greetingKey } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, FormError } from '../../../ui'
-import { useLocalizedResource } from '../bank/useLocalized'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { CreateCourseDrawer } from '../teach/CreateCourseDrawer'
 import type { CourseDeleted } from '../teach/DeleteCourseDialog'
 import { questionSource } from '../teach/editor/useQuestionPrefill'
@@ -46,7 +45,7 @@ function Greeting() {
 function StudentHome({ phone }: { phone: boolean }) {
   const { t } = useT('home')
   const { account } = useAuth()
-  const lists = useResource<Lists>('/courses')
+  const lists = useLocalizedResource<Lists>('/courses')
   const dialogueGone = useTold()?.dialogueGone
   const data = lists.data
   // 卡片上的活動到了開始或結束的時間，換成新的狀態

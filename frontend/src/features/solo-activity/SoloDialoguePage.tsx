@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../../contract/classroomClient'
 import { useResource } from '../../contract/useResource'
+import { useLocalizedResource } from '../../shared/useLocalizedResource'
 import { errorMessage } from '../../i18n/errors'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
@@ -103,7 +104,9 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const routeState = location.state as { resumed?: boolean; attemptId?: string } | null
   const resumed = routeState?.resumed === true
   const { activityId = '' } = useParams()
-  const activity = useResource<SoloActivityView>(frame ? null : `/solo/activities/${activityId}`)
+  // The names in the top bar follow the language. The attempt is not read again for it: the dialogue
+  // stays in the words it was held in, and an answer older than the view on screen would replace it.
+  const activity = useLocalizedResource<SoloActivityView>(frame ? null : `/solo/activities/${activityId}`)
   // 活動頁帶進來的 attemptId 讓 attempt 的 GET 跟活動的 GET 同時發出，不必等活動回來才知道 id。
   // 只帶 id、不帶資料：history state 在重新整理、上一頁後原封不動回來，內容一律以伺服器現在的為準。
   const stateAttemptId = typeof routeState?.attemptId === 'string' ? routeState.attemptId : null
@@ -332,7 +335,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
           <svg className="solo-dialogue__chevron" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
         </Link>
         <div className="solo-dialogue__course">
-          <strong><span className="solo-dialogue__course-name">{practice ? t('shell:nav.dialogues') : view.course_name} · </span>{view.activity_title}</strong>
+          <strong><span className="solo-dialogue__course-name">{practice ? t('shell:nav.dialogues') : activity.data!.course_name} · </span>{activity.data!.title}</strong>
         </div>
         {/* fb001: a plain way out besides the logo; a practice dialogue goes back to 我的練習 */}
         <Link className="solo-dialogue__exit" to={practice ? '/my-dialogues' : `/learn/courses/${view.course_id}`}>

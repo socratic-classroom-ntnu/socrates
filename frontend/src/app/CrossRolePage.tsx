@@ -1,7 +1,7 @@
 import { useLocation, useParams, useSearchParams } from 'react-router-dom'
 import type { components } from '../contract/classroomTypes'
-import { useResource } from '../contract/useResource'
 import { useT } from '../i18n/useT'
+import { useLocalizedResource } from '../shared/useLocalizedResource'
 import { Button, ButtonLink } from '../ui'
 import { useLogout } from './accountSummary'
 import type { PageSide } from './pageSide'
@@ -55,8 +55,8 @@ function useJoinTarget(side: PageSide): JoinTarget | null {
   const code = params.get('code')
   const course = side === 'student' && /^\/join\/?$/.test(pathname)
   const activity = side === 'student' && !!activityId && /\/join\/?$/.test(pathname)
-  const coursePreview = useResource<JoinPreview>(course && code ? `/course-join/preview?code=${encodeURIComponent(code)}` : null)
-  const activityPreview = useResource<ActivityJoinPreview>(activity ? `/activities/${activityId}/join-preview` : null)
+  const coursePreview = useLocalizedResource<JoinPreview>(course && code ? `/course-join/preview?code=${encodeURIComponent(code)}` : null)
+  const activityPreview = useLocalizedResource<ActivityJoinPreview>(activity ? `/activities/${activityId}/join-preview` : null)
   if (course) return { kind: 'course', courseName: coursePreview.data?.name ?? null }
   if (activity) return { kind: 'activity', courseName: activityPreview.data?.course_name ?? null }
   return null

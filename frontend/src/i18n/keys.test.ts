@@ -95,3 +95,19 @@ test('interpolation placeholders match zh-Hant in every locale', () => {
     }
   }
 });
+
+test('spanish calls the scenario "escenario" everywhere, on its tab as in its heading', () => {
+  for (const ns of NAMESPACES) for (const value of flatValues(resources.es[ns])) expect(value).not.toMatch(/situaci[oó]n/i);
+  const es = resources.es as unknown as { materials: { tabs: { scenario: string } }; solo: { scenarioTitle: string } };
+  expect(es.solo.scenarioTitle).toBe(`${es.materials.tabs.scenario} {{number}}`);
+});
+
+test('a teacher name that already carries the title is not titled twice', () => {
+  // 建課提示請老師填「王老師」這種稱呼
+  for (const locale of ['zh-Hant', 'zh-Hans'] as const) {
+    const { learn, join } = resources[locale] as unknown as { learn: { teacher: string }; join: { course: { teacher: string }; activity: { byline: string } } };
+    for (const line of [learn.teacher, join.course.teacher, join.activity.byline]) {
+      expect(line).not.toMatch(/老[師师]/);
+    }
+  }
+});

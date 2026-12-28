@@ -56,9 +56,9 @@ test('a student account sees only the courses it learns, with no tabs', async ()
   expect(screen.queryByRole('button', { name: '建立課程' })).toBeNull()
   expect(screen.getByLabelText('課程代碼')).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^(早安|午安|晚安)，Fizzy$/)
-  // Fizzy 11/16：面板頂端是「我學的課」標題列（跟老師的「我的課程」一樣，不顯示門數），電腦版的加入課程放在這一列右邊
-  const panel = screen.getByRole('region', { name: /^我學的課/ })
-  expect(within(panel).getByRole('heading', { level: 2, name: '我學的課' })).toBeInTheDocument()
+  // Fizzy 11/16：面板頂端是「我的課程」標題列（跟老師的「我的課程」一樣，不顯示門數），電腦版的加入課程放在這一列右邊
+  const panel = screen.getByRole('region', { name: /^我的課程/ })
+  expect(within(panel).getByRole('heading', { level: 2, name: '我的課程' })).toBeInTheDocument()
   expect(panel).toContainElement(screen.getByLabelText('課程代碼'))
   expect(panel).toContainElement(screen.getByText('哲學導論'))
 })
@@ -97,8 +97,8 @@ test('a student with no courses sees the empty state and the code form', async (
   expect(screen.getByLabelText('課程代碼')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '掃描' })).toBeNull()
   // 沒有課時標題不帶數量，加入課程照樣在標題列
-  const panel = screen.getByRole('region', { name: /^我學的課/ })
-  expect(within(panel).getByRole('heading', { level: 2, name: '我學的課' })).toBeInTheDocument()
+  const panel = screen.getByRole('region', { name: /^我的課程/ })
+  expect(within(panel).getByRole('heading', { level: 2, name: '我的課程' })).toBeInTheDocument()
   expect(panel).toContainElement(screen.getByLabelText('課程代碼'))
 })
 
@@ -134,8 +134,8 @@ test('phone student home has the scan and code join row', async () => {
 test('phone student home keeps the join row under the greeting and titles the panel', async () => {
   phone()
   open({ learning: [learning(), learning({ id: 'c-2', name: '科技倫理' })] })
-  const panel = await screen.findByRole('region', { name: /^我學的課/ })
-  expect(await within(panel).findByRole('heading', { level: 2, name: '我學的課' })).toBeInTheDocument()
+  const panel = await screen.findByRole('region', { name: /^我的課程/ })
+  expect(await within(panel).findByRole('heading', { level: 2, name: '我的課程' })).toBeInTheDocument()
   // 畫布 M2m：掃描＋代碼列仍在問候語下面，不進面板
   expect(panel).not.toContainElement(screen.getByLabelText('課程代碼'))
 })

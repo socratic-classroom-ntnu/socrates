@@ -115,7 +115,6 @@ export function SoloActivityPage() {
             </li>
           </ol>
         </section>
-        <p className="solo-activity__hint">{t('activity.progressHint')}</p>
       </div>
       <aside className="solo-activity__card">
         {!brief && <>

@@ -69,7 +69,6 @@ const home: Shape<typeof zhHant> = {
     learnPractice: 'You can also practise in My practice first.',
     toPractice: 'Go to My practice',
     teachTitle: 'No courses yet',
-    teachBody: 'Create your first course and invite students with its code or QR code. Then add a question and see what each student thinks.',
     teachCreate: 'Create your first course',
     stepsLabel: 'Three steps to start',
     steps: {

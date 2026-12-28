@@ -25,7 +25,7 @@ export default {
   },
   course: {
     phoneTitle: '要加入這門課嗎？',
-    teacher: '{{name}} 老師',
+    teacher: '{{name}}',
     teacherLabel: '老師',
     host: '主持',
     socrates: '蘇格拉底',
@@ -51,7 +51,7 @@ export default {
     endedTitle: '這個活動已經結束',
     notFoundTitle: '找不到這個活動',
     notFoundBody: '連結可能已經失效，或老師已經刪除這個活動。',
-    byline: '{{course}} ・ {{teacher}} 老師',
+    byline: '{{course}} ・ {{teacher}}',
     openUntil: '開放到',
     opens: '開放',
     opensAt: '{{start}} 起',

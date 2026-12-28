@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const shell: Shape<typeof zhHant> = {
   accountSettings: {
     avatar: {
-      edit: 'Edit',
+      edit: 'Editar',
       menuTitle: 'Foto de perfil',
       change: 'Cambiar foto',
       remove: 'Quitar foto',
@@ -114,7 +114,6 @@ const shell: Shape<typeof zhHant> = {
       warning: 'Después de eliminar la cuenta ya no podrás iniciar sesión con ella.',
       irreversible: 'Esta acción no se puede deshacer',
       impactData: 'Tu perfil y los datos relacionados se eliminarán para siempre',
-      impactRestore: 'La cuenta y sus datos no se podrán recuperar',
       keep: 'Conservar cuenta',
       continue: 'Continuar',
       step2: 'Paso 2 de 2',

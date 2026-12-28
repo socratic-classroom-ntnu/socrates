@@ -179,10 +179,7 @@ export function DeleteAccountDialog({ variant = 'dialog', username, onClose }: P
           <p>{tr('warning')}</p>
           <div className={styles.impact}>
             <p className={styles.impactTitle}>{tr('irreversible')}</p>
-            <ul>
-              <li>{tr('impactData')}</li>
-              <li>{tr('impactRestore')}</li>
-            </ul>
+            <p>{tr('impactData')}</p>
           </div>
         </div>
       )}

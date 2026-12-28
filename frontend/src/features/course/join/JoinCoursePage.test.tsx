@@ -26,7 +26,7 @@ test('confirm join posts display name and opens course', async () => {
     'POST /courses/join': { role: 'student', id: 'c-1' },
   })
   expect(await screen.findByRole('heading', { name: '哲學導論' })).toBeInTheDocument()
-  expect(screen.getByText('王思齊 老師')).toBeInTheDocument()
+  expect(screen.getByText('王思齊')).toBeInTheDocument()
   expect(screen.getByText('3CKTGE7Q')).toBeInTheDocument()
   const name = screen.getByLabelText('你的名字')
   expect(name).toHaveValue('Fizzy')
@@ -81,7 +81,7 @@ test('desktop uses the J1 desktop card', async () => {
   expect(await screen.findByRole('heading', { level: 1, name: '哲學導論' })).toBeInTheDocument()
   expect(screen.getByText('主持')).toBeInTheDocument()
   expect(screen.getByText('蘇格拉底')).toBeInTheDocument()
-  expect(screen.getByText('王思齊 老師')).toBeInTheDocument()
+  expect(screen.getByText('王思齊')).toBeInTheDocument()
   expect(screen.getByLabelText('你的名字')).toBeInTheDocument()
   expect(screen.getByText('預設是帳號名稱，可以改成本名或常用的稱呼。')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '推門進入' })).toBeInTheDocument()

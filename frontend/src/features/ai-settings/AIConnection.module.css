@@ -84,9 +84,9 @@
 /* 右側說明卡 332 寬 */
 .side { min-height: 218px; padding: 21px 23px 28px; display: flex; flex-direction: column; }
 .side[data-fit='true'] { align-self: start; min-height: 264px; }
+.side[data-compact='true'] { align-self: start; min-height: 0; }
 .side[data-tone='soft'] { min-height: 132px; padding: 18px 24px; border-color: var(--ui-color-primary-soft); background: var(--ui-color-primary-soft); }
 .sideTitle { margin: 0 0 16px; font-size: 18px; line-height: 1.5; color: var(--ui-color-dark); }
-.sideSubtitle { margin: 16px 0 10px; font-size: 17px; line-height: 1.5; color: var(--ui-color-dark); }
 .sideText { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ui-color-muted); white-space: pre-line; }
 .sideFoot { margin-top: auto; padding-top: 24px; }
 .sideStrong { margin-bottom: 0; font-size: 14px; font-weight: 700; color: var(--ui-color-dark); }

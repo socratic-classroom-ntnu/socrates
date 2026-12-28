@@ -58,7 +58,7 @@ export function TeacherCoursePage() {
     <header className="teach-head">
       <div className="teach-head__title">
         <nav className="teach-head__crumb" aria-label={t('course.breadcrumbLabel')}>
-          <Link to="/?tab=teach">{t('course.breadcrumb')}</Link> <span aria-hidden="true">/</span>
+          <Link to="/?tab=teach">{t('course.breadcrumb')}</Link> <span aria-hidden="true">/</span> <span aria-current="page">{data.name}</span>
         </nav>
         <h1>{data.name}</h1>
         <span className="teach-head__meta">{t('course.meta', { teacher: data.teacher_name, count: data.student_count })}</span>

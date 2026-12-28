@@ -9,7 +9,7 @@ export function useInsideAppShell(): boolean {
 
 export type ShellBack = { to: string; label: string } | null
 
-// 手機版頂部列左側的返回連結，由頁面宣告（例如學生課程頁的「‹ 我學的課」）。
+// 手機版頂部列左側的返回連結，由頁面宣告（例如學生課程頁的「‹ 首頁」）。
 export const ShellBackContext = createContext<(back: ShellBack) => void>(() => {})
 
 export function useShellBack(to: string | null, label?: string): void {

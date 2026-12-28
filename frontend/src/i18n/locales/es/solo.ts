@@ -10,12 +10,11 @@ export default {
     progress: 'Tu progreso', scenarioNumber: 'Escenario {{number}}', review: 'Repaso y reflexión final',
     backToCourse: 'Volver al curso',
     notStarted: 'Sin empezar', inProgress: 'En curso', inDialogue: 'En diálogo', confirmed: 'Confirmado', capped: 'Sin definir',
-    progressHint: 'No hay límite de tiempo. Puedes salir y volver cuando quieras. Cada escenario permanece oculto hasta que llegues a él.',
     startTitle: 'Lee el escenario y responde con tus palabras',
     lastStop: 'Te quedaste en', resumeAt: 'Escenario {{number}}, ronda {{turn}} del diálogo', reviewNext: 'Terminaste todos los escenarios. Lo siguiente es resumir tu razonamiento.',
-    startBody: 'Cuenta con tus palabras qué harías y por qué, escribiendo o usando la voz. Después Sócrates te hará más preguntas. No hay respuestas correctas ni límite de intervenciones.',
+    startBody: 'Puedes escribir o usar la voz; Sócrates te hará más preguntas. No hay respuestas correctas.',
     start: 'Iniciar diálogo', continue: 'Continuar diálogo', viewRecord: 'Ver tu diálogo', endedReadOnly: 'Esta actividad terminó. Puedes repasar tu diálogo, pero ya no puedes responder.', closed: 'Esta actividad no se puede iniciar ahora.',
-    saved: 'El diálogo se guarda automáticamente para que puedas volver al mismo punto.',
+    saved: 'El diálogo se guarda automáticamente. Puedes salir y volver cuando quieras.',
   },
   practiceUnavailable: 'Esta práctica ya no está disponible.',
   dialogueUnavailable: 'Este diálogo ya no está disponible.',
@@ -27,7 +26,7 @@ export default {
   timeline: {
     finishing: 'Terminando la respuesta…',
     label: 'Historial del diálogo', socratesMark: 'S', socrates: 'Sócrates', me: 'Yo', meFirst: 'Yo · Primera respuesta',
-    opening: '{{name}}, lee primero la situación de la pizarra. Si tuvieras que decidir ahora mismo, ¿qué harías? Cuéntamelo con tus palabras, escribiendo o usando la voz. No hay una respuesta estándar; quiero saber qué piensas de verdad.',
+    opening: '{{name}}, lee primero el escenario de la pizarra. Si tuvieras que decidir ahora mismo, ¿qué harías? Cuéntamelo con tus palabras, escribiendo o usando la voz. No hay una respuesta estándar; quiero saber qué piensas de verdad.',
     saved: 'Guardado', thinking: 'Estoy pensando en lo que dijiste…', hypothetical: 'Prueba otro escenario · La pregunta original no cambia',
   },
   // fb015: an earlier scenario's whole dialogue, folded under its summary card

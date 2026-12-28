@@ -289,9 +289,7 @@ export function LoginPage() {
   return <AuthLayout>
     <main className="auth-main">
       <section className="auth-board" aria-label={t('common:brand')}>
-        <span className="auth-board__eyebrow"><span className="auth-board__seal" aria-hidden="true">問</span>{t('hero.eyebrow')}</span>
         <p className="auth-board__tagline">{t('hero.tagline')}</p>
-        <p className="auth-board__sub">{t('hero.sub')}</p>
       </section>
       <form className="auth-card" noValidate={mode === 'register'} onSubmit={event => void submit(event)}>
         <Screws />

@@ -13,7 +13,7 @@ const home: Shape<typeof zhHant> = {
   join: {
     label: 'Código del curso',
     placeholder: 'Código de 8 caracteres',
-    phonePlaceholder: 'Código del curso',
+    phonePlaceholder: 'Código',
     submit: 'Unirme al curso',
     phoneSubmit: 'Unirme',
     scan: 'Escanear',
@@ -69,13 +69,12 @@ const home: Shape<typeof zhHant> = {
     learnPractice: 'También puedes practicar primero en Mis prácticas.',
     toPractice: 'Ir a Mis prácticas',
     teachTitle: 'Todavía no tienes cursos',
-    teachBody: 'Crea tu primer curso e invita a tus estudiantes con el código o el QR. Luego agrega una actividad y conoce lo que piensa cada estudiante.',
     teachCreate: 'Crear mi primer curso',
     stepsLabel: 'Tres pasos para empezar',
     steps: {
       create: { title: 'Crea un curso', body: 'Ponle un nombre y se genera un código de curso.' },
       invite: { title: 'Invita a tus estudiantes', body: 'Proyecta el QR o comparte el código; se unen desde el teléfono.' },
-      activity: { title: 'Agrega una actividad', body: 'Escribe una situación. Después de conversar con Sócrates, verás lo que piensa la clase.' },
+      activity: { title: 'Agrega una actividad', body: 'Escribe un escenario. Después de conversar con Sócrates, verás lo que piensa la clase.' },
     },
   },
   teach: { title: 'Mis cursos' },

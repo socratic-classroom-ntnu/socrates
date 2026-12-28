@@ -41,11 +41,15 @@ test('lists the three password rules and ticks the ones the new password meets',
   render(<ChangePasswordDialog onClose={jest.fn()} onSuccess={jest.fn()} />)
   const rules = screen.getByRole('list', { name: '新密碼規則' })
   expect(within(rules).getAllByRole('listitem')).toHaveLength(3)
+  // Nothing typed yet: the rules are only listed, none is called broken.
+  expect(rules).not.toHaveTextContent('!')
+  expect(within(rules).queryByText('未符合')).toBeNull()
 
   type('新密碼', 'abcdefgh')
 
   expect(within(rules).getByText('8–32 個字元').closest('li')).toHaveAttribute('data-met', 'true')
   expect(within(rules).getByText('包含英文大寫與小寫').closest('li')).toHaveAttribute('data-met', 'false')
+  expect(within(rules).getByText('包含英文大寫與小寫').closest('li')).toHaveTextContent('!')
   expect(within(rules).getByText('包含數字與特殊符號').closest('li')).toHaveAttribute('data-met', 'false')
 })
 

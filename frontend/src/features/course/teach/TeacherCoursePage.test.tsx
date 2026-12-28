@@ -52,7 +52,8 @@ test('header shows the course name under a course breadcrumb', async () => {
 
   const path = await screen.findByRole('navigation', { name: '課程路徑' })
   expect(within(path).getByRole('link', { name: '課程' })).toHaveAttribute('href', '/?tab=teach')
-  expect(path).toHaveTextContent('課程 /')
+  expect(path).toHaveTextContent('課程 / 科技倫理')
+  expect(within(path).getByText('科技倫理')).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('heading', { level: 1, name: '科技倫理' })).toBeInTheDocument()
 })
 

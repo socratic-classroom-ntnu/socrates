@@ -606,8 +606,6 @@ const teach: Shape<typeof zhHant> = {
     topUp: 'Añadir saldo en {{service}} ↗',
     replaceTitle: 'Se reemplaza, no se añade',
     replaceBody: 'Un servicio nuevo reemplaza el ajuste actual.\nSi la prueba falla, la conexión actual se mantiene.\nTodas las IA cambian juntas al modelo nuevo.',
-    setupGuideTitle: 'Tres cosas para empezar',
-    setupGuideBody: '1. Elige el servicio de IA en el que te registraste\n2. Pega la clave de API de ese servicio\n3. Elige un modelo para todas las IA',
     keyAfterService: 'La clave de API se solicita en el sitio web del servicio. Elige un servicio y aquí aparecerá un enlace.',
     testingNote: 'Probando; tu conexión actual no ha cambiado',
     quotaTitle: 'Añade saldo y vuelve a intentarlo',

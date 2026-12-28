@@ -294,7 +294,7 @@ type EditorProps = {
 }
 
 /**
- * 個人設定頁上的頭像與「Edit」。電腦版點了是小選單（Figma 頭像操作選單），手機是下方選單（M01），
+ * 個人設定頁上的頭像與「編輯」。電腦版點了是小選單（Figma 頭像操作選單），手機是下方選單（M01），
  * 「更換圖片」在電腦開對話框、在手機進 /account/avatar。
  */
 export function AvatarEditor({ name, avatarUrl, onUpdated }: EditorProps) {

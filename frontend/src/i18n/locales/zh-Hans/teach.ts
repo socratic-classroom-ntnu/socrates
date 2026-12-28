@@ -566,8 +566,6 @@ const teach: Shape<typeof zhHant> = {
     topUp: '前往 {{service}} 补充额度 ↗',
     replaceTitle: '只更换，不新增连接',
     replaceBody: '换服务会直接取代原本设置。\n测试失败时，原连接仍然保留。\n全部 AI 会一起改用新模型。',
-    setupGuideTitle: '准备好这三样就能使用',
-    setupGuideBody: '1. 选择你注册的 AI 服务\n2. 贴上该服务的 API 密钥\n3. 选一个模型给全部 AI 使用',
     keyAfterService: 'API 密钥要到服务网站申请，选择服务后这里会出现链接。',
     testingNote: '测试中，尚未变更目前连接',
     quotaTitle: '补充额度后再试',

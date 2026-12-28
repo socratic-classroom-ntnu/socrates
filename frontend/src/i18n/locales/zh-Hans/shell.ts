@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const shell: Shape<typeof zhHant> = {
   accountSettings: {
     avatar: {
-      edit: 'Edit',
+      edit: '编辑',
       menuTitle: '个人图片',
       change: '更换图片',
       remove: '删除图片',
@@ -114,7 +114,6 @@ const shell: Shape<typeof zhHant> = {
       warning: '删除账号后，你将无法再登录此账号。',
       irreversible: '此操作无法恢复',
       impactData: '个人资料与相关数据将永久删除',
-      impactRestore: '删除后无法恢复账号或数据',
       keep: '保留账号',
       continue: '继续删除',
       step2: '步骤 2／2',

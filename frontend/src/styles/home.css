@@ -112,7 +112,7 @@
 @media (max-width: 900px) { .home__steps { grid-template-columns: minmax(0, 1fr); } }
 
 /* 手機老師（S4m-t）：只有請用電腦，置中 */
-.home--teacher-phone { align-items: center; justify-content: center; min-height: calc(100dvh - 60px); text-align: center; }
+.home--teacher-phone { align-items: center; justify-content: center; min-height: calc(100dvh - 60px - var(--app-floating-clearance)); text-align: center; }
 .home--teacher-phone h1 { margin: 8px 0 0; font-size: 20px; font-weight: 700; }
 .home--teacher-phone > p { margin: 0; max-width: 320px; color: var(--ui-color-muted); font-size: 15px; line-height: 1.7; }
 /* 「目前登入」小卡（畫布 S4m-t）：淡灰底、沒有框 */

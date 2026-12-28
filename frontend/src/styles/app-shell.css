@@ -105,7 +105,8 @@
 .app-shell--collapsed .app-shell__collapse { justify-content: center; width: 44px; padding: 0; }
 
 /* 手機：側邊欄換成頂部列。老師是品牌＋頭像選單；學生頂部列沒有頭像，導覽在底部（見最下方） */
-.app-shell--phone { display: block; --app-floating-clearance: 0px; }
+/* 手機的回饋圓鈕：離底 16＋圓鈕 44＋間隔 12。底部留這一段，捲到底時圓鈕不壓住最後的按鈕（placement.test.ts） */
+.app-shell--phone { display: block; --app-floating-clearance: 72px; }
 .app-shell__topbar {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 60px; box-sizing: border-box; padding: 10px 16px; background: var(--shell-panel); border-bottom: 1px solid var(--shell-line);
@@ -126,6 +127,8 @@
 
 /* 帳號的角色標籤（P23）：學生 primary-soft、老師 info-soft、訪客 warning-soft（畫布 RoleStudentMenu／RoleTeacherMenu／S2gm） */
 .account-menu__name-row, .account-sheet__name-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* 放不下時角色標籤先換到下一行，名字才不會從中間斷開 */
+.account-menu__name-row { flex-wrap: wrap; gap: 2px 6px; }
 .account-menu__header-name { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .account-tag {
   flex-shrink: 0; height: 20px; padding: 0 7px; border-radius: 999px; display: inline-flex; align-items: center;
@@ -137,7 +140,8 @@
 .app-shell--collapsed .account-tag { display: none; }
 
 /* 學生手機（S2sm／S5m）：底部導覽固定在最下方，內容留出它的高度與 iPhone 安全區 */
-.app-shell--bottom-nav .app-shell__content { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+/* 有底部導覽時圓鈕浮在導覽上方：間隔 12＋圓鈕 44＋間隔 12 */
+.app-shell--bottom-nav .app-shell__content { padding-bottom: calc(64px + 68px + env(safe-area-inset-bottom)); }
 .app-shell__bottom-nav .app-shell__avatar { width: 24px; height: 24px; font-size: 12px; }
 .app-shell__bottom-nav [aria-expanded="true"] .app-shell__avatar { box-shadow: 0 0 0 2px var(--ui-color-panel), 0 0 0 4px var(--ui-color-primary); }
 

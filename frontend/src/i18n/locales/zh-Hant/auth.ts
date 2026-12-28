@@ -1,8 +1,6 @@
 export default {
   hero: {
-    eyebrow: 'SOCRATES CLASSROOM',
     tagline: '從一個問題，\n看見自己的原則。',
-    sub: '表達、追問、相遇。每個觀點都有自己的位置。',
   },
   fields: {
     identifier: '使用者名稱或 Email',

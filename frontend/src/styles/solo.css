@@ -9,12 +9,11 @@
 .solo-activity--message { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
 .solo-activity--message h1 { margin: 0; font-size: 24px; }
 .solo-activity:not(.solo-activity--message) { display: flex; flex-direction: column; gap: 20px; }
-.solo-activity__head { display: flex; flex-direction: column; gap: 14px; }
-.solo-activity__crumb { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; }
-.solo-activity__crumb a { color: var(--ui-color-ink); font-size: 28px; font-weight: 700; text-decoration: none; }
-.solo-activity__crumb a:first-child { color: var(--ui-color-muted); }
+.solo-activity__head { display: flex; flex-direction: column; gap: 4px; }
+/* 跟課程頁的路徑同樣大小（styles/learn.css 的 .learn-head__crumb）；大字留給活動名稱 */
+.solo-activity__crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--ui-color-muted); font-size: 14px; }
+.solo-activity__crumb a { color: var(--ui-color-primary); text-decoration: none; }
 .solo-activity__crumb a:hover { text-decoration: underline; }
-.solo-activity__crumb span { margin: 0 10px; color: #a3a8a4; font-size: 24px; }
 .solo-activity__title { display: flex; align-items: center; gap: 6px; }
 .solo-activity__title h1 { margin: 0; font-size: 24px; }
 .solo-activity__back { display: flex; flex-shrink: 0; width: 40px; height: 40px; margin-left: -8px; align-items: center; justify-content: center; border-radius: 8px; color: var(--ui-color-ink); }
@@ -42,7 +41,6 @@
 .solo-activity__step--confirmed .solo-activity__step-note { color: var(--ui-color-primary); }
 .solo-activity__step--in_dialogue .solo-activity__step-label,
 .solo-activity__step--confirmed .solo-activity__step-label { font-weight: 700; }
-.solo-activity__hint { margin: 0; color: var(--ui-color-muted); font-size: 13px; line-height: 1.6; }
 .solo-activity__card { position: sticky; top: 28px; display: flex; flex: 1 1 260px; min-width: 240px; flex-direction: column; gap: 12px; padding: 22px; border: 2px solid var(--ui-color-primary); border-radius: 12px; background: var(--ui-color-panel); }
 .solo-activity__card-label { color: var(--ui-color-muted); font-size: 14px; }
 .solo-activity__card b { font-size: 17px; }
@@ -452,7 +450,6 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-activity__facts div { padding: 12px 14px; }
   .solo-activity__card { position: static; order: 2; flex: none; min-width: 0; padding: 18px; }
   .solo-activity__progress { order: 3; padding: 16px 18px 4px; }
-  .solo-activity__hint { order: 4; }
 }
 
 /* Voice mode（Figma「語音模式」：浮動視窗、全螢幕、球體三種狀態） */

@@ -69,7 +69,7 @@ const editor: Shape<typeof zhHant> = {
     redoBody: 'La traducción que editaste se sustituirá por una nueva de la IA.',
     cancel: 'Cancelar',
     fieldsTitle: 'Nombre de la actividad',
-    fieldsScenario: 'Situación',
+    fieldsScenario: 'Escenario',
     fieldsName: 'Nombre del curso',
     fieldsIntro: 'Descripción del curso',
     ai: 'Traducción automática',

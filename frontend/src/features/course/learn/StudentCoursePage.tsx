@@ -28,7 +28,7 @@ export function StudentCoursePage() {
   const [params, setParams] = useSearchParams()
   const raw = params.get('filter')
   const filter: Filter = isFilter(raw) ? raw : 'all'
-  // 手機頂部列「‹ 首頁」（S5m，P33）：首頁已經沒有「我學的課」分頁
+  // 手機頂部列「‹ 首頁」（S5m，P33）：首頁已經沒有課程分頁
   useShellBack('/', t('shell:nav.home'))
 
   if ((course.loading && !course.data) || (list.loading && !list.data)) return <main className="learn-page" aria-busy="true" />
@@ -72,7 +72,7 @@ export function StudentCoursePage() {
     <header className="learn-head">
       <div className="learn-head__title">
         {!phone && <nav className="learn-head__crumb" aria-label={t('breadcrumbLabel')}>
-          <Link to="/?tab=learn">{t('breadcrumb')}</Link> <span aria-hidden="true">/</span>
+          <Link to="/?tab=learn">{t('breadcrumb')}</Link> <span aria-hidden="true">/</span> <span aria-current="page">{data.name}</span>
         </nav>}
         <h1>{data.name}</h1>
         {/* 老師口頭講的、課表上寫的是原名 */}

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { FAB_DESKTOP, GAP } from './placement'
+import { FAB_DESKTOP, FAB_PHONE, GAP } from './placement'
 
 // 意見回饋圓鈕固定在右下角，會壓住頁面最底下那排按鈕（題庫預覽的「使用這題」、學生名單的「下一頁」）。
 // 外框用 --app-floating-clearance 在內容區底部留出圓鈕的位置；這個值要跟圓鈕實際佔的高度一致，
@@ -11,6 +11,13 @@ test('the shell leaves room for the desktop feedback button at the bottom of the
   expect(shell).not.toBeNull()
   expect(Number(shell?.[1])).toBe(FAB_DESKTOP.base + FAB_DESKTOP.size + GAP)
   expect(css).toMatch(/\.app-shell__content \{[^}]*padding-bottom: var\(--app-floating-clearance\)/)
+})
+
+// 手機原本沒留：捲到底時圓鈕仍壓著最後一張卡片（個人設定的「刪除帳號」、課程頁最後一個活動）
+test('on a phone the shell leaves room for the smaller button, above the bottom nav when there is one', () => {
+  const css = readFileSync(join(__dirname, '../../styles/app-shell.css'), 'utf8')
+  expect(css).toContain(`.app-shell--phone { display: block; --app-floating-clearance: ${FAB_PHONE.base + FAB_PHONE.size + GAP}px; }`)
+  expect(css).toContain(`.app-shell--bottom-nav .app-shell__content { padding-bottom: calc(64px + ${GAP + FAB_PHONE.size + GAP}px + env(safe-area-inset-bottom)); }`)
 })
 
 // 整頁固定一個視窗高的頁面要扣掉這段，不然多了外框的底部留白會整頁多捲一段

@@ -37,7 +37,7 @@ export function TeachingCard({ course, phone }: { course: Teaching; phone: boole
   </article>
 }
 
-/** H1 我學的課: the whole card opens the course; computers also get a 「開始」 button for an open activity, phones none. */
+/** H1 我的課程 (a student's): the whole card opens the course; computers also get a 「開始」 button for an open activity, phones none. */
 export function LearningCard({ course, phone }: { course: Learning; phone: boolean }) {
   const { t, locale } = useT('home')
   const h = course.highlight

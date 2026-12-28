@@ -4,7 +4,7 @@ export default {
     afternoon: '午安，{{name}}',
     evening: '晚安，{{name}}',
   },
-  learn: { title: '我學的課' },
+  learn: { title: '我的課程' },
   courseDeleted: '已刪除課程「{{name}}」。',
   dialogueGone: '這段對話已經不能使用，可能是老師刪除了課程或活動。',
   join: {
@@ -66,7 +66,6 @@ export default {
     learnPractice: '也可以先到「我的練習」練習。',
     toPractice: '去我的練習',
     teachTitle: '還沒有任何課程',
-    teachBody: '建立第一門課，邀請學生用代碼或 QR 加入，就可以開始出題，看見每位學生的想法。',
     teachCreate: '建立第一門課',
     stepsLabel: '開始的三個步驟',
     steps: {

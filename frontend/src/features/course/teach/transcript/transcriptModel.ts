@@ -38,11 +38,17 @@ export type ChatItem =
   | { kind: 'confirm'; key: string }
   | { kind: 'budget'; key: string }
 
-/** A scenario has no name of its own in the data: its first sentence stands in, cut short. */
+/** A scenario has no name of its own in the data: its first sentence stands in, cut short. A letter takes about half the room of a Chinese character. */
 export function scenarioName(text: string): string {
   const first = text.split(/[。！？!?\n]|\.(?:\s|$)/)[0]?.trim() ?? ''
-  const chars = Array.from(first)
-  return chars.length > 16 ? `${chars.slice(0, 16).join('')}…` : first
+  let room = 16
+  let kept = ''
+  for (const char of first) {
+    room -= char.charCodeAt(0) > 0x2e7f ? 1 : 0.5
+    if (room < 0) return `${kept.trimEnd()}…`
+    kept += char
+  }
+  return first
 }
 
 /** What the student chose to say was off, on the first message they sent after a press. */

@@ -19,7 +19,12 @@ const LABEL_BOTTOM = LABEL_BASELINE + 5
 
 /** 一個立場（或 null：還沒歸立場）提到這個因素的人數。 */
 export type StanceCount = { stanceId: string | null; tone: number | null; count: number }
-export type ArgumentQuote = { enrollmentId: string; stanceId: string | null; quotes: string[] }
+/** 一句原話，和它在對話裡的位置（譯文照位置找）。 */
+export type Said = Pick<DecisionFactors['students'][number]['scenarios'][number]['factors'][number]['sources'][number], 'message_id' | 'quote' | 'start' | 'end'>
+export type ArgumentQuote = { enrollmentId: string; stanceId: string | null; quotes: Said[] }
+
+/** 同一句話只列一次。 */
+export const distinct = (quotes: Said[]) => quotes.filter((said, index) => quotes.findIndex(other => other.quote === said.quote) === index)
 export type ArgumentNode = {
   id: string
   count: number
@@ -122,7 +127,7 @@ export function buildArgumentMap(factors: DecisionFactors, stances: Stance[], te
     const first = student.scenarios.find(scenario => scenario.scenario_index === 0)
     if (!first) continue
     const said = first.factors
-      .map(factor => ({ id: factor.factor_id, quotes: [...new Set(factor.sources.filter(source => source.method === 'tutor').map(source => source.quote))] }))
+      .map(factor => ({ id: factor.factor_id, quotes: distinct(factor.sources.filter(source => source.method === 'tutor')) }))
       .filter(item => item.quotes.length > 0 && counts.has(item.id))
       .sort((a, b) => a.id.localeCompare(b.id))
     for (const item of said) {

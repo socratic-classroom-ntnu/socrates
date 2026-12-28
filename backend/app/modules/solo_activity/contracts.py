@@ -547,6 +547,18 @@ class TranscriptTranslate(BaseModel):
     force: bool = False
     # Also those that failed before; the page's follow-up requests leave them.
     retry: bool = True
+    # What to translate: what the transcript page shows, or the student's analysis (more: the
+    # summaries, the quotes on their own, the names of the stances and reasons).
+    scope: Literal["transcript", "analysis"] = "transcript"
+
+
+class AnalysisTranslate(BaseModel):
+    """force and retry as in TranscriptTranslate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    force: bool = False
+    retry: bool = True
 
 
 class TranscriptTranslationItem(View):
@@ -574,7 +586,8 @@ class TeacherTranscriptView(View):
     activity: TeacherActivityView
     student: TeacherStudentView
     attempt: TeacherAttemptView | None  # None until the student starts
-    # By item key (message:<id>, text:<i>, lead:<i>, change:<i>, summary:<i>, candidate, final).
+    # By item key (message:<id>, text:<i>, lead:<i>, change:<i>, summary:<i>, stance:<i>, candidate,
+    # final; the analysis also reason:<i>, conditions:<i>, unresolved:<i>, quote:<id>:<start>:<end>).
     translations: dict[str, TranscriptTranslationItem] = Field(default_factory=dict)
     translation: TranscriptTranslationState | None = None
 
@@ -809,6 +822,15 @@ class FactorStanceView(View):
     factors: list[DecisionFactorCountView]
 
 
+class LabelTranslationView(View):
+    """The name of a stance or a reason in the teacher's language. bank: the built-in bank's own
+    words, written by people, there without asking; ai: a machine translation."""
+
+    status: Literal["pending", "ready", "failed"]
+    text: str  # empty until ready
+    origin: Literal["bank", "ai"]
+
+
 class DecisionFactorsView(View):
     """Class counts cover the shared opening scenario only. Later questions are individual.
 
@@ -825,6 +847,21 @@ class DecisionFactorsView(View):
     stance_space: list[FactorStanceOptionView]
     stances: list[FactorStanceView]
     students: list[FactorStudentView]
+    # For reading only, apart from the evidence and the counts above, which stay as they are.
+    # stance:<id> or reason:<id> → its name in the teacher's language, where that differs.
+    label_translations: dict[str, LabelTranslationView] = Field(default_factory=dict)
+    # enrollment → item key → what to show under the original (see TeacherTranscriptView).
+    student_translations: dict[str, dict[str, TranscriptTranslationItem]] = Field(
+        default_factory=dict
+    )
+    translation: TranscriptTranslationState | None = None
+
+
+class AnalysisTranslationView(View):
+    label_translations: dict[str, LabelTranslationView]
+    student_translations: dict[str, dict[str, TranscriptTranslationItem]]
+    translation: TranscriptTranslationState
+    remaining_batches: int
 
 
 # ---- 查一查 ------------------------------------------------------------------------------------

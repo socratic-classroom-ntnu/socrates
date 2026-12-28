@@ -31,7 +31,7 @@ from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
 from app.modules.solo_activity import (
     analysis,
-    decision_factors,
+    analysis_translation,
     own_transcript,
     practice,
     progress,
@@ -48,6 +48,8 @@ from app.modules.solo_activity import voice_selection
 from app.modules.solo_activity.repositories import SoloAttempt
 from app.modules.solo_activity.contracts import (
     ACTION_BODIES,
+    AnalysisTranslate,
+    AnalysisTranslationView,
     DecisionFactorsView,
     RadarDimensionUpdate,
     RadarView,
@@ -219,10 +221,39 @@ def get_activity_progress(activity_id: str, request: Request):
 
 @router.get("/activities/{activity_id}/decision-factors", response_model=DecisionFactorsView)
 def get_decision_factors(activity_id: str, request: Request):
-    """Teacher only. Reasons grounded in the student's confirmed, cited viewpoints."""
+    """Teacher only. Reasons grounded in the student's confirmed, cited viewpoints, and beside
+    them what is already translated for this teacher; a read never asks the AI."""
     with transaction() as db:
         current, _ = account(db, request)
-        return decision_factors.report(db, current, activity_id)
+        return analysis_translation.class_view(db, current, activity_id)
+
+
+async def _translate(claimed: translating.Claimed, endpoint: str) -> None:
+    """Send what was claimed, outside any transaction, and keep what came back."""
+    results: list = []
+    try:
+        if claimed.batches or claimed.labels is not None:
+            results = await translating.write(claimed, endpoint=endpoint)
+    finally:
+        with transaction() as db:
+            translating.finish(db, claimed, results)
+
+
+@router.post(
+    "/activities/{activity_id}/decision-factors/translations",
+    response_model=AnalysisTranslationView,
+)
+async def translate_class_analysis(activity_id: str, body: AnalysisTranslate, request: Request):
+    """Translate the next part of the class's analysis into the course owner's language."""
+    with transaction() as db:
+        current, _ = account(db, request, mutation=True)
+        claimed = analysis_translation.start(
+            db, current, activity_id, force=body.force, retry=body.retry
+        )
+    await _translate(claimed, "translation.analysis")
+    with transaction() as db:
+        current, _ = account(db, request)
+        return analysis_translation.class_result(db, current, activity_id, force=body.force)
 
 
 @router.get("/activities/{activity_id}/analysis", response_model=SoloActivityAnalysisView)
@@ -266,17 +297,24 @@ def get_course_roster(course_id: str, request: Request):
     response_model=TeacherTranscriptView,
 )
 def get_student_attempt(
-    activity_id: str, enrollment_id: str, request: Request, after: str | None = None
+    activity_id: str,
+    enrollment_id: str,
+    request: Request,
+    after: str | None = None,
+    scope: Literal["transcript", "analysis"] = "transcript",
 ):
     """One student's whole conversation, for the course owner; read only.
 
     ``after`` is a message id: only the messages after it come back (the page's refresh). A GET
-    under /activities, so POST /solo/attempts/{id}/{action} never takes it.
+    under /activities, so POST /solo/attempts/{id}/{action} never takes it. ``scope`` is the page
+    that reads it: the analysis shows more texts than the transcript, so more is translated.
     """
+    analysed = scope == "analysis"
+    read = analysis_translation.student_translated if analysed else teacher_attempt.translated
     with transaction() as db:
         current, _ = account(db, request)
         return teacher_attempt.transcript_view(
-            db, current, activity_id, enrollment_id, teacher_attempt.now(), after
+            db, current, activity_id, enrollment_id, teacher_attempt.now(), after, read
         )
 
 
@@ -288,31 +326,16 @@ async def translate_student_attempt(
     activity_id: str, enrollment_id: str, body: TranscriptTranslate, request: Request
 ):
     """Translate the next part of this dialogue into the course owner's language."""
+    page = analysis_translation if body.scope == "analysis" else None
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
-        claimed = teacher_attempt.start_translation(
-            db,
-            current,
-            activity_id,
-            enrollment_id,
-            force=body.force,
-            retry=body.retry,
-        )
-    prepared = claimed["prepared"]
-    results: list = []
-    try:
-        if prepared.batches:
-            results = await translating.write(
-                prepared, claimed["bindings"], actor_id=claimed["actor_id"]
-            )
-    finally:
-        with transaction() as db:
-            translating.finish(db, prepared, results)
+        begin = page.start if page else teacher_attempt.start_translation
+        claimed = begin(db, current, activity_id, enrollment_id, force=body.force, retry=body.retry)
+    await _translate(claimed, f"translation.{body.scope}")
     with transaction() as db:
         current, _ = account(db, request)
-        return teacher_attempt.translation_result(
-            db, current, activity_id, enrollment_id, force=body.force
-        )
+        result = page.student_result if page else teacher_attempt.translation_result
+        return result(db, current, activity_id, enrollment_id, force=body.force)
 
 
 # ---- voice mode ---------------------------------------------------------------------------

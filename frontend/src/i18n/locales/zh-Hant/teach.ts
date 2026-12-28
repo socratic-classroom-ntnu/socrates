@@ -186,11 +186,11 @@ export default {
     noMatch: '沒有符合的活動',
   },
   analysis: {
+    machineLabels: '立場與理由的名稱是機器翻譯',
     viewpoints: {
       title: '學生確認過的想法',
       count: '{{count}} 人有確認過的想法',
       confirmedScenarios: '已確認 {{count}} 個情境',
-      conditions: '條件：{{conditions}}',
       blank: '（還沒說明）',
       showAll: '看全部 {{count}} 人',
       empty: '還沒有人確認過想法',
@@ -385,6 +385,9 @@ export default {
       show: '顯示譯文',
       untranslated: '還有 {{count}} 段沒翻譯',
       offline: '目前沒有可用的 AI 連線，無法翻譯。',
+      off: '翻譯功能目前關閉，所以顯示原文。',
+      stop: '停止翻譯',
+      stopping: '正在停止…',
       more: '更多翻譯選項',
       force: '仍要翻譯',
       machine: '機器翻譯',

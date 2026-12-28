@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useResource } from '../../../contract/useResource'
 import { errorMessage } from '../../../i18n/errors'
@@ -9,12 +9,14 @@ import '../../../styles/teacher-live.css'
 import '../../../styles/teacher-analysis.css'
 import { ActivityGone, isNotFound } from './ActivityGone'
 import { ActivityPageHeader } from './ActivityPageHeader'
-import { factorNamer } from './analysis/analysisText'
+import { factorNamer, inTeachersLanguage, machineLabels } from './analysis/analysisText'
+import { MachineLabels } from './analysis/MachineLabels'
 import { ClassAnalysisView } from './analysis/ClassAnalysisView'
 import { StudentAnalysisView } from './analysis/StudentAnalysisView'
 import { currentStudent, StudentPicker } from './analysis/StudentPicker'
 import type { DecisionFactors, Progress } from './analysis/types'
 import { studentName, type T } from './transcript/transcriptText'
+import { ClassTranslationContext, TranslationBar } from './transcript/translation'
 
 const REFRESH_MS = 10_000
 
@@ -25,6 +27,8 @@ export function TeacherAnalysisPage() {
   const [params, setParams] = useSearchParams()
   const progress = useResource<Progress>(activityId ? `/solo/activities/${activityId}/progress` : null)
   const factors = useResource<DecisionFactors>(activityId ? `/solo/activities/${activityId}/decision-factors` : null)
+  // 譯文收起來時全班和個別學生一起收，切換時不會變
+  const [hidden, setHidden] = useState(false)
 
   useEffect(() => {
     const timer = window.setInterval(() => { void progress.reload(); void factors.reload() }, REFRESH_MS)
@@ -34,14 +38,15 @@ export function TeacherAnalysisPage() {
   const names = useMemo(() => new Map(progress.data?.students.map(student => [student.enrollment_id, studentName(t as T, student)])), [progress.data, t])
   const nameOf = useCallback((enrollmentId: string) => names.get(enrollmentId) ?? '', [names])
   // 立場照學生作答的那一版（0 人的也算），不讀草稿：草稿之後可能改過或清掉。每十秒重讀，內容沒變就同一份
-  const space = JSON.stringify(factors.data?.stance_space ?? [])
+  const read = useMemo(() => factors.data && inTeachersLanguage(factors.data, !hidden), [factors.data, hidden])
+  const space = JSON.stringify(read?.stance_space ?? [])
   const stances = useMemo(() => (JSON.parse(space) as DecisionFactors['stance_space']).map(item => ({ id: item.stance_id, label: item.stance_label })), [space])
 
   // 頁面開著時被刪掉也一樣：重讀得到 404 就不再顯示舊資料
   if (isNotFound(progress.error) || isNotFound(factors.error)) return <ActivityGone />
   const failed = [progress, factors].find(resource => !resource.data && resource.error)
   if (failed) return <main className="teach-page teach-page--message"><FormError role="alert">{errorMessage(t, failed.error)}</FormError></main>
-  if (!progress.data || !factors.data) return <div aria-busy="true" />
+  if (!progress.data || !factors.data || !read) return <div aria-busy="true" />
 
   const view = progress.data
   const scope = params.get('view') === 'students' ? 'students' : 'class'
@@ -52,7 +57,12 @@ export function TeacherAnalysisPage() {
     setParams(merged, { replace: true })
   }
 
-  return <main className="teach-page teacher-live teacher-analysis" data-testid="teacher-analysis-page">
+  const labels = machineLabels(factors.data)
+  const students = factors.data.student_translations ?? {}
+  const state = factors.data.translation
+  const toggle = () => setHidden(value => !value)
+
+  return <ClassTranslationContext.Provider value={hidden || !state ? null : { students, locale: state.locale }}><main className="teach-page teacher-live teacher-analysis" data-testid="teacher-analysis-page">
     <ActivityPageHeader activity={view} current="analysis" onEnded={progress.reload} />
 
     <div className="analysis-toolbar">
@@ -60,15 +70,20 @@ export function TeacherAnalysisPage() {
         <button type="button" role="tab" aria-selected={scope === 'class'} onClick={() => go({ view: null, student: null, tab: null })}>{t('analysis.views.class')}</button>
         <button type="button" role="tab" aria-selected={scope === 'students'} onClick={() => go({ view: 'students' })}>{t('analysis.views.students')}</button>
       </div>
-      {scope === 'students' && <StudentPicker progress={view} factors={factors.data} stances={stances} nameOf={nameOf} selected={params.get('student')} onSelect={id => go({ student: id })} />}
+      {scope === 'students' && <StudentPicker progress={view} factors={read} stances={stances} nameOf={nameOf} selected={params.get('student')} onSelect={id => go({ student: id })} />}
     </div>
 
+    {scope === 'class' && state && <TranslationBar path={`/solo/activities/${view.activity_id}/decision-factors`} state={state}
+      translated={labels.length > 0 || Object.keys(students).length > 0} hidden={hidden} onToggle={toggle} reload={factors.reload} />}
+    {!hidden && <MachineLabels labels={labels} />}
+
     {scope === 'class'
-      ? <ClassAnalysisView factors={factors.data} progress={view} stances={stances} nameOf={nameOf} onOpenStudent={id => go({ view: 'students', student: id, tab: null })} />
+      ? <ClassAnalysisView factors={read} progress={view} stances={stances} nameOf={nameOf} onOpenStudent={id => go({ view: 'students', student: id, tab: null })} />
       : student
-        ? <StudentAnalysisView key={student.enrollment_id} activityId={view.activity_id} student={student} name={nameOf(student.enrollment_id)} hasStances={stances.length > 0} factorName={factorNamer(t, factors.data)}
-          scenarios={factors.data.students.find(item => item.enrollment_id === student.enrollment_id)?.scenarios ?? []}
+        ? <StudentAnalysisView key={student.enrollment_id} activityId={view.activity_id} student={student} name={nameOf(student.enrollment_id)} hasStances={stances.length > 0} factorName={factorNamer(t, read)}
+          scenarios={read.students.find(item => item.enrollment_id === student.enrollment_id)?.scenarios ?? []}
+          hidden={hidden} onToggle={toggle} reloadLabels={factors.reload}
           tab={params.get('tab')} onTab={tab => go({ tab })} />
         : <p>{t('live.empty')}</p>}
-  </main>
+  </main></ClassTranslationContext.Provider>
 }

@@ -175,11 +175,11 @@ const teach: Shape<typeof zhHant> = {
     noMatch: '没有符合的活动',
   },
   analysis: {
+    machineLabels: '立场与理由的名称是机器翻译',
     viewpoints: {
       title: '学生确认过的想法',
       count: '{{count}} 人有确认过的想法',
       confirmedScenarios: '已确认 {{count}} 个情境',
-      conditions: '条件：{{conditions}}',
       blank: '（还没说明）',
       showAll: '查看全部 {{count}} 人',
       empty: '还没有人确认过想法',
@@ -374,6 +374,9 @@ const teach: Shape<typeof zhHant> = {
       show: '显示译文',
       untranslated: '还有 {{count}} 段没翻译',
       offline: '目前没有可用的 AI 连接，无法翻译。',
+      off: '翻译功能目前关闭，所以显示原文。',
+      stop: '停止翻译',
+      stopping: '正在停止…',
       more: '更多翻译选项',
       force: '仍要翻译',
       machine: '机器翻译',

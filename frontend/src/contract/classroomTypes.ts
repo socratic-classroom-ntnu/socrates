@@ -44,6 +44,8 @@ export interface components { schemas: {
   "AnalysisGroupView": { "id": string; "label": string; "phase": string; "snapshot_id": string; "settlement": components["schemas"]["SettlementView"]; "persons": Array<components["schemas"]["AnalysisPersonView"]>; "nodes": Array<components["schemas"]["AnalysisNodeView"]>; "edges": Array<components["schemas"]["AnalysisEdgeView"]>; "tree_projection": Array<components["schemas"]["AnalysisTreeNodeView"]>; "roots": Array<string>; "stances": Array<components["schemas"]["GroupStanceView"]> };
   "AnalysisNodeView": { "id": string; "person_id": string; "nickname": string; "text": string; "at": number; "sequence": number; "stage": string; "question_index": number; "kind": "statement" | "post_ack_observation" | "confirmed_viewpoint"; "provenance": "student_original_quote" | "student_explicit_confirmation"; "visibility"?: ("personal" | "stage" | "group_shared" | null); "summary_digest"?: (string | null) };
   "AnalysisPersonView": { "id": string; "nickname": string; "confirmed": boolean; "confirmation_digest": (string | null); "timeline": Array<components["schemas"]["AnalysisNodeView"]>; "metrics": (components["schemas"]["SoloMetricsView"] | null); "marks": Array<"danger_tendency" | "malicious_off_topic">; "mark_message_ids": Array<string> };
+  "AnalysisTranslate": { "force": boolean; "retry": boolean };
+  "AnalysisTranslationView": { "label_translations": Record<string, components["schemas"]["LabelTranslationView"]>; "student_translations": Record<string, Record<string, components["schemas"]["TranscriptTranslationItem"]>>; "translation": components["schemas"]["TranscriptTranslationState"]; "remaining_batches": number };
   "AnalysisTreeNodeView": { "id": string; "parent": (string | null); "cross_references": Array<components["schemas"]["AnalysisEdgeView"]> };
   "AnnouncementInput": { "audience": "all" | "teacher" | "student"; "title": string; "content": string; "maintenance_date"?: (string | null); "maintenance_start"?: (string | null); "maintenance_end"?: (string | null) };
   "AnnouncementNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type": "announcement"; "maintenance": (components["schemas"]["MaintenanceWindow"] | null) };
@@ -87,7 +89,7 @@ export interface components { schemas: {
   "CredentialUpdate": { "credential": string; "credential_mode": "PERSISTENT" | "SESSION" };
   "DecisionFactorCountView": { "factor_id": string; "factor_label": (string | null); "student_count": number };
   "DecisionFactorView": { "factor_id": string; "factor_label": (string | null); "sources": Array<components["schemas"]["DecisionSourceView"]> };
-  "DecisionFactorsView": { "activity_id": string; "revision_id": (string | null); "taxonomy_source": "catalog" | "activity"; "taxonomy_version": string; "factors": Array<components["schemas"]["FactorOptionView"]>; "stance_space": Array<components["schemas"]["FactorStanceOptionView"]>; "stances": Array<components["schemas"]["FactorStanceView"]>; "students": Array<components["schemas"]["FactorStudentView"]> };
+  "DecisionFactorsView": { "activity_id": string; "revision_id": (string | null); "taxonomy_source": "catalog" | "activity"; "taxonomy_version": string; "factors": Array<components["schemas"]["FactorOptionView"]>; "stance_space": Array<components["schemas"]["FactorStanceOptionView"]>; "stances": Array<components["schemas"]["FactorStanceView"]>; "students": Array<components["schemas"]["FactorStudentView"]>; "label_translations"?: Record<string, components["schemas"]["LabelTranslationView"]>; "student_translations"?: Record<string, Record<string, components["schemas"]["TranscriptTranslationItem"]>>; "translation"?: (components["schemas"]["TranscriptTranslationState"] | null) };
   "DecisionSourceView": { /** ID of the student message whose exact text contains quote. */ "message_id": string; /** Exact, unnormalised substring of the referenced SoloMessageView.text. */ "quote": string; /** Zero-based inclusive offset in UTF-16 code units to quote's first exact occurrence in SoloMessageView.text. */ "start": number; /** Zero-based exclusive offset in UTF-16 code units into SoloMessageView.text; text.slice(start, end) equals quote. */ "end": number; "method": "tutor" | "rule" };
   "DeleteAccountCoursesView": { "can_delete": boolean; "courses": Array<string> };
   "DeleteAccountRequest": { "username": string };
@@ -136,6 +138,7 @@ export interface components { schemas: {
   "InteractionRecordView": { "at": number; "kind": "request" | "model"; "name": string; "subject": (string | null); "outcome": string; "latency_ms": (number | null); "data": Record<string, unknown> };
   "JoinPreview": { "course_id": string; "name": string; "teacher_name": string; "already_enrolled": boolean; "default_display_name": string; "open_activity_title": (string | null); "allow_guest": boolean };
   "JoinRoom": { "code": string; "alias": string; "avatar": string };
+  "LabelTranslationView": { "status": "pending" | "ready" | "failed"; "text": string; "origin": "bank" | "ai" };
   "LegacyGroupView": { "kind": "Legacy"; "id": string };
   "LibraryClassroomDetailView": { "id": string; "title": string; "revision": number; "assets": Record<string, unknown>; "scripts": Array<Record<string, unknown>>; "sessions": Array<Record<string, unknown>>; "lessons": Array<Record<string, unknown>> };
   "LibraryClassroomView": { "id": string; "title": string; "revision": number };
@@ -252,7 +255,7 @@ export interface components { schemas: {
   "ToggleUpdate": { "enabled": boolean };
   "ToggleView": { "key": string; "name": string; "description": string; "enabled": boolean; "updated_at": (number | null); "updated_by_name": (string | null); "disable_warning": (string | null); "enable_blocked": ("SYSTEM_AI_NOT_CONFIGURED" | "VOICE_AI_NOT_CONFIGURED" | null) };
   "TokenRequest": { "token": string };
-  "TranscriptTranslate": { "force": boolean; "retry": boolean };
+  "TranscriptTranslate": { "force": boolean; "retry": boolean; "scope": "transcript" | "analysis" };
   "TranscriptTranslationItem": { "status": "pending" | "ready" | "failed"; "parts": Record<string, string> };
   "TranscriptTranslationState": { "locale": string; "enabled": boolean; "connected": boolean; "available": boolean; "untranslated_count": number; "failed_count": number };
   "TranscriptTranslationView": { "translations": Record<string, components["schemas"]["TranscriptTranslationItem"]>; "translation": components["schemas"]["TranscriptTranslationState"]; "remaining_batches": number };
@@ -333,6 +336,8 @@ export interface requestComponents { schemas: {
   "AnalysisGroupView": { "id": string; "label": string; "phase": string; "snapshot_id": string; "settlement": requestComponents["schemas"]["SettlementView"]; "persons": Array<requestComponents["schemas"]["AnalysisPersonView"]>; "nodes": Array<requestComponents["schemas"]["AnalysisNodeView"]>; "edges": Array<requestComponents["schemas"]["AnalysisEdgeView"]>; "tree_projection": Array<requestComponents["schemas"]["AnalysisTreeNodeView"]>; "roots": Array<string>; "stances": Array<requestComponents["schemas"]["GroupStanceView"]> };
   "AnalysisNodeView": { "id": string; "person_id": string; "nickname": string; "text": string; "at": number; "sequence": number; "stage": string; "question_index": number; "kind": "statement" | "post_ack_observation" | "confirmed_viewpoint"; "provenance": "student_original_quote" | "student_explicit_confirmation"; "visibility"?: ("personal" | "stage" | "group_shared" | null); "summary_digest"?: (string | null) };
   "AnalysisPersonView": { "id": string; "nickname": string; "confirmed": boolean; "confirmation_digest": (string | null); "timeline": Array<requestComponents["schemas"]["AnalysisNodeView"]>; "metrics": (requestComponents["schemas"]["SoloMetricsView"] | null); "marks": Array<"danger_tendency" | "malicious_off_topic">; "mark_message_ids": Array<string> };
+  "AnalysisTranslate": { "force"?: boolean; "retry"?: boolean };
+  "AnalysisTranslationView": { "label_translations": Record<string, requestComponents["schemas"]["LabelTranslationView"]>; "student_translations": Record<string, Record<string, requestComponents["schemas"]["TranscriptTranslationItem"]>>; "translation": requestComponents["schemas"]["TranscriptTranslationState"]; "remaining_batches": number };
   "AnalysisTreeNodeView": { "id": string; "parent": (string | null); "cross_references": Array<requestComponents["schemas"]["AnalysisEdgeView"]> };
   "AnnouncementInput": { "audience": "all" | "teacher" | "student"; "title": string; "content": string; "maintenance_date"?: (string | null); "maintenance_start"?: (string | null); "maintenance_end"?: (string | null) };
   "AnnouncementNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type"?: "announcement"; "maintenance": (requestComponents["schemas"]["MaintenanceWindow"] | null) };
@@ -376,7 +381,7 @@ export interface requestComponents { schemas: {
   "CredentialUpdate": { "credential": string; "credential_mode": "PERSISTENT" | "SESSION" };
   "DecisionFactorCountView": { "factor_id": string; "factor_label": (string | null); "student_count": number };
   "DecisionFactorView": { "factor_id": string; "factor_label": (string | null); "sources": Array<requestComponents["schemas"]["DecisionSourceView"]> };
-  "DecisionFactorsView": { "activity_id": string; "revision_id": (string | null); "taxonomy_source": "catalog" | "activity"; "taxonomy_version": string; "factors": Array<requestComponents["schemas"]["FactorOptionView"]>; "stance_space": Array<requestComponents["schemas"]["FactorStanceOptionView"]>; "stances": Array<requestComponents["schemas"]["FactorStanceView"]>; "students": Array<requestComponents["schemas"]["FactorStudentView"]> };
+  "DecisionFactorsView": { "activity_id": string; "revision_id": (string | null); "taxonomy_source": "catalog" | "activity"; "taxonomy_version": string; "factors": Array<requestComponents["schemas"]["FactorOptionView"]>; "stance_space": Array<requestComponents["schemas"]["FactorStanceOptionView"]>; "stances": Array<requestComponents["schemas"]["FactorStanceView"]>; "students": Array<requestComponents["schemas"]["FactorStudentView"]>; "label_translations"?: Record<string, requestComponents["schemas"]["LabelTranslationView"]>; "student_translations"?: Record<string, Record<string, requestComponents["schemas"]["TranscriptTranslationItem"]>>; "translation"?: (requestComponents["schemas"]["TranscriptTranslationState"] | null) };
   "DecisionSourceView": { /** ID of the student message whose exact text contains quote. */ "message_id": string; /** Exact, unnormalised substring of the referenced SoloMessageView.text. */ "quote": string; /** Zero-based inclusive offset in UTF-16 code units to quote's first exact occurrence in SoloMessageView.text. */ "start": number; /** Zero-based exclusive offset in UTF-16 code units into SoloMessageView.text; text.slice(start, end) equals quote. */ "end": number; "method": "tutor" | "rule" };
   "DeleteAccountCoursesView": { "can_delete": boolean; "courses": Array<string> };
   "DeleteAccountRequest": { "username": string };
@@ -425,6 +430,7 @@ export interface requestComponents { schemas: {
   "InteractionRecordView": { "at": number; "kind": "request" | "model"; "name": string; "subject": (string | null); "outcome": string; "latency_ms": (number | null); "data": Record<string, unknown> };
   "JoinPreview": { "course_id": string; "name": string; "teacher_name": string; "already_enrolled": boolean; "default_display_name": string; "open_activity_title": (string | null); "allow_guest": boolean };
   "JoinRoom": { "code": string; "alias": string; "avatar"?: string };
+  "LabelTranslationView": { "status": "pending" | "ready" | "failed"; "text": string; "origin": "bank" | "ai" };
   "LegacyGroupView": { "kind": "Legacy"; "id": string };
   "LibraryClassroomDetailView": { "id": string; "title": string; "revision": number; "assets": Record<string, unknown>; "scripts": Array<Record<string, unknown>>; "sessions": Array<Record<string, unknown>>; "lessons": Array<Record<string, unknown>> };
   "LibraryClassroomView": { "id": string; "title": string; "revision": number };
@@ -541,7 +547,7 @@ export interface requestComponents { schemas: {
   "ToggleUpdate": { "enabled": boolean };
   "ToggleView": { "key": string; "name": string; "description": string; "enabled": boolean; "updated_at": (number | null); "updated_by_name": (string | null); "disable_warning": (string | null); "enable_blocked": ("SYSTEM_AI_NOT_CONFIGURED" | "VOICE_AI_NOT_CONFIGURED" | null) };
   "TokenRequest": { "token": string };
-  "TranscriptTranslate": { "force"?: boolean; "retry"?: boolean };
+  "TranscriptTranslate": { "force"?: boolean; "retry"?: boolean; "scope"?: "transcript" | "analysis" };
   "TranscriptTranslationItem": { "status": "pending" | "ready" | "failed"; "parts": Record<string, string> };
   "TranscriptTranslationState": { "locale": string; "enabled": boolean; "connected": boolean; "available": boolean; "untranslated_count": number; "failed_count": number };
   "TranscriptTranslationView": { "translations": Record<string, requestComponents["schemas"]["TranscriptTranslationItem"]>; "translation": requestComponents["schemas"]["TranscriptTranslationState"]; "remaining_batches": number };
@@ -964,6 +970,9 @@ export interface paths {
   "/solo/activities/{activity_id}/decision-factors": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["DecisionFactorsView"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
   };
+  "/solo/activities/{activity_id}/decision-factors/translations": {
+    "post": { body: requestComponents["schemas"]["AnalysisTranslate"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["AnalysisTranslationView"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
+  };
   "/solo/activities/{activity_id}/progress": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["SoloActivityProgressView"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
   };
@@ -978,7 +987,7 @@ export interface paths {
     "post": { body: requestComponents["schemas"]["SoloSearchBody"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["SoloSearchView"]; responseMedia: "application/json"; path: { "activity_id": string }; query: never };
   };
   "/solo/activities/{activity_id}/students/{enrollment_id}/attempt": {
-    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["TeacherTranscriptView"]; responseMedia: "application/json"; path: { "activity_id": string; "enrollment_id": string }; query: { "after"?: (string | null) } };
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["TeacherTranscriptView"]; responseMedia: "application/json"; path: { "activity_id": string; "enrollment_id": string }; query: { "after"?: (string | null); "scope"?: "transcript" | "analysis" } };
   };
   "/solo/activities/{activity_id}/students/{enrollment_id}/attempt/translations": {
     "post": { body: requestComponents["schemas"]["TranscriptTranslate"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["TranscriptTranslationView"]; responseMedia: "application/json"; path: { "activity_id": string; "enrollment_id": string }; query: never };

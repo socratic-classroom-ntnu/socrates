@@ -2011,6 +2011,61 @@
         "title": "AnalysisPersonView",
         "type": "object"
       },
+      "AnalysisTranslate": {
+        "additionalProperties": false,
+        "description": "force and retry as in TranscriptTranslate.",
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "retry": {
+            "default": true,
+            "title": "Retry",
+            "type": "boolean"
+          }
+        },
+        "title": "AnalysisTranslate",
+        "type": "object"
+      },
+      "AnalysisTranslationView": {
+        "additionalProperties": false,
+        "properties": {
+          "label_translations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LabelTranslationView"
+            },
+            "title": "Label Translations",
+            "type": "object"
+          },
+          "remaining_batches": {
+            "title": "Remaining Batches",
+            "type": "integer"
+          },
+          "student_translations": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/TranscriptTranslationItem"
+              },
+              "type": "object"
+            },
+            "title": "Student Translations",
+            "type": "object"
+          },
+          "translation": {
+            "$ref": "#/components/schemas/TranscriptTranslationState"
+          }
+        },
+        "required": [
+          "label_translations",
+          "student_translations",
+          "translation",
+          "remaining_batches"
+        ],
+        "title": "AnalysisTranslationView",
+        "type": "object"
+      },
       "AnalysisTreeNodeView": {
         "additionalProperties": false,
         "properties": {
@@ -3804,6 +3859,13 @@
             "title": "Factors",
             "type": "array"
           },
+          "label_translations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LabelTranslationView"
+            },
+            "title": "Label Translations",
+            "type": "object"
+          },
           "revision_id": {
             "anyOf": [
               {
@@ -3829,6 +3891,16 @@
             "title": "Stances",
             "type": "array"
           },
+          "student_translations": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/TranscriptTranslationItem"
+              },
+              "type": "object"
+            },
+            "title": "Student Translations",
+            "type": "object"
+          },
           "students": {
             "items": {
               "$ref": "#/components/schemas/FactorStudentView"
@@ -3847,6 +3919,16 @@
           "taxonomy_version": {
             "title": "Taxonomy Version",
             "type": "string"
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranscriptTranslationState"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -5982,6 +6064,40 @@
           "alias"
         ],
         "title": "JoinRoom",
+        "type": "object"
+      },
+      "LabelTranslationView": {
+        "additionalProperties": false,
+        "description": "The name of a stance or a reason in the teacher's language. bank: the built-in bank's own\nwords, written by people, there without asking; ai: a machine translation.",
+        "properties": {
+          "origin": {
+            "enum": [
+              "bank",
+              "ai"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "text",
+          "origin"
+        ],
+        "title": "LabelTranslationView",
         "type": "object"
       },
       "LegacyGroupView": {
@@ -11768,6 +11884,15 @@
             "default": true,
             "title": "Retry",
             "type": "boolean"
+          },
+          "scope": {
+            "default": "transcript",
+            "enum": [
+              "transcript",
+              "analysis"
+            ],
+            "title": "Scope",
+            "type": "string"
           }
         },
         "title": "TranscriptTranslate",
@@ -19258,7 +19383,7 @@
     },
     "/api/v2/solo/activities/{activity_id}/decision-factors": {
       "get": {
-        "description": "Teacher only. Reasons grounded in the student's confirmed, cited viewpoints.",
+        "description": "Teacher only. Reasons grounded in the student's confirmed, cited viewpoints, and beside\nthem what is already translated for this teacher; a read never asks the AI.",
         "operationId": "get_decision_factors_api_v2_solo_activities__activity_id__decision_factors_get",
         "parameters": [
           {
@@ -19294,6 +19419,59 @@
           }
         },
         "summary": "Get Decision Factors",
+        "tags": [
+          "solo"
+        ]
+      }
+    },
+    "/api/v2/solo/activities/{activity_id}/decision-factors/translations": {
+      "post": {
+        "description": "Translate the next part of the class's analysis into the course owner's language.",
+        "operationId": "translate_class_analysis_api_v2_solo_activities__activity_id__decision_factors_translations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activity_id",
+            "required": true,
+            "schema": {
+              "title": "Activity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisTranslate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisTranslationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Translate Class Analysis",
         "tags": [
           "solo"
         ]
@@ -19541,7 +19719,7 @@
     },
     "/api/v2/solo/activities/{activity_id}/students/{enrollment_id}/attempt": {
       "get": {
-        "description": "One student's whole conversation, for the course owner; read only.\n\n``after`` is a message id: only the messages after it come back (the page's refresh). A GET\nunder /activities, so POST /solo/attempts/{id}/{action} never takes it.",
+        "description": "One student's whole conversation, for the course owner; read only.\n\n``after`` is a message id: only the messages after it come back (the page's refresh). A GET\nunder /activities, so POST /solo/attempts/{id}/{action} never takes it. ``scope`` is the page\nthat reads it: the analysis shows more texts than the transcript, so more is translated.",
         "operationId": "get_student_attempt_api_v2_solo_activities__activity_id__students__enrollment_id__attempt_get",
         "parameters": [
           {
@@ -19576,6 +19754,20 @@
                 }
               ],
               "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "transcript",
+              "enum": [
+                "transcript",
+                "analysis"
+              ],
+              "title": "Scope",
+              "type": "string"
             }
           }
         ],

@@ -4,6 +4,7 @@ import { useResource } from '../../../../contract/useResource'
 import { errorMessage } from '../../../../i18n/errors'
 import { useT } from '../../../../i18n/useT'
 import { FormError } from '../../../../ui'
+import { Translated, viewpointKeys, WordsOf } from '../transcript/translation'
 import { StudentName } from '../StudentName'
 import styles from './analysis.module.css'
 
@@ -35,15 +36,18 @@ export function ConfirmedViewpoints({ activityId, onOpenStudent }: { activityId:
       <h3 id="viewpoints-title">{t('analysis.viewpoints.title')}</h3>
       <span className={styles.muted}>{t('analysis.viewpoints.count', { count: confirmed.length })}</span>
     </header>
-    {visible.map(student => <article key={student.enrollment_id} className={styles.viewpoint}>
+    {visible.map(student => { const keys = viewpointKeys('latest', student.final_status); return <article key={student.enrollment_id} className={styles.viewpoint}><WordsOf student={student.enrollment_id}>
       <div>
         <button type="button" className={styles.link} onClick={() => onOpenStudent(student.enrollment_id)}><StudentName student={student} /></button>
         <span className={styles.status}>{t('analysis.viewpoints.confirmedScenarios', { count: student.confirmed_scenarios })}</span>
       </div>
-      <p className={styles.viewpointPosition}>{written(student.current_position)}</p>
-      <p>{written(student.reason_summary)}</p>
-      {student.relevant_conditions.length > 0 && <p className={styles.muted}>{t('analysis.viewpoints.conditions', { conditions: student.relevant_conditions.join('；') })}</p>}
-    </article>)}
+      <p className={styles.viewpointPosition}>{written(student.current_position)}<Translated of={keys.position} part="current_position" /></p>
+      <p>{written(student.reason_summary)}<Translated of={keys.reason} part="reason_summary" /></p>
+      {student.relevant_conditions.length > 0 && <div className={styles.viewpointConditions}>
+        <span className={styles.muted}>{t('analysis.student.result.conditions')}</span>
+        <ul>{student.relevant_conditions.map((condition, index) => <li key={index}>{condition}<Translated of={keys.conditions} part={`relevant_conditions.${index}`} /></li>)}</ul>
+      </div>}
+    </WordsOf></article> })}
     {confirmed.length === 0 && <p className={styles.muted}>{t('analysis.viewpoints.empty')}</p>}
     {!showAll && confirmed.length > FIRST_SHOWN && <button type="button" className={styles.link} onClick={() => setShowAll(true)}>{t('analysis.viewpoints.showAll', { count: confirmed.length })}</button>}
   </section>

@@ -7,7 +7,7 @@ import { PendingSummary, ReviewSection } from './TranscriptCards'
 import { buildChat, messageIds, stageOf, type Attempt, type ChatItem, type Message, type Stop } from './transcriptModel'
 import { firstChar, stageLabel, type T } from './transcriptText'
 import type { Focus, Mark } from '../analysis/types'
-import { Translated } from './translation'
+import { Translated, useScenarioName } from './translation'
 import translationStyles from './translation.module.css'
 
 // As the student's own timeline does (SoloTimeline): within this far of the bottom the reader is "at the bottom".
@@ -59,6 +59,7 @@ type Props = {
 
 export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptChat({ attempt, studentName, footer, onViewing, marked = {}, focus = null, startAtTop = false, toolbar }, ref) {
   const { t, locale } = useT('teach')
+  const nameOf = useScenarioName()
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(!startAtTop && focus === null)
   const [unseen, setUnseen] = useState(0)
@@ -162,8 +163,9 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
       case 'scenario': {
         const first = item.index === 0
         const scenario = attempt.scenarios[item.index]
+        const name = nameOf(scenario).text
         return <div key={item.key} data-scenario={item.index} className="tc-scenario">
-          <span className="tc-label">{item.name ? t('transcript.scenarioNamed', { number: item.index + 1, name: item.name }) : t('transcript.scenarioLabel', { number: item.index + 1 })}</span>
+          <span className="tc-label">{name ? t('transcript.scenarioNamed', { number: item.index + 1, name }) : t('transcript.scenarioLabel', { number: item.index + 1 })}</span>
           <section className="tc-board" aria-label={t(first ? 'transcript.boardFirst' : 'transcript.boardNext')}>
             <p className="tc-board__title">{t(first ? 'transcript.boardFirst' : 'transcript.boardNext')}</p>
             <p><span lang={scenario?.text_lang ?? undefined}>{item.text}</span><Translated of={`text:${item.index}`} /></p>

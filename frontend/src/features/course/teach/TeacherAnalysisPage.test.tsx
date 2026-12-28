@@ -101,7 +101,7 @@ function open({ url = '', locale = 'zh-Hant', stances = STANCES, attempt: given 
     'GET /solo/activities/a-1/decision-factors': stances ? factors : { ...factors, stance_space: [] },
     'GET /solo/activities/a-1/analysis': viewpoints(),
     'GET /activities/a-1': activity(stances),
-    ...Object.fromEntries(students.map(item => [`GET /solo/activities/a-1/students/${item.enrollment_id}/attempt`, transcript({ attempt: given })])),
+    ...Object.fromEntries(students.map(item => [`GET /solo/activities/a-1/students/${item.enrollment_id}/attempt?scope=analysis`, transcript({ attempt: given })])),
     ...routes,
   })
   renderAt(`/teach/activities/a-1/analysis${url}`, '/teach/activities/:activityId/analysis', <TeacherAnalysisPage />)
@@ -157,7 +157,7 @@ describe('the page', () => {
     const url = 'GET /solo/activities/a-1'
     open({ locale, url: '?view=students&student=e-1&tab=engagement', routes: {
       [`${url}/progress`]: plain(progress), [`${url}/decision-factors`]: plain(factors), 'GET /activities/a-1': plain(activity()),
-      [`${url}/students/e-1/attempt`]: plain(transcript({ attempt: talked() })),
+      [`${url}/students/e-1/attempt?scope=analysis`]: plain(transcript({ attempt: talked() })),
     } })
     const view = await page()
     for (let i = 0; i < 5; i++) {
@@ -491,7 +491,7 @@ describe('class without stances: what each student confirmed', () => {
     expect(within(view).getByText('6 人有確認過的想法')).toBeInTheDocument()
     expect(within(view).getByText('想法1')).toBeInTheDocument()
     expect(within(view).getByText('理由1')).toBeInTheDocument()
-    expect(within(view).getByText('條件：不波及別人；沒有別的辦法')).toBeInTheDocument()
+    expect(within(view).getAllByRole('listitem').map(item => item.textContent)).toEqual(['不波及別人', '沒有別的辦法'])
     expect(within(view).getByText('已確認 2 個情境')).toBeInTheDocument()
     expect(within(view).getByText('（還沒說明）')).toBeInTheDocument()
     expect(within(view).queryByText('想法5')).toBeNull()
@@ -634,4 +634,141 @@ describe('decision factors: the student’s own position in the middle', () => {
       open({ url, locale, attempt: changed() })
       expect(await screen.findByText(current)).toBeInTheDocument()
     })
+})
+
+describe('reading in the teacher’s language', () => {
+  const CLASS = 'GET /solo/activities/a-1/decision-factors'
+  const POST = 'POST /solo/activities/a-1/decision-factors/translations'
+  const STUDENT = 'GET /solo/activities/a-1/students/e-1/attempt?scope=analysis'
+  type State = NonNullable<S['DecisionFactorsView']['translation']>
+  const state = (over: Partial<State> = {}): State => ({ locale: 'en', enabled: true, connected: true, available: true, untranslated_count: 5, failed_count: 0, ...over })
+  const item = (text: string) => ({ status: 'ready' as const, parts: { text } })
+  const label = (text: string, origin: 'ai' | 'bank' = 'ai') => ({ status: 'ready' as const, text, origin })
+  const quote = `quote:a1:0:${SAID.length}`
+  const translated: S['DecisionFactorsView'] = {
+    ...factors, translation: state({ untranslated_count: 0 }),
+    label_translations: { 'stance:s1': label('Pull the lever'), 'stance:s2': label('Do not pull', 'bank') },
+    student_translations: { 'e-1': { [quote]: item('Fewer people die this way.') }, 'e-8': { [quote]: item('Words of student eight.') } },
+  }
+
+  test('nothing is asked until the button is pressed; the class goes batch after batch and reads what is done so far', async () => {
+    let data: S['DecisionFactorsView'] = { ...factors, translation: state() }
+    const left = [2, 0]
+    const calls = open({ locale: 'en', routes: { [CLASS]: () => data, [POST]: () => { data = translated; return { ...translated, remaining_batches: left.shift() ?? 0 } } } })
+    const button = await screen.findByRole('button', { name: 'Translate into English' })
+    expect(calls.filter(call => call.key === POST)).toHaveLength(0)
+    await act(async () => { fireEvent.click(button) })
+    expect(calls.filter(call => call.key === POST).map(call => call.body)).toEqual([{ force: false, retry: true }, { force: false, retry: false }])
+    expect(await screen.findByRole('button', { name: 'Hide translations' })).toBeInTheDocument()
+  })
+
+  test('stopping asks for no more batches and keeps what came back', async () => {
+    let release: (value: unknown) => void = () => {}
+    const answers = [{ ...translated, remaining_batches: 9 }, new Promise(resolve => { release = resolve })]
+    const calls = open({ locale: 'en', routes: { [CLASS]: { ...translated, translation: state() }, [POST]: () => answers.shift() } })
+    const button = await screen.findByRole('button', { name: 'Translate the rest' })
+    await act(async () => { fireEvent.click(button) })
+    expect(screen.getByRole('button', { name: 'Translating (batch 3 of 12)' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop translating' }))
+    expect(screen.getByRole('button', { name: 'Stopping…' })).toBeDisabled()
+    await act(async () => { release({ ...translated, remaining_batches: 6 }) })
+    expect(calls.filter(call => call.key === POST)).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Translate the rest' })).toBeEnabled()
+  })
+
+  test('names change and counts do not; each quote stays with its own student’s translation under it', async () => {
+    open({ locale: 'en', routes: { [CLASS]: translated } })
+    const view = await page()
+    const legend = within(within(view).getByRole('list', { name: 'Legend' }))
+    fireEvent.click(legend.getByRole('button', { name: 'Pull the lever · 2' }))
+    expect(legend.getByRole('button', { name: 'Do not pull · 1' })).toBeInTheDocument()
+    // Not translated yet: as the teacher wrote it.
+    expect(legend.getByRole('button', { name: '看情況 · 0' })).toBeInTheDocument()
+    const details = within(screen.getByRole('complementary', { name: 'Argument details' }))
+    fireEvent.click(details.getByRole('button', { name: /^Fewer casualties/, expanded: false }))
+    const under = details.getByText('Fewer people die this way.')
+    expect(under).toHaveAttribute('lang', 'en')
+    expect(under.parentElement).toHaveTextContent('Machine translation')
+    expect(under.closest('li')).toHaveTextContent(`“${SAID}”`)
+    expect(details.queryByText('Words of student eight.')).toBeNull()
+  })
+
+  test('machine names say so with the original; hiding brings the originals back and leaves the bank’s names', async () => {
+    open({ locale: 'en', routes: { [CLASS]: translated } })
+    const view = await page()
+    const note = within(view).getByText('The names of the stances and reasons are machine translations').closest('details')!
+    expect(within(note).getAllByRole('listitem', { hidden: true }).map(entry => entry.textContent)).toEqual(['Pull the lever Original: 拉桿'])
+    fireEvent.click(within(view).getByRole('button', { name: 'Hide translations' }))
+    const legend = within(within(view).getByRole('list', { name: 'Legend' }))
+    expect(legend.getByRole('button', { name: '拉桿 · 2' })).toBeInTheDocument()
+    expect(legend.getByRole('button', { name: 'Do not pull · 1' })).toBeInTheDocument()
+    expect(within(view).queryByText('The names of the stances and reasons are machine translations')).toBeNull()
+  })
+
+  test.each([
+    [{ connected: false }, 'No AI connection is available, so this cannot be translated.'],
+    [{ enabled: false }, 'Translation is switched off on this site, so the originals are shown.'],
+  ])('a button that cannot be pressed says why: %o', async (over, why) => {
+    open({ locale: 'en', routes: { [CLASS]: { ...factors, translation: state(over) } } })
+    expect(await screen.findByRole('button', { name: 'Translate into English' })).toBeDisabled()
+    expect(screen.getByText(why)).toBeInTheDocument()
+  })
+
+  test('a class already in the teacher’s language, with no AI, shows nothing about translating', async () => {
+    open({ locale: 'en', routes: { [CLASS]: { ...factors, translation: state({ untranslated_count: 0, connected: false }) } } })
+    await page()
+    expect(screen.queryByRole('button', { name: /translat/i })).toBeNull()
+  })
+
+  test('without stances each confirmed viewpoint has its translation under it', async () => {
+    open({ locale: 'en', stances: null, routes: { [CLASS]: { ...factors, stance_space: [], translation: state(), student_translations: { 'e-1': {
+      'stance:latest': { status: 'ready', parts: { current_position: 'Idea one' } }, 'reason:latest': { status: 'failed', parts: {} },
+      'conditions:latest': { status: 'ready', parts: { 'relevant_conditions.1': 'No other way' } },
+    } } } } })
+    expect((await screen.findByText('Idea one')).closest('p')).toHaveTextContent('想法1')
+    expect(screen.getByText('Translation failed').closest('p')).toHaveTextContent('理由1')
+    expect(screen.getByText('No other way').closest('li')).toHaveTextContent('沒有別的辦法')
+  })
+
+  describe('one student', () => {
+    const mine: NonNullable<S['TeacherTranscriptView']['translations']> = {
+      final: { status: 'ready', parts: { final_position: 'I would not cause a death.', 'trajectory.1.shift_reason': 'Not a tool', 'trajectory.0.position': 'Do not pull', 'trajectory.1.position': 'Do not push' } },
+      'reason:0': { status: 'ready', parts: { reason_summary: 'Doing and letting differ.' } },
+      'conditions:1': { status: 'ready', parts: { 'relevant_conditions.0': 'He volunteers' } },
+      [quote]: item('Fewer people die this way.'), 'message:a1': item('The whole message.'), 'text:0': item('A runaway trolley. More.'),
+    }
+    const routes = { [CLASS]: translated, [STUDENT]: { ...transcript({ attempt: talked() }), translations: mine, translation: state({ untranslated_count: 0 }) } }
+
+    test('conclusion and line of thought: the original with its translation under it', async () => {
+      open({ locale: 'en', url: '?view=students&student=e-1', routes })
+      expect((await screen.findByText('I would not cause a death.')).closest('p')).toHaveTextContent('我不願主動讓一個人死亡，來換取更多人的生命。')
+      expect(screen.getByText('He volunteers').closest('li')).toHaveTextContent('他自願')
+      fireEvent.click(screen.getByRole('tab', { name: 'Line of thought' }))
+      expect(screen.getByText('Doing and letting differ.').closest('p')).toHaveTextContent('主動讓人死亡')
+      expect(screen.getByText('Not a tool').closest('p')).toHaveTextContent('更在意他是否被當成工具')
+      expect(screen.getByText('Do not push').closest('strong')).toHaveTextContent('不推陌生人')
+    })
+
+    test('a translated quote still opens the original sentence, highlighted by its own place', async () => {
+      open({ locale: 'en', url: '?view=students&student=e-1&tab=factors', routes })
+      const said = (await screen.findByText('Fewer people die this way.')).closest('button')!
+      expect(said).toHaveTextContent(`“${SAID}”`)
+      expect(screen.getByText(/^Scenario 1 · A runaway trolley/)).toBeInTheDocument()
+      fireEvent.click(said)
+      const bubble = (await screen.findByText('The whole message.')).closest('p')!
+      expect(bubble.querySelector('mark')).toHaveTextContent(SAID)
+      expect(bubble).toHaveTextContent(`${SAID}我會拉。`)
+    })
+
+    test('the button asks for this student only, for the texts of the analysis', async () => {
+      const path = 'POST /solo/activities/a-1/students/e-1/attempt/translations'
+      const calls = open({ locale: 'en', url: '?view=students&student=e-1', routes: { ...routes,
+        [STUDENT]: { ...transcript({ attempt: talked() }), translations: {}, translation: state() }, [path]: { translations: mine, translation: state(), remaining_batches: 0 } } })
+      const button = await screen.findByRole('button', { name: 'Translate into English' })
+      await act(async () => { fireEvent.click(button) })
+      expect(calls.filter(call => call.key.startsWith('POST')).map(call => [call.key, call.body])).toEqual([[path, { force: false, scope: 'analysis', retry: true }]])
+      // The names of the stances and reasons come with the class's numbers.
+      expect(calls.filter(call => call.key === CLASS).length).toBeGreaterThan(1)
+    })
+  })
 })

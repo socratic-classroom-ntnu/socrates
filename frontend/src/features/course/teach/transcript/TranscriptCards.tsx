@@ -1,8 +1,7 @@
 import { useT } from '../../../../i18n/useT'
 import type { Attempt, FinalSummary, Summary } from './transcriptModel'
 import { finalFeedback } from './transcriptModel'
-import { scenarioName } from './transcriptModel'
-import { Translated } from './translation'
+import { Translated, useScenarioName } from './translation'
 
 /** Grey words in place of a field the student has not written yet (some models leave it empty). */
 export function Written({ text }: { text: string }) {
@@ -56,6 +55,7 @@ function FinalCard({ summary, confirmed }: { summary: FinalSummary; confirmed: b
 /** After the last scenario: the final summary, or for 未確認結束 only what was confirmed and what the student wrote (Figma 05, 08). */
 export function ReviewSection({ attempt }: { attempt: Attempt }) {
   const { t } = useT('teach')
+  const nameOf = useScenarioName()
   // Done: completed, or talking on after the confirmed summary (O10); the backend says which.
   const done = attempt.review_status === 'completed'
   const unconfirmed = done && attempt.final_status === 'unconfirmed'
@@ -67,7 +67,7 @@ export function ReviewSection({ attempt }: { attempt: Attempt }) {
       <h2>{t('transcript.review.unconfirmedTitle')}</h2>
       <div className="tc-grid">
         {attempt.scenarios.filter(scenario => scenario.confirmed_summary).map(scenario => <article key={scenario.id} className="tc-card tc-card--small">
-          <h3>{t('transcript.scenarioNamed', { number: scenario.index + 1, name: scenarioName(scenario.original_text ?? scenario.text) })}</h3>
+          <h3>{t('transcript.scenarioNamed', { number: scenario.index + 1, name: nameOf(scenario).text })}</h3>
           <span className="tc-tag tc-tag--ok">✓ {t('transcript.review.confirmed')}</span>
           <p className="tc-card__strong"><Written text={scenario.confirmed_summary?.current_position ?? ''} /><Translated of={`summary:${scenario.index}`} part="current_position" /></p>
           <p><Written text={scenario.confirmed_summary?.reason_summary ?? ''} /><Translated of={`summary:${scenario.index}`} part="reason_summary" /></p>

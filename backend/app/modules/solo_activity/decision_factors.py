@@ -176,7 +176,10 @@ def _since_shift(db: Session, shifted: set[tuple[str, int]]) -> dict[tuple[str, 
     return eligible
 
 
-def report(db: Session, account: Account, activity_id: str) -> DecisionFactorsView:
+def report(
+    db: Session, account: Account, activity_id: str, *, enrollment_id: str | None = None
+) -> DecisionFactorsView:
+    """``enrollment_id``: only this student; the class counts are then theirs alone."""
     activity, course = _owned_course(db, account, activity_id)
     revision = activities.current_revision(db, activity)
     view = DecisionFactorsView(
@@ -211,6 +214,7 @@ def report(db: Session, account: Account, activity_id: str) -> DecisionFactorsVi
             Enrollment.account_id != course.owner_id,
             SoloAttempt.activity_id == activity.id,
             SoloAttempt.revision_id == revision.id,
+            *([] if enrollment_id is None else [Enrollment.id == enrollment_id]),
         )
         .order_by(Enrollment.created_at, Enrollment.id)
     ).all()

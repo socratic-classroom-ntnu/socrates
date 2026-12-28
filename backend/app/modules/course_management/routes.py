@@ -53,6 +53,7 @@ from app.modules.course_management.contracts import (
 )
 from app.modules.course_management.course_rows import CourseLock
 from app.modules.identity_access.contracts import Locale
+from app.modules.identity_access.repositories import Account
 from app.modules.llm_runtime.contracts import ActivityExpansion
 from app.modules.identity_access.service import (
     COOKIE,
@@ -114,7 +115,7 @@ def create_course(body: CourseCreate, request: Request):
         current, _ = account(db, request, mutation=True)
         service.require_account_role(current, "teacher")
         course = service.create(db, current, body)
-        return service.teacher_view(db, course)
+        return service.teacher_view(db, course, current.locale)
 
 
 @router.post("/join", response_model=CourseStudentView)
@@ -189,7 +190,7 @@ def get_course(
         access = service.access_for(db, current, course_id)
         selected = service.select_role(access, role)
         if selected == "teacher":
-            return service.teacher_view(db, access.course)
+            return service.teacher_view(db, access.course, current.locale)
         assert access.enrollment is not None
         return service.student_view(db, access.course, access.enrollment, current.locale)
 
@@ -200,7 +201,7 @@ def update_course(course_id: str, body: CourseUpdate, request: Request):
         current, _ = account(db, request, mutation=True)
         course = _teacher_course(db, current, course_id, "change")
         service.update(course, body)
-        return service.teacher_view(db, course)
+        return service.teacher_view(db, course, current.locale)
 
 
 @router.delete("/{course_id}", status_code=204, response_class=Response)
@@ -332,7 +333,9 @@ def list_activities(
         if selected == "teacher":
             return {
                 "role": "teacher",
-                "items": activity_service.teacher_cards(db, access.course, at),
+                "items": activity_service.teacher_cards(
+                    db, access.course, at, current.locale or "zh-Hant"
+                ),
             }
         cards = activity_service.student_cards(db, access.course, at, current.locale)
         return {"role": "student", "items": cards}
@@ -370,7 +373,7 @@ def transition_course(
             if course.code_enabled:
                 raise DomainError("COURSE_ACTION_UNAVAILABLE")
             course.code_enabled = True
-        return service.teacher_view(db, course)
+        return service.teacher_view(db, course, current.locale)
 
 
 def _bank_translations(db, activity) -> None:
@@ -569,7 +572,10 @@ def get_activity(activity_id: str, request: Request):
     with transaction() as db:
         current, _ = account(db, request)
         activity = _teacher_activity(db, current, activity_id)
-        return activity_service.teacher_view(db, activity, activity_service.now())
+        return {
+            **activity_service.teacher_view(db, activity, activity_service.now()),
+            "translated_title": activity_service.translated_title(db, activity, current.locale),
+        }
 
 
 @activities_router.put("/{activity_id}", response_model=ActivityTeacherView)
@@ -635,40 +641,43 @@ def transition_activity(
 # ---- 個人題庫 --------------------------------------------------------------------------------
 
 
-def _bank_owner(db, request: Request, mutation: bool = False) -> str:
+def _bank_owner(db, request: Request, mutation: bool = False) -> Account:
     current, _ = account(db, request, mutation=mutation)
     service.require_account_role(current, "teacher")
-    return current.id
+    return current
 
 
 @teacher_bank_router.get("/items", response_model=TeacherBankItemList)
 def list_bank_items(request: Request):
     with transaction() as db:
-        owner_id = _bank_owner(db, request)
-        return {"items": [teacher_bank.view(item) for item in teacher_bank.items(db, owner_id)]}
+        owner = _bank_owner(db, request)
+        items = teacher_bank.items(db, owner.id)
+        return {"items": teacher_bank.views(db, owner.id, items, owner.locale)}
 
 
 @teacher_bank_router.get("/items/{item_id}", response_model=TeacherBankItemView)
 def get_bank_item(item_id: str, request: Request):
     with transaction() as db:
-        owner_id = _bank_owner(db, request)
-        return teacher_bank.view(teacher_bank.get(db, owner_id, item_id))
+        owner = _bank_owner(db, request)
+        item = teacher_bank.get(db, owner.id, item_id)
+        return teacher_bank.view(db, owner.id, item, owner.locale)
 
 
 @teacher_bank_router.post("/items", response_model=TeacherBankSaveResult)
 def create_bank_item(body: TeacherBankItemInput, request: Request):
     with transaction() as db:
-        owner_id = _bank_owner(db, request, mutation=True)
-        item, created = teacher_bank.save(db, owner_id, body.title, body.scenario)
-        return {"item": teacher_bank.view(item), "created": created}
+        owner = _bank_owner(db, request, mutation=True)
+        item, created = teacher_bank.save(db, owner.id, body.title, body.scenario)
+        shown = teacher_bank.view(db, owner.id, item, owner.locale)
+        return {"item": shown, "created": created}
 
 
 @teacher_bank_router.patch("/items/{item_id}", response_model=TeacherBankItemView)
 def update_bank_item(item_id: str, body: TeacherBankItemInput, request: Request):
     with transaction() as db:
-        owner_id = _bank_owner(db, request, mutation=True)
-        item = teacher_bank.update(db, owner_id, item_id, body.title, body.scenario)
-        return teacher_bank.view(item)
+        owner = _bank_owner(db, request, mutation=True)
+        item = teacher_bank.update(db, owner.id, item_id, body.title, body.scenario)
+        return teacher_bank.view(db, owner.id, item, owner.locale)
 
 
 @teacher_bank_router.post("/drafts/generate", response_model=ActivityDraftGenerated)
@@ -686,6 +695,6 @@ async def generate_bank_draft(
 @teacher_bank_router.delete("/items/{item_id}", status_code=204)
 def delete_bank_item(item_id: str, request: Request):
     with transaction() as db:
-        owner_id = _bank_owner(db, request, mutation=True)
-        teacher_bank.delete(db, owner_id, item_id)
+        owner = _bank_owner(db, request, mutation=True)
+        teacher_bank.delete(db, owner.id, item_id)
     return Response(status_code=204)

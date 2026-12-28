@@ -1,21 +1,22 @@
 import { useId, useState } from 'react'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { Dialog } from '../../../components/Dialog'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
+import { shownTitle } from '../reading'
 import { AiDraftPanel, type AiMaterial } from './AiDraftPanel'
+import { BankScenario, type BankListItem } from './BankListPreview'
 import { BookIcon, CheckIcon, ChevronRightIcon } from './icons'
 import { PickQuestionDialog } from './PickQuestionDialog'
-import { isApplied, pyStrip, type QuestionText, sameQuestion } from './sameQuestion'
-import { useBankTopics } from './useLocalized'
+import { isApplied, pyStrip, type QuestionText, sameAsMine } from './sameQuestion'
+import { useBankTopics, useLocalizedResource } from './useLocalized'
 import { tabPanel, Tabs } from './Tabs'
 import styles from './QuestionSidebar.module.css'
 
 type Topic = components['schemas']['PracticeTopic']
 type BankList = components['schemas']['TeacherBankItemList']
 type Tab = 'recommended' | 'ai'
-type Card = { key: string; title: string; scenario: string; source: { kind: 'mine' } | { kind: 'store'; category: Topic['category'] } }
+type Card = Omit<BankListItem, 'id'> & { key: string; source: { kind: 'mine' } | { kind: 'store'; category: Topic['category'] } }
 
 /**
  * 「題庫推薦」最上面放幾題老師自己的題目：後端已經照「最近放進題庫」排好（建立、從商店收進、改過、
@@ -26,14 +27,17 @@ export const MINE_IN_SIDEBAR = 5
 
 /**
  * 推薦卡：我的題目（最多 MINE_IN_SIDEBAR 題，照後端的順序）在前，商店的推薦題在後；
- * 商店題跟上面列出的某一題相同（sameQuestion）就不再列一次。我的題目讀不到時只列商店推薦。
+ * 商店題跟上面列出的某一題相同（sameAsMine）就不再列一次。我的題目讀不到時只列商店推薦。
  */
 export function sidebarCards(store: Topic[], mine: BankList['items'] | null): Card[] {
-  const own: Card[] = (mine ?? []).slice(0, MINE_IN_SIDEBAR).map(item => ({ key: `mine-${item.id}`, title: item.title, scenario: item.scenario, source: { kind: 'mine' } }))
+  const own: Card[] = (mine ?? []).slice(0, MINE_IN_SIDEBAR).map(item => ({ ...item, key: `mine-${item.id}`, source: { kind: 'mine' } }))
   const recommended: Card[] = store.filter(topic => topic.recommended)
     .map(topic => ({ key: `store-${topic.id}`, title: topic.title, scenario: topic.body, source: { kind: 'store', category: topic.category } }))
-  return [...own, ...recommended.filter(card => !own.some(entry => sameQuestion(entry, card)))]
+  return [...own, ...recommended.filter(card => !own.some(entry => sameAsMine(entry, card)))]
 }
+
+/** 帶入的是原文，畫面上的名稱是老師讀的語言 */
+type Question = QuestionText & { translated_title?: string | null }
 
 type Props = {
   /** AI 出題送去哪門課（只有這門課的老師能用） */
@@ -66,10 +70,10 @@ export function QuestionSidebar({ courseId, current, blocked, onApply, onGenerat
   const idBase = useId()
   const store = useBankTopics()
   // 讀不到就當沒有，只列商店推薦（不擋住商店的題目，也不另外報錯）
-  const mine = useResource<BankList>('/teacher-bank/items')
+  const mine = useLocalizedResource<BankList>('/teacher-bank/items')
   const [tab, setTab] = useState<Tab>('recommended')
   const [picking, setPicking] = useState(false)
-  const [confirm, setConfirm] = useState<{ question: QuestionText; fromPicker: boolean } | null>(null)
+  const [confirm, setConfirm] = useState<{ question: Question; fromPicker: boolean } | null>(null)
 
   // 兩份都有結果（我的題目失敗也算）才排卡片，免得我的題目晚到、把已經看到的商店題往下推
   const mineSettled = mine.data !== null || mine.error != null
@@ -81,7 +85,7 @@ export function QuestionSidebar({ courseId, current, blocked, onApply, onGenerat
     onApply({ title: question.title, scenario: question.scenario }, 'bank')
   }
 
-  function request(question: QuestionText, fromPicker: boolean) {
+  function request(question: Question, fromPicker: boolean) {
     if (blocked || isApplied(current, question)) return
     if (isEmpty(current)) apply(question, fromPicker)
     else setConfirm({ question, fromPicker })
@@ -109,8 +113,8 @@ export function QuestionSidebar({ courseId, current, blocked, onApply, onGenerat
             {cards.map(card => {
               const applied = isApplied(current, card)
               return <li key={card.key} className={`${styles.card}${applied ? ` ${styles.applied}` : ''}`}>
-                <h3 id={`${idBase}-${card.key}`} className={styles.cardTitle}>{card.title}</h3>
-                <p className={styles.cardBody}>{card.scenario}</p>
+                <h3 id={`${idBase}-${card.key}`} className={styles.cardTitle}>{shownTitle(card)}</h3>
+                <BankScenario className={styles.cardBody} item={card} />
                 <div className={styles.cardFoot}>
                   {card.source.kind === 'mine'
                     ? <span className={styles.mineTag}>{t('tabs.mine')}</span>
@@ -138,7 +142,7 @@ export function QuestionSidebar({ courseId, current, blocked, onApply, onGenerat
     </div>
     {picking && <PickQuestionDialog current={current} disabled={blocked} onClose={() => setPicking(false)} onUse={question => request(question, true)} />}
     {confirm && <Dialog
-      title={t('replace.title', { title: confirm.question.title })}
+      title={t('replace.title', { title: shownTitle(confirm.question) })}
       onClose={() => setConfirm(null)}
       footer={<>
         <Button variant="quiet" data-autofocus onClick={() => setConfirm(null)}>{t('replace.keep')}</Button>

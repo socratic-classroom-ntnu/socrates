@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { FormError } from '../../../ui'
 import '../../../styles/teach.css'
 import '../../../styles/teacher-live.css'
+import { useLocalizedResource } from '../bank/useLocalized'
 import { ActivityGone, isNotFound } from './ActivityGone'
 import { ActivityPageHeader } from './ActivityPageHeader'
 import { StudentName } from './StudentName'
@@ -36,7 +36,7 @@ const SEGMENTS: Segment[] = ['done', 'inProgress', 'notStarted']
 export function TeacherLivePage() {
   const { activityId } = useParams()
   const { t } = useT('teach')
-  const progress = useResource<ProgressView>(activityId ? `/solo/activities/${activityId}/progress` : null)
+  const progress = useLocalizedResource<ProgressView>(activityId ? `/solo/activities/${activityId}/progress` : null)
   const [filter, setFilter] = useState<Filter>('all')
 
   useEffect(() => {

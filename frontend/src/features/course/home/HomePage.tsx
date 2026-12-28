@@ -13,6 +13,7 @@ import { EmptyClassroomIllustration } from '../../../components/EmptyClassroomIl
 import { greetingKey } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, FormError } from '../../../ui'
+import { useLocalizedResource } from '../bank/useLocalized'
 import { CreateCourseDrawer } from '../teach/CreateCourseDrawer'
 import type { CourseDeleted } from '../teach/DeleteCourseDialog'
 import { questionSource } from '../teach/editor/useQuestionPrefill'
@@ -105,7 +106,7 @@ function useTold(): Told | null {
 function TeacherHome() {
   const { t } = useT('home')
   const deletedCourse = useTold()?.deletedCourse
-  const lists = useResource<Lists>('/courses')
+  const lists = useLocalizedResource<Lists>('/courses')
   const [params, setParams] = useSearchParams()
   const creating = params.get('create') === '1'
   const data = lists.data

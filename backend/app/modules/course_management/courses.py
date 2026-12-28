@@ -100,7 +100,8 @@ def _available_actions(course: Course) -> list[str]:
     return ["update", "rotate_code", code_action, "create_activity", "delete"]
 
 
-def teacher_view(db, course: Course) -> dict:
+def teacher_view(db, course: Course, locale: str | None) -> dict:
+    name = localized_name(db, course, locale)
     student_count = db.scalar(
         select(func.count()).select_from(Enrollment).where(Enrollment.course_id == course.id)
     )
@@ -113,6 +114,7 @@ def teacher_view(db, course: Course) -> dict:
         "role": "teacher",
         "id": course.id,
         "name": course.name,
+        "translated_name": name if name != course.name else None,
         "teacher_name": course.teacher_name,
         "intro": course.intro,
         "goals": course.goals,
@@ -189,15 +191,15 @@ def lists(db, account: Account) -> dict:
     summaries = activity_service.course_summaries(
         db, sorted({course.id for course in [*teaching, *learning]}), at
     )
-    # A student reads the courses they are in in their own language; a teacher's stay as written.
+    # Everyone reads course names in their own language; a teacher also gets what they wrote.
     studied = activity_service.course_summaries(
         db, [course.id for course in learning], at, account.locale or "zh-Hant"
     )
-    names = translations.localized(
+    names = translations.only_translated(
         db,
         translations.COURSE,
         "name",
-        {course.id: course.name for course in learning},
+        {course.id: course.name for course in [*teaching, *learning]},
         account.locale,
     )
     students: dict[str, int] = {}
@@ -230,6 +232,7 @@ def lists(db, account: Account) -> dict:
             {
                 "id": course.id,
                 "name": course.name,
+                "translated_name": names.get(course.id),
                 "teacher_name": course.teacher_name,
                 "code": course.code,
                 "code_enabled": course.code_enabled,
@@ -243,7 +246,7 @@ def lists(db, account: Account) -> dict:
         "learning": [
             {
                 "id": course.id,
-                "name": names[course.id],
+                "name": names.get(course.id, course.name),
                 "teacher_name": course.teacher_name,
                 "open_activity_count": summaries[course.id]["open_activity_count"],
                 "highlight": studied[course.id]["highlight"],

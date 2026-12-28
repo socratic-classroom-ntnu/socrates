@@ -3,6 +3,7 @@ import type { components } from '../../../contract/classroomTypes'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { ButtonLink, CopyButton, StatusPill } from '../../../ui'
+import { shownName } from '../reading'
 
 type Teaching = components['schemas']['CourseTeachingCard']
 type Learning = components['schemas']['CourseLearningCard']
@@ -17,7 +18,7 @@ export function TeachingCard({ course, phone }: { course: Teaching; phone: boole
   if (phone) return <article className="course-card course-card--phone">
     <Link className="course-card__whole" to={`/teach/courses/${course.id}`}>
       <span className="course-card__body">
-        <span className="course-card__head">{BOOK}<span className="course-card__name">{course.name}</span>{live}</span>
+        <span className="course-card__head">{BOOK}<span className="course-card__name">{shownName(course)}</span>{live}</span>
         <span className="course-card__meta">{t('teaching.counts', { students: t('teaching.students', { count: course.student_count }), activities: t('teaching.activities', { count: course.activity_count }) })}</span>
       </span>
       {CHEVRON}
@@ -26,7 +27,7 @@ export function TeachingCard({ course, phone }: { course: Teaching; phone: boole
   return <article className="course-card">
     <div className="course-card__head">
       {BOOK}
-      <h3><Link className="course-card__stretch" to={`/teach/courses/${course.id}`}>{course.name}</Link></h3>
+      <h3><Link className="course-card__stretch" to={`/teach/courses/${course.id}`}>{shownName(course)}</Link></h3>
       {live}
     </div>
     <div className="course-card__stats"><span>{t('teaching.students', { count: course.student_count })}</span><span>{t('teaching.activities', { count: course.activity_count })}</span></div>

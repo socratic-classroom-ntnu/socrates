@@ -5,7 +5,7 @@ const common: Shape<typeof zhHant> = {
   brand: 'Socrates Classroom',
   loading: 'Loading…',
   close: 'Close',
-  translation: { original: 'Original', ai: 'Machine translation', edited: 'Translation', showOriginal: 'Show original', showTranslation: 'Show translation' },
+  translation: { original: 'Original', ai: 'Machine translation', edited: 'Translation', originalName: 'Original: {{name}}', showOriginal: 'Show original', showTranslation: 'Show translation' },
   copied: 'Copied',
   copyFailed: 'Couldn\'t copy',
   sessionSwitched: {

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.course_management import practice
 from app.modules.course_management.contracts import fits_scenario
-from app.modules.course_management.repositories import ContentTranslation
+from app.modules.course_management.repositories import Activity, ContentTranslation, Course
 from app.modules.llm_runtime.service import translation
 from app.modules.platform.errors import DomainError
 
@@ -80,6 +80,65 @@ def one(
     db: Session, kind: str, owner_id: str, field: str, original: str, locale: str | None
 ) -> str:
     return localized(db, kind, field, {owner_id: original}, locale)[owner_id]
+
+
+def only_translated(
+    db: Session, kind: str, field: str, originals: dict[str, str], locale: str | None
+) -> dict[str, str]:
+    """``localized``, only the owners whose text is not the original."""
+    shown = localized(db, kind, field, originals, locale)
+    return {owner: text for owner, text in shown.items() if text != originals[owner]}
+
+
+# The same words translated more than once: the teacher's own correction, then a person's, then AI.
+_TRUST = {"ai": 0, "bank": 1, "teacher": 2}
+
+
+def of_same_words(
+    db: Session, teacher_id: str, texts: Iterable[tuple[str, str]], locale: str | None
+) -> dict[tuple[str, str], tuple[str, str]]:
+    """(field, original) → (text, who wrote it) for words that have no translations of their own
+    (個人題庫): taken from this teacher's activities or the built-in bank, where the original is the
+    same word for word. Never from another teacher's; no AI call. One query for any number."""
+    wanted = translation.locale_or_default(locale)
+    asked = {(field, translation.source_hash(text)): (field, text) for field, text in texts}
+    if not asked or not translation.enabled():
+        return {}
+    found: dict[tuple[str, str], tuple[str, str]] = {}
+    for item in practice.bank():
+        target = item.text(wanted)
+        for source in map(item.text, translation.LOCALES):
+            for field, original, text in (
+                ("title", source.title, target.title),
+                ("scenario", source.body, target.body),
+            ):
+                key = (field, translation.source_hash(original))
+                if key in asked:
+                    found.setdefault(key, (text, "bank"))
+    rows = db.execute(
+        select(
+            ContentTranslation.field,
+            ContentTranslation.source_hash,
+            ContentTranslation.text,
+            ContentTranslation.origin,
+        )
+        .join(Activity, Activity.id == ContentTranslation.owner_id)
+        .join(Course, Course.id == Activity.course_id)
+        .where(
+            Course.owner_id == teacher_id,
+            ContentTranslation.owner_kind == ACTIVITY,
+            ContentTranslation.locale == wanted,
+            ContentTranslation.source_hash.in_({source for _, source in asked}),
+            ContentTranslation.text != "",
+        )
+        .order_by(ContentTranslation.updated_at, ContentTranslation.id)
+    )
+    for field, source_hash, text, written_by in rows:
+        key = (field, source_hash)
+        kept = found.get(key)
+        if key in asked and (kept is None or _TRUST[written_by] >= _TRUST[kept[1]]):
+            found[key] = (text, written_by)
+    return {asked[key]: value for key, value in found.items() if value[0] != asked[key][1].strip()}
 
 
 def origin(

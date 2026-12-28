@@ -481,7 +481,14 @@ def _status_order(
     return (_STATUS_RANK[current], within, activity_id)
 
 
-def teacher_cards(db, course: Course, at: float) -> list[dict]:
+def translated_title(db, activity: Activity, locale: str | None) -> str | None:
+    """The draft's title as this teacher reads it, None where they read what they wrote."""
+    originals = {activity.id: activity.draft["title"]}
+    shown = translations.only_translated(db, translations.ACTIVITY, "title", originals, locale)
+    return shown.get(activity.id)
+
+
+def teacher_cards(db, course: Course, at: float, locale: str | None = None) -> list[dict]:
     activities = _course_activities(db, course)
     revisions = _revisions_by_id(db, activities)
     cards = []
@@ -508,6 +515,11 @@ def teacher_cards(db, course: Course, at: float) -> list[dict]:
         order[activity.id] = _status_order(
             view["status"], activity.created_at, view["starts_at"], view["ends_at"], activity.id
         )
+    if locale is not None:
+        originals = {card["id"]: card["title"] for card in cards}
+        titles = translations.only_translated(db, translations.ACTIVITY, "title", originals, locale)
+        for card in cards:
+            card["translated_title"] = titles.get(card["id"])
     return sorted(cards, key=lambda card: order[card["id"]])
 
 

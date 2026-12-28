@@ -1399,6 +1399,17 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "translated_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Title"
           }
         },
         "required": [
@@ -1531,6 +1542,17 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "translated_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Title"
           }
         },
         "required": [
@@ -3460,6 +3482,17 @@
           "teacher_name": {
             "title": "Teacher Name",
             "type": "string"
+          },
+          "translated_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Name"
           }
         },
         "required": [
@@ -3524,6 +3557,17 @@
           "teacher_name": {
             "title": "Teacher Name",
             "type": "string"
+          },
+          "translated_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Name"
           }
         },
         "required": [
@@ -11393,18 +11437,79 @@
       },
       "TeacherBankItemView": {
         "additionalProperties": false,
+        "description": "title and scenario are the original; the rest is how this teacher reads it (translated_*\nas on a course), who translated the scenario, and the language of each.",
         "properties": {
           "id": {
             "title": "Id",
             "type": "string"
           },
+          "original_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Lang"
+          },
           "scenario": {
             "title": "Scenario",
             "type": "string"
           },
+          "text_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Lang"
+          },
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "translated_scenario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Scenario"
+          },
+          "translated_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translated Title"
+          },
+          "translation_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "teacher",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Origin"
           }
         },
         "required": [

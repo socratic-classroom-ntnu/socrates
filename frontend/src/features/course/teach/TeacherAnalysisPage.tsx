@@ -7,6 +7,7 @@ import { FormError } from '../../../ui'
 import '../../../styles/teach.css'
 import '../../../styles/teacher-live.css'
 import '../../../styles/teacher-analysis.css'
+import { useLocalizedResource } from '../bank/useLocalized'
 import { ActivityGone, isNotFound } from './ActivityGone'
 import { ActivityPageHeader } from './ActivityPageHeader'
 import { factorNamer, inTeachersLanguage, machineLabels } from './analysis/analysisText'
@@ -25,7 +26,7 @@ export function TeacherAnalysisPage() {
   const { activityId } = useParams()
   const { t } = useT('teach')
   const [params, setParams] = useSearchParams()
-  const progress = useResource<Progress>(activityId ? `/solo/activities/${activityId}/progress` : null)
+  const progress = useLocalizedResource<Progress>(activityId ? `/solo/activities/${activityId}/progress` : null)
   const factors = useResource<DecisionFactors>(activityId ? `/solo/activities/${activityId}/decision-factors` : null)
   // 譯文收起來時全班和個別學生一起收，切換時不會變
   const [hidden, setHidden] = useState(false)

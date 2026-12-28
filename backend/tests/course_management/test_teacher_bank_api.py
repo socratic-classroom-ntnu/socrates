@@ -29,7 +29,8 @@ def test_create_returns_item_and_created_flag(client, teacher):
     assert body["created"] is True
     assert body["item"]["title"] == "電車難題"
     assert body["item"]["scenario"] == "一輛失控的電車正駛向五名工人。"
-    assert set(body["item"]) == {"id", "title", "scenario"}
+    assert body["item"]["translated_title"] is None
+    assert body["item"]["translated_scenario"] is None
 
 
 def test_list_puts_most_recently_banked_first(client, teacher):
@@ -89,7 +90,7 @@ def test_patch_updates_and_moves_to_top(client, teacher):
     create_item(client, "二", "乙")
     response = client.patch(f"{BASE}/{first['id']}", json={"title": "一改", "scenario": "甲改"})
     assert response.status_code == 200, response.text
-    assert response.json() == {"id": first["id"], "title": "一改", "scenario": "甲改"}
+    assert response.json() == {**first, "title": "一改", "scenario": "甲改"}
     assert titles(client) == ["一改", "二"]
 
 

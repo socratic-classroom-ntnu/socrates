@@ -8,6 +8,7 @@ import { ButtonLink } from '../../../../ui'
 import '../../../../styles/teach.css'
 import '../../../../styles/teacher-live.css'
 import '../../../../styles/teacher-transcript.css'
+import { useLocalizedResource } from '../../bank/useLocalized'
 import { ActivityGone, isNotFound } from '../ActivityGone'
 import { TranscriptChat, type ChatHandle } from './TranscriptChat'
 import { TranscriptState } from './TranscriptStates'
@@ -23,7 +24,7 @@ const REFRESH_MS = 10_000
 export function TeacherTranscriptPage() {
   const { activityId, enrollmentId } = useParams()
   const { t, locale } = useT('teach')
-  const resource = useResource<Transcript>(activityId && enrollmentId ? `/solo/activities/${activityId}/students/${enrollmentId}/attempt` : null)
+  const resource = useLocalizedResource<Transcript>(activityId && enrollmentId ? `/solo/activities/${activityId}/students/${enrollmentId}/attempt` : null)
   // 活動不在和學生不在課裡都是同一個 404：再讀一次老師自己的活動就分得出來
   const missing = isNotFound(resource.error)
   const activity = useResource<components['schemas']['ActivityTeacherView']>(missing && activityId ? `/activities/${activityId}` : null)

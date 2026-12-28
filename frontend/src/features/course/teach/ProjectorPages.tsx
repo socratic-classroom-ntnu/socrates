@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { Button, ButtonLink, QrCode } from '../../../ui'
 import { useT } from '../../../i18n/useT'
+import { useLocalizedResource } from '../bank/useLocalized'
+import { shownName } from '../reading'
 import { isNotFound } from './ActivityGone'
 import styles from './projector.module.css'
 
@@ -157,14 +158,15 @@ function CourseDisabled({ name }: { name: string }) {
 
 function ActivityScreen({ activity, courseName }: { activity: Activity; courseName: string }) {
   const { t } = useT('teach')
+  const name = activity.translated_title ?? activity.draft.title
   if (activity.status === 'ended') {
-    return <StatusScreen eyebrow={t('projectorPage.activityStatus')} title={t('projectorPage.activityEnded')} description={t('projectorPage.activityEndedDescription', { name: activity.draft.title })} icon="✓" />
+    return <StatusScreen eyebrow={t('projectorPage.activityStatus')} title={t('projectorPage.activityEnded')} description={t('projectorPage.activityEndedDescription', { name })} icon="✓" />
   }
   if (activity.status === 'draft') {
-    return <StatusScreen eyebrow={t('projectorPage.activityStatus')} title={t('projectorPage.activityDraft')} description={t('projectorPage.activityDraftDescription', { name: activity.draft.title })} icon="▤" />
+    return <StatusScreen eyebrow={t('projectorPage.activityStatus')} title={t('projectorPage.activityDraft')} description={t('projectorPage.activityDraftDescription', { name })} icon="▤" />
   }
   return <JoinScreen
-    name={activity.draft.title}
+    name={name}
     parentCourse={courseName}
     url={`${window.location.origin}/activities/${activity.id}/join`}
     upcoming={activity.status === 'scheduled'}
@@ -174,14 +176,14 @@ function ActivityScreen({ activity, courseName }: { activity: Activity; courseNa
 export function CourseProjectorPage() {
   const { courseId = '' } = useParams()
   useEscapeToCourse(courseId)
-  const course = useResource<Course>(courseId ? `/courses/${courseId}?role=teacher` : null)
+  const course = useLocalizedResource<Course>(courseId ? `/courses/${courseId}?role=teacher` : null)
 
   if (course.loading && !course.data) return <LoadingScreen />
   if (!course.data) return <LoadError error={course.error} resource="course" reload={course.reload} />
-  if (!course.data.code_enabled) return <CourseDisabled name={course.data.name} />
+  if (!course.data.code_enabled) return <CourseDisabled name={shownName(course.data)} />
 
   return <JoinScreen
-    name={course.data.name}
+    name={shownName(course.data)}
     code={course.data.code}
     url={`${window.location.origin}/join?code=${course.data.code}`}
   />
@@ -189,8 +191,8 @@ export function CourseProjectorPage() {
 
 export function ActivityProjectorPage() {
   const { activityId = '' } = useParams()
-  const activity = useResource<Activity>(activityId ? `/activities/${activityId}` : null)
-  const course = useResource<Course>(activity.data ? `/courses/${activity.data.course_id}?role=teacher` : null)
+  const activity = useLocalizedResource<Activity>(activityId ? `/activities/${activityId}` : null)
+  const course = useLocalizedResource<Course>(activity.data ? `/courses/${activity.data.course_id}?role=teacher` : null)
   useEscapeToCourse(activity.data?.course_id ?? '')
 
   if (activity.loading && !activity.data) return <LoadingScreen />
@@ -198,5 +200,5 @@ export function ActivityProjectorPage() {
   if (course.loading && !course.data) return <LoadingScreen />
   if (!course.data) return <LoadError error={course.error} resource="parentCourse" reload={course.reload} />
 
-  return <ActivityScreen activity={activity.data} courseName={course.data.name} />
+  return <ActivityScreen activity={activity.data} courseName={shownName(course.data)} />
 }

@@ -7,7 +7,7 @@ import { useAccountLocale } from '../../auth/AuthContext'
  * GET something the server answers in the account's language, and read it again after the language
  * changes (the texts shown stay until the new ones arrive).
  */
-export function useLocalizedResource<T>(path: string): Resource<T> {
+export function useLocalizedResource<T>(path: string | null): Resource<T> {
   const resource = useResource<T>(path)
   const locale = useAccountLocale()
   const read = useRef(locale)

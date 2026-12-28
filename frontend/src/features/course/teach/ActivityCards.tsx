@@ -10,6 +10,7 @@ import { formatDateTime } from '../../../i18n/format'
 import { nextChange } from '../../../shared/useReloadAt'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, Chip, ChipGroup, FormError, iconButtonClass, StatusPill } from '../../../ui'
+import { OriginalName, shownTitle } from '../reading'
 import { ActivityCardStats } from './ActivityCardStats'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
 import { InviteDialog } from './InviteDialog'
@@ -94,10 +95,13 @@ export function ActivityCards({
     return () => window.clearTimeout(timer)
   }, [data, reload])
 
+  /** 發布的結果記的是原文；畫面上跟卡片一樣顯示老師讀的語言 */
+  const nameOf = (title: string) => list.data?.items.find(card => card.title === title)?.translated_title ?? title
+
   function outcome(item: Publishing): string | null {
-    if (item.step === 'failed') return t('cards.notPublished', { title: item.title, reason: reasonFor(item.error) })
+    if (item.step === 'failed') return t('cards.notPublished', { title: nameOf(item.title), reason: reasonFor(item.error) })
     const told = [
-      item.step === 'noReasons' || item.step === 'draftChanged' ? t(`cards.${item.step}`, { title: item.title }) : null,
+      item.step === 'noReasons' || item.step === 'draftChanged' ? t(`cards.${item.step}`, { title: nameOf(item.title) }) : null,
       item.untranslated ? t('cards.untranslated', { count: item.untranslated }) : null,
       item.translation ? t(`cards.translation.${item.translation}`) : null,
     ].filter(Boolean)
@@ -205,7 +209,7 @@ export function ActivityCards({
       {shown.map(card => <article key={card.id} className={`activity-card activity-card--${card.status}`}>
         <div className="activity-card__main">
           <div className="activity-card__head">
-            <h3><Link className="activity-card__link" to={`/teach/activities/${card.id}`} onClick={ignoreSecondClick}>{card.title}</Link></h3>
+            <h3><Link className="activity-card__link" to={`/teach/activities/${card.id}`} onClick={ignoreSecondClick}>{shownTitle(card)}</Link></h3>
             <StatusPill tone={card.status} className="activity-card__status">{t(`status.${card.status}`)}</StatusPill>
             {card.has_unpublished_changes && <StatusPill tone="quiet" className="activity-card__status">{t('cards.pending')}</StatusPill>}
           </div>
@@ -222,7 +226,7 @@ export function ActivityCards({
             {t('cards.preparing')}
           </span>}
           <Menu
-            label={t('cards.more', { title: card.title })}
+            label={t('cards.more', { title: shownTitle(card) })}
             trigger={<span aria-hidden="true">⋮</span>}
             items={menuItems(card)}
             align="end"
@@ -233,7 +237,8 @@ export function ActivityCards({
       </article>)}
     </div>
     {confirm?.kind === 'delete' && <DeleteActivityDialog
-      title={confirm.card.title}
+      title={shownTitle(confirm.card)}
+      original={confirm.card.translated_title ? confirm.card.title : null}
       activityId={confirm.card.id}
       onCancel={() => setConfirm(null)}
       onDeleted={() => { setConfirm(null); void list.reload() }}
@@ -248,11 +253,12 @@ export function ActivityCards({
         </Button>
       </>}
     >
-      <p className="dialog__text">{t(confirm.kind === 'end' ? 'cards.endDialog.body' : 'cards.cancelDialog.body', { title: confirm.card.title })}</p>
+      <p className="dialog__text">{t(confirm.kind === 'end' ? 'cards.endDialog.body' : 'cards.cancelDialog.body', { title: shownTitle(confirm.card) })}</p>
+      <OriginalName original={confirm.card.translated_title ? confirm.card.title : null} />
     </Dialog>}
     {inviting && <InviteDialog
       kind="activity"
-      name={inviting.title}
+      name={shownTitle(inviting)}
       url={`${window.location.origin}/activities/${inviting.id}/join`}
       projectorTo={`/teach/activities/${inviting.id}/projector`}
       onClose={() => setInviting(null)}

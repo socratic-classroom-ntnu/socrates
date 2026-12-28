@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Menu } from '../../../components/Menu'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, FormError, iconButtonClass } from '../../../ui'
+import { shownScenario, shownTitle } from '../reading'
 import type { BankItem, MyBank } from './BankPage'
 import { BankItemDialog } from './BankItemDialog'
 import { BankListPreview } from './BankListPreview'
@@ -74,12 +75,12 @@ export function MinePanel({ bank, query, onCreate }: {
       onSelect={select}
       fieldLabel={t('title')}
       emptyText={items === null ? t('loading') : t('noMatch')}
-      rowDetail={item => item.scenario.split('\n')[0]}
+      rowDetail={item => shownScenario(item).split('\n')[0]}
       sourceTag={{ label: t('tabs.mine'), tone: 'mine' }}
       headerActions={item => <>
         <TrialAction source={{ kind: 'bankItem', id: item.id }} />
         <Menu
-          label={t('mine.more', { title: item.title })}
+          label={t('mine.more', { title: shownTitle(item) })}
           trigger={<span aria-hidden="true">⋮</span>}
           align="end"
           triggerClassName={iconButtonClass('quiet')}
@@ -94,8 +95,8 @@ export function MinePanel({ bank, query, onCreate }: {
       footerActions={item => <Button variant="dark" onClick={() => setOpen({ kind: 'use', item })}>{t('use')}</Button>}
     />
     {open?.kind === 'edit' && <BankItemDialog item={open.item} onClose={() => setOpen(null)} onSaved={edited} />}
-    {open?.kind === 'use' && <CoursePickerDialog source={{ kind: 'bankItem', id: open.item.id, title: open.item.title }} onClose={() => setOpen(null)} />}
-    {open?.kind === 'delete' && <DeleteBankItemDialog title={open.item.title} itemId={open.item.id}
+    {open?.kind === 'use' && <CoursePickerDialog source={{ kind: 'bankItem', id: open.item.id, title: shownTitle(open.item) }} onClose={() => setOpen(null)} />}
+    {open?.kind === 'delete' && <DeleteBankItemDialog title={shownTitle(open.item)} original={open.item.translated_title ? open.item.title : null} itemId={open.item.id}
       onCancel={() => setOpen(null)} onDeleted={() => deleted(open.item)} />}
   </>
 }

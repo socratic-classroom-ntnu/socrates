@@ -4,12 +4,13 @@ import { Dialog } from '../../../components/Dialog'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
+import { OriginalName } from '../reading'
 
-type Props = { title: string; activityId: string; onCancel(): void; onDeleted(): void }
+type Props = { title: string; /** The teacher's own title, when `title` is a translation */ original?: string | null; activityId: string; onCancel(): void; onDeleted(): void }
 
 /** T4b. The activity itself is only hidden (a soft delete), so the copy does not say it is gone for
  * good; its 給學生看的資料 are really deleted with it, and the copy says so. */
-export function DeleteActivityDialog({ title, activityId, onCancel, onDeleted }: Props) {
+export function DeleteActivityDialog({ title, original, activityId, onCancel, onDeleted }: Props) {
   const { t } = useT('teach')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
@@ -39,6 +40,7 @@ export function DeleteActivityDialog({ title, activityId, onCancel, onDeleted }:
     </>}
   >
     <p className="dialog__question">{t('cards.deleteDialog.question', { title })}</p>
+    <OriginalName original={original} />
     <p className="dialog__text">{t('cards.deleteDialog.body')}</p>
     {failure && <FormError role="alert">{errorMessage(t, failure)}</FormError>}
   </Dialog>

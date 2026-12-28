@@ -22,6 +22,7 @@ from app.modules.solo_activity.practice_records import first_student_times
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from app.modules.solo_activity.service import (
     REVIEW_STATES,
+    _titles,
     after_summary,
     final_status,
     is_done,
@@ -228,11 +229,12 @@ def progress_view(db, account: Account, activity_id: str, at: float) -> dict:
         # for the teacher, not a score, and it stays after the activity ends or the student is done.
         students[-1]["attention"] = bool(students[-1]["marks"])
 
+    title, course_name = _titles(db, activity, course, account)
     return {
         "activity_id": activity.id,
-        "title": activity.title,
+        "title": title,
         "course_id": course.id,
-        "course_name": course.name,
+        "course_name": course_name,
         "status": current,
         "ends_at": activity.ends_at,
         "generated_at": at,

@@ -20,13 +20,15 @@ type Props = {
   busy?: boolean
   /** Raised by the page after it saved new text: the card asks for the missing languages itself. */
   round?: number
+  /** Translations may have changed: the page reads the names it shows again. */
+  onChanged?(): void
 }
 
 const POLL_MS = 3000
 const LONG_FIELDS = ['scenario', 'intro']
 
 /** 多語版本：what students reading another interface language will see, field by field. */
-export function TranslationsCard({ kind, id, version, dirty = false, busy = false, round = 0 }: Props) {
+export function TranslationsCard({ kind, id, version, dirty = false, busy = false, round = 0, onChanged }: Props) {
   const { t } = useT('editor')
   const view = useResource<Translations>(translationsPath(kind, id))
   // Each draft keeps the hash of the original it was typed against: saving it after the original
@@ -55,6 +57,7 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
       setFailure(error)
     } finally {
       await reload()
+      onChanged?.()
       setWorking(current => new Set([...current].filter(locale => !locales.includes(locale))))
     }
   }

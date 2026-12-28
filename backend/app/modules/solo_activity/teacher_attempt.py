@@ -35,6 +35,7 @@ from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from app.modules.solo_activity.service import (
     _attempt_view,
     _state,
+    _titles,
     review_status,
 )
 
@@ -267,12 +268,13 @@ def transcript_view(
             select(func.max(SoloMessage.created_at)).where(SoloMessage.attempt_id == row.id)
         )
         last_at = max(row.updated_at, last_message or row.updated_at)
+    title, course_name = _titles(db, activity, course, account)
     view: dict[str, Any] = {
         "activity": {
             "id": activity.id,
-            "title": activity.title,
+            "title": title,
             "course_id": course.id,
-            "course_name": course.name,
+            "course_name": course_name,
             "status": status(cast(ActivityTimes, activity), at),
         },
         "student": {

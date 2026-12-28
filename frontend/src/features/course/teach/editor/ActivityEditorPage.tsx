@@ -16,6 +16,8 @@ import type { AiMaterial } from '../../bank/AiDraftPanel'
 import { QuestionSidebar } from '../../bank/QuestionSidebar'
 import { BeforeTrialProvider, TrialButton, TrialError, useTrialStart, type TrialSource } from '../../bank/Trial'
 import { pyStrip } from '../../bank/sameQuestion'
+import { useLocalizedResource } from '../../bank/useLocalized'
+import { shownName } from '../../reading'
 import { ActivityGone, isNotFound } from '../ActivityGone'
 import { DeleteActivityDialog } from '../DeleteActivityDialog'
 import { NoReasonsNote } from '../NoReasonsNote'
@@ -71,7 +73,7 @@ export function ActivityEditorPage() {
   const cid = courseId ?? activity.data?.course_id ?? null
   // 等待發布時草稿在別處改過：用最新的草稿重開這一頁，老師確認的才是下次會發布的內容
   const [reopened, setReopened] = useState<{ id: string; round: number } | null>(null)
-  const course = useResource<Course>(cid ? `/courses/${cid}?role=teacher` : null)
+  const course = useLocalizedResource<Course>(cid ? `/courses/${cid}?role=teacher` : null)
 
   // 只拿這個網址自己的活動初始化表單（複製後換網址時，不能用上一個活動的內容）
   const own = activityId ? (activity.data?.id === activityId ? activity.data : null) : null
@@ -728,7 +730,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   return <BeforeTrialProvider value={beforeTrial}><main className="editor-page" aria-busy={prefilling || undefined}>
     <header className="editor-head">
       <div className="editor-head__title">
-        <nav className="editor-crumbs" aria-label={t('crumb')}><Link to="/?tab=teach">{t('crumb')}</Link><span aria-hidden="true">/</span><Link to={coursePath}>{course.name}</Link></nav>
+        <nav className="editor-crumbs" aria-label={t('crumb')}><Link to="/?tab=teach">{t('crumb')}</Link><span aria-hidden="true">/</span><Link to={coursePath}>{shownName(course)}</Link></nav>
         <div className="editor-head__row">
           <h1>{view ? t('titleEdit') : t('titleNew')}</h1>
           {view && <StatusPill tone={view.status}>{t(`teach:status.${view.status}`)}</StatusPill>}

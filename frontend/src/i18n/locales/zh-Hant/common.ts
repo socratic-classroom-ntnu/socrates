@@ -2,7 +2,7 @@ export default {
   brand: 'Socrates Classroom',
   loading: '載入中…',
   close: '關閉',
-  translation: { original: '原文', ai: '機器翻譯', edited: '翻譯', showOriginal: '看原文', showTranslation: '看譯文' },
+  translation: { original: '原文', ai: '機器翻譯', edited: '翻譯', originalName: '原文：{{name}}', showOriginal: '看原文', showTranslation: '看譯文' },
   copied: '已複製',
   copyFailed: '無法複製',
   sessionSwitched: {

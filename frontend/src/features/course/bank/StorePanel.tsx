@@ -8,7 +8,7 @@ import type { MyBank, Topic } from './BankPage'
 import { BankListPreview } from './BankListPreview'
 import { CoursePickerDialog } from './CoursePickerDialog'
 import { BookmarkIcon } from './icons'
-import { matchesSearch, sameQuestion } from './sameQuestion'
+import { matchesSearch, sameAsMine } from './sameQuestion'
 import { useSelectedItem } from './selection'
 import { TrialAction, trialNote, useTrialRecords } from './Trial'
 import styles from './BankPage.module.css'
@@ -21,7 +21,7 @@ const CATEGORIES = ['life', 'honesty', 'self', 'tech'] as const
 /**
  * 題庫頁的「題庫商店」分頁（題庫 1/3〈題庫商店〉；Figma 1721-10791）：蘇格拉底教室整理好的全部題目
  * （學生「我的對話」那份），分類＋搜尋＋預覽；「收進我的題目」存一份副本，「使用這題」開選課視窗。
- * 已經在「我的題目」裡的（sameQuestion，去掉頭尾空白後相同）列表上標「✓ 已收進」，按鈕也換成已收進。
+ * 已經在「我的題目」裡的（sameAsMine：跟原文或譯文相同）列表上標「✓ 已收進」，按鈕也換成已收進。
  */
 export function StorePanel({ store, bank, query }: {
   store: Resource<Topic[]>
@@ -42,7 +42,7 @@ export function StorePanel({ store, bank, query }: {
   const shown = useMemo(() => all.filter(item => (category === null || item.category === category) && matchesSearch(item, query)), [all, category, query])
   const [selectedId, select] = useSelectedItem(shown)
 
-  const isSaved = (item: StoreItem) => bank.items?.some(entry => sameQuestion(entry, item)) ?? false
+  const isSaved = (item: StoreItem) => bank.items?.some(entry => sameAsMine(entry, item)) ?? false
 
   async function save(item: StoreItem) {
     if (saving) return

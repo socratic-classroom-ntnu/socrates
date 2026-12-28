@@ -5,6 +5,7 @@ import { Dialog } from '../../../components/Dialog'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
+import { OriginalName, shownName } from '../reading'
 import styles from './CourseSettingsPanel.module.css'
 
 /** What the teacher's home gets in its navigation state, to say which course is gone. */
@@ -41,7 +42,7 @@ export function DeleteCourseDialog({ course, onCancel, onDeleted }: Props) {
   }
 
   return <Dialog
-    title={t('settings.delete.dialogTitle', { name: course.name })}
+    title={t('settings.delete.dialogTitle', { name: shownName(course) })}
     tone="danger"
     onClose={cancel}
     closeOnBackdrop={!busy}
@@ -50,6 +51,7 @@ export function DeleteCourseDialog({ course, onCancel, onDeleted }: Props) {
       <Button variant="danger" disabled={busy} onClick={() => void confirm()}>{busy ? t('settings.delete.deleting') : t('settings.delete.confirm')}</Button>
     </>}
   >
+    <OriginalName original={course.translated_name ? course.name : null} />
     <p className="dialog__text">{t('settings.delete.dialogBody')}</p>
     <ul className={styles.losses}>
       <li>{t('settings.delete.students', { count: course.student_count })}</li>

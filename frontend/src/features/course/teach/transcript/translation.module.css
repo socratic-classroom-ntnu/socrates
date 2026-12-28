@@ -1,7 +1,6 @@
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--ui-color-border); background: var(--ui-color-panel); color: var(--ui-color-ink); font-size: 13px; line-height: 20px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 0 14px; background: var(--ui-color-panel); color: var(--ui-color-ink-soft); font-size: 12px; line-height: 20px; }
 .more { position: relative; margin-left: auto; }
 .more summary { cursor: pointer; list-style: none; padding: 4px 10px; font-size: 18px; }
 .more summary::-webkit-details-marker { display: none; }
 .more button { position: absolute; right: 0; top: 100%; z-index: 2; white-space: nowrap; background: var(--ui-color-panel); }
-.tag { font-size: 12px; opacity: 0.8; }
 .original { font-size: 13px; opacity: 0.82; }

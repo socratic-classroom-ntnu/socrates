@@ -33,7 +33,6 @@ export function TeacherTranscriptPage() {
   // The stop the teacher is reading; until the chat reports one it is the student's own.
   const [viewing, setViewing] = useState<Stop | null>(null)
   const data = resource.data
-  const [hidden, setHidden] = useState(false)
   const path = `/solo/activities/${activityId}/students/${enrollmentId}/attempt`
   const stopped = data ? isStopped(data) : false
   const backTo = activityId ? `/teach/activities/${activityId}` : '/'
@@ -69,9 +68,8 @@ export function TeacherTranscriptPage() {
     const own: Stop = attempt.review_status === 'not_started' ? attempt.scenario_index : 'review'
     const banner = stop === 'completed' ? 'completed' : stop === 'unconfirmed' ? 'unconfirmed' : capped ? 'capped' : stop === 'ended' ? 'ended' : isTalkingOn(attempt) ? 'afterSummary' : null
     const translations = data.translations ?? {}
-    const toolbar = data.translation && <TranslationBar path={path} state={data.translation} translated={anyReady(translations)} pending={anyPending(translations)}
-      hidden={hidden} onToggle={() => setHidden(value => !value)} reload={resource.reload} />
-    body = <TranslationContext.Provider value={hidden || !data.translation ? null : { items: translations, locale: data.translation.locale }}>
+    const toolbar = data.translation && <TranslationBar path={path} state={data.translation} translated={anyReady(translations)} pending={anyPending(translations)} reload={resource.reload} />
+    body = <TranslationContext.Provider value={data.translation ? { items: translations, locale: data.translation.locale } : null}>
       {banner && <p className={`transcript-banner transcript-banner--${banner}`} role="status">{t(`transcript.banner.${banner === 'completed' && !stopped ? 'completedOpen' : banner}`)}</p>}
       <div className="transcript-body">
         <TranscriptChat ref={chat} attempt={attempt} studentName={name} footer={footer} onViewing={setViewing} marked={markedMessages(attempt)} toolbar={toolbar} />

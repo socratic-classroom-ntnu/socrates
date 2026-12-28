@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api } from '../../../../contract/classroomClient'
+import { ApiError, api } from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
 import { errorMessage } from '../../../../i18n/errors'
 import { useT } from '../../../../i18n/useT'
@@ -13,7 +13,7 @@ type Result = Pick<components['schemas']['TranscriptTranslationView'], 'remainin
 // The server takes at most this many batches in one request (solo_activity/translating.py).
 const BATCHES_PER_REQUEST = 3
 
-/** What to show in place of the originals; null where there are no translations or the teacher asked for the originals. */
+/** What to show in place of the originals; null where there are no translations. */
 export const TranslationContext = createContext<{ items: Items; locale: string } | null>(null)
 
 /** The same for a whole class (the analysis page): enrollment id → that student's items. */
@@ -79,14 +79,31 @@ type Props = {
   translated: boolean
   /** Another request (another tab, or one this page left behind) is still writing some of it. */
   pending: boolean
-  hidden: boolean
-  onToggle(): void
   /** Read the page again: it carries what has been translated so far. */
   reload(): Promise<unknown>
 }
 
 /** What students write while the page is open waits this long after the last round, however often the page is read again. */
-export const AGAIN_MS = 60_000
+export const AGAIN_MS = 180_000
+/** Clicking through the students asks nothing for those only passed by. */
+export const SETTLE_MS = 500
+const HOUR_MS = 3_600_000
+
+// The server counts a teacher's requests by the hour (course_management/translating.py): once it says
+// no, no student's page asks by itself again before the next hour, or until the teacher presses.
+let limitedUntil = 0
+/** Tests only: a new page load. */
+export const forgetLimit = () => { limitedUntil = 0 }
+
+function usePageVisible() {
+  const [visible, setVisible] = useState(!document.hidden)
+  useEffect(() => {
+    const update = () => setVisible(!document.hidden)
+    document.addEventListener('visibilitychange', update)
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [])
+  return visible
+}
 
 /**
  * The page in the teacher's language without being asked: what is in another language is translated
@@ -98,7 +115,7 @@ export function TranslationBar(props: Props) {
   return <Bar key={`${props.path}:${props.state.locale}`} {...props} />
 }
 
-function Bar({ path, scope, state, translated, pending, hidden, onToggle, reload }: Props) {
+function Bar({ path, scope, state, translated, pending, reload }: Props) {
   const { t } = useT('teach')
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -107,11 +124,13 @@ function Bar({ path, scope, state, translated, pending, hidden, onToggle, reload
   const [stuck, setStuck] = useState(false)
   const busy = useRef(false)
   const endedAt = useRef<number | null>(null)
-  // Leaving the page stops asking for more: nothing is translated that nobody waits for.
+  const visible = usePageVisible()
+  // Nothing is translated that nobody waits for: not after leaving, nor in a tab in the background.
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const wanted = () => alive.current && !document.hidden
 
-  async function translate({ force = false, retry = false } = {}) {
+  async function translate({ force, retry }: { force: boolean; retry: boolean }) {
     if (busy.current) return
     busy.current = true
     setRunning(true)
@@ -119,53 +138,69 @@ function Bar({ path, scope, state, translated, pending, hidden, onToggle, reload
     setStuck(false)
     setProgress(null)
     const body = { force, ...(scope && { scope }) }
+    let finished = true
     try {
       let result: Result = await api(`${path}/translations`, 'POST', { ...body, retry })
       const total = result.remaining_batches + BATCHES_PER_REQUEST
-      while (alive.current && result.remaining_batches > 0) {
+      // A student can write just then, so one round without fewer batches left is no failure yet.
+      let stalls = 0
+      while (result.remaining_batches > 0) {
         const left = result.remaining_batches
-        setProgress({ done: total - left, total })
-        await reload()
-        if (!alive.current) break
+        setProgress({ done: Math.max(0, total - left), total })
+        if (alive.current) await reload()
+        if (!wanted()) { finished = false; break }
         result = await api(`${path}/translations`, 'POST', { ...body, retry: false })
-        if (result.remaining_batches >= left) { setStuck(true); break }
+        stalls = result.remaining_batches >= left ? stalls + 1 : 0
+        if (stalls === 2) { setStuck(true); break }
       }
     } catch (error) {
-      setFailure(error)
+      if (error instanceof ApiError && error.status === 429) limitedUntil = (Math.floor(Date.now() / HOUR_MS) + 1) * HOUR_MS
+      else setFailure(error)
     } finally {
       if (alive.current) await reload()
-      endedAt.current = Date.now()
+      // Interrupted: the rest goes on as soon as the teacher is back.
+      endedAt.current = finished ? Date.now() : null
       busy.current = false
       setRunning(false)
     }
   }
 
+  function press(force: boolean) {
+    limitedUntil = 0
+    void translate({ force, retry: true })
+  }
+
   const usable = state.enabled && state.connected
+  const limited = Date.now() < limitedUntil
+  const due = usable && visible && !stuck && failure === null && !limited && state.untranslated_count > 0
+    && (endedAt.current === null || Date.now() - endedAt.current >= AGAIN_MS)
   // Every reading of the page brings a new `state`, so new words are noticed without a timer of their own.
   useEffect(() => {
-    if (!usable || hidden || stuck || failure !== null || state.untranslated_count === 0) return
-    if (endedAt.current !== null && Date.now() - endedAt.current < AGAIN_MS) return
-    void translate()
-  }, [state, hidden])
+    if (!due || running) return
+    const timer = window.setTimeout(() => { void translate({ force: false, retry: false }) }, SETTLE_MS)
+    return () => window.clearTimeout(timer)
+  }, [due, running, path])
 
   const waiting = state.untranslated_count + state.failed_count
-  // Nothing to say, press or explain.
-  if (!running && waiting === 0 && !translated && !usable) return null
-  const failed = !running && usable && (state.failed_count > 0 || stuck || failure !== null)
+  const working = running || due || pending
+  const idle = !running && !due && usable
+  const over = limited && waiting > 0
+  const failed = state.failed_count > 0 || stuck || failure !== null
+  const explained = waiting > 0 && !usable
+  if (!working && !translated && !explained && !(idle && (over || failed))) return null
 
   return <div className={styles.bar}>
-    {running || pending
-      ? <span role="status">{progress ? t('transcript.translation.progress', progress) : t('transcript.translation.translating')}</span>
-      : translated && !hidden && <span className={styles.tag}>{t('transcript.translation.machine')}</span>}
-    {translated && <Button variant="quiet" onClick={onToggle}>{t(hidden ? 'transcript.translation.show' : 'transcript.translation.hide')}</Button>}
-    {waiting > 0 && !usable && <span>{t(state.enabled ? 'transcript.translation.offline' : 'transcript.translation.off')}</span>}
-    {failed && <>
-      {failure !== null ? <FormError role="alert">{errorMessage(t, failure)}</FormError> : <span role="status">{t('transcript.translation.failed')}</span>}
-      <Button variant="outline" onClick={() => void translate({ retry: true })}>{t('transcript.translation.retry')}</Button>
+    {working
+      ? <span role="status">{progress && running ? t('transcript.translation.progress', progress) : t('transcript.translation.translating')}</span>
+      : translated && <span>{t('transcript.translation.machine')}</span>}
+    {explained && <span>{t(state.enabled ? 'transcript.translation.offline' : 'transcript.translation.off')}</span>}
+    {idle && (over || failed) && <>
+      {failure !== null ? <FormError role="alert">{errorMessage(t, failure)}</FormError> : <span role="status">{t(over ? 'transcript.translation.limited' : 'transcript.translation.failed')}</span>}
+      <Button variant="outline" onClick={() => press(false)}>{t('transcript.translation.retry')}</Button>
     </>}
-    {usable && !running && <details className={styles.more}>
+    {idle && <details className={styles.more}>
       <summary aria-label={t('transcript.translation.more')}>⋯</summary>
-      <Button variant="outline" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void translate({ force: true, retry: true }) }}>{t('transcript.translation.force')}</Button>
+      <Button variant="outline" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); press(true) }}>{t('transcript.translation.force')}</Button>
     </details>}
   </div>
 }

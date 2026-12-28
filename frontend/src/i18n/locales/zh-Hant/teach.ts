@@ -378,8 +378,6 @@ export default {
     translation: {
       translating: '翻譯中…',
       progress: '翻譯中（第 {{done}}／{{total}} 批）',
-      hide: '看原文',
-      show: '看譯文',
       offline: '目前沒有可用的 AI 連線，無法翻譯。',
       off: '翻譯功能目前關閉，所以顯示原文。',
       more: '更多翻譯選項',
@@ -387,6 +385,7 @@ export default {
       machine: '機器翻譯',
       failed: '有些內容翻譯失敗，先顯示原文。',
       retry: '再試一次',
+      limited: '這一小時的翻譯次數用完了，先顯示原文，下個整點會接著翻。',
       original: '原文：{{text}}',
     },
     blank: '（還沒說明）',

@@ -70,7 +70,8 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
   // What was there when the chat opened is not new, wherever it opened.
   const seen = useRef<Set<string>>(new Set(ids))
   // A card or a system line can arrive without a message, and a translation changes how long a text is: the reader at the bottom follows that too.
-  const growthKey = [...items.map(item => item.key), Object.values(shown?.items ?? {}).filter(item => item.status === 'ready').length].join(':')
+  const readyCount = Object.values(shown?.items ?? {}).filter(item => item.status === 'ready').length
+  const growthKey = [...items.map(item => item.key), readyCount].join(':')
 
   // While a jump scrolls, the stop that was clicked stays the viewed one: the chat cannot always bring a short last
   // scenario to the top, and the frames on the way pass over scenarios nobody asked for.
@@ -105,11 +106,16 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
   }))
 
   // A quote opened from the analysis lands on its sentence, with some of what came before it in view.
+  // Translations that arrive later move the texts above it: it lands once more, unless the reader scrolled away since.
+  const landed = useRef<{ focus: Focus; top: number } | null>(null)
   useLayoutEffect(() => {
     const container = scroller.current
     const target = container && focus && messageRow(container, focus.message_id)
-    if (container && target) container.scrollTop = Math.max(0, target.offsetTop - container.clientHeight * VIEW_LINE)
-  }, [focus])
+    if (!container || !target) return
+    if (landed.current?.focus === focus && Math.abs(container.scrollTop - landed.current.top) > 2) return
+    container.scrollTop = Math.max(0, target.offsetTop - container.clientHeight * VIEW_LINE)
+    landed.current = { focus, top: container.scrollTop }
+  }, [focus, readyCount])
 
   function toBottom() {
     const container = scroller.current
@@ -162,19 +168,23 @@ export const TranscriptChat = forwardRef<ChatHandle, Props>(function TranscriptC
 
   /** The scenario in the teacher's language: its translation, or the teacher's own words when the student read a translation of them. */
   function boardText(index: number, text: string, scenario: Attempt['scenarios'][number] | undefined) {
-    const own = shown && Object.keys(shown.items).length > 0 && scenario?.original_lang === shown.locale ? scenario.original_text : null
+    const own = shown && scenario?.original_lang === shown.locale ? scenario.original_text : null
     const words = read('', `text:${index}`) || own
     return words ? { translated: true, text: words } : { translated: false, text }
   }
 
-  /** A student's words; the sentence a quote was opened from is marked, in the translation only where it can be found there. */
+  /**
+   * A student's words. The sentence a quote was opened from is marked: in the translation where the
+   * quote's own translation is found in it, else the whole message.
+   */
   function said(message: Message, at: Focus | null) {
     const text = read(message.text, `message:${message.id}`)
     if (!at || at.start === undefined || at.end === undefined) return text
-    const quoted = message.text.slice(at.start, at.end)
-    const words = text === message.text ? quoted : read('', quoteKey(at))
-    const start = text === message.text ? at.start : words ? text.indexOf(words) : -1
-    return start < 0 ? text : <>{text.slice(0, start)}<mark className="tc-quote">{words}</mark>{text.slice(start + words.length)}</>
+    const marked = (whole: string, start: number, end: number) => <>{whole.slice(0, start)}<mark className="tc-quote">{whole.slice(start, end)}</mark>{whole.slice(end)}</>
+    if (text === message.text) return marked(text, at.start, at.end)
+    const words = read('', quoteKey(at))
+    const start = words ? text.indexOf(words) : -1
+    return start < 0 ? marked(text, 0, text.length) : marked(text, start, start + words.length)
   }
 
   function render(item: ChatItem) {

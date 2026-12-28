@@ -3,7 +3,7 @@
 They are written once, in the language the teacher had when publishing, and never change with the
 reader: what is made here is only shown beside them. A name that still is the built-in
 bank's takes the bank's own words in the reader's language, with no AI call. Any other name is
-translated when the teacher asks, and kept with the activity's other translations.
+translated when the teacher's page asks for it (on opening), and kept with the activity's other translations.
 
 A name goes by the key ``stance:<id>`` or ``reason:<id>``. ``content`` is that of the revision the
 students answer (activities._expansion_content), never the draft.

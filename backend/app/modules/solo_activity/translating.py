@@ -2,8 +2,8 @@
 
 Every text a page shows is an item (``message:<id>``, ``summary:0`` …); what one page shows of one
 student is a ``Page``, so the transcript and the analysis (analysis_translation.py) keep and share
-the same rows. A translation is kept under the hash of the words it was made from, only when the
-teacher asks, and only for the items whose language differs. The provider is awaited outside any
+the same rows. A translation is kept under the hash of the words it was made from, made when the
+teacher's page asks for it (on opening), and only for the items whose language differs. The provider is awaited outside any
 transaction. Nothing of the dialogue goes into records or logs (llm_runtime.translation), and the
 call sees only numbered texts: no names, no database ids.
 """

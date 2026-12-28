@@ -21,11 +21,11 @@ const TABS = ['result', 'journey', 'factors', 'dialogue', 'engagement'] as const
 export type StudentTab = typeof TABS[number]
 
 /** 個別學生：思考結果、思考脈絡、決策因素、對話歷程、思考投入。hasStances 是 false 時沒有決策因素。 */
-export function StudentAnalysisView({ activityId, student, name, scenarios, factorName, hasStances, tab: asked, onTab, hidden, onToggle, labels, reloadLabels }: {
+export function StudentAnalysisView({ activityId, student, name, scenarios, factorName, hasStances, tab: asked, onTab, labels, reloadLabels }: {
   activityId: string; student: ProgressStudent; name: string; scenarios: FactorScenario[]; factorName(factorId: string): string; hasStances: boolean
   tab: string | null; onTab(tab: StudentTab): void
-  /** 是不是在看原文；立場與理由的名字在全班那一份資料裡，翻完要一起重讀。 */
-  hidden: boolean; onToggle(): void; labels: { translated: boolean; pending: boolean }; reloadLabels(): Promise<unknown>
+  /** 立場與理由的名字在全班那一份資料裡，翻完要一起重讀。 */
+  labels: { translated: boolean; pending: boolean }; reloadLabels(): Promise<unknown>
 }) {
   const { t } = useT('teach')
   const started = student.overall !== 'not_started'
@@ -70,10 +70,9 @@ export function StudentAnalysisView({ activityId, student, name, scenarios, fact
     </div>
 
     {attempt && state && <TranslationBar path={path} scope="analysis" state={state} translated={labels.translated || anyReady(items)} pending={labels.pending || anyPending(items)}
-      hidden={hidden} onToggle={onToggle}
       reload={() => Promise.all([transcript.reload(), reloadLabels()])} />}
 
-    <TranslationContext.Provider value={hidden || !state ? null : { items, locale: state.locale }}><div role="tabpanel" aria-label={t(`analysis.student.tabs.${tab}`)}>
+    <TranslationContext.Provider value={state ? { items, locale: state.locale } : null}><div role="tabpanel" aria-label={t(`analysis.student.tabs.${tab}`)}>
       {!started ? <p className={styles.empty}>{t('analysis.student.notStarted')}</p>
         : !attempt ? (transcript.error ? <FormError role="alert">{errorMessage(t, transcript.error)}</FormError> : <div aria-busy="true" />)
         : tab === 'result' ? <ResultTab factorName={factorName} attempt={attempt} scenarios={mine} onQuote={show} />

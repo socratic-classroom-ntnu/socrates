@@ -388,8 +388,6 @@ const teach: Shape<typeof zhHant> = {
     translation: {
       translating: 'Traduciendo…',
       progress: 'Traduciendo (lote {{done}} de {{total}})',
-      hide: 'Ver originales',
-      show: 'Ver traducciones',
       offline: 'No hay ninguna conexión de IA disponible para traducir.',
       off: 'La traducción está desactivada en este sitio, así que se muestran los originales.',
       more: 'Más opciones de traducción',
@@ -397,6 +395,7 @@ const teach: Shape<typeof zhHant> = {
       machine: 'Traducción automática',
       failed: 'Parte del contenido no se pudo traducir; se muestra el original.',
       retry: 'Intentar de nuevo',
+      limited: 'Se agotó el límite de traducciones de esta hora. Se muestra el original y la traducción seguirá en la próxima hora en punto.',
       original: 'Original: {{text}}',
     },
     blank: '(Aún sin explicar)',

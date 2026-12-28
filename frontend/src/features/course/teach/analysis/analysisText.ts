@@ -3,12 +3,11 @@ import type { DecisionFactors } from './types'
 
 /**
  * 立場與理由的名字換成老師的語言，只換畫面上的字：id、人數、原話和它的位置都不動。
- * 題庫的四語版本一直用；老師改看原文時，機器翻譯的換回原文。
  */
-export function inTeachersLanguage(factors: DecisionFactors, machine: boolean): DecisionFactors {
+export function inTeachersLanguage(factors: DecisionFactors): DecisionFactors {
   const read = (kind: 'stance' | 'reason', id: string | null, label: string | null) => {
     const found = factors.label_translations?.[`${kind}:${id}`]
-    return found?.status === 'ready' && (machine || found.origin === 'bank') ? found.text : label
+    return found?.status === 'ready' ? found.text : label
   }
   const reason = <R extends { factor_id: string; factor_label: string | null }>(item: R): R => ({ ...item, factor_label: read('reason', item.factor_id, item.factor_label) })
   const stance = <S extends { stance_id: string | null; stance_label: string | null }>(item: S): S => ({ ...item, stance_label: read('stance', item.stance_id, item.stance_label) })

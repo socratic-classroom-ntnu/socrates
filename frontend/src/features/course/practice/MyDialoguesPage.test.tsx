@@ -347,38 +347,115 @@ describe('filtering and ordering recent dialogues', () => {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
   }
 
-  test('newest start first by default, oldest first on request', async () => {
+  const status = () => within(screen.getByRole('group', { name: '狀態' })).getAllByRole('button').map(button => button.textContent)
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+  const toggle = () => screen.getByRole('button', { name: /^篩選( \d+)?$/ })
+  async function openPanel(dialogues: unknown[] = three()) {
+    open(dialogues, 1)
+    await screen.findByRole('list', { name: '最近的練習' })
+    fireEvent.click(toggle())
+  }
+
+  test('the panel opens and closes only with 篩選; picking an option keeps it open', async () => {
     open(three(), 1)
     await screen.findByRole('list', { name: '最近的練習' })
-    expect(titles()).toEqual(['語言模型與學校學習', '說謊救朋友', '電車難題'])
-    fireEvent.change(screen.getByLabelText('排序'), { target: { value: 'oldest' } })
-    expect(titles()).toEqual(['電車難題', '說謊救朋友', '語言模型與學校學習'])
+    const panel = document.getElementById(toggle().getAttribute('aria-controls') as string)
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    expect(panel).not.toBeVisible()
+    fireEvent.click(toggle())
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    expect(panel).toBeVisible()
+    press('誠實')
+    expect(screen.getByRole('button', { name: '誠實', pressed: true })).toBeVisible()
+    fireEvent.click(toggle())
+    expect(panel).not.toBeVisible()
   })
 
-  test('status and tag narrow the list, and clearing brings everything back', async () => {
-    open(three(), 1)
-    await screen.findByRole('list', { name: '最近的練習' })
-    fireEvent.change(screen.getByLabelText('狀態'), { target: { value: 'completed' } })
-    expect(titles()).toEqual(['電車難題'])
-    expect(screen.getByText('符合的練習 1 段，共 3 段')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('狀態'), { target: { value: 'all' } })
-    fireEvent.change(screen.getByLabelText('標籤'), { target: { value: 'honesty' } })
-    expect(titles()).toEqual(['說謊救朋友'])
-    fireEvent.change(screen.getByLabelText('標籤'), { target: { value: 'self' } })
-    expect(screen.queryByRole('list', { name: '最近的練習' })).toBeNull()
-    expect(screen.getByText('沒有符合篩選的練習。')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '清除篩選' }))
-    expect(titles()).toHaveLength(3)
+  test('newest start first by default, oldest first on request', async () => {
+    await openPanel()
+    expect(titles()).toEqual(['語言模型與學校學習', '說謊救朋友', '電車難題'])
+    press('舊的在前')
+    expect(titles()).toEqual(['電車難題', '說謊救朋友', '語言模型與學校學習'])
+    // 排序不算篩選：按鈕沒有數量，也沒有「清除篩選」
+    expect(toggle()).toHaveTextContent(/^篩選$/)
     expect(screen.queryByRole('button', { name: '清除篩選' })).toBeNull()
   })
 
-  test('a start-date range keeps the dialogues started on those days, both ends included', async () => {
-    open(three(), 1)
-    await screen.findByRole('list', { name: '最近的練習' })
-    fireEvent.change(screen.getByLabelText('開始日期從'), { target: { value: day(THURSDAY - 5 * DAY) } })
+  test('status buttons narrow the list and count what the tag and time leave', async () => {
+    await openPanel()
+    expect(status()).toEqual(['全部 3', '練習中 2', '已完成 1'])
+    press('已完成 1')
+    expect(titles()).toEqual(['電車難題'])
+    expect(screen.getByText('符合的練習 1 段，共 3 段')).toBeInTheDocument()
+    expect(toggle()).toHaveTextContent(/^篩選$/)
+    press('誠實')
+    expect(status()).toEqual(['全部 1', '練習中 1', '已完成 0'])
+    expect(screen.queryByRole('list', { name: '最近的練習' })).toBeNull()
+    expect(screen.getByText('沒有符合篩選的練習。')).toBeInTheDocument()
+    press('全部 1')
+    expect(titles()).toEqual(['說謊救朋友'])
+  })
+
+  test('篩選 shows how many of tag and time apply; clearing resets all but the order and returns focus', async () => {
+    await openPanel()
+    press('舊的在前')
+    press('誠實')
+    expect(toggle()).toHaveTextContent('篩選 1')
+    press('自訂日期…')
+    // 還沒填日期，等於沒有套用
+    expect(toggle()).toHaveTextContent('篩選 1')
+    fireEvent.change(screen.getByLabelText('從'), { target: { value: day(THURSDAY - 5 * DAY) } })
+    expect(toggle()).toHaveTextContent('篩選 2')
+    press('清除篩選')
+    expect(toggle()).toHaveTextContent(/^篩選$/)
+    expect(toggle()).toHaveFocus()
+    expect(titles()).toEqual(['電車難題', '說謊救朋友', '語言模型與學校學習'])
+    expect(screen.queryByLabelText('從')).toBeNull()
+    expect(screen.queryByRole('button', { name: '清除篩選' })).toBeNull()
+  })
+
+  test('with no match, 清除篩選 sits under the message while the panel is closed, and only in the panel while it is open', async () => {
+    await openPanel()
+    press('自我與身分')
+    const message = () => screen.getByText('沒有符合篩選的練習。').parentElement as HTMLElement
+    expect(screen.getAllByRole('button', { name: '清除篩選' })).toHaveLength(1)
+    expect(within(message()).queryByRole('button')).toBeNull()
+    fireEvent.click(toggle())
+    expect(screen.getAllByRole('button', { name: '清除篩選' })).toHaveLength(1)
+    fireEvent.click(within(message()).getByRole('button', { name: '清除篩選' }))
+    expect(titles()).toHaveLength(3)
+    expect(toggle()).toHaveTextContent(/^篩選$/)
+    expect(toggle()).toHaveFocus()
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('a custom date range keeps the dialogues started on those days, both ends included', async () => {
+    await openPanel()
+    expect(screen.queryByLabelText('從')).toBeNull()
+    press('自訂日期…')
+    fireEvent.change(screen.getByLabelText('從'), { target: { value: day(THURSDAY - 5 * DAY) } })
     expect(titles()).toEqual(['語言模型與學校學習', '說謊救朋友'])
     fireEvent.change(screen.getByLabelText('到'), { target: { value: day(THURSDAY - 5 * DAY) } })
     expect(titles()).toEqual(['說謊救朋友'])
+    // 換回「不限時間」就不再看自訂日期
+    press('不限時間')
+    expect(titles()).toHaveLength(3)
+  })
+
+  test.each([['最近 7 天', 7], ['最近 30 天', 30]])('%s counts whole local days, today included', async (name, days) => {
+    // 當地當天的 00:00 與前一天的 23:59：差一分鐘，只有前者在範圍內
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    start.setDate(start.getDate() - (days - 1))
+    const first = start.getTime() / 1000
+    await openPanel([
+      dialogue({ activity_id: 'a-today', title: '今天', created_at: Math.floor(Date.now() / 1000) }),
+      dialogue({ activity_id: 'a-first', title: '第一天', created_at: first }),
+      dialogue({ activity_id: 'a-before', title: '前一天', created_at: first - 60 }),
+    ])
+    press(name)
+    expect(titles()).toEqual(['今天', '第一天'])
+    expect(toggle()).toHaveTextContent('篩選 1')
   })
 })
 

@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api, typedApi } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -7,7 +7,7 @@ import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { useIsPhone } from '../../../shared/useIsPhone'
-import { Button, ButtonLink, FormError, iconButtonClass } from '../../../ui'
+import { Button, ButtonLink, Chip, ChipGroup, FormError, iconButtonClass } from '../../../ui'
 import { Dialog } from '../../../components/Dialog'
 import { Menu } from '../../../components/Menu'
 import { useAuth } from '../../auth/AuthContext'
@@ -180,69 +180,119 @@ function FirstTime({ topics, quota, busy, onStart, onPick }: {
 
 type StatusFilter = 'all' | Dialogue['status']
 type CategoryFilter = 'all' | Topic['category']
+type TimeFilter = 'any' | 'last7' | 'last30' | 'custom'
 type Order = 'newest' | 'oldest'
-const CATEGORIES: Topic['category'][] = ['life', 'honesty', 'self', 'tech']
+const STATUSES: StatusFilter[] = ['all', 'in_progress', 'completed']
+const STATUS_LABEL = { all: 'filter.all', in_progress: 'inProgress', completed: 'completed' } as const
+const CATEGORIES: CategoryFilter[] = ['all', 'life', 'honesty', 'self', 'tech']
+const TIMES: TimeFilter[] = ['any', 'last7', 'last30', 'custom']
+const ORDERS: Order[] = ['newest', 'oldest']
 
-/** The reader's own calendar day of a backend time, as the `yyyy-mm-dd` a date input gives. */
-function localDay(seconds: number): string {
-  const date = new Date(seconds * 1000)
+/** The reader's own calendar day, as the `yyyy-mm-dd` a date input gives. */
+function localDay(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+/** First day of the last `days` calendar days; today is one of them. */
+function firstDayOfLast(days: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() - (days - 1))
+  return localDay(date)
+}
+
 /**
- * 「最近的對話」的篩選與排序（使用者回饋 fb009）：狀態、標籤、開始日期區間，依開始時間新到舊或舊到新。
+ * 「最近的練習」的篩選與排序（使用者回饋 fb009）：狀態、標籤、開始日期，依開始時間新到舊或舊到新。
  * 全部在前端做；後端一次給齊這個學生的練習對話。
  */
 function useDialogueFilter(dialogues: Dialogue[]) {
   const [status, setStatus] = useState<StatusFilter>('all')
   const [category, setCategory] = useState<CategoryFilter>('all')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [time, setTime] = useState<TimeFilter>('any')
+  const [customFrom, setCustomFrom] = useState('')
+  const [customTo, setCustomTo] = useState('')
   const [order, setOrder] = useState<Order>('newest')
-  const shown = useMemo(() => dialogues
-    .filter(dialogue => status === 'all' || dialogue.status === status)
+  const [open, setOpen] = useState(false)
+  const toggle = useRef<HTMLDivElement>(null)
+  const from = time === 'last7' ? firstDayOfLast(7) : time === 'last30' ? firstDayOfLast(30) : time === 'custom' ? customFrom : ''
+  const to = time === 'custom' ? customTo : ''
+  // 狀態按鈕上的數字要跟著標籤和時間變，所以先算出不看狀態的結果
+  const matching = useMemo(() => dialogues
     .filter(dialogue => category === 'all' || dialogue.category === category)
     .filter(dialogue => {
-      const day = localDay(dialogue.created_at)
+      const day = localDay(new Date(dialogue.created_at * 1000))
       return (!from || day >= from) && (!to || day <= to)
     })
     .sort((a, b) => order === 'newest' ? b.created_at - a.created_at : a.created_at - b.created_at),
-  [dialogues, status, category, from, to, order])
-  const active = status !== 'all' || category !== 'all' || from !== '' || to !== ''
-  function clear() { setStatus('all'); setCategory('all'); setFrom(''); setTo('') }
-  return { shown, active, clear, status, setStatus, category, setCategory, from, setFrom, to, setTo, order, setOrder }
+  [dialogues, category, from, to, order])
+  const withStatus = (value: StatusFilter) => value === 'all' ? matching : matching.filter(dialogue => dialogue.status === value)
+  // 選了「自訂日期」但還沒填日期，等於沒有套用
+  const applied = (category !== 'all' ? 1 : 0) + (from || to ? 1 : 0)
+  const active = status !== 'all' || applied > 0
+  function clear() {
+    setStatus('all'); setCategory('all'); setTime('any'); setCustomFrom(''); setCustomTo('')
+    // 「清除篩選」按完就消失，焦點回到「篩選」按鈕，鍵盤才不會跳回頁首
+    toggle.current?.querySelector('button')?.focus()
+  }
+  return {
+    shown: withStatus(status), countOf: (value: StatusFilter) => withStatus(value).length, applied, active, clear, open, setOpen, toggle,
+    status, setStatus, category, setCategory, time, setTime, customFrom, setCustomFrom, customTo, setCustomTo, order, setOrder,
+  }
 }
 
-function DialogueFilters({ filter }: { filter: ReturnType<typeof useDialogueFilter> }) {
+/** 面板裡的一組選項；下面的 children 是跟著這組的欄位（自訂日期） */
+function FilterOptions<T extends string>({ label, options, value, labelOf, onChange, children }: {
+  label: string; options: T[]; value: T; labelOf(option: T): string; onChange(option: NoInfer<T>): void; children?: ReactNode
+}) {
+  return <div className={styles.filterRow}>
+    <span className={styles.filterLabel} aria-hidden="true">{label}</span>
+    <div className={styles.filterChoices}>
+      <ChipGroup label={label}>
+        {options.map(option => <Chip key={option} className={styles.option} pressed={value === option} onClick={() => onChange(option)}>{labelOf(option)}</Chip>)}
+      </ChipGroup>
+      {children}
+    </div>
+  </div>
+}
+
+function DialogueFilters({ filter, total }: { filter: ReturnType<typeof useDialogueFilter>; total: number }) {
   const { t } = useT('practice')
+  const { open, setOpen, toggle } = filter
+  const panelId = useId()
   return <div className={styles.filters} role="group" aria-label={t('filter.label')}>
-    <label className={styles.filter}>{t('filter.status')}
-      <select value={filter.status} onChange={event => filter.setStatus(event.target.value as StatusFilter)}>
-        <option value="all">{t('filter.all')}</option>
-        <option value="in_progress">{t('inProgress')}</option>
-        <option value="completed">{t('completed')}</option>
-      </select>
-    </label>
-    <label className={styles.filter}>{t('filter.category')}
-      <select value={filter.category} onChange={event => filter.setCategory(event.target.value as CategoryFilter)}>
-        <option value="all">{t('filter.all')}</option>
-        {CATEGORIES.map(category => <option key={category} value={category}>{t(`category.${category}`)}</option>)}
-      </select>
-    </label>
-    <label className={styles.filter}>{t('filter.from')}
-      <input type="date" value={filter.from} max={filter.to || undefined} onChange={event => filter.setFrom(event.target.value)} />
-    </label>
-    <label className={styles.filter}>{t('filter.to')}
-      <input type="date" value={filter.to} min={filter.from || undefined} onChange={event => filter.setTo(event.target.value)} />
-    </label>
-    <label className={styles.filter}>{t('filter.order')}
-      <select value={filter.order} onChange={event => filter.setOrder(event.target.value as Order)}>
-        <option value="newest">{t('filter.newest')}</option>
-        <option value="oldest">{t('filter.oldest')}</option>
-      </select>
-    </label>
-    {filter.active && <button type="button" className={styles.linkButton} onClick={filter.clear}>{t('filter.clear')}</button>}
+    <div className={styles.filterBar}>
+      <ChipGroup label={t('filter.status')} className={styles.segments}>
+        {STATUSES.map(status => <Chip key={status} className={styles.segment} pressed={filter.status === status} onClick={() => filter.setStatus(status)}>
+          {t(STATUS_LABEL[status])} <span className={styles.segmentCount}>{filter.countOf(status)}</span>
+        </Chip>)}
+      </ChipGroup>
+      <div ref={toggle} className={styles.filterToggleBox}>
+        <Button variant="quiet" className={styles.filterToggle + (filter.applied > 0 ? ' ' + styles.filterApplied : '')}
+          aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+          <span>{t('filter.toggle')}{filter.applied > 0 && ` ${filter.applied}`}</span>
+          <svg className={styles.chevron} width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
+        </Button>
+      </div>
+    </div>
+    <div id={panelId} className={styles.filterPanel} hidden={!open}>
+      <FilterOptions label={t('filter.category')} options={CATEGORIES} value={filter.category} onChange={filter.setCategory}
+        labelOf={category => category === 'all' ? t('filter.allTags') : t(`category.${category}`)} />
+      <FilterOptions label={t('filter.time')} options={TIMES} value={filter.time} onChange={filter.setTime} labelOf={time => t(`filter.${time}`)}>
+        {filter.time === 'custom' && <div className={styles.dates}>
+          <label className={styles.dateField}>{t('filter.from')}
+            <input type="date" value={filter.customFrom} max={filter.customTo || undefined} onChange={event => filter.setCustomFrom(event.target.value)} />
+          </label>
+          <label className={styles.dateField}>{t('filter.to')}
+            <input type="date" value={filter.customTo} min={filter.customFrom || undefined} onChange={event => filter.setCustomTo(event.target.value)} />
+          </label>
+        </div>}
+      </FilterOptions>
+      <FilterOptions label={t('filter.order')} options={ORDERS} value={filter.order} onChange={filter.setOrder} labelOf={order => t(`filter.${order}`)} />
+      <div className={styles.filterFoot}>
+        <p role="status" className={styles.filterCount}>{t('filter.shown', { shown: filter.shown.length, total })}</p>
+        {filter.active && <button type="button" className={styles.linkButton} onClick={filter.clear}>{t('filter.clear')}</button>}
+      </div>
+    </div>
   </div>
 }
 
@@ -269,10 +319,13 @@ function WithDialogues({ data, topics, phone, busy, onStart, onPick, deletingIds
       </span>
     </div>
     {exhausted && <p role="status" className={styles.quota}>{t('quotaUsed', { limit: quota.limit })}</p>}
-    <DialogueFilters filter={filter} />
-    {filter.active && <p role="status" className={styles.filterCount}>{t('filter.shown', { shown: filter.shown.length, total: dialogues.length })}</p>}
+    <DialogueFilters filter={filter} total={dialogues.length} />
     {filter.shown.length === 0
-      ? <p className={styles.noMatch}>{t('filter.none')}</p>
+      ? <div className={styles.noMatch}>
+        <p>{t('filter.none')}</p>
+        {/* 面板開著時裡面已經有一顆，不重複放 */}
+        {!filter.open && <button type="button" className={styles.linkButton} onClick={filter.clear}>{t('filter.clear')}</button>}
+      </div>
       : <ul className={styles.grid} aria-label={t('recent')}>
         {filter.shown.map(dialogue => <li key={dialogue.activity_id}><DialogueCard dialogue={dialogue} deleting={deletingIds.has(dialogue.attempt_id)} onRemove={onRemove} /></li>)}
       </ul>}

@@ -363,6 +363,11 @@ def view(
 # ---- writing ---------------------------------------------------------------------------------
 
 
+def _translated_fields(db: Session, kind: str, owner_id: str, locale: str) -> set[str]:
+    """The fields with a translation in this language, of whichever version of the original."""
+    return {row.field for row in _rows(db, kind, [owner_id]) if row.locale == locale and row.text}
+
+
 def claim(
     db: Session,
     kind: str,
@@ -371,16 +376,21 @@ def claim(
     sources: dict[str, str],
     *,
     force: bool = False,
+    missing_only: bool = False,
 ) -> list[Claim]:
     """Mark what this request will translate. TRANSLATION_IN_PROGRESS while another request is at
-    it; a translation the teacher or the AI already wrote is left alone unless ``force``."""
+    it; a translation the teacher or the AI already wrote is left alone unless ``force``. ``missing_only``: neither what failed nor what
+    has a translation of an older original is claimed."""
     claims: list[Claim] = []
+    outdated = _translated_fields(db, kind, owner_id, locale) if missing_only else set()
     for field, source in sources.items():
         if not source.strip():
             continue
         at = time.time()
         row = _current(db, kind, owner_id, field, locale, source)
         if row is None:
+            if field in outdated:
+                continue
             row_id = _insert_if_absent(
                 db,
                 owner_kind=kind,
@@ -400,6 +410,8 @@ def claim(
             assert row is not None
         if _fresh_pending(row, at):
             raise DomainError("TRANSLATION_IN_PROGRESS", 409)
+        if missing_only:
+            continue
         if row.status in ("ready", "same") and not force:
             continue
         # Students of one language must keep reading the same words.

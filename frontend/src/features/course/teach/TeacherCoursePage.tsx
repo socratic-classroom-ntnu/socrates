@@ -8,6 +8,7 @@ import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink } from '../../../ui'
 import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { shownName } from '../reading'
+import { useCourseBackfill } from '../translations/useCourseBackfill'
 import { ActivityCards } from './ActivityCards'
 import { CourseSettingsPanel } from './CourseSettingsPanel'
 import { CourseStudentsPanel } from './CourseStudentsPanel'
@@ -37,6 +38,12 @@ export function TeacherCoursePage() {
     tab === 'students' ? `/solo/courses/${courseId}/students` : null,
   )
   const [inviting, setInviting] = useState(false)
+  // 補翻寫好幾次就加幾次：設定頁的多語版本區塊跟著重讀
+  const [backfilled, setBackfilled] = useState(0)
+  useCourseBackfill(course.data?.id ?? null, () => {
+    setBackfilled(count => count + 1)
+    void course.reload()
+  })
 
   if (course.loading && !course.data) return <main className="teach-page" aria-busy="true" />
   if (!course.data) {
@@ -77,7 +84,7 @@ export function TeacherCoursePage() {
     </nav>
     {tab === 'activities' && <ActivityCards courseId={data.id} canCreate={data.available_actions.includes('create_activity')} resource={activities} />}
     {tab === 'students' && <CourseStudentsPanel courseId={data.id} onChanged={() => { void course.reload() }} resource={roster} />}
-    {tab === 'settings' && <CourseSettingsPanel key={data.id} course={data} onChanged={() => { void course.reload() }} />}
+    {tab === 'settings' && <CourseSettingsPanel key={data.id} course={data} backfilled={backfilled} onChanged={() => { void course.reload() }} />}
     {inviting && <InviteDialog
       kind="course"
       name={shownName(data)}

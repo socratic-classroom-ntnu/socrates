@@ -70,6 +70,13 @@ test('summary cards give long labels a wider column and move whole buttons to th
   expect(rules).toContain('.solo-final__actions:is(:lang(en), :lang(es)) > * { white-space: nowrap; }')
 })
 
+// 手機上「Estudiante」比半個欄寬還長：兩個角色放不下時上下排。少了換行，溢出只會移到另一格
+test('the sign-up role options stack instead of letting longer labels run out of their box', () => {
+  const css = read('styles/auth.css')
+  expect(css).toContain('.auth-role__options:is(:lang(en), :lang(es)) { flex-wrap: wrap; }')
+  expect(css).toContain('.auth-role__option:is(:lang(en), :lang(es)) { min-width: max-content; }')
+})
+
 // 回饋圓鈕離右緣 28px、寬 56px；對話欄右內距 36 + 卡片外距 14 + 內距 24 只讓出 74px，差 10px
 test('card buttons stay clear of the feedback button', () => {
   expect(desktop(read('styles/solo.css'))).toContain('.solo-conversation .solo-after__actions { padding-right: 14px; }')

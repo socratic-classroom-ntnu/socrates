@@ -12411,6 +12411,11 @@
             "default": false,
             "title": "Force",
             "type": "boolean"
+          },
+          "missing_only": {
+            "default": false,
+            "title": "Missing Only",
+            "type": "boolean"
           }
         },
         "title": "TranslationGenerate",

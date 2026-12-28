@@ -589,6 +589,9 @@ class TranslationsView(Strict):
 class TranslationGenerate(Strict):
     # Also write again what is already written, a teacher's own correction included.
     force: bool = False
+    # Only what never had a translation: not what failed, nor what an older original left behind.
+    # For requests the teacher did not press a button for; ``force`` then has no effect.
+    missing_only: bool = False
 
 
 class TranslationEdit(Strict):

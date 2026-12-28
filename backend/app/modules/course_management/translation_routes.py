@@ -67,7 +67,7 @@ async def generate_activity_translation(
     request: Request,
     body: TranslationGenerate | None = None,
 ):
-    force = bool(body and body.force)
+    asked = body or TranslationGenerate()
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
         activity, course, sources = _activity(db, current, activity_id, "use")
@@ -80,7 +80,8 @@ async def generate_activity_translation(
             activity.id,
             locale,
             sources,
-            force=force,
+            force=asked.force,
+            missing_only=asked.missing_only,
         )
     not_rewritten = await _run(prepared)
     with transaction() as db:
@@ -124,7 +125,7 @@ async def generate_course_translation(
     request: Request,
     body: TranslationGenerate | None = None,
 ):
-    force = bool(body and body.force)
+    asked = body or TranslationGenerate()
     with transaction() as db:
         current, _ = account(db, request, mutation=True)
         course, sources = _course(db, current, course_id, "use")
@@ -136,7 +137,8 @@ async def generate_course_translation(
             course.id,
             locale,
             sources,
-            force=force,
+            force=asked.force,
+            missing_only=asked.missing_only,
         )
     not_rewritten = await _run(prepared)
     with transaction() as db:

@@ -548,6 +548,7 @@ class TranslationFieldView(Strict):
     text: str  # what readers of this language get now; empty: the original
     source_hash: str  # names the original this is about; an edit sends it back
     previous_text: str | None  # the translation of an earlier original, to copy from
+    previous_by_teacher: bool  # the original before this one had the teacher's own translation
     over_limit: bool  # longer than an original may be
     max_length: int
     editable: bool
@@ -563,6 +564,8 @@ class TranslationsView(Strict):
     enabled: bool  # False: translation is switched off for this site
     connected: bool  # whether the course owner has an AI connection to translate with
     locales: list[TranslationLocaleView]  # every language but the original's
+    # Only answering a request to translate: fields it failed to write again, the earlier text stays.
+    not_rewritten: list[TranslationField] = Field(default_factory=list)
 
 
 class TranslationGenerate(Strict):
@@ -576,6 +579,8 @@ class TranslationEdit(Strict):
     field: TranslationField
     text: str = Field(min_length=1, max_length=20000)
     source_hash: str = Field(min_length=64, max_length=64)
+    # The translation the teacher was changing, "" for none; left out, whatever is there is replaced.
+    replaces: str | None = Field(default=None, max_length=20000)
 
 
 class TranslationSave(Strict):

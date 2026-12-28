@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Dialog } from '../../../components/Dialog'
 import { api } from '../../../contract/classroomClient'
 import { useResource } from '../../../contract/useResource'
-import { errorMessage } from '../../../i18n/errors'
+import { errorCode, errorMessage } from '../../../i18n/errors'
 import { LANGUAGE_NAMES, LOCALES } from '../../../i18n/locale'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
@@ -22,6 +23,10 @@ type Props = {
   busy?: boolean
   /** Raised by the page after it saved new text: the card asks for the missing languages itself. */
   round?: number
+  /** Fields whose original in the form is no longer the saved one. */
+  changing?: string[]
+  /** Where the page wants the warning about hand-edited translations: beside what is being edited. */
+  noticeSlot?: HTMLElement | null
   /** Translations may have changed: the page reads the names it shows again. */
   onChanged?(): void
 }
@@ -30,6 +35,17 @@ const POLL_MS = 3000
 const LONG_FIELDS = ['scenario', 'intro']
 
 type Summary = { key: string; count?: number; tone?: 'failed' | 'unsaved' }
+
+/** A translation being typed: the original it was typed against, and the saved words it changes. */
+type Draft = { text: string; hash: string; seen: string }
+
+/** Why the last request did not do all it was asked to. */
+type Failure =
+  | { error: unknown; languages?: string[] }
+  | { notRewritten: string[]; languages: string[] }
+
+const labelKey = (field: string) => `translations.fields${field[0].toUpperCase()}${field.slice(1)}`
+const names = (locales: string[]) => locales.map(locale => LANGUAGE_NAMES[locale as TranslationLocale['locale']]).join(' · ')
 
 /** What the closed card says: what needs the teacher (a failure must not hide words not saved yet),
  * else the one thing that tells how far the languages are. */
@@ -55,15 +71,16 @@ function progressOf(data: Translations, isTranslating: (entry: TranslationLocale
 
 /** 多語版本：what students reading another interface language will see, field by field. Closed it is
  * one line; it translates, polls and keeps the drafts all the same. */
-export function TranslationsCard({ kind, id, version, dirty = false, busy = false, round = 0, onChanged }: Props) {
+export function TranslationsCard({ kind, id, version, dirty = false, busy = false, round = 0, changing = [], noticeSlot, onChanged }: Props) {
   const { t } = useT('editor')
   const view = useResource<Translations>(translationsPath(kind, id))
-  // Each draft keeps the hash of the original it was typed against: saving it after the original
-  // changed is refused by the server, not taken as a correction of the new one.
-  const [edits, setEdits] = useState<Record<string, { text: string; hash: string }>>({})
+  // Each draft keeps the hash of the original it was typed against and the translation it changes:
+  // saving it after either of them changed is refused by the server, not written over the new one.
+  const [edits, setEdits] = useState<Record<string, Draft>>({})
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set())
-  const [failure, setFailure] = useState<unknown>(null)
-  const [redo, setRedo] = useState<TranslationLocale | null>(null)
+  const [failure, setFailure] = useState<Failure | null>(null)
+  // Translating this language again would lose something: asked first
+  const [redo, setRedo] = useState<{ entry: TranslationLocale; force: boolean } | null>(null)
   const [open, setOpen] = useState(false)
   const { data, reload } = view
 
@@ -76,13 +93,13 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
     return () => clearInterval(timer)
   }, [pending, reload])
 
-  async function run(locales: string[], work: () => Promise<unknown>) {
+  async function run(locales: string[], work: () => Promise<Failure | void>, onError: (error: unknown) => Failure = error => ({ error })) {
     setFailure(null)
     setWorking(current => new Set([...current, ...locales]))
     try {
-      await work()
+      setFailure((await work()) || null)
     } catch (error) {
-      setFailure(error)
+      setFailure(onError(error))
     } finally {
       await reload()
       onChanged?.()
@@ -90,8 +107,13 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
     }
   }
 
+  async function generate(): Promise<Failure | void> {
+    const { refused } = await translateMissing(kind, id)
+    if (refused) return { error: refused.error, languages: refused.locales }
+  }
+
   useEffect(() => {
-    if (round) void run([...LOCALES], () => translateMissing(kind, id))
+    if (round) void run([...LOCALES], generate)
   }, [round])
 
   // 讀不到不擋編輯：說一聲、可以再讀一次，不搶表單自己的錯誤提示
@@ -104,15 +126,24 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
   const clear = (locale: string) => setEdits(current => Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith(locale + '.'))))
   const translate = (locale: string, force: boolean) => {
     clear(locale)
-    void run([locale], () => api(`${translationsPath(kind, id)}/${locale}`, 'POST', { force }))
+    void run([locale], async () => {
+      const after = await api(`${translationsPath(kind, id)}/${locale}`, 'POST', { force }) as Translations | undefined
+      if (after?.not_rewritten?.length) return { notRewritten: after.not_rewritten, languages: [locale] }
+    }, error => ({ error, languages: [locale] }))
   }
   // A draft of a field a student has since started with can no longer be sent.
   const draftsOf = (entry: TranslationLocale) => entry.fields.filter(field => field.editable && edits[`${entry.locale}.${field.field}`] !== undefined)
+  // What the teacher wrote by hand and translating again would replace; a locked field stays as it is
+  const handWritten = (entry: TranslationLocale) => entry.fields.some(field => field.editable && field.origin === 'teacher')
+  const askToTranslate = (entry: TranslationLocale, force: boolean) => {
+    if (draftsOf(entry).length > 0 || (force && handWritten(entry))) setRedo({ entry, force })
+    else translate(entry.locale, force)
+  }
   const save = (entry: TranslationLocale) => {
     const fields = draftsOf(entry)
       .map(field => {
         const draft = edits[`${entry.locale}.${field.field}`]
-        return { field: field.field, text: draft.text, source_hash: draft.hash }
+        return { field: field.field, text: draft.text, source_hash: draft.hash, replaces: draft.seen }
       })
     void run([entry.locale], async () => {
       await api(`${translationsPath(kind, id)}/${entry.locale}`, 'PUT', { fields })
@@ -123,6 +154,24 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
   const blocked = busy || dirty
   const isTranslating = (entry: TranslationLocale) => working.has(entry.locale) || entry.fields.some(field => field.status === 'pending')
   const summaries = summariesOf(data, isTranslating, data.locales.some(entry => draftsOf(entry).length > 0))
+
+  // The AI writes a changed original again without asking: say so before a hand-made translation goes
+  const handMade = (match: (field: TranslationLocale['fields'][number]) => boolean) => data.enabled && data.connected
+    ? names(data.locales.filter(entry => !isTranslating(entry) && entry.fields.some(match)).map(entry => entry.locale))
+    : ''
+  const onSave = handMade(field => changing.includes(field.field) && field.origin === 'teacher')
+  const onTranslate = handMade(field => field.status === 'stale' && field.previous_by_teacher)
+  const warning = (onSave || onTranslate) && <p className={classNames(styles.warn, styles.replaces)} role="status">
+    {onSave ? t('translations.replaceOnSave', { languages: onSave }) : t('translations.replaceOnTranslate', { languages: onTranslate })}
+  </p>
+
+  const failureText = (problem: Failure) => {
+    if ('notRewritten' in problem) return t('translations.redoFailed', {
+      languages: names(problem.languages), fields: problem.notRewritten.map(field => t(labelKey(field))).join(' · '),
+    })
+    const reason = errorCode(problem.error) === 'TRANSLATION_CHANGED' ? t('translations.changed') : errorMessage(t, problem.error)
+    return problem.languages ? t('translations.requestFailed', { languages: names(problem.languages), reason }) : reason
+  }
 
   return <section className={styles.card} aria-labelledby="translations-title">
     <header className={styles.head}>
@@ -142,12 +191,13 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
       </span>
     </header>
     {/* Outside the body: why a request was refused is not hidden by closing the card */}
-    {failure !== null && <FormError role="alert">{errorMessage(t, failure)}</FormError>}
+    {failure !== null && <FormError role="alert">{failureText(failure)}</FormError>}
+    {warning && (noticeSlot ? createPortal(warning, noticeSlot) : warning)}
     <div id="translations-body" className={styles.body} hidden={!open}>
       <div className={styles.intro}>
         <p className={styles.note}>{t(!data.enabled ? 'translations.off' : !data.connected ? 'translations.offline' : 'translations.intro')}</p>
         {missing.length > 0 && <Button variant="outline" disabled={blocked || working.size > 0}
-          onClick={() => void run(missing.map(entry => entry.locale), () => translateMissing(kind, id))}>{t('translations.generate')}</Button>}
+          onClick={() => void run(missing.map(entry => entry.locale), generate)}>{t('translations.generate')}</Button>}
       </div>
       {dirty && <p className={styles.note}>{t('translations.dirty')}</p>}
       {data.locales.length === 0 && <p className={styles.note}>{t('translations.none')}</p>}
@@ -163,9 +213,9 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
               <span className={styles.spinner} aria-hidden="true" />{t('translations.translating')}
             </span>}
             <span className={styles.actions}>
-              {!translating && failed && can(entry, 'generate') && <Button variant="outline" disabled={blocked} onClick={() => translate(entry.locale, false)}>{t('translations.retry')}</Button>}
+              {!translating && failed && can(entry, 'generate') && <Button variant="outline" disabled={blocked} onClick={() => askToTranslate(entry, false)}>{t('translations.retry')}</Button>}
               {!translating && can(entry, 'regenerate') && <Button variant="quiet" disabled={blocked}
-                onClick={() => entry.fields.some(field => field.origin === 'teacher') ? setRedo(entry) : translate(entry.locale, true)}>{t('translations.redo')}</Button>}
+                onClick={() => askToTranslate(entry, true)}>{t('translations.redo')}</Button>}
               {edited.length > 0 && <Button variant="primary" disabled={busy || translating || !changed} onClick={() => save(entry)}>{t('translations.save')}</Button>}
             </span>
           </div>
@@ -183,20 +233,30 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
                 setEdits(current => {
                   const rest = { ...current }
                   delete rest[key]
-                  return next === field.text ? rest : { ...rest, [key]: { text: next, hash: current[key]?.hash ?? field.source_hash } }
+                  return next === field.text ? rest : { ...rest, [key]: { text: next, hash: current[key]?.hash ?? field.source_hash, seen: current[key]?.seen ?? field.text } }
                 })
               },
             }
             return <div key={field.field} className={styles.field}>
               <div className={styles.fieldHead}>
-                <label htmlFor={inputId}>{t(`translations.fields${field.field[0].toUpperCase()}${field.field.slice(1)}`)}</label>
+                <label htmlFor={inputId}>{t(labelKey(field.field))}</label>
                 {!translating && status && <span className={`${styles.status} ${styles[status] ?? ''}`}>{t(`translations.${status}`)}</span>}
               </div>
               {LONG_FIELDS.includes(field.field) ? <textarea {...common} rows={4} /> : <input {...common} />}
-              {draft && draft.hash !== field.source_hash && <p className={styles.warn}>
-                {t('translations.draftOutdated')} <Button variant="quiet" disabled={busy || translating}
-                  onClick={() => setEdits(current => ({ ...current, [key]: { text: draft.text, hash: field.source_hash } }))}>{t('translations.draftKeep')}</Button>
+              {draft && !draft.text.trim() && <p className={styles.warn}>
+                {t('translations.emptyField')} <Button variant="quiet" disabled={busy || translating}
+                  onClick={() => setEdits(current => { const rest = { ...current }; delete rest[key]; return rest })}>{t('translations.restore')}</Button>
               </p>}
+              {draft && (draft.hash !== field.source_hash || (draft.seen !== field.text && draft.text !== field.text)) && <>
+                <p className={styles.warn}>
+                  {t(draft.hash !== field.source_hash ? 'translations.draftOutdated' : 'translations.changedElsewhere')} <Button variant="quiet" disabled={busy || translating}
+                    onClick={() => setEdits(current => ({ ...current, [key]: { text: draft.text, hash: field.source_hash, seen: field.text } }))}>{t('translations.draftKeep')}</Button>
+                </p>
+                {draft.hash === field.source_hash && <div className={styles.previous}>
+                  <span>{t('translations.savedNow')}</span>
+                  <p lang={entry.locale}>{field.text}</p>
+                </div>}
+              </>}
               {field.over_limit && <p className={styles.warn}>{t('translations.overLimit')}</p>}
               {!field.editable && field.status === 'ready' && <p className={styles.note}>{t('translations.locked')}</p>}
               {field.previous_text && <div className={styles.previous}>
@@ -210,7 +270,10 @@ export function TranslationsCard({ kind, id, version, dirty = false, busy = fals
     </div>
     {redo && <Dialog title={t('translations.redoTitle')} onClose={() => setRedo(null)} footer={<>
       <Button variant="quiet" onClick={() => setRedo(null)}>{t('translations.cancel')}</Button>
-      <Button variant="primary" data-autofocus onClick={() => { translate(redo.locale, true); setRedo(null) }}>{t('translations.redo')}</Button>
-    </>}><p className="dialog__text">{t('translations.redoBody')}</p></Dialog>}
+      <Button variant="primary" data-autofocus onClick={() => { translate(redo.entry.locale, redo.force); setRedo(null) }}>{t(redo.force ? 'translations.redo' : 'translations.retry')}</Button>
+    </>}>
+      {redo.force && handWritten(redo.entry) && <p className="dialog__text">{t('translations.redoBody')}</p>}
+      {draftsOf(redo.entry).length > 0 && <p className="dialog__text">{t('translations.redoTyped')}</p>}
+    </Dialog>}
   </section>
 }

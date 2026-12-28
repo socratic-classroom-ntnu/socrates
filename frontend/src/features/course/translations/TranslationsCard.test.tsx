@@ -19,7 +19,7 @@ const locale = (code: string, value: Record<string, unknown>, actions: string[])
 const view = (locales: unknown[], extra: Record<string, unknown> = {}) => ({ enabled: true, connected: true, locales, ...extra })
 const PATH = '/activities/a-1/translations'
 
-const show = (props: { dirty?: boolean; round?: number } = {}) => render(<TranslationsCard kind="activities" id="a-1" version="v1" {...props} />)
+const show = (props: { dirty?: boolean; round?: number; changing?: string[]; kind?: 'activities' } = {}) => render(<TranslationsCard kind="activities" id="a-1" version="v1" {...props} />)
 const press = async (name: string) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })) }) }
 const toggle = () => screen.findByRole('button', { name: '多語版本' })
 const flip = async () => { const button = await toggle(); await act(async () => { fireEvent.click(button) }) }
@@ -55,7 +55,7 @@ test('a correction is saved with the original it was read against', async () => 
   await flip()
   fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Trolley' } })
   await press('儲存譯文')
-  expect(calls.find(call => call.key === `PUT ${PATH}/en`)?.body).toEqual({ fields: [{ field: 'title', text: 'Trolley', source_hash: HASH }] })
+  expect(calls.find(call => call.key === `PUT ${PATH}/en`)?.body).toEqual({ fields: [{ field: 'title', text: 'Trolley', source_hash: HASH, replaces: 'Trolly' }] })
 })
 
 test('translating again asks first when it would replace what the teacher wrote', async () => {
@@ -120,11 +120,11 @@ test('a draft typed before the original changed is kept, flagged and sent with w
   expect(screen.getByRole('textbox')).toHaveValue('Trolley')
   expect(screen.getByText(/你打字之後原文改過了/)).toBeInTheDocument()
   await press('儲存譯文')
-  expect(calls.filter(call => call.key === `PUT ${PATH}/en`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'Trolley', source_hash: HASH }] })
+  expect(calls.filter(call => call.key === `PUT ${PATH}/en`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'Trolley', source_hash: HASH, replaces: 'Trolly' }] })
   expect(screen.getByRole('textbox')).toHaveValue('Trolley')
   await press('已對照，保留我的文字')
   await press('儲存譯文')
-  expect(calls.filter(call => call.key === `PUT ${PATH}/en`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'Trolley', source_hash: NEW }] })
+  expect(calls.filter(call => call.key === `PUT ${PATH}/en`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'Trolley', source_hash: NEW, replaces: 'Trolly' }] })
 })
 
 test('a draft of a language a student has since started with gives way to the words that stay', async () => {
@@ -176,7 +176,7 @@ test('a title typed beside a scenario that has since been locked can still be sa
   expect(title).toHaveValue('El dilema')
   expect(scenario).toHaveValue('Sin frenos')
   await press('儲存譯文')
-  expect(calls.filter(call => call.key === `PUT ${PATH}/es`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'El dilema', source_hash: HASH }] })
+  expect(calls.filter(call => call.key === `PUT ${PATH}/es`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'El dilema', source_hash: HASH, replaces: 'El tranvía' }] })
 })
 
 const ready = (extra: Record<string, unknown> = {}) => field({ status: 'ready', origin: 'ai', text: 'The trolley', ...extra })
@@ -301,4 +301,126 @@ test('a failed read says so without opening anything, and can be tried again', a
   down = false
   await act(async () => { fireEvent.click(retry) })
   expect(await summary()).toHaveTextContent('1 種語言已翻譯')
+})
+
+test('a translation that could not be written again is said to be the earlier one', async () => {
+  mockApi({
+    [`GET ${PATH}`]: view([locale('en', ready(), ['regenerate', 'edit'])]),
+    [`POST ${PATH}/en`]: view([], { not_rewritten: ['title'] }),
+  })
+  show()
+  await flip()
+  await screen.findByRole('textbox')
+  await press('重新翻譯')
+  expect(screen.getByRole('alert')).toHaveTextContent('English 這次沒翻成（活動名稱），保留原本的譯文。')
+  expect(screen.getByRole('textbox')).toHaveValue('The trolley')
+})
+
+test.each<[string, string, Record<string, unknown>, boolean]>([
+  ['重新翻譯', '重新翻譯', ready(), true],
+  ['再試一次', '再試一次', field({ status: 'failed' }), false],
+])('%s asks before it throws away typed text', async (name, confirm, cell, force) => {
+  const calls = mockApi({
+    [`GET ${PATH}`]: view([locale('en', cell, cell.status === 'failed' ? ['generate', 'edit'] : ['regenerate', 'edit'])]),
+    [`POST ${PATH}/en`]: view([]),
+  })
+  show()
+  await flip()
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Typed, not saved' } })
+  await press(name)
+  expect(calls.filter(call => call.key.startsWith('POST'))).toEqual([])
+  expect(screen.getByRole('dialog')).toHaveTextContent('你打了還沒儲存的文字會不見。')
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' })) })
+  expect(screen.getByRole('textbox')).toHaveValue('Typed, not saved')
+  await press(name)
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: confirm })) })
+  expect(calls.find(call => call.key === `POST ${PATH}/en`)?.body).toEqual({ force })
+})
+
+test('a translation saved elsewhere meanwhile is not written over, and the typed text stays', async () => {
+  let text = 'Trolly'
+  const calls = mockApi({
+    [`GET ${PATH}`]: () => view([locale('en', ready({ text }), ['regenerate', 'edit'])]),
+    [`PUT ${PATH}/en`]: (body: unknown) => {
+      if ((body as { fields: { replaces: string }[] }).fields[0].replaces !== text) throw new ApiError(409, 'TRANSLATION_CHANGED')
+      return view([])
+    },
+  })
+  show()
+  await flip()
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Mine' } })
+  text = 'Theirs'
+  await press('儲存譯文')
+  expect(screen.getByRole('alert')).toHaveTextContent('這段譯文在別處改過了，沒有儲存。你打的文字還在')
+  expect(screen.getByRole('textbox')).toHaveValue('Mine')
+  expect(screen.getByText('目前儲存的版本')).toBeInTheDocument()
+  expect(screen.getByText('Theirs')).toBeInTheDocument()
+  await press('已對照，保留我的文字')
+  await press('儲存譯文')
+  expect(calls.filter(call => call.key === `PUT ${PATH}/en`).at(-1)?.body).toEqual({ fields: [{ field: 'title', text: 'Mine', source_hash: HASH, replaces: 'Theirs' }] })
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('a language whose request failed is named, with the reason', async () => {
+  mockApi({
+    [`GET ${PATH}`]: view([locale('en', field(), ['generate', 'edit']), locale('es', field(), ['generate', 'edit'])]),
+    [`POST ${PATH}/en`]: {},
+    [`POST ${PATH}/es`]: () => { throw new ApiError(500, 'boom') },
+  })
+  show()
+  await flip()
+  await press('產生翻譯')
+  expect(screen.getByRole('alert')).toHaveTextContent(/^Español 沒有翻成。/)
+})
+
+test('a language someone else is writing is not reported as failed', async () => {
+  mockApi({
+    [`GET ${PATH}`]: view([locale('en', field(), ['generate', 'edit'])]),
+    [`POST ${PATH}/en`]: () => { throw new ApiError(409, 'TRANSLATION_IN_PROGRESS') },
+  })
+  await expect(translateMissing('activities', 'a-1')).resolves.toEqual({ untranslated: 1, pending: false })
+})
+
+test('an emptied field says why it cannot be saved and can be put back', async () => {
+  const calls = mockApi({
+    [`GET ${PATH}`]: view([{ locale: 'en', available_actions: ['edit'], fields: [ready(), ready({ field: 'scenario', text: 'No brakes' })] }]),
+    [`PUT ${PATH}/en`]: view([]),
+  })
+  show()
+  await flip()
+  const [title, scenario] = await screen.findAllByRole('textbox')
+  fireEvent.change(title, { target: { value: '' } })
+  fireEvent.change(scenario, { target: { value: 'It has no brakes' } })
+  expect(screen.getByRole('button', { name: '儲存譯文' })).toBeDisabled()
+  expect(screen.getByText(/譯文不能留空/)).toBeInTheDocument()
+  await press('還原')
+  expect(title).toHaveValue('The trolley')
+  await press('儲存譯文')
+  expect(calls.find(call => call.key === `PUT ${PATH}/en`)?.body).toEqual({ fields: [{ field: 'scenario', text: 'It has no brakes', source_hash: HASH, replaces: 'No brakes' }] })
+})
+
+test('a locked translation the teacher wrote is not said to be replaced', async () => {
+  const calls = mockApi({
+    [`GET ${PATH}`]: view([{ locale: 'en', available_actions: ['regenerate', 'edit'], fields: [
+      ready(), ready({ field: 'scenario', origin: 'teacher', text: 'Mine', editable: false }),
+    ] }]),
+    [`POST ${PATH}/en`]: view([]),
+  })
+  show()
+  await flip()
+  await screen.findAllByRole('textbox')
+  await press('重新翻譯')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(calls.find(call => call.key === `POST ${PATH}/en`)?.body).toEqual({ force: true })
+})
+
+test('a course name changed in the form warns about the hand-made translation, closed card and all', async () => {
+  mockApi({ [`GET ${PATH}`]: view([locale('en', ready({ origin: 'teacher' }), ['regenerate', 'edit'])]) })
+  const { rerender } = show()
+  await toggle()
+  expect(screen.queryByText(/手改過/)).not.toBeInTheDocument()
+  rerender(<TranslationsCard kind="activities" id="a-1" version="v1" changing={['title']} />)
+  expect(screen.getByText(/^儲存改過的原文後，你手改過的 English 譯文/)).toBeVisible()
+  rerender(<TranslationsCard kind="activities" id="a-1" version="v1" changing={['scenario']} />)
+  expect(screen.queryByText(/手改過/)).not.toBeInTheDocument()
 })

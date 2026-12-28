@@ -12181,6 +12181,18 @@
             "title": "Field",
             "type": "string"
           },
+          "replaces": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          },
           "source_hash": {
             "maxLength": 64,
             "minLength": 64,
@@ -12243,6 +12255,10 @@
             "title": "Over Limit",
             "type": "boolean"
           },
+          "previous_by_teacher": {
+            "title": "Previous By Teacher",
+            "type": "boolean"
+          },
           "previous_text": {
             "anyOf": [
               {
@@ -12282,6 +12298,7 @@
           "text",
           "source_hash",
           "previous_text",
+          "previous_by_teacher",
           "over_limit",
           "max_length",
           "editable"
@@ -12377,6 +12394,19 @@
               "$ref": "#/components/schemas/TranslationLocaleView"
             },
             "title": "Locales",
+            "type": "array"
+          },
+          "not_rewritten": {
+            "items": {
+              "enum": [
+                "title",
+                "scenario",
+                "name",
+                "intro"
+              ],
+              "type": "string"
+            },
+            "title": "Not Rewritten",
             "type": "array"
           }
         },

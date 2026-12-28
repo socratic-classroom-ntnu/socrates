@@ -49,7 +49,7 @@ const common: Shape<typeof zhHant> = {
     TRIAL_UNAVAILABLE: '还没有可用的 AI 连接，请先到「AI 连接设置」设置。',
     TRANSLATION_IN_PROGRESS: '正在翻译中，请稍后再试。',
     TRANSLATION_LOCKED: '已有学生用这个语言的译文开始作答，这个语言的情境译文不能再修改。',
-    TRANSLATION_SOURCE_CHANGED: '原文改过了，请刷新后再保存译文。',
+    TRANSLATION_SOURCE_CHANGED: '原文改过了，没有保存。你打的文字还在，请对照新的原文后再保存。',
     TRANSLATION_TOO_LONG: '译文太长了，请缩短。',
     TRANSLATION_UNAVAILABLE: '目前没有可用的 AI 连接，无法自动翻译；可以自己填写。',
     LOGIN_REQUIRED: '请先登录。',

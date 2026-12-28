@@ -49,7 +49,7 @@ const common: Shape<typeof zhHant> = {
     TRIAL_UNAVAILABLE: 'Todavía no hay ninguna conexión de IA disponible. Configura una primero en «Conexiones de IA».',
     TRANSLATION_IN_PROGRESS: 'Se está traduciendo. Espera un momento y vuelve a intentarlo.',
     TRANSLATION_LOCKED: 'Un estudiante ya ha empezado con la traducción del escenario en este idioma, así que no se puede cambiar.',
-    TRANSLATION_SOURCE_CHANGED: 'El original ha cambiado. Recarga antes de guardar la traducción.',
+    TRANSLATION_SOURCE_CHANGED: 'El original ha cambiado y no se ha guardado nada. Tu texto sigue aquí: compáralo con el nuevo original y vuelve a guardar.',
     TRANSLATION_TOO_LONG: 'La traducción es demasiado larga. Acórtala.',
     TRANSLATION_UNAVAILABLE: 'No hay ninguna conexión de IA disponible para traducir. Puedes escribirla tú.',
     LOGIN_REQUIRED: 'Primero inicia sesión.',

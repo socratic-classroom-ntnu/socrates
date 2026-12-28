@@ -334,6 +334,7 @@ def view(
                     "text": text,
                     "source_hash": hashes[field],
                     "previous_text": earlier,
+                    "previous_by_teacher": old is not None and old.origin == "teacher",
                     "over_limit": bool(text) and over_usual(field, text),
                     "max_length": MAX_LENGTH[field],
                     "editable": not locked and status not in ("pending", "same"),
@@ -402,10 +403,14 @@ def claim(
     return claims
 
 
-def finish(db: Session, claims: list[Claim], results: dict[str, translation.Translated]) -> None:
+def finish(
+    db: Session, claims: list[Claim], results: dict[str, translation.Translated]
+) -> list[str]:
     """Keep what came back, only on rows nobody has touched since they were claimed: a teacher's
     correction made meanwhile stays. A failure leaves an earlier text as it was, and so does a
-    student who started with it while the call was running."""
+    student who started with it while the call was running. The fields returned are the ones that
+    failed and still show that earlier text: their status does not tell of the failure."""
+    not_rewritten: list[str] = []
     for item in claims:
         result = results.get(item.field, translation.Translated("failed"))
         row = db.get(ContentTranslation, item.row_id, with_for_update=True, populate_existing=True)
@@ -420,11 +425,14 @@ def finish(db: Session, claims: list[Claim], results: dict[str, translation.Tran
             values = {"status": "same", "text": "", "origin": "ai"}
         else:
             values = {"status": "ready" if row.text else "failed"}
+            if row.text:
+                not_rewritten.append(item.field)
         db.execute(
             update(ContentTranslation)
             .where(ContentTranslation.id == row.id)
             .values(**values, updated_at=time.time())
         )
+    return not_rewritten
 
 
 def save_teacher(
@@ -434,9 +442,12 @@ def save_teacher(
     locale: str,
     sources: dict[str, str],
     edits: list[tuple[str, str, str]],
+    replaces: dict[str, str] | None = None,
 ) -> None:
-    """``edits``: (field, text, the source_hash the teacher was looking at)."""
+    """``edits``: (field, text, the source_hash the teacher was looking at). ``replaces``: field →
+    the translation they were changing, "" for none; a field left out is written over."""
     for field, text, seen in edits:
+        replaced = (replaces or {}).get(field)
         source = sources.get(field, "")
         if not source.strip():
             raise DomainError("TRANSLATION_SOURCE_CHANGED", 409)
@@ -449,8 +460,9 @@ def save_teacher(
             continue
         if row is not None and row.in_use and row.text:
             raise DomainError("TRANSLATION_LOCKED", 409)
+        _refuse_older(row, replaced)
         if row is None:
-            _insert_if_absent(
+            inserted = _insert_if_absent(
                 db,
                 owner_kind=kind,
                 owner_id=owner_id,
@@ -464,8 +476,18 @@ def save_teacher(
             )
             row = _current(db, kind, owner_id, field, locale, source)
             assert row is not None
+            if inserted is None:  # someone else wrote this place in between
+                _refuse_older(row, replaced)
         row.text, row.status, row.origin, row.updated_at = text, "ready", "teacher", time.time()
     db.flush()
+
+
+def _refuse_older(row: ContentTranslation | None, replaces: str | None) -> None:
+    """A translation changed since the teacher read it (another tab, the AI) is not written over."""
+    if replaces is None:
+        return
+    if (row.text if row is not None else "").strip() != replaces.strip():
+        raise DomainError("TRANSLATION_CHANGED", 409)
 
 
 def fill_question(

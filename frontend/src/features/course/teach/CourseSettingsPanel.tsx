@@ -112,7 +112,8 @@ export function CourseSettingsPanel({ course, onChanged }: { course: Course; onC
       </div>}
     </form>
     {canUpdate && <TranslationsCard kind="courses" id={course.id} round={translationRound} version={`${stored.name}\n${stored.intro}`}
-      dirty={values.name !== stored.name || values.intro !== stored.intro} busy={busy} onChanged={onChanged} />}
+      dirty={values.name !== stored.name || values.intro !== stored.intro} busy={busy} onChanged={onChanged}
+      changing={(['name', 'intro'] as const).filter(field => values[field].trim() !== stored[field].trim())} />}
     {course.available_actions.includes('delete') && <section className={`${styles.card} ${styles.danger}`} aria-labelledby="course-delete-title">
       <h2 id="course-delete-title">{t('settings.delete.title')}</h2>
       <p>{t('settings.delete.body')}</p>

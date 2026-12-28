@@ -138,6 +138,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
   // 在這裡按的發布，成功後回課程頁；離開過又回來的留在這一頁說結果
   const follow = useRef(navState?.publishing === true)
   const columns = useRef<HTMLDivElement>(null)
+  // 多語版本區塊的「手改過的譯文會被換掉」提醒，顯示在老師正在改的欄位下面
+  const [translationNotice, setTranslationNotice] = useState<HTMLDivElement | null>(null)
   useEffect(() => { columns.current?.toggleAttribute('inert', preparing) }, [preparing])
   const [closed, setClosed] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -598,6 +600,8 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
       await materialsSettled()
       const sent = edits.current
       const updated: View = await api(`/activities/${view.id}`, 'PUT', draftBody())
+      // 草稿換了：重讀活動，多語版本區塊跟著重讀（不讓老師等）
+      if (updated.draft_version !== view.draft_version) void reload()
       // 資料清單存好才清掉本機暫存：清單沒存成時，重新整理還找得回來
       await saveMaterials(view.id)
       setUnsaved(null)
@@ -636,7 +640,10 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
         return navigate(coursePath)
       }
       const sent = edits.current
-      if (Object.keys(body).length > 0) await api(`/activities/${view.id}`, 'PATCH', body)
+      if (Object.keys(body).length > 0) {
+        await api(`/activities/${view.id}`, 'PATCH', body)
+        void reload()
+      }
       // 改了名稱就補翻標題；不讓老師等，翻不成學生看原文
       if (body.title !== undefined) void translateMissing('activities', view.id).catch(() => 0)
       await saveMaterials(view.id)
@@ -725,6 +732,10 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
     </>,
     readonly: <ButtonLink variant="quiet" className="editor-head__button" to={coursePath}>{t('actions.back')}</ButtonLink>,
   }[mode]
+
+  // 表單裡改了、還沒存的原文：多語版本區塊用它提醒
+  const changingOriginals = view ? (['title', 'scenario'] as const).filter(field =>
+    pyStrip(field === 'title' ? form.title : shownScenario) !== pyStrip(view.draft[field])) : []
 
   const canDelete = view?.available_actions.includes('delete')
   const banner = mode === 'locked' || mode === 'readonly'
@@ -823,6 +834,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
               {mode === 'new' && <TrialButton trial={trial} source={frozen || busy || aiGenerating ? null : trialSource} className="editor-scenario__trial" />}
             </div>
             {mode === 'new' && <TrialError trial={trial} align="start" />}
+            {view && <div ref={setTranslationNotice} />}
           </div>}
         </section>
         {materialsFailed
@@ -833,6 +845,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
             importing={importing} importFailed={importFailed} lost={lostMaterials.map(item => item.title)}
             loading={materialsLoading} blocked={busy || trial.busy} onWork={trackMaterialWork} />}
         {view && !readonlyAll && <TranslationsCard kind="activities" id={view.id} dirty={dirty} busy={busy}
+          changing={changingOriginals} noticeSlot={translationNotice}
           version={`${view.draft_version}:${view.draft.title}:${publishing?.step ?? ''}`} />}
       </div>
       {mode === 'new' && <QuestionSidebar

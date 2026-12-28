@@ -455,6 +455,7 @@ def activity_view(db, account: Account, activity_id: str, at: float) -> dict:
         "course_id": course.id,
         "course_name": course_name,
         "status": _status(activity, at),
+        "starts_at": activity.starts_at,
         "ends_at": activity.ends_at,
         "attempt": _attempt_brief(row) if row is not None else None,
         "practice": course.practice_account_id is not None,
@@ -591,13 +592,30 @@ def _tutor_context(
     return context, {ref: (m.id, m.text) for ref, m in refs.items()}
 
 
+def _sent_meta(message: SendMessageBody, meta: dict) -> dict | None:
+    """What is kept with a student's message: ``meta`` and the id the page sent it under."""
+    if message.send_id is not None:
+        meta = {**meta, "send_id": message.send_id}
+    return meta or None
+
+
+def _already_stored(db, row: SoloAttempt, body) -> bool:
+    """The page sends a message again when the answer to it was lost; the attempt row is locked,
+    so the first one is either stored by now or never will be."""
+    send_id = getattr(body, "send_id", None)
+    return send_id is not None and any(
+        (m.meta or {}).get("send_id") == send_id for m in _messages(db, row.id)
+    )
+
+
 def _transition(db, row: SoloAttempt, a: AttemptState, action: str, body, at: float, locale: str):
     """The pure transition for one action; saves the student's message when there is one."""
     if action == "send_message":
         enforce_rate_limit(db, f"solo:{row.id}", 20, 60, error_code="RATE_LIMITED")
         message = cast("SendMessageBody", body)
         new, pending = machine.send_message(a, message.text, at, revise_hint=message.revise_hint)
-        meta = {"revise_hint": message.revise_hint} if message.revise_hint is not None else None
+        hint = {"revise_hint": message.revise_hint} if message.revise_hint is not None else {}
+        meta = _sent_meta(message, hint)
         _add_message(db, row, "student", message.text, meta=meta, locale=locale, created_at=at)
         return new, pending
     if action == "retry":
@@ -639,7 +657,7 @@ def _final_transition(
         row,
         "student",
         message.text,
-        meta={"final_feedback": True},
+        meta=_sent_meta(message, {"final_feedback": True}),
         locale=locale,
         created_at=at,
     )
@@ -673,6 +691,8 @@ def begin_action(
     """
     row = _locked_attempt(db, account, attempt_id)
     _refuse_if_ended(db, row, at)
+    if _already_stored(db, row, body):
+        return {"view": _attempt_view(db, row, at)}
     if action == "talk_after_summary" or (action == "retry" and row.state in AFTER_SUMMARY_STATES):
         return _begin_after_summary(db, row, account, action, body, at)
     if action in ("retry_reflection_prompt", "continue_reflection"):
@@ -1373,7 +1393,7 @@ def _begin_after_summary(
             row,
             "student",
             message.text,
-            meta={"after_summary": True},
+            meta=_sent_meta(message, {"after_summary": True}),
             locale=locale,
             created_at=at,
         )

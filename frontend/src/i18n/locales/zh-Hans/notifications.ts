@@ -23,6 +23,7 @@ export default {
     "register": "前往注册账号"
   },
   "activity": {
+    "ended": "已结束",
     "title": "新活动开放",
     "detailTitle": "【{{course}}】新活动开放",
     "summary": "「{{course}}」已开放新活动：「{{activity}}」。",

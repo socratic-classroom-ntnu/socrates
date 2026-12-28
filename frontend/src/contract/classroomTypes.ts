@@ -28,7 +28,7 @@ export interface components { schemas: {
   "ActivityMaterialSelection": { "items": Array<components["schemas"]["ActivityMaterialChoice"]> };
   "ActivityMaterialUpload": { "file": string };
   "ActivityMaterialView": { "id": string; "kind": "pdf" | "youtube" | "link"; "display": "pdf" | "youtube" | "embed" | "reader"; "title": string; "source": string; "url": (string | null); "video_id": (string | null); "page_count": (number | null); "visible": boolean; "readable": boolean };
-  "ActivityNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type": "activity"; "course_name": string; "activity_id": string; "activity_name": string };
+  "ActivityNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type": "activity"; "course_name": string; "activity_id": string; "activity_name": string; "ended": boolean };
   "ActivityStudentCard": { "id": string; "title": string; "status": "scheduled" | "open" | "ended"; "starts_at": number; "ends_at": number };
   "ActivityStudentList": { "role": "student"; "items": Array<components["schemas"]["ActivityStudentCard"]> };
   "ActivityTeacherCard": { "id": string; "title": string; "status": "draft" | "scheduled" | "open" | "ended"; "locked": boolean; "has_unpublished_changes": boolean; "starts_at": (number | null); "ends_at": (number | null); "available_actions": Array<"update" | "update_details" | "publish" | "start_now" | "end_now" | "copy" | "delete"> };
@@ -76,7 +76,7 @@ export interface components { schemas: {
   "CourseJoin": { "code": string; "display_name": string };
   "CourseLearningCard": { "id": string; "name": string; "teacher_name": string; "open_activity_count": number; "highlight": (components["schemas"]["ActivityStudentCard"] | null) };
   "CourseLists": { "teaching": Array<components["schemas"]["CourseTeachingCard"]>; "learning": Array<components["schemas"]["CourseLearningCard"]> };
-  "CourseStudentView": { "role": "student"; "id": string; "name": string; "teacher_name": string; "intro": string; "code": (string | null); "display_name": string; "original_name"?: (string | null) };
+  "CourseStudentView": { "role": "student"; "id": string; "name": string; "teacher_name": string; "intro": string; "code": (string | null); "display_name": string; "original_name"?: (string | null); "original_intro"?: (string | null); "intro_origin"?: ("ai" | "teacher" | "bank" | null); "intro_lang"?: (string | null); "original_intro_lang"?: (string | null) };
   "CourseTeacherView": { "role": "teacher"; "id": string; "name": string; "teacher_name": string; "intro": string; "goals": string; "code": string; "code_enabled": boolean; "allow_guest": boolean; "student_count": number; "activity_count": number; "available_actions": Array<"update" | "rotate_code" | "disable_code" | "enable_code" | "create_activity" | "delete"> };
   "CourseTeachingCard": { "id": string; "name": string; "teacher_name": string; "code": string; "code_enabled": boolean; "student_count": number; "activity_count": number; "open_activity_count": number; "last_activity_created_at": (number | null) };
   "CourseUpdate": { "name"?: (string | null); "teacher_name"?: (string | null); "intro"?: (string | null); "goals"?: (string | null); "allow_guest"?: (boolean | null) };
@@ -127,7 +127,7 @@ export interface components { schemas: {
   "GuestExpiryNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type": "guest_expiry"; "guest_expires_at": number };
   "GuestJoin": { "nickname": string; "locale": "zh-Hant" | "zh-Hans" | "en" | "es" };
   "GuestJoinResult": { "account": components["schemas"]["AccountView"]; "course_id": string; "activity_id": (string | null); "activity_status": ("scheduled" | "open" | "ended" | null) };
-  "GuestUpgrade": { "username": string; "email": string; "password": string };
+  "GuestUpgrade": { "username": string; "email": string; "password": string; "next"?: (string | null) };
   "HTTPValidationError": { "detail"?: Array<components["schemas"]["ValidationError"]> };
   "ImportQuestion": { "action_id": string; "script_id": string };
   "InteractionCountView": { "kind": "request" | "model"; "name": string; "count": number; "last_at": number };
@@ -177,7 +177,7 @@ export interface components { schemas: {
   "Reaction": { "action_id": string; "kind": "heart" | "like" | "gift"; "focus_id": string; "turn_index": number };
   "ReadinessView": { "status": "ready"; "database": "connected"; "runtime": "classroom" };
   "Reason": { "id": string; "label": string; "description": string };
-  "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null) };
+  "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null); "next"?: (string | null) };
   "ResendWebhookView": { "status": "RECORDED"; "matched": boolean; "provider_status"?: (string | null) };
   "ResetRequest": { "token": string; "password": string };
   "RevisionView": { "schema": "socrates/revision/v1"; "source_sha": string; "worktree_sha256": string; "environment": string; "feature_revision": number; "provider_profiles": boolean; "classroom_owner_routing": boolean; "observed_at": number };
@@ -194,13 +194,13 @@ export interface components { schemas: {
   "ScriptRevisionView": { "id": string; "revision": number };
   "ScriptSave": { "document": components["schemas"]["ScriptDocument"]; "expected_revision"?: (number | null) };
   "ScriptView": { "id": string; "revision": number; "document": Record<string, unknown> };
-  "SendMessageBody": { "text": string; "revise_hint"?: ("stance" | "reason" | "condition" | "changed_mind" | null) };
+  "SendMessageBody": { "text": string; "revise_hint"?: ("stance" | "reason" | "condition" | "changed_mind" | null); "send_id"?: (string | null) };
   "SettingsUpdate": { "default_profile_id"?: (string | null); "fallback_profile_id"?: (string | null); "model_matrix"?: Record<string, string>; "budgets"?: Record<string, unknown>; "active_room_id"?: (string | null) };
   "SettlementView": { "state": "EXPLORING" | "CURRENT_PHASE_FINISHING" | "FINAL_STAGE" | "SETTLED"; "latched_at"?: (number | null); "latched_phase"?: (string | null); "final_stage_count"?: (number | null); "started_at"?: (number | null); "settled_at"?: (number | null); "ended_by"?: ("system" | "teacher" | null); "end_reason"?: ("final_stage_complete" | "teacher_force_end" | null); "incomplete_members"?: (Array<string> | null); "member_status"?: (Record<string, "confirmed" | "incomplete"> | null) };
   "SignedOutView": { "status": "SIGNED_OUT" };
   "SoloActivityAnalysisView": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "status": "draft" | "scheduled" | "open" | "ended"; "ends_at": (number | null); "generated_at": number; "revision_id": (string | null); "summary": components["schemas"]["SoloAnalysisSummaryView"]; "students": Array<components["schemas"]["SoloAnalysisStudentView"]> };
   "SoloActivityProgressView": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "status": "draft" | "scheduled" | "open" | "ended"; "ends_at": (number | null); "generated_at": number; "summary": components["schemas"]["SoloProgressSummaryView"]; "students": Array<components["schemas"]["SoloStudentProgressView"]> };
-  "SoloActivityView": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "status": "scheduled" | "open" | "ended"; "ends_at": number; "attempt": (components["schemas"]["SoloAttemptBrief"] | null); "practice": boolean };
+  "SoloActivityView": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "status": "scheduled" | "open" | "ended"; "starts_at": (number | null); "ends_at": number; "attempt": (components["schemas"]["SoloAttemptBrief"] | null); "practice": boolean };
   "SoloAnalysisStudentView": { "enrollment_id": string; "display_name": string; "kind": "registered" | "guest" | "expired_guest" | "deleted"; "guest_number": (number | null); "confirmed_scenarios": number; "current_position": string; "reason_summary": string; "relevant_conditions": Array<string>; "final_status": ("confirmed" | "unconfirmed" | null); "marks": Array<"danger_tendency" | "malicious_off_topic">; "mark_message_ids": Array<string>; "final_summary": (components["schemas"]["FinalSummaryView"] | null) };
   "SoloAnalysisSummaryView": { "enrolled": number; "started": number; "done": number; "in_progress": number };
   "SoloAnswerEvidenceView": { "message_id": string; "scenario_index": number; "prompt_id": (string | null); "prompt_move": (string | null); "judged": boolean; "behaviors": Array<"off_topic" | "built_on_tutor" | "gave_reason" | "asked_question" | "used_example" | "considered_counterpoint" | "self_corrected">; "stage": (0 | 1 | 2 | 3 | null); "position_shifted": boolean };
@@ -269,6 +269,7 @@ export interface components { schemas: {
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
   "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
   "VerificationDelivery": { "mail_id": string; "delivery_state": string; "expires_at": number };
+  "VerificationMailRequest": { "email": string; "next"?: (string | null) };
   "VerificationMailView": { "status": "REQUEST_RECORDED" | "ALREADY_VERIFIED"; "message": string; "delivery"?: (components["schemas"]["VerificationDelivery"] | null) };
   "VerificationStatusDelivery": { "state": string; "provider"?: (string | null); "provider_message_id"?: (string | null); "provider_status"?: (string | null); "attempts"?: (number | null); "created_at"?: (number | null); "updated_at"?: (number | null); "sent_at"?: (number | null); "delivered_at"?: (number | null); "last_error"?: (string | null); "preview_url"?: (string | null) };
   "VerificationStatusView": { "verified": boolean; "email_masked": string; "authority_state": "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "delivery": components["schemas"]["VerificationStatusDelivery"] };
@@ -316,7 +317,7 @@ export interface requestComponents { schemas: {
   "ActivityMaterialSelection": { "items": Array<requestComponents["schemas"]["ActivityMaterialChoice"]> };
   "ActivityMaterialUpload": { "file": string };
   "ActivityMaterialView": { "id": string; "kind": "pdf" | "youtube" | "link"; "display": "pdf" | "youtube" | "embed" | "reader"; "title": string; "source": string; "url": (string | null); "video_id": (string | null); "page_count": (number | null); "visible": boolean; "readable": boolean };
-  "ActivityNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type"?: "activity"; "course_name": string; "activity_id": string; "activity_name": string };
+  "ActivityNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type"?: "activity"; "course_name": string; "activity_id": string; "activity_name": string; "ended": boolean };
   "ActivityStudentCard": { "id": string; "title": string; "status": "scheduled" | "open" | "ended"; "starts_at": number; "ends_at": number };
   "ActivityStudentList": { "role": "student"; "items": Array<requestComponents["schemas"]["ActivityStudentCard"]> };
   "ActivityTeacherCard": { "id": string; "title": string; "status": "draft" | "scheduled" | "open" | "ended"; "locked": boolean; "has_unpublished_changes": boolean; "starts_at": (number | null); "ends_at": (number | null); "available_actions": Array<"update" | "update_details" | "publish" | "start_now" | "end_now" | "copy" | "delete"> };
@@ -364,7 +365,7 @@ export interface requestComponents { schemas: {
   "CourseJoin": { "code": string; "display_name": string };
   "CourseLearningCard": { "id": string; "name": string; "teacher_name": string; "open_activity_count": number; "highlight": (requestComponents["schemas"]["ActivityStudentCard"] | null) };
   "CourseLists": { "teaching": Array<requestComponents["schemas"]["CourseTeachingCard"]>; "learning": Array<requestComponents["schemas"]["CourseLearningCard"]> };
-  "CourseStudentView": { "role": "student"; "id": string; "name": string; "teacher_name": string; "intro": string; "code": (string | null); "display_name": string; "original_name"?: (string | null) };
+  "CourseStudentView": { "role": "student"; "id": string; "name": string; "teacher_name": string; "intro": string; "code": (string | null); "display_name": string; "original_name"?: (string | null); "original_intro"?: (string | null); "intro_origin"?: ("ai" | "teacher" | "bank" | null); "intro_lang"?: (string | null); "original_intro_lang"?: (string | null) };
   "CourseTeacherView": { "role": "teacher"; "id": string; "name": string; "teacher_name": string; "intro": string; "goals": string; "code": string; "code_enabled": boolean; "allow_guest": boolean; "student_count": number; "activity_count": number; "available_actions": Array<"update" | "rotate_code" | "disable_code" | "enable_code" | "create_activity" | "delete"> };
   "CourseTeachingCard": { "id": string; "name": string; "teacher_name": string; "code": string; "code_enabled": boolean; "student_count": number; "activity_count": number; "open_activity_count": number; "last_activity_created_at": (number | null) };
   "CourseUpdate": { "name"?: (string | null); "teacher_name"?: (string | null); "intro"?: (string | null); "goals"?: (string | null); "allow_guest"?: (boolean | null) };
@@ -415,7 +416,7 @@ export interface requestComponents { schemas: {
   "GuestExpiryNotice": { "id": string; "title": string; "content": string; "time": number; "read": boolean; "pop_up": boolean; "type"?: "guest_expiry"; "guest_expires_at": number };
   "GuestJoin": { "nickname": string; "locale": "zh-Hant" | "zh-Hans" | "en" | "es" };
   "GuestJoinResult": { "account": requestComponents["schemas"]["AccountView"]; "course_id": string; "activity_id": (string | null); "activity_status": ("scheduled" | "open" | "ended" | null) };
-  "GuestUpgrade": { "username": string; "email": string; "password": string };
+  "GuestUpgrade": { "username": string; "email": string; "password": string; "next"?: (string | null) };
   "HTTPValidationError": { "detail"?: Array<requestComponents["schemas"]["ValidationError"]> };
   "ImportQuestion": { "action_id": string; "script_id": string };
   "InteractionCountView": { "kind": "request" | "model"; "name": string; "count": number; "last_at": number };
@@ -465,7 +466,7 @@ export interface requestComponents { schemas: {
   "Reaction": { "action_id": string; "kind": "heart" | "like" | "gift"; "focus_id": string; "turn_index": number };
   "ReadinessView": { "status": "ready"; "database": "connected"; "runtime": "classroom" };
   "Reason": { "id": string; "label": string; "description": string };
-  "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null) };
+  "Register": { "username": string; "email": string; "password": string; "account_role"?: ("student" | "teacher" | null); "next"?: (string | null) };
   "ResendWebhookView": { "status": "RECORDED"; "matched": boolean; "provider_status"?: (string | null) };
   "ResetRequest": { "token": string; "password": string };
   "RevisionView": { "schema": "socrates/revision/v1"; "source_sha": string; "worktree_sha256": string; "environment": string; "feature_revision": number; "provider_profiles": boolean; "classroom_owner_routing": boolean; "observed_at": number };
@@ -482,13 +483,13 @@ export interface requestComponents { schemas: {
   "ScriptRevisionView": { "id": string; "revision": number };
   "ScriptSave": { "document": requestComponents["schemas"]["ScriptDocument"]; "expected_revision"?: (number | null) };
   "ScriptView": { "id": string; "revision": number; "document": Record<string, unknown> };
-  "SendMessageBody": { "text": string; "revise_hint"?: ("stance" | "reason" | "condition" | "changed_mind" | null) };
+  "SendMessageBody": { "text": string; "revise_hint"?: ("stance" | "reason" | "condition" | "changed_mind" | null); "send_id"?: (string | null) };
   "SettingsUpdate": { "default_profile_id"?: (string | null); "fallback_profile_id"?: (string | null); "model_matrix"?: Record<string, string>; "budgets"?: Record<string, unknown>; "active_room_id"?: (string | null) };
   "SettlementView": { "state": "EXPLORING" | "CURRENT_PHASE_FINISHING" | "FINAL_STAGE" | "SETTLED"; "latched_at"?: (number | null); "latched_phase"?: (string | null); "final_stage_count"?: (number | null); "started_at"?: (number | null); "settled_at"?: (number | null); "ended_by"?: ("system" | "teacher" | null); "end_reason"?: ("final_stage_complete" | "teacher_force_end" | null); "incomplete_members"?: (Array<string> | null); "member_status"?: (Record<string, "confirmed" | "incomplete"> | null) };
   "SignedOutView": { "status": "SIGNED_OUT" };
   "SoloActivityAnalysisView": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "status": "draft" | "scheduled" | "open" | "ended"; "ends_at": (number | null); "generated_at": number; "revision_id": (string | null); "summary": requestComponents["schemas"]["SoloAnalysisSummaryView"]; "students": Array<requestComponents["schemas"]["SoloAnalysisStudentView"]> };
   "SoloActivityProgressView": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "status": "draft" | "scheduled" | "open" | "ended"; "ends_at": (number | null); "generated_at": number; "summary": requestComponents["schemas"]["SoloProgressSummaryView"]; "students": Array<requestComponents["schemas"]["SoloStudentProgressView"]> };
-  "SoloActivityView": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "status": "scheduled" | "open" | "ended"; "ends_at": number; "attempt": (requestComponents["schemas"]["SoloAttemptBrief"] | null); "practice": boolean };
+  "SoloActivityView": { "activity_id": string; "title": string; "course_id": string; "course_name": string; "status": "scheduled" | "open" | "ended"; "starts_at": (number | null); "ends_at": number; "attempt": (requestComponents["schemas"]["SoloAttemptBrief"] | null); "practice": boolean };
   "SoloAnalysisStudentView": { "enrollment_id": string; "display_name": string; "kind": "registered" | "guest" | "expired_guest" | "deleted"; "guest_number": (number | null); "confirmed_scenarios": number; "current_position": string; "reason_summary": string; "relevant_conditions": Array<string>; "final_status": ("confirmed" | "unconfirmed" | null); "marks": Array<"danger_tendency" | "malicious_off_topic">; "mark_message_ids": Array<string>; "final_summary": (requestComponents["schemas"]["FinalSummaryView"] | null) };
   "SoloAnalysisSummaryView": { "enrolled": number; "started": number; "done": number; "in_progress": number };
   "SoloAnswerEvidenceView": { "message_id": string; "scenario_index": number; "prompt_id": (string | null); "prompt_move": (string | null); "judged": boolean; "behaviors": Array<"off_topic" | "built_on_tutor" | "gave_reason" | "asked_question" | "used_example" | "considered_counterpoint" | "self_corrected">; "stage": (0 | 1 | 2 | 3 | null); "position_shifted": boolean };
@@ -557,6 +558,7 @@ export interface requestComponents { schemas: {
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
   "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
   "VerificationDelivery": { "mail_id": string; "delivery_state": string; "expires_at": number };
+  "VerificationMailRequest": { "email": string; "next"?: (string | null) };
   "VerificationMailView": { "status": "REQUEST_RECORDED" | "ALREADY_VERIFIED"; "message": string; "delivery"?: (requestComponents["schemas"]["VerificationDelivery"] | null) };
   "VerificationStatusDelivery": { "state": string; "provider"?: (string | null); "provider_message_id"?: (string | null); "provider_status"?: (string | null); "attempts"?: (number | null); "created_at"?: (number | null); "updated_at"?: (number | null); "sent_at"?: (number | null); "delivered_at"?: (number | null); "last_error"?: (string | null); "preview_url"?: (string | null) };
   "VerificationStatusView": { "verified": boolean; "email_masked": string; "authority_state": "EMAIL_VERIFICATION" | "FULL_PRODUCT"; "delivery": requestComponents["schemas"]["VerificationStatusDelivery"] };
@@ -755,7 +757,7 @@ export interface paths {
     "post": { body: requestComponents["schemas"]["ResetRequest"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["PasswordResetView"]; responseMedia: "application/json"; path: never; query: never };
   };
   "/auth/verification-email": {
-    "post": { body: requestComponents["schemas"]["MailRequest"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["VerificationMailView"]; responseMedia: "application/json"; path: never; query: never };
+    "post": { body: requestComponents["schemas"]["VerificationMailRequest"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["VerificationMailView"]; responseMedia: "application/json"; path: never; query: never };
   };
   "/auth/verification-status": {
     "get": { body: never; bodyRequired: false; requestMedia: "none"; response: components["schemas"]["VerificationStatusView"]; responseMedia: "application/json"; path: never; query: never };

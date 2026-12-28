@@ -5,7 +5,7 @@ export default {
   activity: {
     completed: 'Completado', completedNext: 'Completaste esta actividad. Puedes volver a ver tu resumen final.',
     back: 'Cursos', breadcrumbLabel: 'Ruta del curso', notFound: 'No encontramos esta actividad', home: 'Volver al inicio',
-    status: 'Estado', openUntil: 'Abierta hasta',
+    status: 'Estado', opensAt: 'Abre el', openUntil: 'Abierta hasta',
     statuses: { scheduled: 'Aún no abre', open: 'En curso', ended: 'Finalizada' },
     progress: 'Tu progreso', scenarioNumber: 'Escenario {{number}}', review: 'Repaso y reflexión final',
     backToCourse: 'Volver al curso',
@@ -13,7 +13,7 @@ export default {
     startTitle: 'Lee el escenario y responde con tus palabras',
     lastStop: 'Te quedaste en', resumeAt: 'Escenario {{number}}, ronda {{turn}} del diálogo', reviewNext: 'Terminaste todos los escenarios. Lo siguiente es resumir tu razonamiento.',
     startBody: 'Puedes escribir o usar la voz; Sócrates te hará más preguntas. No hay respuestas correctas.',
-    start: 'Iniciar diálogo', continue: 'Continuar diálogo', viewRecord: 'Ver tu diálogo', endedReadOnly: 'Esta actividad terminó. Puedes repasar tu diálogo, pero ya no puedes responder.', closed: 'Esta actividad no se puede iniciar ahora.',
+    start: 'Iniciar diálogo', continue: 'Continuar diálogo', viewRecord: 'Ver tu diálogo', endedReadOnly: 'Esta actividad terminó. Puedes repasar tu diálogo, pero ya no puedes responder.', opensByItself: 'Podrás empezar aquí en cuanto abra, sin recargar la página.', closed: 'Esta actividad no se puede iniciar ahora.',
     saved: 'El diálogo se guarda automáticamente. Puedes salir y volver cuando quieras.',
   },
   practiceUnavailable: 'Esta práctica ya no está disponible.',
@@ -21,7 +21,6 @@ export default {
   dialogue: { resize: 'Cambiar el ancho de la columna del escenario', resizeHint: 'Arrastra para cambiar el ancho; doble clic para restablecer', back: 'Volver a la actividad', backToCourse: 'Volver al curso', backToPractice: 'Volver a Mis prácticas', logo: 'S', count: 'Escenario {{current}}', ended: 'Esta actividad terminó, así que ya no puedes responder. Todo lo que escribiste sigue aquí para repasarlo.', resumed: 'Has vuelto a tu práctica pendiente sobre este tema. Termínala para empezar otra.' },
   scenarioTitle: 'Escenario {{number}}',
   board: { expand: 'Mostrar el escenario', collapse: 'Ocultar el escenario' },
-  translation: { original: 'Original', ai: 'Traducción automática', edited: 'Traducción', showOriginal: 'Ver original', showTranslation: 'Ver traducción' },
   myAnswer: 'Mi respuesta',
   timeline: {
     finishing: 'Terminando la respuesta…',

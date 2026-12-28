@@ -32,6 +32,7 @@ import { AppShell } from './AppShell'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 import { LoadingScreen, RequireAuth } from '../features/auth/RequireAuth'
 import { DemoSurface } from './DemoSurface'
+import { nextParam } from '../shared/next'
 import { RoleGate } from './RoleGate'
 // 後台用 src/ui 元件：要在 import '../ui' 與課程頁之後（styleOrder.test.ts）
 import { AdminGate } from '../features/admin/AdminGate'
@@ -108,7 +109,11 @@ const TrialPage = lazy(() =>
 function legacyRedirect(pathname: string, search: string): string | null {
   const params = new URLSearchParams(search)
   const verify = params.get('verify_token')
-  if (verify) return '/verify?token=' + encodeURIComponent(verify)
+  if (verify) {
+    // 驗證信記著學生註冊前要去的地方（掃的活動、課程邀請）
+    const next = nextParam(params.get('next') ?? '')
+    return '/verify?token=' + encodeURIComponent(verify) + (next && '&' + next)
+  }
   const reset = params.get('reset_token')
   if (reset) return '/login?mode=reset&token=' + encodeURIComponent(reset)
   const view = params.get('view')

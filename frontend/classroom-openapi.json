@@ -1225,6 +1225,10 @@
             "title": "Course Name",
             "type": "string"
           },
+          "ended": {
+            "title": "Ended",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1261,7 +1265,8 @@
           "pop_up",
           "course_name",
           "activity_id",
-          "activity_name"
+          "activity_name",
+          "ended"
         ],
         "title": "ActivityNotice",
         "type": "object"
@@ -3252,9 +3257,58 @@
             "title": "Intro",
             "type": "string"
           },
+          "intro_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intro Lang"
+          },
+          "intro_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "teacher",
+                  "bank"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intro Origin"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "original_intro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Intro"
+          },
+          "original_intro_lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Intro Lang"
           },
           "original_name": {
             "anyOf": [
@@ -5629,6 +5683,17 @@
             "title": "Email",
             "type": "string"
           },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
           "password": {
             "maxLength": 32,
             "minLength": 8,
@@ -7626,6 +7691,17 @@
             "title": "Email",
             "type": "string"
           },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
           "password": {
             "maxLength": 32,
             "minLength": 8,
@@ -8420,6 +8496,19 @@
             ],
             "title": "Revise Hint"
           },
+          "send_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Id"
+          },
           "text": {
             "maxLength": 4000,
             "minLength": 1,
@@ -8829,6 +8918,17 @@
             "title": "Practice",
             "type": "boolean"
           },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
           "status": {
             "enum": [
               "scheduled",
@@ -8849,6 +8949,7 @@
           "course_id",
           "course_name",
           "status",
+          "starts_at",
           "ends_at",
           "attempt",
           "practice"
@@ -12256,6 +12357,32 @@
           "expires_at"
         ],
         "title": "VerificationDelivery",
+        "type": "object"
+      },
+      "VerificationMailRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "title": "Email",
+            "type": "string"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "VerificationMailRequest",
         "type": "object"
       },
       "VerificationMailView": {
@@ -15847,7 +15974,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MailRequest"
+                "$ref": "#/components/schemas/VerificationMailRequest"
               }
             }
           },

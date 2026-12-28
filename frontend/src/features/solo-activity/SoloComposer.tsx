@@ -4,8 +4,9 @@ import { useT } from '../../i18n/useT'
 import { IconButton } from '../../ui'
 import { answerExcess, AnswerTooLong } from './answerLimit'
 import { afterEdit, afterSend, applyResults, newDictation, type Dictation, type SpeechSegment } from './dictationPlacement'
-import { clearSoloDraft, readSoloDraft, soloDraftKey, writeSoloDraft } from './soloDraft'
+import { dropSentSoloDraft, soloDraftKey, unsentSoloDraft, writeSoloDraft } from './soloDraft'
 import { can, type SoloAttemptView, type SoloSendMessageBody } from './soloView'
+import { useSoloArrived } from './useSoloArrived'
 import { useSoloSpeechInput, type SpeechNote } from './useSoloSpeechInput'
 import { HobermanSphere } from './voice/HobermanSphere'
 import type { VoiceEntry } from './voice/VoiceMode'
@@ -41,7 +42,7 @@ export function composerShown(view: SoloAttemptView): boolean {
 export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend, dock = null }: Props) {
   const { t, locale } = useT('solo')
   const draftKey = soloDraftKey(view.id, view.scenario_index)
-  const [text, setText] = useState(() => readSoloDraft(draftKey))
+  const [text, setText] = useState(() => unsentSoloDraft(view))
   const [reviseHint, setReviseHint] = useState<NonNullable<SoloSendMessageBody['revise_hint']> | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const canSend = can(view, 'send_message')
@@ -158,6 +159,15 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     inputRef.current?.focus()
   }, [boxDisabled])
 
+  // Sent before this page was reloaded, left or cut off, and stored since.
+  useSoloArrived(view, pending, arrived => {
+    dropSentSoloDraft(draftKey, arrived)
+    if (text.trim() !== arrived) return
+    setText('')
+    caretRef.current = 0
+    setReviseHint(null)
+  })
+
   // The first message of a scenario is the student's own answer, in the same box.
   const answering = view.state === 'answering'
   // X2: the retry lives in the conversation; here only a note that answering resumes later.
@@ -190,7 +200,8 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     const sent = await onSend(body)
     if (!sent) sentRef.current = false
     if (sent) {
-      clearSoloDraft(draftKey)
+      // Left and come back meanwhile, the student may have begun the next message: only this one goes.
+      dropSentSoloDraft(draftKey, message)
       // Drawn now, so that words held back meanwhile are placed into an empty box.
       flushSync(() => setText(''))
       caretRef.current = 0

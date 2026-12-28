@@ -102,6 +102,17 @@ test.each([
   expect(typedApi).not.toHaveBeenCalled()
 })
 
+test('a translated scenario: the translation and the original can be looked up, the line about them cannot', async () => {
+  await show({ at: { ...scenario, original_text: 'The trolley problem.', original_lang: 'en', text_lang: 'zh-Hant', translation_origin: 'ai' } as SoloScenario })
+  await select(screen.getByText(/一輛失控/), '效益主義')
+  expect(offered()).not.toBeNull()
+  await select(screen.getByText('機器翻譯'), '翻譯')
+  expect(offered()).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '看原文' }))
+  await select(screen.getByText('The trolley problem.'), 'trolley problem')
+  expect(offered()).toHaveAccessibleName('查「trolley problem」')
+})
+
 test('words in a material shown as text can be looked up, across its paragraphs too', async () => {
   await show()
   fireEvent.click(screen.getAllByRole('tab')[1])

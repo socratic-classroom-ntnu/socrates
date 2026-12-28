@@ -46,6 +46,16 @@ test('phone width shows S4m instead of the teacher course page', async () => {
   expect(calls.some(call => call.key.startsWith('GET /courses/c-1'))).toBe(false)
 })
 
+test('a computer zoomed to 200% is as narrow as a phone and still gets the page', async () => {
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => ({
+    matches: query.includes('max-width: 767px') || query === '(hover: hover) and (pointer: fine)', media: query, onchange: null,
+    addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true },
+  }) })
+  open()
+  expect(await screen.findByRole('heading', { level: 1, name: '科技倫理' })).toBeInTheDocument()
+  expect(screen.queryByText('暫時不支援手機操作')).toBeNull()
+})
+
 test('desktop width renders the page', async () => {
   const calls = open()
   expect(await screen.findByRole('heading', { level: 1, name: '科技倫理' })).toBeInTheDocument()

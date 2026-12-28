@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
@@ -6,6 +6,7 @@ import { useResource } from '../../../contract/useResource'
 import { Dialog } from '../../../components/Dialog'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
+import { useReloadAt } from '../../../shared/useReloadAt'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError, StatusPill } from '../../../ui'
 import { InviteDialog } from './InviteDialog'
@@ -21,6 +22,15 @@ export function ActivityPageHeader({ activity, current, onEnded }: {
 }) {
   const { t, locale } = useT('teach')
   const detail = useResource<ActivityView>(`/activities/${activity.activity_id}`)
+  // 時間到自己結束時，按鈕要跟著狀態一起換：兩份資料都重讀
+  const reloadDetail = detail.reload
+  useReloadAt(activity.status === 'open' ? activity.ends_at : null, onEnded)
+  const read = useRef(activity.status)
+  useEffect(() => {
+    if (read.current === activity.status) return
+    read.current = activity.status
+    void reloadDetail()
+  }, [activity.status, reloadDetail])
   const [inviting, setInviting] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
   const [working, setWorking] = useState(false)

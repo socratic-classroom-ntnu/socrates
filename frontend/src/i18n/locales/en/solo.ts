@@ -5,7 +5,7 @@ export default {
   activity: {
     completed: 'Completed', completedNext: 'You have completed this activity. You can look back at your final summary.',
     back: 'Courses', breadcrumbLabel: 'Course path', notFound: 'Activity not found', home: 'Back to home',
-    status: 'Status', openUntil: 'Open until',
+    status: 'Status', opensAt: 'Opens at', openUntil: 'Open until',
     statuses: { scheduled: 'Not open yet', open: 'In progress', ended: 'Ended' },
     progress: 'Your progress', scenarioNumber: 'Scenario {{number}}', review: 'Review and final reflection',
     backToCourse: 'Back to the course',
@@ -13,7 +13,7 @@ export default {
     startTitle: 'Read the scenario and answer in your own words',
     lastStop: 'You stopped at', resumeAt: 'Scenario {{number}}, round {{turn}} of the dialogue', reviewNext: 'Every scenario is done. Next comes the summary of your line of thought.',
     startBody: 'Type or use your voice; Socrates will follow up. There are no right answers.',
-    start: 'Start dialogue', continue: 'Continue dialogue', viewRecord: 'View your dialogue', endedReadOnly: 'This activity has ended. You can look back at your dialogue, but you can no longer answer.', closed: 'This activity cannot be started right now.',
+    start: 'Start dialogue', continue: 'Continue dialogue', viewRecord: 'View your dialogue', endedReadOnly: 'This activity has ended. You can look back at your dialogue, but you can no longer answer.', opensByItself: 'You can start here as soon as it opens. No need to reload.', closed: 'This activity cannot be started right now.',
     saved: 'Your dialogue is saved automatically. You can leave and come back at any time.',
   },
   practiceUnavailable: 'This practice is no longer available.',
@@ -21,7 +21,6 @@ export default {
   dialogue: { resize: 'Resize the scenario column', resizeHint: 'Drag to resize, double-click to reset', back: 'Back to activity', backToCourse: 'Back to course', backToPractice: 'Back to My practice', logo: 'S', count: 'Scenario {{current}}', ended: 'This activity has ended, so you can no longer answer. Everything you wrote is still here to look back on.', resumed: 'You’re back in your unfinished practice on this topic. Finish it to start another.' },
   scenarioTitle: 'Scenario {{number}}',
   board: { expand: 'Show the scenario', collapse: 'Hide the scenario' },
-  translation: { original: 'Original', ai: 'Machine translation', edited: 'Translation', showOriginal: 'Show original', showTranslation: 'Show translation' },
   myAnswer: 'My answer',
   timeline: {
     finishing: 'Finishing the reply…',

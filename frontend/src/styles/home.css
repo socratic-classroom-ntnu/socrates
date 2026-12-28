@@ -35,8 +35,9 @@
 }
 .join-code__error strong { font-size: 14px; }
 
-/* 課程卡片 */
+/* 課程卡片：課名、活動名可能很長又沒有空格 */
 .course-card {
+  overflow-wrap: anywhere;
   display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; border-radius: 12px; background: var(--ui-color-panel);
   border: 1px solid var(--ui-color-line); position: relative;
 }
@@ -49,7 +50,7 @@
 .course-card__stretch:focus-visible { outline: none; }
 .course-card__stretch:focus-visible::after { outline: 2px solid var(--ui-color-primary); outline-offset: 2px; }
 .course-card__content { display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px solid #ECECE8; }
-.course-card__activity { font-size: 15px; font-weight: 700; }
+.course-card__activity { min-width: 0; font-size: 15px; font-weight: 700; }
 .course-card__meta { font-size: 14px; color: var(--ui-color-muted); }
 .course-card__stats { display: flex; gap: 24px; padding-top: 12px; border-top: 1px solid #ECECE8; font-size: 14px; color: var(--ui-color-ink-soft); }
 .course-card__code { position: relative; z-index: 1; align-self: flex-end; display: flex; align-items: center; gap: 4px; font-family: 'Noto Sans Mono', ui-monospace, monospace; font-size: 13px; color: var(--ui-color-muted); }

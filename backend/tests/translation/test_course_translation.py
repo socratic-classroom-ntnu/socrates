@@ -30,6 +30,8 @@ def test_name_and_description_are_one_call_per_language(client, ai):
     assert page["name"] == cell(view, "es", "name")["text"]
     assert page["intro"] == cell(view, "es", "intro")["text"]
     assert page["original_name"] == "科技倫理"
+    assert page["original_intro"] == "每週讀一則兩難，再一起討論。" and page["intro_origin"] == "ai"
+    assert (page["intro_lang"], page["original_intro_lang"]) == ("es", "zh-Hant")
     assert ok(client.get(f"/api/v2/courses/{course_id}"))["name"] == "科技倫理"
 
 
@@ -63,6 +65,7 @@ def test_a_failed_translation_leaves_the_course_as_written(client, ai):
     assert cell(view, "es", "name")["status"] == "failed"
     page = student_page(client, s, course_id)
     assert page["name"] == "科技倫理" and page["original_name"] is None
+    assert page["original_intro"] is None and page["intro_origin"] is None
 
 
 def test_the_teacher_types_one_and_it_is_kept(client, ai):

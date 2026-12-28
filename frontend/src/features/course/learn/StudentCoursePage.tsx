@@ -3,7 +3,9 @@ import { ApiError } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
 import { useResource } from '../../../contract/useResource'
 import { useShellBack } from '../../../shared/shellContext'
+import { nextChange, useReloadAt } from '../../../shared/useReloadAt'
 import { useIsPhone } from '../../../shared/useIsPhone'
+import { TranslatedText } from '../../../components/TranslatedText'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
@@ -25,6 +27,8 @@ export function StudentCoursePage() {
   const phone = useIsPhone()
   const course = useResource<Course>(`/courses/${courseId}?role=student`)
   const list = useResource<List>(`/courses/${courseId}/activities?role=student`)
+  // 到了開始或結束的時間，卡片自己換到對的分類，按鈕跟著換
+  useReloadAt(list.data && nextChange(list.data.items), list.reload)
   const [params, setParams] = useSearchParams()
   const raw = params.get('filter')
   const filter: Filter = isFilter(raw) ? raw : 'all'
@@ -85,7 +89,10 @@ export function StudentCoursePage() {
         <CopyButton text={data.code} label={t('copyCode')} iconOnly tone="quiet" />
       </div>}
     </header>
-    {data.intro.trim() && <p className="learn-intro">{data.intro}</p>}
+    {data.intro.trim() && <div className="learn-about">
+      <TranslatedText className="learn-intro" text={data.intro} original={data.original_intro} origin={data.intro_origin}
+        textLang={data.intro_lang} originalLang={data.original_intro_lang} />
+    </div>}
     {items.length === 0 ? <p className="learn-empty">{t('nothing')}</p> : <>
       <ChipGroup label={t('filterLabel')} className="learn-chips">
         {(['all', ...SECTIONS] as Filter[]).map(key => <Chip key={key} className="learn-chip" pressed={filter === key}

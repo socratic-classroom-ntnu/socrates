@@ -15,6 +15,7 @@ from app.modules.course_management.codes import new_code
 from app.modules.course_management.course_rows import CourseLock, live
 from app.modules.course_management.repositories import Activity, Course, Enrollment
 from app.modules.identity_access.repositories import Account
+from app.modules.llm_runtime.service import translation
 from app.modules.platform.errors import DomainError
 
 if TYPE_CHECKING:
@@ -131,6 +132,16 @@ def localized_name(db, course: Course, locale: str | None) -> str:
 def student_view(db, course: Course, enrollment: Enrollment, locale: str | None) -> dict:
     name = localized_name(db, course, locale)
     intro = translations.one(db, translations.COURSE, course.id, "intro", course.intro, locale)
+    source: dict[str, str | None] = {}
+    if intro != course.intro:
+        source = {
+            "original_intro": course.intro,
+            "intro_origin": translations.origin(
+                db, translations.COURSE, course.id, "intro", course.intro, locale
+            ),
+            "intro_lang": translation.locale_or_default(locale),
+            "original_intro_lang": translation.guess_locale(course.intro),
+        }
     return {
         "role": "student",
         "id": course.id,
@@ -138,6 +149,7 @@ def student_view(db, course: Course, enrollment: Enrollment, locale: str | None)
         "original_name": course.name if name != course.name else None,
         "teacher_name": course.teacher_name,
         "intro": intro,
+        **source,
         "code": course.code if course.code_enabled else None,
         "display_name": enrollment.display_name,
     }

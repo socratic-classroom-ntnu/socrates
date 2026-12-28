@@ -5,7 +5,7 @@ export default {
   activity: {
     completed: '已完成', completedNext: '你已經完成這個活動，可以回頭看看最終統整。',
     back: '課程', breadcrumbLabel: '課程路徑', notFound: '找不到這個活動', home: '回到首頁',
-    status: '狀態', openUntil: '開放到',
+    status: '狀態', opensAt: '開始時間', openUntil: '開放到',
     statuses: { scheduled: '尚未開始', open: '進行中', ended: '已結束' },
     progress: '你的進度', scenarioNumber: '情境 {{number}}', review: '回顧與最後反思',
     backToCourse: '返回上一層',
@@ -13,7 +13,7 @@ export default {
     startTitle: '先讀情境，用自己的話回答',
     lastStop: '上次停在', resumeAt: '情境 {{number}}，第 {{turn}} 輪對話', reviewNext: '情境都走完了，下一步是整理你的思路',
     startBody: '打字或用說的都可以，蘇格拉底會接著追問。沒有標準答案。',
-    start: '開始對話', continue: '繼續對話', viewRecord: '查看紀錄', endedReadOnly: '活動已結束，可以回頭看自己的紀錄，但不能再回答。', closed: '這個活動目前不能開始。',
+    start: '開始對話', continue: '繼續對話', viewRecord: '查看紀錄', endedReadOnly: '活動已結束，可以回頭看自己的紀錄，但不能再回答。', opensByItself: '時間到就可以開始，不用重新整理。', closed: '這個活動目前不能開始。',
     saved: '對話會自動保存，可以隨時離開再回來。',
   },
   practiceUnavailable: '這筆練習已無法使用。',
@@ -21,7 +21,6 @@ export default {
   dialogue: { resize: '調整情境欄寬度', resizeHint: '拖曳調整左右寬度，按兩下還原', back: '回到活動頁', backToCourse: '回到課程', backToPractice: '回到我的練習', logo: '問', count: '情境 {{current}}', ended: '這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。', resumed: '這題還有一段未完成的練習，已帶你回到那一段。完成後可以再開一段。' },
   scenarioTitle: '情境 {{number}}',
   board: { expand: '展開情境', collapse: '收起情境' },
-  translation: { original: '原文', ai: '機器翻譯', edited: '翻譯', showOriginal: '看原文', showTranslation: '看譯文' },
   myAnswer: '我的回答',
   timeline: {
     finishing: '正在完成回覆…',

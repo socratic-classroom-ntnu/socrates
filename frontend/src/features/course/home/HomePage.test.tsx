@@ -455,3 +455,14 @@ test('a student sent back from a dialogue that is gone is told why, once', async
   await waitFor(() => expect(screen.getByTestId('where')).toHaveAttribute('data-state', ''))
   expect(screen.getByText('這段對話已經不能使用，可能是老師刪除了課程或活動。')).toBeInTheDocument()
 })
+
+test('the card of an activity whose time is up stops offering 開始 without a reload', async () => {
+  const ends_at = Date.now() / 1000 + 0.3
+  const over = () => Date.now() / 1000 > ends_at
+  mockApi({ 'GET /courses': () => ({ teaching: [], learning: [over()
+    ? learning({ open_activity_count: 0, highlight: { ...highlight('ended'), ends_at } })
+    : learning({ highlight: { ...highlight('open'), ends_at } })] }) })
+  renderAt('/', '/', <HomePage />)
+  expect(await screen.findByRole('link', { name: /開始/ })).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('link', { name: /開始/ })).toBeNull(), { timeout: 3500 })
+})

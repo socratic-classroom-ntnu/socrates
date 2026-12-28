@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useShellBack } from '../../../shared/shellContext'
-import { useIsPhone } from '../../../shared/useIsPhone'
+import { useNeedsComputer } from '../../../shared/useIsPhone'
 import { useT } from '../../../i18n/useT'
 import { ComingSoonPage } from '../../../components/ComingSoonPage'
 
-// 教師端不做手機版（Fizzy 決定）：手機寬度下所有 /teach/... 都換成 S4m，頁面本身不 render、不發請求。
-// 例外是電腦上已經開著的那一頁：視窗縮窄時只藏起來，拉寬就原樣回來，正在編輯的內容不會不見。
+// 教師端不做手機版（Fizzy 決定）：手機上所有 /teach/... 都換成 S4m，頁面本身不 render、不發請求。
+// 用滑鼠的電腦不算手機，放大到 200% 或視窗縮窄都照常顯示。平板轉向時已經開著的那一頁只藏起來，
+// 轉回來就原樣回來，正在編輯的內容不會不見。
 export function TeacherDesktopOnly() {
-  const phone = useIsPhone()
+  const phone = useNeedsComputer()
   const { pathname } = useLocation()
   // 最後一次在電腦寬度顯示的頁；手機寬度下換到別頁就不算開過，照樣不 render
   const [opened, setOpened] = useState(phone ? null : pathname)

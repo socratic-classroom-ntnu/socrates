@@ -23,6 +23,7 @@ export default {
     "register": "Register an account"
   },
   "activity": {
+    "ended": "Ended",
     "title": "New activity open",
     "detailTitle": "New activity in {{course}}",
     "summary": "{{course}} opened a new activity: {{activity}}.",

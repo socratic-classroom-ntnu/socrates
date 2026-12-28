@@ -89,6 +89,7 @@ class SoloActivityView(View):
     course_id: str
     course_name: str
     status: Literal["scheduled", "open", "ended"]
+    starts_at: float | None
     ends_at: float
     attempt: SoloAttemptBrief | None  # None until the student starts
     # 學生「我的對話」的私人活動：沒有期限、返回「我的對話」、title 是題庫短標題
@@ -298,6 +299,9 @@ class SendMessageBody(TrimmedModel):
     text: str = Field(min_length=1, max_length=4000)
     # Only while revising: which part of the turned-down summary was wrong.
     revise_hint: ReviseHint | None = None
+    # The page's own id for this message, the same when it sends it again because the answer was
+    # lost: a message already stored under it is not stored twice.
+    send_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class ConfirmViewpointBody(TrimmedModel):

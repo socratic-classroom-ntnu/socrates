@@ -103,6 +103,7 @@ test('end early asks first', async () => {
   fireEvent.click(within(await menuOf('活動a')).getByRole('menuitem', { name: '提早結束' }))
   const dialog = screen.getByRole('dialog', { name: '提早結束活動' })
   expect(dialog).toHaveTextContent('確定要提早結束「活動a」嗎？結束後學生不能再開始。')
+  expect(dialog).toHaveTextContent('裡面的 PDF 和連結會永久刪除，無法復原。結束後，這個活動不能再打開。')
   fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
   expect(calls.some(call => call.key === 'POST /activities/a/end_now')).toBe(false)
 
@@ -146,6 +147,8 @@ test('every language says so in each dialog that ends or deletes an activity', (
   for (const [locale, words] of Object.entries(said) as [keyof typeof resources, RegExp][]) {
     const { cards, live } = resources[locale].teach as typeof hantTeach
     for (const dialog of [cards.endDialog, cards.cancelDialog, cards.deleteDialog, live.endDialog]) expect(dialog.body).toMatch(words)
+    // Both places that end an activity early word it alike.
+    expect(live.endDialog.body).toBe(cards.endDialog.body)
   }
 })
 

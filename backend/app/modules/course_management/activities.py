@@ -374,7 +374,8 @@ def has_unpublished_changes(db, activity: Activity) -> bool:
 
 
 def copy(db, activity: Activity) -> Activity:
-    """A fresh draft with the same content; the title is copied unchanged."""
+    """A fresh draft with the same content and its finished translations; the title is copied
+    unchanged."""
     duplicate = Activity(
         course_id=activity.course_id,
         title=activity.title,
@@ -383,6 +384,8 @@ def copy(db, activity: Activity) -> Activity:
     )
     db.add(duplicate)
     db.flush()
+    originals = {"title": duplicate.title, "scenario": duplicate.draft["scenario"]}
+    translations.copy_to(db, activity.id, duplicate.id, originals)
     return duplicate
 
 

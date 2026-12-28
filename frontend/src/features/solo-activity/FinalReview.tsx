@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { api } from '../../contract/classroomClient'
 import type { components } from '../../contract/classroomTypes'
 import { useT } from '../../i18n/useT'
 import { ButtonLink } from '../../ui'
 import { answerExcess, AnswerTooLong } from './answerLimit'
 import { lookupText } from './materials/selectedWords'
+import { clearSoloDraft, dropSentSoloDraft, soloDraftKey, unsentSoloDraft, writeSoloDraft } from './soloDraft'
 import { AFTER_SUMMARY_STATES, can, type SoloAction, type SoloAttemptView } from './soloView'
 import { onPhone } from './SoloTimeline'
 import { UnsentText } from './UnsentText'
+import { useShowReply } from './useShowReply'
+import { useSoloArrived } from './useSoloArrived'
+import { CARD_ID } from './useStepFocus'
 
 type ExportView = components['schemas']['SoloAttemptExportView']
 
@@ -79,23 +83,41 @@ function FinalBar({ view, pending, perform }: Props) {
 
 function FinalCheck({ view, summary, pending, perform }: Props & { summary: FinalSummary }) {
   const { t } = useT('solo')
-  const [revising, setRevising] = useState(false)
-  const [text, setText] = useState('')
+  const draftKey = soloDraftKey(view.id, view.scenario_index, 'final')
+  const [text, setText] = useState(() => unsentSoloDraft(view, 'final'))
+  // Come back to an unsent sentence: the form is open, or the student would not know it is there.
+  const [revising, setRevising] = useState(text !== '')
   const sentence = text.trim()
   const tooLong = answerExcess(text) > 0
   const cardRef = useShowTitle(`check|${view.final_digest ?? ''}`, true)
   // The activity ended while the sentence was being written: it can no longer be sent.
   const canRevise = can(view, 'continue_reflection')
+  // Stored after all: this is the summary written from it. The form closes, so that the student says
+  // 對 or 不太對 to the new one instead of sending the old sentence at it.
+  useSoloArrived(view, pending, arrived => {
+    dropSentSoloDraft(draftKey, arrived)
+    if (text.trim() !== arrived) return
+    setText('')
+    setRevising(false)
+    // The form goes and takes the focus with it: leave a keyboard user on the card.
+    if (cardRef.current?.contains(document.activeElement)) cardRef.current.focus({ preventScroll: true })
+  })
 
   async function sendRevision() {
     if (!sentence || tooLong) return
     if (await perform('continue_reflection', { text: sentence })) {
+      dropSentSoloDraft(draftKey, sentence)
       setRevising(false)
       setText('')
     }
   }
 
-  return <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
+  // Right after all: a sentence begun against this summary is not coming back.
+  async function confirm() {
+    if (await perform('submit_reflection', { summary_digest: view.final_digest })) clearSoloDraft(draftKey)
+  }
+
+  return <section ref={cardRef} id={CARD_ID} tabIndex={-1} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
     <header>
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div>
@@ -115,7 +137,10 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
           aria-describedby={tooLong ? 'solo-final-limit' : undefined}
           placeholder={t('final.revisePlaceholder')}
           disabled={pending}
-          onChange={event => setText(event.target.value)}
+          onChange={event => {
+            setText(event.target.value)
+            writeSoloDraft(draftKey, event.target.value)
+          }}
         />
         <AnswerTooLong text={text} id="solo-final-limit" />
         {view.final_revised && <p className="solo-final__last">{t('final.lastChance')}</p>}
@@ -130,7 +155,7 @@ function FinalCheck({ view, summary, pending, perform }: Props & { summary: Fina
         {canRevise && <button className="solo-secondary" type="button" disabled={pending} onClick={() => setRevising(true)}>
           {t('final.revise')}
         </button>}
-        {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void perform('submit_reflection', { summary_digest: view.final_digest }) }}>
+        {can(view, 'submit_reflection') && <button className="solo-primary" type="button" disabled={pending || !view.final_digest} onClick={() => { void confirm() }}>
           {t('final.confirm')}
         </button>}
       </div>}
@@ -144,9 +169,11 @@ function FinalDone({ view, finished, pending, perform }: Props) {
   const cardRef = useShowTitle('done', true)
   const [talking, setTalking] = useState(false)
   const talk = view.messages.filter(message => message.after_summary)
-  // The box shows once the student asked to talk on, or has already: the button is offered only
-  // by the backend (talk_after_summary), this only says whether it was pressed yet.
-  const open = talking || talk.length > 0
+  const [drafted] = useState(() => unsentSoloDraft(view, 'after') !== '')
+  // The box shows once the student asked to talk on, has already, or left a sentence in it: the
+  // button is offered only by the backend (talk_after_summary), this only says whether it was
+  // pressed yet.
+  const open = talking || drafted || talk.length > 0
   const askToTalk = can(view, 'talk_after_summary') && !open
   return <>
     <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
@@ -179,7 +206,8 @@ function FinalDone({ view, finished, pending, perform }: Props) {
  * What is said here changes neither the summary above nor any confirmed view. */
 function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' | 'pending' | 'perform'> & { focus: boolean }) {
   const { t } = useT('solo')
-  const [text, setText] = useState('')
+  const draftKey = soloDraftKey(view.id, view.scenario_index, 'after')
+  const [text, setText] = useState(() => unsentSoloDraft(view, 'after'))
   const [sent, setSent] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -190,15 +218,24 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
   // mid-call): the backend offers retry, so the student sees it instead of thinking forever.
   const offerRetry = can(view, 'retry') && !retrying
   const waiting = (view.state === 'awaiting_after_summary' || sent !== null || retrying) && !offerRetry
+  const failed = offerRetry || (view.state === 'after_summary_unavailable' && !retrying)
+  const last = talk.at(-1)
+  const { sectionRef, latestRef } = useShowReply(failed ? 'failed' : waiting ? 'waiting' : last?.role === 'tutor' ? last.id : '', box)
   // Only right after 再聊聊 was pressed: a reload must not raise a phone's keyboard by itself.
   useEffect(() => { if (focus) box.current?.focus() }, [focus])
+  // Put back when its answer was lost, and stored after all: not to be sent again.
+  useSoloArrived(view, pending, arrived => {
+    dropSentSoloDraft(draftKey, arrived)
+    setText(current => current.trim() === arrived ? '' : current)
+  })
 
   async function send() {
     if (!sentence || tooLong) return
     setSent(sentence)
     setText('')
     const done = await perform('talk_after_summary', { text: sentence })
-    if (!done) setText(sentence)
+    if (done) dropSentSoloDraft(draftKey, sentence)
+    else setText(sentence)
     setSent(null)
   }
 
@@ -207,11 +244,11 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
     try { await perform('retry') } finally { setRetrying(false) }
   }
 
-  return <section className="solo-after" aria-labelledby="solo-after-title">
+  return <section ref={sectionRef} className="solo-after" aria-labelledby="solo-after-title">
     <h2 id="solo-after-title">{t('after.title')}</h2>
     <p className="solo-after__intro">{t('after.intro')}</p>
     {talk.map(message => message.role === 'tutor'
-      ? <article key={message.id} className="solo-message solo-message--tutor">
+      ? <article key={message.id} ref={message === last && !failed && !waiting ? latestRef : undefined} className="solo-message solo-message--tutor">
         <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
         <div><strong>{t('timeline.socrates')}</strong><p {...lookupText}>{message.text}</p></div>
       </article>
@@ -223,11 +260,11 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
       <strong className="solo-message__label">{t('timeline.me')}</strong>
       <div><p>{sent}</p></div>
     </article>}
-    {waiting && <article className="solo-message solo-message--tutor" role="status">
+    {waiting && <article ref={latestRef} className="solo-message solo-message--tutor" role="status">
       <span className="solo-message__avatar" aria-hidden="true">{t('timeline.socratesMark')}</span>
       <div><strong>{t('timeline.socrates')}</strong><p>{t('timeline.thinking')}</p></div>
     </article>}
-    {(offerRetry || (view.state === 'after_summary_unavailable' && !retrying)) && <div className="solo-unavailable" role="status">
+    {failed && <div ref={latestRef as RefObject<HTMLDivElement>} className="solo-unavailable" role="status">
       <div>
         <strong>{view.notice === 'owner_provider_missing' ? t('unavailable.ownerMissing') : t('unavailable.title')}</strong>
         <p>{t('unavailable.saved')}</p>
@@ -244,7 +281,10 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
         aria-describedby={tooLong ? 'solo-after-limit' : undefined}
         placeholder={t('after.placeholder')}
         disabled={pending}
-        onChange={event => setText(event.target.value)}
+        onChange={event => {
+          setText(event.target.value)
+          writeSoloDraft(draftKey, event.target.value)
+        }}
         onKeyDown={event => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send() }
         }}

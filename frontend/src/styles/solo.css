@@ -12,10 +12,10 @@
 .solo-activity__head { display: flex; flex-direction: column; gap: 4px; }
 /* 跟課程頁的路徑同樣大小（styles/learn.css 的 .learn-head__crumb）；大字留給活動名稱 */
 .solo-activity__crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--ui-color-muted); font-size: 14px; }
-.solo-activity__crumb a { color: var(--ui-color-primary); text-decoration: none; }
+.solo-activity__crumb a { min-width: 0; overflow-wrap: anywhere; color: var(--ui-color-primary); text-decoration: none; }
 .solo-activity__crumb a:hover { text-decoration: underline; }
 .solo-activity__title { display: flex; align-items: center; gap: 6px; }
-.solo-activity__title h1 { margin: 0; font-size: 24px; }
+.solo-activity__title h1 { min-width: 0; margin: 0; font-size: 24px; overflow-wrap: anywhere; }
 .solo-activity__back { display: flex; flex-shrink: 0; width: 40px; height: 40px; margin-left: -8px; align-items: center; justify-content: center; border-radius: 8px; color: var(--ui-color-ink); }
 .solo-activity__back:hover { background: var(--ui-color-primary-soft); }
 .solo-activity__panel { display: flex; flex-grow: 1; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 20px; padding: 24px 24px 28px; border: 1px solid var(--ui-color-line); border-radius: 16px; background: var(--ui-color-panel); }
@@ -108,6 +108,12 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-question__head h1 { margin-bottom: 10px; }
 .solo-question__toggle,
 .solo-dialogue__chevron { display: none; }
+/* 情境、對話和整理裡可能有長網址：沒有空格也要換行，不把頁面撐寬 */
+.solo-question__scenario,
+.solo-scenario p,
+.solo-message p,
+.solo-choice__reason,
+.solo-viewpoint { overflow-wrap: anywhere; }
 .solo-question__scenario { margin: 0; white-space: pre-wrap; font-family: 'LXGW WenKai TC', 'Noto Serif TC', serif; font-size: 19px; line-height: 1.7; }
 .solo-choice { padding: 18px 20px; border-radius: 12px; background: #fffdf8; }
 .solo-choice h2 { margin: 0 0 10px; font-size: 15px; }
@@ -193,6 +199,9 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-unsent p { max-width: 100%; max-height: 180px; margin: 0; overflow-y: auto; color: var(--ui-color-ink); line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
 .solo-viewpoint .solo-unsent, .solo-after .solo-unsent { margin: 14px 0 0; }
 .solo-too-long { margin: 8px 0 0; color: var(--ui-color-danger); font-size: 14px; font-weight: 700; }
+/* 出現時焦點移到整張卡片（useStepFocus）：只用鍵盤的人看得到自己在哪 */
+.solo-viewpoint:focus { outline: none; }
+.solo-viewpoint:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 2px; }
 .solo-viewpoint { margin: 0 14px 4px; padding: 22px 24px; border: 1px solid #d2c8b8; border-radius: 16px; background: #fffdf8; box-shadow: 0 10px 26px rgb(55 45 32 / 10%); }
 /* 最終統整（.solo-final）的卡片還有自己的標題列 */
 .solo-viewpoint > header { display: flex; align-items: flex-start; gap: 12px; }

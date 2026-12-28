@@ -153,7 +153,23 @@ describe('account role on register (P11–P13)', () => {
     fill(f, 'goose', 'a@b.co', 'Socratic-123456', null)
     await submit('註冊')
     expect(api).toHaveBeenCalledWith('/auth/register', 'POST', {
-      username: 'goose', email: 'a@b.co', password: 'Socratic-123456', account_role: 'student',
+      username: 'goose', email: 'a@b.co', password: 'Socratic-123456', account_role: 'student', next,
+    })
+  })
+
+  test('a teacher registering from a link sends no destination: their mail stays as it was', async () => {
+    anonymous()
+    openApp('/login?mode=register&next=' + encodeURIComponent('/teach/bank/mine'))
+    const f = {
+      username: await screen.findByLabelText('使用者名稱'),
+      email: screen.getByLabelText('Email'),
+      password: screen.getByLabelText('密碼'),
+    }
+    fill(f, 'goose', 'a@b.co', 'Socratic-123456', null)
+    fireEvent.click(screen.getByRole('radio', { name: /我是老師/ }))
+    await submit('註冊')
+    expect(api).toHaveBeenCalledWith('/auth/register', 'POST', {
+      username: 'goose', email: 'a@b.co', password: 'Socratic-123456', account_role: 'teacher',
     })
   })
 

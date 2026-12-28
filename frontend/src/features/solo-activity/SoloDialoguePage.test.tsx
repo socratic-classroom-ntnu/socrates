@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { ApiError, openSoloVoiceSocket } from '../../contract/classroomClient'
+import { api, ApiError, openSoloVoiceSocket } from '../../contract/classroomClient'
 import { AppRoutes } from '../../app/routes'
 import { AuthProvider } from '../auth/AuthContext'
 import { applyLocale } from '../../i18n'
@@ -407,7 +407,7 @@ test('the first answer posts send_message with only the text', async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
 
   expect(calls.filter(call => call.key.startsWith('POST'))).toEqual([
-    { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '主動介入和不介入不一樣。' } },
+    { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '主動介入和不介入不一樣。', send_id: expect.any(String) } },
   ])
 })
 
@@ -1117,6 +1117,25 @@ test('a send refused because the activity ended turns the page read-only', async
   expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(2)
 })
 
+test('the teacher moving the end time earlier while the student types: the text stays to copy', async () => {
+  // The page still holds the old end time, a day away: only the refused send tells it.
+  let ended = false
+  const tomorrow = Date.now() / 1000 + 86_400
+  renderPage({
+    'GET /solo/activities/a-1': () => ended ? { ...activity, status: 'ended', ends_at: Date.now() / 1000 - 5 } : { ...activity, ends_at: tomorrow },
+    'GET /solo/attempts/attempt-1': () => ended ? { ...dialogueAttempt, available_actions: [] } : dialogueAttempt,
+    'POST /solo/attempts/attempt-1/send_message': () => { throw new ApiError(409, 'ACTIVITY_ENDED') },
+  })
+  fireEvent.change(await screen.findByLabelText('回答蘇格拉底'), { target: { value: '我還在打字。' } })
+  ended = true
+  fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
+
+  const unsent = await screen.findByRole('region', { name: '還沒送出的內容' })
+  expect(within(unsent).getByText('我還在打字。')).toBeInTheDocument()
+  expect(within(unsent).getByRole('button', { name: '複製' })).toBeInTheDocument()
+  expect(screen.getByText('這個活動已經結束，不能再回答。你寫過的內容都還在，可以回頭看。')).toBeInTheDocument()
+})
+
 test('an ended activity shows the record with no composer, not even the paused one', async () => {
   renderPage({
     'GET /solo/activities/a-1': { ...activity, status: 'ended' },
@@ -1508,7 +1527,7 @@ test('quick option is single-select, cancellable, and sends revise_hint', async 
 
   await waitFor(() => expect(calls).toContainEqual({
     key: 'POST /solo/attempts/attempt-1/send_message',
-    body: { text: '我在意的是那個人是不是因為我才死的。', revise_hint: 'reason' },
+    body: { text: '我在意的是那個人是不是因為我才死的。', revise_hint: 'reason', send_id: expect.any(String) },
   }))
 })
 
@@ -1544,7 +1563,7 @@ test('changed mind is only a hint: no new stance to pick', async () => {
   fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
   await waitFor(() => expect(calls).toContainEqual({
     key: 'POST /solo/attempts/attempt-1/send_message',
-    body: { text: '我發現不行動也是選擇。', revise_hint: 'changed_mind' },
+    body: { text: '我發現不行動也是選擇。', revise_hint: 'changed_mind', send_id: expect.any(String) },
   }))
 })
 
@@ -1575,8 +1594,8 @@ test('a later revision starts with no quick option carried over', async () => {
   fireEvent.click(screen.getByRole('button', { name: '送出回答' }))
   await waitFor(() => expect(sends).toHaveLength(2))
   expect(calls.filter(call => call.key === 'POST /solo/attempts/attempt-1/send_message').map(call => call.body)).toEqual([
-    { text: '我發現不行動也是選擇。', revise_hint: 'changed_mind' },
-    { text: '其實是條件不對。' },
+    { text: '我發現不行動也是選擇。', revise_hint: 'changed_mind', send_id: expect.any(String) },
+    { text: '其實是條件不對。', send_id: expect.any(String) },
   ])
 })
 
@@ -2101,7 +2120,7 @@ describe('Enter in the answer box (fb003)', () => {
   test('Enter sends the message', async () => {
     const { calls, box } = await openBox()
     await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }) })
-    expect(sendCalls(calls)).toEqual([{ key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '我覺得沒有行動也算一種選擇。' } }])
+    expect(sendCalls(calls)).toEqual([{ key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '我覺得沒有行動也算一種選擇。', send_id: expect.any(String) } }])
   })
 
   test('Shift+Enter starts a new line instead of sending', async () => {
@@ -2177,7 +2196,7 @@ test('不太對 asks for one sentence before the summary is written again', asyn
   fireEvent.click(send)
   await waitFor(() => expect(calls).toContainEqual({
     key: 'POST /solo/attempts/attempt-1/continue_reflection',
-    body: { text: '我其實有猶豫' },
+    body: { text: '我其實有猶豫', send_id: expect.any(String) },
   }))
   expect(await screen.findByRole('button', { name: '對，確認' })).toBeEnabled()
 })
@@ -2772,7 +2791,7 @@ describe('on an iPhone the microphone stays open (#283)', () => {
       act(() => recognition.onresult?.({ resultIndex: 1, results: spoken(['這是我的理由。', true], ['再說下一句。', false]) }))
       expect(box()).toHaveValue('再說下一句。')
       expect(calls.filter(call => call.key.startsWith('POST'))).toEqual([
-        { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '這是我的理由。' } },
+        { key: 'POST /solo/attempts/attempt-1/send_message', body: { text: '這是我的理由。', send_id: expect.any(String) } },
       ])
     })
 
@@ -3294,5 +3313,245 @@ describe('on a phone the 老師的資料／查一查 buttons are there in every 
     const dock = await screen.findByRole('group', { name: '老師的資料與查一查' })
     fireEvent.click(within(dock).getByRole('button', { name: /老師的資料/ }))
     expect(await screen.findByRole('dialog', { name: '老師的資料與查一查' })).toBeInTheDocument()
+  })
+})
+
+test('cut off right after sending, for a while: once back, the message that arrived leaves the box and is no failure', async () => {
+  let online = true
+  let stored = false
+  const down = () => new ApiError(0, 'Network Error')
+  const calls = await sendFrom({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': () => {
+      if (!online) throw down()
+      return stored ? { ...dialogueAttempt, messages: [...dialogueAttempt.messages,
+        { id: 'm-3', scenario_index: 0, role: 'student', text: '斷線前其實送到了。', created_at: 3 },
+        { id: 'm-4', scenario_index: 0, role: 'tutor', text: '我收到了。', created_at: 4 }] } : dialogueAttempt
+    },
+    'POST /solo/attempts/attempt-1/send_message': () => { stored = true; online = false; throw down() },
+  }, '斷線前其實送到了。')
+  expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+  expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('斷線前其實送到了。')
+
+  online = true
+  await act(async () => { window.dispatchEvent(new Event('online')) })
+  expect(await screen.findByText('我收到了。')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).toBeNull()
+  await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
+  expect(calls.filter(call => call.key.startsWith('POST'))).toHaveLength(1)
+})
+
+describe('cut off, and the read after it is never answered', () => {
+  const SAID = '這句沒有回音。'
+  const REPLY = '我收到了。'
+  const arrivedView = { ...dialogueAttempt, messages: [...dialogueAttempt.messages,
+    { id: 'm-3', scenario_index: 0, role: 'student', text: SAID, created_at: 3 },
+    { id: 'm-4', scenario_index: 0, role: 'tutor', text: REPLY, created_at: 4 }] }
+  const box = () => screen.getByLabelText('回答蘇格拉底')
+  const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+  const send = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
+
+  beforeEach(() => { jest.useFakeTimers() })
+  afterEach(() => { jest.useRealTimers() })
+
+  /** Sends SAID and loses the answer. From then on every read waits in `reads` until answered:
+   * first the one right after, then the saved check a second into the send, then one every 3 s. */
+  async function cut(second: () => unknown = () => { throw new ApiError(0, 'Network Error') }) {
+    const reads: ((view: unknown) => void)[] = []
+    let sends = 0
+    const calls = renderPageWithCalls({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': () => sends === 0 ? dialogueAttempt : new Promise(resolve => { reads.push(resolve) }),
+      'POST /solo/attempts/attempt-1/send_message': () => { sends += 1; if (sends === 1) throw new ApiError(0, 'Network Error'); return second() },
+    })
+    await pass(0)
+    fireEvent.change(box(), { target: { value: SAID } })
+    await send()
+    expect(reads).toHaveLength(1)
+    return { reads, posts: () => calls.filter(call => call.key.startsWith('POST')) }
+  }
+
+  test('after ten seconds the box can be used again, with the text and the error', async () => {
+    const { reads } = await cut()
+    await pass(9_900)
+    expect(box()).toBeDisabled()
+    await pass(200)
+    expect(box()).toBeEnabled()
+    expect(box()).toHaveValue(SAID)
+    expect(screen.getByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    // The request is ended too: unanswered ones would use up the browser's connections.
+    const aborted = jest.mocked(api).mock.calls.filter(call => call[3]?.aborted)
+    expect(aborted).toHaveLength(1)
+    // Its answer comes after all: dropped, the reads that follow tell.
+    await act(async () => { reads[0]({ ...dialogueAttempt, messages: [] }) })
+    expect(screen.getByText('站在旁邊不行動，也是一種選擇嗎？')).toBeInTheDocument()
+    expect(box()).toHaveValue(SAID)
+  })
+
+  test('a later read that is answered picks it up, though the one before it was not: stored once, no failure', async () => {
+    const { reads, posts } = await cut()
+    await pass(10_000)
+    await pass(6_000)
+    expect(reads).toHaveLength(4)
+    await act(async () => { reads[3](arrivedView) })
+    expect(screen.getByText(REPLY)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(box()).toHaveValue('')
+    expect(posts()).toHaveLength(1)
+    // The older read answers last, from before the message: the newer view stays, and nothing asks on.
+    await act(async () => { reads[2](dialogueAttempt) })
+    await pass(9_000)
+    expect(screen.getByText(REPLY)).toBeInTheDocument()
+    expect(reads).toHaveLength(4)
+  })
+
+  test('sent again meanwhile, an old read cannot take the page back', async () => {
+    let reply: (view: unknown) => void = () => undefined
+    const { reads, posts } = await cut(() => new Promise(resolve => { reply = resolve }))
+    await pass(10_000)
+    await pass(3_000)
+    expect(reads).toHaveLength(3)
+    await send()
+    // Neither the read every 3 s nor the first send's saved check.
+    const old = { ...dialogueAttempt, state: 'awaiting_tutor', messages: ['a', 'b', 'c'].map(id => ({ id, scenario_index: 0, role: 'student', text: '舊的畫面', created_at: 1 })), available_actions: [] }
+    await act(async () => { reads[2](old); reads[1](old) })
+    expect(screen.queryByText('舊的畫面')).toBeNull()
+    expect(screen.getByText('站在旁邊不行動，也是一種選擇嗎？')).toBeInTheDocument()
+    await act(async () => { reply(arrivedView) })
+    expect(screen.getByText(REPLY)).toBeInTheDocument()
+    expect(box()).toHaveValue('')
+    // The same sentence under the same id: the server keeps it once.
+    const ids = posts().map(call => (call.body as { send_id: string }).send_id)
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).toBe(ids[1])
+  })
+
+  test('the reply itself may take longer than that', async () => {
+    renderPage({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': dialogueAttempt,
+      'POST /solo/attempts/attempt-1/send_message': () => new Promise(() => undefined),
+    })
+    await pass(0)
+    fireEvent.change(box(), { target: { value: SAID } })
+    await send()
+    await pass(60_000)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('正在想你說的話…')).toBeInTheDocument()
+  })
+})
+
+test('a message that never arrived stays after the connection is back, and goes again under the same id', async () => {
+  let online = false
+  const ids: unknown[] = []
+  let next = 0
+  jest.spyOn(crypto, 'randomUUID').mockImplementation(() => `id-${++next}` as ReturnType<typeof crypto.randomUUID>)
+  await sendFrom({
+    'GET /solo/activities/a-1': activity,
+    'GET /solo/attempts/attempt-1': () => { if (!online && ids.length) throw new ApiError(0, 'Network Error'); return dialogueAttempt },
+    'POST /solo/attempts/attempt-1/send_message': (body: { send_id?: string }) => { ids.push(body.send_id); throw new ApiError(0, 'Network Error') },
+  }, '這句真的沒送到。')
+  await screen.findByRole('alert')
+  online = true
+  await act(async () => { window.dispatchEvent(new Event('online')) })
+  expect(screen.getByRole('alert')).toBeInTheDocument()
+  const box = screen.getByLabelText('回答蘇格拉底')
+  expect(box).toHaveValue('這句真的沒送到。')
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出回答' })) })
+  await waitFor(() => expect(ids).toEqual(['id-1', 'id-1']))
+  jest.mocked(crypto.randomUUID).mockRestore()
+})
+
+test('opened over plain http, where crypto.randomUUID does not exist, a message is still sent', async () => {
+  const before = globalThis.crypto
+  Object.defineProperty(globalThis, 'crypto', { configurable: true, value: { getRandomValues: (bytes: Uint8Array) => bytes.fill(7) } })
+  try {
+    const calls = await sendFrom({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': dialogueAttempt,
+      'POST /solo/attempts/attempt-1/send_message': { ...dialogueAttempt, messages: [...dialogueAttempt.messages,
+        { id: 'm-3', scenario_index: 0, role: 'student', text: '區網也要能送。', created_at: 3 }] },
+    }, '區網也要能送。')
+    expect(calls.find(call => call.key.startsWith('POST'))?.body).toEqual({ text: '區網也要能送。', send_id: '07'.repeat(16) })
+    await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue(''))
+    expect(screen.getByText('區網也要能送。', { selector: 'p' })).toBeInTheDocument()
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', { configurable: true, value: before })
+  }
+})
+
+describe('cut off while sending, from every box the student writes in', () => {
+  const down = () => new ApiError(0, 'Network Error')
+  const SAID = '其實我更在意誰該負責。'
+  const student = (extra: Record<string, unknown> = {}) => ({ id: 'm-new', scenario_index: 0, role: 'student', text: SAID, created_at: 9, ...extra })
+  const tutor = (extra: Record<string, unknown> = {}) => ({ id: 'm-reply', scenario_index: 0, role: 'tutor', text: '我收到了。', created_at: 10, ...extra })
+  const talking = { ...reflectingAttempt, state: 'talking_after_summary', final_digest: null, final_status: 'confirmed', available_actions: ['talk_after_summary'],
+    messages: [...reflectingAttempt.messages, { id: 'm-a', scenario_index: 0, role: 'student', text: '再聊一下', created_at: 5, after_summary: true }] }
+
+  /** Sends from the box labelled `label` and loses the connection with the answer; `back` brings it
+   * back, with the attempt as the server has it by then. */
+  async function cutOff(action: string, before: object, stored: object | null, label: string, send: string, open?: () => Promise<void>) {
+    let cut = false
+    let online = true
+    const calls = renderPageWithCalls({
+      'GET /solo/activities/a-1': activity,
+      'GET /solo/attempts/attempt-1': () => { if (!online) throw down(); return cut && stored ? stored : before },
+      [`POST /solo/attempts/attempt-1/${action}`]: () => { cut = true; online = false; throw down() },
+    })
+    await open?.()
+    fireEvent.change(await screen.findByLabelText(label), { target: { value: SAID } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: send })) })
+    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(screen.getByLabelText(label)).toHaveValue(SAID)
+    online = true
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    return calls.filter(call => call.key.startsWith('POST'))
+  }
+  const openRevise = async () => { fireEvent.click(await screen.findByRole('button', { name: '不太對' })) }
+  const revised = { ...reflectingAttempt, final_digest: 'final-digest-2', final_revised: true,
+    messages: [...reflectingAttempt.messages, student({ final_feedback: true })] }
+
+  test('最後統整的修正: arrived, so the form closes and the student chooses again on the new summary', async () => {
+    const posts = await cutOff('continue_reflection', reflectingAttempt, revised, '哪裡不對？寫一句就好', '請蘇格拉底重寫', openRevise)
+    await waitFor(() => expect(screen.queryByLabelText('哪裡不對？寫一句就好')).toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: '對，確認' })).toBeEnabled()
+    expect(screen.getByText(`你說：「${SAID}」`)).toBeInTheDocument()
+    // Turned down again, the form starts empty: the sentence cannot go a second time.
+    await openRevise()
+    expect(screen.getByLabelText('哪裡不對？寫一句就好')).toHaveValue('')
+    expect(posts).toHaveLength(1)
+  })
+
+  test('最後統整的修正: a keyboard user is left on the card, not nowhere', async () => {
+    await cutOff('continue_reflection', reflectingAttempt, revised, '哪裡不對？寫一句就好', '請蘇格拉底重寫', async () => {
+      await openRevise()
+      screen.getByLabelText('哪裡不對？寫一句就好').focus()
+    })
+    await waitFor(() => expect(screen.queryByLabelText('哪裡不對？寫一句就好')).toBeNull())
+    expect(document.getElementById('solo-card')).toHaveFocus()
+  })
+
+  test('最後統整的修正: never arrived, so the form stays open with the sentence', async () => {
+    await cutOff('continue_reflection', reflectingAttempt, null, '哪裡不對？寫一句就好', '請蘇格拉底重寫', openRevise)
+    expect(screen.getByLabelText('哪裡不對？寫一句就好')).toHaveValue(SAID)
+    expect(screen.getByRole('button', { name: '請蘇格拉底重寫' })).toBeEnabled()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
+
+  test('再聊: arrived, so the box is empty', async () => {
+    await cutOff('talk_after_summary', talking,
+      { ...talking, messages: [...talking.messages, student({ after_summary: true }), tutor({ after_summary: true })] }, '你還想聊什麼？', '送出')
+    await waitFor(() => expect(screen.getByLabelText('你還想聊什麼？')).toHaveValue(''))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('不太對後重說: arrived, so the box is empty and the quick option does not carry over', async () => {
+    await cutOff('send_message', revisingAttempt,
+      { ...revisingAttempt, messages: [...revisingAttempt.messages, student(), tutor()] }, '說說哪裡不對', '送出回答', async () => {
+        fireEvent.click(await screen.findByRole('button', { name: '理由不太對' }))
+      })
+    await waitFor(() => expect(screen.getByLabelText('說說哪裡不對')).toHaveValue(''))
+    expect(screen.getByRole('button', { name: '理由不太對' })).toHaveAttribute('aria-pressed', 'false')
   })
 })

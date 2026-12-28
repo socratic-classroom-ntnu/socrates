@@ -12,11 +12,12 @@ function NotificationCard({ item, open }: { item: Notification; open(): void }) 
   const { title, content } = useNotificationText(item)
   const summaryId = useId()
   const unreadId = `${summaryId}-unread`
+  const endedId = item.type === 'activity' && item.ended ? `${summaryId}-ended` : ''
   return <li>
     <Button
       className={styles.card}
       aria-label={t('viewNamed', { title })}
-      aria-describedby={item.read ? summaryId : `${unreadId} ${summaryId}`}
+      aria-describedby={[item.read ? '' : unreadId, endedId, summaryId].filter(Boolean).join(' ')}
       onClick={open}
       data-read={item.read}
     >
@@ -25,7 +26,7 @@ function NotificationCard({ item, open }: { item: Notification; open(): void }) 
           <span className={styles.dot} data-read={item.read}>
             {!item.read && <span className="sr-only" id={unreadId}>{t('unread')}</span>}
           </span>
-          <NoticeLabel type={item.type} />
+          <NoticeLabel item={item} endedId={endedId || undefined} />
           <span className={styles.cardTitle}>{title}</span>
         </span>
         <span className={styles.summary} id={summaryId}>{content}</span>

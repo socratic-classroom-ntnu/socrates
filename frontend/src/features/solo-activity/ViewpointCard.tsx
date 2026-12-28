@@ -4,6 +4,7 @@ import { useShowTitle } from './FinalReview'
 import { lookupText } from './materials/selectedWords'
 import { can, currentScenario, principleKey, type SoloAttemptView } from './soloView'
 import { SummaryRows } from './SummaryRows'
+import { CARD_ID } from './useStepFocus'
 
 type Props = {
   view: SoloAttemptView
@@ -38,7 +39,7 @@ export function ViewpointCard({ view, pending, confirming = false, onConfirm, on
         <p {...lookupText} id="solo-viewpoint-title">{t(capped ? 'viewpoint.cappedTitle' : 'viewpoint.title')}</p>
       </div>
     </article>
-    <section className="solo-viewpoint" aria-labelledby="solo-viewpoint-title">
+    <section id={CARD_ID} tabIndex={-1} className="solo-viewpoint" aria-labelledby="solo-viewpoint-title">
       <SummaryRows summary={summary} />
       {principle && <div className="solo-viewpoint__principle">
         <strong>{t('viewpoint.principle', { principle })}</strong>

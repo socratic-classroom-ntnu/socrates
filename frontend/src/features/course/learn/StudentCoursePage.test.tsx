@@ -186,3 +186,30 @@ test('an empty description and an untranslated name add nothing', async () => {
   expect(screen.queryByText(/^原名/)).toBeNull()
   expect(document.querySelector('.learn-intro')).toBeNull()
 })
+
+test('a machine-translated introduction says so and shows the original', async () => {
+  open({ intro: 'Un curso de ética', original_intro: '倫理課', intro_origin: 'ai', intro_lang: 'es', original_intro_lang: 'zh-Hant' })
+  const intro = await screen.findByText('Un curso de ética')
+  expect(intro).toHaveAttribute('lang', 'es')
+  expect(screen.getByText('機器翻譯')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '看原文' }))
+  expect(screen.getByText('倫理課')).toHaveAttribute('lang', 'zh-Hant')
+  expect(screen.queryByText('Un curso de ética')).toBeNull()
+})
+
+test('cards change section by themselves when an activity opens or ends', async () => {
+  const at = Date.now() / 1000 + 0.3
+  const over = () => Date.now() / 1000 > at
+  mockApi({
+    'GET /courses/c-1?role=student': course,
+    'GET /courses/c-1/activities?role=student': () => ({ role: 'student', items: [
+      { ...card('o1', over() ? 'ended' : 'open', '快到期的'), ends_at: at },
+      { ...card('s1', over() ? 'open' : 'scheduled', '快開始的'), starts_at: at },
+    ] }),
+  })
+  renderAt('/learn/courses/c-1', '/learn/courses/:courseId', <StudentCoursePage />)
+  expect(within(await screen.findByRole('region', { name: '進行中' })).getByText('快到期的')).toBeInTheDocument()
+  expect(within(section('即將開始')).getByText('快開始的')).toBeInTheDocument()
+  expect(await within(section('進行中')).findByText('快開始的', {}, { timeout: 3500 })).toBeInTheDocument()
+  expect(within(section('已結束')).getByText('快到期的')).toBeInTheDocument()
+})

@@ -296,3 +296,17 @@ describe('a private practice activity', () => {
     }
   })
 })
+
+test('an activity that has not opened says when it does, and can be started once it has', async () => {
+  let status = 'scheduled'
+  const starts_at = Date.now() / 1000 + 0.2
+  mockApi({ 'GET /solo/activities/a-1': () => ({ ...activity, status, starts_at, ends_at: starts_at + 86400 }) })
+  renderPage()
+  expect(await screen.findByText('開始時間')).toBeInTheDocument()
+  expect(screen.getByText('時間到就可以開始，不用重新整理。')).toBeInTheDocument()
+  expect(screen.queryByText('活動已結束，可以回頭看自己的記錄，但不能再回答。')).toBeNull()
+  expect(screen.queryByRole('button', { name: '開始對話' })).toBeNull()
+  status = 'open'
+  expect(await screen.findByRole('button', { name: '開始對話' }, { timeout: 3000 })).toBeInTheDocument()
+  expect(screen.queryByText('開始時間')).toBeNull()
+})

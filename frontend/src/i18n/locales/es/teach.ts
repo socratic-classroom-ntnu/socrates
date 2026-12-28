@@ -159,7 +159,7 @@ const teach: Shape<typeof zhHant> = {
     },
     endDialog: {
       title: 'Terminar la actividad antes',
-      body: '¿Terminar «{{title}}» ahora? Después los estudiantes no podrán empezarla. Los PDF y enlaces que haya en «Materiales para el alumnado» se eliminan de forma permanente y no se pueden recuperar.',
+      body: '¿Terminar «{{title}}» ahora? Después los estudiantes no podrán empezarla. Los PDF y enlaces que haya en «Materiales para el alumnado» se eliminan de forma permanente y no se pueden recuperar. Una vez terminada, la actividad no se puede volver a abrir.',
       confirm: 'Terminar actividad',
     },
     cancelDialog: {
@@ -532,7 +532,7 @@ const teach: Shape<typeof zhHant> = {
     view: { open: 'Ver conversación', openFor: 'Ver la conversación de {{name}}', unavailable: 'No se puede ver la conversación' },
     endDialog: {
       title: 'Terminar la actividad antes',
-      body: '¿Terminar «{{title}}» ahora? Después los estudiantes no podrán empezarla. Los PDF y enlaces que haya en «Materiales para el alumnado» se eliminan de forma permanente y no se pueden recuperar.',
+      body: '¿Terminar «{{title}}» ahora? Después los estudiantes no podrán empezarla. Los PDF y enlaces que haya en «Materiales para el alumnado» se eliminan de forma permanente y no se pueden recuperar. Una vez terminada, la actividad no se puede volver a abrir.',
       confirm: 'Terminar actividad',
       cancel: 'Cancelar',
     },

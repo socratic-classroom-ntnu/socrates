@@ -150,7 +150,7 @@ const teach: Shape<typeof zhHant> = {
     },
     endDialog: {
       title: '提前结束活动',
-      body: '确定要提前结束「{{title}}」吗？结束后学生不能再开始。如果放了“给学生看的资料”，里面的 PDF 和链接会永久删除，无法恢复。',
+      body: '确定要提前结束「{{title}}」吗？结束后学生不能再开始。如果放了“给学生看的资料”，里面的 PDF 和链接会永久删除，无法恢复。结束后，这个活动不能再打开。',
       confirm: '确认结束',
     },
     cancelDialog: {
@@ -492,7 +492,7 @@ const teach: Shape<typeof zhHant> = {
     view: { open: '查看对话', openFor: '查看 {{name}} 的对话', unavailable: '无法查看对话' },
     endDialog: {
       title: '提前结束活动',
-      body: '确定要提前结束「{{title}}」吗？结束后学生不能再开始。如果放了“给学生看的资料”，里面的 PDF 和链接会永久删除，无法恢复。',
+      body: '确定要提前结束「{{title}}」吗？结束后学生不能再开始。如果放了“给学生看的资料”，里面的 PDF 和链接会永久删除，无法恢复。结束后，这个活动不能再打开。',
       confirm: '确认结束',
       cancel: '取消',
     },

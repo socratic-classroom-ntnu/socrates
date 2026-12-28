@@ -172,7 +172,7 @@ const teach: Shape<typeof zhHant> = {
     },
     endDialog: {
       title: 'End activity early',
-      body: 'End "{{title}}" now? Students will not be able to start it afterwards. Any PDFs and links in “Materials for students” are permanently deleted and cannot be restored.',
+      body: 'End "{{title}}" now? Students will not be able to start it afterwards. Any PDFs and links in “Materials for students” are permanently deleted and cannot be restored. Once ended, this activity cannot be opened again.',
       confirm: 'End activity',
     },
     cancelDialog: {
@@ -545,7 +545,7 @@ const teach: Shape<typeof zhHant> = {
     view: { open: 'View conversation', openFor: 'View {{name}}’s conversation', unavailable: 'Conversation not available' },
     endDialog: {
       title: 'End activity early',
-      body: 'End "{{title}}" now? Students will not be able to start it afterwards. Any PDFs and links in “Materials for students” are permanently deleted and cannot be restored.',
+      body: 'End "{{title}}" now? Students will not be able to start it afterwards. Any PDFs and links in “Materials for students” are permanently deleted and cannot be restored. Once ended, this activity cannot be opened again.',
       confirm: 'End activity',
       cancel: 'Cancel',
     },

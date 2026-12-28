@@ -1,8 +1,11 @@
 """A course's name and description in other languages."""
 
+import pytest
+
 from app.modules.ai_providers.service import ProviderWait
 from tests.course_management.conftest import switch
 from tests.solo_activity.test_solo_attempts_api import setup
+from tests.translation.fake import rendered
 from tests.translation.helpers import cell, edit, ok, set_locale, translate
 
 
@@ -66,6 +69,36 @@ def test_a_failed_translation_leaves_the_course_as_written(client, ai):
     page = student_page(client, s, course_id)
     assert page["name"] == "科技倫理" and page["original_name"] is None
     assert page["original_intro"] is None and page["intro_origin"] is None
+
+
+def kept(items, target):
+    """The name sent back as it is, the description translated."""
+    return {
+        "items": [
+            {
+                "id": key,
+                "source_language": "en" if key == "name" else "zh-Hant",
+                "text": text if key == "name" else rendered(text, target),
+            }
+            for key, text in items.items()
+        ]
+    }
+
+
+@pytest.mark.parametrize("locale", ["zh-Hant", "zh-Hans"])
+def test_a_short_course_name_kept_as_it_is_does_not_fail(client, ai, locale):
+    """Also the way out of a row that already failed: asking again, no migration."""
+    s, course_id = course_with_intro(client, intro="Weekly dilemmas.")
+    ok(client.patch(f"/api/v2/courses/{course_id}", json={"name": "demo 12/28"}))
+    ai.answers.append(ProviderWait("PROVIDER_HTTP_500", 30))
+    view = ok(translate(client, "courses", course_id, locale))
+    assert cell(view, locale, "name")["status"] == "failed"
+
+    ai.answers.append(kept)
+    view = ok(translate(client, "courses", course_id, locale))
+    assert cell(view, locale, "name")["status"] == "same"
+    assert cell(view, locale, "name")["text"] == ""
+    assert cell(view, locale, "intro")["status"] == "ready"
 
 
 def test_the_teacher_types_one_and_it_is_kept(client, ai):

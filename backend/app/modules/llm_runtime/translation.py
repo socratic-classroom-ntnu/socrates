@@ -54,6 +54,8 @@ class Request:
     texts: dict[str, str]
     messages: list[dict[str, Any]]
     schema: Any
+    # Ids whose text is a name (a course's), which may rightly be the same in another language.
+    names: frozenset[str] = frozenset()
 
 
 def enabled() -> bool:
@@ -99,6 +101,18 @@ def _reads_beside_names(text: str, original: str, locale: str) -> bool:
     return any(c.isalpha() for c in rest) and reads_as(rest, locale)
 
 
+def _numbered_name(text: str) -> bool:
+    """A label such as "PHIL 101" or "demo 12/28": at most 20 characters and two words, with a
+    digit in it and no punctuation or other script."""
+    words = text.split()
+    return (
+        len(text) <= 20
+        and len(words) <= 2
+        and all(_WORD.fullmatch(word) for word in words)
+        and any(c.isdigit() for c in text)
+    )
+
+
 def _han_locale(text: str) -> str:
     hans = not iron_rules.in_locale(text, "zh-Hant") and iron_rules.in_locale(text, "zh-Hans")
     return "zh-Hans" if hans else "zh-Hant"
@@ -131,7 +145,9 @@ def source_locale(reported: str, text: str) -> str:
     return reported.strip()
 
 
-def judge(target: str, original: str, reported: str, translated: str) -> Translated:
+def judge(
+    target: str, original: str, reported: str, translated: str, *, name: bool = False
+) -> Translated:
     source = source_locale(reported, original)
     if source == target and _reads_beside_names(original, original, target):
         return Translated("same")
@@ -145,18 +161,25 @@ def judge(target: str, original: str, reported: str, translated: str) -> Transla
     if text == original.strip() and len(text) <= 20 and _WORD.fullmatch(text):
         return Translated("same")
     if not text or unchanged or not _reads_beside_names(text, original, target):
+        # A numbered name the model left as it was, which the language check cannot tell from an
+        # untranslated text. Only here: a reply that passes the check is kept as before.
+        if name and text == original.strip() and _numbered_name(text):
+            return Translated("same")
         return Translated("failed")
     return Translated("ready", text)
 
 
-def prepare(db: Any, texts: dict[str, str], target: str) -> Request:
-    """``texts`` is id → text; the ids are the caller's own short ones, never database ids."""
+def prepare(
+    db: Any, texts: dict[str, str], target: str, names: frozenset[str] = frozenset()
+) -> Request:
+    """``texts`` is id → text; the ids are the caller's own short ones, never database ids.
+    ``names``: the ids whose text is a name."""
     context = {
         "items": [{"id": key, "text": value} for key, value in texts.items()],
         "output_locale": target,
     }
     messages, schema, _ = compile_program(db, PROGRAM, context)
-    return Request(target, dict(texts), messages, schema)
+    return Request(target, dict(texts), messages, schema, names)
 
 
 def output_tokens(texts: dict[str, str]) -> int:
@@ -214,7 +237,11 @@ async def translate(
                     continue
                 seen.add(item.id)
                 out[item.id] = judge(
-                    request.target, request.texts[item.id], item.source_language, item.text
+                    request.target,
+                    request.texts[item.id],
+                    item.source_language,
+                    item.text,
+                    name=item.id in request.names,
                 )
             missing = {k: v for k, v in missing.items() if out[k].status == "failed"}
             if missing:

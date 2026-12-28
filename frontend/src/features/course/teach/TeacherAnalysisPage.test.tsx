@@ -625,7 +625,7 @@ describe('decision factors: the student’s own position in the middle', () => {
   test.each([
     ['zh-Hant', '最後立場', '目前立場（情境 2 確認）', '情境 2 時改變了立場，更早的理由是改變前說的。'],
     ['zh-Hans', '最后立场', '目前立场（情境 2 确认）', '情境 2 时改变了立场，更早的理由是改变前说的。'],
-    ['en', 'Final position', 'Current position (confirmed in scenario 2)', 'The student changed position in scenario 2; earlier reasons come from before that.'],
+    ['en', 'Final stance', 'Current stance (confirmed in scenario 2)', 'The student changed stance in scenario 2; earlier reasons come from before that.'],
     ['es', 'Postura final', 'Postura actual (confirmada en el escenario 2)', 'Cambió de postura en el escenario 2; las razones anteriores son de antes del cambio.'],
   ] as const)(
     'both labels and the note in every language: %s', async (locale, final, current, note) => {

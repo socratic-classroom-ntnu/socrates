@@ -578,7 +578,7 @@ describe('offline after an answer that took over a second', () => {
     fireEvent.change(screen.getByLabelText(label), { target: { value: '這句很重要' } })
     net.down = true
     fireEvent.click(screen.getByRole('button', { name: send }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(await screen.findByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
     expect(screen.getByLabelText(label)).toHaveValue('這句很重要')
     expect(screen.queryByText('正在想你說的話…')).toBeNull()
   })
@@ -589,7 +589,7 @@ describe('offline after an answer that took over a second', () => {
     const go = await screen.findByRole('button', { name: '繼續' })
     net.down = true
     fireEvent.click(go)
-    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(await screen.findByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
     expect(screen.getByRole('button', { name: '繼續' })).toBeEnabled()
     expect(screen.queryByText('正在想你說的話…')).toBeNull()
   })

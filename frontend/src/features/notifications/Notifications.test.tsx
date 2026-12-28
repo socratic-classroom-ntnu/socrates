@@ -21,7 +21,7 @@ const expiry: Notification = {
 }
 const activity: Notification = {
   id: 'activity:a-1', type: 'activity', title: '', content: '', time: 50, read: true,
-  pop_up: false, course_name: '科技倫理', activity_name: '電車難題', activity_id: 'a-1',
+  pop_up: false, course_name: '科技倫理', activity_name: '電車難題', activity_id: 'a-1', ended: false,
 }
 const desktop = window.matchMedia
 function viewer(role: 'student' | 'teacher' = 'student', verified = true, id = 'account') {
@@ -167,4 +167,15 @@ test('teachers can open the phone page without a phone nav item', async () => {
   render(tree('/notifications'))
   expect(await screen.findByText('目前沒有通知')).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: /通知/ })).not.toBeInTheDocument()
+})
+
+test('a notice of an activity that has ended says so, on the card and in the detail', async () => {
+  jest.mocked(getNotifications).mockResolvedValue([{ ...activity, ended: true } as Notification, { ...activity, id: 'activity:a-2', activity_id: 'a-2' } as Notification])
+  render(tree('/notifications'))
+  const [ended, open] = await screen.findAllByRole('listitem').then(() => within(screen.getByRole('region', { name: '所有通知' })).getAllByRole('listitem'))
+  expect(within(ended).getByText('已結束')).toBeInTheDocument()
+  expect(within(ended).getByRole('button')).toHaveAccessibleDescription(/^已結束/)
+  expect(within(open).queryByText('已結束')).toBeNull()
+  fireEvent.click(within(ended).getByRole('button'))
+  expect(within(screen.getByRole('dialog')).getByText('已結束')).toBeInTheDocument()
 })

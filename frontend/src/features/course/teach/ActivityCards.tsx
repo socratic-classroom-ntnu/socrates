@@ -7,6 +7,7 @@ import { Dialog } from '../../../components/Dialog'
 import { Menu, type MenuItem } from '../../../components/Menu'
 import { errorCode, errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
+import { nextChange } from '../../../shared/useReloadAt'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, Chip, ChipGroup, FormError, iconButtonClass, StatusPill } from '../../../ui'
 import { ActivityCardStats } from './ActivityCardStats'
@@ -33,12 +34,6 @@ const AFTER_CHANGE_MS = 1000
 const CLOCK_BEHIND_MS = 5000
 // setTimeout holds a signed 32-bit delay; a later change is read when the page is opened again.
 const MAX_TIMER_MS = 2 ** 31 - 1
-
-/** When the next card changes by itself: a scheduled one opens, an open one ends (seconds). */
-function nextChange(items: Card[]): number | null {
-  const times = items.flatMap(card => (card.status === 'scheduled' ? card.starts_at : card.status === 'open' ? card.ends_at : null) ?? [])
-  return times.length ? Math.min(...times) : null
-}
 
 /** 連點「確認結束」：第一下關掉視窗，第二下落在視窗後面的卡片上，不該因此跳進別的活動。 */
 function ignoreSecondClick(event: MouseEvent) {

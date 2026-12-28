@@ -367,3 +367,17 @@ describe('an activity that is gone', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('伺服器暫時無法處理，請稍後再試。')
   })
 })
+
+test('when the time runs out on an open page, 提早結束 goes away with the status', async () => {
+  const ends_at = Date.now() / 1000 + 0.3
+  const over = () => Date.now() / 1000 > ends_at
+  mockApi({
+    'GET /auth/me': signedIn,
+    'GET /solo/activities/a-1/progress': () => ({ ...progress, ends_at, status: over() ? 'ended' : 'open' }),
+    'GET /activities/a-1': () => ({ ...activity(over() ? [] : ['end_now']), ends_at }),
+  })
+  renderAt('/teach/activities/a-1', '/teach/activities/:activityId', <TeacherLivePage />)
+  expect(await screen.findByRole('button', { name: '提早結束' })).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('button', { name: '提早結束' })).toBeNull(), { timeout: 3500 })
+  expect(screen.getByText('已結束', { selector: '.pill' })).toBeInTheDocument()
+})

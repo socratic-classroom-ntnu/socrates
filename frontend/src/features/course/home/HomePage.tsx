@@ -7,7 +7,8 @@ import { useResource } from '../../../contract/useResource'
 import { useAuth } from '../../auth/AuthContext'
 import { GuestHomeNotices } from '../../auth/GuestPanels'
 import { accountName } from '../../../shared/accountName'
-import { useIsPhone } from '../../../shared/useIsPhone'
+import { nextChange, useReloadAt } from '../../../shared/useReloadAt'
+import { useIsPhone, useNeedsComputer } from '../../../shared/useIsPhone'
 import { EmptyClassroomIllustration } from '../../../components/EmptyClassroomIllustration'
 import { greetingKey } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
@@ -30,7 +31,8 @@ export function HomePage() {
   const { account } = useAuth()
   const phone = useIsPhone()
   const teacher = account?.account_role === 'teacher'
-  if (teacher && phone) return <TeacherPhoneHome />
+  const needsComputer = useNeedsComputer()
+  if (teacher && needsComputer) return <TeacherPhoneHome />
   return teacher ? <TeacherHome /> : <StudentHome phone={phone} />
 }
 
@@ -46,6 +48,8 @@ function StudentHome({ phone }: { phone: boolean }) {
   const lists = useResource<Lists>('/courses')
   const dialogueGone = useTold()?.dialogueGone
   const data = lists.data
+  // 卡片上的活動到了開始或結束的時間，換成新的狀態
+  useReloadAt(data && nextChange(data.learning.flatMap(course => course.highlight ?? [])), lists.reload)
   return <main className={'home' + (phone ? ' home--phone' : '')}>
     {/* 畫布 M2m：手機的掃描＋代碼列排在問候語下面；電腦版的加入課程在面板標題列右邊（Fizzy 11/16） */}
     <div className="home__head">

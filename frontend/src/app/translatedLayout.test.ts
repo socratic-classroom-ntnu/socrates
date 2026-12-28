@@ -37,8 +37,11 @@ describe('the font order follows the interface language', () => {
 
 test('the live table keeps the student and view columns on screen, and long labels wrap', () => {
   const css = read('styles/teacher-live.css')
-  expect(css).toContain('.live-table .live-table__view { position: sticky; right: 0;')
-  expect(css).toContain('.live-table thead th:first-child, .live-table tbody th { position: sticky; left: 0;')
+  const sticky = '.live-table:is(:lang(en), :lang(es))'
+  expect(css).toContain(`${sticky} :is(thead th:first-child, tbody th, .live-table__view) { position: sticky;`)
+  expect(css).toContain(`${sticky} .live-table__view { right: 0; }`)
+  // 固定欄的底色不能蓋掉需要留意那一列的警示色
+  expect(css).toContain(`${sticky} tbody tr:not(.live-table__attention) {`)
   expect(css).toContain('.live-table:is(:lang(en), :lang(es)) :is(thead th, .live-cell, .tc-mark, .live-time) { white-space: normal; }')
 })
 

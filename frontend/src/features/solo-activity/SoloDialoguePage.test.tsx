@@ -860,7 +860,7 @@ test('after the first answer the scenario board is folded, and a tap opens it', 
 test.each([
   ['429', new ApiError(429, 'RATE_LIMITED'), '操作太頻繁，請稍候再試。'],
   ['409', new ApiError(409, 'SOLO_MESSAGE_LIMIT'), '這個情境的訊息已達上限。'],
-  ['network error', new ApiError(0, 'Network Error'), '操作沒有完成，請稍後再試。'],
+  ['network error', new ApiError(0, 'Network Error'), '連不上伺服器，請檢查網路連線後再試。'],
 ])('failed send keeps the text in the composer: %s', async (_case, error, expectedMessage) => {
   renderPage({
     'GET /solo/activities/a-1': activity,
@@ -1239,7 +1239,7 @@ test('a send that never arrived shows only the error and keeps the text', async 
     'POST /solo/attempts/attempt-1/send_message': () => { throw new ApiError(0, 'Network Error') },
   }, '網路可能剛剛中斷。')
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+  expect(await screen.findByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
   expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(2)
   await waitFor(() => expect(screen.getByLabelText('回答蘇格拉底')).toBeEnabled())
   expect(screen.queryByText('狀態已更新')).toBeNull()
@@ -3378,7 +3378,7 @@ test('cut off right after sending, for a while: once back, the message that arri
     },
     'POST /solo/attempts/attempt-1/send_message': () => { stored = true; online = false; throw down() },
   }, '斷線前其實送到了。')
-  expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+  expect(await screen.findByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
   expect(screen.getByLabelText('回答蘇格拉底')).toHaveValue('斷線前其實送到了。')
 
   online = true
@@ -3426,7 +3426,7 @@ describe('cut off, and the read after it is never answered', () => {
     await pass(200)
     expect(box()).toBeEnabled()
     expect(box()).toHaveValue(SAID)
-    expect(screen.getByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(screen.getByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
     // The request is ended too: unanswered ones would use up the browser's connections.
     const aborted = jest.mocked(api).mock.calls.filter(call => call[3]?.aborted)
     expect(aborted).toHaveLength(1)
@@ -3549,7 +3549,7 @@ describe('cut off while sending, from every box the student writes in', () => {
     await open?.()
     fireEvent.change(await screen.findByLabelText(label), { target: { value: SAID } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: send })) })
-    expect(await screen.findByRole('alert')).toHaveTextContent('操作沒有完成，請稍後再試。')
+    expect(await screen.findByRole('alert')).toHaveTextContent('連不上伺服器，請檢查網路連線後再試。')
     expect(screen.getByLabelText(label)).toHaveValue(SAID)
     online = true
     await act(async () => { window.dispatchEvent(new Event('online')) })

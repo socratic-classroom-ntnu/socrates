@@ -40,6 +40,13 @@ describe('the page', () => {
     expect(within(view).getByRole('link', { name: '回到即時狀況' })).toHaveAttribute('href', '/teach/activities/a-1')
   })
 
+  test('the breadcrumb has the same separator as the other teacher pages', async () => {
+    open(transcript({ attempt: talking() }), 'en')
+    const crumb = within(await page()).getByRole('navigation')
+    await within(crumb).findByText('科技倫理')
+    expect(crumb).toHaveTextContent('My courses / 科技倫理 / 第三週倫理討論 / Live status')
+  })
+
   test('the student is named only in the chat header, never in the page header', async () => {
     open(transcript({ attempt: talking() }))
     const view = await page()
@@ -840,18 +847,31 @@ describe('translating the dialogue', () => {
     expect(calls.filter(call => call.key === POST).map(call => call.body)).toEqual([{ retry: true }])
   })
 
-  test('the row only says it is a machine translation, with nothing to press; with nothing translated there is no row', async () => {
+  test('the eye shows the originals and the translation again, asking nothing; with nothing translated there is no row', async () => {
     let data: Transcript = { ...transcript({ attempt: spanish() }), translations: ready, translation: state({ untranslated_count: 0 }) }
-    open(() => data, 'zh-Hant')
-    const row = (await within(await chat()).findByText('機器翻譯')).parentElement!
-    expect(row).toHaveTextContent(/^機器翻譯$/)
-    expect(row.querySelector('button, details')).toBeNull()
+    const calls = open(() => data, 'zh-Hant')
+    const c = await chat()
+    const before = calls.length
+    const eye = within(c).getByRole('button', { name: '看原文' })
+    expect(eye).toHaveAttribute('aria-pressed', 'false')
+    expect(eye).toHaveAttribute('title', '看原文')
+    fireEvent.click(eye)
+    expect(within(c).getByText('No quiero matar a nadie.')).toHaveAttribute('lang', 'es')
+    expect(within(c).queryByText('我不想害死任何人。')).toBeNull()
+    expect(within(c).queryByText('機器翻譯')).toBeNull()
+    expect(within(c).getByText('原文')).toBeInTheDocument()
+    expect(eye).toHaveAttribute('aria-pressed', 'true')
+    expect(eye).toHaveAttribute('title', '看譯文')
+    fireEvent.click(eye)
+    expect(within(c).getByText('我不想害死任何人。')).not.toHaveAttribute('lang')
+    expect(calls).toHaveLength(before)
     cleanup()
     data = { ...data, translations: {} }
     open(() => data, 'zh-Hant')
-    const c = await chat()
-    expect(within(c).getByText('No quiero matar a nadie.')).toBeInTheDocument()
-    expect(within(c).queryByText('機器翻譯')).toBeNull()
+    const again = await chat()
+    expect(within(again).getByText('No quiero matar a nadie.')).toBeInTheDocument()
+    expect(within(again).queryByText('機器翻譯')).toBeNull()
+    expect(within(again).queryByRole('button', { name: '看原文' })).toBeNull()
   })
 
   test('without an AI connection the original stays and the page says why', async () => {
@@ -920,6 +940,15 @@ describe('translating the dialogue', () => {
     expect(within(await chat()).getByText('失控的電車。')).toBeInTheDocument()
     expect(within(await chat()).queryByText('Un tranvía sin frenos.')).toBeNull()
     expect(calls.filter(call => call.key === POST)).toHaveLength(0)
+  })
+
+  test('a scenario the student read in the teacher’s language is named in that language, as on the board', async () => {
+    const data = attempt({ scenarios: [scenario(0, { text: 'A runaway trolley.', original_text: '失控的電車。', text_lang: 'en', original_lang: 'zh-Hant' })] })
+    open({ ...transcript({ attempt: data }), translations: {}, translation: state({ locale: 'en', untranslated_count: 0 }) }, 'en')
+    const view = await page()
+    expect(await within(view).findByText('A runaway trolley')).toHaveAttribute('lang', 'en')
+    expect(within(view).getByText('A runaway trolley.')).toBeInTheDocument()
+    expect(within(view).queryByText('失控的電車')).toBeNull()
   })
 
   test('confirmed stances on the track are translated', async () => {

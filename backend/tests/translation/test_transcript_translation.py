@@ -278,6 +278,45 @@ def test_a_short_word_or_the_other_script_does_not_light_the_button(client, ai, 
     assert ok(client.get(s["path"]))["translation"]["untranslated_count"] == 0
 
 
+@pytest.mark.parametrize(
+    ("teacher", "said"),
+    [
+        ("en", "No quiero matar a nadie"),
+        ("en", "Salvar a cinco personas"),
+        ("es", "I would pull the lever"),
+    ],
+)
+def test_spanish_and_english_typed_on_the_other_interface_are_asked_once(client, ai, teacher, said):
+    s = spanish_dialogue(
+        client, ai, teacher, teacher, said, {"en": "Why?", "es": "¿Por qué?"}[teacher]
+    )
+    asked = lambda: [text for items, _, _ in ai.calls for text in items.values()].count(said)  # noqa: E731
+    before = ok(client.get(s["path"]))["translation"]["untranslated_count"]
+    # The model says it is in the teacher's language after all: kept, and not asked again.
+    ai.answers.append(
+        lambda items, target: {
+            "items": [
+                {"id": key, "source_language": target, "text": text} for key, text in items.items()
+            ]
+        }
+    )
+    after = ok(press(client, s))
+    assert before >= 1 and asked() == 1
+    assert after["translation"]["untranslated_count"] == 0
+    assert "same" in [row.status for row in stored(s["attempt_id"])]
+    ok(press(client, s))
+    assert asked() == 1
+
+
+@pytest.mark.parametrize("said", ["5", "👍", "...", "OK", "ok!", "AI", "ChatGPT"])
+@pytest.mark.parametrize(("teacher", "student"), [("zh-Hant", "zh-Hans"), ("en", "es")])
+def test_what_has_no_words_to_translate_is_never_sent(client, ai, teacher, student, said):
+    s = spanish_dialogue(client, ai, teacher, student, said)
+    ok(press(client, s))
+    assert said not in [text for items, _, _ in ai.calls for text in items.values()]
+    assert ok(client.get(s["path"]))["translation"]["untranslated_count"] == 0
+
+
 def test_a_tutor_in_the_teachers_own_language_is_not_asked(client, ai):
     s = spanish_dialogue(client, ai, teacher="es")
     ok(press(client, s))

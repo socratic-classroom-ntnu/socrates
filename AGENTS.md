@@ -25,10 +25,13 @@
 | 每個 LLM 呼叫都經過鐵則：`backend/app/modules/llm_runtime/iron_rules.py` 依 L0 路由（`backend/skills/classroom/iron-rules/ROUTER.json`）載入 L1 共通＋該角色的 L2；LLM 功能不得削弱 `docs/IRON-RULES.md` | 學生端的 AI 被帶離題或被改寫角色，課堂就不再是照見自己立場的地方；`backend/tests/classroom/test_iron_rules.py` 列舉所有呼叫點，新呼叫點沒接鐵則會擋 |
 
 **跨語言翻譯例外**：學生的介面語言與老師原文不同時，可以顯示老師情境的譯文。條件：
-1. 譯文只能是 `content_translation` 的機器翻譯、老師的人工校訂，或內建題庫的人工譯文；三者都要忠實於老師原文，不得改寫、摘要、增刪條件或暗示答案。學生閱讀或開始作答時只取已存好的文字，不臨場呼叫 LLM 翻譯或改寫；與原文同語言的學生看逐字原文。
+1. 譯文只能是 `content_translation` 的機器翻譯、老師的人工校訂，或內建題庫的人工譯文；三者都要忠實於老師原文，不得改寫、摘要、增刪條件或暗示答案。學生閱讀或開始作答時只取已存好的文字，不臨場呼叫 LLM 翻譯或改寫（老師的「先試一次」不同，見第 5 點）；與原文同語言的學生看逐字原文。
 2. 畫面標明是譯文（機器翻譯標「機器翻譯」，老師校訂與題庫譯文標「翻譯」），學生隨時可切換看原文。新作答開始時沒有可用的譯文（尚未產生、翻譯失敗或翻譯停用）就用原文；已開始的作答沿用開始時存下的文字，之後修訂譯文或停用翻譯都不改變它。
 3. 老師的原文、content_hash 與鎖定不受譯文影響；老師可以修改譯文，直到有學生用該語言的譯文開始作答。
 4. 學生開始後，他的情境文字固定不變；導師 AI 使用學生實際讀到的那一份，立場歸類使用原文。
+5. 老師「先試一次」時，題目和老師的介面語言不同、又沒有現成的譯文，開始前會臨場用 `content_translation` 翻譯，最多等 15 秒；翻不出來就用原文開始。
+
+**老師端自動翻譯**：老師打開分析頁或學生的對話紀錄時，和老師介面語言不同的文字自動用 `content_translation` 翻成老師的語言，以譯文取代原文並標明「機器翻譯」。原文資料不動，學生看到的也不變。
 
 ## 範本索引
 
@@ -75,7 +78,7 @@
 | **`develop`** | 整合分支。**可以直接推**，但 CI 一樣會跑 |
 | `feature/*` | 較大的改動從 `develop` 開，PR 回 `develop` |
 | `backend/arthur/**` | Arthur 的後端分支，檢查在本機跑（pre-push hook＋本機 CI）。push 與以它為 base 的疊層 PR 不跑 GitHub CI、不建預覽環境；PR 進 `develop` 時照常跑完整 CI |
-| **`develop`／`master`** 的部署 | push 後 CI 綠燈會推 `develop-*`／`master-*` image，Flux 自動部署到 `socrates-dev`／`socrates`（正式）網域。**`master` push 就是上正式**，與 `stage` 一樣要先跟主機擁有者協調資料庫相關的變更 |
+| **`develop`／`master`** 的部署 | `develop` push 後**不等測試**，image 和檢查同時跑，紅燈的版本也會上 `socrates-dev`；`master` 要 CI 綠燈才推 image。`develop-*`／`master-*` image 由 Flux 自動部署到 `socrates-dev`／`socrates`（正式）網域。**`master` push 就是上正式**，與 `stage` 一樣要先跟主機擁有者協調資料庫相關的變更 |
 | **`stage`** | **push 就是部署**：CI 的 `release / build` 推出 `stage-*` image 後，k8s 上的 Flux 會自動換上。需要配合資料庫一起動的版本，push 前先跟主機擁有者協調（`deploy/stage/README.md`〈目前的部署方式〉） |
 
 **推 `develop` 之前請在本機把檢查跑過**（見下方指令）。直接推代表沒有 PR 擋著，

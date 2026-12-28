@@ -10569,10 +10569,14 @@
       },
       "SoloSearchList": {
         "additionalProperties": false,
-        "description": "used: counted searches of this activity; in 我的練習, of every start of this topic.\navailable: whether the AI this activity runs on can search the web now (a course's own\nconnection, or the 系統 AI for 我的練習); False shows why 查一查 cannot be used before the\nstudent types.",
+        "description": "used: counted searches of this activity; in 我的練習, of every start of this topic.\navailable: whether the AI this activity runs on can search the web now (a course's own\nconnection, or the 系統 AI for 我的練習); False shows why 查一查 cannot be used before the\nstudent types.\nended: the activity takes no more searches and reads no more pages; what was found stays\nlisted, with its links.",
         "properties": {
           "available": {
             "title": "Available",
+            "type": "boolean"
+          },
+          "ended": {
+            "title": "Ended",
             "type": "boolean"
           },
           "items": {
@@ -10595,6 +10599,7 @@
           "limit",
           "used",
           "available",
+          "ended",
           "items"
         ],
         "title": "SoloSearchList",
@@ -12557,6 +12562,11 @@
       "TrialStarted": {
         "additionalProperties": false,
         "properties": {
+          "materials_expired": {
+            "default": false,
+            "title": "Materials Expired",
+            "type": "boolean"
+          },
           "resumed": {
             "default": false,
             "title": "Resumed",

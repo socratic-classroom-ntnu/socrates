@@ -1234,7 +1234,8 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
     locale = service._student_locale(account)
     materials = _visible_materials(db, activity.id)
     items = [view(row, locale, materials) for row in rows]
-    if service._ended(activity, at):
+    ended = service._ended(activity, at)
+    if ended:
         # 老師的資料 is deleted when the activity ends: no passage of it is pointed at any more.
         for item in items:
             item["material"] = None
@@ -1242,6 +1243,7 @@ def searches(db: Session, account: Account, activity_id: str, at: float) -> dict
         "limit": SEARCH_LIMIT,
         "used": _used(db, activity, course, account.id, pending=False),
         "available": _can_search(db, course),
+        "ended": ended,
         "items": items,
     }
 

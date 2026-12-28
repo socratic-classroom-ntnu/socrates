@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
@@ -15,7 +15,7 @@ import { StudentAnalysisView } from './analysis/StudentAnalysisView'
 import { currentStudent, StudentPicker } from './analysis/StudentPicker'
 import type { DecisionFactors, Progress } from './analysis/types'
 import { studentName, type T } from './transcript/transcriptText'
-import { anyPending, anyReady, ClassTranslationContext, TranslationBar } from './transcript/translation'
+import { anyPending, anyReady, ClassTranslationContext, Originals, TranslationBar } from './transcript/translation'
 
 const REFRESH_MS = 10_000
 
@@ -35,7 +35,8 @@ export function TeacherAnalysisPage() {
   const names = useMemo(() => new Map(progress.data?.students.map(student => [student.enrollment_id, studentName(t as T, student)])), [progress.data, t])
   const nameOf = useCallback((enrollmentId: string) => names.get(enrollmentId) ?? '', [names])
   // 立場照學生作答的那一版（0 人的也算），不讀草稿：草稿之後可能改過或清掉。每十秒重讀，內容沒變就同一份
-  const read = useMemo(() => factors.data && inTeachersLanguage(factors.data), [factors.data])
+  const [original, setOriginal] = useState(false)
+  const read = useMemo(() => factors.data && (original ? factors.data : inTeachersLanguage(factors.data)), [factors.data, original])
   const space = JSON.stringify(read?.stance_space ?? [])
   const stances = useMemo(() => (JSON.parse(space) as DecisionFactors['stance_space']).map(item => ({ id: item.stance_id, label: item.stance_label })), [space])
 
@@ -61,7 +62,7 @@ export function TeacherAnalysisPage() {
   const words = Object.values(students)
   const state = factors.data.translation
 
-  return <ClassTranslationContext.Provider value={state ? { students, locale: state.locale } : null}><main className="teach-page teacher-live teacher-analysis" data-testid="teacher-analysis-page">
+  return <Originals shown={original}><ClassTranslationContext.Provider value={state && !original ? { students, locale: state.locale } : null}><main className="teach-page teacher-live teacher-analysis" data-testid="teacher-analysis-page">
     <ActivityPageHeader activity={view} current="analysis" onEnded={progress.reload} />
 
     <div className="analysis-toolbar">
@@ -73,15 +74,15 @@ export function TeacherAnalysisPage() {
     </div>
 
     {scope === 'class' && state && <TranslationBar path={`/solo/activities/${view.activity_id}/decision-factors`} state={state}
-      translated={labels.translated || words.some(anyReady)} pending={labels.pending || words.some(anyPending)} reload={factors.reload} />}
+      translated={labels.translated || words.some(anyReady)} pending={labels.pending || words.some(anyPending)} original={original} onOriginal={setOriginal} reload={factors.reload} />}
 
     {scope === 'class'
       ? <ClassAnalysisView factors={read} progress={view} stances={stances} nameOf={nameOf} onOpenStudent={id => go({ view: 'students', student: id, tab: null })} />
       : student
         ? <StudentAnalysisView key={student.enrollment_id} activityId={view.activity_id} student={student} name={nameOf(student.enrollment_id)} hasStances={stances.length > 0} factorName={factorNamer(t, read)}
           scenarios={read.students.find(item => item.enrollment_id === student.enrollment_id)?.scenarios ?? []}
-          labels={labels} reloadLabels={factors.reload}
+          labels={labels} reloadLabels={factors.reload} original={original} onOriginal={setOriginal}
           tab={params.get('tab')} onTab={tab => go({ tab })} />
         : <p>{t('live.empty')}</p>}
-  </main></ClassTranslationContext.Provider>
+  </main></ClassTranslationContext.Provider></Originals>
 }

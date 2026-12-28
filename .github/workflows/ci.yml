@@ -236,14 +236,28 @@ jobs:
           assert all(v['result']=='success' for v in jobs.values())
           PY
   # Every push to stage/develop/master publishes <channel>-<UTC ts>-<sha> images.
+  # develop does not wait for ci-required: its images build alongside the checks
+  # so socrates-dev updates right after a merge. A red ci-required on develop
+  # therefore means that commit is already being deployed there. Every other
+  # channel builds only after ci-required passes. A newer push cancels the older
+  # run (concurrency above), so the newest commit gets the newest timestamp.
   # Flux deploys each channel to its own host (flux-k8s, apps/base/socrates):
   # master -> socrates.driseam.com, stage -> -qa, develop -> -dev.
   # backend/main publishes too, as channel backend-main (a tag cannot hold "/").
   # No real environment follows that prefix; only the standing preview
   # https://preview-backend-main.socrates.driseam.com uses its sha-<sha> tag
   # (flux-k8s apps/base/socrates-preview/branches.yaml).
+  release-develop:
+    if: github.event_name == 'push' && github.ref_name == 'develop'
+    permissions: {contents: read, packages: write}
+    uses: ./.github/workflows/stage-release.yml
+    with:
+      source_sha: '${{ github.sha }}'
+      channel: develop
+      # The frontend job may still be running: build from the committed lock.
+      accepted_lock: false
   release:
-    if: github.event_name == 'push' && contains(fromJSON('["stage","develop","master","backend/main"]'), github.ref_name)
+    if: github.event_name == 'push' && contains(fromJSON('["stage","master","backend/main"]'), github.ref_name)
     needs: [ci-required]
     permissions: {contents: read, packages: write}
     uses: ./.github/workflows/stage-release.yml

@@ -89,14 +89,13 @@ test('a failed read ahead stays quiet and signs nobody out; a page sharing it as
   off?.()
 })
 
-test('pointing at a course reads that course, its activities and then their numbers', async () => {
+test('pointing at a course reads that course and its activities, nothing per activity', async () => {
   prefetchCourse('c-1')
   await flush()
   await answer({ id: 'c-1' })
-  await answer({ items: [{ id: 'a-1', status: 'open' }, { id: 'a-2', status: 'draft' }] })
-  await answer({ summary: {} })
-  expect(sent()).toEqual(['/courses/c-1?role=teacher', '/courses/c-1/activities?role=teacher', '/solo/activities/a-1/progress'])
-  expect(peekResource('/solo/activities/a-1/progress')).toEqual({ summary: {} })
+  await answer({ items: [{ id: 'a-1', status: 'open' }] })
+  expect(sent()).toEqual(['/courses/c-1?role=teacher', '/courses/c-1/activities?role=teacher'])
+  expect(peekResource('/courses/c-1/activities?role=teacher')).toEqual({ items: [{ id: 'a-1', status: 'open' }] })
 })
 
 test('pointing at a link sends everything at once, past the idle queue, and a page change cancels none of it', async () => {

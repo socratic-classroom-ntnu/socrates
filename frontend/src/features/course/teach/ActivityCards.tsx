@@ -221,7 +221,7 @@ export function ActivityCards({
           <span className="activity-card__meta">{meta(card)}</span>
         </div>
         <div className="activity-card__side">
-          <ActivityCardStats activityId={card.id} status={card.status} />
+          <ActivityCardStats enrolled={card.enrolled} started={card.started} done={card.done} />
         </div>
         <div className="activity-card__actions">
           {card.status === 'scheduled' && card.available_actions.includes('start_now') &&

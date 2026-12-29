@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from app.modules.course_management.contracts import (
     ActivityProgressHook,
+    ActivityStatsHook,
     ActivityStatus,
     ActivityTimes,
     TeacherAction,
@@ -521,6 +522,7 @@ def teacher_cards(db, course: Course, at: float, locale: str | None = None) -> l
         titles = translations.only_translated(db, translations.ACTIVITY, "title", originals, locale)
         for card in cards:
             card["translated_title"] = titles.get(card["id"])
+    _add_stats(db, course, cards)
     return sorted(cards, key=lambda card: order[card["id"]])
 
 
@@ -557,6 +559,26 @@ def _add_progress(db, cards: list[dict], account_id: str) -> None:
         for card in cards:
             if card["id"] in begun:
                 card["progress"] = begun[card["id"]]
+
+
+_stats_hooks: list[ActivityStatsHook] = []
+
+
+def register_stats_hook(hook: ActivityStatsHook) -> None:
+    if hook not in _stats_hooks:
+        _stats_hooks.append(hook)
+
+
+def _add_stats(db, course: Course, cards: list[dict]) -> None:
+    """``enrolled``, ``started`` and ``done`` on each open or ended card, read for all at once."""
+    counted = [card for card in cards if card["status"] in ("open", "ended")]
+    if not counted:
+        return
+    ids = [card["id"] for card in counted]
+    for hook in _stats_hooks:
+        stats = hook.stats(db, course.id, course.owner_id, ids)
+        for card in counted:
+            card.update(stats[card["id"]])
 
 
 def student_cards(

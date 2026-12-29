@@ -1372,6 +1372,17 @@
             "title": "Available Actions",
             "type": "array"
           },
+          "done": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done"
+          },
           "ends_at": {
             "anyOf": [
               {
@@ -1382,6 +1393,17 @@
               }
             ],
             "title": "Ends At"
+          },
+          "enrolled": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enrolled"
           },
           "has_unpublished_changes": {
             "title": "Has Unpublished Changes",
@@ -1394,6 +1416,17 @@
           "locked": {
             "title": "Locked",
             "type": "boolean"
+          },
+          "started": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started"
           },
           "starts_at": {
             "anyOf": [

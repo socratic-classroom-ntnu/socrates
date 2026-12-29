@@ -9,12 +9,9 @@
  */
 import { api } from './classroomClient'
 import { handOffResource, keepResource, peekResource, pendingResource, resourceGeneration, trackResource } from './resourceCache'
-import type { components } from './classroomTypes'
 
 type Job = () => Promise<void>
 
-/** 一門課最多先讀幾個活動的統計。 */
-export const PREFETCH_STATS_LIMIT = 8
 /** 滑到連結時讀到的內容，這段時間內開頁不再讀一次。 */
 export const FRESH_MS = 5_000
 
@@ -49,18 +46,16 @@ async function read<T>(path: string, urgent: boolean): Promise<T | undefined> {
 }
 
 /** Queued for the account signed in now: after any clear it is no longer wanted. */
-function job(path: string, after?: (data: unknown) => void, urgent = false): Job {
+function job(path: string, urgent = false): Job {
   const generation = resourceGeneration()
   return async () => {
     if (generation !== resourceGeneration()) return
-    const data = await read(path, urgent)
-    if (data !== undefined && generation === resourceGeneration()) after?.(data)
+    await read(path, urgent)
   }
 }
 
-/** `urgent`: the pointer or the focus is on the link, so these go before what is already queued. */
-function add(jobs: Job[], urgent: boolean): void {
-  queue = urgent ? [...jobs, ...queue] : [...queue, ...jobs]
+function add(jobs: Job[]): void {
+  queue = [...queue, ...jobs]
   void drain()
 }
 
@@ -76,16 +71,12 @@ const PAGE_DATA: Record<string, string[]> = {
 export function prefetchPage(href: string, urgent = false): Promise<void> {
   const paths = PAGE_DATA[href]
   if (!paths) return Promise.resolve()
-  if (urgent) return Promise.all(paths.map(path => job(path, undefined, true)())).then(() => undefined)
-  return new Promise(done => add([...paths.map(path => job(path)), async () => done()], false))
+  if (urgent) return Promise.all(paths.map(path => job(path, true)())).then(() => undefined)
+  return new Promise(done => add([...paths.map(path => job(path)), async () => done()]))
 }
 
-/** 課程頁：課程、活動清單，接著是進行中／已結束活動的統計。只給滑到或聚焦的那一門。 */
+/** 課程頁：課程和活動清單（清單帶著卡片的統計）。只給滑到或聚焦的那一門。 */
 export function prefetchCourse(courseId: string): void {
-  void job(`/courses/${courseId}?role=teacher`, undefined, true)()
-  void job(`/courses/${courseId}/activities?role=teacher`, data => {
-      const cards = (data as components['schemas']['ActivityTeacherList']).items
-      add(cards.filter(card => card.status === 'open' || card.status === 'ended').slice(0, PREFETCH_STATS_LIMIT)
-        .map(card => job(`/solo/activities/${card.id}/progress`)), true)
-  }, true)()
+  void job(`/courses/${courseId}?role=teacher`, true)()
+  void job(`/courses/${courseId}/activities?role=teacher`, true)()
 }

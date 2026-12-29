@@ -18,7 +18,7 @@ const now = Math.floor(Date.now() / 1000)
 type Card = {
   id: string; title: string; status: 'draft' | 'scheduled' | 'open' | 'ended'; locked: boolean
   has_unpublished_changes: boolean; starts_at: number | null; ends_at: number | null
-  available_actions: string[]
+  available_actions: string[]; enrolled?: number | null; started?: number | null; done?: number | null
 }
 function card(id: string, status: Card['status'], extra: Partial<Card> = {}): Card {
   const actions: Record<Card['status'], string[]> = {
@@ -236,47 +236,31 @@ test('scheduled, open and ended cards describe their window', async () => {
   expect(await text('活動ended')).toContain(`${at(e.ends_at, 'weekdayDate')} 結束`)
 })
 
-test('open card shows started and done from progress', async () => {
-  open([card('a', 'open')], {
-    'GET /solo/activities/a/progress': {
-      summary: { enrolled: 35, started: 18, done: 9, unconfirmed_by_question: [4, 8], attention: 2 },
-    },
-  })
+test.each(['open', 'ended'] as const)('%s card shows the numbers the list carries, with no request of its own', async status => {
+  const calls = open([{ ...card('a', status), enrolled: 35, started: 18, done: 9 }])
 
   const article = (await screen.findByText('活動a')).closest('article') as HTMLElement
-  expect(await within(article).findByText('已開始 18／35')).toBeInTheDocument()
+  expect(within(article).getByText('已開始 18／35')).toBeInTheDocument()
   expect(within(article).getByText('完成 9／35')).toBeInTheDocument()
-})
-
-test('ended card shows started and done like an open card', async () => {
-  open([card('a', 'ended')], {
-    'GET /solo/activities/a/progress': {
-      summary: { enrolled: 35, started: 35, done: 32, unconfirmed_by_question: [0, 0], attention: 0 },
-    },
-  })
-
-  const article = (await screen.findByText('活動a')).closest('article') as HTMLElement
-  expect(await within(article).findByText('已開始 35／35')).toBeInTheDocument()
-  expect(within(article).getByText('完成 32／35')).toBeInTheDocument()
-  expect(within(article).queryByText(/改變立場/)).toBeNull()
-})
-
-test('scheduled and draft cards do not fetch progress', async () => {
-  const calls = open([card('scheduled', 'scheduled'), card('draft', 'draft')])
-
-  await screen.findByText('活動scheduled')
-  expect(screen.getByText('活動draft')).toBeInTheDocument()
   expect(calls.some(call => call.key.endsWith('/progress'))).toBe(false)
 })
 
-test('progress failure leaves the card usable', async () => {
-  open([card('a', 'open')], {
-    'GET /solo/activities/a/progress': () => { throw new ApiError(500, 'SERVER_ERROR') },
-  })
+test('ending an activity rereads the list and shows its new numbers', async () => {
+  let ended = false
+  open(() => [{ ...card('a', ended ? 'ended' : 'open'), enrolled: 3, started: ended ? 2 : 1, done: ended ? 1 : 0 }],
+    { 'POST /activities/a/end_now': () => { ended = true; return {} } })
+  expect(await screen.findByText('已開始 1／3')).toBeInTheDocument()
+  fireEvent.click(within(await menuOf('活動a')).getByRole('menuitem', { name: '提早結束' }))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '確認結束' })) })
+  expect(await screen.findByText('已開始 2／3')).toBeInTheDocument()
+  expect(screen.getByText('完成 1／3')).toBeInTheDocument()
+})
 
-  expect(await screen.findByRole('link', { name: '活動a' })).toHaveAttribute('href', '/teach/activities/a')
-  expect(screen.getByRole('button', { name: '「活動a」的更多動作' })).toBeEnabled()
-  expect(screen.queryByRole('alert')).toBeNull()
+test('a card without numbers shows no statistics', async () => {
+  open([{ ...card('scheduled', 'scheduled'), enrolled: null, started: null, done: null }, card('draft', 'draft')])
+
+  await screen.findByText('活動scheduled')
+  expect(document.querySelector('.activity-card-stats')).toBeNull()
 })
 
 test('open activity card uses the muted green border', async () => {

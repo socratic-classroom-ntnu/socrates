@@ -130,6 +130,13 @@ def test_a_bank_item_opens_a_trial_on_its_title_and_scenario(client):
     assert view["attempt"]["scenarios"][0]["text"] == SCENARIO
 
 
+def test_a_title_of_100_letters_is_banked_and_tried(client):
+    teacher(client)
+    title = "t" * 100
+    view = trial(client, started(client, bank_item_id=bank_item(client, title))).json()
+    assert view["title"] == title
+
+
 def test_a_typed_title_and_scenario_open_a_trial_unsaved(client):
     teacher(client)
     view = trial(client, started(client, title=f"  {TITLE} ", scenario=f"\n{SCENARIO}  ")).json()

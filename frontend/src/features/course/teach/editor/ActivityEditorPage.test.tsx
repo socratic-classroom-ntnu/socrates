@@ -562,7 +562,7 @@ describe('question from the URL (題庫 1/3)', () => {
   })
 
   test('?bankItem= fills in the language the bank showed; a title over the limit comes in whole and says so', async () => {
-    const title = 'The friend who never paid back what they borrowed'
+    const title = `The friend who never ${'ever '.repeat(16)}paid back a cent`
     openWith('?bankItem=b-1', { 'GET /teacher-bank/items/b-1': { ...item, translated_title: title, translated_scenario: 'A friend borrowed money.', text_lang: 'en' } })
     await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue(title))
     expect(screen.getByLabelText(/^情境描述/)).toHaveValue('A friend borrowed money.')
@@ -721,6 +721,19 @@ describe('pick a question while creating (題庫 2/3)', () => {
     expect(screen.getByText('41／40 字')).toBeInTheDocument()
     expect(screen.getByText('301／300 字')).toBeInTheDocument()
     expect(screen.getAllByText('超過字數上限，請刪減後再儲存')).toHaveLength(2)
+    await click('儲存至活動列表')
+    expect(calls.filter(call => call.key.startsWith('POST /courses/'))).toEqual([])
+  })
+
+  test('an English title may take 100 characters, one more is refused', async () => {
+    const calls = openNew()
+    await screen.findByLabelText(/^活動名稱/)
+    type('t'.repeat(100), 'Would you?')
+    expect(screen.getByText('100／100 字')).toBeInTheDocument()
+    expect(screen.queryByText('超過字數上限，請刪減後再儲存')).toBeNull()
+    type('t'.repeat(101), 'Would you?')
+    expect(screen.getByText('101／100 字')).toBeInTheDocument()
+    expect(screen.getByText('超過字數上限，請刪減後再儲存')).toBeInTheDocument()
     await click('儲存至活動列表')
     expect(calls.filter(call => call.key.startsWith('POST /courses/'))).toEqual([])
   })

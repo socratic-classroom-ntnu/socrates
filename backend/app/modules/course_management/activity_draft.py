@@ -46,6 +46,7 @@ from app.modules.course_management import draft_materials
 from app.modules.course_management.contracts import (
     ActivityDraftGenerated,
     ActivityDraftSource,
+    title_limit,
 )
 from app.modules.course_management.draft_materials import Material
 from app.modules.identity_access.repositories import Account
@@ -59,7 +60,6 @@ RESEARCH = "activity_research"
 # The solo activity's model role, as for the stance space: the tutor's model reads the question.
 ROLE = "socratic_tutor"
 DEFAULT_LOCALE = "zh-Hant"
-TITLE_LIMIT = 40
 SCENARIO_LIMIT = 300
 # Long enough for a thinking model to finish the JSON (the deployment default is 2048).
 OUTPUT_TOKENS = 8192
@@ -180,8 +180,9 @@ def _with_note(messages: list[dict[str, Any]], note: str) -> list[dict[str, Any]
 
 def _too_long(result: ActivityDraftOutput) -> str:
     over = []
-    if len(result.title) > TITLE_LIMIT:
-        over.append(f"title 寫了 {len(result.title)} 字，上限 {TITLE_LIMIT} 字")
+    limit = title_limit(result.title)
+    if len(result.title) > limit:
+        over.append(f"title 寫了 {len(result.title)} 字，上限 {limit} 字")
     if len(result.scenario) > SCENARIO_LIMIT:
         over.append(f"scenario 寫了 {len(result.scenario)} 字，上限 {SCENARIO_LIMIT} 字")
     return "；".join(over)

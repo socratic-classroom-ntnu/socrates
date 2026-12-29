@@ -202,10 +202,12 @@ export function ActivityCards({
           onClick={() => setParams(key === 'all' ? {} : { filter: key }, { replace: true })}
         >{t(`cards.filters.${key}`)} {count}</Chip>)}
       </ChipGroup>
+      {/* 讀取中的那句放在這一列裡：新的回來、它消失時，下面的卡片不跳動 */}
+      {list.stale && !list.error && <RereadNotice error={null} retry={list.reload} />}
       {canCreate && <NewActivityLink courseId={courseId} />}
     </div>
     {/* 上次讀到的卡片先給看；狀態可能變了，新的回來前只能點進頁面，不能動它 */}
-    {list.stale && <RereadNotice error={list.error} retry={list.reload} />}
+    {Boolean(list.stale && list.error) && <RereadNotice error={list.error} retry={list.reload} />}
     {notice && <FormError role="alert">{notice}</FormError>}
     {shown.length === 0 && <p className="activity-cards__none">{t('cards.noMatch')}</p>}
     <div className="activity-cards__list">

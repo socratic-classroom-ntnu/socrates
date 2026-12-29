@@ -878,11 +878,13 @@ class VoiceRelay:
 
     async def _begin(self, said: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         """Stores the sentence as the student's message. Returns what finish_turn needs (None when
-        no analysis follows) and the view to show first, when a summary was set aside for it."""
+        no analysis follows) and the view: with an analysis, the one to show first when a summary was
+        set aside for it; without one, the attempt with the sentence kept."""
 
         def work(db: Any, account: Account) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-            if voice_turns.keep_words(db, account, self.attempt_id, said, self.clock()):
-                return None, None
+            waiting = voice_turns.keep_words(db, account, self.attempt_id, said, self.clock())
+            if waiting is not None:
+                return None, waiting
             try:
                 view = voice_turns.set_summary_aside(db, account, self.attempt_id, self.clock())
             except DomainError as refused:
@@ -907,18 +909,20 @@ class VoiceRelay:
 
     async def _begin_next(self) -> dict[str, Any] | None:
         """The first waiting sentence's turn has come. Returns the view to show instead of the last
-        analysis' when a summary was set aside for it."""
+        analysis' when a summary was set aside for it, or when sentences were only kept."""
+        kept_view: dict[str, Any] | None = None
         while self.owed:
             exchange = self.owed[0]
             prepared, view = await self._begin(exchange.said)
             if prepared is not None:
                 await self._finish_later(prepared)
                 return view
+            kept_view = view or kept_view
             self.owed.popleft()
             self.due = True
             if exchange.turn is self.turn:
                 self._not_analysed(self.turn)
-        return None
+        return kept_view
 
     async def _finish_later(self, prepared: dict[str, Any]) -> None:
         """Starts the analysis of the first sentence not stored yet."""

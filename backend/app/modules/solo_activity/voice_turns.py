@@ -126,15 +126,28 @@ def set_summary_aside(
     return view
 
 
-def keep_words(db: Any, account: Account, attempt_id: str, said: str, at: float) -> bool:
-    """An attempt waiting for 再試一次 takes no further message: a sentence already said is kept
-    with the others, and the retry answers them together. False when the attempt is not waiting."""
+def keep_words(
+    db: Any, account: Account, attempt_id: str, said: str, at: float
+) -> dict[str, Any] | None:
+    """An attempt waiting for 再試一次, or for a turn started elsewhere (再試一次 under way, another
+    tab), takes no further message: a sentence already said is kept with the others and the next
+    tutor call reads it. Returns the view then, or None when the attempt is not waiting."""
     row = service._locked_attempt(db, account, attempt_id)
-    if row.state != "tutor_unavailable":
-        return False
+    if row.state not in ("tutor_unavailable", "awaiting_tutor"):
+        return None
     service._refuse_if_ended(db, row, at)
     service._add_message(db, row, "student", said, locale=locale_of(account))
-    return True
+    view: dict[str, Any] = service._attempt_view(db, row, at)
+    return view
+
+
+def _add_reply(db: Any, row: Any, heard: str, *args: Any, **kwargs: Any) -> str | None:
+    """What the student heard of a reply, as a tutor message; none when it was talked over before
+    any of its text came."""
+    if not heard.strip():
+        return None
+    service._add_message(db, row, "tutor", heard, *args, **kwargs)
+    return str(_latest(db, row, "tutor").id)
 
 
 async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceStep:
@@ -166,26 +179,23 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
             # heard is kept, and nothing the tutor reported is used.
             new = machine.apply_pulled_back_turn(a, key)
             if new is not None and (called is not None or heard_text.strip()):
-                service._add_message(db, row, "tutor", heard_text)
-                reply_id = _latest(db, row, "tutor").id
+                reply_id = _add_reply(db, row, heard_text)
         else:
             turn = called[0]
             new = service._apply_cited_turn(
                 a, key, turn, prepared["message_texts"], prepared["reason_ids"]
             )
             if new is not None:
-                service._add_message(
+                reply_id = _add_reply(
                     db,
                     row,
-                    "tutor",
                     heard_text,
                     turn.observations.model_dump(),
                     meta={"move": turn.move},
                 )
-                reply_id = _latest(db, row, "tutor").id
                 # Same as a typed turn: the flags go on the student's message and a stated
                 # position is placed in the stance space.
-                service._keep_flags(db, row, turn)
+                service._keep_flags(db, row, turn, prepared["message_texts"])
                 placing = service._prepare_stance(db, row, new, turn, account, prepared["bindings"])
         if new is not None:
             service._store(row, new)

@@ -21,6 +21,15 @@ const common: Shape<typeof zhHant> = {
   select: {
     searching: '搜索中…',
   },
+  modelSelect: {
+    recommended: '推荐模型',
+    effort: '思考强度',
+    effortValue: '思考强度：{{level}}',
+    notAdjustable: '这个模型不能调思考强度',
+    levels: { low: '低', medium: '中', high: '高' },
+    levelNotes: { low: '回复较快、较省', medium: '速度和质量平衡（默认）', high: '想得较久、较贵' },
+    notes: { balanced: '均衡', fastest: '最快、最省', strongest: '能力最强', google: 'Google' },
+  },
   password: {
     show: '显示密码',
     hide: '隐藏密码',

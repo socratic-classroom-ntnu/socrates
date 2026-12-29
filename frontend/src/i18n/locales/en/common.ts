@@ -21,6 +21,15 @@ const common: Shape<typeof zhHant> = {
   select: {
     searching: 'Searching…',
   },
+  modelSelect: {
+    recommended: 'Recommended models',
+    effort: 'Thinking effort',
+    effortValue: 'Thinking effort: {{level}}',
+    notAdjustable: 'This model’s thinking effort can’t be changed',
+    levels: { low: 'Low', medium: 'Medium', high: 'High' },
+    levelNotes: { low: 'Faster, cheaper replies', medium: 'Balances speed and quality (default)', high: 'Thinks longer, costs more' },
+    notes: { balanced: 'Balanced', fastest: 'Fastest and cheapest', strongest: 'Most capable', google: 'Google' },
+  },
   password: {
     show: 'Show password',
     hide: 'Hide password',

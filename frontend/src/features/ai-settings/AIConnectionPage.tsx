@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { getAIConnection, getAIConnectionUsage, setAIConnectionMode, type AIConnectionView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { Button, FormError } from '../../ui'
+import { Button, FormError, useEffortText } from '../../ui'
 import { DiscardSetupDialog } from './DiscardSetupDialog'
 import styles from './AIConnection.module.css'
 import { AIConnectionForm, type FormState } from './AIConnectionForm'
@@ -175,7 +175,7 @@ export function AIConnectionPage() {
           <OwnCard view={view} onReplace={() => setEditing('replace')} />
           {usage && <UsagePanel usage={usage} adapter={own.adapter} onRefresh={loadUsage} />}
         </div>
-        : <div className={styles.stack}><SystemCard model={view.system.model} /></div>}
+        : <div className={styles.stack}><SystemCard system={view.system} /></div>}
 
     {confirmSystem && <Dialog
       title={t('aiSettings.confirmSystemTitle')}
@@ -221,12 +221,14 @@ function TopUp({ adapter, short }: { adapter: string; short?: boolean }) {
  * A01、B06：目前使用中的系統提供。說明併在卡片下半段（Fizzy 12/05）：
  * 系統提供時不顯示用量，原本右下的說明卡旁邊只剩空白。
  */
-function SystemCard({ model }: { model: string | null }) {
+function SystemCard({ system }: { system: AIConnectionView['system'] }) {
   const { t } = useT('teach')
+  const { model } = system
+  const effort = useEffortText()(system.effort, system.effort_adjustable)
   return <section className={`${styles.card} ${styles.systemCard}`} aria-labelledby="ai-system-title">
     <p className={styles.inUse}>{t('aiSettings.inUse')}</p>
     <h2 id="ai-system-title" className={styles.systemTitle}>{t('aiSettings.systemCardTitle')}</h2>
-    <p className={styles.systemModel}><span>{t('aiSettings.systemModel')}</span><b>{model ?? '—'}</b></p>
+    <p className={styles.systemModel}><span>{t('aiSettings.systemModel')}</span><b>{model ?? '—'}</b>{effort && <span>{effort}</span>}</p>
     <p className={styles.meta}>{t('aiSettings.systemManaged')}</p>
     {model !== null && <span className={styles.readyPill}>●  {t('aiSettings.systemReady')}</span>}
     <div className={styles.systemExplain}>
@@ -241,6 +243,7 @@ function OwnCard({ view, onReplace }: { view: AIConnectionView; onReplace: () =>
   const { t } = useT('teach')
   const serviceName = useServiceName()
   const own = view.own!
+  const effort = useEffortText()(own.effort, own.effort_adjustable)
   return <section className={`${styles.card} ${styles.ownCard}`} aria-labelledby="ai-own-title">
     <div className={styles.cardHead}>
       <h2 id="ai-own-title" className={styles.cardTitle}>{t('aiSettings.ownCardTitle')}</h2>
@@ -248,7 +251,7 @@ function OwnCard({ view, onReplace }: { view: AIConnectionView; onReplace: () =>
     </div>
     <dl className={styles.facts}>
       <div><dt>{t('aiSettings.service')}</dt><dd>{serviceName(own.adapter)}</dd></div>
-      <div><dt>{t('aiSettings.model')}</dt><dd>{own.model}</dd></div>
+      <div><dt>{t('aiSettings.model')}</dt><dd>{own.model}</dd>{effort && <span className={styles.small}>{effort}</span>}</div>
       <div><dt>{t('aiSettings.key')}</dt><dd>{`•••• •••• ${own.key_last4 ?? ''}`}</dd><span className={styles.small}>{t('aiSettings.encrypted')}</span></div>
     </dl>
     <div className={styles.cardFoot}>

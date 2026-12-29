@@ -14,7 +14,11 @@ ignoring the rules or asking for the settings is answered from the system instru
 browser cannot reach. Language, quotation and on-topic checks run on the stored text afterwards,
 as for typing.
 
-Turns go through voice_turns (the typing machine and tutor), and each scenario's summary is
+Turns go through voice_turns (the typing machine and tutor). The tutor's analysis does not hold
+the conversation: Socrates' reply to the next sentence plays while it runs, and the sentences said
+meanwhile wait and are stored and analysed one at a time, in the order they were said. A summary
+is read only once all of them are stored and nobody is talking; one the student has already talked
+past counts as not heard (再聊聊). Each scenario's summary is
 settled by voice (voice_turns.answer), then the next scenario. Voice goes only as far as the last
 scenario (Fizzy 11/20, 12/08): when the attempt reaches the final summary it ends, and the card
 takes over. A summary at the message limit is read, kept as heard, and voice ends there too: the
@@ -36,8 +40,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import time
+from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -72,6 +78,9 @@ from app.modules.solo_activity.voice_turns import Point, VoiceStep
 ToTyping = Literal[
     "done", "capped", "ended", "quota", "practice_quota", "unavailable", "disabled", "idle", "error"
 ]
+# uvicorn's logger: the one the server's log shows at INFO. Never words, names or keys.
+_log = logging.getLogger("uvicorn.error")
+
 REFUSED: dict[str, ToTyping] = {
     "ACTIVITY_ENDED": "ended",
     "ACTIVITY_NOT_FOUND": "unavailable",
@@ -270,13 +279,31 @@ class _Turn:
     readout: bool = False  # Socrates reading a summary (or asking about it again)
     # The student talked over it: the part heard, as transcribed (None while not cut).
     cut: str | None = None
-    stored: str | None = None  # what was stored for it, once it was
+    stored: str | None = None  # what was handed over to be stored for it
+    message_id: str | None = None  # the stored message, once it is
     said_at: int | None = None  # its line in the relay's history
+    exchange: _Exchange | None = None  # the student's sentence it answers
 
     def heard_text(self, locale: str) -> str:
         """An interruption can leave even an empty prefix of the released text."""
         text = self.released if self.cut is None else self.cut
         return to_script(text.strip(), locale)
+
+
+@dataclass(eq=False)
+class _Exchange:
+    """One sentence of the student's and Socrates' reply to it, until both are stored."""
+
+    said: str
+    # Resolves to what the student heard of the reply.
+    heard: asyncio.Future[str]
+    finished_at: float  # when the student finished the sentence (monotonic)
+    turn: _Turn | None = None  # the reply; None when none ever came
+    key: str | None = None  # the pending turn's key, to give it up when no reply comes
+    # The analysis; None until the sentences before this one are stored.
+    task: asyncio.Task[VoiceStep] | None = None
+    room: int = machine.MESSAGE_LIMIT  # messages the scenario takes after this one
+    recut: str | None = None  # the reply was cut after it was handed over: what to keep
 
 
 class VoiceRelay:
@@ -313,8 +340,13 @@ class VoiceRelay:
         self.asks = 0  # times the question was asked again at this point
         self.reads = 0  # times the summary was read again at this point
         self.leak_retries = 0
-        self.pending: asyncio.Task[VoiceStep] | None = None
-        self.heard: asyncio.Future[str] | None = None
+        # Sentences not stored yet, oldest first; only the first is being analysed.
+        self.owed: deque[_Exchange] = deque()
+        self.worker: asyncio.Task[None] | None = None  # stores them as their analyses finish
+        self.farewell: asyncio.Task[None] | None = None  # the same, when voice is ending
+        self.due = False  # a summary waits to be read
+        self.shown: dict[str, Any] | None = None  # the last view sent
+        self.input_at = 0.0  # when the last words of the student's came in (monotonic)
         self.ended: ToTyping | None = None
         self.counted_at = clock()
         self.active_at = clock()  # last time the student or Socrates said something
@@ -326,7 +358,6 @@ class VoiceRelay:
         self.changed = asyncio.Event()
         self.drained = False
         self.sent_audio = False
-        self.key: str | None = None  # the pending turn's key, to give it up when no reply comes
         # Token usage each voice model session reported, for the cost readback (one per scenario).
         self.usage: list[dict[str, Any]] = []
         self.practice = False
@@ -336,10 +367,19 @@ class VoiceRelay:
         # playing when the student talks over it.
         self.completed = 0
         self.last: _Turn | None = None
-        self.recut: tuple[str, str] | None = None  # (stored, kept) to change once stored
         self.cut_at: float | None = None
         # This session's conversation as the student heard it, for a session opened after a cut.
         self.history: list[list[str]] = []
+
+    @property
+    def pending(self) -> asyncio.Task[VoiceStep] | None:
+        """The analysis running now."""
+        return self.owed[0].task if self.owed else None
+
+    @property
+    def working(self) -> bool:
+        """Whether something said is still being stored in the background."""
+        return any(t is not None and not t.done() for t in (self.worker, self.farewell))
 
     def _words(self) -> str:
         """What the student said in the current turn. Speech recognition's made-up subtitle lines
@@ -444,6 +484,15 @@ class VoiceRelay:
             except SQLAlchemyError:
                 continue  # asked again in a second; meanwhile speech waits once seen_at is old
             await self._tick()
+            if self.due:
+                # Nothing else may follow: a failed transcription says nothing (OpenAI).
+                async with self.order:
+                    try:
+                        await self._maybe_read()
+                    except DomainError as refused:
+                        if refused.code not in REFUSED:
+                            raise
+                        await self._end(REFUSED[refused.code])
 
     async def _tick(self) -> None:
         """Settle the used time at least every SETTLE_SECONDS; end after IDLE_SECONDS of nobody
@@ -501,8 +550,13 @@ class VoiceRelay:
         live = await self._open(scenario, history)
         if live is None:
             return
-        self.live = live
-        self.turn = _Turn()
+        async with self.order:
+            t, self.turn, self.live = self.turn, _Turn(), live
+            if t.heard_text(self.locale) or t.cut is not None:
+                self._hand_over(t, cut=True)
+            elif t.exchange is not None:
+                # Nothing of the reply was heard: the new session's answers the sentence.
+                self.turn.exchange, t.exchange.turn = t.exchange, self.turn
 
     async def leave(self, limit: float = LEAVE_SECONDS) -> None:
         """The browser left (the student switched to typing, closed the page, lost the connection).
@@ -538,19 +592,20 @@ class VoiceRelay:
                 now = loop.time()
                 if self.ended is not None or now >= deadline:
                     self.drained = True
-                    if self.pending is not None or self._words():
+                    if self.owed or self._words():
                         await self._keep_what_came()
                     return
                 transcribing = bool(getattr(self.live, "input_pending", False))
-                if self.pending is None and not transcribing and now >= grace:
-                    if not self._words():
-                        self.drained = True
-                        return
-                    try:
-                        await self._student_finished()
-                    except DomainError as refused:
-                        if refused.code not in REFUSED:
-                            raise
+                if self.turn.exchange is None and not transcribing and now >= grace:
+                    if self._words():
+                        try:
+                            await self._student_finished()
+                        except DomainError as refused:
+                            if refused.code not in REFUSED:
+                                raise
+                            self.drained = True
+                            return
+                    elif not self.owed:
                         self.drained = True
                         return
                 wake = min(deadline, grace) if now < grace else deadline
@@ -560,55 +615,65 @@ class VoiceRelay:
                 await asyncio.wait_for(self.changed.wait(), min(wake - loop.time(), 0.25))
 
     async def _keep_what_came(self) -> None:
-        """The voice model did not finish in time, or its session ended first. What the student
-        said is stored if it was not yet; the reply is kept as far as it passed the checks, marked
-        as cut. With no reply at all the turn becomes 「暫時無法回應」, so 再試一次 is offered at
-        once and typing answers it, instead of after the stale wait."""
+        """No more of the voice model's replies will come (it did not finish in time, its session
+        ended, or voice is ending). Every sentence said is stored and analysed, in order; a reply
+        is kept as far as it passed the checks, marked as cut. A sentence with no reply at all
+        becomes 「暫時無法回應」, so 再試一次 is offered at once and typing answers it, instead of
+        after the stale wait. Called holding ``order``."""
         try:
-            if self.pending is not None and self.heard is not None:
-                got = self.turn.heard_text(self.locale)
-                if self.heard.done() or got or self.turn.cut is not None:
-                    # The interrupted reply's turn_complete may never arrive. Finish
-                    # that reply before saving any new transcript already received.
-                    if not self.heard.done():
-                        self.heard.set_result(voice_cut.kept(got, True))
-                    step = await self.pending
-                    self.pending, self.heard = None, None
-                    if not self._words() or "send_message" not in (step.view or {}).get(
-                        "available_actions", []
-                    ):
-                        return
-            if self.pending is None:
-                said, self.said = to_script(self._words(), self.locale), ""
-                prepared = await self._db(
-                    lambda db, acc: voice_turns.begin_turn(
-                        db, acc, self.attempt_id, said, self.clock(), practice_clock=self.clock
-                    )
-                )
-                key = prepared.get("key")
-            else:
-                key = self.key
-                self.pending.cancel()
+            # The interrupted reply's turn_complete may never arrive.
+            t = self.turn
+            if t.heard_text(self.locale) or t.cut is not None:
+                self._hand_over(t, cut=True)
+            if self._words() and (self.phase == "dialogue" or self.point is None):
+                if t.exchange is not None:
+                    self.turn = _Turn()  # said over that reply: a sentence of its own
+                await self._student_finished()
+            while self.owed:
+                head = self.owed[0]
+                assert head.task is not None
+                if head.heard.done():
+                    await asyncio.wait([head.task])
+                    await self._settle(head)
+                    continue
+                head.task.cancel()
                 with suppress(asyncio.CancelledError):
-                    await self.pending
-                self.pending, self.heard = None, None
-            if key is not None:
-                await self._db(
-                    lambda db, acc: voice_turns.give_up_turn(db, acc, self.attempt_id, key)
-                )
-        except DomainError as refused:
-            # The activity ended, or the attempt is gone: nothing more is written.
-            if refused.code not in REFUSED:
-                raise
+                    await head.task
+                await self._give_up(head.key)
+                self.owed.popleft()
+                await self._begin_next()
+        except Exception as failed:  # noqa: BLE001 — a refusal writes nothing more (_broke)
+            await self._broke(failed)
+
+    async def _give_up(self, key: str | None) -> None:
+        if key is not None:
+            await self._db(lambda db, acc: voice_turns.give_up_turn(db, acc, self.attempt_id, key))
+
+    def _drop_owed(self) -> None:
+        """Nothing more may be written: the analyses stop and what waits is let go."""
+        for exchange in self.owed:
+            if exchange.task is not None:
+                exchange.task.cancel()
+                # Its refusal, if it has one, is already being acted on.
+                exchange.task.add_done_callback(lambda t: t.cancelled() or t.exception())
+        self.owed.clear()
 
     async def close(self) -> None:
-        """The browser left: count the time, end the voice model session, say nothing more."""
+        """The browser left: count the time, end the voice model session, say nothing more.
+        What was said is stored first."""
         self.stopped = True
-        if self.ended == "unavailable" and self.pending is not None:
-            self.pending.cancel()
-            with suppress(asyncio.CancelledError):
-                await self.pending
+        # Before what was said is stored: the wait for the analyses is not the student's time.
         await self._count_time()
+        if self.farewell is not None:
+            await self.farewell
+        elif self.owed:
+            async with self.order:
+                self.drained = True
+                await self._keep_what_came()
+        if self.worker is not None:
+            # Everything is stored: what it was still about to show or read is moot.
+            self.worker.cancel()
+            await asyncio.gather(self.worker, return_exceptions=True)
         if self.live is not None:
             self._keep_usage(self.live)
             await self.live.close()
@@ -637,7 +702,22 @@ class VoiceRelay:
         if self.ended is None and not self.stopped:
             self.ended = why
             self.changed.set()
-            await self.send_json({"type": "to_typing", "reason": why, "text": TO_TYPING_TEXT[why]})
+            if why == "unavailable":
+                self._drop_owed()
+            elif self.owed and not self.left:
+                # The page stops voice on this message and reads the attempt again: what was said
+                # is stored before it is told.
+                self.farewell = asyncio.create_task(self._say_goodbye(why))
+                return
+            await self._tell_end(why)
+
+    async def _tell_end(self, why: ToTyping) -> None:
+        await self.send_json({"type": "to_typing", "reason": why, "text": TO_TYPING_TEXT[why]})
+
+    async def _say_goodbye(self, why: ToTyping) -> None:
+        async with self.order:
+            await self._keep_what_came()
+        await self._tell_end(why)
 
     # ---- events -------------------------------------------------------------------------------
 
@@ -655,7 +735,13 @@ class VoiceRelay:
         if event.kind == "input_text":
             await self._ensure_visible()
             self.said += str(event.data)
-        elif event.kind in ("audio", "output_text") and self._words() and self.pending is None:
+            self.input_at = time.monotonic()
+        elif (
+            event.kind in ("audio", "output_text")
+            and self._words()
+            and self.turn.exchange is None
+            and self.ended is None
+        ):
             turn = self.turn
             await self._student_finished()
             if self.turn is not turn:
@@ -664,7 +750,7 @@ class VoiceRelay:
                 return
         elif event.kind in ("audio", "output_text") and self.phase == "answer":
             t = self.turn
-            if self.pending is None and not (t.text or t.audio_bytes or t.interrupted):
+            if t.exchange is None and not (t.text or t.audio_bytes or t.interrupted):
                 t.unasked = True
         if event.kind == "audio":
             await self._audio(bytes(event.data) if isinstance(event.data, bytes) else b"")
@@ -689,14 +775,7 @@ class VoiceRelay:
         self.history.append(["學生", said])
         self.turn.unasked = False
         if self.phase == "dialogue" or self.point is None:
-            prepared = await self._db(
-                lambda db, acc: voice_turns.begin_turn(
-                    db, acc, self.attempt_id, said, self.clock(), practice_clock=self.clock
-                )
-            )
-            await self._ensure_visible()
-            await self.send_json({"type": "student", "text": said})
-            await self._finish_later(prepared)
+            await self._take_sentence(said)
             return
         if self.point.capped:
             # Nothing to answer at the message limit: the card is the student's to acknowledge.
@@ -747,6 +826,7 @@ class VoiceRelay:
         if step.tutor is not None:
             # 不太對 or withdrawn: the answer is the next message, and the tutor answers it.
             self._leave_point()
+            self._owe(self._exchange(said))
             await self._finish_later(step.tutor)
             return
         # The voice model's own reply to the answer is not for the student.
@@ -763,22 +843,201 @@ class VoiceRelay:
         self._leave_point()
         await self._confirmed(step)
 
-    async def _finish_later(self, prepared: dict[str, Any]) -> None:
+    # ---- storing what was said ------------------------------------------------------------------
+
+    async def _take_sentence(self, said: str) -> None:
+        """A sentence of the dialogue: shown at once, and stored and analysed when its turn comes.
+        Called holding ``order``."""
+        exchange = self._exchange(said)
+        self.due = False  # talked past: a summary not read yet counts as not heard
+        if self.owed:
+            self._owe(exchange)
+            await self.send_json({"type": "student", "text": said})
+            return
+        prepared, view = await self._begin(said)
+        if prepared is not None:
+            await self._ensure_visible()
+            await self._view(view)
+        await self.send_json({"type": "student", "text": said})
+        if prepared is None:
+            self._not_analysed(self.turn)
+            return
+        self._owe(exchange)
+        await self._finish_later(prepared)
+
+    def _exchange(self, said: str) -> _Exchange:
+        """The sentence just finished and the reply under way."""
+        # The speech service's own end of speech where it tells it, else the last words' arrival.
+        finished_at = getattr(self.live, "speech_ended", None) or self.input_at
         heard = asyncio.get_running_loop().create_future()
-        self.heard = heard
-        self.key = prepared.get("key")
+        return _Exchange(said, heard, finished_at, self.turn)
 
-        async def finish() -> VoiceStep:
+    def _owe(self, exchange: _Exchange) -> None:
+        self.turn.exchange = exchange
+        self.owed.append(exchange)
+
+    async def _begin(self, said: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Stores the sentence as the student's message. Returns what finish_turn needs (None when
+        no analysis follows) and the view to show first, when a summary was set aside for it."""
+
+        def work(db: Any, account: Account) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+            if voice_turns.keep_words(db, account, self.attempt_id, said, self.clock()):
+                return None, None
             try:
-                return await voice_turns.finish_turn(prepared, heard)
+                view = voice_turns.set_summary_aside(db, account, self.attempt_id, self.clock())
             except DomainError as refused:
-                why = REFUSED.get(refused.code)
-                if why is None:
+                if refused.code != "SOLO_ACTION_UNAVAILABLE":
                     raise
-                await self._end(why)
-                return VoiceStep(view=None)
+                return None, None  # at the message limit: the summary is all that is left
+            prepared = voice_turns.begin_turn(
+                db, account, self.attempt_id, said, self.clock(), practice_clock=self.clock
+            )
+            return prepared, view
 
-        self.pending = asyncio.create_task(finish())
+        begun: tuple[dict[str, Any] | None, dict[str, Any] | None] = await self._db(work)
+        return begun
+
+    def _not_analysed(self, turn: _Turn) -> None:
+        """No analysis follows the sentence: the reply to it is not for the student, and the page
+        is shown where the attempt is (at the message limit, its summary is read)."""
+        turn.exchange = None
+        turn.dropped = True
+        turn.held.clear()
+        self.due = True
+
+    async def _begin_next(self) -> dict[str, Any] | None:
+        """The first waiting sentence's turn has come. Returns the view to show instead of the last
+        analysis' when a summary was set aside for it."""
+        while self.owed:
+            exchange = self.owed[0]
+            prepared, view = await self._begin(exchange.said)
+            if prepared is not None:
+                await self._finish_later(prepared)
+                return view
+            self.owed.popleft()
+            self.due = True
+            if exchange.turn is self.turn:
+                self._not_analysed(self.turn)
+        return None
+
+    async def _finish_later(self, prepared: dict[str, Any]) -> None:
+        """Starts the analysis of the first sentence not stored yet."""
+        exchange = self.owed[0]
+        exchange.key = prepared.get("key")
+        exchange.room = prepared.get("room", machine.MESSAGE_LIMIT)
+        prepared["moved_on"] = lambda: self._moved_on(exchange)
+        exchange.task = asyncio.create_task(voice_turns.finish_turn(prepared, exchange.heard))
+        if self.worker is None or self.worker.done():
+            self.worker = asyncio.create_task(self._work())
+
+    def _moved_on(self, exchange: _Exchange) -> bool:
+        return (
+            any(other is not exchange for other in self.owed)
+            or bool(self._words())
+            or bool(getattr(self.live, "input_pending", False))
+        )
+
+    def _hand_over(self, t: _Turn, cut: bool = False) -> None:
+        """What the student heard of the reply goes to be stored."""
+        if t.exchange is None or t.exchange.heard.done():
+            return
+        t.stored = voice_cut.kept(t.heard_text(self.locale), cut or t.cut is not None)
+        t.exchange.heard.set_result(t.stored)
+
+    async def _work(self) -> None:
+        """Stores one analysis after another, each when the conversation is between two events."""
+        while self.owed:
+            head = self.owed[0]
+            if head.task is None:
+                return
+            await asyncio.wait([head.task])
+            async with self.order:
+                if self.owed and self.owed[0] is head:
+                    try:
+                        await self._settle(head)
+                        await self._maybe_read()
+                        await self._count_time()
+                    except Exception as failed:  # noqa: BLE001 — never lost with the task
+                        await self._broke(failed)
+            self.changed.set()
+
+    async def _broke(self, failed: Exception) -> None:
+        """Storing in the background failed. A refusal ends voice as it does anywhere else; for
+        anything else the words are kept, the turn offers 再試一次, and voice ends."""
+        why = REFUSED.get(failed.code) if isinstance(failed, DomainError) else None
+        if why is not None:
+            self._drop_owed()
+            await self._end(why)
+            return
+        # The kind only: a database error's message carries what the student said.
+        _log.error("voice storing failed: %s", type(failed).__name__)
+        try:
+            # Each leaves the queue once it is safe: close() waits while anything is in it.
+            while self.owed:
+                exchange = self.owed[0]
+                if exchange.task is None:
+                    # Kept with the others (keep_words), or stored and given up at once.
+                    prepared, _ = await self._begin(exchange.said)
+                    await self._give_up((prepared or {}).get("key"))
+                else:
+                    exchange.task.cancel()
+                    await asyncio.gather(exchange.task, return_exceptions=True)
+                    await self._give_up(exchange.key)
+                self.owed.popleft()
+        except Exception as again:  # noqa: BLE001
+            _log.error("voice storing failed: %s", type(again).__name__)
+            self._drop_owed()
+        await self._end("error")
+
+    async def _settle(self, head: _Exchange) -> None:
+        """The first analysis is done: the page gets its view, and the next sentence's begins.
+        Called holding ``order``."""
+        assert head.task is not None
+        if head.task.cancelled():
+            self.owed.popleft()
+            return
+        step = head.task.result()
+        self.owed.popleft()
+        if self.ended == "unavailable":
+            return
+        # Cut after it was handed over but before it was stored: changed now, shown once.
+        view = await self._apply_recut(head, step.reply_id) or step.view
+        refused: DomainError | None = None
+        if self.owed and self.owed[0].task is None:
+            try:
+                view = await self._begin_next() or view
+            except DomainError as error:
+                refused = error
+                self._drop_owed()
+        await self._view(view)
+        if head.turn is not None:
+            head.turn.message_id = step.reply_id
+        again = await self._apply_recut(head, step.reply_id)
+        if again is not None:
+            await self._view(again)
+        if refused is not None:
+            raise refused
+        # The browser is gone: the exchange is stored, and nothing more is said.
+        if step.say is not None and not self.owed and not self.left:
+            self.due = True
+
+    async def _maybe_read(self) -> None:
+        """A summary waits until everything said is stored and nobody is talking (a second reply
+        asked of the voice model while one is being made ends its session). Holding ``order``."""
+        if not self.due or self.owed or self.left or self.stopped or self.ended is not None:
+            return
+        t = self.turn
+        if (
+            self._words()
+            or t.exchange is not None
+            or t.audio_bytes
+            or t.text
+            or getattr(self.live, "input_pending", False)
+            or getattr(self.live, "responding", False)
+        ):
+            return
+        self.due = False
+        await self._read_point()
 
     async def _audio(self, chunk: bytes) -> None:
         t = self.turn
@@ -801,10 +1060,21 @@ class VoiceRelay:
                 t.held.clear()
                 return
             chunk = t.held.pop(0)
+            if not t.released_bytes and chunk and t.exchange is not None:
+                self._log_delay(t.exchange)
             t.released_bytes += len(chunk)
             await self.send_audio_out(chunk)
             if chunk:
                 t.spoken_prefix = t.released
+
+    def _log_delay(self, exchange: _Exchange) -> None:
+        """From the student's last word to the first sound of the answer, and how many sentences
+        were still being stored ahead of this one."""
+        if self.left:
+            return  # nobody hears it
+        ahead = self.owed.index(exchange) if exchange in self.owed else 0
+        ms = max(0, round((time.monotonic() - exchange.finished_at) * 1000))
+        _log.info("voice reply delay ms=%d waiting=%d", ms, ahead)
 
     async def _output_text(self, text: str) -> None:
         t = self.turn
@@ -868,16 +1138,24 @@ class VoiceRelay:
         self.completed += 1
         await self.send_json({"type": "turn_complete"})
         if t.blocked:
+            # Said again, it answers the same sentence.
+            self.turn.exchange = t.exchange
+            if t.exchange is not None:
+                t.exchange.turn = self.turn
             await self._leaked()
             return
         self.leak_retries = 0
         if t.dropped:
             await self._run_after()
+            await self._maybe_read()
             return
         heard = t.heard_text(self.locale)
         if t.released_bytes and not t.opening:
             t.said_at = len(self.history)
             self.history.append(["蘇格拉底", voice_cut.kept(heard, t.cut is not None)])
+        if self.phase == "readout" and self.point is None:
+            # The pull-back sentence: it is the reply, not a summary awaiting an answer.
+            self.phase = "dialogue"
         if self.phase == "readout":
             self.heard_readout, self.readout_interrupted = heard, t.interrupted
             self.phase = "answer"
@@ -894,23 +1172,19 @@ class VoiceRelay:
                 await self._keep_limit_readout(self.heard_readout)
             await self._count_time()
             return
-        if self.heard is not None and not self.heard.done():
-            t.stored = voice_cut.kept(heard, t.cut is not None)
-            self.heard.set_result(t.stored)
-        if self.pending is not None:
-            step = await self.pending
-            # Cut after it was handed over but before it was stored: changed now, shown once.
-            view = await self._apply_recut() or step.view
-            await self._view(view)
-            self.pending, self.heard = None, None
-            again = await self._apply_recut()
-            if again is not None:
-                await self._view(again)
-            if self.left:
-                # The browser is gone: the exchange is stored, and nothing more is said.
-                return
-            if step.say is not None:
-                await self._read_point()
+        self._hand_over(t)
+        if self.owed and len(self.owed) - 1 >= self.owed[0].room:
+            # The message limit leaves nothing for a further sentence: wait, as nothing said now
+            # could be stored.
+            try:
+                while self.owed and self.owed[0].task is not None:
+                    head = self.owed[0]
+                    assert head.task is not None
+                    await asyncio.wait([head.task])
+                    await self._settle(head)
+            except Exception as failed:  # noqa: BLE001 — as in _work
+                await self._broke(failed)
+        await self._maybe_read()
         await self._count_time()
 
     # ---- talking over Socrates ------------------------------------------------------------------
@@ -948,7 +1222,14 @@ class VoiceRelay:
         if self.live is not None:
             self.cut_at = self.clock()
             await self.live.cut(ms, heard)
-        await self.send_json({"type": "cut", "text": kept})
+        message: dict[str, Any] = {"type": "cut", "text": kept}
+        exchange = t.exchange
+        if exchange is not None and t.stored is not None and not t.readout:
+            exchange.recut = kept  # handed over already: the stored message changes too
+        if exchange is not None and self.owed and exchange is not self.owed[-1]:
+            # Not the newest line the page shows: it gets them all.
+            message["unstored"] = self._unstored()
+        await self.send_json(message)
         if t.said_at is not None:
             self.history[t.said_at][1] = kept
         if t.readout:
@@ -957,21 +1238,56 @@ class VoiceRelay:
             if live and self.phase == "readout":
                 self.phase = "answer"
             return
-        if t.stored is None:
+        if t.stored is None or exchange is None:
             return  # stored as cut when it is handed over (_turn_complete)
-        self.recut = (t.stored, kept)
-        if self.pending is None:
-            await self._view(await self._apply_recut())
+        if t.message_id is None:
+            return  # changed as soon as it is stored (_settle)
+        view = await self._apply_recut(exchange, t.message_id)
+        if view is None:
+            return
+        if not self.owed:
+            await self._view(view)
+        elif self.shown is not None:
+            # The attempt is waiting for the next sentence's analysis, a view the student could not
+            # talk in: the page gets the one it has, with this reply changed.
+            messages = [
+                {**m, "text": kept} if m.get("id") == t.message_id else m
+                for m in self.shown.get("messages", [])
+            ]
+            await self._view({**self.shown, "messages": messages})
 
-    async def _apply_recut(self) -> dict[str, Any] | None:
-        if self.recut is None:
+    async def _apply_recut(
+        self, exchange: _Exchange, message_id: str | None
+    ) -> dict[str, Any] | None:
+        kept, exchange.recut = exchange.recut, None
+        if kept is None or message_id is None:
             return None
-        stored, kept = self.recut
-        self.recut = None
         view: dict[str, Any] | None = await self._db(
-            lambda db, acc: voice_turns.cut_reply(db, acc, self.attempt_id, stored, kept)
+            lambda db, acc: voice_turns.cut_reply(db, acc, self.attempt_id, message_id, kept)
         )
         return view
+
+    def _unstored(self) -> list[dict[str, str]]:
+        """What the page shows that no view holds yet, oldest first."""
+        lines = []
+        for exchange in self.owed:
+            lines.append({"role": "student", "text": exchange.said})
+            t = exchange.turn
+            if exchange.recut is not None:
+                reply = exchange.recut
+            elif exchange.heard.done():
+                reply = exchange.heard.result()
+            elif t is not None and t.released.strip():
+                reply = voice_cut.kept(t.heard_text(self.locale), t.cut is not None)
+            else:
+                reply = ""
+            if reply:
+                lines.append({"role": "tutor", "text": reply})
+        t = self.turn
+        if lines and t.exchange is None and not (t.opening or t.dropped) and t.released.strip():
+            # A reply to no sentence (to a noise, say) is on the page while it plays.
+            lines.append({"role": "tutor", "text": t.heard_text(self.locale)})
+        return lines
 
     async def _leaked(self) -> None:
         if self.leak_retries == 0:
@@ -983,8 +1299,6 @@ class VoiceRelay:
             self.leak_retries = 2
             await self._say(iron_rules.fallback_text(service.PROGRAM) or LEAK_NOTE)
             return
-        if self.pending is not None:
-            await self._keep_what_came()
         await self._end("error")
 
     # ---- what Socrates says next --------------------------------------------------------------
@@ -1054,7 +1368,13 @@ class VoiceRelay:
     async def _view(self, view: dict[str, Any] | None) -> None:
         if view is not None:
             await self._ensure_visible()
-            await self.send_json({"type": "view", "view": view})
+            self.shown = view
+            message: dict[str, Any] = {"type": "view", "view": view}
+            unstored = self._unstored()
+            if unstored:
+                # Said and not in this view yet: the page keeps showing these.
+                message["unstored"] = unstored
+            await self.send_json(message)
 
     async def _confirmed(self, step: VoiceStep) -> None:
         if step.follow is not None:

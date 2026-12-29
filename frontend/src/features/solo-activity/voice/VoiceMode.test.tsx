@@ -430,6 +430,42 @@ describe('聊天室先顯示說過的話（不等 tutor 分析）', () => {
     ])
   })
 
+  it('上一句分析完時下一句已經在講：view 換掉存好的，還沒存的話留著、字幕接著長', async () => {
+    const { socket, onView, last } = await startWithSaid()
+    act(() => {
+      socket.receive({ type: 'student', text: '我不拉' })
+      socket.receive({ type: 'caption', text: '為什麼不拉？' })
+      socket.receive({ type: 'turn_complete' })
+      socket.receive({ type: 'student', text: '因為是我害的' })
+      socket.receive({ type: 'caption', text: '你說的害是什麼？' })
+    })
+    const unstored = [{ role: 'student', text: '因為是我害的' }, { role: 'tutor', text: '你說的害是什麼？' }]
+    act(() => { socket.receive({ type: 'view', view: { ...base, state: 'in_dialogue' }, unstored }) })
+    expect(onView).toHaveBeenCalled()
+    expect(last()).toEqual(unstored)
+    act(() => { socket.receive({ type: 'caption', text: '你說的害是什麼？跟開關有關嗎？' }) })
+    expect(last()).toEqual([unstored[0], { role: 'tutor', text: '你說的害是什麼？跟開關有關嗎？' }])
+    act(() => { socket.receive({ type: 'view', view: { ...base, state: 'in_dialogue' } }) })
+    expect(last()).toEqual([])
+  })
+
+  it('插話打斷的不是最新那一行時，照後端給的清單換，不改到別句', async () => {
+    const { socket, last } = await startWithSaid()
+    act(() => {
+      socket.receive({ type: 'student', text: '我不拉' })
+      socket.receive({ type: 'caption', text: '為什麼不拉？是因為主動嗎？' })
+      socket.receive({ type: 'turn_complete' })
+      socket.receive({ type: 'student', text: '等一下' })
+      socket.receive({ type: 'caption', text: '好，你說。' })
+    })
+    const unstored = [
+      { role: 'student', text: '我不拉' }, { role: 'tutor', text: '為什麼不拉⋯' },
+      { role: 'student', text: '等一下' }, { role: 'tutor', text: '好，你說。' },
+    ]
+    act(() => { socket.receive({ type: 'cut', text: '為什麼不拉⋯', unstored }) })
+    expect(last()).toEqual(unstored)
+  })
+
   // 後端會把進行中的這一輪跑完再存（整句），所以切換時畫面上的話不能先消失。
   function leavingVoice() {
     const onSaid = jest.fn<void, [Said]>()
@@ -482,6 +518,31 @@ describe('聊天室先顯示說過的話（不等 tutor 分析）', () => {
     expect(last()).toEqual([{ role: 'tutor', text: '為什麼不拉？' }])
     // 整句存好了：留著的半句收掉，不會出現兩次。
     act(() => { show({ ...base, messages: stored('我不拉', '為什麼不拉？是因為後果嗎？') } as SoloAttemptView) })
+    expect(last()).toEqual([])
+  })
+
+  it('連講兩句就切換：一次存一輪，讀到哪句才收哪句，還沒存的不消失', async () => {
+    const { last, show } = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    act(() => {
+      socket.receive({ type: 'student', text: '對' })
+      socket.receive({ type: 'caption', text: '為什麼？' })
+      socket.receive({ type: 'turn_complete' })
+      socket.receive({ type: 'student', text: '對' })
+      socket.receive({ type: 'caption', text: '能多說一點嗎？' })
+    })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    const second = [{ role: 'student', text: '對' }, { role: 'tutor', text: '能多說一點嗎？' }]
+    act(() => { show({ ...base, messages: stored('對', '為什麼？') } as SoloAttemptView) })
+    expect(last()).toEqual(second)
+    // 同一份再讀到一次：已經收過的訊息不會再收掉一句一樣的話。
+    act(() => { show({ ...base, state: 'awaiting_tutor', available_actions: [], messages: stored('對', '為什麼？') } as SoloAttemptView) })
+    expect(last()).toEqual(second)
+    act(() => { show({ ...base, state: 'awaiting_tutor', available_actions: [], messages: stored('對', '為什麼？', '對') } as SoloAttemptView) })
+    expect(last()).toEqual([second[1]])
+    act(() => { show({ ...base, messages: stored('對', '為什麼？', '對', '能多說一點嗎？') } as SoloAttemptView) })
     expect(last()).toEqual([])
   })
 

@@ -259,6 +259,24 @@ def test_a_failed_transcript_still_lets_the_answer_through():
 # ---- 打斷 ------------------------------------------------------------------------------------
 
 
+def test_a_response_being_made_and_the_end_of_speech_are_told_to_the_relay():
+    """The relay asks for nothing to be read while a response is being made (OpenAI answers a
+    second one with an error, which ends the session), and times its replies from the end of
+    speech."""
+    session, _, _ = opened([])
+
+    async def run():
+        assert not session.responding and session.speech_ended is None
+        await session._on({"type": "input_audio_buffer.committed", "item_id": "item_s"})
+        assert session.speech_ended is not None
+        await session._on({"type": "response.created"})
+        assert session.responding
+        await session._on({"type": "response.done", "response": {"status": "completed"}})
+        assert not session.responding
+
+    asyncio.run(run())
+
+
 # Two seconds of audio (24 kHz PCM16 = 48 bytes per ms) released, then the student talks.
 ANSWER = [
     {"type": "response.output_item.added", "item": {"id": "item_a", "type": "message"}},

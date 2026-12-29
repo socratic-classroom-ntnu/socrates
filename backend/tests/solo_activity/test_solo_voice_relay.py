@@ -118,15 +118,24 @@ def socrates_says(text, audio=b"\x01\x02"):
 
 
 async def play(h, *events):
+    live = h.live
+
+    async def taken_in():
+        # Let the relay take everything in, including the database work it does in threads, and
+        # what it stores behind the conversation.
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if live.queue.empty() and not h.relay.working:
+                await asyncio.sleep(0.05)
+                if live.queue.empty() and not h.relay.working:
+                    return
+
     for event in events:
-        await h.live.queue.put(event)
-    # Let the relay take everything in, including the database work it does in threads.
-    for _ in range(200):
-        await asyncio.sleep(0.01)
-        if h.live.queue.empty() and (h.relay.pending is None or h.relay.pending.done()):
-            await asyncio.sleep(0.05)
-            if h.live.queue.empty():
-                return
+        await live.queue.put(event)
+        # The voice model reads a summary only once it is asked to, after the reply is stored.
+        if event.kind == "turn_complete":
+            await taken_in()
+    await taken_in()
 
 
 async def said(h, text):

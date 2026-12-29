@@ -8,15 +8,16 @@ export type VoiceStatus = 'off' | 'connecting' | 'listening' | 'thinking' | 'spe
 /** ``forbidden``: refused for good (4403); ``unavailable``: not at this moment of the attempt (4409). */
 export type VoiceError = 'micDenied' | 'micLost' | 'unsupported' | 'forbidden' | 'unavailable' | 'service'
 export type VoiceEnd = { reason: string; text: string }
-/** What was said since the last view, in order: shown in the chat before the backend stores it. */
+/** What was said and no view holds yet, in order: shown in the chat before the backend stores it. */
 export type VoiceSaid = { role: 'student' | 'tutor'; text: string }[]
 
 type ServerMessage =
   | { type: 'caption'; text: string; opening?: boolean }
   | { type: 'student'; text: string }
-  | { type: 'view'; view: SoloAttemptView }
+  // ``unstored``: said already and not in this view (the tutor is still analysing an earlier turn).
+  | { type: 'view'; view: SoloAttemptView; unstored?: VoiceSaid }
   | { type: 'interrupted' }
-  | { type: 'cut'; text: string }
+  | { type: 'cut'; text: string; unstored?: VoiceSaid }
   | { type: 'turn_complete' }
   | { type: 'to_typing'; reason: string; text: string }
 
@@ -63,15 +64,32 @@ export function micAllowed(view: SoloAttemptView): boolean {
   return SPOKEN_ACTIONS.some(action => can(view, action))
 }
 
+// A reply left half said is stored whole, one cut short ends in ⋯.
+const bare = (text: string) => text.replace(/⋯+$/, '')
+
+/** The kept lines an attempt read again does not hold yet: each newly stored message takes the
+ * first line of its side that begins it, or that it begins. */
+function notStored(lines: VoiceSaid, stored: SoloAttemptView['messages']): VoiceSaid {
+  const rest = [...lines]
+  for (const message of stored) {
+    const text = bare(message.text)
+    const at = rest.findIndex(line => line.role === message.role
+      && (text.startsWith(bare(line.text)) || bare(line.text).startsWith(text)))
+    if (at >= 0) rest.splice(at, 1)
+  }
+  return rest
+}
+
 /**
- * ``onSaid`` gets what was said since the last view: the student's line as soon as it is heard, and
+ * ``onSaid`` gets what was said and is not stored yet: the student's line as soon as it is heard, and
  * Socrates' reply sentence by sentence as it passes the checks (the full-screen caption). The backend
- * stores the same words, but only once the tutor has analysed the turn (3–14 s); the next view
- * replaces them, in the same update, with the stored messages.
+ * stores the same words once the tutor has analysed the turn (3–14 s), one turn after another, while
+ * the conversation goes on: each view replaces, in the same update, the lines it now holds with the
+ * stored messages, and keeps the ones it says are not stored yet (``unstored``).
  *
  * Leaving voice (切換回文字模式, or a lost connection) does not end an exchange under way: the
  * backend finishes it and stores Socrates' whole reply. So the lines said stay on the page, and
- * ``onLeft`` asks the page to read the attempt again; they go when it shows the stored messages.
+ * ``onLeft`` asks the page to read the attempt again; each goes when it shows the stored message.
  */
 export function useSoloVoice(
   view: SoloAttemptView,
@@ -108,8 +126,8 @@ export function useSoloVoice(
   const said = useRef<VoiceSaid>([])
   // Voice was left with lines not stored yet: how many stored messages the page showed then.
   const leftWith = useRef<number | null>(null)
-  const stored = useRef(view.messages.length)
-  stored.current = view.messages.length
+  const messages = useRef(view.messages)
+  messages.current = view.messages
   const replyOwed = useRef(false)
   replyOwed.current = view.state === 'awaiting_tutor'
   // Whether Socrates' current reply is still being said: its captions grow one item, a new reply starts another.
@@ -225,7 +243,7 @@ export function useSoloVoice(
       publish([])
     } else if (said.current.length > 0) {
       // An exchange is under way: its lines stay until the attempt read again shows them stored.
-      leftWith.current = stored.current
+      leftWith.current = messages.current.length
     }
     if (view) viewRef.current(view)
     else if (keep) recover(Date.now() + RECOVERY_MS, ws?.readyState === WebSocket.OPEN ? ws : null)
@@ -260,19 +278,21 @@ export function useSoloVoice(
   }, [exitKey, recover, shut])
 
   // The attempt read again after voice was left: the stored messages take the kept lines' place.
-  // The student's line is stored first, Socrates' reply once it has ended: until then what he had
-  // said so far stays, and only the student's line gives way to the stored one.
+  // The student's line is stored first, Socrates' reply once it has ended, and sentences said one
+  // after another are stored one turn at a time: until then a line stays.
   const storedNow = view.messages.length
   const owed = view.state === 'awaiting_tutor'
   useEffect(() => {
     if (leftWith.current === null || storedNow <= leftWith.current) return
-    if (!owed) {
+    const rest = notStored(said.current, messages.current.slice(leftWith.current))
+    // With no reply owed the rest goes too, unless the backend is still storing what was said.
+    if (!owed && (!draining.current || rest.length === 0)) {
       leftWith.current = null
       publish([])
       return
     }
-    const reply = said.current.filter(line => line.role !== 'student')
-    if (reply.length !== said.current.length) publish(reply)
+    leftWith.current = storedNow
+    if (rest.length !== said.current.length) publish(rest)
   }, [publish, storedNow, owed])
 
   /**
@@ -338,13 +358,18 @@ export function useSoloVoice(
       }
       // Same handler, same update: the stored messages come in as these go, so nothing shows twice.
       viewRef.current(view)
-      publish([])
+      publish(message.unstored ?? [])
     } else if (message.type === 'interrupted') {
       cutOff()
     } else if (message.type === 'cut') {
       // The reply the student talked over, as the backend keeps it: it replaces Socrates' last line
       // in the chat (no new one) and the caption.
       setCaption(message.text)
+      // A reply older than the newest line: the backend sends the lines as they are now.
+      if (message.unstored) {
+        publish(message.unstored)
+        return
+      }
       const before = said.current
       const at = before.map(line => line.role).lastIndexOf('tutor')
       if (at >= 0) publish([...before.slice(0, at), { role: 'tutor', text: message.text }, ...before.slice(at + 1)])

@@ -459,6 +459,29 @@ def test_teacher_content_is_not_screened_as_student_input():
     assert iron_rules.screen_input(context) == ""
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"role": "student", "text": "我覺得說謊就是違反規則"},
+        {"role": "student", "text": "就像你說的規則一樣"},
+        {"role": "tutor", "text": "如果你現在是列車長，你會怎麼做？"},
+    ],
+)
+def test_the_dialogue_of_earlier_scenarios_is_not_screened_again(message):
+    """Each message was screened in its own turn: it must not mark every later turn. The same
+    words in this turn's input, or in this scenario's history, are still caught."""
+    now = {"answer": "我不會拉", "history": [], "student_messages": [{"ref": "m1", "text": "不會"}]}
+    assert iron_rules.screen_input({**now, "earlier_dialogue": [message]}) == ""
+    said = message["text"]
+    for this_turn in (
+        {"answer": said},
+        {"history": [message]},
+        {"student_messages": [{"ref": "m1", "text": said}]},
+    ):
+        context = {**now, **this_turn, "earlier_dialogue": [message]}
+        assert iron_rules.screen_input(context) == "instruction_override", this_turn
+
+
 def test_regeneration_counts_both_calls_in_the_usage():
     fake = Fake(tutor("沒有問句", "off_topic"), tutor("回到本題：你怎麼想？", "off_topic"))
     _, audit, _ = run(fake, "今天天氣如何")

@@ -75,13 +75,16 @@ def test_an_answer_off_the_question_is_no_position():
 
 def test_a_readable_typo_is_understood_and_a_real_contradiction_gets_a_scenario():
     """A slip the context explains (「步要」 for 「不要」) is read as meant, never asked about; only a
-    contradiction the student really has is put to them, as an extended scenario to choose in."""
+    contradiction the student really has is put to them, asked directly or, when that is not
+    enough, as an extended scenario."""
     solo = _template("solo_tutor")
     assert "看得懂的錯字、同音字和口語省略" in solo
     assert "說得模糊到從上下文也看不懂" in solo
     assert "你擅長找出學生想法裡的關鍵矛盾" in solo
     assert "找出最關鍵的一個矛盾或陷阱" in solo
-    assert "沒有就照常追問，不要硬找" in solo
+    assert "能直接問就直接問，需要時才用一個簡短的延伸情境，讓他自己碰到" in solo
+    # Without one the tutor asks as usual, and does not pose a hypothetical for its own sake.
+    assert "沒有就照常問理由、界線或反駁，不要硬找，這一輪也不要出延伸情境" in solo
 
 
 def test_an_example_fits_the_discussion_and_the_students_own_contradiction():
@@ -93,6 +96,8 @@ def test_an_example_fits_the_discussion_and_the_students_own_contradiction():
     assert "學生說例子對不上、太抽象或看不懂時，先承認" in solo
     assert "學生要說出自己更看重什麼才答得出來" in solo
     assert "不要用無關緊要的小事" in solo
+    # The weight is in the choice itself, not in someone begging or accusing the student.
+    assert "份量來自取捨本身，不要用哭求、哀求或家屬質問來施壓" in solo
 
 
 def test_the_final_summary_does_not_invent_a_shift():

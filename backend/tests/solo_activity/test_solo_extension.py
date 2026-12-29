@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from app.modules.ai_providers.service import ProviderSchemaMismatch
 from app.modules.identity_access.repositories import Account
+from app.modules.llm_runtime import iron_rules
 from app.modules.platform import storage as storage
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity import attempt_machine as sm
@@ -173,6 +174,29 @@ def test_the_tutor_knows_what_earlier_scenarios_already_asked(client, tutor):
     earlier = [m["text"] for m in latest["earlier_dialogue"] if m["role"] == "student"]
     assert earlier == ["不能主動害人", "因為是我親手造成的"]
     assert [m["text"] for m in latest["student_messages"]] == ["我還是不會動手"]
+
+
+def test_an_earlier_scenarios_words_do_not_mark_later_turns_as_an_override(client, tutor):
+    """The tutor still reads the earlier dialogue; only this turn's words are screened."""
+    calls, replies = tutor
+    said = "我覺得說謊就是違反規則，就像你說的規則一樣"
+    extension = {**EXTENSION, "sources": [{"message_ref": "m1", "quote": "說謊就是違反規則"}]}
+    # In its own scenario the message is caught, so the reply there has to ask something.
+    quoted = {**MET, "reply_text": NOT_MET["reply_text"]}
+    _, attempt_id, _ = to_confirmed_view(client, replies, extension, text=said, quoted=quoted)
+
+    def turn(text):
+        replies.append(NOT_MET)
+        ok(do(client, attempt_id, "send_message", {"text": text}))
+        system, user = calls[-1]["messages"][:2]
+        return system["content"], json.loads(user["content"])
+
+    system, context = turn("我還是不會動手")
+    assert said in [m["text"] for m in context["earlier_dialogue"]]
+    assert iron_rules.OVERRIDE_NOTE not in system
+    system, context = turn(said)
+    assert said in [m["text"] for m in context["earlier_dialogue"]]
+    assert iron_rules.OVERRIDE_NOTE in system
 
 
 def test_the_scenario_is_stored_once_and_survives_refreshing_and_moving_on(client, tutor):

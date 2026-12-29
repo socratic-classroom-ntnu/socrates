@@ -38,20 +38,22 @@ export function useFloatingBottom(base: number, buttonWidth: number, right: numb
   useLayoutEffect(() => {
     if (!enabled) return
     let frame = 0
-    const place = () => {
+    // 位置沒變就不碰 React：頁面一直在變（例如對話逐字出現）時，每次只多量一下
+    const place = (now = false) => {
       const next = bottomOffset(base, buttonWidth, right)
       if (next === placed.current) return
       placed.current = next
-      setBottom(next)
+      if (now) flushSync(() => setBottom(next))
+      else setBottom(next)
     }
     const update = () => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(place)
+      frame = requestAnimationFrame(() => place())
     }
     place()
     // 頁面剛換上底部導覽或輸入區：在瀏覽器畫出來之前就讓開。等下一個影格再量，那一格會先畫出疊在一起的樣子，
     // 手機忙著載入時一格可能很久
-    const observer = typeof MutationObserver === 'function' ? new MutationObserver(() => { flushSync(place) }) : null
+    const observer = typeof MutationObserver === 'function' ? new MutationObserver(() => place(true)) : null
     observer?.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] })
     window.addEventListener('resize', update)
     window.addEventListener('scroll', update, true)

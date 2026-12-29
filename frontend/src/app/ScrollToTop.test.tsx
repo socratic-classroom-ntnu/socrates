@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ScrollToTop } from './ScrollToTop'
+import { pageOf, ScrollToTop } from './ScrollToTop'
 
 // iPhone Safari：登入頁被鍵盤往上推，登入後首頁沿用那個捲動位置，一開始就停在很下面。
 let resize: Set<() => void>
@@ -119,11 +119,62 @@ describe('going back to a page that is still loading', () => {
     expect(scrollTo).toHaveBeenCalledTimes(1)
   })
 
+  test('but not long after, when the page grows for another reason', () => {
+    leaveAndReturn()
+    act(() => { jest.advanceTimersByTime(5000) })
+    height = 5000
+    grew()
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
   test('unless the student has already started to use the page', () => {
     leaveAndReturn()
     fireEvent.touchStart(window)
     height = 5000
     grew()
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+})
+
+// 分頁各有網址的頁面：切分頁留在原處；換到別的頁面、別門課才回頂端
+describe('tabs with their own address', () => {
+  function Go({ to }: { to: string }) {
+    const navigate = useNavigate()
+    return <button onClick={() => navigate(to)}>go</button>
+  }
+  const goes = (from: string, to: string) => {
+    render(<MemoryRouter initialEntries={[from]}><ScrollToTop /><Go to={to} /></MemoryRouter>)
+    click('go')
+    return scrollTo.mock.calls.length
+  }
+
+  test.each([
+    ['/teach/courses/c-1', '/teach/courses/c-1/students'],
+    ['/teach/courses/c-1/students', '/teach/courses/c-1/settings'],
+    ['/teach/bank/mine', '/teach/bank/store'],
+    ['/admin', '/admin/feedback'],
+  ])('%s to %s keeps the scroll', (from, to) => { expect(goes(from, to)).toBe(0) })
+
+  test.each([
+    ['/teach/courses/c-1/students', '/teach/courses/c-2/students'],
+    ['/teach/courses/c-1', '/teach/courses/c-1/activities/new'],
+    ['/teach/courses/c-1/settings', '/teach/bank/mine'],
+    ['/learn/courses/c-1', '/learn/courses/c-2'],
+    ['/account', '/account/password'],
+  ])('%s to %s starts at the top', (from, to) => { expect(goes(from, to)).toBe(1) })
+
+  // 路由表把同一個元件給了好幾個網址的，就是有分頁的頁面；新增分頁時要一起加進 TABBED。
+  // 編輯活動例外：新增與編輯是不同的活動
+  test('every page with tabs in the route table is known', () => {
+    const routes = readFileSync(join(__dirname, 'routes.tsx'), 'utf8')
+    const paths = new Map<string, string[]>()
+    for (const [, path, element] of routes.matchAll(/<Route path="([^"*]+)" element=\{<(\w+)[^\n]*\/>\} \/>/g)) {
+      if (['Navigate', 'DemoSurface', 'ActivityEditorPage', 'AccountSubpage'].includes(element)) continue
+      paths.set(element, [...paths.get(element) ?? [], path])
+    }
+    const tabbed = [...paths].filter(([, list]) => list.length > 1)
+    expect(tabbed.map(([element]) => element).sort()).toEqual(['AdminPage', 'TeacherCoursePage'])
+    for (const [, list] of tabbed) expect(new Set(list.map(pageOf)).size).toBe(1)
+    expect(paths.get('BankPage')).toEqual(['/teach/bank/:tab'])
   })
 })

@@ -74,12 +74,13 @@ test('the button is placed again when only the visual viewport changes', async (
   document.body.append(nav)
   try {
     const { base, size, right } = FAB_PHONE
-    const { result } = renderHook(() => useFloatingBottom(base, size, right, true))
+    const { result, unmount } = renderHook(() => useFloatingBottom(base, size, right, true))
     await act(() => new Promise(resolve => setTimeout(resolve, 50)))
     expect(result.current).toBe(base)
     top = H - 64
-    viewport.dispatchEvent(new Event('resize'))
+    act(() => { viewport.dispatchEvent(new Event('resize')) })
     await waitFor(() => expect(result.current).toBe(64 + GAP))
+    unmount()
   } finally {
     nav.remove()
     Reflect.deleteProperty(window, 'visualViewport')
@@ -95,10 +96,11 @@ test('the button makes room for a bottom nav before the browser paints it', asyn
   nav.getBoundingClientRect = () => ({ top: H - 64, bottom: H, left: 0, right: window.innerWidth, width: window.innerWidth, height: 64, x: 0, y: H - 64, toJSON: () => ({}) })
   try {
     const { base, size, right } = FAB_PHONE
-    const { result } = renderHook(() => useFloatingBottom(base, size, right, true))
+    const { result, unmount } = renderHook(() => useFloatingBottom(base, size, right, true))
     expect(result.current).toBe(base)
     await act(async () => { document.body.append(nav) })
     expect(result.current).toBe(64 + GAP)
+    unmount()
   } finally {
     nav.remove()
     frames.mockRestore()

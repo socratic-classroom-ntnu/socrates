@@ -106,8 +106,8 @@ def test_session_update_sets_audio_format_transcription_and_vad(locale, language
     pcm = {"type": "audio/pcm", "rate": 24000}
     assert audio["input"]["format"] == pcm
     assert audio["output"]["format"] == pcm
-    assert audio["input"]["transcription"]["language"] == language
-    assert audio["input"]["transcription"]["model"]
+    assert audio["input"]["transcription"]["languages"] == [language]
+    assert audio["input"]["transcription"]["model"] == "gpt-transcribe"
     vad = audio["input"]["turn_detection"]
     assert vad["type"] == "server_vad"
     assert vad["create_response"] is True

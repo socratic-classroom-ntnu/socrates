@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 URL = "wss://api.openai.com/v1/realtime?model={model}"
 RATE = 24000
 BYTES_PER_MS = RATE * 2 // 1000  # PCM16 mono
-TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe"
+TRANSCRIBE_MODEL = "gpt-transcribe"
 # ISO-639-1 for the input transcription, per student locale.
 TRANSCRIPTION_LANGUAGE = {"zh-Hant": "zh", "zh-Hans": "zh", "en": "en", "es": "es"}
 
@@ -261,7 +261,7 @@ def _session_update(config: VoiceConfig, instruction: str, locale: str) -> dict[
                     "format": pcm,
                     "transcription": {
                         "model": TRANSCRIBE_MODEL,
-                        "language": TRANSCRIPTION_LANGUAGE.get(locale, "zh"),
+                        "languages": [TRANSCRIPTION_LANGUAGE.get(locale, "zh")],
                     },
                     "turn_detection": {
                         "type": "server_vad",

@@ -137,6 +137,10 @@ def test_voice_role_keeps_safety_and_does_not_ask_for_private_fields(locale):
     "chunks",
     [
         (REPLY + "11001100。",),
+        ("「好」11001100",),
+        ("（好）", "11001100"),
+        ("“OK”1100110010",),
+        ("(OK)11001100",),
         ("我聽到了 11001100",),
         ("我覺得很有趣，1100", "1100。", "為什麼呢？"),
         ("off_", "topic: 0"),

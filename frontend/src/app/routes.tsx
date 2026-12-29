@@ -55,6 +55,7 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 import { LoadingScreen, RequireAuth } from '../features/auth/RequireAuth'
 import { DemoSurface } from './DemoSurface'
 import { nextParam } from '../shared/next'
+import { HomePage } from './homePage'
 import { RoleGate } from './RoleGate'
 // 後台用 src/ui 元件：要在 import '../ui' 與課程頁之後（styleOrder.test.ts）
 import { AdminGate } from '../features/admin/AdminGate'
@@ -62,9 +63,6 @@ import { GroupModeGate } from '../shared/GroupModeGate'
 import { NotificationsProvider } from '../features/notifications/NotificationsProvider'
 
 // 登入頁用不到的頁面採 React.lazy 拆包，縮減初始 JS bundle；樣式表仍在上面靜態 import（順序不變），登入後由 preloadPages.ts 先下載。
-const HomePage = lazy(() =>
-  import('../features/course/home/HomePage').then(m => ({ default: m.HomePage })),
-)
 const JoinActivityPage = lazy(() =>
   import('../features/course/join/JoinActivityPage').then(m => ({ default: m.JoinActivityPage })),
 )

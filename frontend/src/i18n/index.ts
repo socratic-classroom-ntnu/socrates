@@ -11,7 +11,8 @@ const initial = resolveLocale({
 });
 
 // 只下載用到的語言，一種一個檔。每種語言的 key 齊全（keys.test.ts 守住），所以不必另外載備援語言。
-const LOADERS: Record<Locale, () => Promise<{ default: Record<Namespace, unknown> }>> = {
+/** 匯出給測試換掉，模擬下載中與下載失敗。 */
+export const localeLoaders: Record<Locale, () => Promise<{ default: Record<Namespace, unknown> }>> = {
   'zh-Hant': () => import('./locales/zh-Hant'),
   'zh-Hans': () => import('./locales/zh-Hans'),
   en: () => import('./locales/en'),
@@ -37,7 +38,7 @@ export function addLocale(locale: Locale, bundles: Record<Namespace, unknown>): 
 const loaded = (locale: Locale) => i18next.hasResourceBundle(locale, 'common');
 
 async function loadLocale(locale: Locale): Promise<void> {
-  if (!loaded(locale)) addLocale(locale, (await LOADERS[locale]()).default);
+  if (!loaded(locale)) addLocale(locale, (await localeLoaders[locale]()).default);
 }
 
 /** 第一次畫面之前要等它：目前語言的文字。 */

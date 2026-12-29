@@ -37,6 +37,8 @@ export function useChangeLocale() {
       if (turn === latest) setFailure(error)
       return false
     }
+    // 下載語言檔的期間又選了別的：以最後一次為準，這次不寫進帳號
+    if (turn !== latest) return false
     if (!account) return true
     setSaving(true)
     if (unsaved++ === 0) kept = null

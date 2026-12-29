@@ -65,6 +65,7 @@ from app.modules.solo_activity import (
     voice_usage,
 )
 from app.modules.solo_activity import voice_selection
+from app.modules.solo_activity.voice_phantoms import without_phantoms
 from app.modules.solo_activity.voice_readout import to_script
 from app.modules.solo_activity.voice_turns import Point, VoiceStep
 
@@ -259,6 +260,9 @@ class _Turn:
     blocked: bool = False
     hidden_tail: bool = False  # preserve the question already sent without replaying it
     dropped: bool = False  # this reply is not for the student (a free reply to 對, say)
+    # The model began answering a summary before the student said anything (noise, say): held, and
+    # dropped at the turn's end unless the student's words arrive after all.
+    unasked: bool = False
     interrupted: bool = False
     # Socrates reading a scenario's opening: the page already shows it (the view brought it),
     # so its captions are marked and the chat does not show it a second time.
@@ -298,7 +302,7 @@ class VoiceRelay:
         self.send_audio_out = send_audio
         self.clock = clock
         self.live: LiveSession | None = None
-        self.said = ""  # the student's words in the current turn
+        self.said = ""  # the transcript of the current turn, as it came (see _words)
         self.turn = _Turn()
         self.phase: Literal["dialogue", "readout", "answer"] = "dialogue"
         self.locale = "zh-Hant"
@@ -336,6 +340,12 @@ class VoiceRelay:
         self.cut_at: float | None = None
         # This session's conversation as the student heard it, for a session opened after a cut.
         self.history: list[list[str]] = []
+
+    def _words(self) -> str:
+        """What the student said in the current turn. Speech recognition's made-up subtitle lines
+        are not the student's words; with nothing else there, the student said nothing. Looked for
+        in the whole transcript so far, because a line can arrive in pieces."""
+        return without_phantoms(self.said).strip()
 
     # ---- database work, off the event loop ----------------------------------------------------
 
@@ -528,12 +538,12 @@ class VoiceRelay:
                 now = loop.time()
                 if self.ended is not None or now >= deadline:
                     self.drained = True
-                    if self.pending is not None or self.said.strip():
+                    if self.pending is not None or self._words():
                         await self._keep_what_came()
                     return
                 transcribing = bool(getattr(self.live, "input_pending", False))
                 if self.pending is None and not transcribing and now >= grace:
-                    if not self.said.strip():
+                    if not self._words():
                         self.drained = True
                         return
                     try:
@@ -564,12 +574,12 @@ class VoiceRelay:
                         self.heard.set_result(voice_cut.kept(got, True))
                     step = await self.pending
                     self.pending, self.heard = None, None
-                    if not self.said.strip() or "send_message" not in (step.view or {}).get(
+                    if not self._words() or "send_message" not in (step.view or {}).get(
                         "available_actions", []
                     ):
                         return
             if self.pending is None:
-                said, self.said = to_script(self.said.strip(), self.locale), ""
+                said, self.said = to_script(self._words(), self.locale), ""
                 prepared = await self._db(
                     lambda db, acc: voice_turns.begin_turn(
                         db, acc, self.attempt_id, said, self.clock(), practice_clock=self.clock
@@ -645,13 +655,17 @@ class VoiceRelay:
         if event.kind == "input_text":
             await self._ensure_visible()
             self.said += str(event.data)
-        elif event.kind in ("audio", "output_text") and self.said.strip() and self.pending is None:
+        elif event.kind in ("audio", "output_text") and self._words() and self.pending is None:
             turn = self.turn
             await self._student_finished()
             if self.turn is not turn:
                 # Settling the answer moved voice to a new session (the next scenario): this event
                 # is the old session's reply and must not leak into the new one (sol round 12).
                 return
+        elif event.kind in ("audio", "output_text") and self.phase == "answer":
+            t = self.turn
+            if self.pending is None and not (t.text or t.audio_bytes or t.interrupted):
+                t.unasked = True
         if event.kind == "audio":
             await self._audio(bytes(event.data) if isinstance(event.data, bytes) else b"")
         elif event.kind == "output_text":
@@ -671,8 +685,9 @@ class VoiceRelay:
 
     async def _student_finished(self) -> None:
         """The voice model began answering: the student's sentence is complete."""
-        said, self.said = to_script(self.said.strip(), self.locale), ""
+        said, self.said = to_script(self._words(), self.locale), ""
         self.history.append(["學生", said])
+        self.turn.unasked = False
         if self.phase == "dialogue" or self.point is None:
             prepared = await self._db(
                 lambda db, acc: voice_turns.begin_turn(
@@ -796,7 +811,7 @@ class VoiceRelay:
         if t.dropped or t.interrupted or t.hidden_tail:
             return
         t.text += text
-        if t.blocked:
+        if t.blocked or t.unasked:
             return
         ends = [m.end() for m in _SENTENCE_END.finditer(t.text, t.checked_to)]
         if ends:
@@ -835,6 +850,10 @@ class VoiceRelay:
     async def _turn_complete(self) -> None:
         await self._ensure_visible()
         t = self.turn
+        if t.unasked:
+            # Nothing was answered: 「好，就這樣確認了」 would claim a confirmation that did not happen.
+            t.dropped = True
+            t.held.clear()
         if not (t.dropped or t.blocked or t.interrupted or t.hidden_tail) and t.checked_to < len(
             t.text
         ):

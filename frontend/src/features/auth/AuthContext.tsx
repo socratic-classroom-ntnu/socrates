@@ -94,6 +94,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(() => read('check'), [read])
 
+  // 剛登入：登入前送出、還沒回來的 /auth/me 作廢，它的 401 不能把人彈回登入頁
+  const signIn = useCallback((view: Account) => {
+    latestRead.current++
+    adopt(view)
+  }, [adopt])
+
   const clearSession = useCallback(() => {
     known.current = ''
     setCSRF('')
@@ -118,12 +124,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       account,
       refresh,
-      signIn: adopt,
+      signIn,
       replaceAccount,
       signOut,
       clearSession,
     }),
-    [status, account, refresh, adopt, replaceAccount, signOut, clearSession],
+    [status, account, refresh, signIn, replaceAccount, signOut, clearSession],
   )
   return <AuthContext.Provider value={value}>
     <AccountLocaleContext.Provider value={account?.locale ?? null}>{children}</AccountLocaleContext.Provider>

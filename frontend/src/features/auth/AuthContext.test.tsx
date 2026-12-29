@@ -210,3 +210,16 @@ test('a session this tab is told has ended but now belongs to someone else is ma
   await waitFor(() => expect(isSessionSwitched()).toBe(true))
   expect(probe()).toHaveAttribute('data-account', 'u-1')
 })
+
+test('a 401 for the read sent before signing in does not sign the reader out again', async () => {
+  let refuse: (error: unknown) => void = () => undefined
+  jest.mocked(api).mockImplementation(() => new Promise((_, reject) => { refuse = reject }))
+  render(<AuthProvider><Probe /></AuthProvider>)
+  act(() => { auth.signIn({ ...base, locale: 'zh-Hant' } as never) })
+  await act(async () => { refuse(new ApiError(401, 'LOGIN_REQUIRED')) })
+  expect(screen.getByTestId('probe')).toHaveTextContent('ready:zh-Hant')
+  // a session that really ended is still noticed
+  await act(async () => { reportSessionLost('LOGIN_REQUIRED', '/courses') })
+  await act(async () => { refuse(new ApiError(401, 'LOGIN_REQUIRED')) })
+  expect(screen.getByTestId('probe')).toHaveTextContent('anonymous')
+})

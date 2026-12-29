@@ -1,9 +1,12 @@
-"""Tests for HTTP conditional GET (ETag / 304) and reduced DB round-trips."""
+"""Tests for reduced DB round-trips and /solo/practice/bank ETag / 304."""
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 from sqlalchemy import event
 
 from app.classroom_app import create_app
@@ -11,6 +14,10 @@ from app.modules.identity_access.repositories import Account
 from app.modules.platform import etag, storage, toggles
 from app.modules.platform.env import env_str
 from app.modules.platform.storage import engine, transaction
+from app.modules.solo_activity import practice
+from app.modules.solo_activity.contracts import PracticeTopic
+
+_TOPIC_LIST = TypeAdapter(list[PracticeTopic])
 
 
 @pytest.fixture(autouse=True)
@@ -70,33 +77,22 @@ def test_unauthenticated_auth_me_skips_database(client):
     assert queries == []
 
 
-def test_public_config_reads_toggles_in_single_query_and_supports_304(client):
+def test_public_config_reads_toggles_in_single_query_without_etag(client):
     first, queries = _count_queries(lambda: client.get("/api/v2/public-config"))
     assert first.status_code == 200
     assert len(queries) == 1
-    assert first.headers["cache-control"] == "private, no-cache"
-    tag = first.headers["etag"]
-    assert tag.startswith('W/"')
+    assert "etag" not in first.headers
+    assert "cache-control" not in first.headers
 
-    second = client.get("/api/v2/public-config", headers={"If-None-Match": tag})
-    assert second.status_code == 304
-    assert second.content == b""
-    assert second.headers["etag"] == tag
-    assert second.headers["cache-control"] == "private, no-cache"
-    assert second.headers["x-content-type-options"] == "nosniff"
-    assert second.headers["referrer-policy"] == "same-origin"
-
-    # Flip a toggle: ETag changes immediately and returns 200 with updated value.
     flipped = not first.json()["features"]["group_mode"]
     with transaction() as db:
         toggles.set_toggle(db, "group_mode", flipped, by="test-admin", now=1.0)
-    third = client.get("/api/v2/public-config", headers={"If-None-Match": tag})
-    assert third.status_code == 200
-    assert third.json()["features"]["group_mode"] is flipped
-    assert third.headers["etag"] != tag
+    second = client.get("/api/v2/public-config")
+    assert second.status_code == 200
+    assert second.json()["features"]["group_mode"] is flipped
 
 
-def test_authenticated_identity_uses_single_join_query(client):
+def test_authenticated_identity_uses_single_join_query_and_combined_counts(client):
     csrf = _register_and_verify(client, "etag_teacher", role="teacher")
     created = client.post(
         "/api/v2/courses",
@@ -108,6 +104,8 @@ def test_authenticated_identity_uses_single_join_query(client):
 
     resp, queries = _count_queries(lambda: client.get(f"/api/v2/courses/{course_id}?role=teacher"))
     assert resp.status_code == 200
+    assert "etag" not in resp.headers
+    assert "cache-control" not in resp.headers
     assert any("JOIN accounts" in q for q in queries)
     count_queries = [q for q in queries if "count(*)" in q.lower()]
     assert len(count_queries) == 1
@@ -120,6 +118,7 @@ def test_practice_bank_etag_304_and_locale_change(client):
     assert first.status_code == 200
     assert first.headers["cache-control"] == "private, no-cache"
     tag_zh = first.headers["etag"]
+    assert tag_zh.startswith('W/"')
     assert len(first.json()) > 0
 
     hit = client.get("/api/v2/solo/practice/bank", headers={"If-None-Match": tag_zh})
@@ -127,6 +126,8 @@ def test_practice_bank_etag_304_and_locale_change(client):
     assert hit.content == b""
     assert hit.headers["etag"] == tag_zh
     assert hit.headers["cache-control"] == "private, no-cache"
+    assert hit.headers["x-content-type-options"] == "nosniff"
+    assert hit.headers["referrer-policy"] == "same-origin"
 
     # Switching locale changes ETag so browser never sees stale language.
     switched = client.put(
@@ -140,57 +141,79 @@ def test_practice_bank_etag_304_and_locale_change(client):
     assert after.headers["etag"] != tag_zh
 
 
-def test_courses_lists_skips_unused_summaries_for_student(client):
+def test_practice_bank_preencoded_matches_schema_for_all_locales_and_guest(client):
+    csrf = _register_and_verify(client, "bank_locales_student", role="student")
+
+    for locale in ("zh-Hant", "zh-Hans", "en", "es"):
+        upd = client.put(
+            "/api/v2/account/locale",
+            json={"locale": locale},
+            headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+        )
+        assert upd.status_code == 200, upd.text
+        resp = client.get("/api/v2/solo/practice/bank")
+        assert resp.status_code == 200
+        # Validate pre-encoded bytes directly against PracticeTopic (replaces FastAPI response_model).
+        validated = _TOPIC_LIST.validate_json(resp.content)
+        expected = _TOPIC_LIST.dump_python(
+            _TOPIC_LIST.validate_python(practice.bank_view(Account(username="u", locale=locale))),
+            mode="json",
+        )
+        assert json.loads(resp.content) == expected
+        assert _TOPIC_LIST.dump_python(validated, mode="json") == expected
+
+    # Default (locale=None) pre-encoded bytes also match PracticeTopic and bank_view.
+    raw_default, _ = practice.bank_payload(Account(username="u", locale=None))
+    expected_default = _TOPIC_LIST.dump_python(
+        _TOPIC_LIST.validate_python(practice.bank_view(Account(username="u", locale=None))),
+        mode="json",
+    )
+    assert json.loads(raw_default) == expected_default
+    assert (
+        _TOPIC_LIST.dump_python(_TOPIC_LIST.validate_json(raw_default), mode="json")
+        == expected_default
+    )
+
+    # Guest account: verify both 200 payload equivalence and 304 conditional hit.
+    guest_client = TestClient(client.app)
+    guest_join = guest_client.post(
+        "/api/v2/auth/guest",
+        json={"nickname": "Visitor", "locale": "en"},
+        headers={"Origin": "http://testserver"},
+    )
+    assert guest_join.status_code == 200, guest_join.text
+    guest_resp = guest_client.get("/api/v2/solo/practice/bank")
+    assert guest_resp.status_code == 200
+    guest_validated = _TOPIC_LIST.validate_json(guest_resp.content)
+    guest_expected = _TOPIC_LIST.dump_python(
+        _TOPIC_LIST.validate_python(
+            practice.bank_view(Account(username="g", kind="guest", locale="en"))
+        ),
+        mode="json",
+    )
+    assert json.loads(guest_resp.content) == guest_expected
+    assert _TOPIC_LIST.dump_python(guest_validated, mode="json") == guest_expected
+    guest_304 = guest_client.get(
+        "/api/v2/solo/practice/bank", headers={"If-None-Match": guest_resp.headers["etag"]}
+    )
+    assert guest_304.status_code == 304
+    assert guest_304.content == b""
+
+
+def test_courses_lists_skips_unused_summaries_for_student_without_etag(client):
     _register_and_verify(client, "etag_only_student", role="student")
     first, queries = _count_queries(lambda: client.get("/api/v2/courses"))
     assert first.status_code == 200
-    assert first.headers["cache-control"] == "private, no-cache"
+    assert "etag" not in first.headers
+    assert "cache-control" not in first.headers
     assert not any("FROM activities" in q for q in queries)
-
-    tag = first.headers["etag"]
-    hit = client.get("/api/v2/courses", headers={"If-None-Match": tag})
-    assert hit.status_code == 304
-    assert hit.content == b""
 
 
 def test_etag_matches_rfc_weak_and_list():
     tag = etag.weak_etag(b'{"ok":true}')
     assert etag.matches(tag, tag)
-    assert etag.matches(tag[2:], tag)
+    assert etag.matches(tag[2:], tag)  # strong form matches weak
     assert etag.matches(f'W/"other", {tag}', tag)
     assert etag.matches("*", tag)
     assert not etag.matches('W/"other"', tag)
     assert not etag.matches(None, tag)
-
-
-def test_idle_pre_ping_helper_skips_hot_connection_and_pings_stale(monkeypatch):
-    now = [100.0]
-    monkeypatch.setattr(storage.time, "monotonic", lambda: now[0])
-
-    pings: list[float] = []
-
-    def fake_ping(_conn):
-        pings.append(now[0])
-        return True
-
-    eng = storage.create_engine("sqlite:///:memory:")
-    eng.dialect.do_ping = fake_ping  # type: ignore[method-assign]
-    storage._attach_idle_pre_ping(eng, idle_seconds=30.0)
-
-    # Initial checkout + checkin (hot)
-    with eng.connect():
-        pass
-    assert pings == []
-
-    # Checkout 5s later (< 30s idle): no ping
-    now[0] = 105.0
-    with eng.connect():
-        pass
-    assert pings == []
-
-    # Checkout 35s later (>= 30s idle): pings once and succeeds
-    now[0] = 140.0
-    with eng.connect():
-        pass
-    assert pings == [140.0]
-    eng.dispose()

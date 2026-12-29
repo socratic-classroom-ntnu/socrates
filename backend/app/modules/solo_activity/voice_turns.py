@@ -203,6 +203,9 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
                 # position is placed in the stance space.
                 service._keep_flags(db, row, turn, prepared["message_texts"])
                 placing = service._prepare_stance(db, row, new, turn, account, prepared["bindings"])
+        if called is None or called[1]:
+            said_id = list(prepared["message_texts"].values())[-1][0]
+            _judge_on_its_own(db.get(SoloMessage, said_id))
         if new is not None:
             service._store(row, new)
         view = service._attempt_view(db, row, service.now())
@@ -211,8 +214,7 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
         step = VoiceStep(view=view, say=say, reply_id=reply_id)
     if placing is not None:
         _place_later(placing)
-    if called is not None:
-        service.judge_kept_later(row.id)
+    service.judge_kept_later(row.id)
     return step
 
 
@@ -224,6 +226,16 @@ def give_up_turn(db: Any, account: Account, attempt_id: str, key: str) -> None:
     new = machine.tutor_failed(service._state(row), key, "tutor_unavailable")
     if new is not None:
         service._store(row, new)
+        # The turn's sentence: any stored after it was only kept, and is marked so already.
+        said = [m for m in service._messages(db, row.id) if m.role == "student"]
+        _judge_on_its_own([m for m in said if not (m.meta or {}).get(service.KEPT)][-1])
+
+
+def _judge_on_its_own(message: Any) -> None:
+    """No turn's flags will cover this sentence: it is judged as a kept one is
+    (service.judge_kept_later), unless it has flags by then."""
+    if message.flags is None:
+        message.meta = {**(message.meta or {}), service.KEPT: True}
 
 
 # Placements run beside the conversation, as a typed turn's run after its reply is shown: the

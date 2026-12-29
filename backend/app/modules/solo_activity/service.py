@@ -1235,8 +1235,9 @@ def _keep_flags(
         latest.flags = turn.flags.model_dump()
 
 
-# Sentences voice only kept (voice_turns.keep_words) are answered by no turn, and a turn's flags
-# judge only its latest sentence: each is judged here, on the dialogue up to it.
+# A turn's flags judge only its latest sentence. Those voice only kept (voice_turns.keep_words), or
+# whose spoken turn failed, was pulled back or was given up, are each judged here, on the dialogue
+# up to the sentence.
 KEPT = "voice_kept"
 _judging: dict[str, asyncio.Task[None]] = {}  # by attempt id, one at a time
 

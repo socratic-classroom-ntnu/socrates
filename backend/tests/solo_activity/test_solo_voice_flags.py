@@ -7,8 +7,10 @@ import pytest
 
 from app.modules.llm_runtime import iron_rules
 from app.modules.llm_runtime.contracts import Guard, SoloFlags
+from app.modules.solo_activity import service
 from app.modules.solo_activity import voice_relay as vr
 from tests.solo_activity.test_solo_attempts_api import OPENING
+from tests.solo_activity.test_solo_voice_no_wait import until
 from tests.solo_activity.test_solo_voice_relay import (
     REPLY,
     begin,
@@ -64,11 +66,16 @@ def test_rating_alone_is_withheld_and_only_retried_once(client, tutor, chunks):
         assert h.relay.ended == "error"
         assert h.relay.pending is None
 
-    asyncio.run(with_relay(h, script))
+    async def whole():
+        await with_relay(h, script)
+        await until(lambda: not service._judging, "the given-up sentence judged")
+
+    asyncio.run(whole())
     assert h.audio_out == []
     assert _captions(h) == []
     assert messages(attempt_id) == [("student", STUDENT)]
-    assert len(tutor[0]) == 1
+    # The turn, then one try at the flags of the sentence it gave up (no reply scripted here).
+    assert len(tutor[0]) == 2
 
 
 def test_trailing_rating_does_not_restart_a_spoken_question(client, tutor):

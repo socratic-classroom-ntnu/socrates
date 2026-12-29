@@ -649,6 +649,7 @@ class VoiceRelay:
     async def _give_up(self, key: str | None) -> None:
         if key is not None:
             await self._db(lambda db, acc: voice_turns.give_up_turn(db, acc, self.attempt_id, key))
+            service.judge_kept_later(self.attempt_id)
 
     def _drop_owed(self) -> None:
         """Nothing more may be written: the analyses stop and what waits is let go."""

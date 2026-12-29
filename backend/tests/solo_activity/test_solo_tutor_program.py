@@ -85,6 +85,11 @@ def test_a_readable_typo_is_understood_and_a_real_contradiction_gets_a_scenario(
     assert "能直接問就直接問，需要時才用一個簡短的延伸情境，讓他自己碰到" in solo
     # Without one the tutor asks as usual, and does not pose a hypothetical for its own sake.
     assert "沒有就照常問理由、界線或反駁，不要硬找，這一輪也不要出延伸情境" in solo
+    # Consistent views are not tried with something more extreme, nor with another story.
+    assert "學生的想法前後一致時，不要用更極端的情境去試他" in solo
+    assert "只改原題的一個條件，人物、場景和能做的選擇都照原題，不要換成另一個故事" in solo
+    # An example the student asked for is free of that limit.
+    assert "學生主動要例子時，不受「只改原題的一個條件」限制" in solo
 
 
 def test_an_example_fits_the_discussion_and_the_students_own_contradiction():
@@ -96,8 +101,10 @@ def test_an_example_fits_the_discussion_and_the_students_own_contradiction():
     assert "學生說例子對不上、太抽象或看不懂時，先承認" in solo
     assert "學生要說出自己更看重什麼才答得出來" in solo
     assert "不要用無關緊要的小事" in solo
-    # The weight is in the choice itself, not in someone begging or accusing the student.
+    # The weight is in the choice itself, not in someone begging or accusing the student, and
+    # never in the student's own death.
     assert "份量來自取捨本身，不要用哭求、哀求或家屬質問來施壓" in solo
+    assert "也不要用學生自己去死或自殘當例子" in solo
 
 
 def test_the_final_summary_does_not_invent_a_shift():

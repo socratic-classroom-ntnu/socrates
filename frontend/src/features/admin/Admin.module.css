@@ -27,6 +27,10 @@
 .form label { font-size: 14px; font-weight: 700; }
 .formRow { display: flex; gap: 10px; }
 .input { width: 320px; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--ui-color-border); border-radius: 8px; font: inherit; font-size: 15px; }
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .input { font-size: 16px; }
+}
 .input[aria-invalid='true'] { border-color: var(--ui-color-danger); }
 .fieldError { margin: 0; font-size: 13px; color: var(--ui-color-error-ink); }
 .listTitle { margin: 0; padding: 16px 24px; font-size: 16px; }
@@ -64,6 +68,10 @@
 .mono { font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace; }
 /* 欄位裡的模型名稱也用等寬字（Field 的 font: inherit 比單一 class 更具體） */
 .panel input.mono { font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace; font-size: 15px; }
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .panel input.mono { font-size: 16px; }
+}
 .useRow { display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-top: 1px solid var(--ui-color-line); }
 .useText { flex-grow: 1; display: flex; flex-direction: column; gap: 2px; }
 .inlineLink { color: var(--ui-color-primary); font-weight: 700; text-decoration: none; }

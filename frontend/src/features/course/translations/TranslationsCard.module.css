@@ -32,6 +32,10 @@
 .fieldHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .fieldHead label { font-size: 14px; font-weight: 700; }
 .field input, .field textarea { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--ui-color-line); border-radius: 8px; background: var(--ui-color-panel); color: var(--ui-color-ink); font: inherit; font-size: 15px; line-height: 1.6; }
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .field input, .field textarea { font-size: 16px; }
+}
 .field textarea { resize: vertical; }
 .field input[readonly], .field textarea[readonly] { background: var(--ui-color-panel-hover); color: var(--ui-color-ink-soft); }
 .status { padding: 2px 10px; border-radius: 999px; background: var(--ui-color-bg); color: var(--ui-color-muted); font-size: 12px; }

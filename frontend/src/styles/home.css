@@ -135,3 +135,7 @@
 .home-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 12px 16px; border-radius: 10px; }
 .home-notice--done { background: var(--ui-color-primary-soft); color: var(--ui-color-primary); }
 .home-notice__dismiss { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .join-code__input { font-size: 16px; }
+}

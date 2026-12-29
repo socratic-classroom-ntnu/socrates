@@ -124,6 +124,10 @@ textarea.activity-form-input{display:block;padding:10px 12px;resize:vertical}
 .activity-form-limit{display:flex;align-items:center;gap:16px}
 .activity-form-limit .activity-form-label{flex:none}
 .activity-form-limit .activity-form-input{width:104px;height:var(--form-btn-h);padding:0 10px;font-size:var(--form-label)}
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .activity-form-input, .activity-form-limit .activity-form-input { font-size: 16px; }
+}
 /* 每一區的標題列（基礎資訊、給 AI 的內容、題目資訊）：黏在捲動區頂端，捲到下面一樣看得到是哪一區、按得到工具 */
 .activity-form-section-head{
   position:sticky;top:-4px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;

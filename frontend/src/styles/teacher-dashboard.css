@@ -52,6 +52,10 @@
 .course-create h2{margin:0;font-size:18px}
 .course-create label{display:grid;gap:6px;font-size:13px;color:var(--desk-ink-soft)}
 .course-create input{padding:9px 10px;border:1px solid var(--desk-line);border-radius:6px;background:#fff;color:var(--desk-ink);font:inherit;font-size:15px}
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .course-create input { font-size: 16px; }
+}
 .course-create [role=status]{min-height:1.4em;margin:0;color:#a3361f;font-size:13px}
 .course-create-actions{display:flex;justify-content:flex-end;gap:8px}
 
@@ -94,6 +98,10 @@
 .teacher-desk a,.sc-home a,.sc-classroom a{color:#2f624e;text-decoration:none}
 .teacher-desk a:hover,.sc-home a:hover,.sc-classroom a:hover{text-decoration:underline;text-underline-offset:3px}
 .teacher-desk input,.teacher-desk select,.teacher-desk textarea,.sc-home input,.sc-home select,.sc-home textarea,.sc-classroom input,.sc-classroom select,.sc-classroom textarea{display:block;width:100%;min-height:44px;border:1px solid #b9c9be;background:#fff;color:#23352f;border-radius:8px;padding:11px 13px;font:inherit;line-height:1.5;box-shadow:none}
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .teacher-desk input, .teacher-desk select, .teacher-desk textarea, .sc-classroom select { font-size: 16px; }
+}
 .teacher-desk label,.sc-home label,.sc-classroom label{display:grid;gap:7px;font-size:14px;font-weight:500;margin:14px 0}
 .teacher-desk input::placeholder,.sc-home input::placeholder,.sc-classroom input::placeholder,.teacher-desk textarea::placeholder{color:#75837a}
 .teacher-desk select option,.sc-home select option{background:#fff;color:#23352f}

@@ -129,6 +129,10 @@
 .select > div { width: 100%; padding: 3px; border-color: var(--ui-color-line); border-radius: 8px; box-shadow: 0 6px 20px rgba(26, 51, 38, 0.12); gap: 0; }
 .select > div:has(input) { padding: 11px 4px 7px 7px; }
 .select > div > input { width: calc(100% - 4px); height: 42px; margin: 0 0 12px; padding: 0 13px; border-color: var(--ui-color-line); background: var(--ui-color-panel-hover); font-size: 14px; }
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .select > div > input { font-size: 16px; }
+}
 .select > div > input:focus { outline: none; border-color: var(--ui-color-border); }
 .select > div > p { padding: 0 8px 4px; }
 .select li[role='option'] { min-height: 35px; padding: 6px 14px; font-size: 15px; font-weight: 500; color: var(--ui-color-dark); }
@@ -137,6 +141,10 @@
 .select > div:has(input) li [class*='description'] { color: var(--ui-color-muted); }
 .select li[data-active='true']:not([aria-selected='true']), .select li[role='option']:hover:not([aria-selected='true']) { background: var(--ui-color-panel-hover); }
 .input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 13px; border: 1px solid var(--ui-color-border); border-radius: 8px; font: inherit; font-size: 15px; }
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .input { font-size: 16px; }
+}
 .input[aria-invalid='true'] { border-color: var(--ui-color-danger); }
 .voiceSection { margin-top: 30px; display: flex; flex-direction: column; gap: 20px; }
 .voiceNotice { padding: 24px; color: var(--ui-color-muted); }

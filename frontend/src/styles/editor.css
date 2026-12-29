@@ -66,6 +66,10 @@
 .editor-options__hint { font-weight: 400; font-size: 13px; color: var(--ui-color-muted); }
 .editor-option { display: flex; align-items: center; gap: 10px; }
 .editor-option input { flex-grow: 1; min-height: 42px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--ui-color-border); border-radius: 8px; font: inherit; font-size: 15px; }
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .editor-option input { font-size: 16px; }
+}
 .editor-option__input--error { border: 2px solid var(--ui-color-danger) !important; }
 .editor-option__remove { width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--ui-color-muted); cursor: pointer; }
 .editor-option__remove:disabled { opacity: 0.3; cursor: not-allowed; }
@@ -80,6 +84,10 @@
 .editor-followup__optional { font-size: 13px; color: #8A8F8B; }
 .editor-followup__hint { display: block; font-size: 13px; color: var(--ui-color-muted); }
 .editor-followup textarea { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--ui-color-border); border-radius: 8px; font: inherit; font-size: 15px; }
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .editor-followup textarea { font-size: 16px; }
+}
 
 
 @media (max-width: 1100px) {

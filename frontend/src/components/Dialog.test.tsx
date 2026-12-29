@@ -117,3 +117,18 @@ test('pressing the backdrop leaves the focus on the field being filled in', () =
   // Inside the panel the press does what it always did
   expect(fireEvent.mouseDown(field)).toBe(true)
 })
+
+// iPhone Safari：登入時的鍵盤收起後，visualViewport 仍可能回報鍵盤上方那一小塊，直到頁面捲動。
+test('a bottom sheet with nothing to type into ignores a visible area left over from a closed keyboard', () => {
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: {
+    height: 370, offsetTop: 272, addEventListener: () => undefined, removeEventListener: () => undefined,
+  } })
+  try {
+    render(<Dialog title="帳號" placement="bottom" onClose={() => undefined}><button>登出</button></Dialog>)
+    const overlay = screen.getByRole('dialog').parentElement as HTMLElement
+    expect(overlay.getAttribute('style')).toBeNull()
+    expect(overlay).not.toHaveClass('dialog--above-keyboard')
+  } finally {
+    Reflect.deleteProperty(window, 'visualViewport')
+  }
+})

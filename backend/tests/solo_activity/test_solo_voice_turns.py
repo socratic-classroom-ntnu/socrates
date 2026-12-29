@@ -182,9 +182,7 @@ def test_voice_asks_for_confirmation_at_the_same_turn_as_typing(client, tutor):
 
     assert voice_first.view["state"] == typed_first["state"] == "in_dialogue"
     assert voice_second.view["state"] == typed_second["state"] == "confirming"
-    # The HTTP layer adds an empty "sources"; the fields themselves are the same.
-    typed_summary = {k: v for k, v in typed_second["candidate_summary"].items() if k != "sources"}
-    assert voice_second.view["candidate_summary"] == typed_summary
+    assert voice_second.view["candidate_summary"] == typed_second["candidate_summary"]
     assert voice_first.say is None
     assert voice_second.say == readout(MET["summary"], "zh-Hant")
 
@@ -217,7 +215,7 @@ def test_the_models_yes_to_a_summary_read_as_written_confirms_the_summary_that_w
     attempt_id, _, step = voice_to_confirming(client, tutor)
     out = answered(attempt_id, step, "對", replies, model=judged())
     assert out.view["state"] in ("reviewing", "awaiting_reflection_prompt")
-    assert {k: v for k, v in stored_summary(attempt_id).items() if k != "sources"} == MET["summary"]
+    assert stored_summary(attempt_id) == MET["summary"]
     assert readout(stored_summary(attempt_id), "zh-Hant") == step.say
     # The readout and the student's yes are ordinary messages the teacher sees.
     assert messages(attempt_id)[-2:] == [("tutor", step.say), ("student", "對")]
@@ -238,6 +236,14 @@ def test_without_a_model_the_word_list_judges(client, tutor):
     out = answered(attempt_id, step, "對", replies)
     assert out.view["state"] in ("reviewing", "awaiting_reflection_prompt")
     assert last_student_meta(attempt_id)["voice_confirmation"]["source"] == "word_list"
+
+
+def test_without_a_model_a_scenarios_summary_takes_the_word_confirm_too(client, tutor):
+    _, replies = tutor
+    attempt_id, _, step = voice_to_confirming(client, tutor)
+    out = answered(attempt_id, step, "確認", replies)
+    assert out.view["state"] in ("reviewing", "awaiting_reflection_prompt")
+    assert last_student_meta(attempt_id)["voice_confirmation"]["decision"] == "confirm"
 
 
 def test_a_reworded_reading_that_kept_the_meaning_is_enough(client, tutor):
@@ -464,9 +470,21 @@ def test_the_final_summary_is_read_and_a_spoken_yes_completes_the_attempt(client
     attempt_id, step = to_final(client, tutor, FINAL)
     assert FINAL["final_position"].rstrip("。") in step.say
     out = answered(attempt_id, step, "對", replies, model=judged())
-    assert out.view["state"] == "completed"
+    # O10: done (作答完成), and the student may talk on after it by text.
+    assert out.view["state"] == "talking_after_summary"
     with storage.transaction() as db:
         assert db.get(SoloAttempt, attempt_id).final["status"] == "confirmed"
+
+
+def test_without_a_model_reading_the_confirm_button_out_loud_confirms_the_final(client, tutor):
+    from tests.solo_activity.test_solo_final_confirmation import FINAL
+
+    _, replies = tutor
+    attempt_id, step = to_final(client, tutor, FINAL)
+    out = answered(attempt_id, step, "對，確認", replies)
+    assert out.view["state"] == "talking_after_summary"
+    assert out.view["final_status"] == "confirmed"
+    assert last_student_meta(attempt_id)["voice_confirmation"]["source"] == "word_list"
 
 
 def test_a_spoken_no_to_the_final_summary_writes_it_again_with_the_students_words(client, tutor):

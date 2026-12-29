@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
 import { ApiError, api } from '../../contract/classroomClient'
 import { AuthProvider } from './AuthContext'
@@ -34,7 +34,7 @@ test('verifies token then continues to next', async () => {
   })
   openApp('/verify?token=t-1&next=' + encodeURIComponent('/teacher/home?view=bank'))
   await waitFor(() => expect(api).toHaveBeenCalledWith('/auth/verify', 'POST', { token: 't-1' }))
-  await waitFor(() => expect(here()).toBe('/teacher/home?view=bank'))
+  await waitFor(() => expect(here()).toBe('/teach/bank/mine'))
 })
 
 test('an anonymous visitor with a valid token is sent to log in', async () => {
@@ -121,4 +121,70 @@ test('local fixture mail shows the verification link so developers can verify wi
   })
   openApp('/verify')
   expect(await screen.findByRole('link', { name: '本機測試：開啟這次的驗證連結' })).toHaveAttribute('href', 'http://localhost:5173/?verify_token=abc')
+})
+
+describe('the mail carries where the student was going (scanned an activity QR, then registered)', () => {
+  const activity = '/activities/a-1/join'
+  const mailed = '/?verify_token=t-1&next=' + encodeURIComponent(activity)
+  const student = { ...pending, account_role: 'student', kind: 'registered' }
+  const preview = { id: 'a-1', title: '電車難題', course_id: 'c-1', course_name: '哲學導論', teacher_name: '王老師', status: 'open', enrolled: false }
+
+  function answer(signedIn: boolean, fails = false) {
+    let verified = false
+    jest.mocked(api).mockImplementation(async (url: string) => {
+      if (url === '/auth/me') {
+        if (!signedIn) throw new ApiError(401, 'LOGIN_REQUIRED')
+        return { ...student, verified }
+      }
+      if (url === '/auth/verify') {
+        if (fails) throw new ApiError(400, 'AUTH_TOKEN_INVALID')
+        verified = true
+        return { status: 'VERIFIED' }
+      }
+      if (url === '/auth/verification-status') return { ...status, verified }
+      if (url.startsWith('/activities/a-1')) return preview
+      return []
+    })
+  }
+
+  test('in the same browser it goes straight there, with no token left in the address', async () => {
+    answer(true)
+    openApp(mailed)
+    await waitFor(() => expect(here()).toBe(activity))
+    expect(api).toHaveBeenCalledWith('/auth/verify', 'POST', { token: 't-1' })
+  })
+
+  test('in another browser it goes to log in, on the way there', async () => {
+    answer(false)
+    openApp(mailed)
+    await waitFor(() => expect(here()).toBe('/login?next=' + encodeURIComponent(activity)))
+  })
+
+  test.each(['https://evil.example/x', '//evil.example', '/\t/evil.example'])('a link tampered with to leave the site goes home: %j', async bad => {
+    answer(false)
+    openApp('/?verify_token=t-1&next=' + encodeURIComponent(bad))
+    await waitFor(() => expect(here()).toBe('/login'))
+  })
+
+  test('a link used twice says so as before, and logging in still leads there', async () => {
+    answer(false, true)
+    openApp(mailed)
+    expect(await screen.findByText('這個驗證連結已經失效，請重新寄送驗證信。')).toBeInTheDocument()
+    expect(within(screen.getByRole('main')).getByRole('link')).toHaveAttribute('href', '/login?next=' + encodeURIComponent(activity))
+  })
+
+  test.each([
+    ['student', { email: 'mi@gmail.com', next: activity }],
+    ['teacher', { email: 'mi@gmail.com' }],
+  ])('sending it again as a %s', async (account_role, body) => {
+    jest.mocked(api).mockImplementation(async (url: string) => {
+      if (url === '/auth/me') return { ...student, account_role }
+      if (url === '/auth/verification-status') return status
+      return []
+    })
+    openApp('/verify?next=' + encodeURIComponent(activity))
+    const again = await screen.findByRole('button', { name: '重新寄送驗證信' })
+    await act(async () => { fireEvent.click(again) })
+    expect(api).toHaveBeenCalledWith('/auth/verification-email', 'POST', body)
+  })
 })

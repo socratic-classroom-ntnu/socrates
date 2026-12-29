@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;900&family=Noto+Sans+TC:wght@400;500;700&family=LXGW+WenKai+TC:wght@400;700&family=JetBrains+Mono:wght@500;700&display=swap');
 .danmaku-page {
   width: 100%;
   min-height: 100dvh;
@@ -42,7 +41,7 @@
   background: #1a1713;
   color: #f4efe4;
 
-  font-family: 'Noto Sans TC', system-ui, sans-serif;
+  font-family: var(--font-text-sans), system-ui, sans-serif;
 }
 .live-header {
   position: absolute;
@@ -67,7 +66,7 @@
   background: #f4efe4;
   color: #1a1713;
 
-  font-family: 'Noto Serif TC', serif;
+  font-family: var(--font-text-serif), serif;
   font-weight: 900;
   font-size: 16px;
 }
@@ -194,7 +193,7 @@
 
   text-align: center;
 
-  font-family: 'LXGW WenKai TC', serif;
+  font-family: var(--font-text-kai), serif;
   font-weight: 700;
   font-size: 30px;
   line-height: 1.4;
@@ -382,7 +381,7 @@
   background: #f4efe4;
   color: #1c1a16;
 
-  font-family: 'Noto Serif TC', serif;
+  font-family: var(--font-text-serif), serif;
   font-weight: 600;
   font-size: 17px;
   line-height: 1.55;
@@ -395,7 +394,7 @@
 
   margin-bottom: 4px;
 
-  font-family: 'Noto Sans TC', sans-serif;
+  font-family: var(--font-text-sans), sans-serif;
   font-size: 12px;
   font-weight: 700;
 

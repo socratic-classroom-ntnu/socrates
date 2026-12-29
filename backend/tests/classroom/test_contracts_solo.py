@@ -76,6 +76,14 @@ VALID: dict[type[BaseModel], dict] = {
         ],
         "tutor_goal": "釐清學生如何看待「做」與「不阻止」的差別。",
         "probe_hints": ["如果那一個人是你認識的人呢？"],
+        "reasons": [
+            {"id": "r1", "label": "受害的人數", "description": "在意最後有多少人受到傷害。"},
+            {
+                "id": "r2",
+                "label": "是不是親手造成",
+                "description": "在意傷害是不是出自自己的動作。",
+            },
+        ],
     },
     ScenarioExtension: {
         "scenario": "同樣的電車，但軌道上那一個人是你的好朋友。你會拉桿嗎？",
@@ -143,6 +151,19 @@ INVALID = [
     (ScenarioExtension, "開場不可是空字串", lambda s: s.update(lead="")),
     (ScenarioExtension, "開場不超過 300 字", lambda s: s.update(lead="字" * 301)),
     (ActivityExpansion, "立場 id 不可重複", lambda s: s["stances"][1].update(id="s1")),
+    (ActivityExpansion, "理由 id 不可重複", lambda s: s["reasons"][1].update(id="r1")),
+    (ActivityExpansion, "理由 id 只用小寫英數", lambda s: s["reasons"][0].update(id="R-1")),
+    (ActivityExpansion, "理由短名最多 40 字元", lambda s: s["reasons"][0].update(label="字" * 41)),
+    (
+        ActivityExpansion,
+        "理由說明最多 300 字",
+        lambda s: s["reasons"][0].update(description="字" * 301),
+    ),
+    (
+        ActivityExpansion,
+        "「其他」以外最多 12 個理由",
+        lambda s: s.update(reasons=[{**s["reasons"][0], "id": f"r{n}"} for n in range(13)]),
+    ),
     (StanceClassification, "confidence 只能是三個等級之一", lambda s: s.update(confidence="sure")),
     (FinalSummary, "trajectory 至少一步", lambda s: s.update(trajectory=[])),
     (RadarAxisNames, "同一軸不能命名兩次", lambda s: s["axes"].append(s["axes"][0])),

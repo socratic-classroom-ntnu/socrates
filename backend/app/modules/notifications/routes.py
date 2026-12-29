@@ -1,7 +1,7 @@
 from collections.abc import Callable, Coroutine
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
@@ -60,10 +60,14 @@ def announcements(request: Request) -> list[AnnouncementView]:
 
 
 @admin_router.post("", response_model=AnnouncementView, status_code=201)
-def publish_announcement(body: AnnouncementInput, request: Request) -> AnnouncementView:
+def publish_announcement(
+    body: AnnouncementInput, request: Request, background: BackgroundTasks
+) -> AnnouncementView:
     with transaction() as db:
         actor = admin_account(db, request, mutation=True)
-        return service.publish(db, actor, body)
+        published = service.publish(db, actor, body)
+    background.add_task(service.translate_announcement, published.id)
+    return published
 
 
 @admin_router.delete("/{announcement_id}", status_code=204)

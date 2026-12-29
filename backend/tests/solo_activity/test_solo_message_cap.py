@@ -101,7 +101,7 @@ def test_a_summary_reached_on_the_last_message_is_confirmed_not_capped():
 def test_before_the_last_message_a_summary_can_still_be_turned_down():
     a = reply(in_dialogue())
     assert a.state == "confirming"
-    assert sm.actions_for(a, T0) == ["confirm_viewpoint", "revise_viewpoint"]
+    assert sm.actions_for(a, T0) == ["confirm_viewpoint", "talk_more", "revise_viewpoint"]
     assert sm.revise_viewpoint(a).state == "in_dialogue"
 
 

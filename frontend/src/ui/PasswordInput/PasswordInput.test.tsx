@@ -63,3 +63,33 @@ test('passes props and the ref through to the input', () => {
   // 欄位停用時眼睛也停用，免得在送出中切換
   expect(screen.getByRole('button', { name: '顯示密碼' })).toBeDisabled()
 })
+
+// API 金鑰不是登入密碼：真的密碼欄會讓 Chrome 提議產生高強度密碼或填入已存的登入密碼（Fizzy 12/16），
+// 所以瀏覽器能遮罩文字時，金鑰欄是遮罩的文字欄。
+describe('API key fields', () => {
+  const realCSS = window.CSS
+  afterEach(() => { window.CSS = realCSS })
+
+  test('become a masked text field where the browser can mask text, and the eye still shows the key', async () => {
+    window.CSS = { ...realCSS, supports: (property: string) => property === '-webkit-text-security' } as typeof CSS
+    render(<label>金鑰<PasswordInput kind="apiKey" /></label>)
+    const field = screen.getByLabelText('金鑰')
+    expect(field).toHaveAttribute('type', 'text')
+    expect(field).toHaveAttribute('autocomplete', 'off')
+    expect(field).toHaveAttribute('data-masked', 'true')
+
+    await act(() => userEvent.type(field, 'sk-or-v1-abc'))
+    await act(() => userEvent.click(screen.getByRole('button', { name: '顯示密碼' })))
+    expect(field).not.toHaveAttribute('data-masked')
+    await act(() => userEvent.click(screen.getByRole('button', { name: '隱藏密碼' })))
+    expect(field).toHaveAttribute('data-masked', 'true')
+  })
+
+  test('stay a password field that asks not to be filled where the browser cannot mask text', () => {
+    render(<label>金鑰<PasswordInput kind="apiKey" /></label>)
+    const field = screen.getByLabelText('金鑰')
+    expect(field).toHaveAttribute('type', 'password')
+    expect(field).toHaveAttribute('autocomplete', 'new-password')
+    expect(field).not.toHaveAttribute('data-masked')
+  })
+})

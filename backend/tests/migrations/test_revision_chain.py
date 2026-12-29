@@ -15,7 +15,7 @@ def test_classroom_migration_extends_the_solo_dialogue_head() -> None:
     script = _script()
 
     # 單一 head：分岔會讓 `alembic upgrade head` 在部署時失敗。
-    assert script.get_heads() == ["0037"]
+    assert script.get_heads() == ["0047"]
     # 教室的 schema 接在單人對話的最後一支上，而不是另起一條鏈。
     assert script.get_revision("0010").down_revision == "9a0c1d2e3f42"
     # 題庫商店（issue #17）接在教室 schema 之後。
@@ -70,6 +70,26 @@ def test_classroom_migration_extends_the_solo_dialogue_head() -> None:
     assert script.get_revision("0036").down_revision == "0035"
     # 後台「分析紀錄」：一張新表，每個操作或模型呼叫一列，帳號只存 hash。
     assert script.get_revision("0037").down_revision == "0036"
+    # 個人題庫：新表 teacher_bank_items，並把老師既有的活動各存一份。
+    assert script.get_revision("0038").down_revision == "0037"
+    # 先試一次：新表 teacher_trials，私人課程分「我的對話」與「試答」兩種。
+    assert script.get_revision("0039").down_revision == "0038"
+    # 教師自備語音連線接在先試一次之後。
+    assert script.get_revision("0040").down_revision == "0039"
+    # 給學生看的資料：新表 activity_materials 與 activity_material_files（上傳的 PDF）。
+    assert script.get_revision("0041").down_revision == "0040"
+    # 查一查：新表 solo_searches，學生查過的資料只給他自己看。
+    assert script.get_revision("0042").down_revision == "0041"
+    # 哲學家怎麼看改成專家怎麼說：舊的查詢紀錄轉成專家卡片，不改 schema。
+    assert script.get_revision("0043").down_revision == "0042"
+    # 刪除課程：courses 加 deleted，資料留著、哪裡都看不到。
+    assert script.get_revision("0044").down_revision == "0043"
+    # 情境描述放寬到 1500 字（英文、西文）：個人題庫與試答紀錄各一欄。
+    assert script.get_revision("0045").down_revision == "0044"
+    # 自動翻譯：老師寫的文字的譯文、學生對話的譯文，各一張新表。
+    assert script.get_revision("0046").down_revision == "0045"
+    # 學生用過的譯文固定不變：content_translations 加 in_use。
+    assert script.get_revision("0047").down_revision == "0046"
 
 
 @pytest.mark.parametrize("revision", SQUASHED)

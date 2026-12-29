@@ -99,6 +99,14 @@ async def put_system_ai(body: SystemAIInput, request: Request) -> SystemAIView:
         return system_ai.view(db)
 
 
+@router.delete("/system-ai", response_model=SystemAIView)
+def delete_system_ai(request: Request, expected_updated_at: float = Query(...)) -> SystemAIView:
+    with transaction() as db:
+        actor = service.admin_account(db, request, mutation=True)
+        system_ai.delete(db, actor.id, expected_updated_at)
+        return system_ai.view(db)
+
+
 @router.post("/system-ai/models", response_model=SystemAIModelsView)
 async def list_system_ai_models(body: SystemAIModelsInput, request: Request) -> SystemAIModelsView:
     """The models the form's service offers (spec P40); a blank key lists with the saved one."""
@@ -143,6 +151,14 @@ async def put_voice_ai(body: VoiceAIInput, request: Request) -> VoiceAIView:
         actor = service.admin_account(db, request, mutation=True)
         voice_ai.save(db, config, actor.id, seen)
     with transaction() as db:
+        return voice_ai.view(db)
+
+
+@router.delete("/voice-ai", response_model=VoiceAIView)
+def delete_voice_ai(request: Request, expected_updated_at: float = Query(...)) -> VoiceAIView:
+    with transaction() as db:
+        actor = service.admin_account(db, request, mutation=True)
+        voice_ai.delete(db, actor.id, expected_updated_at)
         return voice_ai.view(db)
 
 

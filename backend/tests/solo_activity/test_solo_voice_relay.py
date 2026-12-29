@@ -44,6 +44,7 @@ class FakeLive:
         self.queue = asyncio.Queue()
         self.texts = []
         self.audio_in = []
+        self.cuts = []
         self.closed = False
 
     async def send_audio(self, pcm):
@@ -51,6 +52,9 @@ class FakeLive:
 
     async def send_text(self, text):
         self.texts.append(text)
+
+    async def cut(self, heard_ms, heard):
+        self.cuts.append((heard_ms, heard))
 
     async def events(self):
         while True:
@@ -458,9 +462,9 @@ def test_switching_voice_mode_off_ends_it_after_the_current_reply(client, tutor,
         with storage.transaction() as db:
             toggles.set_toggle(db, "voice_mode", False, "admin", 0.0)
         await play(h, vr.LiveEvent("output_text", REPLY), vr.LiveEvent("turn_complete"))
+        assert (await ended(h))["reason"] == "disabled"
 
     asyncio.run(with_relay(h, script))
-    assert h.json[-1]["reason"] == "disabled"
 
 
 def test_a_voice_connection_dropped_mid_session_ends_it_after_the_current_reply(
@@ -474,9 +478,9 @@ def test_a_voice_connection_dropped_mid_session_ends_it_after_the_current_reply(
         await play(h, *student_says("不能主動害人"), vr.LiveEvent("audio", b"\x01"))
         drop_voice()
         await play(h, vr.LiveEvent("output_text", REPLY), vr.LiveEvent("turn_complete"))
+        assert (await ended(h))["reason"] == "disabled"
 
     asyncio.run(with_relay(h, script))
-    assert h.json[-1]["reason"] == "disabled"
 
 
 def test_voice_cannot_join_when_switched_off_or_out_of_time(client, tutor, voice_on, monkeypatch):
@@ -579,9 +583,29 @@ def test_a_written_scenario_without_an_opening_gets_the_fixed_sentence():
         "scenario_index": 1,
         "scenarios": [{"index": 0, "lead": None}, {"index": 1, "lead": None}],
     }
-    assert vr.opening_of(view) == vr.NEXT_SCENARIO
+    assert vr.opening_of(view, "zh-Hant") == vr.NEXT_SCENARIO
+    said_in = {locale: vr.opening_of(view, locale) for locale in ("zh-Hans", "en", "es")}
+    assert said_in["zh-Hans"].startswith("我们看下一个情境")
+    assert said_in["en"].startswith("Let's look at the next scenario")
+    assert said_in["es"].startswith("Veamos el siguiente escenario")
     view["scenarios"][1]["lead"] = "你剛剛說……你的直覺是什麼？"
-    assert vr.opening_of(view) == "你剛剛說……你的直覺是什麼？"
+    assert vr.opening_of(view, "en") == "你剛剛說……你的直覺是什麼？"
+
+
+def test_the_fixed_sentence_is_said_in_the_dialogues_language(client, tutor, voice_on):
+    from tests.solo_activity.test_solo_attempts_api import SECOND, add_scenario
+
+    attempt_id, h, _ = begin(client, tutor)
+    add_scenario(attempt_id, SECOND)
+
+    async def script():
+        # The dialogue's language is its student's, read again as each scenario opens.
+        with storage.transaction() as db:
+            db.get(Account, db.get(SoloAttempt, attempt_id).account_id).locale = "en"
+        await h.relay._enter_scenario({"scenario_index": 1, "scenarios": []})
+        await said(h, vr.READ_VERBATIM.format(vr.opening_of({}, "en")))
+
+    asyncio.run(with_relay(h, script))
 
 
 def test_each_voice_session_records_its_token_usage_for_the_cost_readback(client, tutor, voice_on):
@@ -1141,3 +1165,159 @@ def test_replay_message_cap_reads_the_summary_and_leaves_it_to_the_student(
     # (sol round 11).
     assert again.lives == []
     assert messages(attempt_id) == kept
+
+
+# ---- 學生插話：瀏覽器回報播了幾毫秒，存的是聽到的部分＋「⋯」 ---------------------------------------
+
+# Two seconds of audio in ten chunks (24 kHz PCM16, 48 bytes per ms): long enough for the relay to
+# let most of it through while the reply is still being said.
+CHUNK = b"\x00" * 9600
+
+
+def long_reply(text, complete=True):
+    events = [vr.LiveEvent("audio", CHUNK) for _ in range(10)]
+    events.append(vr.LiveEvent("output_text", text))
+    return events + ([vr.LiveEvent("turn_complete")] if complete else [])
+
+
+# 800 ms of the 2 s reply: 40 % of 「你說不能主動害人，「主動」指的是什麼？」 (19 characters).
+HEARD = "你說不能主動害"
+KEPT = HEARD + "\u22ef"
+
+
+def views(h):
+    return [m["view"] for m in h.json if m["type"] == "view"]
+
+
+def test_talking_over_a_reply_not_stored_yet_stores_the_part_heard(client, tutor, voice_on):
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    replies.append(OPENING)
+
+    async def script():
+        await play(h, *student_says("不能主動害人"), *long_reply(REPLY, complete=False))
+        await h.relay.heard_from_browser(0, 800)
+        sent = len(h.audio_out)
+        await play(h, vr.LiveEvent("audio", CHUNK), vr.LiveEvent("turn_complete"))
+        # Nothing more of the reply goes to the browser once it was talked over.
+        assert len(h.audio_out) == sent
+
+    asyncio.run(with_relay(h, script))
+    assert messages(attempt_id) == [("student", "不能主動害人"), ("tutor", KEPT)]
+    assert h.live.cuts == [(800, HEARD)]
+    assert {"type": "cut", "text": KEPT} in h.json
+
+
+def test_talking_over_a_stored_reply_changes_it_and_sends_the_page_again(client, tutor, voice_on):
+    """The usual case: the reply was generated and stored long before it finished playing."""
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    replies.append(OPENING)
+
+    async def script():
+        await play(h, *student_says("不能主動害人"), *long_reply(REPLY))
+        assert messages(attempt_id)[-1] == ("tutor", REPLY)
+        shown = len(views(h))
+        await h.relay.heard_from_browser(0, 800)
+        assert len(views(h)) == shown + 1
+        assert views(h)[-1]["messages"][-1]["text"] == KEPT
+
+    asyncio.run(with_relay(h, script))
+    assert messages(attempt_id) == [("student", "不能主動害人"), ("tutor", KEPT)]
+    assert h.live.cuts == [(800, HEARD)]
+    assert {"type": "cut", "text": KEPT} in h.json
+
+
+def test_a_reply_heard_to_the_end_is_kept_whole(client, tutor, voice_on):
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    replies.append(OPENING)
+
+    async def script():
+        await play(h, *student_says("不能主動害人"), *long_reply(REPLY))
+        await h.relay.heard_from_browser(0, 2000)
+
+    asyncio.run(with_relay(h, script))
+    assert messages(attempt_id)[-1] == ("tutor", REPLY)
+    assert h.live.cuts == []
+    assert "cut" not in h.types()
+
+
+def test_a_report_with_no_reply_playing_changes_nothing(client, tutor, voice_on):
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    replies.append(OPENING)
+
+    async def script():
+        await h.relay.heard_from_browser(0, 500)
+        await play(h, *student_says("不能主動害人"), *long_reply(REPLY))
+        await h.relay.heard_from_browser(7, 500)  # a reply that does not exist
+
+    asyncio.run(with_relay(h, script))
+    assert messages(attempt_id)[-1] == ("tutor", REPLY)
+    assert h.live.cuts == []
+    assert "cut" not in h.types()
+
+
+def test_a_summary_talked_over_is_judged_on_the_part_heard(client, tutor, voice_on):
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    text = readout(MET["summary"], "zh-Hant")
+
+    async def script():
+        await play(h, *to_confirming(h, replies))
+        await play(h, *long_reply(text))
+        # Replies 0 and 1 were the dialogue's; the summary is reply 2.
+        await h.relay.heard_from_browser(2, 800)
+        await play(h, *student_says("對"), *socrates_says("好的。"))
+        # Only part of the summary was heard: 對 does not confirm it, it is read again.
+        assert h.live.texts[-1] == vr.READ_VERBATIM.format(text)
+
+    asyncio.run(with_relay(h, script))
+    heard = text[: len(text) * 2 // 5]
+    assert ("tutor", heard + "\u22ef") in messages(attempt_id)
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, attempt_id)
+        assert row.state == "confirming"
+        assert row.progress[0]["confirmed_summary"] is None
+
+
+def test_a_session_that_does_not_take_the_cut_is_reopened_with_the_heard_history(
+    client, tutor, voice_on
+):
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    replies.append(OPENING)
+
+    async def script():
+        await play(h, *student_says("不能主動害人"), *long_reply(REPLY))
+        await h.relay.heard_from_browser(0, 800)
+        first = h.live
+        await first.queue.put(None)  # the voice model closed its session after the cut
+        for _ in range(200):
+            if len(h.lives) == 2:
+                break
+            await asyncio.sleep(0.01)
+        assert len(h.lives) == 2
+        assert "學生：不能主動害人" in h.live.instruction
+        assert f"蘇格拉底：{KEPT}" in h.live.instruction
+        assert REPLY not in h.live.instruction
+
+    asyncio.run(with_relay(h, script))
+    assert "to_typing" not in h.types()
+
+
+def test_an_opening_talked_over_stops_but_keeps_the_teachers_text(client, tutor, voice_on):
+    """The page already shows a scenario's written opening: its sound stops, nothing is changed."""
+    attempt_id, h, _ = begin(client, tutor)
+    lead = "老師寫的開場：如果是你，你會怎麼做？"
+
+    async def script():
+        h.relay.turn = vr._Turn(opening=True)  # as _enter_scenario starts a written opening
+        await play(h, *long_reply(lead))
+        await h.relay.heard_from_browser(0, 800)
+
+    asyncio.run(with_relay(h, script))
+    assert messages(attempt_id) == []
+    assert h.live.cuts == []
+    assert "cut" not in h.types()

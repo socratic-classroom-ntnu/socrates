@@ -76,7 +76,8 @@ def _owned(
     activity = activities.get_activity(db, activity_id)
     course = db.get(Course, activity.course_id)
     # Students, other teachers and strangers alike: the activity does not exist for them.
-    if course is None or course.owner_id != account.id:
+    # A private course (我的對話, 試答) has no teacher view, even for a teacher who owns their 試答.
+    if course is None or course.owner_id != account.id or course.practice_account_id is not None:
         raise DomainError("ACTIVITY_NOT_FOUND", 404)
     return activity, course, activities.current_revision(db, activity)
 
@@ -98,7 +99,7 @@ def _students(
             select(SoloAttempt).where(
                 SoloAttempt.activity_id == activity_id,
                 SoloAttempt.revision_id == revision_id,
-                SoloAttempt.state == "completed",
+                SoloAttempt.state.in_(service.DONE_STATES),
             )
         )
     }
@@ -409,7 +410,13 @@ def begin_radar(db: Session, account: Account, activity_id: str, at: float) -> D
     if not bindings:
         raise DomainError("RADAR_NOT_READY", 409)
     for student in students:
-        said = [m for m in service._messages(db, student["attempt_id"]) if m.role == "student"]
+        # Talking on after the confirmed summary (O10) comes after every message the summary
+        # quotes, so leaving it out keeps the refs and keeps it out of the scores.
+        said = [
+            m
+            for m in service._messages(db, student["attempt_id"])
+            if m.role == "student" and not service.after_summary(m.meta)
+        ]
         # The same refs the final summary quoted by: m1, m2, … over all the student's words.
         student["refs"] = [(f"m{number}", (m.id, m.text)) for number, m in enumerate(said, start=1)]
     return {
@@ -434,6 +441,11 @@ async def finish_radar(prepared: Doc) -> Doc:
         raise DomainError("RADAR_NOT_READY", 409)
     dimensions, students = computed
     with transaction() as db:
+        # The activity or its course may have been deleted while the provider was working.
+        account = db.get(Account, prepared["account_id"])
+        if account is None:
+            raise DomainError("ACTIVITY_NOT_FOUND", 404)
+        _owned(db, account, prepared["activity_id"])
         row = db.get(SoloRadar, prepared["activity_id"], with_for_update=True)
         if row is None:
             row = SoloRadar(activity_id=prepared["activity_id"])

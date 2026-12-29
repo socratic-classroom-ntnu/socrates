@@ -1,0 +1,27 @@
+{
+  "unclassified": "Unclassified",
+  "labels": {
+    "lives": "Reducing casualties",
+    "agency": "Harm caused by intervening",
+    "duty": "Duty to help when able",
+    "consent": "Respect for personal choice",
+    "means": "Not using others as a means",
+    "intent": "Intent and side effects",
+    "role": "Duties and authority",
+    "blame": "Blame from others",
+    "law": "Legal responsibility",
+    "ties": "Personal ties",
+    "uncertainty": "Uncertain outcomes",
+    "fate": "Fate or the natural course of events",
+    "precedent": "Precedent and long-term effects",
+    "volunteer": "Voluntary sacrifice",
+    "fairness": "Fairness and consistent standards",
+    "conscience": "Conscience and guilt",
+    "empathy": "Empathy for others",
+    "safety": "Safety and distribution of risk",
+    "privacy": "Personal privacy",
+    "trust": "Honesty and promises",
+    "welfare": "Quality of life and well-being",
+    "rights": "Protection of individual rights"
+  }
+}

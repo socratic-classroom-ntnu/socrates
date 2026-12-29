@@ -3,9 +3,9 @@
 The URL check (DNS) and every provider call run between two transactions, never inside one.
 """
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 
-from app.modules.ai_connection import connection, usage
+from app.modules.ai_connection import connection, usage, voice
 from app.modules.ai_connection import service as checks
 from app.modules.ai_connection.contracts import (
     AIConnectionInput,
@@ -15,9 +15,16 @@ from app.modules.ai_connection.contracts import (
     AIConnectionTestView,
     AIConnectionUsageView,
     AIConnectionView,
+    VoiceConnectionInput,
+    VoiceConnectionModeInput,
+    VoiceConnectionModelsInput,
+    VoiceConnectionModelsView,
+    VoiceConnectionView,
 )
+from app.modules.ai_providers import service as ai_service
 from app.modules.identity_access.service import account
 from app.modules.platform.storage import transaction
+from app.modules.platform.toggles import toggle_enabled
 
 router = APIRouter(prefix="/ai-settings/connection", tags=["ai-connection"])
 
@@ -70,6 +77,16 @@ async def put_connection(body: AIConnectionInput, request: Request) -> AIConnect
         return connection.view(db, owner_id)
 
 
+@router.delete("", response_model=AIConnectionView)
+def delete_connection(
+    request: Request, expected_updated_at: float = Query(...)
+) -> AIConnectionView:
+    with transaction() as db:
+        owner_id = _teacher(db, request, mutation=True)
+        connection.delete(db, owner_id, expected_updated_at)
+        return connection.view(db, owner_id)
+
+
 @router.put("/mode", response_model=AIConnectionView)
 def put_mode(body: AIConnectionModeInput, request: Request) -> AIConnectionView:
     """Switch between 系統提供 and the teacher's kept connection; nothing is sent to a provider."""
@@ -102,3 +119,80 @@ async def get_usage(request: Request) -> AIConnectionUsageView:
         owner_id = _teacher(db, request, mutation=False)
         config = connection.usage_config(db, owner_id)
     return await usage.ask(config, owner_id)
+
+
+def _voice_view(db, owner_id: str) -> VoiceConnectionView:
+    enabled = toggle_enabled(db, "voice_mode")
+    system_ready = voice.system_available(db)
+    return VoiceConnectionView.model_validate(
+        voice.view(db, owner_id, platform_enabled=enabled, system_available=system_ready)
+    )
+
+
+@router.get("/voice", response_model=VoiceConnectionView)
+def get_voice_connection(request: Request) -> VoiceConnectionView:
+    with transaction() as db:
+        return _voice_view(db, _teacher(db, request, mutation=False))
+
+
+@router.post("/voice/test", response_model=AIConnectionTestView)
+async def test_voice_connection(
+    body: VoiceConnectionInput, request: Request
+) -> AIConnectionTestView:
+    with transaction() as db:
+        owner_id = _teacher(db, request, mutation=True)
+        before = ai_owner_voice(db, owner_id)
+    draft = voice.check_fields(body.adapter, body.model, body.voice_name, body.api_key)
+    await voice.probe(voice.with_key(draft, before))
+    return AIConnectionTestView()
+
+
+@router.put("/voice", response_model=VoiceConnectionView)
+async def put_voice_connection(body: VoiceConnectionInput, request: Request) -> VoiceConnectionView:
+    with transaction() as db:
+        owner_id = _teacher(db, request, mutation=True)
+        before = ai_owner_voice(db, owner_id)
+    draft = voice.check_fields(body.adapter, body.model, body.voice_name, body.api_key)
+    config = await voice.probe(voice.with_key(draft, before))
+    with transaction() as db:
+        owner_id = _teacher(db, request, mutation=True)
+        ai_service.save_teacher_voice(db, owner_id, config, seen=before.updated_at)
+    with transaction() as db:
+        return _voice_view(db, owner_id)
+
+
+@router.delete("/voice", response_model=VoiceConnectionView)
+def delete_voice_connection(
+    request: Request, expected_updated_at: float = Query(...)
+) -> VoiceConnectionView:
+    with transaction() as db:
+        owner_id = _teacher(db, request, mutation=True)
+        voice.delete(db, owner_id, expected_updated_at)
+        return _voice_view(db, owner_id)
+
+
+@router.put("/voice/mode", response_model=VoiceConnectionView)
+def put_voice_mode(body: VoiceConnectionModeInput, request: Request) -> VoiceConnectionView:
+    with transaction() as db:
+        owner_id = _teacher(db, request, mutation=True)
+        if body.mode == "system" and not voice.system_available(db):
+            raise voice.error("SYSTEM_UNAVAILABLE", 409)
+        ai_service.set_teacher_voice_mode(db, owner_id, body.mode)
+    with transaction() as db:
+        return _voice_view(db, owner_id)
+
+
+@router.post("/voice/models", response_model=VoiceConnectionModelsView)
+async def list_voice_models(
+    body: VoiceConnectionModelsInput, request: Request
+) -> VoiceConnectionModelsView:
+    with transaction() as db:
+        owner_id = _teacher(db, request, mutation=True)
+        before = ai_owner_voice(db, owner_id)
+    draft = voice.check_source(body.adapter, body.api_key)
+    config = voice.with_key(draft, before)
+    return VoiceConnectionModelsView(models=await voice.models(config.adapter, config.api_key))
+
+
+def ai_owner_voice(db, owner_id: str):
+    return ai_service.teacher_voice_settings(db, owner_id)

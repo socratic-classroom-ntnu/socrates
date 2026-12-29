@@ -44,3 +44,11 @@ def add(db: Any, account_id: str, seconds: float, at: float) -> float:
     row.updated_at = time.time()
     db.flush()
     return float(row.seconds)
+
+
+def settle(db: Any, account_id: str, seconds: float, at: float, source: str) -> float:
+    """Only platform voice sessions consume the student's daily allowance."""
+    if source == "teacher":
+        return float("inf")
+    add(db, account_id, seconds, at)
+    return remaining(db, account_id, at)

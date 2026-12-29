@@ -226,13 +226,13 @@ function CreateCourse({
   )
 }
 
-export function TeacherDashboard({ user, now = new Date() }: { user: Pick<Account, 'username'>; now?: Date }) {
+export function TeacherDashboard({ user, now = new Date(), search }: { user: Pick<Account, 'username'>; now?: Date; search?: string }) {
   const [courses, setCourses] = useState<CourseCard[] | null>(null)
   const [note, setNote] = useState('')
   const [creating, setCreating] = useState(false)
   const [filter, setFilter] = useState('')
   const pendingCreate = useRef<PendingCreate | null>(null)
-  const view = new URLSearchParams(location.search).get('view')
+  const view = new URLSearchParams(search ?? location.search).get('view')
 
   const refresh = useCallback(async () => {
     try {
@@ -244,8 +244,9 @@ export function TeacherDashboard({ user, now = new Date() }: { user: Pick<Accoun
   }, [])
 
   useEffect(() => {
+    if (view === 'bank' || view === 'store' || view === 'settings') return
     void refresh()
-  }, [refresh])
+  }, [refresh, view])
 
   if (view === 'bank') return <TeacherShell active="bank"><ClassroomLibrary bankOnly/></TeacherShell>
   if (view === 'store') return <TeacherShell active="store"><QuestionBank/></TeacherShell>

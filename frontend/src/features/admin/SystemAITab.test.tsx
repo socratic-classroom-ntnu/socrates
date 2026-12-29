@@ -555,3 +555,12 @@ test('the form itself asks the browser not to autofill', async () => {
   const form = await openForm()
   expect(form).toHaveAttribute('autocomplete', 'off')
 })
+
+test('while the test runs, the circle turns on the 測試連線 button itself', async () => {
+  probe.mockReturnValue(new Promise(() => {}))
+  await openForm()
+  fireEvent.click(screen.getByRole('button', { name: '測試連線' }))
+  const testing = screen.getByRole('button', { name: '測試中…' })
+  expect(testing).toBeDisabled()
+  expect(testing).toHaveAttribute('aria-busy', 'true')
+})

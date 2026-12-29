@@ -46,9 +46,11 @@ def test_teaching_card_counts(client):
 
     card = lists(client)["teaching"][0]
 
+    assert isinstance(card.pop("last_activity_created_at"), float)
     assert card == {
         "id": course["id"],
         "name": "科技倫理",
+        "translated_name": None,
         "teacher_name": "Fizzy",
         "code": course["code"],
         "code_enabled": True,

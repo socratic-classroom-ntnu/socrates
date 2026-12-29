@@ -52,6 +52,8 @@ export function level(samples: Float32Array | Int16Array): number {
 export class Player {
   private next = 0
   private sources: AudioBufferSourceNode[] = []
+  // When the reply now playing began to play (context time); null until its first chunk.
+  private replyStart: number | null = null
   private readonly analyser: AnalyserNode
   private readonly samples: Float32Array<ArrayBuffer>
 
@@ -72,6 +74,7 @@ export class Player {
     source.buffer = buffer
     source.connect(this.analyser)
     const at = Math.max(this.context.currentTime, this.next)
+    if (this.replyStart === null) this.replyStart = at
     source.start(at)
     this.next = at + buffer.duration
     this.sources.push(source)
@@ -82,6 +85,18 @@ export class Player {
   level(): number {
     this.analyser.getFloatTimeDomainData(this.samples)
     return level(this.samples)
+  }
+
+  /** The next chunk is the first of a new reply: ``played`` counts from there. */
+  startReply(): void {
+    this.replyStart = null
+  }
+
+  /** Milliseconds of the current reply played so far (what the student heard of it). */
+  played(): number {
+    if (this.replyStart === null) return 0
+    const now = Math.min(this.context.currentTime, this.next)
+    return Math.round(Math.max(0, now - this.replyStart) * 1000)
   }
 
   /** Seconds of audio still to play. */

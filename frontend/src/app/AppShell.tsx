@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useT } from '../i18n/useT'
 import '../styles/app-shell.css'
@@ -10,24 +10,24 @@ import { AccountSheet } from './AccountSheet'
 import { useLogout } from './accountSummary'
 import { InsideAppShell, ShellActiveContext, ShellBackContext, ShellNavHiddenContext, type ShellActive, type ShellBack } from '../shared/shellContext'
 import { useFeatures } from '../shared/publicConfig'
-import { useIsPhone } from '../shared/useIsPhone'
+import { useIsPhone, useNeedsComputer } from '../shared/useIsPhone'
 import { avatarSrc } from '../contract/accountClient'
+import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
 
-type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'store' | 'settings' | 'notifications' | 'admin'
+type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'settings' | 'notifications' | 'admin'
 
 const icon = (path: ReactNode) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{path}</svg>
 
-// 新路由器的頁面在路由器內切換；整頁重載會先露出深色底與載入畫面，看起來像黑屏閃一下。
-// 舊教師頁（/teacher/home?view=…）在 render 時讀 window.location 決定畫面，仍用一般連結整頁載入（fullLoad）。
-const ITEMS: { key: NavKey; href: string; icon: ReactNode; fullLoad?: true }[] = [
+// 側欄只連新路由器的頁面，在路由器內切換；整頁重載會先露出深色底與載入畫面，看起來像黑屏閃一下。
+const ITEMS: { key: NavKey; href: string; icon: ReactNode }[] = [
   { key: 'home', href: '/', icon: icon(<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />) },
   { key: 'dialogues', href: '/my-dialogues', icon: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" /></>) },
   { key: 'groups', href: '/groups', icon: icon(<><circle cx="9" cy="8" r="3" /><circle cx="17" cy="9" r="2.5" /><path d="M3 20a6 6 0 0 1 12 0M14 20a4.5 4.5 0 0 1 7-3.7" /></>) },
-  { key: 'bank', href: '/teacher/home?view=bank', fullLoad: true, icon: icon(<path d="M4 4v16M9 4v16M14 4l5 16" />) },
-  { key: 'store', href: '/teacher/home?view=store', fullLoad: true, icon: icon(<><path d="M4 9l1.5-5h13L20 9" /><path d="M4 9h16v11H4z" /><path d="M9 20v-6h6v6" /></>) },
+  // 題庫（我的題目＋題庫商店）只有一個入口：/teach/bank 依有沒有自己的題目決定先開哪個分頁
+  { key: 'bank', href: '/teach/bank', icon: icon(<path d="M4 4v16M9 4v16M14 4l5 16" />) },
   { key: 'settings', href: '/teach/ai-settings', icon: icon(<><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" /></>) },
   { key: 'notifications', href: '/notifications', icon: <NotificationBell /> },
 ]
@@ -37,7 +37,7 @@ const ITEMS: { key: NavKey; href: string; icon: ReactNode; fullLoad?: true }[] =
 // 訪客的角色一律是學生，側欄跟學生一樣：「我的對話」點進去是註冊後才能使用的說明頁。
 const NAV_BY_ROLE: Record<'student' | 'teacher', NavKey[]> = {
   student: ['home', 'dialogues', 'notifications'],
-  teacher: ['home', 'groups', 'bank', 'store', 'settings', 'notifications'],
+  teacher: ['home', 'groups', 'bank', 'settings', 'notifications'],
 }
 
 const ADMIN_ICON = icon(<><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" /><path d="M9 12l2 2 4-4" /></>)
@@ -57,12 +57,14 @@ export function activeItem(pathname: string, search: string): NavKey | null {
   if (/^\/my-dialogues\/?$/.test(pathname)) return 'dialogues'
   if (/^\/notifications\/?$/.test(pathname)) return 'notifications'
   if (/^\/teach\/ai-settings\/?$/.test(pathname)) return 'settings'
+  // 題庫（兩個分頁都算）也在 /teach/ 底下：要在下一條「/teach/ 一律算首頁」之前認出來
+  if (/^\/teach\/bank(\/(mine|store))?\/?$/.test(pathname)) return 'bank'
   if (pathname === '/' || pathname.startsWith('/learn/') || pathname.startsWith('/teach/')) return 'home'
   if (/^\/groups\/?$/.test(pathname) || pathname.startsWith('/teacher/courses/')) return 'groups'
   if (/^\/teacher\/home\/?$/.test(pathname)) {
     // 沒有 ?view= 的舊教師首頁就是多人課程首頁
     const view = new URLSearchParams(search).get('view')
-    return view === 'bank' || view === 'store' || view === 'settings' ? view : 'groups'
+    return view === 'settings' ? view : 'groups'
   }
   return null
 }
@@ -73,8 +75,10 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
   const { account } = useAuth()
   const hasUnread = useNotifications()?.hasUnread ?? false
   const { pathname, search } = useLocation()
-  const phone = useIsPhone()
-  const [collapsed, setCollapsed] = useState(readCollapsed)
+  const narrow = useIsPhone()
+  const needsComputer = useNeedsComputer()
+  const [wideCollapsed, setCollapsed] = useState(readCollapsed)
+  const [narrowOpen, setNarrowOpen] = useState(false)
   const [back, setBack] = useState<ShellBack>(null)
   const [navHidden, setNavHidden] = useState(false)
   // 直接包進來的一頁（跨角色說明頁）不屬於任何導覽項目，不標目前頁
@@ -83,14 +87,18 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
   const active = children ? null : declared ?? activeItem(pathname, search)
   const { status: featuresStatus, features } = useFeatures()
   const role = account?.account_role === 'teacher' ? 'teacher' : 'student'
+  // 老師在放大或縮窄的電腦上照用側欄（頂部列沒有題庫、AI 設定），先收成一排圖示，把寬度留給內容
+  const phone = role === 'teacher' ? needsComputer : narrow
+  const collapsed = narrow ? !narrowOpen : wideCollapsed
   const groupsOpen = featuresStatus === 'ready' && features.group_mode
   const navItems: NavEntry[] = ITEMS
     .filter(item => NAV_BY_ROLE[role].includes(item.key) && (item.key !== 'groups' || groupsOpen))
-    .map(item => ({ key: item.key, label: t(`nav.${item.key}`), href: item.href, icon: item.icon, fullLoad: item.fullLoad }))
+    .map(item => ({ key: item.key, label: t(`nav.${item.key}`), href: item.href, icon: item.icon }))
   // 平台管理員（老師或學生都可能）在一般項目下方多一個「後台」（Figma AD1、AD2；手機不加，後台只做電腦版）
   if (account?.is_admin) navItems.push({ key: 'admin', label: t('nav.admin'), href: '/admin', icon: ADMIN_ICON, separated: true })
 
   function toggleCollapsed() {
+    if (narrow) return setNarrowOpen(open => !open)
     setCollapsed(value => { writeCollapsed(!value); return !value })
   }
 
@@ -98,7 +106,12 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
     <ShellActiveContext.Provider value={setDeclared}>
     <ShellBackContext.Provider value={setBack}>
     <ShellNavHiddenContext.Provider value={setNavHidden}>
-      <InsideAppShell.Provider value={true}>{children ?? <Outlet />}</InsideAppShell.Provider>
+      <InsideAppShell.Provider value={true}>
+        {/* 按需載入的頁面第一次載入時只有內容區換成載入中，側欄、上方列留著（AppRoutes 外層的 Suspense 會把整個外框藏起來） */}
+        <ChunkErrorBoundary resetKey={pathname}>
+          <Suspense fallback={<ContentLoading />}>{children ?? <Outlet />}</Suspense>
+        </ChunkErrorBoundary>
+      </InsideAppShell.Provider>
     </ShellNavHiddenContext.Provider>
     </ShellBackContext.Provider>
     </ShellActiveContext.Provider>
@@ -151,7 +164,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
             {unread && <span className="app-shell__unread" aria-hidden="true" />}
           </>
           return <li key={item.key} className={item.separated ? 'app-shell__separated' : undefined}>
-            {item.fullLoad ? <a href={item.href} {...props}>{body}</a> : <Link to={item.href} {...props}>{body}</Link>}
+            <Link to={item.href} {...props}>{body}</Link>
           </li>
         })}
       </ul>
@@ -171,6 +184,11 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
     </nav>
     {content}
   </div>
+}
+
+function ContentLoading() {
+  const { t } = useT('common')
+  return <div className="app-shell__loading" aria-busy="true"><div className="app-shell__loading-pulse" /><span className="sr-only">{t('loading')}</span></div>
 }
 
 /**

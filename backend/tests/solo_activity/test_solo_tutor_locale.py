@@ -145,6 +145,7 @@ QUOTING = {
         "relevant_conditions": ["親手推他下去"],
         "unresolved_issue": "",
         "principle_note": "",
+        "sources": [],
     },
 }
 QUOTING_ES = {

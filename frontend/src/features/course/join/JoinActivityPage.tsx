@@ -2,7 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { errorCode, errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
@@ -12,6 +12,8 @@ import { GuestClosedCard } from '../../auth/GuestPanels'
 import { ChalkCard, JoinLayout } from '../../auth/JoinLayout'
 
 type Preview = components['schemas']['ActivityJoinPreview']
+/** What the button says to a student already in the course, by how far they got. */
+const ACTION = { not_started: 'activity.start', in_progress: 'activity.continue', completed: 'activity.view' } as const
 
 /** J2m／J2m-s: an activity QR. Joining the activity also enrolls in its course. */
 export function JoinActivityPage() {
@@ -19,7 +21,7 @@ export function JoinActivityPage() {
   const { activityId = '' } = useParams()
   const navigate = useNavigate()
   const { account } = useAuth()
-  const preview = useResource<Preview>(`/activities/${activityId}/join-preview`)
+  const preview = useLocalizedResource<Preview>(`/activities/${activityId}/join-preview`)
   const [name, setName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
@@ -86,7 +88,7 @@ export function JoinActivityPage() {
       </Field>}
       {canJoin
         ? <Button type="submit" variant="primary" className="join-sheet__submit" disabled={busy || !displayName.trim()}>
-            {status === 'open' ? (enrolled ? t('activity.start') : t('activity.joinAndStart')) : t('activity.joinCourse')}<span aria-hidden="true">→</span>
+            {status === 'open' ? (enrolled ? t(ACTION[data.progress]) : t('activity.joinAndStart')) : t('activity.joinCourse')}<span aria-hidden="true">→</span>
           </Button>
         : <ButtonLink variant="primary" className="join-sheet__submit" to={enrolled ? `/learn/courses/${data.course_id}` : '/'}>
             {enrolled ? t('activity.toCourse') : t('activity.home')}

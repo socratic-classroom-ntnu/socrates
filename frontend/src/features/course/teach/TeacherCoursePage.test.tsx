@@ -32,7 +32,9 @@ function open(url = '/teach/courses/c-1', overrides: Record<string, unknown> = {
 test('empty course shows T2 and new-activity link', async () => {
   open()
   expect(await screen.findByRole('heading', { name: '這門課還沒有活動' })).toBeInTheDocument()
+  // 「+ 新增活動」直接到新增活動頁，沒有下拉（挑題在新增活動頁右欄）
   expect(screen.getByRole('link', { name: '新增活動' })).toHaveAttribute('href', '/teach/courses/c-1/activities/new')
+  expect(screen.queryByRole('button', { name: '新增活動' })).toBeNull()
 })
 
 test('header shows teacher name and student count', async () => {
@@ -50,7 +52,8 @@ test('header shows the course name under a course breadcrumb', async () => {
 
   const path = await screen.findByRole('navigation', { name: '課程路徑' })
   expect(within(path).getByRole('link', { name: '課程' })).toHaveAttribute('href', '/?tab=teach')
-  expect(path).toHaveTextContent('課程 /')
+  expect(path).toHaveTextContent('課程 / 科技倫理')
+  expect(within(path).getByText('科技倫理')).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('heading', { level: 1, name: '科技倫理' })).toBeInTheDocument()
 })
 
@@ -66,9 +69,10 @@ test('students tab shows the roster instead of coming soon', async () => {
   expect(screen.getAllByRole('main')).toHaveLength(1)
 })
 
-test('settings tab has its own coming soon text', async () => {
+test('settings tab shows the course form', async () => {
   open('/teach/courses/c-1/settings')
-  expect(await screen.findByText('課程設定之後會放在這裡。現在可以先回到活動清單。')).toBeInTheDocument()
+  expect(await screen.findByRole('textbox', { name: /課程名稱/ })).toHaveValue('科技倫理')
+  expect(screen.queryByRole('heading', { name: '功能開發中' })).toBeNull()
 })
 
 test('invite opens the course QR dialog', async () => {
@@ -108,7 +112,7 @@ test('es locale renders without Chinese', async () => {
 test('new activity link follows create_activity', async () => {
   open('/teach/courses/c-1', { available_actions: ['update', 'rotate_code', 'disable_code'] })
   expect(await screen.findByRole('heading', { name: '這門課還沒有活動' })).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: '新增活動' })).toBeNull()
+  expect(screen.queryByText(/新增活動/)).toBeNull()
 })
 
 test('new activity link also follows create_activity when there are activities', async () => {
@@ -118,7 +122,7 @@ test('new activity link also follows create_activity when there are activities',
   })
   renderAt('/teach/courses/c-1', '/teach/courses/:courseId/*', <TeacherCoursePage />)
   expect(await screen.findByText('活動一')).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: '新增活動' })).toBeNull()
+  expect(screen.queryByText(/新增活動/)).toBeNull()
 })
 
 async function openInvite(overrides: Record<string, unknown>, patch: ApiRoutes[string]) {

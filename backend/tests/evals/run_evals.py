@@ -5,8 +5,8 @@ Run by hand before changing models; it calls a real provider, so it never runs i
     cd backend && python -m tests.evals.run_evals --adapter openai --model <model id>
 
 The key comes from the adapter's environment variable (KEY_ENV). --out also writes every case's
-result as JSON. Flag agreement shows n/a while solo_tutor's output has no flags. The cases and the
-scorer live in app.modules.llm_runtime.evals, which the 後台 report scores QA's typed runs with.
+result as JSON. Flag agreement shows n/a for an output without flags. The cases and the scorer
+live in app.modules.llm_runtime.evals, which the 後台 report scores QA's typed runs with.
 """
 
 import argparse

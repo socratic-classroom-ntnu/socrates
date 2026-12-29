@@ -4,6 +4,7 @@ import { clearSessionSwitched, isSessionSwitched, markSessionSwitched, onSession
 import type { components } from '../../contract/classroomTypes'
 import { publishDevAccount } from '../dev-console/devConsoleStore'
 import { applyLocale, currentLocale } from '../../i18n'
+import { AccountLocaleContext } from '../../shared/useLocalizedResource'
 
 export type Account = components['schemas']['AccountView']
 type Status = 'loading' | 'anonymous' | 'ready'
@@ -123,7 +124,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }),
     [status, account, refresh, adopt, replaceAccount, signOut, clearSession],
   )
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={value}>
+    <AccountLocaleContext.Provider value={account?.locale ?? null}>{children}</AccountLocaleContext.Provider>
+  </AuthContext.Provider>
 }
 
 export function useAuth(): Auth {

@@ -68,7 +68,7 @@ const shell: Shape<typeof zhHant> = {
       failure: 'Failed to change password. Check that you are signed in and try again.',
     },
     back: 'Back',
-    title: 'Personal Settings',
+    title: 'Personal settings',
     subtitle: 'Manage your profile and account settings',
     profile: {
       title: 'Profile',
@@ -93,7 +93,7 @@ const shell: Shape<typeof zhHant> = {
       success: 'Password updated'
     },
     language: {
-      title: 'Language Settings',
+      title: 'Language settings',
       saving: 'Saving language preference…',
       failure: 'Failed to save language preference. The previous language has been restored.'
     },
@@ -114,7 +114,6 @@ const shell: Shape<typeof zhHant> = {
       warning: 'After deleting your account you can no longer sign in to it.',
       irreversible: 'This cannot be undone',
       impactData: 'Your profile and related data will be deleted for good',
-      impactRestore: 'The account and its data cannot be restored',
       keep: 'Keep account',
       continue: 'Continue',
       step2: 'Step 2 of 2',
@@ -125,7 +124,7 @@ const shell: Shape<typeof zhHant> = {
       confirmHint: 'Type the exact username to delete for good.',
       usernameMismatch: 'The username does not match. Check it and try again.',
       cancel: 'Cancel',
-      blocked: 'You still have the courses below, so you cannot delete your account yourself. To delete it, contact us through Feedback.',
+      blocked: 'You still have the courses below. Delete them before you delete your account: open each course, go to Course settings, and choose Delete course at the bottom.',
       understood: 'Got it',
     }
   },
@@ -139,8 +138,7 @@ const shell: Shape<typeof zhHant> = {
     dialogues: 'My practice',
     groups: 'Group classes',
     me: 'Me',
-    bank: 'My question bank',
-    store: 'Question store',
+    bank: 'Question bank',
     settings: 'AI connections',
   },
   skip: 'Skip to main content',
@@ -178,7 +176,7 @@ const shell: Shape<typeof zhHant> = {
   },
   // 瀏覽器分頁標題的頁名（app/documentTitle.tsx）；有導覽項目的頁面直接用 nav 的名字
   pageTitle: {
-    account: 'Account settings',
+    account: 'Personal settings',
     login: 'Log in',
     register: 'Sign up',
     verify: 'Verify email',
@@ -187,6 +185,7 @@ const shell: Shape<typeof zhHant> = {
     joinActivity: 'Join an activity',
     scan: 'Scan QR code',
     dialogue: 'Dialogue',
+    trial: 'Trial',
     activity: 'Activity',
     course: 'Course',
     projector: 'Projector',

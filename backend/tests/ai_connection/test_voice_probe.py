@@ -14,6 +14,7 @@ from websockets.frames import Close
 from websockets.http11 import Response
 
 from app.modules.admin import voice_ai
+from app.modules.ai_connection import voice
 from app.modules.ai_providers import classroom_gateway as gateway
 from app.modules.ai_providers import service as ai_service
 from app.modules.ai_providers.openai_realtime import RealtimeError
@@ -116,7 +117,7 @@ def test_a_slow_service_is_a_timeout(monkeypatch):
         await asyncio.sleep(1)
 
     monkeypatch.setattr(ai_service, "probe_voice", slow)
-    monkeypatch.setattr(voice_ai, "PROBE_SECONDS", 0.01)
+    monkeypatch.setattr(voice, "PROBE_SECONDS", 0.01)
     with pytest.raises(DomainError) as caught:
         asyncio.run(voice_ai.probe(OPENAI))
     assert caught.value.code == "VOICE_AI_TIMEOUT"

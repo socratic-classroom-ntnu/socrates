@@ -3,15 +3,17 @@ import { Dialog } from '../../components/Dialog'
 import { getAIConnection, getAIConnectionUsage, setAIConnectionMode, type AIConnectionView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
 import { Button, FormError } from '../../ui'
+import { DiscardSetupDialog } from './DiscardSetupDialog'
 import styles from './AIConnection.module.css'
 import { AIConnectionForm, type FormState } from './AIConnectionForm'
 import { ConnectionAlert } from './ConnectionAlert'
 import { COMPATIBLE, CONSOLES, FIELD_OF, KEY_PAGES, useFailureText, useServiceName } from './aiConnectionServices'
 import { ModeChoice, type Mode } from './ModeChoice'
 import { dollars, UsagePanel, usedShare, type Usage } from './UsagePanel'
+import { TeacherVoiceConnection } from './TeacherVoiceConnection'
 
 type Editing = null | 'replace'
-const IDLE: FormState = { adapter: '', failure: null, busy: false }
+const IDLE: FormState = { adapter: '', failure: null, busy: false, dirty: false }
 
 /**
  * 老師的「AI 連線設定」（/teach/ai-settings），照 Figma「實際尺寸畫面」A01–A12、B01–B05、C01–C04。
@@ -24,15 +26,18 @@ export function AIConnectionPage() {
   const [view, setView] = useState<AIConnectionView | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
-  // Clicked 「自己的金鑰」 with no key to switch back to: the form shows, still 系統提供 until applied.
+  // After confirming own mode, show setup if there is no usable saved key; system remains active until Apply.
   const [choosingOwn, setChoosingOwn] = useState(false)
   const [confirmSystem, setConfirmSystem] = useState(false)
+  const [confirmOwn, setConfirmOwn] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [switching, setSwitching] = useState(false)
   const [switchFailed, setSwitchFailed] = useState<string | null>(null)
   // B06：剛從自己的金鑰改回系統提供，頁首說明換一句。
   const [backToSystem, setBackToSystem] = useState(false)
   const [form, setForm] = useState<FormState>(IDLE)
   const [usage, setUsage] = useState<Usage | null>(null)
+  const [tab, setTab] = useState<'general' | 'voice'>('general')
 
   const loadUsage = useCallback(() => {
     setUsage({ state: 'loading' })
@@ -83,13 +88,29 @@ export function AIConnectionPage() {
   }
 
   function choose(mode: Mode) {
+    if (switching || (formShown && form.busy)) return
     if (mode === 'system') {
+      // System is still in use until Apply: an empty setup just closes, a filled one asks before it is thrown away.
       if (view?.mode === 'own') setConfirmSystem(true)
-      else { setChoosingOwn(false); setEditing(null); setForm(IDLE) }
+      else if (form.dirty) setConfirmDiscard(true)
+      else discardSetup()
       return
     }
+    if (view?.mode === 'system') {
+      setConfirmOwn(true)
+      return
+    }
+  }
+
+  function discardSetup() {
+    setConfirmDiscard(false)
+    setChoosingOwn(false); setEditing(null); setForm(IDLE)
+  }
+
+  function continueToOwn() {
+    setConfirmOwn(false)
     setBackToSystem(false)
-    if (view?.mode === 'system' && keptUsable) void switchTo('own')
+    if (view.mode === 'system' && keptUsable) void switchTo('own')
     else setChoosingOwn(true)
   }
 
@@ -111,8 +132,15 @@ export function AIConnectionPage() {
         <span>{t('aiSettings.breadcrumbTeacher')}</span><span aria-hidden="true">/</span><span>{t('aiSettings.breadcrumbSettings')}</span>
       </nav>
       <h1 className={styles.title}>{t('aiSettings.title')}</h1>
-      <p className={styles.lead}>{t(lead)}</p>
+      <p className={styles.lead}>{t(tab === 'voice' ? 'aiSettings.voice.pageLead' : lead)}</p>
     </header>
+
+    <nav className={styles.settingsTabs} role="tablist" aria-label={t('aiSettings.tabsLabel')}>
+      <Button variant="quiet" className={styles.settingsTab} role="tab" aria-selected={tab === 'general'} onClick={() => setTab('general')}>{t('aiSettings.generalTab')}</Button>
+      <Button variant="quiet" className={styles.settingsTab} role="tab" aria-selected={tab === 'voice'} onClick={() => setTab('voice')}>{t('aiSettings.voiceTab')}</Button>
+    </nav>
+
+    {tab === 'voice' ? <TeacherVoiceConnection /> : <>
 
     <div className={styles.top}>
       {view.mode === 'system' && systemOff && own && <ConnectionAlert tone="warning">{t('aiSettings.systemClosed')}</ConnectionAlert>}
@@ -121,7 +149,8 @@ export function AIConnectionPage() {
       {own && (formShown || view.mode === 'system') && <ConnectionAlert tone="done">
         {t(view.mode === 'own' ? 'aiSettings.current' : 'aiSettings.kept', { service, model: own.model, last4: own.key_last4 ?? '' })}
       </ConnectionAlert>}
-      <ModeChoice value={selected} systemDisabled={systemOff} busy={switching} onChoose={choose} />
+      {/* A test or apply on its way locks the cards too, as on the voice tab: an apply cannot be thrown away halfway. */}
+      <ModeChoice value={selected} systemDisabled={systemOff} busy={switching || (formShown && form.busy)} onChoose={choose} />
     </div>
 
     {formShown
@@ -129,6 +158,7 @@ export function AIConnectionPage() {
         <AIConnectionForm
           view={view}
           onApplied={show}
+          onDeleted={show}
           onCancel={editing !== null || choosingOwn ? () => { setEditing(null); setChoosingOwn(false); setForm(IDLE) } : undefined}
           onState={setForm}
         />
@@ -160,6 +190,21 @@ export function AIConnectionPage() {
         <p>{t('aiSettings.confirmSystemBody')}</p>
       </div>
     </Dialog>}
+    {confirmDiscard && <DiscardSetupDialog onKeep={() => setConfirmDiscard(false)} onDiscard={discardSetup} />}
+    {confirmOwn && <Dialog
+      title={t('aiSettings.confirmOwnTitle')}
+      onClose={() => setConfirmOwn(false)}
+      footer={<>
+        <Button variant="outline" onClick={() => setConfirmOwn(false)}>{t('aiSettings.cancel')}</Button>
+        <Button variant="primary" data-autofocus onClick={continueToOwn}>{t('aiSettings.confirm')}</Button>
+      </>}
+    >
+      <div className={styles.dialogBody}>
+        <p className={styles.dialogStrong}>{t('aiSettings.confirmOwnStrong')}</p>
+        <p>{t('aiSettings.confirmOwnBody')}</p>
+      </div>
+    </Dialog>}
+    </>}
   </main>
 }
 
@@ -212,9 +257,9 @@ function OwnCard({ view, onReplace }: { view: AIConnectionView; onReplace: () =>
   </section>
 }
 
-/** 說明卡：預設和左邊表單一樣高（A02–A07）；失敗時的卡片（A10–A12）只有自己的高度。 */
-function SideCard({ title, tone, fit, children }: { title: string; tone?: 'soft'; fit?: boolean; children: ReactNode }) {
-  return <aside className={`${styles.card} ${styles.side}`} data-tone={tone} data-fit={fit}>
+/** 說明卡：預設和左邊表單一樣高（A02–A07）；失敗時的卡片（A10–A12）只有自己的高度，compact 就跟內容一樣高。 */
+function SideCard({ title, tone, fit, compact, children }: { title: string; tone?: 'soft'; fit?: boolean; compact?: boolean; children: ReactNode }) {
+  return <aside className={`${styles.card} ${styles.side}`} data-tone={tone} data-fit={fit} data-compact={compact}>
     <h2 className={styles.sideTitle}>{title}</h2>
     {children}
   </aside>
@@ -255,18 +300,18 @@ function FormSide({ view, form }: { view: AIConnectionView; form: FormState }) {
       <SideCard title={t('aiSettings.sharedTitle')} tone="soft"><p className={styles.sideText}>{t('aiSettings.sharedBody')}</p></SideCard>
     </div>
   }
-  return <SideCard title={t(view.own ? 'aiSettings.replaceTitle' : 'aiSettings.setupGuideTitle')}>
-    <p className={styles.sideText}>{t(view.own ? 'aiSettings.replaceBody' : 'aiSettings.setupGuideBody')}</p>
-    {view.own && <>
-      <h3 className={styles.sideSubtitle}>{t('aiSettings.setupGuideTitle')}</h3>
-      <p className={styles.sideText}>{t('aiSettings.setupGuideBody')}</p>
-    </>}
+  const keyPage = KEY_PAGES[form.adapter]
+    && <a className={styles.link} href={KEY_PAGES[form.adapter]} target="_blank" rel="noreferrer">{t('aiSettings.getKeyShort')}</a>
+  // 第一次設定時只說金鑰從哪裡來；怎麼填，左邊的表單自己會說
+  if (!view.own) return <SideCard title={t('aiSettings.keyLabel')} compact>
+    <p className={styles.sideText}>{form.busy ? t('aiSettings.testingNote') : !form.adapter ? t('aiSettings.keyAfterService') : keyPage}</p>
+  </SideCard>
+  return <SideCard title={t('aiSettings.replaceTitle')}>
+    <p className={styles.sideText}>{t('aiSettings.replaceBody')}</p>
     {form.busy
       ? <div className={styles.sideFoot}><p className={styles.testingNote}>{t('aiSettings.testingNote')}</p></div>
       : !form.adapter
         ? <p className={`${styles.sideFoot} ${styles.sideHint}`}>{t('aiSettings.keyAfterService')}</p>
-        : KEY_PAGES[form.adapter] && <p className={`${styles.sideFoot} ${styles.sideHint}`}>
-          <a className={styles.link} href={KEY_PAGES[form.adapter]} target="_blank" rel="noreferrer">{t('aiSettings.getKeyShort')}</a>
-        </p>}
+        : keyPage && <p className={`${styles.sideFoot} ${styles.sideHint}`}>{keyPage}</p>}
   </SideCard>
 }

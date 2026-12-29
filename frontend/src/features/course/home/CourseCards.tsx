@@ -3,9 +3,12 @@ import type { components } from '../../../contract/classroomTypes'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { ButtonLink, CopyButton, StatusPill } from '../../../ui'
+import { shownName } from '../reading'
 
 type Teaching = components['schemas']['CourseTeachingCard']
 type Learning = components['schemas']['CourseLearningCard']
+/** The open activity's button, by how far this student got in it. */
+const ACTION = { not_started: 'learning.start', in_progress: 'learning.continue', completed: 'learning.view' } as const
 
 const BOOK = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z" /></svg>
 const CHEVRON = <span className="course-card__chevron" aria-hidden="true">›</span>
@@ -17,7 +20,7 @@ export function TeachingCard({ course, phone }: { course: Teaching; phone: boole
   if (phone) return <article className="course-card course-card--phone">
     <Link className="course-card__whole" to={`/teach/courses/${course.id}`}>
       <span className="course-card__body">
-        <span className="course-card__head">{BOOK}<span className="course-card__name">{course.name}</span>{live}</span>
+        <span className="course-card__head">{BOOK}<span className="course-card__name">{shownName(course)}</span>{live}</span>
         <span className="course-card__meta">{t('teaching.counts', { students: t('teaching.students', { count: course.student_count }), activities: t('teaching.activities', { count: course.activity_count }) })}</span>
       </span>
       {CHEVRON}
@@ -26,7 +29,7 @@ export function TeachingCard({ course, phone }: { course: Teaching; phone: boole
   return <article className="course-card">
     <div className="course-card__head">
       {BOOK}
-      <h3><Link className="course-card__stretch" to={`/teach/courses/${course.id}`}>{course.name}</Link></h3>
+      <h3><Link className="course-card__stretch" to={`/teach/courses/${course.id}`}>{shownName(course)}</Link></h3>
       {live}
     </div>
     <div className="course-card__stats"><span>{t('teaching.students', { count: course.student_count })}</span><span>{t('teaching.activities', { count: course.activity_count })}</span></div>
@@ -37,7 +40,7 @@ export function TeachingCard({ course, phone }: { course: Teaching; phone: boole
   </article>
 }
 
-/** H1 我學的課: the whole card opens the course; computers also get a 「開始」 button for an open activity, phones none. */
+/** H1 我的課程 (a student's): the whole card opens the course; computers also get a 開始／繼續／查看 button for an open activity, phones none. */
 export function LearningCard({ course, phone }: { course: Learning; phone: boolean }) {
   const { t, locale } = useT('home')
   const h = course.highlight
@@ -83,7 +86,7 @@ export function LearningCard({ course, phone }: { course: Learning; phone: boole
     <div className="course-card__content">{body}</div>
     <div className="course-card__actions">
       {h?.status === 'open'
-        ? <ButtonLink variant="primary" className="course-card__button" to={`/learn/activities/${h.id}`}>{t('learning.start')}<span aria-hidden="true">→</span></ButtonLink>
+        ? <ButtonLink variant="primary" className="course-card__button" to={`/learn/activities/${h.id}`}>{t(ACTION[h.progress])}<span aria-hidden="true">→</span></ButtonLink>
         // 畫布 M2：沒有進行中活動的卡片右下是「進入課程 →」（整張卡也能點，這是看得見的入口）
         : <Link className="course-card__enter" to={`/learn/courses/${course.id}`}>{t('learning.enter')}<span aria-hidden="true">→</span></Link>}
     </div>

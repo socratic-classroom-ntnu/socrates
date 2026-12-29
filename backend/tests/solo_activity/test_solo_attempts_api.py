@@ -27,15 +27,35 @@ OPENING = {
         "reason_tested": True,
         "position_shifted": False,
         "principle_label": "義務論",
+        "stance_id": None,
     },
     "move": "probe",
+    "flags": {
+        **dict.fromkeys(
+            (
+                "off_topic",
+                "malicious_off_topic",
+                "danger_tendency",
+                "low_effort",
+                "used_example",
+                "considered_counterpoint",
+                "asked_question",
+                "self_corrected",
+            ),
+            0,
+        ),
+        "gave_reason": 1,
+        "built_on_tutor": 1,
+    },
     "summary": {
         "current_position": "不拉",
         "reason_summary": "不能主動害人",
         "relevant_conditions": [],
         "unresolved_issue": "",
         "principle_note": "",
+        "sources": [],
     },
+    "guard": "on_topic",
 }
 MET = {
     **OPENING,
@@ -46,6 +66,7 @@ MET = {
         "relevant_conditions": ["工人不知情"],
         "unresolved_issue": "",
         "principle_note": "",
+        "sources": [],
     },
 }
 NOT_MET = {**OPENING, "observations": {**OPENING["observations"], "reason_tested": False}}
@@ -214,6 +235,7 @@ def test_start_is_idempotent_and_locks_revision(client, tutor):
     assert first["id"] == second["id"]
     assert first["display_name"] == "student同學"
     assert first["available_actions"] == ["send_message"]
+    assert first["voice_available"] is False
 
     switch(client, s["teacher"])
     cards = ok(client.get(f"/api/v2/courses/{s['course']['id']}/activities"))["items"]
@@ -291,7 +313,7 @@ def test_full_single_scenario_flow(client, tutor):
     replies.append(MET)
     view = ok(do(client, attempt["id"], "send_message", {"text": "因為是我親手造成的"}))
     assert view["state"] == "confirming"
-    assert view["available_actions"] == ["confirm_viewpoint", "revise_viewpoint"]
+    assert view["available_actions"] == ["confirm_viewpoint", "talk_more", "revise_viewpoint"]
     assert view["candidate_summary"] == {**MET["summary"], "sources": []}
     assert view["principle_hint"] == "義務論"
     second_context = json.loads(calls[1]["messages"][1]["content"])
@@ -415,7 +437,7 @@ def test_owner_chain_uses_teacher_profile(client, tutor):
     assert call["binding"]["owner_id"] == s["teacher"]["id"]
     assert call["binding"]["model"] == "tutor-model"
     assert call["binding"]["role"] == "socratic_tutor"
-    assert call["schema"].__name__ == "PersonalTutorTurn"
+    assert call["schema"].__name__ == "SoloTutorTurn"
 
 
 def test_solo_prompt_keeps_summaries_out_of_the_reply(client, tutor):

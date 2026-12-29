@@ -23,7 +23,7 @@ describe('pageSide', () => {
     '/teach/',
     '/teach/courses/c1',
     '/teach/courses/c1/projector',
-    '/teach/activities/a1/analysis/ai',
+    '/teach/activities/a1/analysis',
     '/teacher',
     '/teacher/home',
     '/teacher/courses/c1',

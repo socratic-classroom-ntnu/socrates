@@ -7,6 +7,7 @@ import html
 import os
 import secrets
 import time
+from urllib.parse import quote
 from uuid import uuid4
 
 from argon2 import PasswordHasher
@@ -147,7 +148,9 @@ def _mail_copy(purpose: str, link: str) -> tuple[str, str, str]:
     return subject, text, html_body
 
 
-def queue_token(db, account, purpose):
+def queue_token(db, account, purpose, next_path=None):
+    """``next_path``: a path of this site (contracts.site_path) the verified student goes on to. It
+    travels in the link, so it also works where the mail is opened in another browser."""
     current = time.time()
     seconds = RESET_TOKEN_SECONDS if purpose == "reset" else VERIFY_TOKEN_SECONDS
 
@@ -186,6 +189,7 @@ def queue_token(db, account, purpose):
         + field
         + "="
         + token
+        + ("&next=" + quote(next_path, safe="") if next_path else "")
     )
     subject, text, html_body = _mail_copy(purpose, link)
     mail = Mail(
@@ -285,7 +289,7 @@ def register(body):
             )
             db.add(account)
             db.flush()
-            queued = queue_token(db, account, "verify")
+            queued = queue_token(db, account, "verify", body.next)
             token, result = _new_session(db, account)
             result["verification_delivery"] = queued
             return token, result
@@ -377,7 +381,7 @@ def use_token(token, purpose, password=None):
     return {"status": ("VERIFIED" if purpose == "verify" else "PASSWORD_RESET")}
 
 
-def request_email(email, purpose, *, expected_account_id=None):
+def request_email(email, purpose, *, expected_account_id=None, next_path=None):
     with transaction() as db:
         account = db.scalar(select(Account).where(Account.email == email.strip().casefold()))
         if account and (expected_account_id is None or account.id == expected_account_id):
@@ -386,7 +390,7 @@ def request_email(email, purpose, *, expected_account_id=None):
                     "status": "ALREADY_VERIFIED",
                     "message": "帳號已完成 Email 驗證。",
                 }
-            queued = queue_token(db, account, purpose)
+            queued = queue_token(db, account, purpose, next_path)
             return {
                 "status": "REQUEST_RECORDED",
                 "message": "符合條件的帳號將收到郵件。",
@@ -454,5 +458,5 @@ def upgrade_guest(db, account, session, body):
     # The courses still show the nickname the guest joined with.
     rename_guest_records(db, account.id, display_name(account))
     result = account_view(db, account, session.csrf_token)
-    result["verification_delivery"] = queue_token(db, account, "verify")
+    result["verification_delivery"] = queue_token(db, account, "verify", body.next)
     return result

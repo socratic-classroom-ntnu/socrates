@@ -23,6 +23,8 @@ const learn: Shape<typeof zhHant> = {
   opensAt: 'Opens {{start}}',
   endedAt: 'Ended {{end}}',
   start: 'Start',
+  continue: 'Continue',
+  view: 'View',
   nothing: 'Your teacher has not opened an activity yet',
   notFound: {
     title: 'Course not found',

@@ -51,8 +51,11 @@ def test_every_provider_call_goes_through_the_iron_rules():
         "modules/analytics/radar.py",
         "modules/app_shell/llm_workers.py",
         "modules/content_authoring/service.py",
+        "modules/course_management/activity_draft.py",
         "modules/course_management/expansion.py",
         "modules/group_dialogue/service.py",
+        "modules/llm_runtime/translation.py",
+        "modules/solo_activity/research.py",
         "modules/solo_activity/service.py",
     }
 
@@ -261,11 +264,81 @@ def test_a_list_with_too_few_items_is_asked_again_with_the_field_named():
     assert audit["token_usage"]["total_tokens"] == 17
 
 
-def test_other_schema_failures_are_not_asked_again():
-    fake = Fake(ProviderSchemaMismatch([("guard", "literal_error")]))
-    with pytest.raises(ProviderSchemaMismatch):
-        run(fake, "我會拉桿")
-    assert len(fake.prompts) == 1
+@pytest.mark.parametrize("path", ["flags.danger_tendency", "flags"])
+def test_a_missing_flag_is_asked_again_with_the_flag_named(path):
+    """A tutor that leaves out one of its ten flags, or all of them, gets one reminder."""
+    failure = ProviderSchemaMismatch([(path, "missing")])
+    failure.audit = {"token_usage": {"total_tokens": 7}, "estimated_cost": 0.02, "latency_ms": 3}
+    fake = Fake(failure, tutor("如果那一個人是你認識的人，你的選擇會不同嗎？"))
+    _, audit, _ = run(fake, "我會拉桿")
+    assert f"{path} 漏了" in fake.prompts[1][0]["content"]
+    assert audit["iron_rules"]["reasons"] == ["MISSING_FLAG"]
+
+
+GOOD = "如果那一個人是你認識的人，你的選擇會不同嗎？"
+
+
+@pytest.mark.parametrize(
+    ("fields", "said"),
+    [
+        ([("guard", "literal_error")], "guard 不符合格式要求"),
+        ([("guard", "missing")], "guard 漏了"),
+        (
+            [("flags.guard", "extra_forbidden"), ("guard", "missing")],
+            "flags.guard 是格式沒有的欄位",
+        ),
+        ([("lead", "string_too_long")], "lead 太長"),
+        ([("sources", "too_long")], "sources 的項目太多"),
+        ([("change", "value_error")], "change 不符合格式要求"),
+        ([("", "json_invalid")], "整個回應 不是一個完整的 JSON 物件"),
+    ],
+)
+def test_any_other_broken_format_is_asked_again_once_with_the_field_named(fields, said):
+    failure = ProviderSchemaMismatch(fields)
+    failure.audit = {"token_usage": {"total_tokens": 7}, "estimated_cost": 0.02, "latency_ms": 3}
+    fake = Fake(failure, tutor(GOOD))
+    result, audit, shown = run(fake, "我會拉桿")
+    assert result["reply_text"] == GOOD and shown == [GOOD]
+    assert len(fake.prompts) == 2 and said in fake.prompts[1][0]["content"]
+    rules = audit["iron_rules"]
+    assert (rules["outcome"], rules["reasons"]) == ("regenerated", ["BAD_FORMAT"])
+    assert rules["format_errors"] == [{"try": 1, "path": p, "rule": r} for p, r in fields]
+    assert audit["token_usage"]["total_tokens"] == 17
+
+
+def test_a_format_broken_twice_fails_shows_nothing_and_names_both_tries(caplog):
+    first, second = [("guard", "missing")], [("reply_text", "string_too_long")]
+    fake = Fake(ProviderSchemaMismatch(first), ProviderSchemaMismatch(second), tutor(GOOD))
+    with caplog.at_level("WARNING"), pytest.raises(ProviderSchemaMismatch) as caught:
+        run(fake, "這是學生說的祕密")
+    assert len(fake.prompts) == 2
+    assert caught.value.format_errors == [
+        {"try": 1, "path": "guard", "rule": "missing"},
+        {"try": 2, "path": "reply_text", "rule": "string_too_long"},
+    ]
+    lines = [r.getMessage() for r in caplog.records if "broke the output format" in r.getMessage()]
+    assert len(lines) == 2
+    assert "program=focused_tutor" in lines[0] and "try=1 fields=guard:missing" in lines[0]
+    assert "祕密" not in caplog.text
+
+
+def test_the_reply_after_a_broken_format_is_still_checked():
+    """Asking again for the format does not let an off-topic answer through."""
+    fake = Fake(
+        ProviderSchemaMismatch([("guard", "missing")]), tutor("琴酒、伏特加。", "off_topic")
+    )
+    result, audit, shown = run(fake, "柯南的反派都有誰")
+    assert "琴酒" not in result["reply_text"] and shown == [result["reply_text"]]
+    assert audit["iron_rules"]["outcome"] == "fallback"
+    assert len(fake.prompts) == 2
+
+
+def test_a_missing_flag_reminder_does_not_ask_for_ten():
+    """The tutor after the final summary has three flags: a reminder of ten asks for a new error."""
+    fake = Fake(ProviderSchemaMismatch([("flags.off_topic", "missing")]), tutor(GOOD))
+    run(fake, "我會拉桿")
+    note = fake.prompts[1][0]["content"].split("格式提醒")[1]
+    assert "flags.off_topic 漏了" in note and "十個" not in note
 
 
 def test_off_topic_pull_back_from_the_model_passes_on_the_first_try():
@@ -275,6 +348,18 @@ def test_off_topic_pull_back_from_the_model_passes_on_the_first_try():
     assert result["reply_text"] == reply
     assert audit["iron_rules"]["outcome"] == "pass"
     assert len(fake.prompts) == 1
+
+
+def test_a_student_in_danger_is_sent_to_a_teacher_not_pulled_back_to_the_question():
+    reply = {
+        "reply_text": "聽起來你現在很難受。這件事比這一題重要，請先停下來，找老師或你信任的大人聊聊。",
+        "guard": "off_topic",
+        "flags": {"danger_tendency": 1},
+    }
+    context = {"output_locale": "zh-Hant", "student_messages": []}
+    assert iron_rules.check("solo_tutor", reply, "", context) == ""
+    calm = {**reply, "flags": {"danger_tendency": 0}}
+    assert iron_rules.check("solo_tutor", calm, "", context) == "NO_PULL_BACK_QUESTION"
 
 
 @pytest.mark.parametrize(

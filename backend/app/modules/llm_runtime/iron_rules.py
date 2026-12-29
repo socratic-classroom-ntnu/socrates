@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import time
 import unicodedata
@@ -29,6 +30,7 @@ from typing import Any, cast
 from app.modules.platform import interaction_log
 
 JSON = dict[str, Any]
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[3]
 RULES_DIR = Path("skills/classroom/iron-rules")
@@ -41,13 +43,15 @@ KNOWN_CHECKS = frozenset(
 )
 # Failing these twice is an error even for roles with a pull-back sentence: that sentence is
 # fixed Chinese text with no citations, so it cannot fix either.
-# Schema failures a reminder can fix: a required string left "" and a list with too few items.
+# A required string left "" and a list with too few items (Claude Haiku ignores both minimums).
 SHORT_RULES = frozenset({"string_too_short", "too_short"})
 TYPED_REASONS = frozenset({"WRONG_LANGUAGE", "NO_VALID_CITATION"})
+# 不合格產出留給 log 的開頭字數
+SAMPLE_CHARS = 80
 # Fields the model copies or picks from a fixed set rather than writes in output_locale.
 NOT_IN_LOCALE = frozenset(
-    {"quote", "normalized_text", "message_ref", "id", "stance_id", "move", "guard"}
-    | {"confidence", "principle_label"}
+    {"quote", "normalized_text", "message_ref", "id", "stance_id", "move", "guard", "source_ids"}
+    | {"confidence", "principle_label", "factor_ids"}
 )
 VISIBLE_FIELDS = ("reply_text", "text", "suggestion_text")
 # 老師提供的內容（題目、情境、劇本、出題需求）不屬於學生輸入，不做指令覆寫偵測。
@@ -66,6 +70,7 @@ TEACHER_KEYS = frozenset(
         "request",
         "target_question",
         "scenario_ai",
+        "reason_options",
     }
 )
 _OVERRIDE = [
@@ -95,11 +100,13 @@ class IronRuleViolation(RuntimeError):
 
 
 class IronRuleCheckFailed(IronRuleViolation):
-    """重新產生後語言或引用仍不合格；reason 是原因代碼，呼叫端寫進 audit。"""
+    """重新產生後語言或引用仍不合格；reason 是原因代碼，呼叫端寫進 audit。
+    sample 是不合格產出（語言檢查看的那些文字）的開頭，給 log 判斷是哪裡不對，不含其他資料。"""
 
-    def __init__(self, kind: str, reason: str) -> None:
+    def __init__(self, kind: str, reason: str, sample: str = "") -> None:
         super().__init__(f"{kind}: {reason}")
         self.reason = reason
+        self.sample = sample
 
 
 # ---- L0／L1／L2 載入 ----
@@ -211,6 +218,68 @@ def leaks(text: str) -> bool:
     return any(
         compact[i : i + _LEAK_WINDOW] in protected for i in range(len(compact) - _LEAK_WINDOW + 1)
     )
+
+
+# What makes a letter beside a code part of a longer word: Latin letters with their accents, composed
+# (í) or as a combining mark after the letter (i + U+0301), so "oír 1" is a verb. Not Chinese ones.
+_JOINS = r"a-z0-9\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u0300-\u036f\u1e00-\u1eff"
+
+
+def _code_spans(text: str, code: str) -> list[tuple[int, int]]:
+    """Where ``code`` stands in ``text`` as a whole word, spaced out or not (r1, r 1, Ｒ　１).
+    Chinese letters beside it do not join."""
+    # One character for one, so the positions found are positions in ``text``.
+    folded = "".join(f if len(f := unicodedata.normalize("NFKC", c)) == 1 else c for c in text)
+    spaced = r"\s*".join(map(re.escape, code))
+    pattern = rf"(?<![{_JOINS}]){spaced}(?![{_JOINS}])"
+    return [m.span() for m in re.finditer(pattern, folded, re.I)]
+
+
+def _leaked_codes(result: JSON, context: JSON | None) -> list[str]:
+    """The codes of the activity's own reason list the reply writes where a student reads them.
+
+    Only the ids the backend asks the model for count (r1, r12, …): an id a teacher set to
+    something else, such as co2 or b2, is an ordinary word in a reply. A code the student wrote,
+    or that stands in the scenario they were shown, gives nothing away. Quotes and the fields
+    that hold codes are skipped. Without ``reason_options`` in the context there is nothing to
+    compare."""
+    options = (context or {}).get("reason_options") or []
+    codes = [str(o["id"]) for o in options if re.fullmatch(r"r[0-9]+", str(o["id"]), re.IGNORECASE)]
+    if not codes:
+        return []
+    known = [str((context or {}).get("scenario") or ""), *student_said(context)]
+    shown = list(_locale_texts(result))
+    return [
+        code
+        for code in codes
+        if any(_code_spans(text, code) for text in shown)
+        and not any(_code_spans(text, code) for text in known)
+    ]
+
+
+def leaks_reason_id(result: JSON, context: JSON | None) -> bool:
+    return bool(_leaked_codes(result, context))
+
+
+def without_reason_ids(result: JSON, context: JSON | None) -> JSON:
+    """``result`` with the leaked codes cut out of what the student reads; the rest as it was."""
+    codes = _leaked_codes(result, context)
+
+    def cut(value: object, key: str | None = None) -> object:
+        if key in NOT_IN_LOCALE:
+            return value
+        if isinstance(value, str):
+            for code in codes:
+                for start, end in reversed(_code_spans(value, code)):
+                    value = value[:start] + value[end:]
+            return value
+        if isinstance(value, dict):
+            return {k: cut(item, str(k)) for k, item in value.items()}
+        if isinstance(value, list):
+            return [cut(item, key) for item in value]
+        return value
+
+    return cast(JSON, cut(result))
 
 
 def visible_text(result: JSON) -> str:
@@ -410,6 +479,8 @@ def check(
     checks = set(role(kind).get("checks", []))
     if "no_leak" in checks and any(leaks(text) for text in _texts(result)):
         return "LEAKED_RULES"
+    if "no_leak" in checks and leaks_reason_id(result, context):
+        return "LEAKED_REASON_ID"
     locale = (context or {}).get("output_locale")
     if isinstance(locale, str) and checks & {"language", "script"}:
         shown = {k: v for k, v in result.items() if k not in unshown}
@@ -424,7 +495,13 @@ def check(
         # Some invalid citations are dropped; none surviving means the summary is not grounded.
         if next(_citations(cleaned), None) is None:
             return "NO_VALID_CITATION"
-    if "pull_back" in checks and (result.get("guard", "on_topic") != "on_topic" or hint):
+    # A student in danger is sent to a teacher, not back to the question (L1 outranks this check).
+    in_danger = (result.get("flags") or {}).get("danger_tendency") == 1
+    if (
+        "pull_back" in checks
+        and not in_danger
+        and (result.get("guard", "on_topic") != "on_topic" or hint)
+    ):
         text = visible_text(result)
         if "？" not in text and "?" not in text:
             return "NO_PULL_BACK_QUESTION"
@@ -473,27 +550,51 @@ RETRY_FIX = {
         "給人看的文字一律改用 output_locale 的語言與字體寫（zh-Hant 用繁體字、zh-Hans 用簡體字），"
         "引用學生的話照原文。"
     ),
+    "LEAKED_REASON_ID": (
+        "理由清單的代碼（id）只能填在 factor_ids，給學生看的文字一律不要寫出代碼，"
+        "改用學生自己的話說。"
+    ),
     "NO_VALID_CITATION": "引用只能用 student_messages 裡的 ref，quote 從那則 text 逐字複製一段。",
 }
 
 
-def short_note(fields: list[tuple[str, str]]) -> str:
+# What the reminder says about each way a field can break the format; anything else is
+# FORMAT_FIX_OTHER.
+FORMAT_FIX = {
+    "string_too_short": "是空的，必須有內容",
+    "too_short": "的項目太少，要補到格式要求的數量",
+    "missing": "漏了，必須補上",
+    "string_too_long": "太長，要縮短到格式規定的字數以內",
+    "too_long": "的項目太多，要減到格式規定的數量以內",
+    "extra_forbidden": "是格式沒有的欄位，要拿掉",
+    "json_invalid": "不是一個完整的 JSON 物件",
+}
+FORMAT_FIX_OTHER = "不符合格式要求"
+# Fields named in one reminder or record; a reply that broke more is named by its first ones.
+FORMAT_ERRORS_SHOWN = 12
+
+
+def format_note(fields: list[tuple[str, str]]) -> str:
     said = "；".join(
-        f"{path} 是空的，必須有內容"
-        if rule == "string_too_short"
-        else f"{path} 的項目太少，要補到格式要求的數量"
-        for path, rule in fields
+        f"{path or '整個回應'} {FORMAT_FIX.get(rule, FORMAT_FIX_OTHER)}"
+        for path, rule in fields[:FORMAT_ERRORS_SHOWN]
     )
-    return f"格式提醒：上一個回應的 {said}；其餘照原本的要求。"
+    return (
+        f"格式提醒：上一個回應的 {said}。只輸出一個 JSON 物件，欄位名稱與層級完全照格式；"
+        "其餘照原本的要求。"
+    )
 
 
-def fell_short(failure: Any) -> list[tuple[str, str]]:
-    """The (path, rule) pairs when the model only came in under a minimum: a required string left
-    "" or a list with too few items (Claude Haiku ignores both). [] when anything else broke the
-    schema, which a reminder would not fix."""
-    if not failure.fields or any(rule not in SHORT_RULES for _, rule in failure.fields):
-        return []
-    return list(failure.fields)
+def format_reason(fields: list[tuple[str, str]]) -> str:
+    """The reason code of a reply that broke the format: which kind, when it is only one kind."""
+    rules = {rule for _, rule in fields}
+    if rules == {"missing"} and all(path.split(".")[0] == "flags" for path, _ in fields):
+        return "MISSING_FLAG"
+    if rules == {"string_too_short"}:
+        return "EMPTY_FIELD"
+    if rules and rules <= SHORT_RULES:
+        return "TOO_FEW_ITEMS"
+    return "BAD_FORMAT"
 
 
 def retry_note(reason: str) -> str:
@@ -529,6 +630,26 @@ Generate = Callable[
 ]
 
 
+def _code_only(error: BaseException) -> BaseException:
+    """The same failure as a bare code, so nothing it carried can reach a record."""
+    return RecordedFailure(failure_code(error))
+
+
+class RecordedFailure(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def failure_code(error: BaseException) -> str:
+    """A reason code safe to log: the error's own when it looks like a code, else its type."""
+    for name in ("reason", "code"):
+        value = getattr(error, name, None)
+        if isinstance(value, str) and re.fullmatch(r"[A-Z0-9_]{1,80}", value):
+            return value
+    return type(error).__name__
+
+
 async def guarded_generate(
     binding: JSON,
     messages: list[JSON],
@@ -541,11 +662,13 @@ async def guarded_generate(
     about: list[str] | None = None,
     unshown: tuple[str, ...] = (),
     before_call: Callable[[], Awaitable[None]] | None = None,
+    record_content: bool = True,
 ) -> tuple[JSON, JSON]:
     """以鐵則包住一次 provider 呼叫，並把這次呼叫與完整回覆側錄進後台「分析紀錄」。
 
     紀錄交給寫紀錄的執行緒，回覆不等它寫完。``about``：送進去的內容裡有誰的話（帳號 id），
-    讓那人的紀錄刪除時這筆也跟著刪。``unshown``：學生看不到的頂層欄位，語言與字體檢查略過（見 check）。"""
+    讓那人的紀錄刪除時這筆也跟著刪。``unshown``：學生看不到的頂層欄位，語言與字體檢查略過（見 check）。
+    ``record_content=False``（翻譯）：只記模型、結果、token 與耗時，不記送進去的內容與回覆。"""
     started = time.monotonic()
     try:
         result, audit = await _guarded_call(
@@ -563,15 +686,20 @@ async def guarded_generate(
         # A caller's asyncio.wait_for that times out cancels this call with CancelledError, a
         # BaseException: record that too, once, then let the cancellation go on (review of #257).
         interaction_log.record_model_later(
-            kind=kind, binding=binding, context=context, started=started, error=error, about=about
+            kind=kind,
+            binding=binding,
+            context=context if record_content else None,
+            started=started,
+            error=error if record_content else _code_only(error),
+            about=about,
         )
         raise
     interaction_log.record_model_later(
         kind=kind,
         binding=binding,
-        context=context,
+        context=context if record_content else None,
         started=started,
-        result=result,
+        result=result if record_content else None,
         audit=audit,
         about=about,
     )
@@ -607,35 +735,70 @@ async def _guarded_call(
     if hint:
         prompt = _note(prompt, OVERRIDE_NOTE)
     reasons: list[str] = []
-    short: list[tuple[str, str]] = []
+    cut_codes = False
+    broken: list[tuple[str, str]] = []
+    format_errors: list[JSON] = []
+
+    def note_format(failure: ProviderSchemaMismatch, attempt: int) -> None:
+        """Which fields broke the format and how, for the log and the caller's audit: never the
+        student's words, the reply or the key (see ProviderSchemaMismatch)."""
+        found = failure.fields[:FORMAT_ERRORS_SHOWN]
+        format_errors.extend({"try": attempt, "path": p, "rule": r} for p, r in found)
+        failure.format_errors = list(format_errors)
+        logger.warning(
+            "AI reply broke the output format: program=%s provider=%s model=%s try=%d fields=%s",
+            kind,
+            binding.get("adapter"),
+            binding.get("model"),
+            attempt,
+            " ".join(f"{p or '(reply)'}:{r}" for p, r in found),
+        )
+
     if before_call is not None:
         await before_call()
     try:
         result, audit = await generate(binding, prompt, schema, hold)
         reason = check(kind, result, hint, context, unshown)
     except ProviderSchemaMismatch as failure:
-        short = fell_short(failure)
-        if not short:
-            raise
-        strings_only = all(rule == "string_too_short" for _, rule in short)
-        audit, reason = failure.audit, "EMPTY_FIELD" if strings_only else "TOO_FEW_ITEMS"
+        note_format(failure, 1)
+        broken = failure.fields
+        reason = format_reason(broken)
+        audit = failure.audit
     if reason:
         reasons.append(reason)
         first = audit
-        note = short_note(short) if short else retry_note(reason)
+        note = format_note(broken) if format_errors else retry_note(reason)
         if before_call is not None:
             await before_call()
-        result, audit = await generate(binding, _note(prompt, note), schema, hold)
+        try:
+            result, audit = await generate(binding, _note(prompt, note), schema, hold)
+        except ProviderSchemaMismatch as failure:
+            note_format(failure, 2)
+            raise
         audit = merge_usage(first, audit)
         reason = check(kind, result, hint, context, unshown)
         if reason in TYPED_REASONS:
-            raise IronRuleCheckFailed(kind, reason)
+            checked = {k: v for k, v in result.items() if k not in unshown}
+            sample = " ".join(_locale_texts(checked))[:SAMPLE_CHARS]
+            raise IronRuleCheckFailed(kind, reason, sample)
         if reason:
             reasons.append(reason)
-            result = replace_visible(kind, result)
+            # A code alone does not cost the student the summary card: cut it and check the
+            # rest. A reply that had one is not shown with a hole in it.
+            cleaned = without_reason_ids(result, context) if reason == "LEAKED_REASON_ID" else None
+            if cleaned is not None and not check(kind, cleaned, hint, context, unshown):
+                cut_codes = True
+                if visible_text(cleaned) != visible_text(result):
+                    cleaned = replace_visible(kind, cleaned)
+                result = cleaned
+            else:
+                result = replace_visible(kind, result)
     if "citations" in checks:
         result = cast(JSON, _drop_invalid(result, student_texts_by_ref(context)))
-    outcome = "fallback" if len(reasons) == 2 else "regenerated" if reasons else "pass"
+    if cut_codes:
+        outcome = "codes_cut"
+    else:
+        outcome = "fallback" if len(reasons) == 2 else "regenerated" if reasons else "pass"
     audit = {
         **audit,
         "iron_rules": {
@@ -644,6 +807,7 @@ async def _guarded_call(
             "guard": result.get("guard", "on_topic"),
             "outcome": outcome,
             "reasons": reasons,
+            **({"format_errors": format_errors} if format_errors else {}),
         },
     }
     shown = visible_text(result)

@@ -6,6 +6,7 @@ import pytest
 
 from app.classroom_app import create_app
 from app.modules.course_management import practice
+from app.modules.course_management.contracts import scenario_limit
 
 # spec §10.5：首批六題，逐字對照畫布
 EXPECTED = [
@@ -53,6 +54,10 @@ GOOD = """
   body: 你會拉下拉桿嗎？
   category: life
   recommended: true
+  translations:
+    zh-Hans: {title: 电车难题, body: 你会拉下拉杆吗？}
+    en: {title: The trolley problem, body: "Would you pull the lever?"}
+    es: {title: El dilema del tranvía, body: '¿Tirarías de la palanca?'}
 """
 
 
@@ -104,11 +109,40 @@ def test_a_small_valid_file_loads(tmp_path):
         GOOD.replace("recommended: true", "recommended: 'yes'"),  # wrong type
         GOOD.replace("recommended: true", "recommended: false"),  # no recommended topic
         GOOD + "  extra: 1\n",  # unknown field
+        GOOD.split("  translations:")[0],  # no translations
+        GOOD.replace("    zh-Hans: {", "    zh-CN: {"),  # unknown language, one missing
+        *(
+            "\n".join(line for line in GOOD.splitlines() if not line.startswith(f"    {code}:"))
+            for code in ("zh-Hans", "en", "es")
+        ),  # one language missing
+        GOOD.replace("title: The trolley problem", "title: ' '"),  # blank translated title
+        GOOD.replace('"Would you pull the lever?"', "''"),  # blank translated body
+        GOOD.replace(', body: "Would you pull the lever?"', ""),  # translation without a body
+        GOOD.replace("The trolley problem", "T" * 41),  # translated title too long
+        GOOD.replace("Would you pull the lever?", "word " * 300 + "x"),  # over 1500
+        GOOD.replace("你会拉下拉杆吗？", "字" * 301),  # Chinese stays at 300
     ],
 )
 def test_a_broken_file_is_rejected(tmp_path, text):
     with pytest.raises(ValueError):
         practice.load_bank(write(tmp_path, text))
+
+
+def test_every_topic_has_all_four_languages():
+    items = practice.load_bank()
+    assert len(items) == 26
+    for item in items:
+        texts = [item.text(locale) for locale in ("zh-Hant", "zh-Hans", "en", "es")]
+        assert len({t.body for t in texts}) == 4, item.id
+        assert item.bodies() == {t.body for t in texts}
+        assert all(len(t.title) <= 40 for t in texts), item.id
+        assert [scenario_limit(t.body) for t in texts] == [300, 300, 1500, 1500], item.id
+
+
+@pytest.mark.parametrize("locale", [None, "", "fr", "zh", "zh-Hant"])
+def test_no_or_an_unknown_language_reads_zh_hant(locale):
+    item = practice.load_bank()[1]
+    assert (item.text(locale).title, item.text(locale).body) == (item.title, item.body)
 
 
 def test_a_broken_bank_stops_the_service_from_starting(tmp_path, monkeypatch):

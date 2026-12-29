@@ -223,7 +223,7 @@ def voice_report(db: Session, days: int, now: float | None = None) -> VoiceRepor
         if endpoint == "solo.voice":
             cost = (
                 None
-                if rates is None
+                if rates is None or meta.get("voice_source") == "teacher"
                 else round((input_tokens * rates[0] + output_tokens * rates[1]) / 1_000_000, 8)
             )
         else:

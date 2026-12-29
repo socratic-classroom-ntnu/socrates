@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from sqlalchemy import or_, select
 
+from app.modules.course_management.service import purge_materials
 from app.modules.feedback.service import purge_screenshots
 from app.modules.identity_access.service import expire_guests
 from app.modules.llm_runtime.contracts import DynamicResult, SummaryResult
@@ -20,6 +21,7 @@ from app.modules.group_dialogue.ai_students import fallback_turn
 from app.modules.llm_runtime.prompts import compile_program
 from app.modules.ai_providers.classroom_provider import ProviderWait
 from app.modules.llm_runtime.iron_rules import guarded_generate
+from app.modules.notifications.service import translate_waiting_announcements
 from app.modules.platform import interaction_log
 from app.modules.platform.env import env_int
 from app.modules.ai_providers.service import public_binding
@@ -499,6 +501,39 @@ async def feedback_purge_loop():
         except Exception as exc:
             print("CLASSROOM_FEEDBACK_PURGE " + type(exc).__name__, flush=True)
         await asyncio.sleep(FEEDBACK_PURGE_SECONDS)
+
+
+# 活動結束就清掉老師的資料（給學生看的資料）：結束動作和每次讀取當下就清，這個迴圈補上
+# 時間到自然結束、之後沒人再讀的活動；重跑無害，每個 pod 都跑。
+MATERIAL_PURGE_SECONDS = 60
+
+
+def purge_activity_materials() -> int:
+    with transaction() as db:
+        return purge_materials(db, time.time())
+
+
+async def material_purge_loop():
+    while True:
+        try:
+            await asyncio.to_thread(purge_activity_materials)
+        except Exception as exc:
+            print("CLASSROOM_MATERIAL_PURGE " + type(exc).__name__, flush=True)
+        await asyncio.sleep(MATERIAL_PURGE_SECONDS)
+
+
+# 公告發布當下就翻譯；這個迴圈補上舊公告、當時沒有系統 AI 的，和翻到一半中斷或失敗的。
+# 每個 pod 都跑：同一則同一語言只有一個能認領。
+ANNOUNCEMENT_TRANSLATION_SECONDS = 300
+
+
+async def announcement_translation_loop():
+    while True:
+        try:
+            await translate_waiting_announcements()
+        except Exception as exc:
+            print("CLASSROOM_ANNOUNCEMENT_TRANSLATION " + type(exc).__name__, flush=True)
+        await asyncio.sleep(ANNOUNCEMENT_TRANSLATION_SECONDS)
 
 
 # 後台「分析紀錄」: records older than INTERACTION_LOG_RETENTION_DAYS (default 30) are deleted.

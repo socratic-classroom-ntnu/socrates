@@ -1,9 +1,6 @@
 export default {
   "title": "Notificaciones",
   "all": "Todas las notificaciones",
-  "count": "{{count}} notificaciones",
-  "count_one": "{{count}} notificación",
-  "count_other": "{{count}} notificaciones",
   "empty": "Todavía no hay notificaciones",
   "loading": "Cargando notificaciones…",
   "loadFailed": "No se pudieron cargar las notificaciones.",
@@ -26,6 +23,7 @@ export default {
     "register": "Registrar una cuenta"
   },
   "activity": {
+    "ended": "Finalizada",
     "title": "Nueva actividad disponible",
     "detailTitle": "Nueva actividad en {{course}}",
     "summary": "{{course}} abrió una nueva actividad: {{activity}}.",

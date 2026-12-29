@@ -1,0 +1,27 @@
+/* 挑選視窗：Figma 1721-11156（分頁貼齊視窗左右、列表＋預覽滿版，上下各一條分隔線） */
+.pick {
+  /* 抵掉 dialog__body 的內距，讓分頁線和列表貼齊視窗邊 */
+  margin: -16px -28px -24px;
+}
+
+.tabs {
+  padding: 0 28px;
+}
+
+.panel {
+  height: min(440px, 56vh);
+  border-bottom: 1px solid var(--ui-color-line);
+}
+
+.card {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+.loadError {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 28px;
+}

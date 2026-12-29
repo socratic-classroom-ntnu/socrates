@@ -466,3 +466,35 @@ async def test_deletion_between_iron_rule_generations_prevents_retry(
         await service.finish_action(prepared)
     assert calls == 1
     assert count(SoloMessage) == 1
+
+
+@pytest.mark.asyncio
+async def test_private_practice_is_looked_up_before_every_sentence(
+    client, student, at, tutor, monkeypatch
+):
+    """Unlike an ordinary course (SEEN_SECONDS), no earlier answer is reused: the sentence right
+    after the delete is not shown."""
+    opened = start(client).json()
+    relay, live, messages, audio_out = new_relay(student, opened, at)
+    await relay.start()
+    looks = 0
+    real = service.ensure_prepared_attempt_visible
+
+    async def look(prepared):
+        nonlocal looks
+        looks += 1
+        await real(prepared)
+
+    monkeypatch.setattr(service, "ensure_prepared_attempt_visible", look)
+    try:
+        await relay._on_event(voice_relay.LiveEvent("audio", b"a" * 30000))
+        await relay._on_event(voice_relay.LiveEvent("output_text", "第一句。"))
+        await relay._on_event(voice_relay.LiveEvent("output_text", "第二句。"))
+        assert looks == 2
+        sent = (len(messages), len(audio_out))
+        assert delete(client, opened["attempt_id"]).status_code == 204
+        with pytest.raises(DomainError, match="SOLO_ATTEMPT_NOT_FOUND"):
+            await relay._on_event(voice_relay.LiveEvent("output_text", "第三句。"))
+        assert (len(messages), len(audio_out)) == sent
+    finally:
+        await relay.close()

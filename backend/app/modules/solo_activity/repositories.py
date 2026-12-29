@@ -7,7 +7,7 @@ far; the pure state machine in attempt_machine.py owns its shape.
 import time
 from uuid import uuid4
 
-from sqlalchemy import JSON, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.modules.platform.storage import Base
@@ -110,4 +110,79 @@ class VoiceUsage(Base):
     account_id: Mapped[str] = mapped_column(String(36), ForeignKey("accounts.id"), primary_key=True)
     day: Mapped[str] = mapped_column(String(10), primary_key=True)
     seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    updated_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class TeacherTrial(Base):
+    """One 試答 (a teacher's 先試一次): the attempt, whose it is, and the question tried, stripped.
+
+    from_bank: opened from 題庫商店, 個人題庫 or the picker, so it counts in the trial record;
+    a trial of the 新增活動 page's unsaved fields does not."""
+
+    __tablename__ = "teacher_trials"
+
+    attempt_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("solo_attempts.id", name="fk_teacher_trials_attempt_id"),
+        primary_key=True,
+    )
+    teacher_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("accounts.id", name="fk_teacher_trials_teacher_id"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(40))
+    scenario: Mapped[str] = mapped_column(String(1500))
+    from_bank: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class SoloSearch(Base):
+    """One 查一查 of a student in an activity, kept so 剛才查過的 can show it again.
+
+    Only the student reads it: the tutor and the teacher never see what was searched. kind is the
+    direction picked (news, opposing, terms, experts, or free for typed words); query is what
+    the student typed. outcome is results, empty (nothing found), declined (the student asked for
+    the answer) or off_topic (nothing to do with the scenario); only results count toward the
+    search limit (per activity; in 我的練習 per topic, over every start of it). result holds what the page
+    shows (the summary, the sources, other ways to search) and the id of the teacher's material
+    that matched: its passage is found again on each read.
+    Pending searches reserve a counted slot until completion or timeout recovery.
+    A search that failed is not kept.
+    """
+
+    __tablename__ = "solo_searches"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    activity_id: Mapped[str] = mapped_column(String(36), ForeignKey("activities.id"), index=True)
+    account_id: Mapped[str] = mapped_column(String(36), ForeignKey("accounts.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    query: Mapped[str] = mapped_column(String(200))
+    outcome: Mapped[str] = mapped_column(String(20))
+    counted: Mapped[bool] = mapped_column(Boolean)
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class SoloTranslation(Base):
+    """One text of one student's dialogue in the teacher's language, written when the teacher
+    asked. ``item_key`` names the text (message:<id>, summary:0 …); source_hash the words it was
+    translated from. status: pending, ready, failed, same. Removed with the attempt."""
+
+    __tablename__ = "solo_translations"
+    __table_args__ = (
+        UniqueConstraint(
+            "attempt_id", "item_key", "locale", "source_hash", name="uq_solo_translations_source"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    attempt_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("solo_attempts.id", name="fk_solo_translations_attempt_id", ondelete="CASCADE"),
+    )
+    item_key: Mapped[str] = mapped_column(String(64))
+    locale: Mapped[str] = mapped_column(String(16))
+    source_hash: Mapped[str] = mapped_column(String(64))
+    # A text, or for a summary card a JSON object of its parts.
+    text: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16))
     updated_at: Mapped[float] = mapped_column(Float, default=time.time)

@@ -143,7 +143,7 @@ export function FeedbackDialog({ phone, onClose, onSent }: { phone: boolean; onC
     </Button>
   </div>
 
-  return <Dialog title={t('title')} placement={phone ? 'bottom' : 'center'} closeOnBackdrop={false} onClose={close} footer={phone ? undefined : actions}>
+  return <Dialog title={t('title')} placement={phone ? 'bottom' : 'center'} className={phone ? styles.sheet : undefined} closeOnBackdrop={false} onClose={close} footer={phone ? undefined : actions}>
     <div className={styles.body}>
       {phone && <div className={styles.phoneHeader}>
         <h3 aria-hidden="true">{t('title')}</h3>

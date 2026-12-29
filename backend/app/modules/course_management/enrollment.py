@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.modules.course_management.codes import normalize
 from app.modules.course_management.contracts import EnrollmentRecordHook
+from app.modules.course_management.course_rows import live
 from app.modules.course_management.repositories import Course, Enrollment
 from app.modules.identity_access import service as identity
 from app.modules.identity_access.repositories import Account
@@ -51,9 +52,11 @@ def remove_student(db, course: Course, enrollment_id: str) -> None:
     db.flush()
 
 
-def find_by_code(db, raw_code: str) -> Course:
-    """A wrong code and a disabled code fail the same way, so the response never reveals a course."""
-    course = db.scalar(select(Course).where(Course.code == normalize(raw_code)))
+def find_by_code(db, raw_code: str, *, joining: bool = False) -> Course:
+    """A wrong code, a disabled code and a deleted course's code fail the same way, so the response
+    never reveals a course. joining holds the course until the enrollment is committed."""
+    found = db.scalar(select(Course.id).where(Course.code == normalize(raw_code)))
+    course = live(db, found, "use" if joining else None) if found is not None else None
     # 私人課程（我的對話）即使代碼被打開也不能用代碼找到
     if course is None or not course.code_enabled or course.practice_account_id is not None:
         raise DomainError("ENROLL_CODE_NOT_FOUND", 404)

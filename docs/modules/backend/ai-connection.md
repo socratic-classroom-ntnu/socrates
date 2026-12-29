@@ -1,6 +1,6 @@
 # AI Connection（AI 連線設定）（後端）
 
-老師的 AI 連線設定：一組自己的連線（全部 AI 共用一個模型）或系統提供；連線的欄位檢查、測試與模型清單（後台系統 AI 共用）。
+老師的 AI 連線設定：一般 AI 連線與老師自有語音連線；語音欄位檢查、測試和模型清單供後台系統語音共用。
 
 <!-- module-map:begin -->
 ## Scope（由 docs/modules/modules.json 產生；邊界 ✅）

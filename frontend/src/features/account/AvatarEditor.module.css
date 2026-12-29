@@ -1,4 +1,4 @@
-/* 設定頁上的頭像＋「Edit」（Figma 1342-616、M00） */
+/* 設定頁上的頭像＋「編輯」（Figma 1342-616、M00） */
 .editorTrigger { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .avatarButton {
   position: relative; display: flex; flex-direction: column; align-items: center; padding: 0 0 14px;
@@ -10,6 +10,7 @@
 }
 .avatarButton:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 4px; }
 .editBadge {
+  white-space: nowrap;
   position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
   padding: 4px 14px; border: 2px solid var(--ui-color-panel); border-radius: 999px;
   background: var(--ui-color-primary); color: var(--ui-color-on-dark); font-size: 13px; font-weight: 700; line-height: 1.4;

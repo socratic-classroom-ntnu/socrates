@@ -24,8 +24,21 @@ def _require_student(account: Account) -> None:
         raise DomainError("ACCOUNT_ROLE_FORBIDDEN", 403)
 
 
-def bank_view() -> list[dict]:
-    return [item.model_dump() for item in courses.practice_bank()]
+def bank_view(account: Account) -> list[dict]:
+    """Every topic in the account's language."""
+    rows = []
+    for item in courses.practice_bank():
+        text = item.text(account.locale)
+        rows.append(
+            {
+                "id": item.id,
+                "title": text.title,
+                "body": text.body,
+                "category": item.category,
+                "recommended": item.recommended,
+            }
+        )
+    return rows
 
 
 def _quota(used: int) -> dict:
@@ -57,16 +70,18 @@ def practice_list(db: Session, account: Account, at: float) -> dict:
         if attempt is None or attempt.id not in first_times:
             continue
         item = courses.practice_bank_item(activity.bank_item_id or "")
+        # As the student read them, which may be another language than the activity was opened in.
+        read = attempt.progress[0]["text"]
         concluded, unconfirmed = service.conclusion(attempt)
         rows.append(
             {
                 "activity_id": activity.id,
                 "attempt_id": attempt.id,
                 "topic_id": activity.bank_item_id or "",
-                "title": courses.practice_display_title(item, activity.title),
-                "body": activity.draft["scenario"],
+                "title": service.practice_title(activity, attempt),
+                "body": read,
                 "category": item.category if item is not None else None,
-                "status": "completed" if attempt.state == "completed" else "in_progress",
+                "status": "completed" if service.is_done(attempt.state) else "in_progress",
                 "created_at": first_times[attempt.id],
                 "updated_at": attempt.updated_at,
                 "conclusion": concluded,
@@ -100,13 +115,24 @@ def start_practice(
         return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": True}
     at = service.now() if at is None else at
     practice_records.ensure_quota(db, account.id, at)
-    if ongoing is not None:
-        return {"activity_id": ongoing.activity_id, "attempt_id": ongoing.id, "resumed": False}
+    # A dialogue with the student's words resumes above even without a connection, so they can
+    # read it; an untouched one would only fail at the first message, so it is refused like a new one.
     if not checked_connection:
         _connected_owner(db)
-    activity = courses.create_practice_activity(db, course, item, at)
+    if ongoing is not None:
+        opened = courses.get_activity(db, ongoing.activity_id)
+        if not _in_another_language(item, opened.draft["scenario"], account.locale):
+            return {"activity_id": opened.id, "attempt_id": ongoing.id, "resumed": False}
+        # Opened before the language changed and never answered: replaced, so the opening is in
+        # the language the student reads now and the topic still has one unfinished dialogue.
+        courses.delete_activity(db, opened)
+    activity = courses.create_practice_activity(db, course, item, account.locale, at)
     attempt = service.start(db, account, activity.id, at)
     return {"activity_id": activity.id, "attempt_id": attempt["id"], "resumed": False}
+
+
+def _in_another_language(item: courses.BankItem, scenario: str, locale: str | None) -> bool:
+    return scenario != item.text(locale).body and scenario in item.bodies()
 
 
 def _connected_owner(db: Session) -> Account:
@@ -136,7 +162,7 @@ def _ongoing(db: Session, account: Account, bank_item_id: str) -> SoloAttempt | 
         .where(
             SoloAttempt.account_id == account.id,
             SoloAttempt.activity_id.in_(ids),
-            SoloAttempt.state != "completed",
+            SoloAttempt.state.not_in(service.DONE_STATES),
         )
         .order_by(has_student_message.desc(), SoloAttempt.updated_at.desc())
         .limit(1)

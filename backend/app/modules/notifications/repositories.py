@@ -58,6 +58,19 @@ def list_announcements(db: Session) -> Sequence[tuple[Announcement, str, str]]:
     )
 
 
+def announcement_to_translate(db: Session, announcement_id: str) -> Announcement | None:
+    """Held against deletion until the transaction ends: no translation is claimed for a row
+    that is going away."""
+    return db.scalar(
+        select(Announcement).where(Announcement.id == announcement_id).with_for_update(read=True)
+    )
+
+
+def newest_announcements(db: Session) -> Sequence[Announcement]:
+    query = select(Announcement).order_by(Announcement.published_at.desc(), Announcement.id)
+    return db.scalars(query).all()
+
+
 def visible_announcements(
     db: Session, role: str, announcement_id: str | None = None
 ) -> Sequence[Announcement]:
@@ -87,6 +100,7 @@ def opened_activities(
         .where(
             Enrollment.account_id == account_id,
             Course.practice_account_id.is_(None),
+            Course.deleted.is_(False),
             Activity.published_at.is_not(None),
             Activity.deleted.is_(False),
             Activity.starts_at <= now,

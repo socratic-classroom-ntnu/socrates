@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from app.modules.llm_runtime import contracts as llm_contracts
 from app.modules.llm_runtime.contracts import (
+    ActivityExpansion,
     DynamicResult,
     GroupTutorTurn,
     LLMStudentTurn,
@@ -22,6 +23,8 @@ from app.modules.llm_runtime.contracts import (
     OtherSuggestionResult,
     PersonalSummary,
     PersonalTutorTurn,
+    Reason,
+    Stance,
     SummaryResult,
     TutorTurn,
 )
@@ -59,6 +62,9 @@ LLM_MODELS = (
     LLMStudentTurn,
     OtherSuggestionResult,
     ScriptAssistResult,
+    ActivityExpansion,
+    Stance,
+    Reason,
 )
 CONSTRAINT = re.compile(r"`(min_length|max_length|ge|le|gt|lt)=(-?\d+)`")
 HEADING = re.compile(r"###\s+`(\w+)`\s*")

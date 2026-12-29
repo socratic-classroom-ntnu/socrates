@@ -5,6 +5,12 @@ server {
   root /usr/share/nginx/html;
   client_max_body_size 2m;
 
+  # nginx's mime.types has no .mjs, so pdf.js's worker (pdf.worker.min-*.mjs) went out as
+  # application/octet-stream and browsers refused to run it: no PDF opened. A types block here
+  # replaces the inherited one, so mime.types is included again first.
+  include /etc/nginx/mime.types;
+  types { application/javascript mjs; }
+
   location = /__bh__/current.json {
     proxy_pass http://${BACKEND_HOST}:8000/api/v2/meta/revision;
     proxy_set_header Host $host;
@@ -22,6 +28,23 @@ server {
     proxy_set_header Connection $connection_upgrade;
     proxy_buffering off;
     proxy_read_timeout 130s;
+
+    # AI 出題 only (新增活動's per course, 個人題庫's without one): up to 60 MB of files plus
+    # pasted text (backend TOTAL_FILE_LIMIT in course_management/draft_materials.py), and up to 270 s of reading, searching and writing
+    # (REQUEST_SECONDS in course_management/activity_draft.py, PROXY_SECONDS is this value).
+    # Nested because ^~ above stops nginx from looking at regex locations at the top level;
+    # the proxy_set_header lines above are inherited, proxy_pass is not.
+    location ~ ^/api/v2/(courses/[^/]+/activity-drafts|teacher-bank/drafts)/generate$ {
+      proxy_pass http://${BACKEND_HOST}:8000;
+      client_max_body_size 64m;
+      proxy_read_timeout 300s;
+    }
+    # 給學生看的資料's PDF upload: one file up to 20 MB (backend PDF_LIMIT in
+    # course_management/materials.py; the app takes UPLOAD_REQUEST_LIMIT on this path).
+    location ~ ^/api/v2/courses/[^/]+/activity-materials/upload$ {
+      proxy_pass http://${BACKEND_HOST}:8000;
+      client_max_body_size 21m;
+    }
   }
 
   location /api/ {
@@ -35,6 +58,14 @@ server {
     proxy_set_header Connection $connection_upgrade;
     proxy_buffering off;
     proxy_read_timeout 130s;
+  }
+
+  # The page itself: ask every time whether it changed (304 when not), or a browser keeps showing
+  # the old site after a release. `/` and /learn/... end up here too: try_files below hands them
+  # over internally. The files it names carry a hash and keep the browser's own caching.
+  # An add_header here replaces any set at server level: repeat those here if some are added.
+  location = /index.html {
+    add_header Cache-Control "no-cache";
   }
 
   location / {

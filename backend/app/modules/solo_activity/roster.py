@@ -10,10 +10,12 @@ from typing import Any, cast
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.modules.course_management import service as courses
 from app.modules.course_management.contracts import ActivityTimes, status
-from app.modules.course_management.repositories import Activity, Course, Enrollment
+from app.modules.course_management.repositories import Activity, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
+from app.modules.solo_activity.attempt_machine import is_done
 from app.modules.solo_activity.guest_records import student_kinds
 from app.modules.solo_activity.practice_records import first_student_times
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
@@ -27,9 +29,10 @@ def _sort_key(student: dict[str, Any]) -> tuple[bool, float, float, str]:
 
 
 def roster_view(db: Session, account: Account, course_id: str, at: float) -> dict[str, Any]:
-    course = db.get(Course, course_id)
+    course = courses.live_course(db, course_id)
     # Students, other teachers and strangers alike: the course does not exist for them.
-    if course is None or course.owner_id != account.id:
+    # A private course (我的對話, 試答) has no teacher view, even for a teacher who owns their 試答.
+    if course is None or course.owner_id != account.id or course.practice_account_id is not None:
         raise DomainError("COURSE_NOT_FOUND", 404)
 
     enrolled = list(
@@ -77,7 +80,7 @@ def roster_view(db: Session, account: Account, course_id: str, at: float) -> dic
     for row in started:
         latest = max(row.updated_at, last_message.get(row.id) or row.updated_at)
         last_at[row.account_id] = max(latest, last_at.get(row.account_id, latest))
-        if row.activity_id in counted and row.state == "completed":
+        if row.activity_id in counted and is_done(row.state):
             completed[row.account_id] = completed.get(row.account_id, 0) + 1
 
     students = []
@@ -104,7 +107,9 @@ def roster_view(db: Session, account: Account, course_id: str, at: float) -> dic
     }
     return {
         "course_id": course.id,
-        "course_name": course.name,
+        "course_name": courses.translated(
+            db, courses.TRANSLATION_COURSE, course.id, "name", course.name, account.locale
+        ),
         "generated_at": at,
         "counted_activities": len(counted),
         "summary": {

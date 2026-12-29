@@ -13,7 +13,7 @@ stage 跑在 **Kubernetes 上，由 Flux 的 image automation 部署**：
 
 1. push 到 `stage` → CI 全綠 → `release / build` job 把 image 推到 ghcr，tag 是
    `sha-<sha>` 與 `stage-<UTC 時間>-<sha>`（`.github/workflows/stage-release.yml`）。
-2. Flux 每小時掃一次 ghcr，看到較新的 `stage-*` tag 就自動換上。所以 push 之後**最多約一小時**才會上線，
+2. Flux 定時掃 ghcr，看到較新的 `stage-*` tag 就自動換上。image 推出後幾分鐘內就會上線，
    但時間點不固定，不能拿這段時間差來安排資料庫操作。
 
 三個環境各自一組 Deployment 與資料庫，由 CI 的 channel（= 分支名）決定部署到哪：
@@ -28,7 +28,8 @@ Flux 每個環境有獨立的 ImagePolicy，只追自己前綴的 tag（flux-k8s
 同一個 namespace 裡 frontend 靠環境變數 `BACKEND_HOST` 決定 proxy 到哪個 backend Service。
 
 所以 **push 到這三個分支任一個都是部署到對應環境**，其中 `stage` 是 QA、`master` 是正式。GitHub 上沒有「deploy」這一步可以看；`release / build`
-成功就代表這個 SHA 會被部署。確認線上版本用 `curl -fsSL https://socrates.driseam.com/api/release`
+成功就代表這個 SHA 會被部署。`develop` 例外：push 後不等 CI，`release-develop / build` 和檢查同時跑，
+測試紅燈的版本也會部署到 dev。確認線上版本用 `curl -fsSL https://socrates.driseam.com/api/release`
 的 `source_sha`。
 
 **測試帳號：** QA（`stage`）與 dev 的後端啟動時會建好和 PR 預覽一樣的測試帳號與示範課程，
@@ -91,6 +92,40 @@ Stage 預設 `SOCRATES_MAIL_TRANSPORT=resend`，只需 Resend 的三個值。
 
 stage 目前的部署路徑（見最上方〈目前的部署方式〉）。transport 放進 backend Deployment 的環境變數，
 憑證放進 SOPS Secret。Secret 的 `envFrom` 更新後須重啟 backend，才會載入新值。
+
+### 執行身分與 port
+
+兩個 image 都不用 root 執行，UID 固定寫成數字，叢集可以設 `runAsNonRoot: true`：
+
+| image | UID:GID | port | 執行時要能寫的路徑 |
+|---|---|---|---|
+| backend | `10001:10001` | 8000 | `/tmp` |
+| frontend | `101:101` | 80 | `/etc/nginx/conf.d`、`/etc/nginx/templates`（只有 GCP）、`/var/cache/nginx`、`/tmp` |
+
+- GCP 正式站與備援啟動時會用 `sed -i` 改 `/etc/nginx/templates/default.conf.template`，靠的是 `listen 80;` 這行的精確格式：
+  不要改這行的寫法，也不要再加別的 `listen`。
+- 前端靠 nginx 執行檔上的 `NET_BIND_SERVICE` 開 80。容器若設 `capabilities.drop: [ALL]` 而沒有加回這一項，前端起不來；
+  若設 `allowPrivilegeEscalation: false`，要節點允許一般使用者開低位 port（`net.ipv4.ip_unprivileged_port_start` ≤ 80），否則也起不來。
+- 不要用 `runAsUser` 改成別的 UID：前端會寫不了 `conf.d`，產生不出站台設定。
+- 要開 `readOnlyRootFilesystem` 時，上表的路徑要各掛一個執行身分寫得進去的 `emptyDir`。`templates` 例外：掛空目錄會蓋掉範本。
+
+### 上傳大小與逾時（AI 出題）
+
+前端 image 的 nginx（`nginx.conf.template`）全站只收 2 MB、等 130 秒；只有
+AI 出題的兩條路徑——新增活動頁的 `POST /api/v2/courses/{id}/activity-drafts/generate`
+與個人題庫的 `POST /api/v2/teacher-bank/drafts/generate`——收 64 MB（檔案合計 60 MB 加上貼上的文字）、等 300 秒
+（後端 270 秒內一定回）。nginx 前面還有別層時，那一層對這兩條路徑也要至少一樣寬，否則老師上傳大檔或
+需要上網找資料時會先被擋下：
+
+- k8s Ingress（flux-k8s）：請求大小上限與讀取逾時（例如 ingress-nginx 的 `proxy-body-size`、`proxy-read-timeout`，預設 1 MB、60 秒）
+- Cloudflare：非 Enterprise 方案請求最大 100 MB（夠用），但回應等候上限 100 秒（逾時回 524）；
+  這兩條路徑要能超過 100 秒，需確認目前方案與設定
+
+### 換版後的瀏覽器快取
+
+`nginx.conf.template` 給 `index.html` 回 `Cache-Control: no-cache`（直接開首頁和 `/learn/...` 這類網址都有），瀏覽器每次先問
+有沒有新版，沒變只回 304；檔名帶雜湊的 assets 不受影響。前面還有別層（CDN、Ingress）時，不要改寫這個標頭。
+第一次部署這個設定前就開過網站的裝置，手上的舊頁沒有這個標頭，可能要重新整理一次。
 
 ### Avatar
 

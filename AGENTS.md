@@ -13,7 +13,7 @@
 | 條款 | 為什麼 |
 |---|---|
 | 未進入的階段不回傳 `title` | 學生若知道下一題是什麼，答第一題時就會自我保護，鏡子照不到真實直覺 |
-| 情境開場白逐字輸出、不經 LLM | 經典難題的效力在於敘述的精確，換句話說會稀釋掉它 |
+| 情境開場白逐字輸出、不經 LLM；唯一例外是「跨語言翻譯」（見下方） | 經典難題的效力在於敘述的精確，換句話說會稀釋掉它 |
 | 學生訊息先落地才呼叫 provider | 學生想很久寫的一段話因模型超時而消失，是最不能發生的事 |
 | 推進判準（地板 + 三條件 + 未改變立場）**全部**住在 `backend/app/modules/llm_runtime/policy.py`（`should_advance`／`stage_goal_met`，測試 `backend/tests/invariants/test_stage_advance_policy.py`） | 讓模型自己說「達成了」等於把規則藏進模型，換家模型就變；規則散到 Orchestrator，讀 policy.py 的人就會以為看到了全部 |
 | 上限到了未達成標 `capped` 不標 `goal_met` | 照見包含照見自己的模糊 |
@@ -23,6 +23,17 @@
 | Orchestrator 不得 import 任何 provider | 這條線是腳本驗收與真 API 共用流程的原因 |
 | 前後端各自模組化，兩端只透過契約接：跨模組 import 只走 `docs/modules/modules.json` 的 uses；後端 route 不互相 import、ORM 只在 repositories | 一個模組交給一個人時，他只改得到自己的檔；`scripts/check_modules.py` 擋新違規，`docs/modules/violations.json` 只能變短 |
 | 每個 LLM 呼叫都經過鐵則：`backend/app/modules/llm_runtime/iron_rules.py` 依 L0 路由（`backend/skills/classroom/iron-rules/ROUTER.json`）載入 L1 共通＋該角色的 L2；LLM 功能不得削弱 `docs/IRON-RULES.md` | 學生端的 AI 被帶離題或被改寫角色，課堂就不再是照見自己立場的地方；`backend/tests/classroom/test_iron_rules.py` 列舉所有呼叫點，新呼叫點沒接鐵則會擋 |
+
+**跨語言翻譯例外**：學生的介面語言與老師原文不同時，可以顯示老師情境的譯文。條件：
+1. 譯文只能是 `content_translation` 的機器翻譯、老師的人工校訂，或內建題庫的人工譯文；三者都要忠實於老師原文，不得改寫、摘要、增刪條件或暗示答案。學生閱讀、開始作答或切換語言時只取已存好的文字，不臨場呼叫 LLM 翻譯或改寫（老師的「先試一次」不同，見第 5 點）；與原文同語言的學生看逐字原文。
+2. 畫面標明是譯文（機器翻譯標「機器翻譯」，老師校訂與題庫譯文標「翻譯」），學生隨時可切換看原文。還沒送出第一句時，沒有該語言可用的譯文（尚未產生、翻譯失敗或翻譯停用）就用原文並在畫面說明，譯文之後寫好就換成譯文；送出第一句後沿用當時存下的文字，之後修訂譯文或停用翻譯都不改變它。
+3. 老師的原文、content_hash 與鎖定不受譯文影響；老師可以修改譯文，直到有已開始作答的學生讀到該語言的譯文（按「開始」或之後切到該語言都算，還沒送出第一句也算），之後那個語言的情境譯文不能再改，學生切走也不解除。
+4. 學生送出第一句前，情境跟著他的介面語言換（課程活動、我的練習、試答都一樣），切回原文的語言就是原文；送出第一句時固定成畫面上那一份，之後不再變。導師 AI 與老師看到的紀錄都用這一份，立場歸類使用原文。
+5. 老師「先試一次」時，題目和老師的介面語言不同、又沒有現成的譯文，開始前會臨場用 `content_translation` 翻譯，最多等 15 秒；翻不出來就用原文開始。
+
+**老師端自動翻譯**：老師打開分析頁或學生的對話紀錄時，和老師介面語言不同的文字自動用 `content_translation` 翻成老師的語言，以譯文取代原文並標明「機器翻譯」。原文資料不動，學生看到的也不變。英文和西班牙文靠常用字與重音分辨，很短又沒有這些線索的句子（例如「Tira」）可能漏翻，會直接顯示原文。
+
+**課程名稱與簡介自動補翻**：老師打開自己的課程頁時，課名或簡介從來沒有譯文的語言，會在背景用 `content_translation` 補翻（用這門課平常的 AI 連線，通常是老師自己的額度）。翻過的、老師改過的、失敗過的、原文改過而譯文過期的都不自動重翻，由老師在課程設定裡按；沒有可用的連線或翻譯停用時直接略過。學生打開頁面不會觸發。
 
 ## 範本索引
 
@@ -51,7 +62,7 @@
 
 - 修改 `backend/tests/invariants/` 與 `frontend/src/invariants/` 讓程式碼通過。要改先開 issue
 - 在前端由 `flow_state` 推導按鈕
-- 讓 LLM 改寫情境開場白
+- 讓 LLM 改寫情境開場白（符合「跨語言翻譯例外」的忠實翻譯不在此限）
 - `git commit --no-verify`
 - 未經使用者明確要求，由 AI 執行 `git add`／`git commit`／`git push`／`git fetch`／`git pull`
 - 手寫 `frontend/src/contract/types.ts`、`frontend/openapi.json`（產生物，跑 `./scripts/gen_types.sh`）或 `frontend/src/contract/classroomTypes.ts`、`frontend/classroom-openapi.json`（產生物，跑 `python scripts/gen_classroom_types.py`）
@@ -69,7 +80,7 @@
 | **`develop`** | 整合分支。**可以直接推**，但 CI 一樣會跑 |
 | `feature/*` | 較大的改動從 `develop` 開，PR 回 `develop` |
 | `backend/arthur/**` | Arthur 的後端分支，檢查在本機跑（pre-push hook＋本機 CI）。push 與以它為 base 的疊層 PR 不跑 GitHub CI、不建預覽環境；PR 進 `develop` 時照常跑完整 CI |
-| **`develop`／`master`** 的部署 | push 後 CI 綠燈會推 `develop-*`／`master-*` image，Flux 自動部署到 `socrates-dev`／`socrates`（正式）網域。**`master` push 就是上正式**，與 `stage` 一樣要先跟主機擁有者協調資料庫相關的變更 |
+| **`develop`／`master`** 的部署 | `develop` push 後**不等測試**，image 和檢查同時跑，紅燈的版本也會上 `socrates-dev`；`master` 要 CI 綠燈才推 image。`develop-*`／`master-*` image 由 Flux 自動部署到 `socrates-dev`／`socrates`（正式）網域。**`master` push 就是上正式**，與 `stage` 一樣要先跟主機擁有者協調資料庫相關的變更 |
 | **`stage`** | **push 就是部署**：CI 的 `release / build` 推出 `stage-*` image 後，k8s 上的 Flux 會自動換上。需要配合資料庫一起動的版本，push 前先跟主機擁有者協調（`deploy/stage/README.md`〈目前的部署方式〉） |
 
 **推 `develop` 之前請在本機把檢查跑過**（見下方指令）。直接推代表沒有 PR 擋著，
@@ -84,13 +95,13 @@
 ```bash
 docker compose up -d                                  # 起全棧（db / backend / frontend）
 
-docker compose exec backend python -m pytest tests -q # 後端測試
+docker compose exec backend python -m pytest tests/<相關檔案> -q # 後端測試：只跑和改動有關的
 docker compose exec backend ruff check .          # 後端 lint
 docker compose exec backend ruff format --check . # 後端格式
 bash scripts/check_naming.sh && python3 scripts/check_modules.py   # 命名與後端模組地圖
 # 型別：兩條 mypy（核心模組 strict、教室模組走 mypy-classroom.ini），完整參數見 .husky/pre-push（與 CI 逐字相同）
 
-cd frontend && npm test                              # 前端測試
+cd frontend && npm test -- <相關檔案>                 # 前端測試：只跑和改動有關的
 cd frontend && npm run lint && npm run typecheck && npm run build
 
 ./scripts/gen_types.sh                                # /api（health、release）schema 改了就跑這個
@@ -114,7 +125,7 @@ CI 的必要檢查 `contract` 會重跑這兩支並比對產物，沒有重新�
 
 **上面這組檢查已經用 husky 掛成 git hook，commit／push 前會自動跑**（`.husky/pre-commit`、`.husky/pre-push`）：
 - `pre-commit` 只檢查有變更的部分（改了 `frontend/` 就跑 lint+typecheck，改了 `backend/` 就跑 ruff），不含測試，速度快。
-- `pre-push` 固定跑滿上面這組，對齊 CI 的 `backend`／`frontend` 兩個 job——**包含 `npm run build`**，
+- `pre-push` 跑上面這組，但不跑測試，其餘對齊 CI 的 `backend`／`frontend` 兩個 job——**包含 `npm run build`**，
   因為那是唯一會抓到「production build 壞掉、image 建不起來」的檢查。
 
 **`pre-push` 的 `alembic upgrade head` 跑在一個拋棄式資料庫上**（建 `socrates_migration_check`、跑完整條鏈、刪掉），
@@ -134,7 +145,7 @@ pytest（fixture 一律 `create=True`）全綠，而全新資料庫的 `alembic 
 **hook 仍未涵蓋 CI 的其他部分**：必要檢查 `contract`（重跑兩支型別產生器並比對產物）、`classroom-load`，
 以及 `frontend` job 前的 `scripts/fetch_avatar.py`。改了 schema 就自己跑型別產生器，其餘看 CI 結果。
 
-**hook 的指令必須與 `.github/workflows/ci.yml` 的 `backend`／`frontend` job 逐條對應。** 型別檢查是兩條而不是一條：
+**hook 的指令必須與 `.github/workflows/ci.yml` 的 `backend`／`frontend` job 逐條對應（測試除外，hook 不跑測試）。** 型別檢查是兩條而不是一條：
 核心模組走 `strict`，教室模組走較寬的 `backend/mypy-classroom.ini`（兩者都逐檔列出教室模組，新增教室模組時兩邊都要加）。lint 的範圍是 `backend`，
 不含 `scripts/`；`backend/pyproject.toml` 已用 `extend-exclude` 排除，因為 root compose 把 `./scripts`
 掛進了 `/app/scripts`。**CI 改了就要同時改 hook**，反之亦然——2026-09 曾經因為 CI 隨
@@ -144,7 +155,8 @@ pytest（fixture 一律 `create=True`）全綠，而全新資料庫的 `alembic 
 **第一次 clone／pull 到這個設定後，要在 repo 根目錄跑一次 `npm install`**，`core.hooksPath` 才會在本機生效——這是本機 git config，不會隨 commit 自動套用到別人機器上。
 **push 前、以及 commit 有改到 `backend/` 時，backend 容器都要是開著的**（先跑 `docker compose up -d`）：hook 用 `docker compose exec` 跑後端檢查，容器沒開會直接擋下並提示。
 
-PR 送出前請把上面那一整組跑過一次；CI 除了這組，還會跑上面列的 `contract`、`classroom-load`。
+PR 送出前請把上面那一組跑過一次，測試只跑和改動有關的；CI 除了這組，還會跑上面列的 `contract`、`classroom-load`。
+**後端 pytest 全套不會自動跑**：CI（含進 `stage`／`master`）和 hook 都不跑，也不要求在本機跑全套。改了什麼就跑相關的測試。
 
 Commit 訊息用 conventional commits：`type(scope): description`。
 因為 repo 只開放 squash merge，**這條規範實際落在 PR 標題上**。

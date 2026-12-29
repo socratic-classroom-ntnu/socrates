@@ -17,6 +17,9 @@ const RULES: Rule[] = [
   [/^\/classrooms\/[^/]+$/, 'nav.groups'],
   [/^\/teacher\/courses\/[^/]+$/, 'nav.groups'],
   [/^\/teach\/ai-settings$/, 'nav.settings'],
+  // 題庫一頁兩個分頁（/teach/bank/:tab；不認得的分頁會轉回 /teach/bank）
+  [/^\/teach\/bank(\/[^/]+)?$/, 'nav.bank'],
+  [/^\/teach\/trials\/[^/]+$/, 'pageTitle.trial'],
   [/^\/(admin(\/[^/]+)?|feedback)$/, 'nav.admin'],
   [/^\/account(\/(avatar|password|delete))?$/, 'pageTitle.account'],
   [/^\/(login|guest\/login)$/, 'pageTitle.login'],
@@ -45,7 +48,7 @@ export function pageTitleKey(pathname: string, search: string): string {
   if (path === '/teacher/home') {
     // 舊教師頁用 ?view= 決定畫面，沒有 view 的就是多人課程首頁（跟 AppShell 的 activeItem 一致）
     const view = new URLSearchParams(search).get('view')
-    return view === 'bank' || view === 'store' ? `nav.${view}` : view === 'settings' ? 'nav.settings' : 'nav.groups'
+    return view === 'settings' ? 'nav.settings' : 'nav.groups'
   }
   return RULES.find(([pattern]) => pattern.test(path))?.[1] ?? 'pageTitle.notFound'
 }

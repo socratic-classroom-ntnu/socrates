@@ -68,6 +68,49 @@ test('waiting to start, the sphere is drawn once and stands still (Figma V06)', 
   expect(strokes.length).toBeGreaterThan(0)
 })
 
+test('a hidden still sphere repaints at the visible width and pixel ratio', () => {
+  const original = window.ResizeObserver
+  const dpr = window.devicePixelRatio
+  let resize!: () => void
+  const disconnect = jest.fn()
+  const observe = jest.fn()
+  Object.assign(window, {
+    devicePixelRatio: 2,
+    ResizeObserver: class {
+      constructor(callback: () => void) { resize = callback }
+      observe = observe
+      disconnect = disconnect
+    },
+  })
+  try {
+    const { container, unmount } = render(<HobermanSphere status="off" level={() => 0} tone="dark" />)
+    const canvas = container.querySelector('canvas')!
+    expect(canvas.width).toBe(1)
+    expect(observe).toHaveBeenCalledWith(canvas)
+    strokes.length = 0
+    jest.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ width: 44 } as DOMRect)
+    resize()
+    expect([canvas.width, canvas.height]).toEqual([88, 88])
+    expect(strokes.length).toBeGreaterThan(0)
+    expect(frames).toHaveLength(0)
+    unmount()
+    expect(disconnect).toHaveBeenCalled()
+  } finally {
+    Object.assign(window, { ResizeObserver: original, devicePixelRatio: dpr })
+  }
+})
+
+test('a still sphere paints even without ResizeObserver', () => {
+  const original = window.ResizeObserver
+  Reflect.deleteProperty(window, 'ResizeObserver')
+  try {
+    render(<HobermanSphere status="off" level={() => 0} tone="dark" />)
+    expect(strokes.length).toBeGreaterThan(0)
+  } finally {
+    window.ResizeObserver = original
+  }
+})
+
 test('with reduced motion the sphere stands still in every state', () => {
   reducedMotion = true
   const { rerender } = render(<HobermanSphere status="thinking" level={() => 0} tone="dark" />)

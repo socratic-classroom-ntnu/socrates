@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getNotifications, markNotificationRead, type Notification } from '../../contract/notificationClient'
 import { useAuth } from '../auth/AuthContext'
 
@@ -8,6 +8,8 @@ type ListState =
 
 type Notifications = {
   list: ListState
+  /** The list shown is an older one: reading it again (in the new language) failed. */
+  rereadFailed: boolean
   start(): void
   reload(): void
   markRead(item: Notification): Promise<void>
@@ -21,16 +23,24 @@ type Notifications = {
 const NotificationsContext = createContext<Notifications | null>(null)
 
 function entrySession(enabled: boolean) {
-  return { enabled, started: false, writes: new Map<string, Promise<void>>() }
+  return { enabled, started: false, turn: 0, writes: new Map<string, Promise<void>>() }
 }
 
 function emptySnapshot(session: ReturnType<typeof entrySession>) {
   return {
     session,
     list: { status: 'idle' } as ListState,
+    rereadFailed: false,
     dismissed: new Set<string>(),
     failed: new Map<string, Notification>(),
   }
+}
+
+/** A newly read list, where what was marked read while it was on its way stays read. */
+function keepRead(items: Notification[], before: ListState): Notification[] {
+  if (before.status !== 'ready') return items
+  const read = new Set(before.items.filter(item => item.read).map(item => item.id))
+  return items.map(item => read.has(item.id) ? { ...item, read: true, pop_up: false } : item)
 }
 
 /** One snapshot per authenticated entry, shared across all layouts without remounting the router. */
@@ -46,21 +56,41 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     setSnapshot(current => current.session === session ? change(current) : current)
   }, [session])
 
+  // Only the latest read counts. A list already shown stays until the new one arrives, or if it fails.
+  const load = useCallback(() => {
+    const turn = ++session.turn
+    update(current => ({ ...current, rereadFailed: false }))
+    void getNotifications().then(
+      items => update(current => turn === session.turn
+        ? { ...current, list: { status: 'ready', items: keepRead(items, current.list) } } : current),
+      () => update(current => {
+        if (turn !== session.turn) return current
+        return current.list.status === 'ready' ? { ...current, rereadFailed: true } : { ...current, list: { status: 'failed' } }
+      }),
+    )
+  }, [session, update])
+
   const start = useCallback(() => {
     if (!session.enabled || session.started) return
     session.started = true
     update(current => ({ ...current, list: { status: 'loading' } }))
-    void getNotifications().then(
-      items => update(current => ({ ...current, list: { status: 'ready', items } })),
-      () => update(current => ({ ...current, list: { status: 'failed' } })),
-    )
-  }, [session, update])
+    load()
+  }, [session, update, load])
+
+  // The server picks each notice's language by the account's, so a saved switch reads them again.
+  const locale = account?.locale ?? null
+  const shownIn = useRef({ session, locale })
+  useEffect(() => {
+    const before = shownIn.current
+    shownIn.current = { session, locale }
+    if (before.session === session && before.locale !== locale && session.started) load()
+  }, [session, locale, load])
 
   function reload() {
     if (snapshot.list.status === 'failed') {
       session.started = false
       start()
-    }
+    } else if (snapshot.rereadFailed) load()
   }
 
   function markRead(item: Notification): Promise<void> {
@@ -89,11 +119,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     update(current => ({ ...current, dismissed: new Set(current.dismissed).add(item.id) }))
   }
 
-  const { list, dismissed, failed } = snapshot
+  const { list, rereadFailed, dismissed, failed } = snapshot
   const items = list.status === 'ready' ? list.items : []
 
   return <NotificationsContext.Provider value={{
-    list, start, reload, markRead, closePopup,
+    list, rereadFailed, start, reload, markRead, closePopup,
     popup: items.find(item => item.pop_up && !dismissed.has(item.id)),
     hasUnread: items.some(item => !item.read),
     readFailed: failed.size > 0,

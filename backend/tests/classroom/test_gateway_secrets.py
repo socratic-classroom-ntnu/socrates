@@ -102,3 +102,38 @@ def test_an_unfollowed_3xx_is_still_an_error(monkeypatch):
     with pytest.raises(ProviderHTTPError) as caught:
         _request(_binding("openai"), "/models")
     assert caught.value.reason == "PROVIDER_HTTP_304"
+
+
+# 連線階段失敗（請求沒送出去）重試一次：QA 11/23 一次 ConnectTimeout 讓學生看到「暫時無法回應」。
+def _flaky(monkeypatch, failures):
+    monkeypatch.setattr(gateway, "CONNECT_RETRY_PAUSE_SECONDS", 0)
+    remaining = list(failures)
+
+    def handler(request):
+        if remaining:
+            raise remaining.pop(0)(f"cannot reach {request.url.host}", request=request)
+        return httpx.Response(200, json={"models": []})
+
+    return _transport(monkeypatch, handler)
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectTimeout, httpx.ConnectError])
+def test_a_connect_failure_is_retried_once(monkeypatch, error):
+    seen = _flaky(monkeypatch, [error])
+    assert _request(_binding()).status_code == 200
+    assert len(seen) == 2
+
+
+def test_a_second_connect_failure_gives_up(monkeypatch):
+    seen = _flaky(monkeypatch, [httpx.ConnectTimeout, httpx.ConnectTimeout, httpx.ConnectTimeout])
+    with pytest.raises(httpx.ConnectTimeout):
+        _request(_binding())
+    assert len(seen) == 2
+
+
+def test_a_request_that_was_sent_is_not_retried(monkeypatch):
+    # 讀取逾時代表 provider 可能已經收到、開始計費，不能再送一次
+    seen = _flaky(monkeypatch, [httpx.ReadTimeout])
+    with pytest.raises(httpx.ReadTimeout):
+        _request(_binding())
+    assert len(seen) == 1

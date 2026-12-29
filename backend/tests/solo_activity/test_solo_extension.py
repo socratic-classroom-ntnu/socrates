@@ -6,14 +6,20 @@ When it cannot be written the student goes to the review: nobody waits for a sce
 not coming.
 """
 
+import asyncio
 import json
+import time
 
 import pytest
 from sqlalchemy import select
 
+from app.modules.ai_providers.service import ProviderSchemaMismatch
+from app.modules.identity_access.repositories import Account
 from app.modules.platform import storage as storage
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity import attempt_machine as sm
+from app.modules.solo_activity import service as service
+from app.modules.solo_activity.contracts import ConfirmViewpointBody
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from tests.course_management.conftest import switch
 from tests.solo_activity.test_solo_attempts_api import (
@@ -45,13 +51,14 @@ def extension_calls(calls):
     return [context for context in contexts if "earlier_scenarios" in context]
 
 
-def to_confirmed_view(client, replies, extension, *, text="不能主動害人"):
-    """The first scenario answered, talked through and confirmed; ``extension`` is the next reply."""
+def to_confirmed_view(client, replies, extension, *, text="不能主動害人", quoted=MET):
+    """The first scenario answered, talked through and confirmed; ``extension`` is the next reply.
+    ``quoted`` is the tutor reply that settles the view."""
     s = setup(client)
     attempt = ok(start(client, s["activity_id"]))
     replies.append(NOT_MET)
     answer(client, attempt["id"], text)
-    replies.append(MET)
+    replies.append(quoted)
     view = ok(do(client, attempt["id"], "send_message", {"text": "因為是我親手造成的"}))
     assert view["state"] == "confirming"
     replies.extend(extension if isinstance(extension, list) else [extension])
@@ -235,8 +242,40 @@ def test_a_failed_call_leaves_the_student_in_the_review(client, tutor):
     assert view["state"] == "reviewing"
     assert view["available_actions"] == ["retry_reflection_prompt", "submit_review"]
     assert len(view["scenarios"]) == 1
+    assert view["next_scenario_failed"] is True
     # The review was never taken away: nothing is left half-made.
     assert ok(client.get(f"/api/v2/solo/attempts/{attempt_id}"))["state"] == "reviewing"
+
+
+TOO_LONG = [("lead", "string_too_long")]
+
+
+def test_a_scenario_in_a_broken_format_is_asked_for_again(client, tutor):
+    calls, replies = tutor
+    broken = ProviderSchemaMismatch(TOO_LONG)
+    _, _, view = to_confirmed_view(client, replies, [broken, EXTENSION])
+    assert len(extension_calls(calls)) == 2
+    assert (view["state"], view["scenario_index"]) == ("answering", 1)
+    assert view["next_scenario_failed"] is False
+
+
+def test_a_scenario_in_a_broken_format_twice_says_so_beside_the_final_summary(client, tutor):
+    """The flow stays: the review begins. What is new is that the student is told why."""
+    from tests.solo_activity.test_solo_final_confirmation import FINAL  # it imports this module
+
+    calls, replies = tutor
+    broken = [ProviderSchemaMismatch(TOO_LONG), ProviderSchemaMismatch(TOO_LONG), FINAL]
+    _, attempt_id, _ = to_confirmed_view(client, replies, broken)
+    assert len(extension_calls(calls)) == 2
+    view = ok(client.get(f"/api/v2/solo/attempts/{attempt_id}"))
+    assert (view["state"], view["notice"]) == ("reflecting", None)
+    assert view["next_scenario_failed"] is True
+
+
+def test_a_review_that_came_as_planned_does_not_say_a_scenario_failed():
+    a = confirm_current(sm.next_scenario(confirm_current(fresh(2))))
+    waiting, _ = sm.start_final(a, T0)
+    assert waiting.final.next_scenario_failed is False
 
 
 def test_quotes_that_are_not_the_students_words_write_no_scenario(client, tutor):
@@ -328,3 +367,153 @@ def test_a_next_scenario_that_already_exists_still_waits_for_the_student(client,
     view = confirm(client, attempt["id"], view)
     assert view["state"] == "between_scenarios"
     assert view["available_actions"] == ["next_scenario"]
+
+
+# ---- while the next scenario is being written -------------------------------------------------
+
+
+def stored() -> tuple[str, str]:
+    """The one attempt of the test and its student."""
+    with storage.transaction() as db:
+        row = db.scalars(select(SoloAttempt)).one()
+        return row.id, row.account_id
+
+
+def read_now() -> dict:
+    """What a reloaded page or a second tab reads at this moment."""
+    attempt_id, account_id = stored()
+    with storage.transaction() as db:
+        return service.attempt_view(db, db.get(Account, account_id), attempt_id, service.now())
+
+
+class Accepted(Exception):
+    """Rolls back an action that should have been refused."""
+
+
+def refusal(action: str, body=None) -> tuple[str, int]:
+    attempt_id, account_id = stored()
+    try:
+        with storage.transaction() as db:
+            account = db.get(Account, account_id)
+            service.begin_action(db, account, attempt_id, action, body, service.now())
+            raise Accepted
+    except DomainError as error:
+        return error.code, error.status
+    except Accepted:
+        return "accepted", 200
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """The server clock, moved forward by ``skew`` seconds."""
+    moved = {"skew": 0.0}
+    monkeypatch.setattr(service, "now", lambda: time.time() + moved["skew"])
+    return moved
+
+
+def to_confirming(client, replies):
+    s = setup(client)
+    attempt = ok(start(client, s["activity_id"]))
+    replies.append(NOT_MET)
+    answer(client, attempt["id"], "不能主動害人")
+    replies.append(MET)
+    view = ok(do(client, attempt["id"], "send_message", {"text": "因為是我親手造成的"}))
+    assert view["state"] == "confirming"
+    return s, attempt["id"], view
+
+
+def confirmed_without_its_writer(client, replies):
+    """The confirmation stored and the scenario's writer not run (yet): what Tx1 leaves."""
+    s, attempt_id, view = to_confirming(client, replies)
+    _, account_id = stored()
+    with storage.transaction() as db:
+        prepared = service.begin_action(
+            db,
+            db.get(Account, account_id),
+            attempt_id,
+            "confirm_viewpoint",
+            ConfirmViewpointBody(summary_digest=view["summary_digest"]),
+            service.now(),
+        )
+    return s, attempt_id, prepared
+
+
+def test_a_reload_while_the_scenario_is_written_waits_and_the_review_is_refused(client, tutor):
+    calls, replies = tutor
+    s, attempt_id, view = to_confirming(client, replies)
+    digest = ConfirmViewpointBody(summary_digest=view["summary_digest"])
+    seen = {}
+
+    def while_writing():
+        seen["view"] = read_now()
+        seen["refused"] = [
+            refusal("retry_reflection_prompt"),
+            refusal("submit_review"),
+            refusal("confirm_viewpoint", digest),  # a second tab still showing the summary
+        ]
+        with storage.transaction() as db:
+            account = db.get(Account, stored()[1])
+            seen["activity"] = service.activity_view(db, account, s["activity_id"], service.now())
+        return EXTENSION
+
+    replies.append(while_writing)
+    view = confirm(client, attempt_id, view)
+
+    waiting = seen["view"]
+    assert waiting["available_actions"] == []
+    assert waiting["writing_next_scenario"] is True
+    assert len(waiting["scenarios"]) == 1
+    assert seen["refused"] == [("SOLO_ACTION_UNAVAILABLE", 409)] * 3
+    assert seen["activity"]["attempt"]["review_status"] == "not_started"
+    # Then the second scenario, written once.
+    assert (view["state"], view["scenario_index"]) == ("answering", 1)
+    assert view["writing_next_scenario"] is False
+    assert len(extension_calls(calls)) == 1
+    assert ok(client.get(f"/api/v2/solo/attempts/{attempt_id}"))["scenario_index"] == 1
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, attempt_id)
+        assert (row.pending_key, row.pending_since) == (None, None)
+
+
+def test_a_writer_that_is_gone_does_not_hold_the_student(client, tutor, clock):
+    _, replies = tutor
+    _, attempt_id, _ = confirmed_without_its_writer(client, replies)
+    url = f"/api/v2/solo/attempts/{attempt_id}"
+    clock["skew"] = sm.STALE_SECONDS - 20
+    assert ok(client.get(url))["writing_next_scenario"] is True
+    clock["skew"] = sm.STALE_SECONDS + 1
+    view = ok(client.get(url))
+    assert view["writing_next_scenario"] is False
+    assert view["available_actions"] == ["retry_reflection_prompt", "submit_review"]
+    assert ok(do(client, attempt_id, "submit_review"))["state"] == "completed"
+
+
+def test_a_scenario_that_arrives_after_the_student_took_the_review_is_dropped(client, tutor, clock):
+    _, replies = tutor
+    _, attempt_id, prepared = confirmed_without_its_writer(client, replies)
+    clock["skew"] = sm.STALE_SECONDS + 1
+    assert ok(do(client, attempt_id, "submit_review"))["state"] == "completed"
+    replies.append(EXTENSION)
+    view = asyncio.run(service.finish_action(prepared))
+    assert (view["state"], len(view["scenarios"])) == ("completed", 1)
+
+
+def test_a_slow_second_call_is_still_being_written(client, tutor, clock):
+    """Each call renews the mark: two slow calls are longer than a lost writer is waited for."""
+    _, replies = tutor
+    _, attempt_id, view = to_confirming(client, replies)
+    seen = []
+
+    def slow_and_broken():
+        clock["skew"] += 120
+        raise ProviderSchemaMismatch(TOO_LONG)
+
+    def slow():
+        clock["skew"] += 120
+        seen.append(read_now()["writing_next_scenario"])
+        return EXTENSION
+
+    replies.extend([slow_and_broken, slow])
+    view = confirm(client, attempt_id, view)
+    assert seen == [True]
+    assert (view["state"], view["scenario_index"]) == ("answering", 1)

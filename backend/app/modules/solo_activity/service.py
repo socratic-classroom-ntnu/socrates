@@ -18,7 +18,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.modules.ai_providers.service import record_direct_call_audit
 from app.modules.course_management import service as activities
@@ -34,23 +34,33 @@ from app.modules.identity_access.repositories import Account
 from app.modules.llm_runtime.contracts import (
     Citation,
     FinalSummary,
-    PersonalTutorTurn,
     ScenarioExtension,
-    SoloFlags,
+    SoloAfterSummaryTurn,
+    SoloTutorTurn,
     StanceClassification,
 )
-from app.modules.llm_runtime.service import compile_program, guarded_generate, locate_citation
+from app.modules.llm_runtime.service import (
+    compile_program,
+    guarded_generate,
+    locate_citation,
+    translation,
+)
 from app.modules.platform.errors import DomainError
 from app.modules.platform.rate_limit import enforce_rate_limit
 from app.modules.platform.storage import transaction
 from app.modules.solo_activity import attempt_machine as machine
 from app.modules.solo_activity import practice_records
+from app.modules.solo_activity import voice_selection
 from app.modules.solo_activity.attempt_machine import (
+    AFTER_SUMMARY_STATES,
+    DONE_STATES,
     AttemptState,
     FinalProgress,
     Scenario,
     ScenarioProgress,
+    is_done as is_done,
 )
+from app.modules.solo_activity.factor_catalog import clean_factors
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage, SoloSummarySource
 
 # Public surface for other modules: the group class's analysis computes the same metrics.
@@ -64,15 +74,6 @@ from app.modules.solo_activity.metrics import (
 Defer = Callable[[dict], None]
 STANCE_PROGRAM = "stance_classify"
 
-
-class SoloTurn(PersonalTutorTurn):
-    """The tutor's reply as the solo activity reads it: the ten flags on the student's latest
-    message come with it once the solo prompt asks for them (PROMPT-DESIGN §3); a reply without
-    them is still a reply."""
-
-    flags: SoloFlags | None = None
-
-
 if TYPE_CHECKING:
     from app.modules.solo_activity.contracts import (
         ConfirmViewpointBody,
@@ -85,6 +86,8 @@ PROGRAM = "solo_tutor"
 EXTENSION_PROGRAM = "scenario_extension"
 # Writes the final summary of the whole attempt from its confirmed stages (O6).
 FINAL_PROGRAM = "final_summary"
+# Talks on with the student after the final summary is confirmed (O10).
+AFTER_SUMMARY_PROGRAM = "solo_after_summary"
 # The language a student's scenarios are written in when their account names none.
 DEFAULT_LOCALE = "zh-Hant"
 PROVIDER_TIMEOUT_SECONDS = 130
@@ -92,24 +95,33 @@ DEFAULT_TUTOR_GOAL = "協助學生照見自己的立場與理由。"
 PRINCIPLE_HINTS = frozenset({"後果主義", "義務論", "混合"})
 # The teacher's single input is the first scenario, shown to every student as written.
 FIRST_SCENARIO_ID = "s1"
+# translation_origin of a first scenario read as written for lack of a translation.
+UNTRANSLATED = "untranslated"
 # Actions in the spec's table whose transition is not built yet: offered, but answered 501.
 NOT_READY: frozenset[str] = frozenset()
-# States after every scenario is confirmed: the review step (R1) has begun.
-REVIEW_STATES = frozenset({"reviewing", "awaiting_reflection_prompt", "reflecting", "completed"})
+# States after every scenario is confirmed: the review step (R1) has begun. Talking on after the
+# confirmed final summary (O10) is still the review's page.
+REVIEW_STATES = frozenset({"reviewing", "awaiting_reflection_prompt", "reflecting"}) | DONE_STATES
 
 
 def review_status(state: str) -> str:
-    """The review as students and teachers see it: begun, or done once the attempt is completed."""
-    if state == "completed":
+    """The review as students and teachers see it: begun, or done once the attempt is (is_done)."""
+    if is_done(state):
         return "completed"
     return "in_progress" if state in REVIEW_STATES else "not_started"
 
 
 def final_status(row: SoloAttempt) -> str | None:
-    """How a completed attempt's final summary ended; None before that or when finished without."""
-    if row.state != "completed":
+    """How a done attempt's final summary ended; None before that or when finished without."""
+    if not is_done(row.state):
         return None
     return (row.final or {}).get("status")
+
+
+def after_summary(meta: dict | None) -> bool:
+    """A student's message, or the tutor's reply to it, after the confirmed final summary (O10).
+    The teacher's rates never count it, and it changes no summary and no stance."""
+    return bool((meta or {}).get("after_summary"))
 
 
 # A scenario's status as the progress strip names it; anything else is still being talked over.
@@ -136,11 +148,16 @@ def _published_activity(db, activity_id: str) -> tuple[Activity, ActivityRevisio
 def _enrollment(
     db, account: Account, course: Course, missing: str, lock: bool = False
 ) -> Enrollment:
-    """Only enrolled students; a course's teacher is not a student of it. lock holds the
-    enrollment (shared) until the transaction ends, so a removal cannot slip in between."""
+    """Only enrolled students; a course's teacher is not a student of it, except in the teacher's
+    own 試答 course. lock holds the enrollment (shared) until the transaction ends, so a removal
+    cannot slip in between."""
     lookup = activities.locked_enrollment if lock else activities.existing_enrollment
     found = lookup(db, account, course)
-    if found is None or course.owner_id == account.id:
+    own_trial = (
+        course.practice_kind == activities.PRACTICE_TRIAL
+        and course.practice_account_id == account.id
+    )
+    if found is None or (course.owner_id == account.id and not own_trial):
         raise DomainError(missing, 404)
     return found
 
@@ -256,19 +273,68 @@ def _messages(db, attempt_id: str) -> list[SoloMessage]:
 # ---- views ---------------------------------------------------------------------------------
 
 
-def _display_title(activity: Activity, course: Course) -> str:
-    """我的對話的私人活動存的是整段情境；畫面上顯示題庫的短標題（spec §10 M16）。"""
-    if course.practice_account_id is None:
-        return activity.title
+def practice_title(activity: Activity, row: SoloAttempt | None) -> str:
+    """我的對話的題目名稱：跟黑板上的情境同一個語言，送出第一句後不再改（spec §10 M16）。
+    早期的我的對話存的是整段情境，改顯示題庫的短標題。"""
     item = activities.practice_bank_item(activity.bank_item_id or "")
-    return activities.practice_display_title(item, activity.title)
+    written = activity.draft["scenario"]
+    read = row.progress[0]["text"] if row is not None else written
+    if item is not None and read != written:
+        for locale in translation.LOCALES:
+            if item.text(locale).body == read:
+                return item.text(locale).title
+    return activities.practice_display_title(item, activity.title, written)
+
+
+def _titles(
+    db, activity: Activity, course: Course, account: Account | None, row: SoloAttempt | None = None
+) -> tuple[str, str]:
+    """The activity's and the course's name as this account (a student, or the course's
+    teacher on a page that only shows them) reads them. 我的對話 is not translated: the bank
+    already has human translations and a dialogue keeps the words it began with. A 試答 reads as
+    the activity would for a student."""
+    locale = account.locale if account is not None else None
+    if course.practice_kind == activities.PRACTICE_TRIAL:
+        title = activities.translated(
+            db, activities.TRANSLATION_ACTIVITY, activity.id, "title", activity.title, locale
+        )
+        if title == activity.title and translation.enabled():
+            # A 題庫商店 topic has no translations of its own: the bank has it in every language.
+            built_in = activities.practice_bank_match(title, activity.draft["scenario"])
+            title = built_in[0].text(locale).title if built_in is not None else title
+        return title, course.name
+    if course.practice_account_id is not None:
+        return practice_title(activity, row), course.name
+    return (
+        activities.translated(
+            db, activities.TRANSLATION_ACTIVITY, activity.id, "title", activity.title, locale
+        ),
+        activities.translated(
+            db, activities.TRANSLATION_COURSE, course.id, "name", course.name, locale
+        ),
+    )
+
+
+def _original_titles(
+    activity: Activity, course: Course, title: str, course_name: str
+) -> dict[str, str | None]:
+    """The names as the teacher wrote them, where _titles gave a translation: for 看原文."""
+    return {
+        "original_title": activity.title if title != activity.title else None,
+        "original_course_name": course.name if course_name != course.name else None,
+    }
 
 
 def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
     a = _state(row)
     activity = db.get(Activity, row.activity_id)
     course = db.get(Course, activity.course_id)
-    enrolled = activities.existing_enrollment(db, db.get(Account, row.account_id), course)
+    student = db.get(Account, row.account_id)
+    enrolled = activities.existing_enrollment(db, student, course)
+    activity_title, course_name = _titles(db, activity, course, student, row)
+    # The first scenario is the teacher's: a student who read it translated may see the original.
+    # In 我的對話 every language of the bank is its own text, whichever it was opened in.
+    original = None if _is_practice(course) else _content(db, row).get("scenario")
     reached = []
     # Scenarios after scenario_index never leave the server (AGENTS.md: 未進入的階段不回傳 title).
     for index, progress in enumerate(a.progress):
@@ -285,8 +351,29 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
                 "confirmed_summary": progress.confirmed_summary,
                 "capped_summary": progress.capped_summary,
                 "lead": progress.lead,
+                "original_text": None,
+                "translation_origin": None,
+                "text_lang": None,
+                "original_lang": None,
             }
         )
+        if index == 0 and original is not None and progress.text != original:
+            reached[0]["original_text"] = original
+            reached[0]["translation_origin"] = progress.translation_origin or "ai"
+            reached[0]["text_lang"] = translation.guess_locale(progress.text)
+            reached[0]["original_lang"] = translation.guess_locale(original)
+        elif index == 0 and original is not None and progress.translation_origin == UNTRANSLATED:
+            # A student who has since switched to the original's language lacks nothing.
+            if not activities.reads_original(
+                db,
+                activities.TRANSLATION_ACTIVITY,
+                activity.id,
+                "scenario",
+                original,
+                student.locale,
+            ):
+                reached[0]["translation_origin"] = UNTRANSLATED
+                reached[0]["text_lang"] = translation.guess_locale(original)
     confirming = a.state == "confirming"
     label = a.current.principle_label
     final = a.final
@@ -295,9 +382,9 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
     return {
         "id": row.id,
         "activity_id": activity.id,
-        "activity_title": _display_title(activity, course),
+        "activity_title": activity_title,
         "course_id": course.id,
-        "course_name": course.name,
+        "course_name": course_name,
         "display_name": enrolled.display_name if enrolled else "",
         "state": a.state,
         "scenario_index": a.scenario_index,
@@ -312,6 +399,7 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
                 "move": (m.meta or {}).get("move") if m.role == "tutor" else None,
                 "revise_hint": (m.meta or {}).get("revise_hint") if m.role == "student" else None,
                 "final_feedback": bool((m.meta or {}).get("final_feedback")),
+                "after_summary": after_summary(m.meta),
                 "locale": m.locale if m.role == "student" else None,
             }
             for m in _messages(db, row.id)
@@ -325,9 +413,15 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
         "notice": a.notice,
         "final_summary": _student_final(shown) if shown is not None else None,
         "final_digest": final.digest if a.state == "reflecting" else None,
-        "final_status": final.status if a.state == "completed" else None,
+        "final_status": final.status if is_done(a.state) else None,
         "final_revised": final.rejections > 0,
-        "available_actions": machine.actions_for(a, at, activity_ended=_ended(activity, at)),
+        "next_scenario_failed": final.next_scenario_failed,
+        "writing_next_scenario": machine.writing_next_scenario(a, at),
+        "after_summary_capped": machine.after_summary_capped(a),
+        "available_actions": machine.actions_for(
+            a, at, activity_ended=activity.deleted or _ended(activity, at)
+        ),
+        "voice_available": voice_selection.for_attempt(db, row).config is not None,
     }
 
 
@@ -353,7 +447,7 @@ def conclusion(row: SoloAttempt) -> tuple[str | None, bool]:
     then left (no status) is not their conclusion; then the last reached scenario's confirmed
     position, or the capped summary the student acknowledged.
     """
-    if row.state != "completed":
+    if not is_done(row.state):
         return None, False
     a = _state(row)
     if a.final.summary and a.final.status is not None:
@@ -365,7 +459,7 @@ def conclusion(row: SoloAttempt) -> tuple[str | None, bool]:
     return None, False
 
 
-def _attempt_brief(row: SoloAttempt) -> dict:
+def _attempt_brief(row: SoloAttempt, at: float) -> dict:
     """C2's progress: a status per scenario of the sequence so far, never any text."""
     a = _state(row)
     return {
@@ -380,7 +474,10 @@ def _attempt_brief(row: SoloAttempt) -> dict:
             for index, entry in enumerate(a.progress)
             if index <= a.scenario_index
         ],
-        "review_status": review_status(a.state),
+        # While the next scenario is written the review has not begun.
+        "review_status": "not_started"
+        if machine.writing_next_scenario(a, at)
+        else review_status(a.state),
         "current_turn": a.current.turn_index,
     }
 
@@ -397,14 +494,18 @@ def activity_view(db, account: Account, activity_id: str, at: float) -> dict:
     course = db.get(Course, activity.course_id)
     _enrollment(db, account, course, "ACTIVITY_NOT_FOUND")
     row = _own_attempt(db, activity.id, account.id)
+    if row is not None:
+        _follow_language(db, account, row)
+    title, course_name = _titles(db, activity, course, account, row)
     return {
         "activity_id": activity.id,
-        "title": _display_title(activity, course),
+        "title": title,
         "course_id": course.id,
-        "course_name": course.name,
+        "course_name": course_name,
         "status": _status(activity, at),
+        "starts_at": activity.starts_at,
         "ends_at": activity.ends_at,
-        "attempt": _attempt_brief(row) if row is not None else None,
+        "attempt": _attempt_brief(row, at) if row is not None else None,
         "practice": course.practice_account_id is not None,
     }
 
@@ -425,10 +526,117 @@ def attempt_view(db, account: Account, attempt_id: str, at: float) -> dict:
     if row is None or row.account_id != account.id:
         raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
     practice_records.ensure_visible(db, row)
+    _follow_language(db, account, row)
     return _attempt_view(db, row, at)
 
 
 # ---- starting ------------------------------------------------------------------------------
+
+
+def _is_practice(course: Course) -> bool:
+    return course.practice_kind == activities.PRACTICE_DIALOGUE and (
+        course.practice_account_id is not None
+    )
+
+
+def _scenario_in(
+    db, activity: Activity, course: Course, original: str, locale: str | None, *, keep: bool
+) -> Scenario:
+    """The teacher's scenario in this language, from what is already written; the original where
+    there is nothing, marked UNTRANSLATED unless it is in this language already. keep: the
+    student is given it, so the teacher may no longer change it."""
+    if _is_practice(course):
+        item = activities.practice_bank_item(activity.bank_item_id or "")
+        if item is None or original not in item.bodies():
+            return Scenario(FIRST_SCENARIO_ID, original)
+        return Scenario(FIRST_SCENARIO_ID, item.text(locale).body)
+    find = activities.start_reading_translation if keep else activities.reading_translation
+    read = find(db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, locale)
+    if read is not None:
+        return Scenario(FIRST_SCENARIO_ID, *read)
+    if course.practice_kind == activities.PRACTICE_TRIAL and translation.enabled():
+        # A 題庫商店 topic is tried in the bank's own words, without translations of its own.
+        built_in = activities.practice_bank_match(activity.draft["title"], original)
+        if built_in is not None:
+            text = built_in[0].text(locale).body
+            return Scenario(FIRST_SCENARIO_ID, text, "bank" if text != original else None)
+    same = activities.reads_original(
+        db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, locale
+    )
+    return Scenario(FIRST_SCENARIO_ID, original, None if same else UNTRANSLATED)
+
+
+def _unanswered(row: SoloAttempt) -> bool:
+    """Nothing said yet: the first scenario still follows the student's interface language."""
+    return (
+        row.state == "answering"
+        and row.scenario_index == 0
+        and row.progress[0].get("answer") is None
+    )
+
+
+def _give(row: SoloAttempt, scenario: Scenario) -> None:
+    first = {
+        **row.progress[0],
+        "text": scenario.text,
+        "translation_origin": scenario.translation_origin,
+    }
+    # A new list, as in _store. updated_at stays: reading is not answering.
+    row.progress = [first, *row.progress[1:]]
+
+
+def _given(row: SoloAttempt, scenario: Scenario) -> bool:
+    """The label too: the same words may be read for another reason (who wrote them)."""
+    first = row.progress[0]
+    return (first["text"], first.get("translation_origin")) == (
+        scenario.text,
+        scenario.translation_origin,
+    )
+
+
+def _follow_language(db, account: Account, row: SoloAttempt) -> None:
+    """Before the student reads the attempt. Written down, not only shown: the tutor, 查一查 and
+    the teacher's page all take the scenario from the attempt."""
+    if not _unanswered(row):
+        return
+    activity = db.get(Activity, row.activity_id)
+    course = db.get(Course, activity.course_id)
+    original = _content(db, row).get("scenario")
+    if original is None:
+        return
+    wanted = _scenario_in(db, activity, course, original, account.locale, keep=False)
+    if _given(row, wanted):
+        return
+    # The first message may be on its way: whichever holds the attempt first decides, and a
+    # language switched meanwhile counts.
+    row = _locked_attempt(db, account, row.id)
+    db.refresh(account, ["locale"])
+    if _unanswered(row):
+        _give(row, _scenario_in(db, activity, course, original, account.locale, keep=True))
+        db.flush()
+
+
+def _keep_words_read(db, account: Account, row: SoloAttempt, shown: str | None) -> None:
+    """With the first message, the attempt locked: the scenario stays in the words the page
+    showed. Only this scenario's own words in one of its languages are taken."""
+    if shown is None or not _unanswered(row) or row.progress[0]["text"].strip() == shown:
+        return
+    activity = db.get(Activity, row.activity_id)
+    course = db.get(Course, activity.course_id)
+    original = _content(db, row).get("scenario")
+    if original is None:
+        return
+    if original.strip() == shown:
+        same = _is_practice(course) or activities.reads_original(
+            db, activities.TRANSLATION_ACTIVITY, activity.id, "scenario", original, account.locale
+        )
+        _give(row, Scenario(FIRST_SCENARIO_ID, original, None if same else UNTRANSLATED))
+        return
+    for locale in translation.LOCALES:
+        found = _scenario_in(db, activity, course, original, locale, keep=False)
+        if found.text.strip() == shown:
+            _give(row, _scenario_in(db, activity, course, original, locale, keep=True))
+            return
 
 
 def start(db, account: Account, activity_id: str, at: float) -> dict:
@@ -445,10 +653,13 @@ def start(db, account: Account, activity_id: str, at: float) -> dict:
             raise DomainError("ACTIVITY_NOT_FOUND", 404)
         activities.lock_practice_course(db, course)
         activity, _ = _published_activity(db, activity_id)
+    elif activities.live_course(db, course.id, "use") is None:
+        raise DomainError("ACTIVITY_NOT_FOUND", 404)
     # Locked: a removal at the same moment must not leave an attempt without an enrollment.
     _enrollment(db, account, course, "ACTIVITY_NOT_FOUND", lock=True)
     row = _own_attempt(db, activity.id, account.id)
     if row is not None:
+        _follow_language(db, account, row)
         return _attempt_view(db, row, at)
     if _status(activity, at) != "open":
         raise DomainError("ACTIVITY_NOT_OPEN", 409)
@@ -459,7 +670,10 @@ def start(db, account: Account, activity_id: str, at: float) -> dict:
     row = SoloAttempt(
         id=str(uuid4()), activity_id=activity.id, revision_id=revision.id, account_id=account.id
     )
-    first = Scenario(FIRST_SCENARIO_ID, revision.content["scenario"])
+    # Until the first message it follows the student's interface language (_follow_language).
+    first = _scenario_in(
+        db, activity, course, revision.content["scenario"], account.locale, keep=True
+    )
     _store(row, machine.new_attempt(row.id, [first]))
     db.add(row)
     db.flush()
@@ -475,37 +689,66 @@ def _content(db, row: SoloAttempt) -> dict:
     return (revision.content if revision is not None else None) or {}
 
 
+def _reason_ids(content: dict) -> list[str] | None:
+    """The codes the tutor may tag a quotation with: the ids of the activity's own reasons, or
+    None for an activity without a list, which keeps the catalog (factor_catalog)."""
+    return [reason["id"] for reason in content.get("reason_space") or []] or None
+
+
 def _student_locale(account: Account) -> str:
     return account.locale or DEFAULT_LOCALE
 
 
 def _tutor_context(
-    db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn, account: Account
-) -> dict:
-    """Only this scenario's text, this student's answer and this scenario's dialogue.
+    db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn, locale: str
+) -> tuple[dict, dict]:
+    """Only this scenario's text, this student's answer and this scenario's dialogue; and the
+    student's messages by the ref the summary quotes them with.
 
-    output_locale is what the student reads in: the iron rules' language check holds the reply
+    output_locale is what the student reads in: the iron rules' script check holds the reply
     and the summary to its language and script (a zh-Hant reply has no Simplified characters).
     """
     progress = a.progress[pending.scenario_index]
     messages = [m for m in _messages(db, row.id) if m.scenario_index == pending.scenario_index]
+    said = [m for m in messages if m.role == "student"]
+    refs = {f"m{number}": m for number, m in enumerate(said, start=1)}
+    content = _content(db, row)
     context = {
         # Teacher keys (llm_runtime's TEACHER_KEYS): never screened as student input.
         "scenario": progress.text,
         # The activity's own goal once the teacher accepted a stance space (course-management).
-        "tutor_goal": _content(db, row).get("tutor_goal") or DEFAULT_TUTOR_GOAL,
+        "tutor_goal": content.get("tutor_goal") or DEFAULT_TUTOR_GOAL,
         "answer": progress.answer,
         # The first student message is the first answer, already given as answer.
         "history": [{"role": m.role, "text": m.text} for m in messages[1:]],
         "turn_index": pending.turn_index,
-        "output_locale": _student_locale(account),
+        "student_messages": [{"ref": ref, "text": m.text} for ref, m in refs.items()],
+        "output_locale": locale,
     }
     # Keys only when they apply: the prompt ignores a missing key, as in the group dialogue.
+    if content.get("reason_space"):  # a teacher key too
+        context["reason_options"] = content["reason_space"]
     latest = next((m for m in reversed(messages) if m.role == "student"), None)
     hint = (latest.meta or {}).get("revise_hint") if latest is not None else None
     if hint is not None:
         context["revise_hint"] = hint
-    return context
+    return context, {ref: (m.id, m.text) for ref, m in refs.items()}
+
+
+def _sent_meta(message: SendMessageBody, meta: dict) -> dict | None:
+    """What is kept with a student's message: ``meta`` and the id the page sent it under."""
+    if message.send_id is not None:
+        meta = {**meta, "send_id": message.send_id}
+    return meta or None
+
+
+def _already_stored(db, row: SoloAttempt, body) -> bool:
+    """The page sends a message again when the answer to it was lost; the attempt row is locked,
+    so the first one is either stored by now or never will be."""
+    send_id = getattr(body, "send_id", None)
+    return send_id is not None and any(
+        (m.meta or {}).get("send_id") == send_id for m in _messages(db, row.id)
+    )
 
 
 def _transition(db, row: SoloAttempt, a: AttemptState, action: str, body, at: float, locale: str):
@@ -514,7 +757,8 @@ def _transition(db, row: SoloAttempt, a: AttemptState, action: str, body, at: fl
         enforce_rate_limit(db, f"solo:{row.id}", 20, 60, error_code="RATE_LIMITED")
         message = cast("SendMessageBody", body)
         new, pending = machine.send_message(a, message.text, at, revise_hint=message.revise_hint)
-        meta = {"revise_hint": message.revise_hint} if message.revise_hint is not None else None
+        hint = {"revise_hint": message.revise_hint} if message.revise_hint is not None else {}
+        meta = _sent_meta(message, hint)
         _add_message(db, row, "student", message.text, meta=meta, locale=locale, created_at=at)
         return new, pending
     if action == "retry":
@@ -525,10 +769,12 @@ def _transition(db, row: SoloAttempt, a: AttemptState, action: str, body, at: fl
         return machine.confirm_viewpoint(a, digest), None
     if action == "revise_viewpoint":
         return machine.revise_viewpoint(a, at), None
+    if action == "talk_more":
+        return machine.talk_more(a), None
     if action == "next_scenario":
         return machine.next_scenario(a), None
     if action == "submit_review":
-        return machine.submit_review(a), None
+        return machine.submit_review(a, at), None
     if action == "submit_reflection":
         digest = cast("ConfirmViewpointBody", body).summary_digest
         return machine.submit_reflection(a, digest), None
@@ -554,7 +800,7 @@ def _final_transition(
         row,
         "student",
         message.text,
-        meta={"final_feedback": True},
+        meta=_sent_meta(message, {"final_feedback": True}),
         locale=locale,
         created_at=at,
     )
@@ -562,8 +808,12 @@ def _final_transition(
 
 
 def _refuse_if_ended(db, row: SoloAttempt, at: float) -> None:
-    """ACTIVITY_ENDED for any action once the activity has ended, before anything is saved."""
-    if _ended(db.get(Activity, row.activity_id), at):
+    """ACTIVITY_ENDED for any action once the activity has ended, before anything is saved; a
+    deleted activity is a missing one (ACTIVITY_NOT_FOUND)."""
+    activity = db.get(Activity, row.activity_id)
+    if activity.deleted:
+        raise DomainError("ACTIVITY_NOT_FOUND", 404)
+    if _ended(activity, at):
         raise DomainError("ACTIVITY_ENDED", 409)
 
 
@@ -579,11 +829,15 @@ def begin_action(
 ) -> dict:
     """Tx1. Returns either the final view or what finish_action needs to call the provider.
 
-    An ended activity refuses every action. A provider call already started before the end
-    still lands in Tx2: the student's message was accepted while the activity was open.
+    An ended or deleted activity refuses every action. A provider call already started before
+    that still lands in Tx2: the student's message was accepted while the activity was open.
     """
     row = _locked_attempt(db, account, attempt_id)
     _refuse_if_ended(db, row, at)
+    if _already_stored(db, row, body):
+        return {"view": _attempt_view(db, row, at)}
+    if action == "talk_after_summary" or (action == "retry" and row.state in AFTER_SUMMARY_STATES):
+        return _begin_after_summary(db, row, account, action, body, at)
     if action in ("retry_reflection_prompt", "continue_reflection"):
         new, final_pending = _final_transition(
             db, row, _state(row), action, body, at, _student_locale(account)
@@ -596,6 +850,7 @@ def begin_action(
         at = practice_records.ensure_first_message_allowed(
             db, account, row, at, clock=practice_clock
         )
+        _keep_words_read(db, account, row, cast("SendMessageBody", body).scenario_text)
     new, pending = _transition(db, row, _state(row), action, body, at, _student_locale(account))
     if pending is None:
         _store(row, new)
@@ -603,7 +858,10 @@ def begin_action(
             if machine.wants_extension(new):
                 prepared = _prepare_extension(db, row, new, account)
                 if prepared is not None:
-                    return prepared
+                    # Stored with the confirmation: a reload or a second tab waits for it too.
+                    writing = machine.write_next_scenario(new, at)
+                    _store(row, writing)
+                    return {**prepared, "key": writing.pending_key}
             waiting, final_pending = machine.start_final(new, at)
             return _prepare_final(db, row, waiting, final_pending, account, at)
         return {"view": _attempt_view(db, row, at)}
@@ -615,7 +873,7 @@ def begin_action(
         _store(row, cast(AttemptState, failed))
         return {"view": _attempt_view(db, row, at)}
     _store(row, new)
-    context = _tutor_context(db, row, new, pending, account)
+    context, texts = _tutor_context(db, row, new, pending, _student_locale(account))
     messages, schema, _ = compile_program(db, PROGRAM, context)
     return {
         "attempt_id": row.id,
@@ -625,6 +883,8 @@ def begin_action(
         "messages": messages,
         "schema": schema,
         "context": context,
+        "message_texts": texts,
+        "reason_ids": _reason_ids(_content(db, row)),
     }
 
 
@@ -649,7 +909,7 @@ def _prepare_extension(db, row: SoloAttempt, a: AttemptState, account: Account) 
         # A teacher key, as in the tutor's context: the scenario is not student input.
         "scenario": current.text,
         "earlier_scenarios": [item.text for item in a.progress[: a.scenario_index]],
-        "confirmed": current.confirmed_summary,
+        "confirmed": _own_words(current.confirmed_summary),
         "student_messages": [{"ref": ref, "text": m.text} for ref, m in refs.items()],
         "output_locale": account.locale or DEFAULT_LOCALE,
     }
@@ -678,6 +938,14 @@ async def ensure_prepared_attempt_visible(prepared: dict) -> None:
             if row is None or row.account_id != prepared["account_id"]:
                 raise DomainError("SOLO_ATTEMPT_NOT_FOUND", 404)
             practice_records.ensure_visible(db, row)
+            if prepared.get("extension"):
+                # Writing a scenario may take several calls; each one renews the mark, so that
+                # only a writer that is gone is ever stale.
+                db.execute(
+                    update(SoloAttempt)
+                    .where(SoloAttempt.id == attempt_id, SoloAttempt.pending_key == prepared["key"])
+                    .values(pending_since=now())
+                )
 
     await asyncio.to_thread(check)
 
@@ -722,6 +990,7 @@ async def _call_program(prepared: dict, kind: str, schema, endpoint: str):
                 state="FAILED",
                 reason_code=str(reason),
                 latency_ms=round((time.monotonic() - started) * 1000),
+                format_errors=getattr(exc, "format_errors", None),
             )
             continue
         record_direct_call_audit(
@@ -749,6 +1018,24 @@ def _located(citations, texts: dict) -> list[dict]:
     return located
 
 
+def _apply_cited_turn(
+    a: AttemptState,
+    key: str,
+    turn: SoloTutorTurn,
+    texts: dict[str, tuple[str, str]],
+    reason_ids: list[str] | None,
+) -> AttemptState | None:
+    """Keep a verified quotation and its teacher-only tags together across voice and text."""
+    sources = []
+    factors: list[list[str] | None] = []
+    for citation in turn.summary.sources:
+        located = _located([citation], texts)
+        if located:
+            sources.extend(located)
+            factors.append(clean_factors(citation.factor_ids, reason_ids))
+    return machine.apply_tutor_turn(a, key, turn, sources, factors)
+
+
 def _same_text(text: str) -> str:
     """Scenario text compared loosely: width forms folded and whitespace ignored."""
     return "".join(unicodedata.normalize("NFKC", text).split())
@@ -763,8 +1050,9 @@ def _repeats(scenario: str, context: dict) -> bool:
 async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
     """Write the scenario if it is still wanted; either way the student gets the current view.
 
-    The call ran between two transactions, so the attempt is read again: a student who has
-    already moved on keeps what they have, and a scenario is stored at most once.
+    The call ran between two transactions, so the attempt is read again: only while it still
+    carries this call's mark is anything stored. A student who has already moved on keeps what
+    they have, and a scenario is stored at most once.
     """
     called = await _call_program(
         prepared, EXTENSION_PROGRAM, ScenarioExtension, "solo.scenario_extension"
@@ -780,6 +1068,9 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
         account = db.get(Account, prepared["account_id"])
         row = _locked_attempt(db, account, prepared["attempt_id"])
         a = _state(row)
+        # Moved on meanwhile (the mark went stale and the student took the review), or gone.
+        if a.pending_key != prepared["key"]:
+            return _attempt_view(db, row, now())
         if called is not None and machine.wants_extension(a):
             extension, binding = called
             sources = _located(extension.sources, prepared["message_texts"])
@@ -796,17 +1087,15 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
                 )
                 _store(row, written)
                 return _attempt_view(db, row, now())
-        if a.state != "reviewing":  # moved on meanwhile, or another request started the summary
-            return _attempt_view(db, row, now())
-        # No next scenario: the review begins, and with it the final summary.
-        waiting, pending = machine.start_final(a, now())
+        # No next scenario: the review begins, and with it the final summary; the page says why.
+        waiting, pending = machine.start_final(machine.next_scenario_failed(a), now())
         follow = _prepare_final(db, row, waiting, pending, account, now())
     return await finish_action(follow, defer)
 
 
 async def _call_tutor(
     prepared: dict, unshown: tuple[str, ...] = ()
-) -> tuple[SoloTurn, bool] | None:
+) -> tuple[SoloTutorTurn, bool] | None:
     """Each binding in order; every attempt is audited. None when all of them fail.
 
     The call goes through the iron rules: a reply that breaks them is generated once more,
@@ -835,7 +1124,7 @@ async def _call_tutor(
                 ),
                 PROVIDER_TIMEOUT_SECONDS,
             )
-            turn = SoloTurn.model_validate(result)
+            turn = SoloTutorTurn.model_validate(result)
         except Exception as exc:  # noqa: BLE001 — any provider failure leaves the turn retryable
             if isinstance(exc, DomainError) and exc.code == "SOLO_ATTEMPT_NOT_FOUND":
                 raise
@@ -852,6 +1141,7 @@ async def _call_tutor(
                 state="FAILED",
                 reason_code=str(reason),
                 latency_ms=round((time.monotonic() - started) * 1000),
+                format_errors=getattr(exc, "format_errors", None),
             )
             continue
         record_direct_call_audit(
@@ -872,6 +1162,8 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
         return prepared["view"]
     if prepared.get("extension"):
         return await _finish_extension(prepared, defer)
+    if prepared.get("after_summary"):
+        return await _finish_after_summary(prepared)
     if prepared.get("final"):
         # Two model calls in one request (a scenario that could not be written, then the summary)
         # may outlast the ingress or the browser: the summary is written after the response, and
@@ -897,7 +1189,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
                 _add_message(db, row, "tutor", called[0].reply_text)
         else:
             turn = called[0]
-            new = machine.apply_tutor_turn(a, key, turn)
+            new = _apply_cited_turn(a, key, turn, prepared["message_texts"], prepared["reason_ids"])
             if new is not None:
                 _add_message(
                     db,
@@ -920,10 +1212,8 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
     return view
 
 
-def _keep_flags(db, row: SoloAttempt, turn: SoloTurn) -> None:
+def _keep_flags(db, row: SoloAttempt, turn: SoloTutorTurn | SoloAfterSummaryTurn) -> None:
     """The flags judge the student's latest message, so they are kept on that message."""
-    if turn.flags is None:
-        return
     latest = db.scalar(
         select(SoloMessage)
         .where(SoloMessage.attempt_id == row.id, SoloMessage.role == "student")
@@ -938,7 +1228,7 @@ def _keep_flags(db, row: SoloAttempt, turn: SoloTurn) -> None:
 
 
 def _prepare_stance(
-    db, row: SoloAttempt, a: AttemptState, turn: PersonalTutorTurn, account: Account, bindings
+    db, row: SoloAttempt, a: AttemptState, turn: SoloTutorTurn, account: Account, bindings
 ) -> dict | None:
     """What placing the student's position needs, or None when there is nothing to place.
 
@@ -1039,6 +1329,11 @@ async def write_deferred(prepared: dict) -> None:
 # ---- the final summary (O6) ---------------------------------------------------------------
 
 
+def _own_words(summary: dict | None) -> dict | None:
+    """A scenario's summary as a model reads it back: the located quotes are for people."""
+    return None if summary is None else {k: v for k, v in summary.items() if k != "sources"}
+
+
 def _for_model(summary: dict) -> dict:
     """A stored summary as the model reads it back: its own words, without the located quotes."""
     return {
@@ -1106,9 +1401,12 @@ def _prepare_final(
 def _final_material(item: ScenarioProgress) -> dict[str, Any]:
     """One scenario as the final summary reads it. A capped one carries the summary the student saw
     and acknowledged under capped_summary: not confirmed, so the model gives it less weight."""
-    material: dict[str, Any] = {"scenario": item.text, "confirmed": item.confirmed_summary}
+    material: dict[str, Any] = {
+        "scenario": item.text,
+        "confirmed": _own_words(item.confirmed_summary),
+    }
     if item.status == "capped" and item.capped_summary is not None:
-        material["capped_summary"] = item.capped_summary
+        material["capped_summary"] = _own_words(item.capped_summary)
     return material
 
 
@@ -1205,14 +1503,14 @@ def kept_summary_sources(db, attempt_id: str) -> list[SoloSummarySource]:
 
 
 def final_summaries(db, activity_id: str) -> list[dict]:
-    """Every completed attempt's kept final summary in this activity, for the radar.
+    """Every done attempt's kept final summary in this activity, for the radar.
 
     status says whether the student confirmed it or turned it down twice (unconfirmed);
     attempts finished without one are left out. Not a route: read inside solo-activity only.
     """
     rows = db.scalars(
         select(SoloAttempt)
-        .where(SoloAttempt.activity_id == activity_id, SoloAttempt.state == "completed")
+        .where(SoloAttempt.activity_id == activity_id, SoloAttempt.state.in_(DONE_STATES))
         .order_by(SoloAttempt.created_at, SoloAttempt.id)
     )
     found = []
@@ -1229,3 +1527,92 @@ def final_summaries(db, activity_id: str) -> list[dict]:
             }
         )
     return found
+
+
+# ---- talking on after the confirmed final summary (O10) ------------------------------------
+
+
+def _begin_after_summary(
+    db, row: SoloAttempt, account: Account, action: str, body, at: float
+) -> dict:
+    """Tx1 of one message after the confirmed final summary, or of its retry. The student's message
+    is stored first (AGENTS.md) and marked after_summary: it changes no summary and no stance."""
+    enforce_rate_limit(db, f"solo:{row.id}", 20, 60, error_code="RATE_LIMITED")
+    a = _state(row)
+    locale = _student_locale(account)
+    if action == "retry":
+        new, pending = machine.retry(a, at)
+    else:
+        message = cast("SendMessageBody", body)
+        if message.revise_hint is not None:
+            raise DomainError("SOLO_REVISE_HINT_INVALID", 422)
+        new, pending = machine.talk_after_summary(a, at)
+        _add_message(
+            db,
+            row,
+            "student",
+            message.text,
+            meta=_sent_meta(message, {"after_summary": True}),
+            locale=locale,
+            created_at=at,
+        )
+    activity = db.get(Activity, row.activity_id)
+    bindings = course_bindings(db, db.get(Course, activity.course_id), ROLE)
+    if not bindings:
+        _store(
+            row,
+            cast(
+                AttemptState,
+                machine.after_summary_failed(new, pending.key, "owner_provider_missing"),
+            ),
+        )
+        return {"view": _attempt_view(db, row, at)}
+    _store(row, new)
+    context = _after_summary_context(db, row, new, locale)
+    messages, schema, _ = compile_program(db, AFTER_SUMMARY_PROGRAM, context)
+    return {
+        "after_summary": True,
+        "attempt_id": row.id,
+        "account_id": account.id,
+        "key": pending.key,
+        "bindings": bindings,
+        "messages": messages,
+        "schema": schema,
+        "context": context,
+    }
+
+
+def _after_summary_context(db, row: SoloAttempt, a: AttemptState, locale: str) -> dict:
+    """The scenarios the student reached, the summary they confirmed, and the talk since then."""
+    talk = [m for m in _messages(db, row.id) if after_summary(m.meta)]
+    return {
+        # Each scenario is a teacher key (llm_runtime's TEACHER_KEYS), never screened as input.
+        "scenarios": [{"scenario": item.text} for item in a.progress[: a.scenario_index + 1]],
+        "final_summary": _for_model(a.final.summary) if a.final.summary else None,
+        "history": [{"role": m.role, "text": m.text} for m in talk],
+        "output_locale": locale,
+    }
+
+
+async def _finish_after_summary(prepared: dict) -> dict:
+    """The reply, then Tx2: kept only while it is still the one awaited. The flags go on the
+    student's message for 需要留意; nothing else of the attempt changes."""
+    called = await _call_program(
+        prepared, AFTER_SUMMARY_PROGRAM, SoloAfterSummaryTurn, "solo.after_summary"
+    )
+    with transaction() as db:
+        account = db.get(Account, prepared["account_id"])
+        row = _locked_attempt(db, account, prepared["attempt_id"])
+        a = _state(row)
+        key = prepared["key"]
+        if called is None:
+            new = machine.after_summary_failed(a, key, "tutor_unavailable")
+        else:
+            new = machine.apply_after_summary_reply(a, key)
+            if new is not None:
+                turn = called[0]
+                _add_message(db, row, "tutor", turn.reply_text, meta={"after_summary": True})
+                _keep_flags(db, row, turn)
+        if new is not None:
+            _store(row, new)
+        return _attempt_view(db, row, now())

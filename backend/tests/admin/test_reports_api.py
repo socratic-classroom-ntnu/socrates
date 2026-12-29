@@ -181,14 +181,14 @@ GEMINI_USAGE = {
 }
 
 
-def voice_call(account_id, endpoint="solo.voice", usage=GEMINI_USAGE):
+def voice_call(account_id, endpoint="solo.voice", usage=GEMINI_USAGE, voice_source="system"):
     record_direct_call_audit(
         actor_id=account_id,
         endpoint=endpoint,
         role="voice",
         binding={"adapter": "gemini_live", "model": "voice-model"},
         state="READY",
-        audit={"token_usage": usage},
+        audit={"token_usage": usage, "voice_source": voice_source},
     )
 
 
@@ -229,6 +229,15 @@ def test_voice_cost_uses_the_configured_rates(client, monkeypatch):
     # (1200 × 3 + 800 × 12) ÷ 1,000,000 per session
     assert [s["cost"] for s in report["sessions"]] == [0.0132, 0.0132]
     assert report["totals"]["cost"] == 0.0264
+
+
+def test_teacher_voice_sessions_are_not_counted_as_platform_cost(client, monkeypatch):
+    monkeypatch.setenv("VOICE_INPUT_COST_PER_MILLION", "3")
+    monkeypatch.setenv("VOICE_OUTPUT_COST_PER_MILLION", "12")
+    account_id = admin_id(client)
+    voice_call(account_id, voice_source="teacher")
+    [session] = voice_report(client)["sessions"]
+    assert session["cost"] is None
 
 
 def test_the_confirmation_judge_is_listed_with_its_own_recorded_cost(client, monkeypatch):

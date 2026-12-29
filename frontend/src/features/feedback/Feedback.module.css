@@ -63,7 +63,16 @@
 .toast svg { color: var(--ui-color-success); }
 
 .body { display: flex; flex-direction: column; gap: 14px; }
-.phoneHeader { display: flex; align-items: center; justify-content: space-between; }
+.phoneHeader {
+  display: flex; align-items: center; justify-content: space-between;
+  /* 內容比鍵盤上方的空間高時，捲的是內容，標題與關閉鈕留在上面 */
+  position: sticky; top: 0; z-index: 1; background: var(--ui-color-panel);
+}
+/* 手機版浮在底部、左右與下方留邊（Dialog 的底部 sheet 本來貼齊三邊）；[role] 讓權重高過 .dialog--bottom .dialog__panel */
+[role='dialog'].sheet {
+  width: calc(100% - 24px); margin: 0 auto max(12px, env(safe-area-inset-bottom));
+  max-height: calc(100% - 24px); border-radius: 18px; padding-bottom: 16px;
+}
 .phoneHeader h3 { margin: 0; font-size: 18px; }
 .close {
   width: 44px;

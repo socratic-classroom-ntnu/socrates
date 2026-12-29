@@ -173,7 +173,7 @@ test('a guest sees 首頁 and 我的練習 in the side navigation, and none of t
   const nav = screen.getAllByRole('navigation').find(item => within(item).queryByText('首頁')) as HTMLElement
   expect(within(nav).getByRole('link', { name: '首頁' })).toHaveAttribute('href', '/')
   expect(within(nav).getByRole('link', { name: '我的練習' })).toHaveAttribute('href', '/my-dialogues')
-  expect(within(nav).queryByText('個人題庫')).toBeNull()
+  expect(within(nav).queryByText('題庫')).toBeNull()
   expect(within(nav).queryByText('分組課')).toBeNull()
   expect(within(nav).queryByText('題庫商店')).toBeNull()
 })

@@ -4,7 +4,7 @@ import type { Shape } from '../../shape';
 const shell: Shape<typeof zhHant> = {
   accountSettings: {
     avatar: {
-      edit: 'Edit',
+      edit: 'Editar',
       menuTitle: 'Foto de perfil',
       change: 'Cambiar foto',
       remove: 'Quitar foto',
@@ -68,7 +68,7 @@ const shell: Shape<typeof zhHant> = {
       failure: 'No se pudo cambiar la contraseña. Comprueba que has iniciado sesión e inténtalo de nuevo.',
     },
     back: 'Volver',
-    title: 'Configuración personal',
+    title: 'Ajustes personales',
     subtitle: 'Administra tu perfil y la configuración de tu cuenta',
     profile: {
       title: 'Perfil',
@@ -114,7 +114,6 @@ const shell: Shape<typeof zhHant> = {
       warning: 'Después de eliminar la cuenta ya no podrás iniciar sesión con ella.',
       irreversible: 'Esta acción no se puede deshacer',
       impactData: 'Tu perfil y los datos relacionados se eliminarán para siempre',
-      impactRestore: 'La cuenta y sus datos no se podrán recuperar',
       keep: 'Conservar cuenta',
       continue: 'Continuar',
       step2: 'Paso 2 de 2',
@@ -125,7 +124,7 @@ const shell: Shape<typeof zhHant> = {
       confirmHint: 'Escribe exactamente el nombre de usuario para eliminar la cuenta.',
       usernameMismatch: 'El nombre de usuario no coincide. Revísalo e inténtalo de nuevo.',
       cancel: 'Cancelar',
-      blocked: 'Todavía tienes los cursos siguientes, así que no puedes eliminar la cuenta tú mismo. Para eliminarla, contáctanos desde Comentarios.',
+      blocked: 'Todavía tienes los cursos siguientes. Elimínalos antes de eliminar tu cuenta: abre cada curso, ve a Ajustes del curso y elige Eliminar curso al final.',
       understood: 'Entendido',
     }
   },
@@ -139,8 +138,7 @@ const shell: Shape<typeof zhHant> = {
     dialogues: 'Mis prácticas',
     groups: 'Clases en grupo',
     me: 'Yo',
-    bank: 'Mi banco de preguntas',
-    store: 'Tienda de preguntas',
+    bank: 'Banco de preguntas',
     settings: 'Conexiones de IA',
   },
   skip: 'Saltar al contenido principal',
@@ -178,7 +176,7 @@ const shell: Shape<typeof zhHant> = {
   },
   // 瀏覽器分頁標題的頁名（app/documentTitle.tsx）；有導覽項目的頁面直接用 nav 的名字
   pageTitle: {
-    account: 'Configuración de la cuenta',
+    account: 'Ajustes personales',
     login: 'Iniciar sesión',
     register: 'Registrarse',
     verify: 'Verificar correo',
@@ -187,6 +185,7 @@ const shell: Shape<typeof zhHant> = {
     joinActivity: 'Unirse a una actividad',
     scan: 'Escanear código QR',
     dialogue: 'Diálogo',
+    trial: 'Prueba',
     activity: 'Actividad',
     course: 'Curso',
     projector: 'Proyector',

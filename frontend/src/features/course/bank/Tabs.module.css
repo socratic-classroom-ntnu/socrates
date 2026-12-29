@@ -1,0 +1,72 @@
+/* 分頁：Figma 挑選視窗 4-3、4-4（選中黑字）、右側欄 4-2（選中主色）；選中的字加粗、底下 3px 主色線 */
+.tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--ui-color-line);
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-color-muted);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--ui-color-ink);
+  font-weight: 700;
+}
+
+.primary .tab[aria-selected='true'] {
+  color: var(--ui-color-primary);
+}
+
+.tab[aria-selected='true']::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--ui-color-primary);
+  content: '';
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--ui-color-primary);
+  outline-offset: 2px;
+}
+
+/* 題庫頁標題下的分段切換：灰底膠囊，選中的白底、加粗，沒有底線 */
+.segmented {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-bottom: 0;
+  border-radius: 12px;
+  background: var(--ui-color-neutral-soft);
+}
+
+.segmented .tab {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+
+.segmented .tab[aria-selected='true'] {
+  background: var(--ui-color-panel);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+.segmented .tab[aria-selected='true']::after {
+  content: none;
+}
+

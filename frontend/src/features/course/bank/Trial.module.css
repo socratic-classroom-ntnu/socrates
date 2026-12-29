@@ -1,0 +1,58 @@
+/* 先試一次（題庫 3/3；Figma 圖示/試答 1691-1474、各入口 1721-10791／1706-605／1721-10955／1721-11156） */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* 停用時滑過去看提示：停用的 <button> 收不到滑鼠事件 */
+.hintWrap {
+  display: inline-flex;
+  cursor: not-allowed;
+}
+
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.errorEnd {
+  max-width: 320px;
+  margin: 0;
+  text-align: right;
+}
+
+.errorStart {
+  margin: 0;
+}
+
+.link {
+  color: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* 「你試過這題 N 次（M/D）・看試答紀錄」 */
+.record {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ui-color-muted);
+  font-size: 13px;
+}
+
+.recordLink {
+  margin-left: 8px;
+  color: var(--ui-color-primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.recordLink:hover {
+  text-decoration: underline;
+}

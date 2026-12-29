@@ -8,6 +8,13 @@
   --shell-ink: var(--ui-color-ink);
   --shell-ink-soft: var(--ui-color-ink-soft);
   --shell-muted: var(--ui-color-muted);
+  /*
+   * 右下角意見回饋圓鈕（features/feedback/placement.ts 的 FAB_DESKTOP：離底 28、高 56）再加 12 間距。
+   * 內容區底部留這麼多，捲到底時最後一排按鈕（題庫的「使用這題」、學生名單的「下一頁」）不會被圓鈕壓住；
+   * 整頁固定一個視窗高的頁面，高度要扣掉它：calc(100dvh - var(--app-floating-clearance))。
+   * placement.test.ts 會比對這裡的數值。手機的圓鈕改靠 data-feedback-avoid 浮在底部元素上方，不留。
+   */
+  --app-floating-clearance: 96px;
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
   min-height: 100dvh;
@@ -20,7 +27,7 @@
   position: sticky; top: 0; height: 100dvh; box-sizing: border-box; padding: 20px 14px;
   display: flex; flex-direction: column; gap: 6px;
   background: var(--shell-panel); border-right: 1px solid var(--shell-line);
-  font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 .app-shell__brand {
   display: flex; align-items: center; gap: 10px; padding: 0 8px 22px;
@@ -76,7 +83,15 @@
 }
 .app-shell__collapse:hover { background: var(--shell-bg); }
 .app-shell a:focus-visible, .app-shell button:focus-visible, .app-shell select:focus-visible { outline: 2px solid var(--shell-green); outline-offset: 2px; }
-.app-shell__content { min-width: 0; }
+.app-shell__content { min-width: 0; padding-bottom: var(--app-floating-clearance); }
+/* 按需載入的頁面第一次載入時，只有內容區顯示的載入中（外框留著） */
+.app-shell__loading { display: grid; place-content: center; min-height: 60vh; }
+.app-shell__loading-pulse {
+  width: 17px; height: 17px; border-radius: 50%; background: var(--ui-color-primary);
+  opacity: .5; animation: app-shell-loading-breathe 1.5s infinite;
+}
+@keyframes app-shell-loading-breathe { 50% { opacity: .2; scale: .88; } }
+@media (prefers-reduced-motion: reduce) { .app-shell__loading-pulse { animation: none; } }
 
 /* 包在外框裡的舊教師頁：不再有自己的側欄，內容佔滿 */
 .teacher-desk--embedded { grid-template-columns: minmax(0, 1fr); }
@@ -90,11 +105,12 @@
 .app-shell--collapsed .app-shell__collapse { justify-content: center; width: 44px; padding: 0; }
 
 /* 手機：側邊欄換成頂部列。老師是品牌＋頭像選單；學生頂部列沒有頭像，導覽在底部（見最下方） */
-.app-shell--phone { display: block; }
+/* 手機的回饋圓鈕：離底 16＋圓鈕 44＋間隔 12。底部留這一段，捲到底時圓鈕不壓住最後的按鈕（placement.test.ts） */
+.app-shell--phone { display: block; --app-floating-clearance: 72px; }
 .app-shell__topbar {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 60px; box-sizing: border-box; padding: 10px 16px; background: var(--shell-panel); border-bottom: 1px solid var(--shell-line);
-  font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 .app-shell__topbar .app-shell__brand { padding: 0; }
 .app-shell__back { display: flex; align-items: center; gap: 12px; min-height: 40px; color: var(--shell-ink); font-size: 15px; font-weight: 700; text-decoration: none; }
@@ -111,6 +127,8 @@
 
 /* 帳號的角色標籤（P23）：學生 primary-soft、老師 info-soft、訪客 warning-soft（畫布 RoleStudentMenu／RoleTeacherMenu／S2gm） */
 .account-menu__name-row, .account-sheet__name-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* 放不下時角色標籤先換到下一行，名字才不會從中間斷開 */
+.account-menu__name-row { flex-wrap: wrap; gap: 2px 6px; }
 .account-menu__header-name { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .account-tag {
   flex-shrink: 0; height: 20px; padding: 0 7px; border-radius: 999px; display: inline-flex; align-items: center;
@@ -122,12 +140,13 @@
 .app-shell--collapsed .account-tag { display: none; }
 
 /* 學生手機（S2sm／S5m）：底部導覽固定在最下方，內容留出它的高度與 iPhone 安全區 */
-.app-shell--bottom-nav .app-shell__content { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+/* 有底部導覽時圓鈕浮在導覽上方：間隔 12＋圓鈕 44＋間隔 12 */
+.app-shell--bottom-nav .app-shell__content { padding-bottom: calc(64px + 68px + env(safe-area-inset-bottom)); }
 .app-shell__bottom-nav .app-shell__avatar { width: 24px; height: 24px; font-size: 12px; }
 .app-shell__bottom-nav [aria-expanded="true"] .app-shell__avatar { box-shadow: 0 0 0 2px var(--ui-color-panel), 0 0 0 4px var(--ui-color-primary); }
 
 /* 帳號面板（從下方滑出） */
-.account-sheet { display: flex; flex-direction: column; gap: 8px; font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif; }
+.account-sheet { display: flex; flex-direction: column; gap: 8px; font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif; }
 .account-sheet__who { display: flex; align-items: center; gap: 12px; padding: 10px 8px 14px; border-bottom: 1px solid var(--ui-color-line); }
 .account-sheet__who .app-shell__avatar { width: 44px; height: 44px; font-size: 18px; }
 .account-sheet__lines { display: flex; flex-direction: column; gap: 3px; min-width: 0; }

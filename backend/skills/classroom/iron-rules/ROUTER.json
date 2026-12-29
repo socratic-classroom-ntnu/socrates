@@ -18,7 +18,8 @@
   "roles": {
     "focused_tutor": {"L2": "L2/focused_tutor.md", "checks": ["screen_input", "no_leak", "pull_back"], "fallback": "tutor"},
     "personal_tutor": {"L2": "L2/personal_tutor.md", "checks": ["screen_input", "no_leak", "pull_back"], "fallback": "tutor"},
-    "solo_tutor": {"L2": "L2/focused_tutor.md", "checks": ["screen_input", "no_leak", "pull_back", "script", "citations"], "fallback": "tutor"},
+    "solo_tutor": {"L2": "L2/solo_tutor.md", "checks": ["screen_input", "no_leak", "pull_back", "script", "citations"], "fallback": "tutor"},
+    "solo_after_summary": {"L2": "L2/solo_after_summary.md", "checks": ["screen_input", "no_leak", "pull_back", "script"], "fallback": "tutor"},
     "llm_student_turn": {"L2": "L2/llm_student_turn.md", "checks": ["screen_input", "no_leak"], "fallback": "student"},
     "other_suggestion": {"L2": "L2/other_suggestion.md", "checks": ["screen_input", "no_leak"], "fallback": "student"},
     "connection_probe": {"L2": "L2/connection_probe.md", "checks": ["no_leak"], "fallback": null},
@@ -34,6 +35,15 @@
     "radar_axis_naming": {"L2": "L2/radar_axis_naming.md", "checks": ["no_leak", "language"], "fallback": null},
     "radar_dimensions": {"L2": "L2/radar_dimensions.md", "checks": ["no_leak", "language"], "fallback": null},
     "radar_scoring": {"L2": "L2/radar_scoring.md", "checks": ["no_leak", "citations"], "fallback": null},
-    "voice_confirmation": {"L2": "L2/voice_confirmation.md", "checks": ["no_leak"], "fallback": null}
+    "voice_confirmation": {"L2": "L2/voice_confirmation.md", "checks": ["no_leak"], "fallback": null},
+    "activity_draft": {"L2": "L2/activity_draft.md", "checks": ["no_leak", "language"], "fallback": null},
+    "activity_research": {"L2": "L2/activity_research.md", "checks": ["no_leak"], "fallback": null},
+    "student_research_screen": {"L2": "L2/student_research_screen.md", "checks": ["no_leak", "screen_input"], "fallback": null},
+    "student_research": {"L2": "L2/student_research.md", "checks": ["no_leak", "screen_input"], "fallback": null},
+    "student_experts": {"L2": "L2/student_experts.md", "checks": ["no_leak", "screen_input"], "fallback": null},
+    "student_terms": {"L2": "L2/student_terms.md", "checks": ["no_leak", "screen_input"], "fallback": null},
+    "source_translation": {"L2": "L2/source_translation.md", "checks": ["no_leak"], "fallback": null},
+    "term_rewrite": {"L2": "L2/term_rewrite.md", "checks": ["no_leak"], "fallback": null},
+    "content_translation": {"L2": "L2/content_translation.md", "checks": ["no_leak"], "fallback": null}
   }
 }

@@ -6,7 +6,6 @@
   --auth-board: var(--ui-color-dark);
   --auth-board-frame: #6E5034;
   --auth-chalk: #EFEBE0;
-  --auth-chalk-muted: #D9D3C6;
   --auth-gold: #E8C46A;
   --auth-card: #E9E6DF;
   --auth-card-edge: #C9C4B8;
@@ -21,7 +20,7 @@
   overflow: hidden;
   background: var(--auth-wall);
   color: var(--auth-ink);
-  font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 .auth-scene__wainscot {
   position: absolute; left: 0; right: 0; bottom: 64px; height: 230px;
@@ -34,7 +33,7 @@
   position: relative; z-index: 1; min-height: 72px; box-sizing: border-box; padding: 16px 28px;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
 }
-.auth-brand { display: flex; align-items: center; gap: 10px; font-family: 'Noto Serif TC', 'Noto Serif SC', Georgia, serif; font-weight: 900; font-size: 18px; }
+.auth-brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-text-serif), Georgia, serif; font-weight: 900; font-size: 18px; }
 .auth-brand__mark {
   width: 32px; height: 32px; border-radius: 7px; background: var(--auth-ink); color: var(--auth-wall);
   display: flex; align-items: center; justify-content: center; font-size: 17px;
@@ -71,14 +70,7 @@
   background: var(--auth-board); color: var(--auth-chalk); border: 14px solid var(--auth-board-frame);
   display: flex; flex-direction: column; gap: 22px;
 }
-.auth-board__eyebrow { display: flex; align-items: center; gap: 12px; font-size: 13px; letter-spacing: 0.2em; color: #C9C2B2; }
-.auth-board__seal {
-  width: 38px; height: 38px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--auth-gold);
-  color: var(--auth-gold); display: flex; align-items: center; justify-content: center;
-  font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 18px; letter-spacing: 0;
-}
-.auth-board__tagline { white-space: pre-line; margin: 0; font-family: 'Noto Serif TC', 'Noto Serif SC', Georgia, serif; font-weight: 900; font-size: 42px; line-height: 1.45; }
-.auth-board__sub { margin: 0; font-size: 16px; line-height: 1.7; color: var(--auth-chalk-muted); }
+.auth-board__tagline { white-space: pre-line; margin: 0; font-family: var(--font-text-serif), Georgia, serif; font-weight: 900; font-size: 42px; line-height: 1.45; }
 
 .auth-card {
   position: relative; flex: 0 1 400px; min-width: 0; box-sizing: border-box;
@@ -92,7 +84,7 @@
 .auth-card__screw--tr { top: 12px; right: 12px; }
 .auth-card__screw--bl { bottom: 12px; left: 12px; }
 .auth-card__screw--br { bottom: 12px; right: 12px; }
-.auth-card h1 { margin: 0; font-family: 'Noto Serif TC', 'Noto Serif SC', Georgia, serif; font-weight: 900; font-size: 26px; }
+.auth-card h1 { margin: 0; font-family: var(--font-text-serif), Georgia, serif; font-weight: 900; font-size: 26px; }
 .auth-card__icon {
   width: 60px; height: 60px; border-radius: 12px; background: var(--auth-ink); color: var(--auth-gold);
   display: flex; align-items: center; justify-content: center;
@@ -123,6 +115,9 @@
   display: flex; align-items: center; gap: 8px; border: 1px solid var(--auth-field-edge); border-radius: 4px;
   background: var(--auth-field); cursor: pointer;
 }
+/* 英文、西文在手機上並排放不下時改成上下排，字不超出框 */
+.auth-role__options:is(:lang(en), :lang(es)) { flex-wrap: wrap; }
+.auth-role__option:is(:lang(en), :lang(es)) { min-width: max-content; }
 .auth-role__option input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .auth-role__dot {
   flex-shrink: 0; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--auth-quiet-edge);

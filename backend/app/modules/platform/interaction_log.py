@@ -250,8 +250,10 @@ def record_model_later(**fields: Any) -> None:
         return
     fields.setdefault("subject", _subject.get())
     fields.setdefault("ended", time.monotonic())
-    future = _writer.submit(record_model, **fields)
     with _pending_lock:
+        # Register before releasing the lock: otherwise flush() can snapshot an empty set
+        # after submit() starts the worker but before this future is added.
+        future = _writer.submit(record_model, **fields)
         _pending.add(future)
     future.add_done_callback(_done)
 
@@ -279,7 +281,8 @@ class Middleware:
         ):
             await self.app(scope, receive, send)
             return
-        keep_body = not path.startswith(NO_BODY)
+        # A teacher's corrected translation is not kept either.
+        keep_body = not path.startswith(NO_BODY) and "/translations" not in path
         body = bytearray()
         status = {"code": 500}
         started = time.monotonic()

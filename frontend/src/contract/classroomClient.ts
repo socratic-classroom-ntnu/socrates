@@ -31,6 +31,8 @@ function fetchAdapter(credentials: RequestCredentials) {
     let data = null
     if (config.responseType === 'text' && typeof response.text === 'function') {
       data = await response.text()
+    } else if (response.ok && config.responseType === 'arraybuffer' && typeof response.arrayBuffer === 'function') {
+      data = await response.arrayBuffer()
     } else if (contentType.includes('application/json')) {
       data = await response.json()
     } else {
@@ -66,6 +68,7 @@ function fetchAdapter(credentials: RequestCredentials) {
     }
     if (
       config.responseType !== 'text' &&
+      config.responseType !== 'arraybuffer' &&
       !contentType.includes('application/json')
     ) {
       throw new axios.AxiosError(
@@ -308,12 +311,13 @@ http.interceptors.response.use(
   },
 )
 
-export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>) {
+/** `signal`：給沒有 body 的請求（GET 不能帶 body）。 */
+export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>, signal?: AbortSignal) {
   const response = await http.request({
     url: path,
     method,
     data: body,
-    signal: body?.signal,
+    signal: signal ?? body?.signal,
   })
   return response.data
 }
@@ -370,6 +374,78 @@ export async function typedApi(path: string, method: string, options: unknown = 
     signal: input.signal,
   })
   return response.data
+}
+
+type DraftRoute = paths['/courses/{course_id}/activity-drafts/generate']['post']
+export type ActivityDraftGenerated = DraftRoute['response']
+export type ActivityDraftInput = { texts: string[]; urls: string[]; files: File[] }
+
+/**
+ * AI 出題最久等多久：後端整個請求 270 秒內結束（activity_draft.py REQUEST_SECONDS），代理對這條路徑等 300 秒
+ * （deploy/stage/nginx.conf.template），頁面再多等一點才放棄；三個數字由後端 test_activity_draft_limits.py 對照。
+ */
+export const ACTIVITY_DRAFT_TIMEOUT_MS = 310_000
+
+/**
+ * AI 出題：老師加入的文字、連結、檔案以 multipart 送出，回活動名稱與情境描述的草稿。
+ * courseId 有值是新增活動頁右側欄（那門課的老師）；null 是個人題庫的建立題目（不綁課程）。兩條回一樣的內容。
+ * Content-Type 交給瀏覽器帶 boundary（false 讓 axios 不把 FormData 轉成 JSON）。
+ */
+export async function generateActivityDraft(courseId: string | null, input: ActivityDraftInput, signal?: AbortSignal): Promise<ActivityDraftGenerated> {
+  const body = new FormData()
+  for (const text of input.texts) body.append('texts', text)
+  for (const url of input.urls) body.append('urls', url)
+  for (const file of input.files) body.append('files', file, file.name)
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => { timedOut = true; controller.abort() }, ACTIVITY_DRAFT_TIMEOUT_MS)
+  const stop = () => controller.abort()
+  signal?.addEventListener('abort', stop, { once: true })
+  try {
+    const path = courseId === null ? '/teacher-bank/drafts/generate' : `/courses/${encodeURIComponent(courseId)}/activity-drafts/generate`
+    const response = await http.post(path, body, {
+      headers: { 'Content-Type': false },
+      signal: controller.signal,
+    })
+    return response.data as ActivityDraftGenerated
+  } catch (failure) {
+    // 等太久是頁面自己放棄的：跟後端、代理的逾時用同一個代碼，畫面顯示同一句
+    if (timedOut && !signal?.aborted) throw new ApiError(504, 'AI_DRAFT_TIMEOUT')
+    throw failure
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
+}
+
+// ---- 給學生看的資料 ----
+
+export type ActivityMaterial = components['schemas']['ActivityMaterialView']
+export type ActivityMaterialReader = components['schemas']['ActivityMaterialReader']
+export type ActivityMaterialChoice = components['schemas']['ActivityMaterialChoice']
+
+/** 新增／編輯活動的「上傳 PDF」：先存成這門課還沒掛到活動上的資料，儲存活動時才用 PUT /activities/{id}/materials 掛上。 */
+export async function uploadActivityMaterial(courseId: string, file: File): Promise<ActivityMaterial> {
+  const body = new FormData()
+  body.append('file', file, file.name)
+  const response = await http.post(`/courses/${encodeURIComponent(courseId)}/activity-materials/upload`, body, {
+    headers: { 'Content-Type': false },
+  })
+  return response.data as ActivityMaterial
+}
+
+/** 「加連結」：伺服器當下讀這個網址，決定學生看到的是 YouTube、PDF、嵌入網頁還是閱讀模式。 */
+export function addActivityMaterialLink(courseId: string, url: string): Promise<ActivityMaterial> {
+  return typedApi('/courses/{course_id}/activity-materials/link', 'POST', { path: { course_id: courseId }, body: { url } })
+}
+
+/** 上傳的 PDF 本身（給站內的 PDF 檢視器）。 */
+export async function activityMaterialFile(activityId: string, materialId: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const response = await http.get(
+    `/activities/${encodeURIComponent(activityId)}/materials/${encodeURIComponent(materialId)}/file`,
+    { responseType: 'arraybuffer', signal },
+  )
+  return response.data as ArrayBuffer
 }
 
 export function command(
@@ -488,6 +564,10 @@ export function saveSystemAI(body: SystemAIInput) {
   return typedApi('/admin/system-ai', 'PUT', { body })
 }
 
+export function deleteSystemAI(expectedUpdatedAt: number) {
+  return typedApi('/admin/system-ai', 'DELETE', { query: { expected_updated_at: expectedUpdatedAt } })
+}
+
 export type ModelOption = components['schemas']['ModelOption']
 export type SystemAIModelsInput = components['schemas']['SystemAIModelsInput']
 
@@ -513,6 +593,10 @@ export function saveVoiceAI(body: VoiceAIInput) {
   return typedApi('/admin/voice-ai', 'PUT', { body })
 }
 
+export function deleteVoiceAI(expectedUpdatedAt: number) {
+  return typedApi('/admin/voice-ai', 'DELETE', { query: { expected_updated_at: expectedUpdatedAt } })
+}
+
 /** 這個語音服務有哪些即時語音模型；金鑰留空＝同服務時用已存的。 */
 export function listVoiceAIModels(body: VoiceAIModelsInput) {
   return typedApi('/admin/voice-ai/models', 'POST', { body })
@@ -522,6 +606,9 @@ export type AIConnectionView = components['schemas']['AIConnectionView']
 export type AIConnectionInput = components['schemas']['AIConnectionInput']
 export type AIConnectionModelsInput = components['schemas']['AIConnectionModelsInput']
 export type AIConnectionUsageView = components['schemas']['AIConnectionUsageView']
+export type TeacherVoiceConnectionView = components['schemas']['VoiceConnectionView']
+export type TeacherVoiceConnectionInput = components['schemas']['VoiceConnectionInput']
+export type TeacherVoiceConnectionModelsInput = components['schemas']['VoiceConnectionModelsInput']
 
 /** 老師的 AI 連線設定（一組連線、全部 AI 共用）：讀取只給末四碼；套用時後端先測、成功才存。 */
 export function getAIConnection() {
@@ -536,6 +623,10 @@ export function applyAIConnection(body: AIConnectionInput) {
   return typedApi('/ai-settings/connection', 'PUT', { body })
 }
 
+export function deleteAIConnection(expectedUpdatedAt: number) {
+  return typedApi('/ai-settings/connection', 'DELETE', { query: { expected_updated_at: expectedUpdatedAt } })
+}
+
 /** 系統提供＝停用自己的連線、金鑰保留；own＝切回保留的金鑰，不重新測試。 */
 export function setAIConnectionMode(mode: 'system' | 'own') {
   return typedApi('/ai-settings/connection/mode', 'PUT', { body: { mode } })
@@ -548,6 +639,30 @@ export function listAIConnectionModels(body: AIConnectionModelsInput) {
 
 export function getAIConnectionUsage() {
   return typedApi('/ai-settings/connection/usage', 'GET')
+}
+
+export function getTeacherVoiceConnection() {
+  return typedApi('/ai-settings/connection/voice', 'GET')
+}
+
+export function testTeacherVoiceConnection(body: TeacherVoiceConnectionInput) {
+  return typedApi('/ai-settings/connection/voice/test', 'POST', { body })
+}
+
+export function saveTeacherVoiceConnection(body: TeacherVoiceConnectionInput) {
+  return typedApi('/ai-settings/connection/voice', 'PUT', { body })
+}
+
+export function deleteTeacherVoiceConnection(expectedUpdatedAt: number) {
+  return typedApi('/ai-settings/connection/voice', 'DELETE', { query: { expected_updated_at: expectedUpdatedAt } })
+}
+
+export function setTeacherVoiceMode(mode: 'system' | 'own') {
+  return typedApi('/ai-settings/connection/voice/mode', 'PUT', { body: { mode } })
+}
+
+export function listTeacherVoiceModels(body: TeacherVoiceConnectionModelsInput) {
+  return typedApi('/ai-settings/connection/voice/models', 'POST', { body })
 }
 
 export type EvalReportView = components['schemas']['EvalReportView']

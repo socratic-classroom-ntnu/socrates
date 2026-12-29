@@ -5,9 +5,9 @@
   --door-wood:#6e4a2f;--door-frame:#4f3220;--door-panel:#644229;--door-brass:#c9a24c;
   --door-ink:#22201d;--door-ink-soft:#6b6257;--door-plate:#1f1d1a;--door-plate-text:#f3efe6;
   --door-field:#f6f4ef;--door-danger:#a3361f;--door-ok:#2f6b43;
-  --door-serif:"Noto Serif TC","Source Han Serif TC","Songti TC","PMingLiU",serif;
+  --door-serif:var(--font-text-serif),"Source Han Serif TC","Songti TC","PMingLiU",serif;
   position:relative;min-height:100dvh;overflow:hidden;color-scheme:light;color:var(--door-ink);
-  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.6;
+  font-family:var(--font-text-sans),var(--font-text-system),system-ui,sans-serif;line-height:1.6;
   background:linear-gradient(170deg,var(--door-wall-top) 0%,var(--door-wall-bottom) 100%)
 }
 .entrance::before{
@@ -66,7 +66,7 @@
 .entrance-account button{font:inherit;color:var(--door-ink);background:none;border:0;padding:4px 2px;text-decoration:underline;text-underline-offset:3px}
 
 .entrance-sign input.entrance-code{font-family:"JetBrains Mono","Cascadia Mono",Consolas,ui-monospace,monospace;font-size:clamp(24px,3vw,32px);font-weight:700;letter-spacing:.32em;padding:10px 18px}
-.entrance-sign input.entrance-code::placeholder{font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;font-size:16px;font-weight:400;letter-spacing:normal;color:#9a9286}
+.entrance-sign input.entrance-code::placeholder{font-family:var(--font-text-sans),var(--font-text-system),sans-serif;font-size:16px;font-weight:400;letter-spacing:normal;color:#9a9286}
 
 .entrance-recent{font-size:14px}
 .entrance-recent summary{cursor:pointer;color:var(--door-ink-soft)}

@@ -227,7 +227,7 @@ def test_openrouter_gemini_4_thinks_by_effort_with_room_for_the_answer(monkeypat
         )
     )
     assert result == {"suggestion_text": "新的角度"}
-    assert captured["reasoning"] == {"exclude": True, "effort": "low"}
+    assert captured["reasoning"] == {"exclude": True, "effort": "medium"}
     assert captured["max_tokens"] == 4200
 
 
@@ -267,18 +267,8 @@ def test_openrouter_routers_that_may_pick_gemini_4_think_by_effort(monkeypatch, 
     monkeypatch.setenv("CLASSROOM_MAX_OUTPUT_TOKENS", "200")
     monkeypatch.setenv("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", "4000")
     captured = _capture_openrouter(monkeypatch, model)
-    assert captured["reasoning"] == {"exclude": True, "effort": "low"}
+    assert captured["reasoning"] == {"exclude": True, "effort": "medium"}
     assert captured["max_tokens"] == 4200
-
-
-@pytest.mark.parametrize(
-    ("setting", "effort"),
-    [("high", "high"), ("Medium", "medium"), ("extreme", "low"), ("", "low")],
-)
-def test_reasoning_effort_follows_the_setting_and_falls_back_to_low(monkeypatch, setting, effort):
-    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT", setting)
-    captured = _capture_openrouter(monkeypatch, "google/gemini-4-argon")
-    assert captured["reasoning"] == {"exclude": True, "effort": effort}
 
 
 def test_openrouter_cut_off_at_the_token_cap_is_truncated_not_a_schema_mismatch(monkeypatch):
@@ -352,7 +342,6 @@ def test_gemini_4_thinks_by_level_because_it_rejects_a_thinking_budget(monkeypat
     monkeypatch.setenv("CLASSROOM_MAX_OUTPUT_TOKENS", "200")
     monkeypatch.setenv("CLASSROOM_REASONING_MAX_TOKENS", "50")
     monkeypatch.setenv("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", "4000")
-    monkeypatch.setenv("CLASSROOM_REASONING_EFFORT", "medium")
     captured = _capture_gemini(monkeypatch, "gemini-4-argon")
     assert captured["thinkingConfig"] == {"thinkingLevel": "MEDIUM"}
     assert captured["maxOutputTokens"] == 4200

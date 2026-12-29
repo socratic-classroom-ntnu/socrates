@@ -23,6 +23,7 @@ from app.modules.ai_providers.classroom_provider import (
     ProviderWait,
 )
 from app.modules.platform.env import env_int
+from app.modules.ai_providers.reasoning import effort_for
 from app.modules.ai_providers.provider_schema import (
     anthropic_response_schema,
     gemini_response_schema,
@@ -283,43 +284,9 @@ def _validated_structured_result(value, schema, usage: dict | None = None) -> di
         raise ProviderWait("PROVIDER_SCHEMA_MISMATCH", 30) from exc
 
 
-_REASONING_EFFORTS = ("low", "medium", "high")
-# OpenRouter routers that pick the upstream model per request: the model may be Gemini 4.
-_OPENROUTER_ROUTERS = ("openrouter/auto", "openrouter/free")
-_GEMINI_GENERATION = re.compile(r"gemini-(\d+)")
-
-
-def _reasoning_effort() -> str:
-    """CLASSROOM_REASONING_EFFORT: low, medium or high; anything else means low."""
-    value = os.environ.get("CLASSROOM_REASONING_EFFORT", "").strip().lower()
-    return value if value in _REASONING_EFFORTS else "low"
-
-
-def _gemini_generation(model: str) -> int | None:
-    match = _GEMINI_GENERATION.search(model)
-    return int(match.group(1)) if match else None
-
-
-def _reasoning_by_effort(binding) -> bool:
-    """Models whose thinking cannot be capped by a token budget.
-
-    OpenRouter's Gemini 4 migration notes: reasoning.max_tokens is not supported and does not set
-    a thinking budget, reasoning cannot be turned off, and reasoning.effort (low/medium/high) is the
-    control. Sending max_tokens there let the thinking use the whole cap and cut the JSON off.
-    openrouter/auto, openrouter/free and @preset/ models can route to Gemini 4, so they get the same.
-    Google's Gemini API: thinkingBudget on Gemini 4 returns 400 INVALID_ARGUMENT; thinkingLevel is
-    the control."""
-    model = str(binding.get("model") or "").lower()
-    generation = _gemini_generation(model)
-    if binding.get("adapter") == "openrouter":
-        return (
-            (generation is not None and generation >= 4)
-            or model in _OPENROUTER_ROUTERS
-            or model.startswith("@preset/")
-        )
-    if binding.get("adapter") == "gemini":
-        return generation is not None and generation >= 4
-    return False
+def _effort_reserve() -> int:
+    """Room for thinking set by effort, which has no token cap of its own."""
+    return env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192)
 
 
 def _output_budget(max_output_tokens: int | None) -> int:
@@ -335,7 +302,7 @@ def _anthropic_budgets(max_output_tokens: int | None) -> tuple[int, int]:
     set aside, not a cap, and longer thinking can still eat into the answer."""
     return (
         _output_budget(max_output_tokens),
-        env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192),
+        _effort_reserve(),
     )
 
 
@@ -389,16 +356,19 @@ def _gemini_parts(prompt: str, media) -> list[dict]:
 
 async def _openai_generate(binding, messages, schema, media=None, max_output_tokens=None):
     output_budget = _output_budget(max_output_tokens)
-    reasoning_budget = env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
-    by_effort = _reasoning_by_effort(binding)
-    if by_effort:
-        # Room for effort-controlled thinking on top of the answer; the thinking is not cappable.
-        reasoning_budget = env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192)
+    # OpenRouter takes effort or max_tokens, never both. Gemini 4 there ignores max_tokens: its
+    # thinking used the whole cap and cut the JSON off, so effort also gets the larger reserve.
+    effort = effort_for(binding)
+    reasoning_budget = (
+        _effort_reserve() if effort else env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
+    )
+    # OpenAI's reasoning models refuse the older max_tokens.
+    cap = "max_completion_tokens" if effort and binding["adapter"] == "openai" else "max_tokens"
     payload = {
         "model": binding["model"],
         "messages": _openai_messages(messages, media),
         "stream": False,
-        "max_tokens": output_budget + reasoning_budget,
+        cap: output_budget + reasoning_budget,
         "response_format": {
             "type": "json_schema",
             "json_schema": {
@@ -411,10 +381,12 @@ async def _openai_generate(binding, messages, schema, media=None, max_output_tok
     if binding.get("adapter") == "openrouter":
         payload["provider"] = {"require_parameters": True}
         payload["reasoning"] = (
-            {"exclude": True, "effort": _reasoning_effort()}
-            if by_effort
+            {"exclude": True, "effort": effort}
+            if effort
             else {"exclude": True, "max_tokens": reasoning_budget}
         )
+    elif effort:
+        payload["reasoning_effort"] = effort
     response = await _bounded_request(
         binding,
         method="POST",
@@ -452,13 +424,23 @@ def _anthropic_messages(messages, media) -> tuple[str, list[dict]]:
     return system, ordinary
 
 
+def _anthropic_effort(binding) -> dict:
+    """The part of the payload that sets the effort; empty for a model without one."""
+    effort = effort_for(binding)
+    return {"output_config": {"effort": effort}} if effort else {}
+
+
 async def _anthropic_send(binding, payload: dict, schema) -> httpx.Response:
     """Claude held to the schema by the API (structured outputs), not by the prompt alone: asked
     only in words, Claude Haiku 5.5 answered most messages after the final summary in plain prose.
 
     A model or account without structured outputs answers 400 before writing anything (not
-    billed); it is then asked the way it was before, with the schema in the prompt."""
-    native = {"format": {"type": "json_schema", "schema": anthropic_response_schema(schema)}}
+    billed); it is then asked the way it was before, with the schema in the prompt. The effort in
+    the payload's own output_config stays in both requests."""
+    native = {
+        **payload.get("output_config", {}),
+        "format": {"type": "json_schema", "schema": anthropic_response_schema(schema)},
+    }
     try:
         return await _bounded_request(
             binding,
@@ -487,6 +469,7 @@ async def _anthropic_generate(binding, messages, schema, media=None, max_output_
         "max_tokens": sum(_anthropic_budgets(max_output_tokens)),
         "system": system + _schema_instruction(schema),
         "messages": ordinary,
+        **_anthropic_effort(binding),
     }
     response = await _anthropic_send(binding, payload, schema)
     body = _provider_json(response)
@@ -516,10 +499,11 @@ def _gemini_thinking(binding, output_budget: int) -> tuple[dict, int]:
     early. As on the OpenAI path, the cap is both budgets and thinking gets its own."""
     reasoning_budget = env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
     thinking: dict = {"thinkingBudget": reasoning_budget}
-    if _reasoning_by_effort(binding):
+    effort = effort_for(binding)
+    if effort:
         # Gemini 4 rejects thinkingBudget; thinkingLevel has no token cap, so leave it room.
-        reasoning_budget = env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192)
-        thinking = {"thinkingLevel": _reasoning_effort().upper()}
+        reasoning_budget = _effort_reserve()
+        thinking = {"thinkingLevel": effort.upper()}
     return thinking, output_budget + reasoning_budget
 
 
@@ -809,6 +793,7 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
                 "system": system,
                 "messages": conversation,
                 "tools": [tool],
+                **_anthropic_effort(binding),
             },
             timeout=180,
         )
@@ -927,6 +912,7 @@ async def _openai_search(binding, messages, schema, web_search, media, max_outpu
                 for m in media
             ),
         ]
+    effort = effort_for(binding)
     response = await _bounded_request(
         binding,
         method="POST",
@@ -936,8 +922,8 @@ async def _openai_search(binding, messages, schema, web_search, media, max_outpu
             "input": inputs,
             "tools": [{"type": "web_search"}],
             "include": ["web_search_call.action.sources"],
-            "max_output_tokens": _output_budget(max_output_tokens)
-            + env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192),
+            "max_output_tokens": _output_budget(max_output_tokens) + _effort_reserve(),
+            **({"reasoning": {"effort": effort}} if effort else {}),
         },
         timeout=180,
     )
@@ -984,10 +970,10 @@ async def _openrouter_search(binding, messages, schema, web_search, media, max_o
             "model": binding["model"],
             "messages": _openai_messages(messages, media),
             "stream": False,
-            "max_tokens": _output_budget(max_output_tokens)
-            + env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192),
+            "max_tokens": _output_budget(max_output_tokens) + _effort_reserve(),
             "plugins": [{"id": "web", "max_results": int(web_search.get("max_uses", 5))}],
-            "reasoning": {"exclude": True, "effort": _reasoning_effort()},
+            # No require_parameters here: a model without effort ignores it, so it keeps "low".
+            "reasoning": {"exclude": True, "effort": effort_for(binding) or "low"},
         },
         timeout=180,
     )
@@ -1056,13 +1042,17 @@ async def generate(
         else:
             raise ProviderWait("PROVIDER_ADAPTER_REQUIRED", 60)
     except ProviderSchemaMismatch as exc:
-        exc.audit = _audit(binding, exc.usage, None, started, max_output_tokens)
+        exc.audit = _audit(
+            binding, exc.usage, None, started, max_output_tokens, searched=web_search is not None
+        )
         raise
 
     visible = result.get("reply_text") or result.get("text") or ""
     if visible:
         await on_delta(visible)
-    audit = _audit(binding, usage, actual_model, started, max_output_tokens)
+    audit = _audit(
+        binding, usage, actual_model, started, max_output_tokens, searched=web_search is not None
+    )
     # Successful calls only: a failed one records no cost (需求，維持現狀).
     cost = _reported_cost(adapter, usage)
     if cost is not None:
@@ -1071,13 +1061,21 @@ async def generate(
 
 
 def _audit(
-    binding, usage: dict, actual_model, started: float, max_output_tokens: int | None = None
+    binding,
+    usage: dict,
+    actual_model,
+    started: float,
+    max_output_tokens: int | None = None,
+    *,
+    searched: bool = False,
 ) -> dict:
     adapter = binding["adapter"]
     output_budget = env_int("CLASSROOM_MAX_OUTPUT_TOKENS", 2048)
+    effort = effort_for(binding)
+    # A search on OpenRouter or OpenAI sets the larger reserve aside whatever the model.
     reasoning_budget = (
-        env_int("CLASSROOM_REASONING_EFFORT_MAX_TOKENS", 8192)
-        if _reasoning_by_effort(binding)
+        _effort_reserve()
+        if effort or (searched and adapter in {"openrouter", "openai"})
         else env_int("CLASSROOM_REASONING_MAX_TOKENS", 1024)
         if adapter in {"openrouter", "gemini"}
         else None
@@ -1098,6 +1096,7 @@ def _audit(
         "visible_output_tokens": visible_output_tokens,
         "output_budget_tokens": output_budget,
         "reasoning_budget_tokens": reasoning_budget,
+        "reasoning_effort": effort,
         "estimated_cost": _estimated_cost(binding, usage),
         "fallback_used": False,
     }

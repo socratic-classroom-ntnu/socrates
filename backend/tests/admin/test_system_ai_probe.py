@@ -158,7 +158,11 @@ def test_probe_sends_one_structured_request_through_the_iron_rules(monkeypatch):
 def test_openrouter_checks_the_key_quota_first(monkeypatch):
     seen = transport(monkeypatch, chat_ok)
     run_probe(PlatformConfig("openrouter", "openai/gpt-5-mini", KEY, None))
-    assert [r.url.path for r in seen] == ["/api/v1/key", "/api/v1/chat/completions"]
+    assert [r.url.path for r in seen] == [
+        "/api/v1/key",
+        "/api/v1/models",  # whether this model takes a 思考強度
+        "/api/v1/chat/completions",
+    ]
 
 
 def test_an_empty_openrouter_key_is_quota_without_generating(monkeypatch):

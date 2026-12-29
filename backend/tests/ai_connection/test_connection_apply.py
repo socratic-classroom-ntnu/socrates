@@ -190,6 +190,8 @@ def test_the_first_apply_saves_one_encrypted_connection_for_every_role(client, t
         "key_last4": "7K2M",
         "enabled": True,
         "key_usable": True,
+        "effort": "medium",
+        "effort_adjustable": True,
     }
     assert isinstance(body["own"]["updated_at"], (int, float))
     (row,) = profiles(teacher)

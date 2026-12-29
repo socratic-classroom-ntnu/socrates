@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field
 
 from app.modules.ai_connection.contracts import ModelOption
+from app.modules.ai_providers.contracts import Effort
 from app.modules.platform.model_base import TrimmedModel
 
 
@@ -52,6 +53,8 @@ class SystemAIInput(BaseModel):
     model: str
     api_key: str | None = None
     base_url: str | None = None
+    # 思考強度. Left out = the saved connection's (same service and address), else medium.
+    effort: Effort | None = None
 
 
 class SystemAITestView(BaseModel):
@@ -76,6 +79,10 @@ class SystemAIView(BaseModel):
     model: str | None
     base_url: str | None
     key_last4: str | None
+    # 思考強度; a connection saved before there was a choice reads as medium.
+    effort: Effort | None
+    # False = 這個模型不能調思考強度: calls are sent without one.
+    effort_adjustable: bool
     updated_at: float | None
     updated_by: Annotated[AdminAuthor | DeployAuthor, Field(discriminator="kind")] | None
     fallback_enabled: bool

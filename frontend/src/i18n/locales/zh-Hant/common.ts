@@ -19,6 +19,15 @@ export default {
   select: {
     searching: '搜尋中…',
   },
+  modelSelect: {
+    recommended: '推薦模型',
+    effort: '思考強度',
+    effortValue: '思考強度：{{level}}',
+    notAdjustable: '這個模型不能調思考強度',
+    levels: { low: '低', medium: '中', high: '高' },
+    levelNotes: { low: '回覆較快、較省', medium: '速度和品質平衡（預設）', high: '想得較久、較貴' },
+    notes: { balanced: '均衡', fastest: '最快、最省', strongest: '能力最強', google: 'Google' },
+  },
   password: {
     show: '顯示密碼',
     hide: '隱藏密碼',

@@ -9,6 +9,7 @@ through the iron rules like any other model call (AGENTS.md).
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
@@ -16,12 +17,15 @@ from pydantic import BaseModel
 
 from app.modules.ai_connection.contracts import ModelOption
 from app.modules.ai_providers import service as ai_service
-from app.modules.ai_providers.contracts import ADAPTERS, clean_credential
+from app.modules.ai_providers.contracts import ADAPTERS, Effort, clean_credential
+from app.modules.ai_providers.service import DEFAULT_EFFORT
 from app.modules.llm_runtime.service import guarded_generate
 from app.modules.platform.errors import DomainError
 
 if TYPE_CHECKING:
     from app.modules.ai_connection.voice import Draft as VoiceDraft
+
+logger = logging.getLogger(__name__)
 
 COMPATIBLE = "openai-compatible"
 MODEL_LIMIT = 200  # provider_profiles.default_model
@@ -30,6 +34,8 @@ KEY_LIMIT = 500
 # The whole test, /key included, stays under the ingress and tunnel limits (about 60–100 s), so
 # a slow provider shows as 逾時 instead of the proxy's own error page.
 PROBE_SECONDS = 45.0
+# Within the test: how long OpenRouter's model list may take before the test goes on without it.
+LIST_SECONDS = 10.0
 
 # ai_providers.probe_errors sorts a failure into one of five kinds, named with this prefix.
 _SORTED_PREFIX = "SYSTEM_AI_"
@@ -56,6 +62,8 @@ class Draft:
     model: str
     api_key: str | None
     base_url: str | None
+    # None = not sent: keep the saved connection's, else medium.
+    effort: Effort | None = None
 
 
 def _error(prefix: str, kind: str, status: int) -> DomainError:
@@ -67,7 +75,13 @@ def blank(value: str | None) -> bool:
 
 
 def check_fields(
-    adapter: str, model: str, api_key: str | None, base_url: str | None, *, prefix: str
+    adapter: str,
+    model: str,
+    api_key: str | None,
+    base_url: str | None,
+    effort: Effort | None = None,
+    *,
+    prefix: str,
 ) -> Draft:
     source = check_source(adapter, api_key, base_url, prefix=prefix)
     model = model.strip()
@@ -75,7 +89,7 @@ def check_fields(
         raise _error(prefix, "MODEL_REQUIRED", 422)
     if len(model) > MODEL_LIMIT:
         raise _error(prefix, "MODEL_INVALID", 422)
-    return replace(source, model=model)
+    return replace(source, model=model, effort=effort)
 
 
 def check_source(adapter: str, api_key: str | None, base_url: str | None, *, prefix: str) -> Draft:
@@ -116,8 +130,13 @@ def with_key(
     key = draft.api_key or (stored.api_key if stored is not None and same_place else None)
     if not key:
         raise _error(prefix, "KEY_REQUIRED", 422)
+    kept = stored.effort if stored is not None and same_place else DEFAULT_EFFORT
     return ai_service.PlatformConfig(
-        adapter=draft.adapter, model=draft.model, api_key=key, base_url=draft.base_url
+        adapter=draft.adapter,
+        model=draft.model,
+        api_key=key,
+        base_url=draft.base_url,
+        effort=draft.effort or kept,
     )
 
 
@@ -134,6 +153,27 @@ def check_base_url(config: ai_service.PlatformConfig, *, prefix: str) -> ai_serv
 
 async def _no_delta(_: str) -> None:
     return None
+
+
+async def _with_listed_effort(
+    config: ai_service.PlatformConfig, owner_id: str
+) -> ai_service.PlatformConfig:
+    """OpenRouter's own answer to whether this model takes an effort, kept with the connection:
+    its requests carry `require_parameters`, so a wrong guess would find no provider. A list that
+    cannot be read, or without the model, is no failure: the model's id decides."""
+    if config.adapter != "openrouter":
+        return config
+    try:
+        async with asyncio.timeout(LIST_SECONDS):
+            listed = await ai_service.list_models(ai_service.probe_binding(config, owner_id))
+    except Exception as failure:  # noqa: BLE001 — the test itself decides pass or fail
+        # The kind only: an error's text may carry the request, and the request the key.
+        logger.warning("讀不到 OpenRouter 的模型清單（%s）", type(failure).__name__)
+        return config
+    for item in listed:
+        if item.get("id") == config.model:
+            return replace(config, effort_adjustable=bool(item.get("effort_adjustable")))
+    return config
 
 
 async def probe(
@@ -153,6 +193,8 @@ async def probe(
             ):
                 kind = "QUOTA"
             else:
+                config = await _with_listed_effort(config, owner_id)
+                binding = ai_service.probe_binding(config, owner_id)
                 await guarded_generate(
                     binding, PROBE_MESSAGES, ConnectionProbe, _no_delta, kind="connection_probe"
                 )
@@ -240,9 +282,12 @@ def _can_chat(item: dict) -> bool:
 
 def _option(adapter: str, item: dict) -> ModelOption:
     model_id = str(item["id"])
+    adjustable = bool(item.get("effort_adjustable"))
     name = str(item.get("name") or model_id)
     if adapter != "openrouter":
-        return ModelOption(id=model_id, name=name, provider=None, free=False)
+        return ModelOption(
+            id=model_id, name=name, provider=None, free=False, effort_adjustable=adjustable
+        )
     # OpenRouter names read "Anthropic: Claude Haiku 5.5"; the provider has its own line.
     _, _, short = name.partition(": ")
     return ModelOption(
@@ -250,6 +295,7 @@ def _option(adapter: str, item: dict) -> ModelOption:
         name=short or name,
         provider=model_id.split("/", 1)[0] if "/" in model_id else None,
         free=model_id.endswith(":free") or model_id == "openrouter/free",
+        effort_adjustable=adjustable,
     )
 
 

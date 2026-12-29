@@ -284,6 +284,8 @@ async function retryWithFreshCSRF(config) {
     if (config.signal?.aborted) throw abortedError()
     throw new SessionChangedError('refresh_failed')
   }
+  // 等的期間這個分頁自己登出或換了帳號：這份回應是舊的，不套用、不重送，也不把分頁標成身分已切換
+  if (csrfAccount !== expected) throw new SessionChangedError('switched')
   if (!session?.csrf_token) {
     markSessionSwitched()
     throw new SessionChangedError('signed_out')

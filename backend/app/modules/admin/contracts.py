@@ -182,6 +182,8 @@ class VoiceSessionView(BaseModel):
     output_tokens: int
     audio_input_tokens: int
     audio_output_tokens: int
+    # Connection time of a model billed by time (GPT-Live), which reports no tokens.
+    seconds: float | None = None
     # Null when no rate is set (voice) or the call recorded none (the confirmation judge).
     cost: float | None
 
@@ -190,6 +192,7 @@ class VoiceTotalsView(BaseModel):
     sessions: int
     input_tokens: int
     output_tokens: int
+    seconds: float = 0
     cost: float | None
 
 

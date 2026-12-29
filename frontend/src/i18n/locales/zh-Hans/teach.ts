@@ -517,6 +517,7 @@ const teach: Shape<typeof zhHant> = {
       systemChoiceDescription: '不用填密钥，使用平台提供的语音', ownChoiceDescription: '用你自己的 Gemini 或 OpenAI 密钥',
       keyPlaceholder: '粘贴语音服务的 API 密钥', model: '选择模型', voice: '选择声音',
       loadingModels: '加载中…', modelsEmpty: '服务没有返回可用的即时语音模型，可手动输入模型代码。', chooseModel: '请选择模型', formNote: '语音连接测试通过后，请按“套用”保存。切回系统提供时，自己的密钥会保留。',
+      liveNote: '这个模型反应自然，但学生停顿时可能会抢话；费用按连接时间计。',
       modelsError: '模型列表读取失败。可手动输入模型代码，再按“测试连接”确认语音连接。', modelsKeyRejected: '模型列表服务回复密钥无效；可手动输入模型代码，再按“测试连接”确认即时语音连接。',
       systemDescription: '改用自己的密钥后，你课程里的学生不受每天 15 分钟的语音上限限制。',
       keyFootnote: '密钥只显示末四码，不会再次显示完整内容。',

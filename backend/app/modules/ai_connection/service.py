@@ -266,6 +266,7 @@ _NOT_CHAT = (
     "transcribe",
     "gpt-image",
     "realtime",
+    "gpt-live",
     "davinci",
     "babbage",
     "audio",

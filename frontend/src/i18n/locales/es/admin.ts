@@ -70,6 +70,7 @@ export default {
     blocked: { SYSTEM_AI_NOT_CONFIGURED: "Configura la conexión en IA del sistema antes de activarlo", VOICE_AI_NOT_CONFIGURED: "Configura la conexión de voz en IA del sistema antes de activarlo" },
   },
   voiceAI: {
+    liveNote: "Este modelo responde con naturalidad, pero puede interrumpir cuando el estudiante hace una pausa. Se cobra por tiempo de conexión.",
     actions: "Acciones de conexión de voz",
     deleteDialog: { title: "Eliminar clave de voz", body: "Los estudiantes no podrán usar conversaciones de voz en tiempo real hasta que se configure de nuevo la conexión de voz." },
     title: "Conexión de voz",
@@ -276,7 +277,7 @@ export default {
     voice: {
       title: "Uso de voz",
       lead: "Una fila por conversación de voz; la verificación de confirmación del modo de voz tiene su propia fila.",
-      noRates: "Aún no hay tarifas de voz (ajustes de despliegue VOICE_INPUT_COST_PER_MILLION y VOICE_OUTPUT_COST_PER_MILLION), así que el costo queda en blanco.",
+      noRates: "Aún no hay tarifas de voz (ajustes de despliegue VOICE_INPUT_COST_PER_MILLION y VOICE_OUTPUT_COST_PER_MILLION), así que el costo por tokens queda en blanco.",
       sessions: "Conversaciones de voz",
       tokens: "Tokens (entrada / salida)",
       inOut: "{{input}} / {{output}}",
@@ -292,6 +293,9 @@ export default {
       withAudio: "{{total}} ({{audio}})",
       live: "Conversación de voz",
       judge: "Verificación de confirmación",
+      duration: "Tiempo de conexión",
+      minutes: "{{minutes}} min",
+      byTime: "{{minutes}} min (se cobra por tiempo)",
     },
   },
   desktopOnly: {

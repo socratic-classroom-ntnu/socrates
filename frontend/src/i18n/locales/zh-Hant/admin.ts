@@ -68,6 +68,7 @@ export default {
     blocked: { SYSTEM_AI_NOT_CONFIGURED: "先到「系統 AI」設好連線才能打開", VOICE_AI_NOT_CONFIGURED: "先到「系統 AI」設好語音連線才能打開" },
   },
   voiceAI: {
+    liveNote: "這個模型反應自然，但學生停頓時可能會搶話；費用按連線時間計。",
     actions: "語音連線操作",
     deleteDialog: { title: "刪除語音金鑰", body: "刪除後，學生暫時無法使用即時語音對話，直到重新設定語音連線。" },
     title: "語音連線",
@@ -272,7 +273,7 @@ export default {
     voice: {
       title: "語音用量",
       lead: "每一場語音對話一列；語音模式的確認判斷另列一列。",
-      noRates: "還沒設定語音的單價（部署設定 VOICE_INPUT_COST_PER_MILLION、VOICE_OUTPUT_COST_PER_MILLION），所以費用先空著。",
+      noRates: "還沒設定語音的單價（部署設定 VOICE_INPUT_COST_PER_MILLION、VOICE_OUTPUT_COST_PER_MILLION），所以按 token 計費的費用先空著。",
       sessions: "語音對話",
       tokens: "token（輸入／輸出）",
       inOut: "{{input}}／{{output}}",
@@ -288,6 +289,9 @@ export default {
       withAudio: "{{total}}（{{audio}}）",
       live: "語音對話",
       judge: "確認判斷",
+      duration: "連線時間",
+      minutes: "{{minutes}} 分鐘",
+      byTime: "{{minutes}} 分鐘（按時間計費）",
     },
   },
   desktopOnly: {

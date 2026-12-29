@@ -102,7 +102,7 @@ test('switching service clears model and voice and hides the keep-key hint', asy
   const form = await openVoiceForm()
   expect(within(form).getByText('留空就沿用目前的金鑰（•••• Q9ZZ）。只換模型不用重貼。')).toBeInTheDocument()
   fireEvent.click(within(form).getByLabelText('服務'))
-  fireEvent.click(screen.getByRole('option', { name: 'OpenAI Realtime' }))
+  fireEvent.click(screen.getByRole('option', { name: 'OpenAI' }))
   expect(within(form).queryByText(/留空就沿用目前的金鑰/)).not.toBeInTheDocument()
   expect(within(form).getByLabelText('聲音')).toHaveTextContent('marin')
   expect(within(form).getByLabelText('模型')).not.toHaveTextContent('gemini-3.8-live')
@@ -155,7 +155,7 @@ test('voice options follow the chosen service and show the translated trait', as
   expect(screen.queryByRole('option', { name: /marin/ })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('option', { name: 'Puck · 輕快' }))
   fireEvent.click(within(form).getByLabelText('服務'))
-  fireEvent.click(screen.getByRole('option', { name: 'OpenAI Realtime' }))
+  fireEvent.click(screen.getByRole('option', { name: 'OpenAI' }))
   fireEvent.click(within(form).getByLabelText('聲音'))
   expect(screen.getByRole('option', { name: 'marin' })).toBeInTheDocument()
   expect(screen.queryByRole('option', { name: /Puck/ })).not.toBeInTheDocument()
@@ -167,7 +167,7 @@ test('a key typed for one service is cleared when the service changes, so it nev
     const form = await openVoiceForm()
     fireEvent.change(within(form).getByLabelText('API 金鑰'), { target: { value: 'AIza-typed-gemini-key' } })
     fireEvent.click(within(form).getByLabelText('服務'))
-    fireEvent.click(screen.getByRole('option', { name: 'OpenAI Realtime' }))
+    fireEvent.click(screen.getByRole('option', { name: 'OpenAI' }))
     expect(within(form).getByLabelText('API 金鑰')).toHaveValue('')
     jest.advanceTimersByTime(2000)
     for (const [body] of models.mock.calls as [{ adapter: string; api_key?: string }][]) {
@@ -187,4 +187,24 @@ test('while the test runs, the circle turns on the 測試連線 button itself', 
   const testing = within(form).getByRole('button', { name: '測試中…' })
   expect(testing).toBeDisabled()
   expect(testing).toHaveAttribute('aria-busy', 'true')
+})
+
+test('gpt-live has its own voices and a note, and switching back resets a voice the old model lacks', async () => {
+  const live = {
+    ...savedVoice, adapter: 'openai', model: 'gpt-live-1.2', voice_name: 'bailin',
+    voices: { ...lists.voices, openai_live: ['marin', 'bailin'] },
+  }
+  getVoice.mockResolvedValue(live)
+  models.mockResolvedValue({ models: ['gpt-live-1.2', 'gpt-realtime-2.1-mini'].map(id => ({ id, name: id, provider: null, free: false })) })
+  probe.mockResolvedValue({ ok: true })
+  const form = await openVoiceForm()
+  const note = '這個模型反應自然，但學生停頓時可能會搶話；費用按連線時間計。'
+  expect(within(form).getByText(note)).toBeInTheDocument()
+  expect(within(form).getByLabelText('聲音')).toHaveTextContent('bailin')
+  fireEvent.click(within(form).getByLabelText('模型'))
+  fireEvent.click(await screen.findByRole('option', { name: /gpt-realtime-2\.1-mini/ }))
+  expect(within(form).getByLabelText('聲音')).toHaveTextContent('marin')
+  expect(within(form).queryByText(note)).not.toBeInTheDocument()
+  fireEvent.click(within(form).getByRole('button', { name: '測試連線' }))
+  await waitFor(() => expect(probe).toHaveBeenCalledWith({ adapter: 'openai', model: 'gpt-realtime-2.1-mini', voice_name: 'marin' }))
 })

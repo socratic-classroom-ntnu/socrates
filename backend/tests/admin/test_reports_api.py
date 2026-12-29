@@ -214,6 +214,7 @@ def test_each_voice_session_is_a_row_with_its_tokens(client):
         "sessions": 1,
         "input_tokens": 1200,
         "output_tokens": 800,
+        "seconds": 0,
         "cost": None,
     }
 
@@ -272,3 +273,15 @@ def test_openai_usage_counts_audio_tokens(client):
     (session,) = client.get("/api/v2/admin/reports/voice").json()["sessions"]
     assert (session["input_tokens"], session["output_tokens"]) == (1000, 500)
     assert (session["audio_input_tokens"], session["audio_output_tokens"]) == (700, 450)
+
+
+def test_a_session_billed_by_time_shows_its_seconds_and_cost(client, monkeypatch):
+    monkeypatch.delenv("VOICE_INPUT_COST_PER_MILLION", raising=False)
+    account_id = admin_id(client)
+    voice_call(account_id, usage={"seconds": 90})
+    voice_call(account_id, usage={"seconds": 30}, voice_source="teacher")
+    report = voice_report(client)
+    assert [s["seconds"] for s in report["sessions"]] == [90, 30]
+    assert [s["cost"] for s in report["sessions"]] == [0.075, None]
+    assert report["totals"]["seconds"] == 120
+    assert report["totals"]["cost"] == 0.075

@@ -559,6 +559,7 @@ const teach: Shape<typeof zhHant> = {
       systemChoiceDescription: 'No necesitas una clave. Usa el servicio de voz de la plataforma.', ownChoiceDescription: 'Usa tu propia clave de Gemini u OpenAI.',
       keyPlaceholder: 'Pega la clave de API del servicio de voz', model: 'Elige un modelo', voice: 'Elige una voz',
       loadingModels: 'Cargando…', modelsEmpty: 'El servicio no devolvió modelos de voz en tiempo real. Puedes escribir el ID manualmente.', chooseModel: 'Elige un modelo', formNote: 'Cuando la prueba de voz sea correcta, pulsa «Aplicar» para guardar. La clave se conserva al volver al servicio del sistema.',
+      liveNote: 'Este modelo responde con naturalidad, pero puede interrumpir cuando el estudiante hace una pausa. Se cobra por tiempo de conexión.',
       modelsError: 'No se pudo cargar la lista de modelos. Escribe un ID manualmente y prueba la conexión de voz.', modelsKeyRejected: 'El servicio de modelos rechazó esta clave. Escribe un ID manualmente y prueba la conexión de voz en tiempo real.',
       systemDescription: 'Con tu propia clave, los estudiantes de tus cursos no tienen el límite diario de 15 minutos de voz del sistema.',
       keyFootnote: 'Solo se muestran los últimos cuatro caracteres de la clave. No podrás volver a ver la clave completa.',

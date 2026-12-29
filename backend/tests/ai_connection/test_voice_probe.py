@@ -172,3 +172,56 @@ def test_openai_lists_realtime_but_not_transcribe_or_translate(monkeypatch):
     models_from(monkeypatch, {"data": [{"id": i} for i in ids]})
     listed = asyncio.run(ai_service.voice_models("openai", OPENAI.api_key))
     assert [m.id for m in listed] == ["gpt-realtime", "gpt-realtime-mini"]
+
+
+LIVE = ai_service.VoiceConfig("openai", "gpt-live-1.2", "marin", "sk-test-probe-3333")
+
+
+def test_gpt_live_is_listed_without_its_transcribe_model(monkeypatch):
+    ids = ["gpt-live-1.2", "gpt-live-transcribe", "gpt-realtime-mini", "gpt-5"]
+    models_from(monkeypatch, {"data": [{"id": i} for i in ids]})
+    listed = asyncio.run(ai_service.voice_models("openai", LIVE.api_key))
+    assert [m.id for m in listed] == ["gpt-live-1.2", "gpt-realtime-mini"]
+
+
+def test_each_model_takes_only_its_own_voices():
+    live = voice.check_fields("openai", "gpt-live-1.2", "bailin", None)
+    assert live.voice_name == "bailin"
+    for model, name in (("gpt-live-1.2", "alloy"), ("gpt-realtime-2.1-mini", "bailin")):
+        with pytest.raises(DomainError) as caught:
+            voice.check_fields("openai", model, name, None)
+        assert caught.value.code == "AI_CONNECTION_VOICE_VOICE_INVALID"
+    voices, defaults = ai_service.voice_choices()
+    assert "bailin" in voices["openai_live"] and "bailin" not in voices["openai"]
+    assert defaults["openai_live"] in voices["openai_live"]
+
+
+def test_gpt_live_opens_on_the_live_service_and_the_old_model_stays_on_realtime(monkeypatch):
+    opened = []
+
+    def opener(service):
+        async def open_session(config, instruction, locale):
+            opened.append((service, config.model))
+
+        return open_session
+
+    monkeypatch.setattr(ai_service.openai_live, "open_session", opener("live"))
+    monkeypatch.setattr(ai_service.openai_realtime, "open_session", opener("realtime"))
+    for config in (LIVE, OPENAI):
+        asyncio.run(ai_service.open_voice_session(config, "", "zh-Hant"))
+    assert opened == [("live", "gpt-live-1.2"), ("realtime", "gpt-realtime")]
+
+
+@pytest.mark.parametrize(
+    ("code", "param", "kind"),
+    [
+        ("insufficient_quota", "", "QUOTA"),
+        ("model_not_found", "", "MODEL_NOT_FOUND"),
+        ("invalid_value", "session.audio.output.voice", "VOICE_NOT_FOUND"),
+        ("invalid_api_key", "", "KEY_INVALID"),
+        ("server_error", "", "UNREACHABLE"),
+    ],
+)
+def test_live_errors_sort_like_realtime_errors(code, param, kind):
+    failure = ai_service.openai_live.LiveError(code, param=param)
+    assert ai_service.classify_voice_failure("openai", failure) == kind

@@ -52,9 +52,9 @@ const VOICE: VoiceReportView = {
   costed: true,
   sessions: [{
     at: 1_763_533_920, username: 'qa-1', endpoint: 'solo.voice', model: 'voice-model',
-    input_tokens: 1200, output_tokens: 800, audio_input_tokens: 1000, audio_output_tokens: 800, cost: 0.0132,
+    input_tokens: 1200, output_tokens: 800, audio_input_tokens: 1000, audio_output_tokens: 800, seconds: null, cost: 0.0132,
   }],
-  totals: { sessions: 1, input_tokens: 1200, output_tokens: 800, cost: 0.0132 },
+  totals: { sessions: 1, input_tokens: 1200, output_tokens: 800, seconds: 0, cost: 0.0132 },
 }
 
 const LOG: InteractionLogView = {
@@ -171,4 +171,15 @@ test('with the switch off the log says nothing is being recorded', async () => {
   renderReports()
   expect(await screen.findByText('現在沒有在側錄：後台開關「分析紀錄」關著，或部署還沒設 INTERACTION_LOG_KEY。')).toBeInTheDocument()
   expect(screen.getByText('這段時間沒有紀錄。')).toBeInTheDocument()
+})
+
+test('a session billed by connection time shows minutes instead of zero tokens', async () => {
+  voice.mockResolvedValue({
+    ...VOICE,
+    sessions: [{ ...VOICE.sessions[0], model: 'gpt-live-1.2', input_tokens: 0, output_tokens: 0, audio_input_tokens: 0, audio_output_tokens: 0, seconds: 90, cost: 0.075 }],
+    totals: { sessions: 1, input_tokens: 0, output_tokens: 0, seconds: 90, cost: 0.075 },
+  })
+  renderReports()
+  expect(await screen.findByRole('cell', { name: '1.5 分鐘（按時間計費）' })).toBeInTheDocument()
+  expect(screen.getByText('1.5 分鐘')).toBeInTheDocument()
 })

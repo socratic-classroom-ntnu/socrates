@@ -296,3 +296,21 @@ it('測試成功後才儲存，並把金鑰送到語音設定 API', async () => 
   expect(screen.getByText('•••• •••• 7K2M')).toBeInTheDocument()
   expect(setTeacherVoiceMode).not.toHaveBeenCalled()
 })
+
+it('選 gpt-live 會換成它的聲音並說明搶話與計費；切回舊模型時不適用的聲音改回預設', async () => {
+  jest.mocked(getTeacherVoiceConnection).mockResolvedValue({
+    ...initial, mode: 'own', configured: true, key_usable: true, key_last4: '7K2M', adapter: 'openai', model: 'gpt-live-1.2', voice_name: 'bailin',
+    voices: { ...initial.voices, openai_live: ['marin', 'bailin'] }, default_voices: { ...initial.default_voices, openai_live: 'marin' }, updated_at: 1765800000,
+  })
+  jest.mocked(listTeacherVoiceModels).mockResolvedValueOnce({ models: ['gpt-live-1.2', 'gpt-realtime-2.1-mini'].map(id => ({ id, name: id, provider: 'OpenAI', free: false, effort_adjustable: false })) })
+  render(<TeacherVoiceConnection />)
+  const note = '這個模型反應自然，但學生停頓時可能會搶話；費用按連線時間計。'
+  expect(await screen.findByText(note)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '更換金鑰或模型' }))
+  await waitFor(() => expect(listTeacherVoiceModels).toHaveBeenCalled())
+  fireEvent.click(screen.getByLabelText('選擇模型'))
+  fireEvent.click(await screen.findByRole('option', { name: /gpt-realtime-2\.1-mini/ }))
+  expect(screen.queryByText(note)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '測試連線' }))
+  await waitFor(() => expect(testTeacherVoiceConnection).toHaveBeenCalledWith({ adapter: 'openai', model: 'gpt-realtime-2.1-mini', voice_name: 'marin' }))
+})

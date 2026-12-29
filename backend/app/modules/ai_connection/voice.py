@@ -57,7 +57,7 @@ def check_fields(
     if len(model) > MODEL_LIMIT:
         raise error("MODEL_INVALID", 422, prefix)
     voice_name = voice_name.strip()
-    if voice_name not in ai_service.VOICES[adapter]:
+    if voice_name not in ai_service.voices_for(cast(ai_service.VoiceAdapter, adapter), model):
         raise error("VOICE_INVALID", 422, prefix)
     return Draft(cast(ai_service.VoiceAdapter, adapter), model, voice_name, _key(api_key, prefix))
 
@@ -122,6 +122,7 @@ def view(
     db: Session, owner_id: str, *, platform_enabled: bool, system_available: bool
 ) -> dict[str, object]:
     saved = ai_service.teacher_voice_settings(db, owner_id)
+    voices, defaults = ai_service.voice_choices()
     return {
         "mode": saved.mode,
         "configured": saved.key_usable,
@@ -132,8 +133,8 @@ def view(
         "key_usable": saved.key_usable,
         "platform_enabled": platform_enabled,
         "system_available": system_available,
-        "voices": {adapter: list(names) for adapter, names in ai_service.VOICES.items()},
-        "default_voices": dict(ai_service.DEFAULT_VOICE),
+        "voices": voices,
+        "default_voices": defaults,
         "updated_at": saved.updated_at,
     }
 

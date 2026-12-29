@@ -755,7 +755,7 @@
         "properties": {
           "files": {
             "items": {
-              "contentMediaType": "application/octet-stream",
+              "format": "binary",
               "type": "string"
             },
             "title": "Files",
@@ -1168,7 +1168,7 @@
         "description": "給學生看的資料's upload (multipart/form-data): one PDF.",
         "properties": {
           "file": {
-            "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -12890,13 +12890,6 @@
       },
       "ValidationError": {
         "properties": {
-          "ctx": {
-            "title": "Context",
-            "type": "object"
-          },
-          "input": {
-            "title": "Input"
-          },
           "loc": {
             "items": {
               "anyOf": [
@@ -13672,6 +13665,17 @@
             "title": "Output Tokens",
             "type": "integer"
           },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
           "username": {
             "anyOf": [
               {
@@ -13718,6 +13722,11 @@
           "output_tokens": {
             "title": "Output Tokens",
             "type": "integer"
+          },
+          "seconds": {
+            "default": 0,
+            "title": "Seconds",
+            "type": "number"
           },
           "sessions": {
             "title": "Sessions",
@@ -17542,8 +17551,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "teacher",
-                    "student"
+                    "student",
+                    "teacher"
                   ],
                   "type": "string"
                 },
@@ -17662,8 +17671,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "teacher",
-                    "student"
+                    "student",
+                    "teacher"
                   ],
                   "type": "string"
                 },

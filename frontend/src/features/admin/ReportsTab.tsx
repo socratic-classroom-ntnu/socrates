@@ -108,6 +108,8 @@ function EvalSection({ report }: { report: EvalReportView }) {
   </section>
 }
 
+const minutes = (seconds: number) => (seconds / 60).toFixed(1)
+
 function VoiceSection({ report }: { report: VoiceReportView }) {
   const { t, locale } = useT('admin')
   return <section className={`${styles.card} ${styles.panel}`} aria-label={t('reports.voice.title')}>
@@ -119,6 +121,7 @@ function VoiceSection({ report }: { report: VoiceReportView }) {
     <dl className={styles.facts}>
       <div><dt>{t('reports.voice.sessions')}</dt><dd className={styles.factStrong}>{report.totals.sessions}</dd></div>
       <div><dt>{t('reports.voice.tokens')}</dt><dd>{t('reports.voice.inOut', { input: report.totals.input_tokens, output: report.totals.output_tokens })}</dd></div>
+      {Boolean(report.totals.seconds) && <div><dt>{t('reports.voice.duration')}</dt><dd>{t('reports.voice.minutes', { minutes: minutes(report.totals.seconds ?? 0) })}</dd></div>}
       <div><dt>{t('reports.voice.cost')}</dt><dd>{cost(report.totals.cost)}</dd></div>
     </dl>
     {report.sessions.length === 0
@@ -139,8 +142,13 @@ function VoiceSection({ report }: { report: VoiceReportView }) {
             <td>{session.username ?? '—'}</td>
             <td>{t(session.endpoint === 'solo.voice' ? 'reports.voice.live' : 'reports.voice.judge')}</td>
             <td className={styles.mono}>{session.model ?? '—'}</td>
-            <td className={styles.num}>{t('reports.voice.withAudio', { total: session.input_tokens, audio: session.audio_input_tokens })}</td>
-            <td className={styles.num}>{t('reports.voice.withAudio', { total: session.output_tokens, audio: session.audio_output_tokens })}</td>
+            {session.seconds != null
+              // Billed by connection time: no tokens to show, so one cell says how long it ran.
+              ? <td className={styles.num} colSpan={2}>{t('reports.voice.byTime', { minutes: minutes(session.seconds) })}</td>
+              : <>
+                <td className={styles.num}>{t('reports.voice.withAudio', { total: session.input_tokens, audio: session.audio_input_tokens })}</td>
+                <td className={styles.num}>{t('reports.voice.withAudio', { total: session.output_tokens, audio: session.audio_output_tokens })}</td>
+              </>}
             <td className={styles.num}>{cost(session.cost)}</td>
           </tr>)}
         </tbody>

@@ -570,6 +570,7 @@ const teach: Shape<typeof zhHant> = {
       systemChoiceDescription: 'No key needed. Use the platform voice service.', ownChoiceDescription: 'Use your own Gemini or OpenAI key.',
       keyPlaceholder: 'Paste your voice service API key', model: 'Choose model', voice: 'Choose voice',
       loadingModels: 'Loading…', modelsEmpty: 'The service returned no real-time voice models. You can enter a model ID manually.', chooseModel: 'Choose a model', formNote: 'After the voice test succeeds, select Apply to save. Your key is kept when you switch back to the system.',
+      liveNote: 'This model sounds natural, but may talk over a student who pauses. It is billed by connection time.',
       modelsError: 'Could not load the model list. Enter a model ID manually, then test the voice connection.', modelsKeyRejected: 'The model-list service rejected this key. Enter a model ID manually, then test the realtime voice connection.',
       systemDescription: 'With your own key, students in your courses are not subject to the system’s 15-minute daily voice limit.',
       keyFootnote: 'Only the last four characters of a key are shown. The full key cannot be viewed again.',

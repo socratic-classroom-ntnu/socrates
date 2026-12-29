@@ -528,6 +528,7 @@ export default {
       systemChoiceDescription: '不用填金鑰，使用平台提供的語音', ownChoiceDescription: '用你自己的 Gemini 或 OpenAI 金鑰',
       keyPlaceholder: '貼上語音服務的 API 金鑰', model: '選擇模型', voice: '選擇聲音',
       loadingModels: '載入中…', modelsEmpty: '服務沒有回傳可用的即時語音模型，可手動輸入模型代碼。', chooseModel: '請選擇模型', formNote: '語音連線測試通過後，請按「套用」儲存。切回系統提供時，自己的金鑰會保留。',
+      liveNote: '這個模型反應自然，但學生停頓時可能會搶話；費用按連線時間計。',
       modelsError: '模型清單讀取失敗。可手動輸入模型代碼，再按「測試連線」確認語音連線。', modelsKeyRejected: '模型清單服務回覆金鑰無效；可手動輸入模型代碼，再按「測試連線」確認即時語音連線。',
       systemDescription: '改用自己的金鑰後，你課程裡的學生不受每天 15 分鐘的語音上限限制。',
       keyFootnote: '金鑰只顯示末四碼，不會再次顯示完整內容。',

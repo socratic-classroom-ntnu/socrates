@@ -101,8 +101,7 @@ def delete(db: Session, actor_id: str, seen: float) -> None:
 
 def view(db: Session) -> VoiceAIView:
     enabled = toggle_enabled(db, "voice_mode")
-    voices = {adapter: list(names) for adapter, names in ai_service.VOICES.items()}
-    defaults = dict(ai_service.DEFAULT_VOICE)
+    voices, defaults = ai_service.voice_choices()
     owner_id = course_service.practice_owner(db).id
     row = ai_service.usable_voice_profile(db, owner_id)
     config = ai_service.usable_voice_config(db, owner_id)

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Menu } from '../../components/Menu'
 import { ApiError, deleteVoiceAI, listVoiceAIModels, saveVoiceAI, testVoiceAI, type VoiceAIInput, type VoiceAIModelsInput, type VoiceAIView } from '../../contract/classroomClient'
+import { isLiveVoiceModel, voiceChoices } from '../../contract/voiceModels'
 import { useT } from '../../i18n/useT'
 import { Button, describedBy, Field, FieldError, FieldHint, FormError, iconButtonClass, VoiceChoiceField, VoiceKeyField, VoiceServiceField } from '../../ui'
 import styles from './Admin.module.css'
@@ -14,7 +15,7 @@ type Adapter = 'gemini' | 'openai'
 type FieldName = 'adapter' | 'model' | 'voice' | 'apiKey'
 
 /** 服務名稱是產品名，不翻譯（後台 spec P42）。 */
-const SERVICES: Record<Adapter, string> = { gemini: 'Google Gemini Live', openai: 'OpenAI Realtime' }
+const SERVICES: Record<Adapter, string> = { gemini: 'Google Gemini Live', openai: 'OpenAI' }
 const ADAPTERS = Object.keys(SERVICES) as Adapter[]
 const LIST_DELAY_MS = 500
 
@@ -195,7 +196,7 @@ function VoiceForm({ view, onCancel, onSaved, onDeleted, onError }: {
   const errorOn = (name: FieldName) => (fieldWithError === name ? message : null)
   const keyHint = keepsKey && fieldWithError !== 'apiKey' ? t('systemAI.keyHint', { last4: view.key_last4 ?? '' }) : undefined
   const title = t(setup ? 'voiceAI.setupTitle' : 'voiceAI.editTitle')
-  const voices = (view.voices[form.adapter] ?? []).map(name => {
+  const voices = voiceChoices(view, form.adapter, form.model, form.voiceName).names.map(name => {
     const trait = form.adapter === 'gemini' ? t(`voiceAI.traits.${name}`, { defaultValue: '' }) : ''
     return { value: name, label: trait ? `${name} · ${trait}` : name }
   })
@@ -226,10 +227,11 @@ function VoiceForm({ view, onCancel, onSaved, onDeleted, onError }: {
           disabled={!canList}
           invalid={Boolean(errorOn('model'))}
           describedBy={describedBy(errorOn('model') && 'voice-ai-model-error', !canList && 'voice-ai-model-hint')}
-          onChange={model => edit({ model })}
+          onChange={model => edit({ model, voiceName: voiceChoices(view, form.adapter, model, form.voiceName).voiceName })}
         />
         {errorOn('model') && <FieldError id="voice-ai-model-error">{message}</FieldError>}
         {!canList && <FieldHint id="voice-ai-model-hint">{t('systemAI.needKeyForModels')}</FieldHint>}
+        {isLiveVoiceModel(form.adapter, form.model) && <FieldHint id="voice-ai-model-live">{t('voiceAI.liveNote')}</FieldHint>}
       </Field>
     </div>
     <VoiceChoiceField id="voice-ai-voice" label={t('voiceAI.voice')} value={form.voiceName} options={voices} error={errorOn('voice') ? message : undefined} onChange={voiceName => edit({ voiceName })} />

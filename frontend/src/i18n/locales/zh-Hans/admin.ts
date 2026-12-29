@@ -68,6 +68,7 @@ export default {
     blocked: { SYSTEM_AI_NOT_CONFIGURED: "先到「系统 AI」设好连接才能打开", VOICE_AI_NOT_CONFIGURED: "先到「系统 AI」设好语音连接才能打开" },
   },
   voiceAI: {
+    liveNote: "这个模型反应自然，但学生停顿时可能会抢话；费用按连接时间计。",
     actions: "语音连接操作",
     deleteDialog: { title: "删除语音密钥", body: "删除后，学生暂时无法使用即时语音对话，直到重新设置语音连接。" },
     title: "语音连接",
@@ -272,7 +273,7 @@ export default {
     voice: {
       title: "语音用量",
       lead: "每一场语音对话一行；语音模式的确认判断另列一行。",
-      noRates: "还没设置语音的单价（部署设置 VOICE_INPUT_COST_PER_MILLION、VOICE_OUTPUT_COST_PER_MILLION），所以费用先空着。",
+      noRates: "还没设置语音的单价（部署设置 VOICE_INPUT_COST_PER_MILLION、VOICE_OUTPUT_COST_PER_MILLION），所以按 token 计费的费用先空着。",
       sessions: "语音对话",
       tokens: "token（输入／输出）",
       inOut: "{{input}}／{{output}}",
@@ -288,6 +289,9 @@ export default {
       withAudio: "{{total}}（{{audio}}）",
       live: "语音对话",
       judge: "确认判断",
+      duration: "连接时间",
+      minutes: "{{minutes}} 分钟",
+      byTime: "{{minutes}} 分钟（按时间计费）",
     },
   },
   desktopOnly: {

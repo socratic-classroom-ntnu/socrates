@@ -7,8 +7,8 @@
 新的學生（或訪客）作答，題與題之間才不會互相影響。
 
 語音用量：每一場語音對話留一列 llm_call_audit（endpoint solo.voice），語音模式的確認判斷另一列
-（solo.voice_confirmation）。費用＝ token 數 × 部署設定的每百萬 token 單價；確認判斷用它自己記下的
-估計費用。
+（solo.voice_confirmation）。費用＝ token 數 × 部署設定的每百萬 token 單價；按連線時間計費的模型（GPT-Live，
+用量是秒數）用固定的每分鐘單價；確認判斷用它自己記下的估計費用。
 """
 
 from __future__ import annotations
@@ -52,6 +52,8 @@ DAY = 86400
 VOICE_ENDPOINTS = ("solo.voice", "solo.voice_confirmation")
 INPUT_RATE_ENV = "VOICE_INPUT_COST_PER_MILLION"
 OUTPUT_RATE_ENV = "VOICE_OUTPUT_COST_PER_MILLION"
+# GPT-Live is billed by connection time (US$ per minute), not by tokens.
+LIVE_COST_PER_MINUTE = 0.05
 
 
 def _same(text: str) -> str:
@@ -170,6 +172,13 @@ def _first(usage: dict[str, Any], *keys: str) -> int:
     return 0
 
 
+def _seconds(usage: dict[str, Any]) -> float | None:
+    value = usage.get("seconds")
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return None
+
+
 def _audio(details: Any) -> int:
     if not isinstance(details, list):
         return 0
@@ -220,7 +229,14 @@ def voice_report(db: Session, days: int, now: float | None = None) -> VoiceRepor
             "completion_tokens",
             "output_tokens",
         )
-        if endpoint == "solo.voice":
+        seconds = _seconds(usage)
+        if endpoint == "solo.voice" and seconds is not None:
+            cost = (
+                None
+                if meta.get("voice_source") == "teacher"
+                else round(seconds / 60 * LIVE_COST_PER_MINUTE, 8)
+            )
+        elif endpoint == "solo.voice":
             cost = (
                 None
                 if rates is None or meta.get("voice_source") == "teacher"
@@ -245,6 +261,7 @@ def voice_report(db: Session, days: int, now: float | None = None) -> VoiceRepor
                 or _openai_audio(usage.get("input_token_details")),
                 audio_output_tokens=_audio(usage.get("responseTokensDetails"))
                 or _openai_audio(usage.get("output_token_details")),
+                seconds=seconds,
                 cost=cost,
             )
         )
@@ -258,6 +275,7 @@ def voice_report(db: Session, days: int, now: float | None = None) -> VoiceRepor
             sessions=len(voice),
             input_tokens=sum(s.input_tokens for s in sessions),
             output_tokens=sum(s.output_tokens for s in sessions),
+            seconds=round(sum(s.seconds or 0 for s in sessions), 3),
             cost=round(sum(costs), 8) if costs else None,
         ),
     )

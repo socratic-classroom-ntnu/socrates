@@ -12,6 +12,7 @@ import {
   type TeacherVoiceConnectionInput,
   type TeacherVoiceConnectionView,
 } from '../../contract/classroomClient'
+import { isLiveVoiceModel, voiceChoices } from '../../contract/voiceModels'
 import { useT } from '../../i18n/useT'
 import { Button, Field, FormError, RadioCards, VoiceChoiceField, VoiceKeyField, VoiceServiceField, iconButtonClass } from '../../ui'
 import { DiscardSetupDialog } from './DiscardSetupDialog'
@@ -20,7 +21,7 @@ import { ConnectionModelPicker, type ModelList } from './ConnectionModelPicker'
 
 type Adapter = 'gemini' | 'openai'
 type Draft = { adapter: Adapter; apiKey: string; model: string; voiceName: string }
-const SERVICE: Record<Adapter, string> = { gemini: 'Google Gemini Live', openai: 'OpenAI Realtime' }
+const SERVICE: Record<Adapter, string> = { gemini: 'Google Gemini Live', openai: 'OpenAI' }
 const NOT_A_LOGIN = { 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true } as const
 
 export function TeacherVoiceConnection() {
@@ -223,7 +224,7 @@ export function TeacherVoiceConnection() {
             disabled={!canList || busy}
             invalid={modelsState === 'error'}
             plain
-            onChange={model => { setDraft({ ...draft, model }); setTested(false) }}
+            onChange={model => { setDraft({ ...draft, model, voiceName: voiceChoices(view, draft.adapter, model, draft.voiceName).voiceName }); setTested(false) }}
           />
           {modelsState === 'loading' && <p className={styles.meta} role="status">{t('aiSettings.voice.loadingModels')}</p>}
           {modelsState === 'empty' && <p className={styles.voiceModelNotice} role="status">{t('aiSettings.voice.modelsEmpty')}</p>}
@@ -231,8 +232,9 @@ export function TeacherVoiceConnection() {
             {t(modelsError === 'AI_CONNECTION_VOICE_KEY_INVALID' ? 'aiSettings.voice.modelsKeyRejected' : 'aiSettings.voice.modelsError')}
           </p>}
         </Field>
-        <VoiceChoiceField id="teacher-voice-name" label={t('aiSettings.voice.voice')} value={draft.voiceName} disabled={busy} options={(view.voices[draft.adapter] ?? []).map(name => ({ value: name, label: name }))} onChange={voiceName => { setDraft({ ...draft, voiceName }); setTested(false) }} />
+        <VoiceChoiceField id="teacher-voice-name" label={t('aiSettings.voice.voice')} value={draft.voiceName} disabled={busy} options={voiceChoices(view, draft.adapter, draft.model, draft.voiceName).names.map(name => ({ value: name, label: name }))} onChange={voiceName => { setDraft({ ...draft, voiceName }); setTested(false) }} />
       </div>
+      {isLiveVoiceModel(draft.adapter, draft.model) && <p className={styles.meta}>{t('aiSettings.voice.liveNote')}</p>}
       <p className={styles.meta}>{t('aiSettings.voice.formNote')}</p>
       {tested && <p className={styles.voiceSuccess} role="status">{t('aiSettings.voice.testSucceeded')}</p>}
       <div className={styles.voiceActions}>
@@ -252,6 +254,7 @@ export function TeacherVoiceConnection() {
         <div><dt>{t('aiSettings.voice.voice')}</dt><dd>{view.voice_name}</dd></div>
         <div><dt>{t('aiSettings.voice.apiKey')}</dt><dd>•••• •••• {view.key_last4}</dd></div>
       </dl>
+      {isLiveVoiceModel(view.adapter ?? '', view.model ?? '') && <p className={styles.meta}>{t('aiSettings.voice.liveNote')}</p>}
       <p className={styles.meta}>{t('aiSettings.voice.encrypted')}</p>
     </div> : <div className={styles.voiceFormBody}>
       {/* Switching source happens only through the mode cards and their confirm dialog, as on the general AI tab. */}

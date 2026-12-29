@@ -123,7 +123,7 @@ def test_nothing_set_up_yet(client, admin):
         "voice_mode_enabled": False,
     }
     assert "Puck" in body["voices"]["gemini"] and "marin" in body["voices"]["openai"]
-    assert body["default_voices"] == {"gemini": "Puck", "openai": "marin"}
+    assert body["default_voices"] == {"gemini": "Puck", "openai": "marin", "openai_live": "marin"}
 
 
 def test_an_env_import_reads_as_the_deploy_setting_and_never_shows_the_key(client, admin):

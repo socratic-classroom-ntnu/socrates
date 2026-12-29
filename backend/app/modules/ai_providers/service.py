@@ -976,6 +976,27 @@ VOICES: dict[VoiceAdapter, tuple[str, ...]] = {
     ),  # fmt: skip
 }
 DEFAULT_VOICE: dict[VoiceAdapter, str] = {"gemini": "Puck", "openai": "marin"}
+# OpenAI's GPT-Live models (gpt-live-*) take their own voice list; bailin and tanyang are the
+# Chinese voices.
+LIVE_VOICES: tuple[str, ...] = ("marin", "cedar", "coral", "ballad", "verse", "bailin", "tanyang")
+
+
+def voices_for(adapter: VoiceAdapter, model: str) -> tuple[str, ...]:
+    """The voices this connection's model can speak in."""
+    if adapter == "openai" and openai_live.is_live_model(model):
+        return LIVE_VOICES
+    return VOICES[adapter]
+
+
+def voice_choices() -> tuple[dict[str, list[str]], dict[str, str]]:
+    """Voices and defaults for the settings pages: one entry per service, plus "openai_live" for
+    the GPT-Live models."""
+    voices = {adapter: list(names) for adapter, names in VOICES.items()}
+    defaults: dict[str, str] = {**DEFAULT_VOICE}
+    return (
+        {**voices, "openai_live": list(LIVE_VOICES)},
+        {**defaults, "openai_live": DEFAULT_VOICE["openai"]},
+    )
 
 
 @dataclass(frozen=True)
@@ -1454,7 +1475,7 @@ def delete_owner_connection(db, owner_id: str, expected_updated_at: float) -> bo
 
 # Voice mode: the Gemini Live session the solo dialogue's relay opens (key read from platform
 # config, never sent to the browser).
-from app.modules.ai_providers import gemini_live, openai_realtime  # noqa: E402
+from app.modules.ai_providers import gemini_live, openai_live, openai_realtime  # noqa: E402
 from app.modules.ai_providers.gemini_live import LiveEvent  # noqa: E402
 
 
@@ -1462,6 +1483,8 @@ async def open_voice_session(config: VoiceConfig, instruction: str, locale: str)
     """A voice model session on the connection's service (後台 spec P48); the relay does not
     know which one it talks to."""
     if config.adapter == "openai":
+        if openai_live.is_live_model(config.model):
+            return await openai_live.open_session(config, instruction, locale)
         return await openai_realtime.open_session(config, instruction, locale)
     return await gemini_live.open_session(config, instruction, locale)
 
@@ -1505,7 +1528,7 @@ def classify_voice_failure(adapter: VoiceAdapter, failure: BaseException) -> Voi
     and OpenAI's documentation (後台 spec P46); anything not matched is unreachable."""
     from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-    if isinstance(failure, openai_realtime.RealtimeError):
+    if isinstance(failure, (openai_realtime.RealtimeError, openai_live.LiveError)):
         return _voice_kind(f"{failure.code} {failure.param}")
     if isinstance(failure, InvalidStatus):
         status = failure.response.status_code
@@ -1559,7 +1582,7 @@ async def voice_models(adapter: VoiceAdapter, api_key: str) -> list[VoiceModel]:
         for item in body.get("data", [])
         if isinstance(item, dict)
         and item.get("id")
-        and "realtime" in str(item["id"])
+        and ("realtime" in str(item["id"]) or openai_live.is_live_model(str(item["id"])))
         and not any(word in str(item["id"]) for word in _NOT_A_VOICE_CHAT)
     ]
 

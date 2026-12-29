@@ -70,6 +70,7 @@ export default {
     blocked: { SYSTEM_AI_NOT_CONFIGURED: "Set up the connection under System AI before turning this on", VOICE_AI_NOT_CONFIGURED: "Set up the voice connection under System AI before turning this on" },
   },
   voiceAI: {
+    liveNote: "This model sounds natural, but may talk over a student who pauses. It is billed by connection time.",
     actions: "Voice connection actions",
     deleteDialog: { title: "Delete voice key", body: "Students won’t be able to use realtime voice conversations until the voice connection is set up again." },
     title: "Voice connection",
@@ -276,7 +277,7 @@ export default {
     voice: {
       title: "Voice usage",
       lead: "One row per voice conversation; voice mode's confirmation check gets its own row.",
-      noRates: "No voice rates are set yet (deployment settings VOICE_INPUT_COST_PER_MILLION and VOICE_OUTPUT_COST_PER_MILLION), so costs are left blank.",
+      noRates: "No voice rates are set yet (deployment settings VOICE_INPUT_COST_PER_MILLION and VOICE_OUTPUT_COST_PER_MILLION), so token-billed costs are left blank.",
       sessions: "Voice conversations",
       tokens: "Tokens (input / output)",
       inOut: "{{input}} / {{output}}",
@@ -292,6 +293,9 @@ export default {
       withAudio: "{{total}} ({{audio}})",
       live: "Voice conversation",
       judge: "Confirmation check",
+      duration: "Connection time",
+      minutes: "{{minutes}} min",
+      byTime: "{{minutes}} min (billed by time)",
     },
   },
   desktopOnly: {

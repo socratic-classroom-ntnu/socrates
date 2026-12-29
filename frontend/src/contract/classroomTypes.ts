@@ -272,7 +272,7 @@ export interface components { schemas: {
   "TrialStarted": { "trial_id": string; "resumed": boolean; "materials_expired": boolean };
   "TrialView": { "title": string; "attempt": components["schemas"]["SoloAttemptView"] };
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
-  "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
+  "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string };
   "VerificationDelivery": { "mail_id": string; "delivery_state": string; "expires_at": number };
   "VerificationMailRequest": { "email": string; "next"?: (string | null) };
   "VerificationMailView": { "status": "REQUEST_RECORDED" | "ALREADY_VERIFIED"; "message": string; "delivery"?: (components["schemas"]["VerificationDelivery"] | null) };
@@ -289,8 +289,8 @@ export interface components { schemas: {
   "VoiceConnectionModelsView": { "models": Array<components["schemas"]["ModelOption"]> };
   "VoiceConnectionView": { "mode": "system" | "own"; "configured": boolean; "adapter": (string | null); "model": (string | null); "voice_name": (string | null); "key_last4": (string | null); "key_usable": boolean; "platform_enabled": boolean; "system_available": boolean; "voices": Record<string, Array<string>>; "default_voices": Record<string, string>; "updated_at"?: (number | null) };
   "VoiceReportView": { "days": number; "costed": boolean; "sessions": Array<components["schemas"]["VoiceSessionView"]>; "totals": components["schemas"]["VoiceTotalsView"] };
-  "VoiceSessionView": { "at": number; "username": (string | null); "endpoint": string; "model": (string | null); "input_tokens": number; "output_tokens": number; "audio_input_tokens": number; "audio_output_tokens": number; "cost": (number | null) };
-  "VoiceTotalsView": { "sessions": number; "input_tokens": number; "output_tokens": number; "cost": (number | null) };
+  "VoiceSessionView": { "at": number; "username": (string | null); "endpoint": string; "model": (string | null); "input_tokens": number; "output_tokens": number; "audio_input_tokens": number; "audio_output_tokens": number; "seconds"?: (number | null); "cost": (number | null) };
+  "VoiceTotalsView": { "sessions": number; "input_tokens": number; "output_tokens": number; "seconds": number; "cost": (number | null) };
 } }
 
 export interface requestComponents { schemas: {
@@ -566,7 +566,7 @@ export interface requestComponents { schemas: {
   "TrialStarted": { "trial_id": string; "resumed"?: boolean; "materials_expired"?: boolean };
   "TrialView": { "title": string; "attempt": requestComponents["schemas"]["SoloAttemptView"] };
   "UpdateProfile": { "name"?: (string | null); "base_url"?: (string | null); "organization"?: (string | null); "project"?: (string | null); "default_model"?: (string | null); "enabled"?: (boolean | null) };
-  "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
+  "ValidationError": { "loc": Array<(string | number)>; "msg": string; "type": string };
   "VerificationDelivery": { "mail_id": string; "delivery_state": string; "expires_at": number };
   "VerificationMailRequest": { "email": string; "next"?: (string | null) };
   "VerificationMailView": { "status": "REQUEST_RECORDED" | "ALREADY_VERIFIED"; "message": string; "delivery"?: (requestComponents["schemas"]["VerificationDelivery"] | null) };
@@ -583,8 +583,8 @@ export interface requestComponents { schemas: {
   "VoiceConnectionModelsView": { "models": Array<requestComponents["schemas"]["ModelOption"]> };
   "VoiceConnectionView": { "mode": "system" | "own"; "configured": boolean; "adapter": (string | null); "model": (string | null); "voice_name": (string | null); "key_last4": (string | null); "key_usable": boolean; "platform_enabled": boolean; "system_available": boolean; "voices": Record<string, Array<string>>; "default_voices": Record<string, string>; "updated_at"?: (number | null) };
   "VoiceReportView": { "days": number; "costed": boolean; "sessions": Array<requestComponents["schemas"]["VoiceSessionView"]>; "totals": requestComponents["schemas"]["VoiceTotalsView"] };
-  "VoiceSessionView": { "at": number; "username": (string | null); "endpoint": string; "model": (string | null); "input_tokens": number; "output_tokens": number; "audio_input_tokens": number; "audio_output_tokens": number; "cost": (number | null) };
-  "VoiceTotalsView": { "sessions": number; "input_tokens": number; "output_tokens": number; "cost": (number | null) };
+  "VoiceSessionView": { "at": number; "username": (string | null); "endpoint": string; "model": (string | null); "input_tokens": number; "output_tokens": number; "audio_input_tokens": number; "audio_output_tokens": number; "seconds"?: (number | null); "cost": (number | null) };
+  "VoiceTotalsView": { "sessions": number; "input_tokens": number; "output_tokens": number; "seconds"?: number; "cost": (number | null) };
 } }
 
 export interface paths {
@@ -827,12 +827,12 @@ export interface paths {
     "post": { body: requestComponents["schemas"]["CourseJoin"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["CourseStudentView"]; responseMedia: "application/json"; path: never; query: never };
   };
   "/courses/{course_id}": {
-    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: (components["schemas"]["CourseTeacherView"] | components["schemas"]["CourseStudentView"]); responseMedia: "application/json"; path: { "course_id": string }; query: { "role"?: ("teacher" | "student" | null) } };
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: (components["schemas"]["CourseTeacherView"] | components["schemas"]["CourseStudentView"]); responseMedia: "application/json"; path: { "course_id": string }; query: { "role"?: ("student" | "teacher" | null) } };
     "patch": { body: requestComponents["schemas"]["CourseUpdate"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["CourseTeacherView"]; responseMedia: "application/json"; path: { "course_id": string }; query: never };
     "delete": { body: never; bodyRequired: false; requestMedia: "none"; response: null; responseMedia: "none"; path: { "course_id": string }; query: never };
   };
   "/courses/{course_id}/activities": {
-    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: (components["schemas"]["ActivityTeacherList"] | components["schemas"]["ActivityStudentList"]); responseMedia: "application/json"; path: { "course_id": string }; query: { "role"?: ("teacher" | "student" | null) } };
+    "get": { body: never; bodyRequired: false; requestMedia: "none"; response: (components["schemas"]["ActivityTeacherList"] | components["schemas"]["ActivityStudentList"]); responseMedia: "application/json"; path: { "course_id": string }; query: { "role"?: ("student" | "teacher" | null) } };
     "post": { body: requestComponents["schemas"]["ActivityDraft"]; bodyRequired: true; requestMedia: "application/json"; response: components["schemas"]["ActivityTeacherView"]; responseMedia: "application/json"; path: { "course_id": string }; query: never };
   };
   "/courses/{course_id}/activity-drafts/generate": {

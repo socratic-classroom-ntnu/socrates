@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
+import { Dialog } from '../../../components/Dialog'
 import { Menu } from '../../../components/Menu'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, FormError, iconButtonClass } from '../../../ui'
 import { shownScenario, shownTitle } from '../reading'
@@ -94,10 +96,24 @@ export function MinePanel({ bank, query, onCreate }: {
       footnote={t('mine.footnote')}
       footerActions={item => <Button variant="dark" onClick={() => setOpen({ kind: 'use', item })}>{t('use')}</Button>}
     />
-    {/* 畫面上還是上次讀到的就先等新的回來，不讓舊內容進編輯表單 */}
-    {open?.kind === 'edit' && !bank.stale && <BankItemDialog item={bank.items?.find(item => item.id === open.item.id) ?? open.item} onClose={() => setOpen(null)} onSaved={edited} />}
+    {open?.kind === 'edit' && <EditDialog bank={bank} item={open.item} onClose={() => setOpen(null)} onSaved={edited} />}
     {open?.kind === 'use' && <CoursePickerDialog source={{ kind: 'bankItem', id: open.item.id, title: shownTitle(open.item) }} onClose={() => setOpen(null)} />}
     {open?.kind === 'delete' && <DeleteBankItemDialog title={shownTitle(open.item)} original={open.item.translated_title ? open.item.title : null} itemId={open.item.id}
       onCancel={() => setOpen(null)} onDeleted={() => deleted(open.item)} />}
   </>
+}
+
+/** 畫面上還是上次讀到的就先等新的回來（讀不到就說原因、可重試），不讓舊內容進編輯表單。 */
+function EditDialog({ bank, item, onClose, onSaved }: {
+  bank: MyBank
+  item: BankItem
+  onClose(): void
+  onSaved(item: BankItem, moved: boolean): void
+}) {
+  const { t } = useT('teacherBank')
+  const latest = bank.items?.find(entry => entry.id === item.id)
+  if (!bank.stale && latest) return <BankItemDialog item={latest} onClose={onClose} onSaved={onSaved} />
+  return <Dialog title={t('mine.edit')} onClose={onClose}>
+    {bank.stale ? <RereadNotice error={bank.error} retry={bank.reload} /> : <p role="status">{t('mine.gone')}</p>}
+  </Dialog>
 }

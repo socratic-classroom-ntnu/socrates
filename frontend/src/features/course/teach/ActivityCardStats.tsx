@@ -24,10 +24,11 @@ export function ActivityCardStats({ activityId, status }: { activityId: string; 
   const readsProgress = status === 'open' || status === 'ended'
   const progress = useResource<Progress>(readsProgress ? `/solo/activities/${activityId}/progress` : null)
 
-  if (!readsProgress || !progress.data) return null
+  if (!readsProgress || (!progress.data && progress.error)) return null
 
-  const { enrolled, started, done } = progress.data.summary
-  return <div className="activity-card-stats">
+  // 數字還沒回來先佔好同樣高的位置，卡片不跳動
+  const { enrolled, started, done } = progress.data?.summary ?? { enrolled: 0, started: 0, done: 0 }
+  return <div className="activity-card-stats" style={progress.data ? undefined : { visibility: 'hidden' }}>
     <Stat label={t('cards.started', { started, enrolled })} value={started} total={enrolled} />
     <Stat label={t('cards.done', { done, enrolled })} value={done} total={enrolled} />
   </div>

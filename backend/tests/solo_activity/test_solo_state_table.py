@@ -7,7 +7,7 @@ import pytest
 from app.modules.llm_runtime.contracts import Observations
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity import attempt_machine as sm
-from app.modules.llm_runtime.contracts import PersonalSummary, PersonalTutorTurn
+from app.modules.llm_runtime.contracts import PersonalSummary, PersonalTutorTurn, SoloTutorTurn
 
 T0 = 1_000.0
 
@@ -59,6 +59,14 @@ def unavailable() -> sm.AttemptState:
     return result
 
 
+def talked_on(leave=sm.talk_more, reply=None) -> sm.AttemptState:
+    """Back from a summary card, one more message sent and answered: the card may be asked for."""
+    a, pending = sm.send_message(leave(confirming()), "其實還有一點", T0)
+    result = sm.apply_tutor_turn(a, pending.key, reply or turn())
+    assert result is not None and result.state == "in_dialogue"
+    return result
+
+
 def between() -> sm.AttemptState:
     a = confirming(count=2)
     return sm.confirm_viewpoint(a, a.progress[0].summary_digest or "")
@@ -75,6 +83,7 @@ def reviewing() -> sm.AttemptState:
         (fresh, ["send_message"]),
         (unavailable, ["retry"]),
         (in_dialogue, ["send_message"]),
+        (talked_on, ["send_message", "refresh_summary"]),
         (confirming, ["confirm_viewpoint", "talk_more", "revise_viewpoint"]),
         (between, ["next_scenario"]),
         (reviewing, ["retry_reflection_prompt", "submit_review"]),
@@ -85,7 +94,7 @@ def test_actions_per_state(build, expected):
 
 
 @pytest.mark.parametrize(
-    "build", [fresh, unavailable, in_dialogue, confirming, between, reviewing, awaiting]
+    "build", [fresh, unavailable, in_dialogue, talked_on, confirming, between, reviewing, awaiting]
 )
 def test_an_ended_activity_offers_nothing_in_any_state(build):
     """C7: ending the activity stops every attempt where it is, a stale wait included."""
@@ -376,3 +385,186 @@ def test_only_a_wanted_scenario_is_written():
     with pytest.raises(DomainError) as error:
         sm.write_next_scenario(between(), T0)
     assert (error.value.code, error.value.status) == ("SOLO_ACTION_UNAVAILABLE", 409)
+
+
+# ---- 整理我的想法: the card again, asked for by the student ---------------------------------
+
+
+def reworded(position="拉", reason="五個人比較多", **observed) -> PersonalTutorTurn:
+    summary = PersonalSummary(current_position=position, reason_summary=reason)
+    return turn(**observed).model_copy(update={"summary": summary})
+
+
+def judged(*, guard="on_topic", **flags) -> SoloTutorTurn:
+    """A solo reply: the same as ``reworded``, with the flags on the student's latest message."""
+    base = reworded().model_dump()
+    names = (
+        "off_topic malicious_off_topic danger_tendency low_effort gave_reason used_example "
+        "considered_counterpoint built_on_tutor asked_question self_corrected"
+    ).split()
+    return SoloTutorTurn.model_validate(
+        {
+            **base,
+            "guard": guard,
+            "observations": {**base["observations"], "stance_id": None},
+            "summary": {**base["summary"], "sources": []},
+            "flags": {**dict.fromkeys(names, 0), **flags},
+        }
+    )
+
+
+def say(a: sm.AttemptState, reply: PersonalTutorTurn | SoloTutorTurn) -> sm.AttemptState:
+    a, pending = sm.send_message(a, "回覆", T0)
+    result = sm.apply_tutor_turn(a, pending.key, reply)
+    assert result is not None
+    return result
+
+
+def offered(a: sm.AttemptState) -> bool:
+    return "refresh_summary" in sm.actions_for(a, T0)
+
+
+def refused(a: sm.AttemptState) -> None:
+    with pytest.raises(DomainError) as error:
+        sm.refresh_summary(a)
+    assert (error.value.code, error.value.status) == ("SOLO_ACTION_UNAVAILABLE", 409)
+
+
+@pytest.mark.parametrize("leave", [sm.talk_more, sm.revise_viewpoint])
+def test_the_summary_may_be_asked_for_after_one_more_exchange(leave):
+    back = leave(confirming())
+    assert not offered(back)  # nothing new said since the card
+    refused(back)
+    sent, _ = sm.send_message(back, "其實還有一點", T0)
+    assert not offered(sent)  # the reply is not there yet
+    refused(sent)
+    assert offered(talked_on(leave))
+
+
+@pytest.mark.parametrize("seen", [True, False])
+def test_a_withdrawn_card_counts_only_when_the_student_had_seen_or_heard_it(seen):
+    a = confirming()
+    back = sm.withdraw_viewpoint(a, a.current.summary_digest or "", seen=seen)
+    assert not offered(back)
+    assert offered(say(back, turn(reason_tested=False))) is seen
+
+
+def test_a_card_withdrawn_unseen_does_not_undo_an_earlier_one():
+    a = sm.refresh_summary(talked_on())
+    back = sm.withdraw_viewpoint(a, a.current.summary_digest or "")
+    assert offered(say(back, turn(reason_tested=False)))
+
+
+def test_before_the_first_card_no_summary_can_be_asked_for():
+    a = say(in_dialogue(), turn(reason_tested=False))
+    assert not offered(a) and a.current.summary_draft is None
+    refused(a)
+
+
+def test_the_asked_for_card_is_the_latest_summary_under_a_new_digest():
+    old = confirming()
+    a, pending = sm.send_message(sm.talk_more(old), "其實還有一點", T0)
+    sources = [{"message_id": "m", "start": 0, "end": 1}]
+    a = sm.apply_tutor_turn(a, pending.key, reworded(principle_label="後果主義"), sources, [["r1"]])
+    assert a is not None and a.current.candidate_summary is None
+
+    shown = sm.refresh_summary(a)
+
+    assert shown.state == "confirming"
+    current = shown.current
+    assert current.candidate_summary is not None
+    assert current.candidate_summary["current_position"] == "拉"
+    assert current.candidate_summary["sources"] == sources
+    assert (current.source_factors, current.principle_label) == ([["r1"]], "後果主義")
+    assert current.summary_draft is None
+    assert current.turn_index == a.current.turn_index
+    assert sm.actions_for(shown, T0) == ["confirm_viewpoint", "talk_more", "revise_viewpoint"]
+    with pytest.raises(DomainError) as error:
+        sm.confirm_viewpoint(shown, old.current.summary_digest or "")
+    assert error.value.code == "SOLO_SUMMARY_STALE"
+    done = sm.confirm_viewpoint(shown, current.summary_digest or "")
+    assert done.current.status == "goal_met"
+    assert done.current.confirmed_summary == current.candidate_summary
+
+
+def test_a_second_press_is_refused():
+    refused(sm.refresh_summary(talked_on()))
+
+
+@pytest.mark.parametrize("leave", [sm.talk_more, sm.revise_viewpoint])
+def test_the_asked_for_card_may_be_left_and_asked_for_again(leave):
+    shown = sm.refresh_summary(talked_on())
+    back = leave(shown)
+    assert not offered(back)
+    again = sm.refresh_summary(say(back, reworded()))
+    assert again.current.summary_digest != shown.current.summary_digest
+    assert (again.current.candidate_summary or {})["current_position"] == "拉"
+
+
+@pytest.mark.parametrize("blank", [{"position": " "}, {"reason": ""}])
+def test_a_summary_with_a_blank_cannot_be_asked_for(blank):
+    """Not the previous one either: it leaves out what the student has just said."""
+    assert not offered(say(talked_on(), reworded(**blank)))
+
+
+@pytest.mark.parametrize(
+    "reply", [judged(off_topic=1), judged(guard="off_topic"), judged(guard="instruction_override")]
+)
+def test_an_off_topic_exchange_leaves_the_summary_as_it_was(reply):
+    assert not offered(say(sm.talk_more(confirming()), reply))
+    # An unsettled turn, so that the off-topic one does not reach a card by itself.
+    before = say(talked_on(), turn(position_shifted=True))
+    after = say(before, reply)
+    assert offered(after)
+    assert after.current.summary_draft == before.current.summary_draft
+
+
+def test_a_message_showing_danger_takes_the_summary_away():
+    before = say(talked_on(), turn(position_shifted=True))
+    after = say(before, judged(danger_tendency=1, off_topic=1))
+    assert not offered(after) and after.current.summary_draft is None
+
+
+@pytest.mark.parametrize("in_danger", [False, True])
+def test_a_pulled_back_exchange_keeps_the_summary_unless_in_danger(in_danger):
+    a, pending = sm.send_message(talked_on(), "回覆", T0)
+    after = sm.apply_pulled_back_turn(a, pending.key, in_danger=in_danger)
+    assert after is not None and offered(after) is not in_danger
+
+
+def test_a_failed_reply_offers_only_retry_and_the_retried_one_the_card():
+    a, pending = sm.send_message(talked_on(), "回覆", T0)
+    failed = sm.tutor_failed(a, pending.key, "tutor_unavailable")
+    assert failed is not None
+    assert sm.actions_for(failed, T0) == ["retry"]
+    refused(failed)
+    retried, again = sm.retry(failed, T0)
+    result = sm.apply_tutor_turn(retried, again.key, reworded(position_shifted=True))
+    assert result is not None
+    card = sm.refresh_summary(result).current.candidate_summary or {}
+    assert card["current_position"] == "拉"
+
+
+def test_the_message_limit_after_an_asked_for_card():
+    a = talked_on()
+    while a.current.turn_index + 2 < sm.MESSAGE_LIMIT:
+        a = say(a, turn(reason_tested=False))
+    assert offered(a)
+    # One message is left: the card may still be left, and the last reply ends the scenario capped.
+    shown = sm.refresh_summary(a)
+    assert "talk_more" in sm.actions_for(shown, T0)
+    last = say(sm.talk_more(shown), turn(reason_tested=False))
+    assert (last.state, last.current.status) == ("confirming", "capped")
+    assert sm.actions_for(last, T0) == ["confirm_viewpoint"]
+
+
+@pytest.mark.parametrize("rejected_at", [[T0], []])
+def test_an_attempt_that_went_back_before_card_shown_was_stored(rejected_at):
+    """Only 不太對 says there was a card. The hold (last_revise_turn) does not: voice also set it
+    for summaries it took back before anyone saw them."""
+    current = replace(
+        talked_on().current, card_shown=False, summary_draft=None, rejected_at=rejected_at
+    )
+    old = replace(talked_on(), progress=(current,))
+    assert current.last_revise_turn is not None and not offered(old)
+    assert offered(say(old, turn(position_shifted=True))) is bool(rejected_at)

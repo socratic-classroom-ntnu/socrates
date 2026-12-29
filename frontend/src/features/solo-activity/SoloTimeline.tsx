@@ -26,9 +26,11 @@ type Props = {
   /** #282: a summary card follows the timeline. On desktop the card decides where the column scrolls;
    * on a phone only the final one does (useShowTitle), a scenario's keeps the latest in view. */
   cardBelow?: boolean
+  /** That card was asked for by the student: the phone stops at its start as well. */
+  cardFromStart?: boolean
 }
 
-export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], waiting = false, retrying = false, onRetry, cardBelow = false }: Props) {
+export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], waiting = false, retrying = false, onRetry, cardBelow = false, cardFromStart = false }: Props) {
   const { t } = useT('solo')
   const timelineRef = useRef<HTMLElement>(null)
   const followLatest = useRef(true)
@@ -42,13 +44,13 @@ export function SoloTimeline({ view, pendingStudent = null, pendingVoice = [], w
     const timeline = timelineRef.current
     return onPhone() ? timeline?.closest<HTMLElement>('.solo-conversation') ?? timeline : timeline
   }
-  const cardBelowRef = useRef({ cardBelow, final: false })
-  cardBelowRef.current = { cardBelow, final: inReview(view) }
+  const cardBelowRef = useRef({ cardBelow, fromStart: false })
+  cardBelowRef.current = { cardBelow, fromStart: cardFromStart || inReview(view) }
 
   // Instant, not smooth: a smooth scroll is dropped when the layout changes mid-animation.
   function showLatest() {
     // #282: the column stops at the card's title (FinalReview), not at the bottom.
-    if (cardBelowRef.current.cardBelow && (cardBelowRef.current.final || !onPhone())) return
+    if (cardBelowRef.current.cardBelow && (cardBelowRef.current.fromStart || !onPhone())) return
     const target = scroller()
     if (target && followLatest.current && typeof target.scrollTo === 'function') {
       target.scrollTo({ top: target.scrollHeight, behavior: 'auto' })

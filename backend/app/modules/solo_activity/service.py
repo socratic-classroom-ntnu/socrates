@@ -773,6 +773,8 @@ def _transition(db, row: SoloAttempt, a: AttemptState, action: str, body, at: fl
         return machine.revise_viewpoint(a, at), None
     if action == "talk_more":
         return machine.talk_more(a), None
+    if action == "refresh_summary":
+        return machine.refresh_summary(a), None
     if action == "next_scenario":
         return machine.next_scenario(a), None
     if action == "submit_review":
@@ -1186,7 +1188,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
             new = machine.tutor_failed(a, key, "tutor_unavailable")
         elif called[1]:
             # Pulled back: show the pull-back sentence, keep nothing else from the reply.
-            new = machine.apply_pulled_back_turn(a, key)
+            new = machine.apply_pulled_back_turn(a, key, in_danger=_in_danger(called[0]))
             if new is not None:
                 _add_message(db, row, "tutor", called[0].reply_text)
         else:
@@ -1204,7 +1206,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
                 _keep_flags(db, row, turn, prepared["message_texts"])
                 placing = _prepare_stance(db, row, new, turn, account, prepared["bindings"])
         if new is not None:
-            _store(row, new)
+            _store(row, _without_draft_in_danger(db, row, new, prepared["message_texts"]))
         view = _attempt_view(db, row, now())
     if placing is not None:
         if defer is not None:
@@ -1214,6 +1216,25 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
     if called is not None:
         judge_kept_later(row.id)
     return view
+
+
+def _in_danger(turn: SoloTutorTurn | None) -> bool:
+    return turn is not None and turn.flags.danger_tendency == 1
+
+
+def _without_draft_in_danger(
+    db, row: SoloAttempt, a: AttemptState, texts: dict[str, tuple[str, str]]
+) -> AttemptState:
+    """The turn's sentence, or one voice kept after it, may have been judged on its own before
+    the reply came (judge_kept): with danger in it the reply's summary may not be asked for."""
+    if a.current.summary_draft is None:
+        return a
+    said = [m for m in _messages(db, row.id) if m.role == "student"]
+    ids = [m.id for m in said]
+    since = said[ids.index(list(texts.values())[-1][0]) :]
+    if any((m.flags or {}).get("danger_tendency") == 1 for m in since):
+        return machine.drop_summary_draft(a, a.scenario_index)
+    return a
 
 
 def _keep_flags(
@@ -1250,7 +1271,8 @@ def judge_kept_later(attempt_id: str) -> None:
 
 
 async def _judge_kept(attempt_id: str) -> None:
-    """Only the flags are used. A failed or pulled-back call leaves the sentence unflagged for
+    """Only the flags are used; danger also takes away the summary the student could ask for
+    (整理我的想法), as it does in a turn of its own. A failed or pulled-back call leaves the sentence unflagged for
     the next time."""
     try:
         tried: set[str] = set()
@@ -1260,9 +1282,17 @@ async def _judge_kept(attempt_id: str) -> None:
             called = await _call_tutor(prepared, unshown=("reply_text",))
             if called is not None and not called[1]:
                 with transaction() as db:
+                    # The attempt first: a reply being stored now either sees these flags
+                    # (_without_draft_in_danger) or has stored its summary for this to drop.
+                    row = db.scalar(
+                        select(SoloAttempt).where(SoloAttempt.id == attempt_id).with_for_update()
+                    )
                     message = db.get(SoloMessage, message_id)
-                    if message is not None and message.flags is None:
+                    if row is not None and message is not None and message.flags is None:
                         message.flags = called[0].flags.model_dump()
+                        if _in_danger(called[0]):
+                            a = machine.drop_summary_draft(_state(row), message.scenario_index)
+                            row.progress = [asdict(entry) for entry in a.progress]
     except Exception as failed:  # noqa: BLE001 — the type only: a database error carries the words
         logging.getLogger(__name__).warning("kept flags failed: %s", type(failed).__name__)
 

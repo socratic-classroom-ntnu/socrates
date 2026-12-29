@@ -236,6 +236,43 @@ def test_the_summary_after_going_back_is_filtered_by_the_list(client, tutor, act
     assert all(c["reason_options"] == LISTED for c in tutor_contexts(calls))
 
 
+def test_a_changed_mind_confirmed_on_an_asked_for_card_is_what_the_teacher_reads(client, tutor):
+    """再聊聊, a new position and reason, then 整理我的想法: nothing of the first card is counted."""
+    _, replies = tutor
+    s = published(client, WITH_REASONS)
+    join(client, s["course"], "student")
+    aid = ok(start(client, s["activity_id"]))["id"]
+    new_stance = STANCES[0]["id"]
+    assert REFUSE["stance_id"] != new_stance
+    replies.extend([NOT_MET, REFUSE])
+    answer(client, aid)
+    replies.append(tagged(source(["r2"])))
+    assert answer(client, aid, "因為是我親手造成的")["state"] == "confirming"
+    assert stored_factors(aid) == [["r2"]]
+
+    ok(do(client, aid, "talk_more"))
+    changed = tagged(source(["r4"], ref="m3", quote="救五個人比較重要"))
+    changed["observations"] = {**changed["observations"], "position_shifted": True}
+    changed["summary"] = {**changed["summary"], "current_position": "改成拉桿"}
+    replies.extend([changed, {**REFUSE, "stance_id": new_stance}])
+    view = answer(client, aid, "我改變想法了，救五個人比較重要")
+    assert view["available_actions"] == ["send_message", "refresh_summary"]
+    card = ok(do(client, aid, "refresh_summary"))
+    replies.append(EXTENSION)
+    confirm(client, aid, card)
+
+    switch(client, s["teacher"])
+    report = ok(read(client, s))
+    scenario = report["students"][0]["scenarios"][0]
+    assert scenario["current_position"] == "改成拉桿"
+    assert scenario["stance_id"] == new_stance
+    assert [f["factor_id"] for f in scenario["factors"]] == ["r4"]
+    assert [x["quote"] for x in scenario["factors"][0]["sources"]] == ["救五個人比較重要"]
+    (stance,) = report["stances"]
+    assert (stance["stance_id"], stance["student_count"]) == (new_stance, 1)
+    assert [f["factor_id"] for f in stance["factors"]] == ["r4"]
+
+
 # ---- codes of the list never reach the student ---------------------------------------------------
 
 

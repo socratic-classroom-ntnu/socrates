@@ -66,8 +66,6 @@ test('sidebar tabs and buttons stay on one line in longer languages', () => {
 test('summary cards give long labels a wider column and move whole buttons to the next line', () => {
   const rules = desktop(read('styles/solo.css'))
   expect(rules).toContain('.solo-viewpoint:is(:lang(en), :lang(es)) dl > div { grid-template-columns: 124px minmax(0, 1fr); }')
-  expect(rules).toContain('.solo-final__actions:is(:lang(en), :lang(es)) { display: flex; flex-wrap: wrap; }')
-  expect(rules).toContain('.solo-final__actions:is(:lang(en), :lang(es)) > * { white-space: nowrap; }')
 })
 
 // 手機上「Estudiante」比半個欄寬還長：兩個角色放不下時上下排。少了換行，溢出只會移到另一格

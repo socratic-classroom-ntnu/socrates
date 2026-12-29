@@ -1,5 +1,7 @@
 """Shared evidence-to-advance policy for tutor-driven dialogue."""
 
+from typing import Literal
+
 from app.modules.llm_runtime.contracts import Observations
 
 # 單人活動：距離立場改變那一輪（算 0）至少要過這麼多輪，才可以確認；即改變後的下一輪仍不確認。
@@ -44,6 +46,26 @@ def should_advance(
     if turns_since_revise is not None and turns_since_revise < TURNS_AFTER_REVISE:
         return False
     return stage_goal_met(obs)
+
+
+def summary_draft_step(
+    *, card_shown: bool, complete: bool, off_topic: bool, in_danger: bool
+) -> Literal["replace", "keep", "clear"]:
+    """單人活動：一輪沒有出整理卡時，這輪的整理要不要留著，讓學生自己按「整理我的想法」看。
+
+    有留著的整理就給按鈕，沒有就不給。按下只是把卡拿出來，仍要學生自己確認才算數，所以不套
+    should_advance 的條件；能不能給還是由這裡決定，不由模型決定。
+
+    - 這個情境還沒出過卡、學生的話有危險訊息、或立場／理由空白：不給，舊的也清掉
+      （舊的漏了學生剛說的話）。
+    - 離題被拉回的那一輪：維持原樣，離題的話不進整理。
+    - 其他：換成這一輪的整理。
+    """
+    if not card_shown or in_danger:
+        return "clear"
+    if off_topic:
+        return "keep"
+    return "replace" if complete else "clear"
 
 
 def should_conclude(confirmed_scenarios: int, shifted_in_latest: bool) -> bool:

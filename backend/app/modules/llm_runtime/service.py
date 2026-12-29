@@ -1,5 +1,7 @@
 """Public entry point of the llm_runtime module."""
 
+from typing import Literal
+
 from app.modules.llm_runtime.contracts import Citation, LocatedCitation, Observations
 
 # Public surface for other modules (they import from service, not from these files).
@@ -43,6 +45,17 @@ def should_advance(
         turn_count,
         turns_since_shift=turns_since_shift,
         turns_since_revise=turns_since_revise,
+    )
+
+
+def summary_draft_step(
+    *, card_shown: bool, complete: bool, off_topic: bool, in_danger: bool
+) -> Literal["replace", "keep", "clear"]:
+    """Which summary the student may ask for (single source: llm_runtime/policy.py)."""
+    from app.modules.llm_runtime import policy
+
+    return policy.summary_draft_step(
+        card_shown=card_shown, complete=complete, off_topic=off_topic, in_danger=in_danger
     )
 
 

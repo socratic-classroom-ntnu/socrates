@@ -45,8 +45,8 @@ export function useShowTitle(key: string, phoneToo = false) {
 }
 
 /** The review after the last scenario (O6): the final summary is written, then the student says
- * whether it is right: 對，確認, or 不太對 with one sentence; a second 不太對 ends it as 未確認. Only once
- * it is confirmed is the student asked whether to talk on (O10). Every button comes from
+ * whether it is right: 對，確認, or 不太對 with one sentence; a second 不太對 ends it as 未確認. Confirmed,
+ * it is the end: nothing asks the student to talk on. Every button comes from
  * available_actions; the state only picks which part of the review is on screen. */
 export function FinalReview({ view, pending, perform, finished }: Props) {
   const summary = view.final_summary
@@ -177,14 +177,10 @@ function FinalDone({ view, finished, pending, perform }: Props) {
   const { t } = useT('solo')
   const summary = view.final_summary
   const cardRef = useShowTitle('done', true)
-  const [talking, setTalking] = useState(false)
   const talk = view.messages.filter(message => message.after_summary)
   const [drafted] = useState(() => unsentSoloDraft(view, 'after') !== '')
-  // The box shows once the student asked to talk on, has already, or left a sentence in it: the
-  // button is offered only by the backend (talk_after_summary), this only says whether it was
-  // pressed yet.
-  const open = talking || drafted || talk.length > 0
-  const askToTalk = can(view, 'talk_after_summary') && !open
+  // Talking on is no longer offered; who had begun (a message, or an unsent sentence) can finish it.
+  const open = drafted || talk.length > 0
   return <>
     <section ref={cardRef} className="solo-viewpoint solo-final" aria-labelledby="solo-final-title">
     <header>
@@ -198,23 +194,18 @@ function FinalDone({ view, finished, pending, perform }: Props) {
     </header>
     <Feedback view={view} />
     {summary && <SummaryBody summary={summary} />}
-    {/* The question sits with the buttons: on a phone they stick to the bottom and would cover it. */}
-    <div className={`solo-viewpoint__actions${askToTalk ? ' solo-final__actions' : ''}`}>
-      {askToTalk && <p className="solo-final__ask">{t('final.talkAsk')}</p>}
+    <div className="solo-viewpoint__actions">
       <DownloadButton view={view} />
-      {askToTalk && <button className="solo-secondary solo-final__talk" type="button" disabled={pending} onClick={() => setTalking(true)}>
-        {t('final.talkMore')}
-      </button>}
       {!finished && <ButtonLink variant="outline" to={`/learn/activities/${view.activity_id}`}>{t('final.back')}</ButtonLink>}
     </div>
     </section>
-    {open && AFTER_SUMMARY_STATES.includes(view.state) && <AfterSummaryTalk view={view} pending={pending} perform={perform} focus={talking} />}
+    {open && AFTER_SUMMARY_STATES.includes(view.state) && <AfterSummaryTalk view={view} pending={pending} perform={perform} />}
   </>
 }
 
-/** Talking on after the confirmed summary (O10): the messages since, and a box to write the next.
+/** Talking on after the confirmed summary (O10), for those who had begun: the messages since, and a box to write the next.
  * What is said here changes neither the summary above nor any confirmed view. */
-function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' | 'pending' | 'perform'> & { focus: boolean }) {
+function AfterSummaryTalk({ view, pending, perform }: Pick<Props, 'view' | 'pending' | 'perform'>) {
   const { t } = useT('solo')
   const draftKey = soloDraftKey(view.id, view.scenario_index, 'after')
   const [text, setText] = useState(() => unsentSoloDraft(view, 'after'))
@@ -231,8 +222,6 @@ function AfterSummaryTalk({ view, pending, perform, focus }: Pick<Props, 'view' 
   const failed = offerRetry || (view.state === 'after_summary_unavailable' && !retrying)
   const last = talk.at(-1)
   const { sectionRef, latestRef } = useShowReply(failed ? 'failed' : waiting ? 'waiting' : last?.role === 'tutor' ? last.id : '', box)
-  // Only right after 再聊聊 was pressed: a reload must not raise a phone's keyboard by itself.
-  useEffect(() => { if (focus) box.current?.focus() }, [focus])
   // Put back when its answer was lost, and stored after all: not to be sent again.
   useSoloArrived(view, pending, arrived => {
     dropSentSoloDraft(draftKey, arrived)

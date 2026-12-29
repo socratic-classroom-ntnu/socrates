@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { createReadStream, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { defineConfig, transformWithEsbuild } from 'vite'
 import react from '@vitejs/plugin-react'
 const target=process.env.SOCRATES_DEV_API_ORIGIN||'http://127.0.0.1:8000'
@@ -57,10 +58,13 @@ function pageAssets(){
 // 照「全部靜態 import」的順序接起來，載入後疊放順序和只有一包時一樣（app/styleOrder.test.ts）。
 function splitStyles(){
   const css=new Map()
+  let target
   return {
     name:'split-styles',
     apply:'build',
-    transform(code,id){if(id.endsWith('.css'))css.set(id,code)},
+    configResolved(config){target=config.build.cssTarget},
+    // index.html 裡那段外框樣式不算
+    transform(code,id){if(id.endsWith('.css')&&!id.includes('html-proxy'))css.set(id,code)},
     generateBundle:{order:'pre',async handler(_,bundle){
       const chunks=Object.values(bundle).filter(file=>file.type==='chunk')
       const entry=chunks.find(chunk=>chunk.isEntry)
@@ -78,13 +82,37 @@ function splitStyles(){
         if(css.has(id)&&wanted.has(id))sheets.push(css.get(id))
       }
       walk(entry.facadeModuleId)
-      const {code}=await transformWithEsbuild(sheets.join('\n'),'full.css',{loader:'css',minify:true})
+      // 壓縮的目標跟 vite 自己用的一樣，不然 Safari 要的 -webkit- 前綴會被拿掉
+      // 這裡拿到的 CSS 裡，url() 還是 vite 的佔位字（vite 要到它自己輸出 CSS 時才換掉），接起來的這份得自己換
+      const publicUrls=new Map(publicFiles().map(url=>[createHash('sha256').update(url).digest('hex').slice(0,8),url]))
+      const resolved=sheets.join('\n')
+        .replace(/__VITE_PUBLIC_ASSET__([a-z\d]{8})__/g,(text,hash)=>publicUrls.get(hash)??text)
+        .replace(/__VITE_ASSET__([\w$]+)__(?:\$_(.*?)__)?/g,(_,ref,query='')=>'/'+this.getFileName(ref)+query)
+      const {code}=await transformWithEsbuild(resolved,'full.css',{loader:'css',minify:true,target,charset:'utf8'})
       this.emitFile({type:'asset',name:'full.css',source:code})
       // 其餘那幾塊自己的 CSS 都在完整那份裡，不再另外下載
       for(const name of late){
         const imported=bundle[name].viteMetadata.importedCss
         for(const file of imported)delete bundle[file]
         imported.clear()
+      }
+    }},
+  }
+}
+function publicFiles(dir='public'){
+  return readdirSync(dir,{withFileTypes:true}).flatMap(item=>item.isDirectory()
+    ?publicFiles(join(dir,item.name)):[encodeURI('/'+join(dir,item.name).split(sep).slice(1).join('/'))])
+}
+// 產出的 CSS 只要還有沒換掉的佔位字，圖片或字型就載不到：直接讓建置失敗
+function noCssPlaceholders(){
+  return {
+    name:'no-css-placeholders',
+    apply:'build',
+    generateBundle:{order:'post',handler(_,bundle){
+      for(const file of Object.values(bundle)){
+        if(file.type!=='asset'||!file.fileName.endsWith('.css'))continue
+        const left=String(file.source).match(/__VITE_\w+/g)
+        if(left)this.error(`${file.fileName} still has ${left.length} unresolved placeholder(s): ${left[0]}`)
       }
     }},
   }
@@ -133,4 +161,4 @@ if(!/^\\/login\\/?$/i.test(location.pathname)){a.js.forEach(function(u){add('mod
     }},
   }
 }
-export default defineConfig({plugins:[react(),pdfjsAssets(),pageAssets(),splitStyles(),bootShell()],server:{host:'0.0.0.0',port:5173,strictPort:true,proxy:{'/api':{target,changeOrigin:true,ws:true}}},preview:{host:'0.0.0.0',port:4173,strictPort:true},build:{sourcemap:true}})
+export default defineConfig({plugins:[react(),pdfjsAssets(),pageAssets(),splitStyles(),noCssPlaceholders(),bootShell()],server:{host:'0.0.0.0',port:5173,strictPort:true,proxy:{'/api':{target,changeOrigin:true,ws:true}}},preview:{host:'0.0.0.0',port:4173,strictPort:true},build:{sourcemap:true}})

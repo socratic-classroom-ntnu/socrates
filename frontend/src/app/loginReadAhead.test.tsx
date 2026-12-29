@@ -13,6 +13,7 @@ afterAll(() => { global.fetch = original })
 test('what is read ahead right after signing in is not read again by the pages', async () => {
   const sent: string[] = []
   let answerCourses = () => {}
+  const answerBank: (() => void)[] = []
   global.fetch = jest.fn((url: string, init?: { method?: string }) => {
     const { pathname } = new URL(url, 'http://localhost')
     const key = `${(init?.method ?? 'GET').toUpperCase()} ${pathname.replace('/api/v2', '')}`
@@ -21,6 +22,8 @@ test('what is read ahead right after signing in is not read again by the pages',
     if (key === 'GET /auth/me') return json({ detail: 'LOGIN_REQUIRED' }, 401)
     if (key === 'POST /auth/login') return json(account)
     if (key === 'GET /courses') return new Promise(done => { answerCourses = () => done(json({ teaching: [], learning: [] })) })
+    const bank: Record<string, unknown> = { 'GET /teacher-bank/items': { items: [] }, 'GET /solo/practice/bank': [] }
+    if (key in bank) return new Promise(done => { answerBank.push(() => done(json(bank[key]))) })
     // Still on the way when the page opens: it takes the request over.
     return new Promise(() => {})
   }) as never
@@ -38,9 +41,14 @@ test('what is read ahead right after signing in is not read again by the pages',
   expect(sent).toContain('GET /courses')
   for (const key of ahead) expect(sent).not.toContain(key)
   await act(async () => { answerCourses() })
-  expect(sent).toEqual(expect.arrayContaining(ahead))
+  // One side page at a time: the bank's reads first, the AI settings' once those are in.
+  expect(sent).toEqual(expect.arrayContaining(ahead.slice(0, 2)))
+  expect(sent).not.toContain(ahead[2])
 
+  // The bank page opens while its reads are on the way and takes them over.
   await act(async () => { view.rerender(app('bank')) })
+  await act(async () => { answerBank.forEach(answer => answer()) })
+  expect(sent).toEqual(expect.arrayContaining(ahead))
   await act(async () => { view.rerender(app('ai')) })
   for (const key of ahead) expect(sent.filter(one => one === key)).toEqual([key])
 })

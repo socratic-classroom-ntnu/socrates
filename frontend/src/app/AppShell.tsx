@@ -16,7 +16,7 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
-import { preloadHref, preloadWhenIdle } from './preloadPages'
+import { preloadHref, preloadWhenIdle, yieldToOpened } from './preloadPages'
 import { prefetchCourse, prefetchPage } from '../contract/prefetch'
 
 type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'settings' | 'notifications' | 'admin'
@@ -105,6 +105,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
   const idleHrefs = navItems.map(item => item.href).filter(href => href !== '/admin' && !(guest && href === '/my-dialogues')).join(' ')
   // 老師手機版沒有側欄，不先抓資料
   const idleData = role === 'student' || !phone
+  useEffect(() => yieldToOpened(pathname), [pathname])
   useEffect(() => preloadWhenIdle(role, idleHrefs.split(' '), idleData), [role, idleHrefs, idleData, pathname])
 
   function preload(href: string) {

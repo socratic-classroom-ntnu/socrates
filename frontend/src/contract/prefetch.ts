@@ -30,11 +30,11 @@ export function cancelPrefetch(): void {
   queue = []
 }
 
-async function read<T>(path: string, urgent: boolean): Promise<T | undefined> {
+async function read<T>(path: string, urgent: boolean, signal?: AbortSignal): Promise<T | undefined> {
   const kept = peekResource<T>(path)
   if (kept !== undefined || pendingResource(path)) return kept
   const generation = resourceGeneration()
-  const request = trackResource(path, api(path, 'GET', undefined, undefined, { background: true }))
+  const request = trackResource(path, api(path, 'GET', undefined, signal, { background: true }))
   try {
     const data = await request
     keepResource(path, data, generation)
@@ -46,11 +46,11 @@ async function read<T>(path: string, urgent: boolean): Promise<T | undefined> {
 }
 
 /** Queued for the account signed in now: after any clear it is no longer wanted. */
-function job(path: string, urgent = false): Job {
+function job(path: string, urgent = false, signal?: AbortSignal): Job {
   const generation = resourceGeneration()
   return async () => {
-    if (generation !== resourceGeneration()) return
-    await read(path, urgent)
+    if (signal?.aborted || generation !== resourceGeneration()) return
+    await read(path, urgent, signal)
   }
 }
 
@@ -69,13 +69,13 @@ const PAGE_DATA: Record<string, string[]> = {
 
 /**
  * `urgent` sends them all now. Otherwise they are queued, and this resolves once they are read
- * (never, if they are cancelled first).
+ * (never, if they are cancelled first). Aborting `signal` drops the reads not sent and those on the way.
  */
-export function prefetchPage(href: string, urgent = false): Promise<void> {
+export function prefetchPage(href: string, urgent = false, signal?: AbortSignal): Promise<void> {
   const paths = PAGE_DATA[href]
   if (!paths) return Promise.resolve()
-  if (urgent) return Promise.all(paths.map(path => job(path, true)())).then(() => undefined)
-  return new Promise(done => add([...paths.map(path => job(path)), async () => done()]))
+  if (urgent) return Promise.all(paths.map(path => job(path, true, signal)())).then(() => undefined)
+  return new Promise(done => add([...paths.map(path => job(path, false, signal)), async () => done()]))
 }
 
 /** 課程頁：課程和活動清單（清單帶著卡片的統計）。只給滑到或聚焦的那一門。 */

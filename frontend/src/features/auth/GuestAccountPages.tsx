@@ -1,5 +1,5 @@
 import { type ChangeEvent, type FormEvent, useState } from 'react'
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { api } from '../../contract/classroomClient'
 import { errorCode, errorMessage } from '../../i18n/errors'
 import { useT } from '../../i18n/useT'
@@ -135,6 +135,8 @@ export function GuestLoginPage() {
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const [login, setLogin] = useState(params.get('email') ?? '')
+  // Set by the reset-password form when it sends a guest back here; not in the address, so a link cannot fake it.
+  const passwordReset = (useLocation().state as { passwordReset?: boolean } | null)?.passwordReset === true
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
@@ -175,19 +177,25 @@ export function GuestLoginPage() {
     }
   }
 
+  const forgot = new URLSearchParams({ mode: 'forgot' })
+  if (login.includes('@')) forgot.set('email', login.trim())
+  if (next !== '/') forgot.set('next', next)
+
   return <JoinLayout>
     <div className="join-login">
       <form className="join-login__card" onSubmit={event => void submit(event)} aria-busy={busy}>
         <h1>{t('merge.title')}</h1>
         <p className="join-login__lead">{t('merge.body')}</p>
-        {failure !== null && <p className="join-alert join-alert--error" role="alert">{errorMessage(t, failure)}</p>}
+        {failure !== null
+          ? <p className="join-alert join-alert--error" role="alert">{errorMessage(t, failure)}</p>
+          : passwordReset && <p className="join-alert join-alert--done" role="status">{ta('reset.done')}</p>}
         <Field id="guest-login" label={ta('fields.identifier')} invalid={failure !== null} className="join-field">
           <input id="guest-login" value={login} autoComplete="username" required disabled={busy} maxLength={REGISTER_LIMITS.email[1]} onChange={event => setLogin(event.target.value)} />
         </Field>
         <Field id="guest-password" label={ta('fields.password')} invalid={failure !== null} className="join-field">
           <PasswordInput id="guest-password" value={password} autoComplete="current-password" required disabled={busy} maxLength={LOGIN_PASSWORD_MAX} onChange={event => setPassword(event.target.value)} />
         </Field>
-        <p className="join-login__after"><Link className="join-link join-link--inline join-link--quiet" to="/login?mode=forgot">{t('merge.forgot')}</Link></p>
+        <p className="join-login__after"><Link className="join-link join-link--inline join-link--quiet" to={'/login?' + forgot.toString()}>{t('merge.forgot')}</Link></p>
         <Button type="submit" variant="primary" className="join-login__submit" disabled={busy}>{busy ? t('merge.submitting') : t('merge.submit')}</Button>
         <p className="join-login__after">
           <Link className="join-link join-link--inline" to={'/guest/register?next=' + encodeURIComponent(next)}>{t('merge.register')}</Link>

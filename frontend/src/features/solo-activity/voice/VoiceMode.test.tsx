@@ -694,6 +694,23 @@ describe('語音模式的連線', () => {
     expect(sources[0].stop).toHaveBeenCalled()
   })
 
+  it.each([
+    ['GPT-Live 播放中也持續送麥克風聲音，不自己停播', true, 1],
+    ['其他語音服務播放中小聲時不送麥克風聲音', false, 0],
+  ])('%s', async (_, duplex, sent) => {
+    sources = []
+    renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const socket = FakeSocket.last!
+    act(() => { socket.onopen?.() })
+    if (duplex) act(() => { socket.receive({ type: 'full_duplex' }) })
+    act(() => { socket.onmessage?.({ data: new Int16Array(2400).fill(1000).buffer } as MessageEvent) })
+    const quiet = { inputBuffer: { getChannelData: () => new Float32Array(4800).fill(0.001) } }
+    act(() => { processor.onaudioprocess?.(quiet) })
+    expect(socket.sent).toHaveLength(sent)
+    expect(sources[0].stop).not.toHaveBeenCalled()
+  })
+
   it('蘇格拉底卡放進頁面給的左欄位置，全螢幕時蓋住整頁', async () => {
     const slot = document.createElement('div')
     document.body.appendChild(slot)

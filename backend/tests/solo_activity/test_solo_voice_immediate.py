@@ -132,3 +132,100 @@ def test_the_audit_row_names_gpt_live_and_usage_is_read_after_closing(client, tu
     run(client, tutor, script)
     assert rows[0]["binding"] == {"adapter": "openai_live", "model": "gpt-live-1.2"}
     assert rows[0]["audit"]["token_usage"] == {"seconds": 12}
+
+
+@pytest.mark.parametrize("report", [False, True])
+def test_talked_over_before_any_text_stores_no_empty_reply(client, tutor, report):
+    async def script(h, attempt_id):
+        await play(h, *student_says(A), sound(b"\x01\x02"))
+        await play(h, vr.LiveEvent("interrupted"))
+        if report:
+            await h.relay.heard_from_browser(0, 0)
+        await play(h, DONE)
+        assert messages(attempt_id) == [("student", A)]
+        assert not [m for m in h.json if m["type"] == "cut"]
+
+    run(client, tutor, script)
+
+
+@pytest.mark.parametrize("leaving", [False, True])
+def test_a_cut_off_tail_joins_its_sentence_instead_of_asking_to_retry(
+    client, tutor, monkeypatch, leaving
+):
+    monkeypatch.setattr(vr, "TAIL_SECONDS", 0.0)
+
+    async def script(h, attempt_id):
+        await play(h, *student_says(A), sound(b"\x01\x02"), words(REPLY), DONE)
+        await play(h, *student_says("話"))
+        if leaving:
+            await h.relay.leave(limit=5)
+        else:
+            import asyncio
+
+            async def once(_):
+                await asyncio.sleep(0)
+                h.relay.stopped = bool(not h.relay.said)
+
+            await h.relay.watch(sleep=once)
+            h.relay.stopped = False
+        assert messages(attempt_id) == [("student", A + "話"), ("tutor", REPLY)]
+        assert h.relay.said == ""
+
+    run(client, tutor, script)
+
+
+@pytest.mark.parametrize("duplex", [True, False])
+def test_only_an_immediate_session_asks_the_browser_to_keep_listening(client, tutor, duplex):
+    import asyncio
+
+    _, h, _ = begin(client, tutor)
+    open_live = h.relay.open_live
+
+    async def opened(instruction, locale):
+        live = await open_live(instruction, locale)
+        live.immediate_audio = duplex
+        return live
+
+    h.relay.open_live = opened
+
+    async def script():
+        assert ({"type": "full_duplex"} in h.json) is duplex
+
+    asyncio.run(with_relay(h, script))
+
+
+def test_the_rest_of_a_sentence_talked_over_is_stored_and_answered(client, tutor):
+    from tests.solo_activity.test_solo_attempts_api import NOT_MET
+
+    tutor[1].append(NOT_MET)
+
+    async def script(h, attempt_id):
+        await play(h, *student_says("如果那是家人"), sound(b"\x01\x02"), words("你覺得"))
+        await play(h, vr.LiveEvent("interrupted"), DONE)
+        await play(h, *student_says("可能就不會拉了"), sound(b"\x03\x04"), words(REPLY), DONE)
+        assert [t for r, t in messages(attempt_id) if r == "student"] == [
+            "如果那是家人",
+            "可能就不會拉了",
+        ]
+        assert messages(attempt_id)[-1] == ("tutor", REPLY)
+
+    run(client, tutor, script)
+
+
+def test_a_nod_as_the_summary_starts_is_not_its_answer(client, tutor):
+    from tests.solo_activity.test_solo_attempts_api import MET
+    from tests.solo_activity.test_solo_voice_relay import to_confirming
+
+    from app.modules.solo_activity.voice_readout import readout
+
+    text = readout(MET["summary"], "zh-Hant")
+
+    async def script(h, attempt_id):
+        tutor[1].clear()
+        await play(h, *to_confirming(h, tutor[1]), *student_says("嗯"))
+        before = messages(attempt_id)
+        await play(h, sound(b"\x05\x00"), words(text))
+        assert h.audio_out[-1] == b"\x05\x00" and h.relay.phase == "readout"
+        assert messages(attempt_id) == before and len(h.live.texts) == 1
+
+    run(client, tutor, script)

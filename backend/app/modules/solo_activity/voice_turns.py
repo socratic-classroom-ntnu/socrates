@@ -137,6 +137,16 @@ def keep_words(db: Any, account: Account, attempt_id: str, said: str, at: float)
     return True
 
 
+def add_tail(db: Any, account: Account, attempt_id: str, tail: str, at: float) -> dict[str, Any]:
+    """The rest of the student's last sentence, which the voice model cut off, joins it."""
+    row = service._locked_attempt(db, account, attempt_id)
+    service._refuse_if_ended(db, row, at)
+    _latest(db, row, "student").text += tail
+    db.flush()
+    view: dict[str, Any] = service._attempt_view(db, row, service.now())
+    return view
+
+
 async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceStep:
     """The tutor call and the voice model's reply run together; then Tx2.
 
@@ -153,19 +163,21 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
     placing: dict[str, Any] | None = None
     reply_id: str | None = None
     moved_on = prepared.get("moved_on") or (lambda: False)
+    # GPT-Live can be talked over before any text of its reply exists: no empty message then.
+    silent = bool(prepared.get("skip_empty")) and not heard_text.strip("⋯ \n")
     with transaction() as db:
         account = db.get(Account, prepared["account_id"])
         row = service._locked_attempt(db, account, prepared["attempt_id"])
         a = service._state(row)
         key = prepared["key"]
         # 再試一次 would answer a sentence the student has already gone on from.
-        if called is None and not heard_text.strip() and not moved_on():
+        if called is None and (silent or not heard_text.strip()) and not moved_on():
             new = machine.tutor_failed(a, key, "tutor_unavailable")
         elif called is None or called[1]:
             # Pulled back, or the tutor failed after the student already heard Socrates: what was
             # heard is kept, and nothing the tutor reported is used.
             new = machine.apply_pulled_back_turn(a, key)
-            if new is not None and (called is not None or heard_text.strip()):
+            if new is not None and not silent and (called is not None or heard_text.strip()):
                 service._add_message(db, row, "tutor", heard_text)
                 reply_id = _latest(db, row, "tutor").id
         else:
@@ -174,15 +186,16 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
                 a, key, turn, prepared["message_texts"], prepared["reason_ids"]
             )
             if new is not None:
-                service._add_message(
-                    db,
-                    row,
-                    "tutor",
-                    heard_text,
-                    turn.observations.model_dump(),
-                    meta={"move": turn.move},
-                )
-                reply_id = _latest(db, row, "tutor").id
+                if not silent:
+                    service._add_message(
+                        db,
+                        row,
+                        "tutor",
+                        heard_text,
+                        turn.observations.model_dump(),
+                        meta={"move": turn.move},
+                    )
+                    reply_id = _latest(db, row, "tutor").id
                 # Same as a typed turn: the flags go on the student's message and a stated
                 # position is placed in the stance space.
                 service._keep_flags(db, row, turn)
@@ -313,6 +326,7 @@ def answer(
     asks: int,
     reads: int,
     at: float,
+    skip_empty: bool = False,
 ) -> VoiceStep:
     """The student's spoken answer to what Socrates just said at ``point``.
 
@@ -340,7 +354,8 @@ def answer(
     # #212: 再問一次／再讀一次 write without begin_action, so they check the end here like it does.
     service._refuse_if_ended(db, row, at)
     # What the student heard is stored as said, as typing stores the tutor's reply.
-    service._add_message(db, row, "tutor", kept(heard, cut))
+    if heard.strip() or not skip_empty:
+        service._add_message(db, row, "tutor", kept(heard, cut))
     if step in ("ask_again", "read_again"):
         service._add_message(db, row, "student", said, meta={"voice_confirmation": audit})
         again = (

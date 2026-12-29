@@ -109,6 +109,11 @@ LEAVE_SECONDS = 20.0
 # Both providers use end-of-speech detection. Allow a short interval for the final audio
 # to be recognised even before the provider first reports speech.
 INPUT_GRACE_SECONDS = 2.0
+# GPT-Live can cut a sentence in two and answer only the first part. A rest this short that gets no
+# answer in this long belongs to the sentence before it.
+TAIL_CHARS = 2
+TAIL_SECONDS = 5.0
+_NOD = re.compile(r"(?:[對对嗯喔哦好啊]|\W)+")  # listening noises, not part of a sentence
 
 # Whether the course (or the private dialogue) still exists is asked every second beside the
 # conversation (watch). Speech in an ordinary course goes on that answer while it is this recent;
@@ -286,6 +291,7 @@ class _Turn:
     # Only for a session with immediate audio:
     sounded_at: float | None = None  # first sound that went out before its sentence was known
     silenced: bool = False  # the relay stopped its sound over what the transcript said
+    captioned: bool = False  # the page has a line for this reply
     heard_ms: int | None = None  # where the browser stopped it, for text that comes later
 
     def heard_text(self, locale: str) -> str:
@@ -469,6 +475,10 @@ class VoiceRelay:
         self.live = await self._open(scenario)
         if self.live is None:
             return
+        if self.immediate:
+            # It listens while it speaks: the browser keeps sending the microphone during playback
+            # and stops only when told the student interrupted.
+            await self.send_json({"type": "full_duplex"})
         if state == "confirming":
             await self._read_point()
 
@@ -494,6 +504,16 @@ class VoiceRelay:
             except SQLAlchemyError:
                 continue  # asked again in a second; meanwhile speech waits once seen_at is old
             await self._tick()
+            if self._is_tail() and time.monotonic() - self.input_at >= TAIL_SECONDS:
+                async with self.order:
+                    try:
+                        if self._is_tail():
+                            await self._fold_tail()
+                            await self._maybe_read()
+                    except DomainError as refused:
+                        if refused.code not in REFUSED:
+                            raise
+                        await self._end(REFUSED[refused.code])
             if self.due:
                 # Nothing else may follow: a failed transcription says nothing (OpenAI).
                 async with self.order:
@@ -609,7 +629,7 @@ class VoiceRelay:
                 if self.turn.exchange is None and not transcribing and now >= grace:
                     if self._words():
                         try:
-                            await self._student_finished()
+                            await self._finish_words()
                         except DomainError as refused:
                             if refused.code not in REFUSED:
                                 raise
@@ -638,7 +658,7 @@ class VoiceRelay:
             if self._words() and (self.phase == "dialogue" or self.point is None):
                 if t.exchange is not None:
                     self.turn = _Turn()  # said over that reply: a sentence of its own
-                await self._student_finished()
+                await self._finish_words()
             while self.owed:
                 head = self.owed[0]
                 assert head.task is not None
@@ -756,6 +776,8 @@ class VoiceRelay:
             and self._words()
             and self.turn.exchange is None
             and self.ended is None
+            # GPT-Live: a nod while the summary is read is not the answer to it.
+            and not (self.immediate and self.phase == "readout" and self.point is not None)
         ):
             turn = self.turn
             await self._student_finished()
@@ -836,6 +858,7 @@ class VoiceRelay:
                 asks=self.asks,
                 reads=self.reads,
                 at=self.clock(),
+                skip_empty=self.immediate,
             )
         )
         if step.tutor is not None:
@@ -859,6 +882,40 @@ class VoiceRelay:
         await self._confirmed(step)
 
     # ---- storing what was said ------------------------------------------------------------------
+
+    def _is_tail(self) -> bool:
+        """What waits is only the last character or two of a sentence already taken."""
+        return (
+            self.immediate
+            and self.ended is None
+            and self.phase == "dialogue"
+            and self.turn.exchange is None
+            and not self.turn.audio_bytes
+            and any(who == "學生" for who, _ in self.history)
+            and bool(self._words())
+            and (
+                sum(c.isalnum() for c in self._words()) <= TAIL_CHARS
+                or bool(_NOD.fullmatch(self._words()))
+            )
+            and not getattr(self.live, "input_pending", False)
+        )
+
+    async def _fold_tail(self) -> None:
+        """The tail joins the sentence before it: no turn of its own, nothing to retry."""
+        tail, self.said = to_script(self._words(), self.locale), ""
+        if _NOD.fullmatch(tail):
+            return  # dropped: it only stood in the way of what comes next
+        if self.owed and self.owed[-1].task is None:
+            self.owed[-1].said += tail  # not stored yet
+            return
+        view = await self._db(
+            lambda db, acc: voice_turns.add_tail(db, acc, self.attempt_id, tail, self.clock())
+        )
+        await self._view(view)
+
+    async def _finish_words(self) -> None:
+        """No reply will start them: store what waits."""
+        await (self._fold_tail() if self._is_tail() else self._student_finished())
 
     async def _take_sentence(self, said: str) -> None:
         """A sentence of the dialogue: shown at once, and stored and analysed when its turn comes.
@@ -943,6 +1000,7 @@ class VoiceRelay:
         exchange.key = prepared.get("key")
         exchange.room = prepared.get("room", machine.MESSAGE_LIMIT)
         prepared["moved_on"] = lambda: self._moved_on(exchange)
+        prepared["skip_empty"] = self.immediate  # talked over before any of its text came
         exchange.task = asyncio.create_task(voice_turns.finish_turn(prepared, exchange.heard))
         if self.worker is None or self.worker.done():
             self.worker = asyncio.create_task(self._work())
@@ -1129,7 +1187,8 @@ class VoiceRelay:
         heard = t.heard_text(self.locale)
         if t.readout:
             self.heard_readout = heard
-        await self.send_json({"type": "cut", "text": voice_cut.kept(heard, True)})
+        if t.captioned:
+            await self.send_json({"type": "cut", "text": voice_cut.kept(heard, True)})
 
     async def _silence(self, t: _Turn) -> None:
         """Immediate audio: the transcript shows what must not be said. No more of the reply goes
@@ -1171,6 +1230,7 @@ class VoiceRelay:
         if t.opening:
             caption["opening"] = True
         await self.send_json(caption)
+        t.captioned = True
         await self._release()
 
     async def _turn_complete(self) -> None:
@@ -1300,7 +1360,8 @@ class VoiceRelay:
         if exchange is not None and self.owed and exchange is not self.owed[-1]:
             # Not the newest line the page shows: it gets them all.
             message["unstored"] = self._unstored()
-        await self.send_json(message)
+        if t.captioned or not self.immediate:
+            await self.send_json(message)
         if t.said_at is not None:
             self.history[t.said_at][1] = kept
         if t.readout:
@@ -1352,7 +1413,7 @@ class VoiceRelay:
                 reply = voice_cut.kept(t.heard_text(self.locale), t.cut is not None)
             else:
                 reply = ""
-            if reply:
+            if reply and not (self.immediate and not reply.strip(voice_cut.CUT)):
                 lines.append({"role": "tutor", "text": reply})
         t = self.turn
         if lines and t.exchange is None and not (t.opening or t.dropped) and t.released.strip():

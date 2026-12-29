@@ -326,6 +326,8 @@ class OpenAILiveSession:
     def _finish(self) -> list[LiveEvent]:
         """The reply is over: what still waited goes, the sentence it answered first."""
         out: list[LiveEvent] = []
+        if self.expected and self.onset_ms <= self.said_start < self.loud_end and self._nodding():
+            self.said = ""  # a nod while being read to is not an answer to what was read
         if self.said_start < self.onset_ms:
             out = self._sentence()
         out += [*self.held, LiveEvent("turn_complete")]

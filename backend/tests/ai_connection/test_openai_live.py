@@ -291,3 +291,13 @@ def test_a_cut_of_an_earlier_reply_leaves_this_one():
     play(session, socket, audio(TONE, 3))
     asyncio.run(session.cut(5000, "上一句"))
     assert play(session, socket, audio(TONE, 3)) == [("audio", "")]
+
+
+def test_a_nod_during_a_readout_is_dropped_and_a_later_yes_is_kept():
+    session, socket, _ = opened()
+    asyncio.run(session.send_text("請念：「這樣說對嗎」"))
+    out = play(session, socket, audio(TONE, 10), said("這樣說對嗎"), heard("嗯", 0))
+    out += play(session, socket, audio(SILENCE, 15), heard("對", 0))
+    session.clock.now += 3
+    out += play(session, socket, audio(SILENCE, 1))
+    assert [data for kind, data in out if kind == "input_text"] == ["對"]

@@ -17,6 +17,8 @@ type ServerMessage =
   // ``unstored``: said already and not in this view (the tutor is still analysing an earlier turn).
   | { type: 'view'; view: SoloAttemptView; unstored?: VoiceSaid }
   | { type: 'interrupted' }
+  // Sent for GPT-Live only: it listens while it speaks and decides itself what interrupts it.
+  | { type: 'full_duplex' }
   | { type: 'cut'; text: string; unstored?: VoiceSaid }
   | { type: 'turn_complete' }
   | { type: 'to_typing'; reason: string; text: string }
@@ -145,6 +147,7 @@ export function useSoloVoice(
   // Replies are numbered by the turn_complete messages received before them, as the backend counts
   // them: the report of how long a stopped reply played names it by that number.
   const reply = useRef({ completed: 0, fresh: true, playing: -1 })
+  const fullDuplex = useRef(false)
   const barge = useRef<{ loudMs: number; preRoll: { pcm: ArrayBuffer; ms: number }[] }>({ loudMs: 0, preRoll: [] })
   useEffect(() => { statusNow.current = status }, [status])
   const publish = useCallback((next: VoiceSaid) => {
@@ -359,6 +362,8 @@ export function useSoloVoice(
       // Same handler, same update: the stored messages come in as these go, so nothing shows twice.
       viewRef.current(view)
       publish(message.unstored ?? [])
+    } else if (message.type === 'full_duplex') {
+      fullDuplex.current = true
     } else if (message.type === 'interrupted') {
       cutOff()
     } else if (message.type === 'cut') {
@@ -501,6 +506,7 @@ export function useSoloVoice(
       return
     }
     socket.current = ws
+    fullDuplex.current = false
     ws.onmessage = event => { if (socket.current === ws) onMessage(event) }
     let opened = false
     ws.onopen = () => {
@@ -534,6 +540,10 @@ export function useSoloVoice(
       micLevel.current = level(samples)
       const b = barge.current
       if ((player.current?.pending() ?? 0) > 0) {
+        if (fullDuplex.current) {
+          ws.send(pcm)
+          return
+        }
         // Socrates is playing: nothing goes to the backend unless the student talks over him.
         const ms = (samples.length / audio.sampleRate) * 1000
         b.preRoll.push({ pcm, ms })

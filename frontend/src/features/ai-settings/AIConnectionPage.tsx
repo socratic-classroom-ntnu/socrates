@@ -4,7 +4,7 @@ import { getAIConnection, getAIConnectionUsage, setAIConnectionMode, type AIConn
 import { useT } from '../../i18n/useT'
 import { RereadNotice } from '../../shared/RereadNotice'
 import { Button, FormError } from '../../ui'
-import { dropResource, keepResource, peekResource, resourceGeneration } from '../../contract/resourceCache'
+import { dropResource, keepResource, peekResource, pendingResource, resourceGeneration } from '../../contract/resourceCache'
 import { DiscardSetupDialog } from './DiscardSetupDialog'
 import styles from './AIConnection.module.css'
 import { AIConnectionForm, type FormState } from './AIConnectionForm'
@@ -73,9 +73,12 @@ export function AIConnectionPage() {
     setForm(IDLE)
   }, [apply])
 
-  const load = useCallback(() => {
+  const load = useCallback(function load(): Promise<void> {
     const generation = resourceGeneration()
-    return getAIConnection().then(next => {
+    const ahead = pendingResource<AIConnectionView>(KEPT)
+    return (ahead ? ahead.catch(() => getAIConnection()) : getAIConnection()).then(next => {
+      // Something was written (or the account changed) while the read sent ahead was on its way.
+      if (ahead && generation !== resourceGeneration()) return load()
       // A change made meanwhile is newer than this answer.
       if (changed.current) return
       setStaleError(null)

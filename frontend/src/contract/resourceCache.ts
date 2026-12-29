@@ -11,10 +11,25 @@ export const RESOURCE_CACHE_LIMIT = 50
 type Entry = { data: unknown; handedOff: number }
 const entries = new Map<string, Entry>()
 let generation = 0
+/** Reads sent ahead of their page that have not answered yet. */
+const pending = new Map<string, Promise<unknown>>()
+
+export function trackResource<T>(path: string, request: Promise<T>): Promise<T> {
+  pending.set(path, request)
+  const done = () => { if (pending.get(path) === request) pending.delete(path) }
+  request.then(done, done)
+  return request
+}
+
+/** The request already on its way for `path`; none after a clear, or once the cookie may be someone else's. */
+export function pendingResource<T>(path: string): Promise<T> | undefined {
+  return isSessionSwitched() ? undefined : pending.get(path) as Promise<T> | undefined
+}
 
 export function clearResourceCache(): void {
   generation += 1
   entries.clear()
+  pending.clear()
 }
 
 /** Changes on every clear: an answer asked for before it must not be kept. */

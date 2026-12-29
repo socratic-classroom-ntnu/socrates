@@ -22,7 +22,7 @@ function Stat({ label, value, total }: { label: string; value: number; total: nu
 export function ActivityCardStats({ activityId, status }: { activityId: string; status: CardStatus }) {
   const { t } = useT('teach')
   const readsProgress = status === 'open' || status === 'ended'
-  const progress = useResource<Progress>(readsProgress ? `/solo/activities/${activityId}/progress` : null)
+  const progress = useResource<Progress>(readsProgress ? `/solo/activities/${activityId}/progress` : null, { keep: true })
 
   if (!readsProgress || (!progress.data && progress.error)) return null
 

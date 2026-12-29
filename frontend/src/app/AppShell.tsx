@@ -17,6 +17,7 @@ import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
 import { preloadHref, preloadWhenIdle } from './preloadPages'
+import { prefetchPage } from '../contract/prefetch'
 
 type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'settings' | 'notifications' | 'admin'
 
@@ -100,7 +101,14 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
 
   // 換頁就重新等畫面閒下來，新頁面的資料先抓
   const idleHrefs = navItems.map(item => item.href).filter(href => href !== '/admin').join(' ')
-  useEffect(() => preloadWhenIdle(role, idleHrefs.split(' ')), [role, idleHrefs, pathname])
+  // 老師手機版沒有側欄，不先抓資料
+  const idleData = role === 'teacher' && !phone
+  useEffect(() => preloadWhenIdle(role, idleHrefs.split(' '), idleData), [role, idleHrefs, idleData, pathname])
+
+  function preload(href: string) {
+    preloadHref(href)
+    if (role === 'teacher') prefetchPage(href, true)
+  }
 
   function toggleCollapsed() {
     if (narrow) return setNarrowOpen(open => !open)
@@ -169,7 +177,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
             {unread && <span className="app-shell__unread" aria-hidden="true" />}
           </>
           return <li key={item.key} className={item.separated ? 'app-shell__separated' : undefined}>
-            <Link to={item.href} {...props} onPointerEnter={() => preloadHref(item.href)} onFocus={() => preloadHref(item.href)}>{body}</Link>
+            <Link to={item.href} {...props} onPointerEnter={() => preload(item.href)} onFocus={() => preload(item.href)}>{body}</Link>
           </li>
         })}
       </ul>

@@ -182,6 +182,8 @@ function AdminsTab({ onError }: { onError: OnError }) {
   const people = admins.data
   const refresh = admins.reload
   useEffect(() => { if (admins.error) onError(admins.error) }, [admins.error, onError])
+  // 畫面上的名單不是最新的：還在重讀，或新增、移除後的重讀失敗
+  const outdated = admins.stale || Boolean(people && admins.error)
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -231,8 +233,8 @@ function AdminsTab({ onError }: { onError: OnError }) {
       {error && <p id="admin-username-error" role="alert" className={styles.fieldError}>{error}</p>}
       <span className={styles.hint}>{t('admins.hint')}</span>
     </form>
-    {!admins.stale && Boolean(admins.error) && <FormError role="alert">{t('admins.loadFailed')}</FormError>}
-    {admins.stale && <RereadNotice error={admins.error} retry={admins.reload} />}
+    {!people && Boolean(admins.error) && <FormError role="alert">{t('admins.loadFailed')}</FormError>}
+    {outdated && <RereadNotice error={admins.error} retry={admins.reload} />}
     {people && <section className={styles.card} aria-label={t('admins.listLabel')}>
       <h2 className={styles.listTitle}>{t('admins.listTitle', { count: people.length })}</h2>
       <ul className={styles.list}>
@@ -241,7 +243,7 @@ function AdminsTab({ onError }: { onError: OnError }) {
           <span className={styles.personText}><b>{person.display_name || person.username}</b><span className={styles.personMeta}>{person.username} · {t(`admins.role.${person.account_role === 'teacher' ? 'teacher' : 'student'}`)}</span></span>
           {person.is_you
             ? <span className={styles.you}>{t('admins.you')}</span>
-            : <Button variant="outline" className={styles.removeButton} disabled={admins.stale} onClick={() => { setRemoveError(null); setRemoving(person) }}>{t('admins.remove')}</Button>}
+            : <Button variant="outline" className={styles.removeButton} disabled={outdated} onClick={() => { setRemoveError(null); setRemoving(person) }}>{t('admins.remove')}</Button>}
         </li>)}
       </ul>
     </section>}

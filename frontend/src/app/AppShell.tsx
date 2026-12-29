@@ -17,7 +17,7 @@ import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
 import { preloadHref, preloadWhenIdle } from './preloadPages'
-import { prefetchCourse, prefetchPage, prefetchSoloActivity } from '../contract/prefetch'
+import { prefetchCourse, prefetchPage } from '../contract/prefetch'
 
 type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'settings' | 'notifications' | 'admin'
 
@@ -118,8 +118,8 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
     const course = (role === 'teacher' ? /^\/teach\/courses\/([^/?#]+)$/ : /^\/learn\/courses\/([^/?#]+)$/).exec(href)
     const activity = role === 'student' ? /^\/learn\/activities\/([^/?#]+)$/.exec(href) : null
     if (course) prefetchCourse(course[1], role)
-    else if (activity) prefetchSoloActivity(activity[1])
-    else if (role !== 'student' || href !== '/my-dialogues') return
+    // 活動只抓頁面檔：GET /solo/activities/{id} 會寫入（情境換成學生的語言），沒打開不能讀
+    else if (!activity && (role !== 'student' || href !== '/my-dialogues')) return
     preload(href)
   }
 

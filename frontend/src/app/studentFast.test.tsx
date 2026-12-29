@@ -96,7 +96,6 @@ test('my practice seen before shows at once with nothing that starts or deletes;
 
 test.each([
   ['/learn/courses/c-9', ['/courses/c-9?role=student', '/courses/c-9/activities?role=student']],
-  ['/learn/activities/a-9', ['/solo/activities/a-9']],
 ])('a student pointing at %s reads it ahead', async (href, paths) => {
   const calls = mockApi({ 'GET /auth/me': signedIn, ...Object.fromEntries(paths.map(path => [`GET ${path}`, {}])) })
   renderAt('/', '/', <AppShell><a href={href}>go</a></AppShell>)
@@ -104,6 +103,14 @@ test.each([
   await act(async () => { fireEvent.pointerOver(link) })
   expect(calls.map(call => call.key)).toEqual(expect.arrayContaining(paths.map(path => `GET ${path}`)))
   expect(calls.map(call => call.key).filter(key => key.includes('attempts'))).toEqual([])
+})
+
+test.each(['pointerOver', 'pointerDown', 'focus'] as const)('%s on an activity link reads nothing of the activity', async event => {
+  const calls = mockApi({ 'GET /auth/me': signedIn })
+  renderAt('/', '/', <AppShell><a href="/learn/activities/a-9">go</a></AppShell>)
+  const link = await screen.findByRole('link', { name: 'go' })
+  await act(async () => { fireEvent[event](link) })
+  expect(calls.map(call => call.key).filter(key => key.startsWith('GET /solo/activities/'))).toEqual([])
 })
 
 test('a guest pointing at 我的練習 does not ask for a list they do not have', async () => {

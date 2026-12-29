@@ -268,3 +268,15 @@ test('a screenshot that cannot be read says so', async () => {
   fireEvent.click(await screen.findByRole('button', { name: '看詳情' }))
   expect(await screen.findByText('讀不到截圖（可能已超過 90 天被刪除）')).toBeInTheDocument()
 })
+
+test('a failed reread after removing an admin stops further removals and offers a retry', async () => {
+  const other = { account_id: 'a-2', username: 'lin', display_name: '', account_role: 'teacher', is_you: false }
+  admins.mockReset().mockResolvedValueOnce([other]).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([other])
+  remove.mockReset().mockResolvedValue(undefined)
+  renderAt('/admin/admins')
+  fireEvent.click(await screen.findByRole('button', { name: '移除' }))
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' })) })
+  expect(screen.getByRole('button', { name: '移除' })).toBeDisabled()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '重試' })) })
+  expect(screen.getByRole('button', { name: '移除' })).toBeEnabled()
+})

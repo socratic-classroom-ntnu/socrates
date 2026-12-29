@@ -1,5 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route } from 'react-router-dom'
+import { ApiError } from '../../../contract/classroomClient'
+import { keepResource, resourceGeneration } from '../../../contract/resourceCache'
 import { applyLocale } from '../../../i18n'
 import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
 import { ActivityEditorPage } from '../teach/editor/ActivityEditorPage'
@@ -188,4 +190,17 @@ describe('all the way to the new-activity page', () => {
     // 帶入之後網址上的題目就拿掉了
     await waitFor(() => expect(where()).toBe('/teach/courses/c-2/activities/new'))
   })
+})
+
+test('kept courses say so only when reading them again failed', async () => {
+  let fail!: (reason: unknown) => void
+  openStore({ 'GET /courses': () => new Promise((_, no) => { fail = no }) })
+  await screen.findByRole('button', { name: '使用這題' })
+  act(() => { keepResource('/courses', COURSES, resourceGeneration()) })
+  await clickUse()
+  const dialog = await screen.findByRole('dialog', { name: '要放進哪門課？' })
+  expect(within(dialog).queryByRole('status')).toBeNull()
+  await act(async () => { fail(new ApiError(500, 'DOWN')) })
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('讀不到最新內容')
+  expect(within(dialog).getByRole('button', { name: '重試' })).toBeEnabled()
 })

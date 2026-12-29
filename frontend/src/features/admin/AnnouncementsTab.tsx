@@ -21,11 +21,19 @@ export function AnnouncementsTab({ onError }: { onError: OnError }) {
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Announcement | null>(null)
 
+  // 第一次就讀失敗後按重試：新的回來前顯示載入中
+  const [retrying, setRetrying] = useState(false)
+
   useEffect(() => { if (list.error) onError(list.error) }, [list.error, onError])
 
-  if (!rows && list.error) return <div className={styles.announcementToolbar}>
+  function retry() {
+    setRetrying(true)
+    void list.reload().finally(() => setRetrying(false))
+  }
+
+  if (!rows && list.error && !retrying) return <div className={styles.announcementToolbar}>
     <FormError role="alert">{t('announcements.loadFailed')}</FormError>
-    <Button variant="outline" onClick={() => void list.reload()}>{t('announcements.retry')}</Button>
+    <Button variant="outline" onClick={retry}>{t('announcements.retry')}</Button>
   </div>
   if (!rows) return <p role="status" className={styles.hint}>{t('announcements.loading')}</p>
 

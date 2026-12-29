@@ -160,6 +160,10 @@
   .auth-board__tagline { font-size: 30px; }
   .auth-card, .auth-card--wide { flex-basis: 100%; padding: 26px 22px 28px; }
 }
+/* 手機的登入、註冊頁把意見回饋按鈕放在頁首右邊（Feedback.module.css 的 .phone）：留出 16 + 44 + 16 的位置 */
+@media (max-width: 767px) {
+  .auth-scene--login .auth-header { padding-right: 76px; }
+}
 
 .auth-card__local-preview { font-size: 13px; color: #2F4A3F; text-decoration: underline; }
 

@@ -72,3 +72,58 @@ test('back keeps the scroll the browser restores, and so does a change within th
   click('back')
   expect(scrollTo).not.toHaveBeenCalled()
 })
+
+// 我的練習：上一頁時清單要重新讀，頁面先變短，瀏覽器還原不了捲動位置就停在頂端
+describe('going back to a page that is still loading', () => {
+  let grew: () => void
+  const observer = globalThis.ResizeObserver
+  let height = 0
+  beforeEach(() => {
+    globalThis.ResizeObserver = class { constructor(callback: () => void) { grew = callback } observe() {} unobserve() {} disconnect() { grew = () => {} } } as unknown as typeof ResizeObserver
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, get: () => height })
+  })
+  afterEach(() => {
+    globalThis.ResizeObserver = observer
+    Reflect.deleteProperty(document.documentElement, 'scrollHeight')
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
+  })
+  const scrolled = (top: number) => {
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: top })
+    fireEvent.scroll(window)
+  }
+  function leaveAndReturn() {
+    height = 5000
+    render(<MemoryRouter initialEntries={['/my-dialogues']}><ScrollToTop /><Open /></MemoryRouter>)
+    scrolled(2254)
+    click('open')
+    height = window.innerHeight
+    scrolled(0)
+    scrollTo.mockClear()
+    click('back')
+    scrolled(0)
+  }
+  function Open() {
+    const navigate = useNavigate()
+    return <><button onClick={() => navigate('/dialogue')}>open</button><button onClick={() => navigate(-1)}>back</button></>
+  }
+
+  test('it returns to where it was once the list is there again', () => {
+    leaveAndReturn()
+    grew()
+    expect(scrollTo).not.toHaveBeenCalled()
+    height = 5000
+    grew()
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    expect(scrollTo).toHaveBeenCalledWith(0, 2254)
+    grew()
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+  })
+
+  test('unless the student has already started to use the page', () => {
+    leaveAndReturn()
+    fireEvent.touchStart(window)
+    height = 5000
+    grew()
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+})

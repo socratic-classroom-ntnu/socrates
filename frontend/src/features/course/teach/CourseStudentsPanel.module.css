@@ -6,6 +6,10 @@
   border: 1px solid var(--ui-color-border); border-radius: 8px; background: var(--ui-color-panel);
   color: var(--ui-color-ink); font: inherit; font-size: 14px;
 }
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .search { font-size: 16px; }
+}
 .search::placeholder { color: var(--ui-color-muted); }
 .search:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
 

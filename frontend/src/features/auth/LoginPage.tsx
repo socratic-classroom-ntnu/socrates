@@ -297,7 +297,7 @@ export function LoginPage({ onShown, onSubmitLogin, onSignedIn }: Hooks = {}) {
     </div>
   </JoinLayout>
 
-  return <AuthLayout>
+  return <AuthLayout className="auth-scene--login">
     <main className="auth-main">
       <section className="auth-board" aria-label={t('common:brand')}>
         <p className="auth-board__tagline">{t('hero.tagline')}</p>

@@ -85,3 +85,31 @@ test('the button is placed again when only the visual viewport changes', async (
     Reflect.deleteProperty(window, 'visualViewport')
   }
 })
+
+// 換頁時底部導覽一出現，圓鈕要在畫面畫出來之前就讓開；等下一個影格再量，會先畫出疊在「我」上的那一格
+test('the button makes room for a bottom nav before the browser paints it', async () => {
+  const frames = jest.spyOn(window, 'requestAnimationFrame').mockReturnValue(1) // 沒有任何影格
+  const nav = document.createElement('div')
+  nav.setAttribute('data-feedback-avoid', '')
+  const H = window.innerHeight
+  nav.getBoundingClientRect = () => ({ top: H - 64, bottom: H, left: 0, right: window.innerWidth, width: window.innerWidth, height: 64, x: 0, y: H - 64, toJSON: () => ({}) })
+  try {
+    const { base, size, right } = FAB_PHONE
+    const { result } = renderHook(() => useFloatingBottom(base, size, right, true))
+    expect(result.current).toBe(base)
+    await act(async () => { document.body.append(nav) })
+    expect(result.current).toBe(64 + GAP)
+  } finally {
+    nav.remove()
+    frames.mockRestore()
+  }
+})
+
+// 手機登入頁的表單佔滿右下角，沒有哪個高度不壓到欄位或按鈕：按鈕改放頁首右邊，跟著頁面捲
+test('on the phone sign-in page the button sits in the header instead of over the form', () => {
+  const { size, right } = FAB_PHONE
+  expect(readFileSync(join(__dirname, '../../styles/auth.css'), 'utf8')).toContain(`.auth-scene--login .auth-header { padding-right: ${right + size + 16}px; }`)
+  const css = readFileSync(join(__dirname, 'Feedback.module.css'), 'utf8')
+  expect(css).toMatch(/\.phone:is\(:global\(\.auth-scene--login\) ~ \*\) \{ position: absolute; top: 14px; bottom: auto !important; \}/)
+  expect(readFileSync(join(__dirname, '../auth/LoginPage.tsx'), 'utf8')).toContain('<AuthLayout className="auth-scene--login">')
+})

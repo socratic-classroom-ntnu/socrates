@@ -32,7 +32,7 @@ afterEach(async () => {
   globalThis.fetch = realFetch
 })
 
-test('one request at a time, and what was read is kept', async () => {
+test('when idle: one request at a time, and what was read is kept', async () => {
   void prefetchPage('/teach/bank')
   await flush()
   expect(sent()).toEqual([BANK])
@@ -97,4 +97,50 @@ test('pointing at a course reads that course, its activities and then their numb
   await answer({ summary: {} })
   expect(sent()).toEqual(['/courses/c-1?role=teacher', '/courses/c-1/activities?role=teacher', '/solo/activities/a-1/progress'])
   expect(peekResource('/solo/activities/a-1/progress')).toEqual({ summary: {} })
+})
+
+test('pointing at a link sends everything at once, past the idle queue, and a page change cancels none of it', async () => {
+  void prefetchPage('/teach/ai-settings')
+  await flush()
+  void prefetchPage('/teach/bank', true)
+  void prefetchPage('/teach/bank', true)
+  cancelPrefetch()
+  await flush()
+  expect(sent()).toEqual(['/ai-settings/connection', BANK, '/solo/practice/bank'])
+})
+
+test('what was read on pointing is not read again by a page opened within five seconds', async () => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  void prefetchPage('/teach/bank', true)
+  await flush()
+  await answer({ items: ['a'] })
+  await answer([])
+  now.mockReturnValue(1_000_000 + 4_900)
+  const page = renderHook(() => useResource<{ items: string[] }>(BANK, { keep: true }))
+  await flush()
+  expect(page.result.current).toMatchObject({ data: { items: ['a'] }, stale: false })
+  expect(sent().filter(path => path === BANK)).toHaveLength(1)
+  now.mockRestore()
+})
+
+test.each([['idle', false, 0], ['on pointing, more than five seconds ago', true, 5_100]])('what was read %s is read again', async (_, urgent, later) => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  void prefetchPage('/teach/bank', urgent)
+  await flush()
+  await answer({ items: ['a'] })
+  await answer([])
+  now.mockReturnValue(1_000_000 + later)
+  const page = renderHook(() => useResource<{ items: string[] }>(BANK, { keep: true }))
+  await flush()
+  expect(page.result.current.stale).toBe(true)
+  expect(sent().filter(path => path === BANK)).toHaveLength(2)
+  now.mockRestore()
+})
+
+test('a page\'s own read on the way is not sent again by pointing at its link', async () => {
+  renderHook(() => useResource(BANK, { keep: true }))
+  await flush()
+  void prefetchPage('/teach/bank', true)
+  await flush()
+  expect(sent()).toEqual([BANK, '/solo/practice/bank'])
 })

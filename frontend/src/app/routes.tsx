@@ -56,6 +56,7 @@ import { LoadingScreen, RequireAuth } from '../features/auth/RequireAuth'
 import { DemoSurface } from './DemoSurface'
 import { nextParam } from '../shared/next'
 import { HomePage } from './homePage'
+import { preloadHome } from './preloadPages'
 import { RoleGate } from './RoleGate'
 // 後台用 src/ui 元件：要在 import '../ui' 與課程頁之後（styleOrder.test.ts）
 import { AdminGate } from '../features/admin/AdminGate'
@@ -178,7 +179,7 @@ export function AppRoutes() {
   // 這一層只會接到不在外框裡的全螢幕頁面（/scan、投影、試答、分組教室、示範頁）。
   // 不靠 startTransition 保留舊畫面：原因見 routerOptions.ts。
   return <NotificationsProvider><ChunkErrorBoundary resetKey={pathname}><Suspense fallback={<LoadingScreen />}><Routes>
-    <Route path="/login" element={<LoginPage />} />
+    <Route path="/login" element={<LoginPage onShown={preloadHome} onSubmitLogin={() => { void HomePage.preload() }} />} />
     <Route path="/verify" element={<VerifyPage />} />
     <Route path="/join/guest" element={<GuestJoinPage />} />
     {/* 回饋列表搬進後台（後台 spec P11）；後台不經登入守門，非管理員（含未登入）一律看到找不到頁面（P15） */}

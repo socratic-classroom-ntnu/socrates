@@ -3,6 +3,7 @@
 // 瀏覽器和 React.lazy 也會記住失敗結果，之後真的點進去就載不到了。fetch 失敗什麼都不影響。
 // 每一頁要哪些檔案由 build 寫進 index.html（vite.config.js 的 pageAssets）；開發伺服器沒有這份清單，什麼都不做。
 
+import { downloadAsset } from '../contract/assetClient'
 import { cancelPrefetch, prefetchPage } from '../contract/prefetch'
 
 /** 頁面代號是它在 src/ 底下的模組路徑。 */
@@ -61,10 +62,7 @@ async function download(url: string, priority: 'low' | 'auto'): Promise<void> {
   if (requested.has(url)) return
   requested.add(url)
   try {
-    const response = await fetch(url, { priority } as RequestInit)
-    if (!response.ok) throw new Error(String(response.status))
-    // 讀完整個內容，瀏覽器才會存進快取
-    await response.arrayBuffer()
+    await downloadAsset(url, priority)
   } catch {
     requested.delete(url)
   }
@@ -77,7 +75,8 @@ function preloadPage(page: string | undefined, priority: 'low' | 'auto'): Promis
 
 /** 使用者看起來要點這個連結了：馬上下載。 */
 export function preloadHref(href: string): void {
-  void preloadPage(HREF_PAGES[href], 'auto')
+  if (HREF_PAGES[href]) void preloadPage(HREF_PAGES[href], 'auto')
+  else preloadPath(href)
 }
 
 type Connection = { saveData?: boolean; effectiveType?: string }

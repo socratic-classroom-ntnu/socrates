@@ -8,7 +8,7 @@ import { isSessionSwitched, onSessionChangedElsewhere, onSessionLost, onSessionS
 
 export const RESOURCE_CACHE_LIMIT = 50
 
-type Entry = { data: unknown; handedOff: number }
+type Entry = { data: unknown; freshUntil: number }
 const entries = new Map<string, Entry>()
 let generation = 0
 /** Reads sent ahead of their page that have not answered yet. */
@@ -45,7 +45,7 @@ export function peekResource<T>(path: string): T | undefined {
 export function keepResource(path: string, data: unknown, askedIn: number): void {
   if (askedIn !== generation || isSessionSwitched()) return
   entries.delete(path)
-  entries.set(path, { data, handedOff: 0 })
+  entries.set(path, { data, freshUntil: 0 })
   if (entries.size > RESOURCE_CACHE_LIMIT) entries.delete(entries.keys().next().value as string)
 }
 
@@ -55,21 +55,21 @@ export function dropResource(path: string): void {
 
 const HAND_OFF_MS = 2_000
 
-/** A page that has just read `path` and moves on to one that shows it: that one does not read it again. */
-export function handOffResource(path: string): void {
+/** `path` has just been read for a page about to show it: opened within `forMs`, that one does not read it again. */
+export function handOffResource(path: string, forMs = HAND_OFF_MS): void {
   const entry = entries.get(path)
-  if (entry) entry.handedOff = Date.now()
+  if (entry) entry.freshUntil = Date.now() + forMs
 }
 
 export function isHandedOff(path: string): boolean {
   const entry = entries.get(path)
-  return entry !== undefined && Date.now() - entry.handedOff < HAND_OFF_MS
+  return entry !== undefined && Date.now() < entry.freshUntil
 }
 
 /** Once: the next open reads it again. */
 export function takeHandOff(path: string): boolean {
   const handed = isHandedOff(path)
-  if (handed) entries.get(path)!.handedOff = 0
+  if (handed) entries.get(path)!.freshUntil = 0
   return handed
 }
 

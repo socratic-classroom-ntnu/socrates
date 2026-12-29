@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './classroomClient'
-import { dropResource, isHandedOff, keepResource, peekResource, pendingResource, resourceGeneration, takeHandOff } from './resourceCache'
+import { dropResource, isHandedOff, keepResource, peekResource, pendingResource, resourceGeneration, takeHandOff, trackResource } from './resourceCache'
 
 /** `stale`: the data is what was kept from an earlier visit and the new read has not answered yet. */
 export type Resource<T> = { data: T | null; error: unknown; loading: boolean; stale?: boolean; reload(): Promise<void> }
@@ -45,9 +45,9 @@ export function useResource<T>(path: string | null, { keep = false }: { keep?: b
     const read = () => {
       const turn = ++asked.current
       const generation = resourceGeneration()
-      // A read sent ahead that is still on the way is this read; if it fails, ask again as the page.
+      // A read of this path still on the way (sent ahead, say) is this read; if it fails, ask again.
       const ahead = keep ? pendingResource(path) : undefined
-      ;(ahead ? ahead.catch(() => api(path)) : api(path)).then(
+      ;(ahead ? ahead.catch(() => api(path)) : keep ? trackResource(path, api(path)) : api(path)).then(
         data => {
           if (!live || turn < answered.current) return
           // Something was written (or the account changed) while this was on its way: it may be from before.

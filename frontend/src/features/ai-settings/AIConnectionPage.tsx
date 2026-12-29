@@ -4,7 +4,7 @@ import { getAIConnection, getAIConnectionUsage, setAIConnectionMode, type AIConn
 import { useT } from '../../i18n/useT'
 import { RereadNotice } from '../../shared/RereadNotice'
 import { Button, FormError } from '../../ui'
-import { dropResource, keepResource, peekResource, pendingResource, resourceGeneration } from '../../contract/resourceCache'
+import { dropResource, isHandedOff, keepResource, peekResource, pendingResource, resourceGeneration, takeHandOff, trackResource } from '../../contract/resourceCache'
 import { DiscardSetupDialog } from './DiscardSetupDialog'
 import styles from './AIConnection.module.css'
 import { AIConnectionForm, type FormState } from './AIConnectionForm'
@@ -27,12 +27,15 @@ export function AIConnectionPage() {
   const serviceName = useServiceName()
   const failureText = useFailureText()
   // 上次讀到的先畫出來（會直接攤開設定表單的那種不用）；stale＝新的還沒回來
+  // 滑到側欄連結時剛讀到的：就是現在的內容，不必再讀
+  const [fresh] = useState(() => isHandedOff(KEPT) ? peekResource<AIConnectionView>(KEPT) ?? null : null)
   const [kept] = useState(() => {
+    if (fresh) return fresh
     const before = peekResource<AIConnectionView>(KEPT)
     return before && (before.mode === 'own' || before.system.available) ? before : null
   })
   const [view, setView] = useState<AIConnectionView | null>(kept)
-  const [stale, setStale] = useState(kept !== null)
+  const [stale, setStale] = useState(kept !== null && fresh === null)
   const [staleError, setStaleError] = useState<unknown>(null)
   const changed = useRef(false)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -76,7 +79,7 @@ export function AIConnectionPage() {
   const load = useCallback(function load(): Promise<void> {
     const generation = resourceGeneration()
     const ahead = pendingResource<AIConnectionView>(KEPT)
-    return (ahead ? ahead.catch(() => getAIConnection()) : getAIConnection()).then(next => {
+    return (ahead ? ahead.catch(() => getAIConnection()) : trackResource(KEPT, getAIConnection())).then(next => {
       // Something was written (or the account changed) while the read sent ahead was on its way.
       if (ahead && generation !== resourceGeneration()) return load()
       // A change made meanwhile is newer than this answer.
@@ -93,7 +96,10 @@ export function AIConnectionPage() {
     })
   }, [apply, kept])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    if (fresh && takeHandOff(KEPT)) apply(fresh)
+    else void load()
+  }, [load, apply, fresh])
 
   if (loadFailed) return <main className={styles.page}><FormError role="alert">{t('aiSettings.loadFailed')}</FormError></main>
   if (!view) return <main className={styles.page} aria-busy="true" />

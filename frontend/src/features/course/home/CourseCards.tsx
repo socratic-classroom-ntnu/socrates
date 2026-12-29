@@ -4,7 +4,6 @@ import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { ButtonLink, CopyButton, StatusPill } from '../../../ui'
 import { shownName } from '../reading'
-import { prefetchCourse } from '../../../contract/prefetch'
 
 type Teaching = components['schemas']['CourseTeachingCard']
 type Learning = components['schemas']['CourseLearningCard']
@@ -18,10 +17,8 @@ const CHEVRON = <span className="course-card__chevron" aria-hidden="true">›</s
 export function TeachingCard({ course, phone }: { course: Teaching; phone: boolean }) {
   const { t } = useT('home')
   const live = course.open_activity_count > 0 && <StatusPill tone="open">{t('teaching.live')}</StatusPill>
-  const ahead = () => prefetchCourse(course.id)
-  const onLink = { onPointerEnter: ahead, onFocus: ahead }
   if (phone) return <article className="course-card course-card--phone">
-    <Link className="course-card__whole" to={`/teach/courses/${course.id}`} {...onLink}>
+    <Link className="course-card__whole" to={`/teach/courses/${course.id}`}>
       <span className="course-card__body">
         <span className="course-card__head">{BOOK}<span className="course-card__name">{shownName(course)}</span>{live}</span>
         <span className="course-card__meta">{t('teaching.counts', { students: t('teaching.students', { count: course.student_count }), activities: t('teaching.activities', { count: course.activity_count }) })}</span>
@@ -32,7 +29,7 @@ export function TeachingCard({ course, phone }: { course: Teaching; phone: boole
   return <article className="course-card">
     <div className="course-card__head">
       {BOOK}
-      <h3><Link className="course-card__stretch" to={`/teach/courses/${course.id}`} {...onLink}>{shownName(course)}</Link></h3>
+      <h3><Link className="course-card__stretch" to={`/teach/courses/${course.id}`}>{shownName(course)}</Link></h3>
       {live}
     </div>
     <div className="course-card__stats"><span>{t('teaching.students', { count: course.student_count })}</span><span>{t('teaching.activities', { count: course.activity_count })}</span></div>

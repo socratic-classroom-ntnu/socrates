@@ -33,6 +33,8 @@ const SPEECH = { on: 34, off: 20, hangMs: 650, giveUpMs: 8000 }
 // over him, the last 0.3 s (the demo's preRollMs) goes first, so their first words are not lost.
 // Cover the relay's 20 s voice deadline even if the connection disappears before its ack.
 const RECOVERY_MS = 22000
+// A reply owed this long is not coming: the backend's own limit (attempt_machine STALE_SECONDS).
+const STALE_MS = 150000
 const LOOK_AGAIN_MS = [1000, 2500, 5000, 8000, 11000, 14000, 17000, 20000]
 
 function rememberExit(key: string, until: number) {
@@ -186,8 +188,7 @@ export function useSoloVoice(
       await leftRef.current?.()
       if (mine !== run.current) return
       rememberExit(exitKey, 0)
-      leftWith.current = null
-      publish([])
+      // The kept lines go with the page's next update (below), unless a reply is still owed.
       setFinishing(false)
     }
     read()
@@ -203,7 +204,7 @@ export function useSoloVoice(
         try { ws.send('leave_voice') } catch { ws.close() }
       }
     }
-  }, [exitKey, publish])
+  }, [exitKey])
 
   /** ``gone``: the page itself is going away (unmount), so nothing is kept or read again. */
   const shut = useCallback((gone: boolean) => {
@@ -279,21 +280,31 @@ export function useSoloVoice(
 
   // The attempt read again after voice was left: the stored messages take the kept lines' place.
   // The student's line is stored first, Socrates' reply once it has ended, and sentences said one
-  // after another are stored one turn at a time: until then a line stays.
+  // after another are stored one turn at a time: until then a line stays, also past the wait for the
+  // backend's acknowledgement (``finishing``). Once that is over and no reply is owed (the tutor
+  // failed, the activity ended), or nothing was stored for STALE_MS, nothing more is coming.
   const storedNow = view.messages.length
   const owed = view.state === 'awaiting_tutor'
   useEffect(() => {
-    if (leftWith.current === null || storedNow <= leftWith.current) return
-    const rest = notStored(said.current, messages.current.slice(leftWith.current))
-    // With no reply owed the rest goes too, unless the backend is still storing what was said.
-    if (!owed && (!draining.current || rest.length === 0)) {
+    if (leftWith.current === null) return
+    const drop = () => {
       leftWith.current = null
       publish([])
-      return
     }
-    leftWith.current = storedNow
-    if (rest.length !== said.current.length) publish(rest)
-  }, [publish, storedNow, owed])
+    if (storedNow > leftWith.current || !finishing) {
+      const rest = notStored(said.current, messages.current.slice(leftWith.current))
+      // With no reply owed the rest goes too, unless the backend is still storing what was said.
+      if (!owed && (!draining.current || rest.length === 0)) {
+        drop()
+        return
+      }
+      leftWith.current = storedNow
+      if (rest.length !== said.current.length) publish(rest)
+    }
+    if (!owed) return
+    const timer = window.setTimeout(drop, STALE_MS)
+    return () => window.clearTimeout(timer)
+  }, [finishing, publish, storedNow, owed])
 
   /**
    * Socrates stops at once, and the backend is told how many milliseconds of the reply played: a

@@ -18,11 +18,12 @@ Turns go through voice_turns (the typing machine and tutor). The tutor's analysi
 the conversation: Socrates' reply to the next sentence plays while it runs, and the sentences said
 meanwhile wait and are stored and analysed one at a time, in the order they were said. A summary
 is read only once all of them are stored and nobody is talking; one the student has already talked
-past counts as not heard (再聊聊). Each scenario's summary is
-settled by voice (voice_turns.answer), then the next scenario. Voice goes only as far as the last
-scenario (Fizzy 11/20, 12/08): when the attempt reaches the final summary it ends, and the card
-takes over. A summary at the message limit is read, kept as heard, and voice ends there too: the
-student acknowledges it on the card, as in text mode. Transcripts are kept in the student's script.
+past counts as not heard: it is taken back, and the next analysis may bring one again. Each
+scenario's summary is settled by voice (voice_turns.answer), then the next scenario. Voice goes
+only as far as the last scenario (Fizzy 11/20, 12/08): when the attempt reaches the final summary
+it ends, and the card takes over. A summary at the message limit is read, kept as heard, and voice
+ends there too: the student acknowledges it on the card, as in text mode. Transcripts are kept in
+the student's script.
 The relay opens one voice model session per scenario, counts voice time against the daily limit,
 and ends voice mode at those points, when the limit is reached, or when voice mode is switched off.
 

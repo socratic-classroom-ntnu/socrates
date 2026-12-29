@@ -124,7 +124,8 @@ AI 出題的兩條路徑——新增活動頁的 `POST /api/v2/courses/{id}/acti
 ### 換版後的瀏覽器快取
 
 `nginx.conf.template` 給 `index.html` 回 `Cache-Control: no-cache`（直接開首頁和 `/learn/...` 這類網址都有），瀏覽器每次先問
-有沒有新版，沒變只回 304；檔名帶雜湊的 `/assets/*` 回 `max-age=31536000, immutable`，瀏覽器一年內不再詢問
+有沒有新版，沒變只回 304；檔名帶雜湊的 `/assets/*` 回 `max-age=31536000, immutable`，瀏覽器一年內不再詢問。建置時 JS／CSS 另外壓好 `.br`、`.gz`，nginx 照
+`Accept-Encoding` 直接送，都不支援的拿原檔
 （Cloudflare 的 Browser Cache TTL 只會拉長比它短的 max-age，不會縮短這個值）。前面還有別層（CDN、Ingress）時，不要改寫這個標頭。
 第一次部署這個設定前就開過網站的裝置，手上的舊頁沒有這個標頭，可能要重新整理一次。
 

@@ -12,6 +12,7 @@ afterAll(() => { global.fetch = original })
 
 test('what is read ahead right after signing in is not read again by the pages', async () => {
   const sent: string[] = []
+  let answerCourses = () => {}
   global.fetch = jest.fn((url: string, init?: { method?: string }) => {
     const { pathname } = new URL(url, 'http://localhost')
     const key = `${(init?.method ?? 'GET').toUpperCase()} ${pathname.replace('/api/v2', '')}`
@@ -19,6 +20,7 @@ test('what is read ahead right after signing in is not read again by the pages',
     const json = (body: unknown, status = 200) => Promise.resolve({ ok: status < 300, status, headers: { get: (name: string) => name === 'content-type' ? 'application/json' : null }, json: async () => body })
     if (key === 'GET /auth/me') return json({ detail: 'LOGIN_REQUIRED' }, 401)
     if (key === 'POST /auth/login') return json(account)
+    if (key === 'GET /courses') return new Promise(done => { answerCourses = () => done(json({ teaching: [], learning: [] })) })
     // Still on the way when the page opens: it takes the request over.
     return new Promise(() => {})
   }) as never
@@ -32,6 +34,10 @@ test('what is read ahead right after signing in is not read again by the pages',
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '登入' })) })
   await act(async () => {})
   const ahead = ['GET /teacher-bank/items', 'GET /solo/practice/bank', 'GET /ai-settings/connection']
+  // The course list goes first; the rest waits for it, so it does not slow the home page down.
+  expect(sent).toContain('GET /courses')
+  for (const key of ahead) expect(sent).not.toContain(key)
+  await act(async () => { answerCourses() })
   expect(sent).toEqual(expect.arrayContaining(ahead))
 
   await act(async () => { view.rerender(app('bank')) })

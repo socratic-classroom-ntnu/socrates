@@ -60,7 +60,7 @@ function add(jobs: Job[]): void {
 }
 
 const PAGE_DATA: Record<string, string[]> = {
-  // 學生的側欄：首頁與我的練習
+  // 首頁（學生的側欄；老師剛登入時）與學生的我的練習
   '/': ['/courses'],
   '/my-dialogues': ['/solo/practice', '/solo/practice/bank'],
   '/teach/bank': ['/teacher-bank/items', '/solo/practice/bank'],

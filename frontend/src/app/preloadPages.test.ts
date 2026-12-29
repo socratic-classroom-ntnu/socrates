@@ -1,5 +1,6 @@
 import * as prefetch from '../contract/prefetch'
-import { preloadHref, preloadTeacherSidePages, preloadWhenIdle, QUIET_MS, resetPreloads } from './preloadPages'
+import { clearForNewAccount } from '../contract/resourceCache'
+import { HOME, preloadHref, preloadTeacherSidePages, preloadWhenIdle, QUIET_MS, resetPreloads } from './preloadPages'
 
 jest.mock('../contract/prefetch', () => {
   const actual = jest.requireActual<typeof import('../contract/prefetch')>('../contract/prefetch')
@@ -74,8 +75,8 @@ test('a teacher\'s idle preloading reads the sidebar page\'s data after its file
   expect(fetched()).toEqual(['/assets/bank.js', '/assets/bank.css', '/api/v2/teacher-bank/items', '/api/v2/solo/practice/bank', '/assets/live.js'])
 })
 
-test.each([[false, ['/assets/bank.js', '/assets/bank.css'], ['/teach/bank', '/teach/ai-settings']], [true, [], []]])(
-  'a teacher signing in fetches the bank and AI settings at once, unless saving data: %s', async (saveData, files, pages) => {
+test.each([[false, ['/assets/bank.js', '/assets/bank.css'], ['/', '/teach/bank', '/teach/ai-settings']], [true, [], []]])(
+  'a teacher signing in fetches the bank and AI settings after the home page, unless saving data: %s', async (saveData, files, pages) => {
     Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData } })
     const data = jest.mocked(prefetch.prefetchPage)
     data.mockClear()
@@ -85,3 +86,58 @@ test.each([[false, ['/assets/bank.js', '/assets/bank.css'], ['/teach/bank', '/te
     expect(fetched()).toEqual(files)
     expect(data.mock.calls).toEqual(pages.map(href => [href, true]))
   })
+
+/** The home page's code and course list, answered by hand. */
+function homeOnItsWay(withData = true) {
+  document.body.innerHTML = `<script type="application/json" id="page-assets">${JSON.stringify({ [HOME]: ['/assets/home.js'], [BANK]: ['/assets/bank.js'] })}</script>`
+  const data = jest.mocked(prefetch.prefetchPage)
+  data.mockClear()
+  const home: { files(arrived: boolean): void; courses(): void } = { files: () => {}, courses: () => {} }
+  request.mockImplementationOnce(() => new Promise((done, fail) => { home.files = got => got ? done(ok()) : fail(new TypeError('Failed to fetch')) }))
+  if (withData) data.mockImplementationOnce(() => new Promise<void>(done => { home.courses = done }))
+  data.mockResolvedValue()
+  preloadTeacherSidePages(withData)
+  return { home, data }
+}
+
+test.each([true, false])('the side pages wait for both halves of the home page (files arrive: %s)', async arrived => {
+  const { home, data } = homeOnItsWay()
+  home.files(arrived)
+  await jest.advanceTimersByTimeAsync(60_000)
+  expect(fetched()).toEqual(['/assets/home.js'])
+  expect(data.mock.calls).toEqual([['/', true]])
+  home.courses()
+  await jest.advanceTimersByTimeAsync(0)
+  expect(fetched()).toEqual(['/assets/home.js', '/assets/bank.js'])
+  expect(data.mock.calls.slice(1)).toEqual([['/teach/bank', true], ['/teach/ai-settings', true]])
+  data.mockReset().mockImplementation(jest.requireActual<typeof prefetch>('../contract/prefetch').prefetchPage)
+})
+
+test('a sidebar item pointed at while the home page is on its way is downloaded at once', async () => {
+  const { data } = homeOnItsWay()
+  preloadHref('/teach/bank')
+  await jest.advanceTimersByTimeAsync(0)
+  expect(fetched()).toEqual(['/assets/home.js', '/assets/bank.js'])
+  data.mockReset().mockImplementation(jest.requireActual<typeof prefetch>('../contract/prefetch').prefetchPage)
+})
+
+test('signed out before the home page arrived: nothing more is fetched', async () => {
+  const { home, data } = homeOnItsWay()
+  clearForNewAccount()
+  home.files(true)
+  home.courses()
+  await jest.advanceTimersByTimeAsync(0)
+  expect(fetched()).toEqual(['/assets/home.js'])
+  expect(data.mock.calls).toEqual([['/', true]])
+  data.mockReset().mockImplementation(jest.requireActual<typeof prefetch>('../contract/prefetch').prefetchPage)
+})
+
+test('without a language preference only the files are fetched, after the home page\'s', async () => {
+  const { home, data } = homeOnItsWay(false)
+  await jest.advanceTimersByTimeAsync(0)
+  expect(fetched()).toEqual(['/assets/home.js'])
+  home.files(true)
+  await jest.advanceTimersByTimeAsync(0)
+  expect(fetched()).toEqual(['/assets/home.js', '/assets/bank.js'])
+  expect(data).not.toHaveBeenCalled()
+})

@@ -5,6 +5,7 @@
 
 import { downloadAsset } from '../contract/assetClient'
 import { cancelPrefetch, prefetchPage } from '../contract/prefetch'
+import { resourceOwner } from '../contract/resourceCache'
 import { savingData, setPageCodeLoader } from '../shared/pageCode'
 
 /** 頁面代號是它在 src/ 底下的模組路徑。 */
@@ -106,14 +107,22 @@ export { savingData }
 
 setPageCodeLoader(page => preloadPage(page, 'auto'))
 
-/** 老師剛登入：題庫和 AI 設定的檔案與資料馬上抓（資料在 FRESH_MS 內開頁不再讀一次）。省流量模式不抓。
- * `withData` 為 false 時只抓檔案。 */
+/**
+ * 老師剛登入：首頁先走。首頁的程式和課程清單到了（失敗也算到了），才抓題庫和 AI 設定的檔案與資料
+ * （資料在 FRESH_MS 內開頁不再讀一次），否則在慢網路上和首頁搶頻寬。等的時候點了其中一頁，外框照常立刻抓。
+ * 課程清單在這裡就送出，首頁開起來接手同一個請求；登入後去的不是首頁也不會一直等。
+ * 省流量模式不抓。`withData` 為 false 時只抓檔案（只等首頁的程式）。
+ */
 export function preloadTeacherSidePages(withData = true): void {
   if (savingData()) return
-  for (const href of ['/teach/bank', '/teach/ai-settings']) {
-    void preloadPage(HREF_PAGES[href], 'auto')
-    if (withData) void prefetchPage(href, true)
-  }
+  const owner = resourceOwner()
+  void Promise.all([preloadPage(HOME, 'auto'), withData && prefetchPage('/', true)]).then(() => {
+    if (resourceOwner() !== owner) return // 等的時候登出或換帳號了
+    for (const href of ['/teach/bank', '/teach/ai-settings']) {
+      void preloadPage(HREF_PAGES[href], 'auto')
+      if (withData) void prefetchPage(href, true)
+    }
+  })
 }
 
 /**

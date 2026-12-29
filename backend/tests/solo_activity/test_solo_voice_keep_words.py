@@ -114,9 +114,10 @@ def test_sentences_queued_when_another_tab_starts_a_turn_are_kept(client, tutor,
             return bool(views) and [m["text"] for m in views[-1]["messages"]][-3:] == [TYPED, B, C]
 
         await until(shown, "the page shown the kept sentences")
-        # The other tab's analysis judges its own sentence, not the ones kept after it.
+        # The other tab's analysis judges its own sentence; each kept one is judged on its own.
         await service.finish_action(typed[0])
-        assert flagged(attempt_id) == {A: True, TYPED: True, B: False, C: False}
+        everything = {A: True, TYPED: True, B: True, C: True}
+        await until(lambda: flagged(attempt_id) == everything, "every sentence judged")
 
     run(h, analysis, script)
 
@@ -126,7 +127,7 @@ def test_speaking_while_another_turn_is_being_answered_keeps_the_sentence(
 ):
     """再試一次 (or a typed tab) leaves the attempt awaiting the tutor."""
     attempt_id, h, _ = begin(client, tutor)
-    tutor[1].extend([NOT_MET] * 2)
+    tutor[1].extend([NOT_MET] * 3)
     analysis = Analysis(monkeypatch)
     analysis.free = True
 
@@ -136,7 +137,7 @@ def test_speaking_while_another_turn_is_being_answered_keeps_the_sentence(
         await stored(attempt_id, [("student", TYPED), ("student", B)])
         assert h.relay.ended is None
         await service.finish_action(waiting)
-        assert flagged(attempt_id) == {TYPED: True, B: False}
+        await until(lambda: flagged(attempt_id) == {TYPED: True, B: True}, "both judged")
         # Voice goes on: the next sentence is answered as usual.
         await put(h, *exchange(C, R3))
         await until(lambda: messages(attempt_id)[-2:] == [("student", C), ("tutor", R3)], "C")

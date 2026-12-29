@@ -898,6 +898,8 @@ class VoiceRelay:
             return prepared, view
 
         begun: tuple[dict[str, Any] | None, dict[str, Any] | None] = await self._db(work)
+        if begun[0] is None:
+            service.judge_kept_later(self.attempt_id)  # no tutor turn will answer it
         return begun
 
     def _not_analysed(self, turn: _Turn) -> None:

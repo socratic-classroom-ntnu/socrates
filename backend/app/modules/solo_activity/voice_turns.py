@@ -141,7 +141,8 @@ def keep_words(
     if row.state not in ("tutor_unavailable", "awaiting_tutor"):
         return None
     service._refuse_if_ended(db, row, at)
-    service._add_message(db, row, "student", said, locale=locale_of(account))
+    meta = {service.KEPT: True}
+    service._add_message(db, row, "student", said, meta=meta, locale=locale_of(account))
     view: dict[str, Any] = service._attempt_view(db, row, at)
     return view
 
@@ -210,6 +211,8 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
         step = VoiceStep(view=view, say=say, reply_id=reply_id)
     if placing is not None:
         _place_later(placing)
+    if called is not None:
+        service.judge_kept_later(row.id)
     return step
 
 
@@ -294,7 +297,7 @@ def keep_limit_readout(
     service._refuse_if_ended(db, row, at)  # #212: nothing is written once the activity has ended
     now = point_of(db, account, attempt_id, at)
     if now is not None and now.kind == point.kind and now.digest == point.digest:
-        service._add_message(db, row, "tutor", heard)
+        _add_reply(db, row, heard)
     view: dict[str, Any] = service._attempt_view(db, row, at)
     return view
 
@@ -355,7 +358,7 @@ def answer(
     # #212: 再問一次／再讀一次 write without begin_action, so they check the end here like it does.
     service._refuse_if_ended(db, row, at)
     # What the student heard is stored as said, as typing stores the tutor's reply.
-    service._add_message(db, row, "tutor", kept(heard, cut))
+    _add_reply(db, row, kept(heard, cut))
     if step in ("ask_again", "read_again"):
         service._add_message(db, row, "student", said, meta={"voice_confirmation": audit})
         again = (

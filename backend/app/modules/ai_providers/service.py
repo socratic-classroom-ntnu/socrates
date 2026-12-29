@@ -991,8 +991,8 @@ def voices_for(adapter: VoiceAdapter, model: str) -> tuple[str, ...]:
 def voice_choices() -> tuple[dict[str, list[str]], dict[str, str]]:
     """Voices and defaults for the settings pages: one entry per service, plus "openai_live" for
     the GPT-Live models."""
-    voices = {adapter: list(names) for adapter, names in VOICES.items()}
-    defaults: dict[str, str] = {**DEFAULT_VOICE}
+    voices = {str(adapter): list(names) for adapter, names in VOICES.items()}
+    defaults = {str(adapter): name for adapter, name in DEFAULT_VOICE.items()}
     return (
         {**voices, "openai_live": list(LIVE_VOICES)},
         {**defaults, "openai_live": DEFAULT_VOICE["openai"]},

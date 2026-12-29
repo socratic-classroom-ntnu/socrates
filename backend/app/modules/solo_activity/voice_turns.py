@@ -65,6 +65,8 @@ class VoiceStep:
     tutor: dict[str, Any] | None = None
     # What service.finish_action needs after a confirmation: a next scenario or the final.
     follow: dict[str, Any] | None = None
+    # The stored message holding what the student heard of the reply (finish_turn).
+    reply_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -93,7 +95,8 @@ def begin_turn(
     *,
     practice_clock: Callable[[], float] | None = None,
 ) -> dict[str, Any]:
-    """Tx1 of one exchange: what the student said, as an ordinary message."""
+    """Tx1 of one exchange: what the student said, as an ordinary message. ``room`` is how many
+    more messages the scenario takes after it."""
     prepared: dict[str, Any] = service.begin_action(
         db,
         account,
@@ -103,13 +106,61 @@ def begin_turn(
         at,
         practice_clock=practice_clock,
     )
-    return {**prepared, "account_id": account.id, "attempt_id": attempt_id}
+    current = service._state(service._locked_attempt(db, account, attempt_id)).current
+    room = machine.MESSAGE_LIMIT - 1 - current.turn_index
+    return {**prepared, "account_id": account.id, "attempt_id": attempt_id, "room": room}
+
+
+def set_summary_aside(
+    db: Any, account: Account, attempt_id: str, at: float
+) -> dict[str, Any] | None:
+    """The student went on talking without having heard the summary the attempt is at (it was
+    analysed behind the conversation): it is taken back, never taken as answered. Unlike 再聊聊,
+    which the student presses, nothing holds the next summary back: the sentence they went on with
+    may bring it again. Returns the view then, or None when the attempt is at no scenario's
+    summary; where 再聊聊 is not offered (the message limit) it raises SOLO_ACTION_UNAVAILABLE."""
+    row = service._locked_attempt(db, account, attempt_id)
+    if row.state != "confirming":
+        return None
+    # Written without begin_action, so what it checks first is checked here: the activity's end,
+    # and that the student may still talk.
+    service.ensure_available(db, account, attempt_id, "talk_more", at)
+    a = service._state(row)
+    service._store(row, machine.withdraw_viewpoint(a, a.current.summary_digest or ""))
+    view: dict[str, Any] = service._attempt_view(db, row, at)
+    return view
+
+
+def keep_words(
+    db: Any, account: Account, attempt_id: str, said: str, at: float
+) -> dict[str, Any] | None:
+    """An attempt waiting for 再試一次, or for a turn started elsewhere (再試一次 under way, another
+    tab), takes no further message: a sentence already said is kept with the others and the next
+    tutor call reads it. Returns the view then, or None when the attempt is not waiting."""
+    row = service._locked_attempt(db, account, attempt_id)
+    if row.state not in ("tutor_unavailable", "awaiting_tutor"):
+        return None
+    service._refuse_if_ended(db, row, at)
+    meta = {service.KEPT: True}
+    service._add_message(db, row, "student", said, meta=meta, locale=locale_of(account))
+    view: dict[str, Any] = service._attempt_view(db, row, at)
+    return view
+
+
+def _add_reply(db: Any, row: Any, heard: str, *args: Any, **kwargs: Any) -> str | None:
+    """What the student heard of a reply, as a tutor message; none when it was talked over before
+    any of its text came."""
+    if not heard.strip():
+        return None
+    service._add_message(db, row, "tutor", heard, *args, **kwargs)
+    return str(_latest(db, row, "tutor").id)
 
 
 async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceStep:
     """The tutor call and the voice model's reply run together; then Tx2.
 
     ``heard`` resolves to the transcript of what the voice model said to the student.
+    ``prepared["moved_on"]``, when given, says whether the student has already said more.
     """
     if "view" in prepared:
         await heard
@@ -119,44 +170,51 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
     tutor = service._call_tutor(prepared, unshown=("reply_text",))
     called, heard_text = await asyncio.gather(tutor, heard)
     placing: dict[str, Any] | None = None
+    reply_id: str | None = None
+    moved_on = prepared.get("moved_on") or (lambda: False)
     with transaction() as db:
         account = db.get(Account, prepared["account_id"])
         row = service._locked_attempt(db, account, prepared["attempt_id"])
         a = service._state(row)
         key = prepared["key"]
-        if called is None and not heard_text.strip():
+        # 再試一次 would answer a sentence the student has already gone on from.
+        if called is None and not heard_text.strip() and not moved_on():
             new = machine.tutor_failed(a, key, "tutor_unavailable")
         elif called is None or called[1]:
             # Pulled back, or the tutor failed after the student already heard Socrates: what was
             # heard is kept, and nothing the tutor reported is used.
             new = machine.apply_pulled_back_turn(a, key)
-            if new is not None:
-                service._add_message(db, row, "tutor", heard_text)
+            if new is not None and (called is not None or heard_text.strip()):
+                reply_id = _add_reply(db, row, heard_text)
         else:
             turn = called[0]
             new = service._apply_cited_turn(
                 a, key, turn, prepared["message_texts"], prepared["reason_ids"]
             )
             if new is not None:
-                service._add_message(
+                reply_id = _add_reply(
                     db,
                     row,
-                    "tutor",
                     heard_text,
                     turn.observations.model_dump(),
                     meta={"move": turn.move},
                 )
                 # Same as a typed turn: the flags go on the student's message and a stated
                 # position is placed in the stance space.
-                service._keep_flags(db, row, turn)
+                service._keep_flags(db, row, turn, prepared["message_texts"])
                 placing = service._prepare_stance(db, row, new, turn, account, prepared["bindings"])
+        if called is None or called[1]:
+            said_id = list(prepared["message_texts"].values())[-1][0]
+            _judge_on_its_own(db.get(SoloMessage, said_id))
         if new is not None:
             service._store(row, new)
         view = service._attempt_view(db, row, service.now())
         found = point_of(db, account, prepared["attempt_id"], service.now())
-        step = VoiceStep(view=view, say=found.expected if found is not None else None)
+        say = found.expected if found is not None else None
+        step = VoiceStep(view=view, say=say, reply_id=reply_id)
     if placing is not None:
         _place_later(placing)
+    service.judge_kept_later(row.id)
     return step
 
 
@@ -168,6 +226,16 @@ def give_up_turn(db: Any, account: Account, attempt_id: str, key: str) -> None:
     new = machine.tutor_failed(service._state(row), key, "tutor_unavailable")
     if new is not None:
         service._store(row, new)
+        # The turn's sentence: any stored after it was only kept, and is marked so already.
+        said = [m for m in service._messages(db, row.id) if m.role == "student"]
+        _judge_on_its_own([m for m in said if not (m.meta or {}).get(service.KEPT)][-1])
+
+
+def _judge_on_its_own(message: Any) -> None:
+    """No turn's flags will cover this sentence: it is judged as a kept one is
+    (service.judge_kept_later), unless it has flags by then."""
+    if message.flags is None:
+        message.meta = {**(message.meta or {}), service.KEPT: True}
 
 
 # Placements run beside the conversation, as a typed turn's run after its reply is shown: the
@@ -214,14 +282,18 @@ def point_of(db: Any, account: Account, attempt_id: str, at: float) -> Point | N
     return None
 
 
-def _note(db: Any, row: Any, audit: dict[str, Any]) -> None:
-    """The judgment is kept on the student's answer: why it counted (or not) stays readable."""
-    last = db.scalar(
+def _latest(db: Any, row: Any, role: str) -> Any:
+    return db.scalar(
         select(SoloMessage)
-        .where(SoloMessage.attempt_id == row.id, SoloMessage.role == "student")
+        .where(SoloMessage.attempt_id == row.id, SoloMessage.role == role)
         .order_by(SoloMessage.seq.desc())
         .limit(1)
     )
+
+
+def _note(db: Any, row: Any, audit: dict[str, Any]) -> None:
+    """The judgment is kept on the student's answer: why it counted (or not) stays readable."""
+    last = _latest(db, row, "student")
     if last is not None:
         last.meta = {**(last.meta or {}), "voice_confirmation": audit}
         db.flush()
@@ -237,27 +309,21 @@ def keep_limit_readout(
     service._refuse_if_ended(db, row, at)  # #212: nothing is written once the activity has ended
     now = point_of(db, account, attempt_id, at)
     if now is not None and now.kind == point.kind and now.digest == point.digest:
-        service._add_message(db, row, "tutor", heard)
+        _add_reply(db, row, heard)
     view: dict[str, Any] = service._attempt_view(db, row, at)
     return view
 
 
 def cut_reply(
-    db: Any, account: Account, attempt_id: str, stored: str, cut: str
+    db: Any, account: Account, attempt_id: str, message_id: str, cut: str
 ) -> dict[str, Any] | None:
-    """The student talked over Socrates' last message after it was stored: it becomes the part they
-    heard (``cut``). Only that message, and only while it is still the last of Socrates' and still
-    reads ``stored``; otherwise nothing changes and None is returned."""
+    """The student talked over a reply of Socrates' after it was stored: it becomes the part they
+    heard (``cut``). Only that message; None when it is not this attempt's."""
     row = service._locked_attempt(db, account, attempt_id)
-    last = db.scalar(
-        select(SoloMessage)
-        .where(SoloMessage.attempt_id == row.id, SoloMessage.role == "tutor")
-        .order_by(SoloMessage.seq.desc())
-        .limit(1)
-    )
-    if last is None or last.text != stored:
+    message = db.get(SoloMessage, message_id)
+    if message is None or message.attempt_id != row.id or message.role != "tutor":
         return None
-    last.text = cut
+    message.text = cut
     db.flush()
     view: dict[str, Any] = service._attempt_view(db, row, service.now())
     return view
@@ -304,7 +370,7 @@ def answer(
     # #212: 再問一次／再讀一次 write without begin_action, so they check the end here like it does.
     service._refuse_if_ended(db, row, at)
     # What the student heard is stored as said, as typing stores the tutor's reply.
-    service._add_message(db, row, "tutor", kept(heard, cut))
+    _add_reply(db, row, kept(heard, cut))
     if step in ("ask_again", "read_again"):
         service._add_message(db, row, "student", said, meta={"voice_confirmation": audit})
         again = (

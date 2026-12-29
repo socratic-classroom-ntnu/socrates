@@ -6,6 +6,7 @@ const common: Shape<typeof zhHant> = {
   loading: 'Loading…',
   close: 'Close',
   translation: { original: 'Original', ai: 'Machine translation', edited: 'Translation', originalName: 'Original: {{name}}', showOriginal: 'Show original', showTranslation: 'Show translation' },
+  reread: { loading: 'Getting the latest…', failed: 'Couldn’t get the latest, so this is what was read last time. {{reason}}', retry: 'Retry' },
   copied: 'Copied',
   copyFailed: 'Couldn\'t copy',
   staleLanguage: { message: 'Some text is still in the previous language.', retry: 'Try again' },
@@ -20,6 +21,15 @@ const common: Shape<typeof zhHant> = {
   },
   select: {
     searching: 'Searching…',
+  },
+  modelSelect: {
+    recommended: 'Recommended models',
+    effort: 'Thinking effort',
+    effortValue: 'Thinking effort: {{level}}',
+    notAdjustable: 'This model’s thinking effort can’t be changed',
+    levels: { low: 'Low', medium: 'Medium', high: 'High' },
+    levelNotes: { low: 'Faster, cheaper replies', medium: 'Balances speed and quality (default)', high: 'Thinks longer, costs more' },
+    notes: { balanced: 'Balanced', fastest: 'Fastest and cheapest', strongest: 'Most capable', google: 'Google' },
   },
   password: {
     show: 'Show password',

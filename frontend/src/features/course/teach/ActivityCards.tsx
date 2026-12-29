@@ -7,6 +7,7 @@ import { Dialog } from '../../../components/Dialog'
 import { Menu, type MenuItem } from '../../../components/Menu'
 import { errorCode, errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { nextChange } from '../../../shared/useReloadAt'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink, Chip, ChipGroup, FormError, iconButtonClass, StatusPill } from '../../../ui'
@@ -14,6 +15,7 @@ import { OriginalName, shownTitle } from '../reading'
 import { ActivityCardStats } from './ActivityCardStats'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
 import { InviteDialog } from './InviteDialog'
+import { prefetchActivityPage } from './prefetchActivityPage'
 import { NoReasonsNote } from './NoReasonsNote'
 import { dismissPublishing, isRunning, publishActivity, type Publishing, retryReasons, usePublishing } from './publishActivity'
 
@@ -130,7 +132,7 @@ export function ActivityCards({
   }
 
   async function busyWith(card: Card, work: () => Promise<void>) {
-    if (workingRef.current.has(card.id)) return
+    if (list.stale || workingRef.current.has(card.id)) return
     workingRef.current.add(card.id)
     setWorking(new Set(workingRef.current))
     setNotice(null)
@@ -201,12 +203,17 @@ export function ActivityCards({
           onClick={() => setParams(key === 'all' ? {} : { filter: key }, { replace: true })}
         >{t(`cards.filters.${key}`)} {count}</Chip>)}
       </ChipGroup>
+      {/* 讀取中的那句放在這一列裡：新的回來、它消失時，下面的卡片不跳動 */}
+      {list.stale && !list.error && <RereadNotice error={null} retry={list.reload} />}
       {canCreate && <NewActivityLink courseId={courseId} />}
     </div>
+    {/* 上次讀到的卡片先給看；狀態可能變了，新的回來前只能點進頁面，不能動它 */}
+    {Boolean(list.stale && list.error) && <RereadNotice error={list.error} retry={list.reload} />}
     {notice && <FormError role="alert">{notice}</FormError>}
     {shown.length === 0 && <p className="activity-cards__none">{t('cards.noMatch')}</p>}
     <div className="activity-cards__list">
-      {shown.map(card => <article key={card.id} className={`activity-card activity-card--${card.status}`}>
+      {shown.map(card => <article key={card.id} className={`activity-card activity-card--${card.status}`}
+        onPointerEnter={() => prefetchActivityPage(card.id)} onPointerDown={() => prefetchActivityPage(card.id)} onFocus={() => prefetchActivityPage(card.id)}>
         <div className="activity-card__main">
           <div className="activity-card__head">
             <h3><Link className="activity-card__link" to={`/teach/activities/${card.id}`} onClick={ignoreSecondClick}>{shownTitle(card)}</Link></h3>
@@ -216,11 +223,11 @@ export function ActivityCards({
           <span className="activity-card__meta">{meta(card)}</span>
         </div>
         <div className="activity-card__side">
-          <ActivityCardStats activityId={card.id} status={card.status} />
+          <ActivityCardStats enrolled={card.enrolled} started={card.started} done={card.done} />
         </div>
         <div className="activity-card__actions">
           {card.status === 'scheduled' && card.available_actions.includes('start_now') &&
-            <Button variant="dark" disabled={busy(card)} onClick={() => void transition(card, 'start_now')}>{t('cards.start')}</Button>}
+            <Button variant="dark" disabled={list.stale || busy(card)} onClick={() => void transition(card, 'start_now')}>{t('cards.start')}</Button>}
           {publishing.get(card.id)?.step === 'writing' && <span className="activity-card__preparing" role="status">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9" /></svg>
             {t('cards.preparing')}
@@ -231,7 +238,7 @@ export function ActivityCards({
             items={menuItems(card)}
             align="end"
             triggerClassName={iconButtonClass('quiet')}
-            disabled={busy(card)}
+            disabled={list.stale || busy(card)}
           />
         </div>
       </article>)}

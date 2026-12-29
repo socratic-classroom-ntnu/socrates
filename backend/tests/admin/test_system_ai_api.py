@@ -96,6 +96,8 @@ def test_nothing_set_up_yet(client, admin):
         "model": None,
         "base_url": None,
         "key_last4": None,
+        "effort": None,
+        "effort_adjustable": False,
         "updated_at": None,
         "updated_by": None,
         "fallback_enabled": False,
@@ -468,18 +470,21 @@ def test_models_are_listed_with_names_providers_and_free_marks(client, admin, li
                 "name": "Claude Haiku 5.5",
                 "provider": "anthropic",
                 "free": False,
+                "effort_adjustable": False,
             },
             {
                 "id": "meta-llama/llama-4:free",
                 "name": "Llama 4 (free)",
                 "provider": "meta-llama",
                 "free": True,
+                "effort_adjustable": False,
             },
             {
                 "id": "openrouter/free",
                 "name": "Free Models Router",
                 "provider": "openrouter",
                 "free": True,
+                "effort_adjustable": False,
             },
         ]
     }
@@ -495,7 +500,13 @@ def test_other_services_have_no_provider_or_free_mark(client, admin, listed):
     response = client.post(MODELS_PATH, json={"adapter": "anthropic", "api_key": "sk-ant-key-0001"})
     assert response.json() == {
         "models": [
-            {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5", "provider": None, "free": False}
+            {
+                "id": "claude-haiku-5-5",
+                "name": "Claude Haiku 5.5",
+                "provider": None,
+                "free": False,
+                "effort_adjustable": False,
+            }
         ]
     }
 

@@ -11,6 +11,7 @@ lives in attempt_machine.py.
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 import unicodedata
 from dataclasses import asdict, fields, replace
@@ -700,7 +701,7 @@ def _student_locale(account: Account) -> str:
 
 
 def _tutor_context(
-    db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn, locale: str
+    db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn, locale: str, upto=None
 ) -> tuple[dict, dict]:
     """Only this scenario's text, this student's answer and this scenario's dialogue; and the
     student's messages by the ref the summary quotes them with.
@@ -710,6 +711,7 @@ def _tutor_context(
     """
     progress = a.progress[pending.scenario_index]
     messages = [m for m in _messages(db, row.id) if m.scenario_index == pending.scenario_index]
+    messages = [m for m in messages if upto is None or m.seq <= upto]
     said = [m for m in messages if m.role == "student"]
     refs = {f"m{number}": m for number, m in enumerate(said, start=1)}
     content = _content(db, row)
@@ -1199,7 +1201,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
                     turn.observations.model_dump(),
                     meta={"move": turn.move},
                 )
-                _keep_flags(db, row, turn)
+                _keep_flags(db, row, turn, prepared["message_texts"])
                 placing = _prepare_stance(db, row, new, turn, account, prepared["bindings"])
         if new is not None:
             _store(row, new)
@@ -1209,19 +1211,88 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
             defer(placing)
         else:
             await write_stance(placing)
+    if called is not None:
+        judge_kept_later(row.id)
     return view
 
 
-def _keep_flags(db, row: SoloAttempt, turn: SoloTutorTurn | SoloAfterSummaryTurn) -> None:
-    """The flags judge the student's latest message, so they are kept on that message."""
-    latest = db.scalar(
-        select(SoloMessage)
-        .where(SoloMessage.attempt_id == row.id, SoloMessage.role == "student")
-        .order_by(SoloMessage.seq.desc())
-        .limit(1)
+def _keep_flags(
+    db,
+    row: SoloAttempt,
+    turn: SoloTutorTurn | SoloAfterSummaryTurn,
+    texts: dict[str, tuple[str, str]] | None = None,
+) -> None:
+    """The flags judge the latest student message the tutor was given (``texts``), so they are kept
+    on that message: voice may have kept another sentence while the tutor was being called."""
+    query = select(SoloMessage).where(
+        SoloMessage.attempt_id == row.id, SoloMessage.role == "student"
     )
-    if latest is not None:
+    if texts:
+        query = query.where(SoloMessage.id == list(texts.values())[-1][0])
+    latest = db.scalar(query.order_by(SoloMessage.seq.desc()).limit(1))
+    # judge_kept may have been here first: a sentence is judged once, and its marks stay.
+    if latest is not None and latest.flags is None:
         latest.flags = turn.flags.model_dump()
+
+
+# A turn's flags judge only its latest sentence. Those voice only kept (voice_turns.keep_words), or
+# whose spoken turn failed, was pulled back or was given up, are each judged here, on the dialogue
+# up to the sentence.
+KEPT = "voice_kept"
+_judging: dict[str, asyncio.Task[None]] = {}  # by attempt id, one at a time
+
+
+def judge_kept_later(attempt_id: str) -> None:
+    if attempt_id not in _judging:
+        task = asyncio.get_running_loop().create_task(_judge_kept(attempt_id))
+        _judging[attempt_id] = task
+        task.add_done_callback(lambda _: _judging.pop(attempt_id, None))
+
+
+async def _judge_kept(attempt_id: str) -> None:
+    """Only the flags are used. A failed or pulled-back call leaves the sentence unflagged for
+    the next time."""
+    try:
+        tried: set[str] = set()
+        while (found := _next_kept(attempt_id, tried)) is not None:
+            message_id, prepared = found
+            tried.add(message_id)
+            called = await _call_tutor(prepared, unshown=("reply_text",))
+            if called is not None and not called[1]:
+                with transaction() as db:
+                    message = db.get(SoloMessage, message_id)
+                    if message is not None and message.flags is None:
+                        message.flags = called[0].flags.model_dump()
+    except Exception as failed:  # noqa: BLE001 — the type only: a database error carries the words
+        logging.getLogger(__name__).warning("kept flags failed: %s", type(failed).__name__)
+
+
+def _next_kept(attempt_id: str, tried: set[str]) -> tuple[str, dict] | None:
+    with transaction() as db:
+        for m in _messages(db, attempt_id):
+            if m.flags is None and (m.meta or {}).get(KEPT) and m.id not in tried:
+                break
+        else:
+            return None
+        row = db.get(SoloAttempt, attempt_id)
+        account = db.get(Account, row.account_id)
+        course = db.get(Course, db.get(Activity, row.activity_id).course_id)
+        bindings = course_bindings(db, course, ROLE)
+        if not bindings:
+            return None
+        a = _state(row)
+        pending = machine.PendingTurn("", m.scenario_index, a.progress[m.scenario_index].turn_index)
+        context, texts = _tutor_context(db, row, a, pending, _student_locale(account), m.seq)
+        messages, schema, _ = compile_program(db, PROGRAM, context)
+        return m.id, {
+            "attempt_id": attempt_id,
+            "account_id": account.id,
+            "bindings": bindings,
+            "messages": messages,
+            "schema": schema,
+            "context": context,
+            "message_texts": texts,
+        }
 
 
 # ---- placing a stated position in the stance space (Ken 2) -----------------------------------

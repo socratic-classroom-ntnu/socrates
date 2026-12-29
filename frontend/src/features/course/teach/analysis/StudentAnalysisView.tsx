@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { RereadNotice } from '../../../../shared/RereadNotice'
 import { errorMessage } from '../../../../i18n/errors'
 import { useT } from '../../../../i18n/useT'
 import { Button, FormError } from '../../../../ui'
@@ -32,7 +33,7 @@ export function StudentAnalysisView({ activityId, student, name, scenarios, fact
   const { t } = useT('teach')
   const started = student.overall !== 'not_started'
   const path = `/solo/activities/${activityId}/students/${student.enrollment_id}/attempt`
-  const transcript = useLocalizedResource<Transcript>(started ? `${path}?scope=analysis` : null)
+  const transcript = useLocalizedResource<Transcript>(started ? `${path}?scope=analysis` : null, { keep: true })
   const [focus, setFocus] = useState<Focus | null>(null)
   const chat = useRef<ChatHandle>(null)
   const tabs = TABS.filter(key => hasStances || key !== 'factors')
@@ -70,6 +71,8 @@ export function StudentAnalysisView({ activityId, student, name, scenarios, fact
         <span className={styles.status}>{t(status)}</span>
       </div>
     </div>
+
+    {transcript.stale && <RereadNotice error={transcript.error} retry={transcript.reload} />}
 
     {attempt && state && <TranslationBar path={path} scope="analysis" state={state} translated={labels.translated || anyReady(items) || (tab === 'dialogue' && readTranslatedScenario(attempt, state.locale))} pending={labels.pending || anyPending(items)} original={original} onOriginal={onOriginal}
       reload={() => Promise.all([transcript.reload(), reloadLabels()])} />}

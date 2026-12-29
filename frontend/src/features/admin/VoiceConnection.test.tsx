@@ -28,7 +28,7 @@ const models = listVoiceAIModels as jest.Mock
 const me = { id: 'a-1', username: 'wang', kind: 'registered', verified: true, is_admin: true, account_role: 'teacher' }
 
 const system: SystemAIView = {
-  configured: true, adapter: 'openrouter', model: 'anthropic/claude-haiku-5.5', base_url: null, key_last4: '7K2M',
+  configured: true, adapter: 'openrouter', model: 'anthropic/claude-haiku-5.5', base_url: null, effort: 'medium', effort_adjustable: true, key_last4: '7K2M',
   updated_at: 1_763_533_920, updated_by: { kind: 'admin', name: 'Fizzy' }, fallback_enabled: false,
 }
 const lists = {

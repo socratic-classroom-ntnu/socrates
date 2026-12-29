@@ -44,6 +44,7 @@ export function Dialog({ title, eyebrow, onClose, children, footer, description,
   const close = useRef(onClose)
   const [order] = useState(() => ++sequence)
   // A bottom sheet sits on what is visible: above an iPhone keyboard rather than behind it.
+  // Only the panel moves; the backdrop always covers the whole screen.
   const visible = useVisualViewport(placement === 'bottom')
   close.current = locked ? () => {} : onClose
 
@@ -81,8 +82,8 @@ export function Dialog({ title, eyebrow, onClose, children, footer, description,
   }, [order])
 
   return <div
-    className={`dialog dialog--${placement}`}
-    style={visible ? { top: visible.top, bottom: 'auto', height: visible.height } : undefined}
+    className={`dialog dialog--${placement}${visible ? ' dialog--above-keyboard' : ''}`}
+    style={visible ? { gridTemplateRows: `${visible.top}px ${visible.height}px` } : undefined}
     onMouseDown={event => {
       if (event.target !== event.currentTarget) return
       // The press would move the focus to <body>, outside the dialog.

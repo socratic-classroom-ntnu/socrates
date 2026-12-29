@@ -37,7 +37,7 @@ RULES_DIR = Path("skills/classroom/iron-rules")
 ROUTER = RULES_DIR / "ROUTER.json"
 PROGRAMS_PATH = Path("prompts/classroom/programs.json")
 # 不經過 programs.json 的呼叫點（其他觀點建議）也要有路由。
-DIRECT_ROLES = ("other_suggestion", "connection_probe")
+DIRECT_ROLES = ("other_suggestion", "connection_probe", "solo_voice")
 KNOWN_CHECKS = frozenset(
     {"screen_input", "no_leak", "pull_back", "language", "script", "citations"}
 )

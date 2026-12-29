@@ -16,6 +16,7 @@ from app.modules.course_management.contracts import ActivityTimes, status
 from app.modules.course_management.repositories import Course, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.platform.errors import DomainError
+from app.modules.solo_activity.card_stats import students_of
 from app.modules.solo_activity.guest_records import student_kinds
 from app.modules.solo_activity.metrics import MARKS, Answer, dialogue_metrics
 from app.modules.solo_activity.practice_records import first_student_times
@@ -176,7 +177,7 @@ def progress_view(db, account: Account, activity_id: str, at: float) -> dict:
     enrolled = list(
         db.scalars(
             select(Enrollment)
-            .where(Enrollment.course_id == course.id, Enrollment.account_id != course.owner_id)
+            .where(*students_of(course.id, course.owner_id))
             .order_by(Enrollment.created_at, Enrollment.id)
         )
     )

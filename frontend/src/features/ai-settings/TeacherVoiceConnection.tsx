@@ -177,7 +177,7 @@ export function TeacherVoiceConnection() {
   const modelList: ModelList = modelsState === 'loading'
     ? { state: 'loading' }
     : modelsState === 'loaded' || modelsState === 'empty'
-        ? { state: 'ready', models: models.map(model => ({ ...model, provider: SERVICE[draft?.adapter ?? 'gemini'], free: false })) }
+        ? { state: 'ready', models: models.map(model => ({ ...model, provider: SERVICE[draft?.adapter ?? 'gemini'], free: false, effort_adjustable: false })) }
         : { state: 'idle' }
   const modeCards = <RadioCards<'system' | 'own'>
     className={styles.modes}

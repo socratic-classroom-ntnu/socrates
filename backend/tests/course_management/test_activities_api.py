@@ -84,7 +84,8 @@ def test_draft_hidden_from_students(client):
     "broken",
     [
         {"title": ""},
-        {"title": "x" * 41},
+        {"title": "字" * 41},  # Chinese: 40
+        {"title": "x" * 101},  # anything else: 100
         {"scenario": ""},
         {"scenario": None},
         {"scenario": "字" * 301},  # Chinese: 300
@@ -556,7 +557,8 @@ def test_activity_cards_batch_load_revisions_in_constant_queries(client):
         finally:
             event.remove(engine, "before_cursor_execute", before_exec)
 
-    assert teacher_queries == 2
+    # Activities and revisions, then the open cards' enrolled and started/done.
+    assert teacher_queries == 4
     # The third is the titles in the reader's language, one query for the whole list.
     assert student_queries == 3
     assert len(teacher_list) == 9

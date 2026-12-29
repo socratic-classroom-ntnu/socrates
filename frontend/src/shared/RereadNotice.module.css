@@ -1,0 +1,6 @@
+/* 重讀中：浮在畫面下方，不佔版面、不擋點擊 */
+.loading {
+  position: fixed; left: 50%; bottom: calc(var(--reread-bottom, 12px) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 35;
+  margin: 0; padding: 4px 12px; white-space: nowrap; pointer-events: none; font-size: 13px;
+  border: 1px solid var(--ui-color-line); border-radius: 999px; background: var(--ui-color-panel); color: var(--ui-color-muted);
+}

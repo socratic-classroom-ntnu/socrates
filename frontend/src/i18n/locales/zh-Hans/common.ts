@@ -6,6 +6,7 @@ const common: Shape<typeof zhHant> = {
   loading: '加载中…',
   close: '关闭',
   translation: { original: '原文', ai: '机器翻译', edited: '翻译', originalName: '原文：{{name}}', showOriginal: '看原文', showTranslation: '看译文' },
+  reread: { loading: '正在读取最新内容…', failed: '读不到最新内容，画面上是上次读到的。{{reason}}', retry: '重试' },
   copied: '已复制',
   copyFailed: '无法复制',
   staleLanguage: { message: '有些内容还没换成新的语言。', retry: '再试一次' },
@@ -20,6 +21,15 @@ const common: Shape<typeof zhHant> = {
   },
   select: {
     searching: '搜索中…',
+  },
+  modelSelect: {
+    recommended: '推荐模型',
+    effort: '思考强度',
+    effortValue: '思考强度：{{level}}',
+    notAdjustable: '这个模型不能调思考强度',
+    levels: { low: '低', medium: '中', high: '高' },
+    levelNotes: { low: '回复较快、较省', medium: '速度和质量平衡（默认）', high: '想得较久、较贵' },
+    notes: { balanced: '均衡', fastest: '最快、最省', strongest: '能力最强', google: 'Google' },
   },
   password: {
     show: '显示密码',

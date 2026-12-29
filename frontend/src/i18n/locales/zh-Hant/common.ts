@@ -3,6 +3,7 @@ export default {
   loading: '載入中…',
   close: '關閉',
   translation: { original: '原文', ai: '機器翻譯', edited: '翻譯', originalName: '原文：{{name}}', showOriginal: '看原文', showTranslation: '看譯文' },
+  reread: { loading: '正在讀取最新內容…', failed: '讀不到最新內容，畫面上是上次讀到的。{{reason}}', retry: '重試' },
   copied: '已複製',
   copyFailed: '無法複製',
   staleLanguage: { message: '有些內容還沒換成新的語言。', retry: '再試一次' },
@@ -17,6 +18,15 @@ export default {
   },
   select: {
     searching: '搜尋中…',
+  },
+  modelSelect: {
+    recommended: '推薦模型',
+    effort: '思考強度',
+    effortValue: '思考強度：{{level}}',
+    notAdjustable: '這個模型不能調思考強度',
+    levels: { low: '低', medium: '中', high: '高' },
+    levelNotes: { low: '回覆較快、較省', medium: '速度和品質平衡（預設）', high: '想得較久、較貴' },
+    notes: { balanced: '均衡', fastest: '最快、最省', strongest: '能力最強', google: 'Google' },
   },
   password: {
     show: '顯示密碼',

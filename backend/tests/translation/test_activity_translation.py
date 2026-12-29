@@ -268,6 +268,15 @@ def test_a_translation_past_the_hard_limit_fails_and_a_long_one_is_flagged(clien
     assert too_long.status_code == 422
 
 
+@pytest.mark.parametrize(
+    ("locale", "length", "flagged"),
+    [("en", 100, False), ("en", 101, True), ("es", 100, False), ("es", 101, True)]
+    + [("zh-Hans", 80, False), ("zh-Hans", 81, True)],
+)
+def test_a_translated_title_is_flagged_past_100_and_in_chinese_past_80(locale, length, flagged):
+    assert translations.over_usual("title", "t" * length, locale) is flagged
+
+
 def test_a_title_of_eighteen_characters_keeps_its_longer_spanish_one(client, ai):
     long_title = (
         "Cuando un coche autónomo solo puede elegir entre dos opciones, ¿a quién protege primero?"

@@ -2,9 +2,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Dialog } from '../../components/Dialog'
 import { Menu } from '../../components/Menu'
+import { keepResource, resourceGeneration, resourceOwner } from '../../contract/resourceCache'
+import { useResource } from '../../contract/useResource'
+import { RereadNotice } from '../../shared/RereadNotice'
 import { ApiError, deleteSystemAI, getSystemAI, getVoiceAI, listSystemAIModels, saveSystemAI, testSystemAI, type SystemAIInput, type SystemAIModelsInput, type SystemAIView, type VoiceAIView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { Button, describedBy, Field, FieldError, FieldHint, FormError, iconButtonClass, Select } from '../../ui'
+import { Button, defaultEffort, describedBy, effortAdjustable, Field, FieldError, FieldHint, FormError, iconButtonClass, Select, useEffortText, type Effort } from '../../ui'
 import styles from './Admin.module.css'
 import { adminTime } from './adminTime'
 import { keyFieldType, NOT_A_LOGIN } from './keyField'
@@ -45,16 +48,16 @@ const FIELD_OF: Record<string, FieldName> = {
 }
 const KNOWN = new Set([...Object.keys(FIELD_OF), 'SYSTEM_AI_TIMEOUT', 'SYSTEM_AI_UNREACHABLE', 'SYSTEM_AI_CHANGED'])
 
-type Form = { adapter: string; model: string; apiKey: string; baseUrl: string }
+type Form = { adapter: string; model: string; apiKey: string; baseUrl: string; effort: Effort }
 type Result = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; model: string } | { state: 'failed'; code: string }
 
 function formOf(view: SystemAIView | null): Form {
-  return { adapter: view?.adapter ?? 'openrouter', model: view?.model ?? '', apiKey: '', baseUrl: view?.base_url ?? '' }
+  return { adapter: view?.adapter ?? 'openrouter', model: view?.model ?? '', apiKey: '', baseUrl: view?.base_url ?? '', effort: view?.effort ?? defaultEffort }
 }
 
 /** A blank key stays out of the request: the backend keeps the saved one (spec P32). */
 function bodyOf(form: Form): SystemAIInput {
-  const body: SystemAIInput = { adapter: form.adapter, model: form.model.trim() }
+  const body: SystemAIInput = { adapter: form.adapter, model: form.model.trim(), effort: form.effort }
   if (form.apiKey.trim()) body.api_key = form.apiKey.trim()
   if (form.adapter === COMPATIBLE) body.base_url = form.baseUrl.trim()
   return body
@@ -75,45 +78,69 @@ function codeOf(failure: unknown): string {
   return KNOWN.has(code) ? code : 'generic'
 }
 
+/**
+ * Shows what was read last while it is read again (`stale`: nothing that writes may be used yet).
+ * What a write answers replaces it, on screen and in memory. No key is in these views, only its last 4.
+ */
+function useConnection<T>(path: string, read: () => Promise<T>, onError: OnError) {
+  const resource = useResource<T>(path, { keep: true, read })
+  const [written, setWritten] = useState<T | null>(null)
+  // An answer that arrives after the account changed is not kept.
+  const [owner] = useState(resourceOwner)
+  const { error } = resource
+  useEffect(() => { if (error) onError(error) }, [error, onError])
+  return {
+    view: written ?? resource.data,
+    stale: written === null && Boolean(resource.stale),
+    error,
+    reload: resource.reload,
+    write(next: T) {
+      if (owner === resourceOwner()) keepResource(path, next, resourceGeneration())
+      setWritten(() => next)
+    },
+  }
+}
+
 /** 後台「系統 AI」分頁（Figma AD9、AD9b、AD9c、AD9d；後台 spec P31–P34）。 */
 export function SystemAITab({ onError }: { onError: OnError }) {
   const { t } = useT('admin')
-  const [view, setView] = useState<SystemAIView | null>(null)
-  const [loadFailed, setLoadFailed] = useState(false)
+  const system = useConnection('/admin/system-ai', getSystemAI, onError)
+  const voiceAI = useConnection('/admin/voice-ai', getVoiceAI, onError)
   const [editing, setEditing] = useState(false)
-  const [voice, setVoice] = useState<VoiceAIView | null>(null)
-  const [voiceFailed, setVoiceFailed] = useState(false)
-  useEffect(() => {
-    void getSystemAI().then(setView).catch((failure: unknown) => { setLoadFailed(true); onError(failure) })
-    void getVoiceAI().then(setVoice).catch((failure: unknown) => { setVoiceFailed(true); onError(failure) })
-  }, [onError])
+  const { view, stale } = system
+  const voice = voiceAI.view
 
-  if (loadFailed) return <FormError role="alert">{t('systemAI.loadFailed')}</FormError>
-  if (!view) return null
+  if (!view) return system.error ? <FormError role="alert">{t('systemAI.loadFailed')}</FormError> : null
   // The two connections are independent (後台 spec P42): the voice card shows whatever the
   // 系統 AI's state, and the 系統 AI form does not hide it.
-  const showForm = !view.configured || editing
+  // A form never starts from what was read on an earlier visit.
+  const showForm = view.configured ? editing : !stale
   return <>
+    {(stale || voiceAI.stale) && <RereadNotice
+      error={(stale && system.error) || (voiceAI.stale && voiceAI.error) || null}
+      retry={() => Promise.all([system.reload(), voiceAI.reload()])}
+    />}
     {showForm
       ? <ConnectionForm
         key={editing ? 'edit' : 'setup'}
         view={view}
         onCancel={view.configured ? () => setEditing(false) : undefined}
-        onSaved={next => { setView(next); setEditing(false) }}
-        onDeleted={next => { setView(next); setEditing(false) }}
+        onSaved={next => { system.write(next); setEditing(false) }}
+        onDeleted={next => { system.write(next); setEditing(false) }}
         onError={onError}
       />
-      : <Saved view={view} onReplace={() => setEditing(true)} />}
-    {voiceFailed && <FormError role="alert">{t('voiceAI.loadFailed')}</FormError>}
-    {voice && <VoiceConnection view={voice} onSaved={setVoice} onError={onError} />}
-    {!showForm && <Uses view={view} voice={voice} />}
-    {!showForm && <p className={styles.hint}>{t('systemAI.billing')}</p>}
+      : view.configured && <Saved view={view} stale={stale} onReplace={() => setEditing(true)} />}
+    {!voice && Boolean(voiceAI.error) && <FormError role="alert">{t('voiceAI.loadFailed')}</FormError>}
+    {voice && <VoiceConnection view={voice} stale={voiceAI.stale} onSaved={voiceAI.write} onError={onError} />}
+    {!showForm && view.configured && <Uses view={view} voice={voice} />}
+    {!showForm && view.configured && <p className={styles.hint}>{t('systemAI.billing')}</p>}
   </>
 }
 
-function Saved({ view, onReplace }: { view: SystemAIView; onReplace: () => void }) {
+function Saved({ view, stale, onReplace }: { view: SystemAIView; stale: boolean; onReplace: () => void }) {
   const { t, locale } = useT('admin')
   const serviceName = useServiceName()
+  const effort = useEffortText()(view.effort, view.effort_adjustable)
   const time = view.updated_at === null ? '' : adminTime(locale, view.updated_at)
   const by = view.updated_by
   return <section className={`${styles.card} ${styles.panel}`} aria-labelledby="system-ai-title">
@@ -122,11 +149,11 @@ function Saved({ view, onReplace }: { view: SystemAIView; onReplace: () => void 
           <h2 id="system-ai-title" className={styles.panelTitle}>{t('systemAI.title')}</h2>
           <p className={styles.panelLead}>{t('systemAI.lead')}</p>
         </div>
-        <Button variant="outline" onClick={onReplace}>{t('systemAI.replace')}</Button>
+        <Button variant="outline" disabled={stale} onClick={onReplace}>{t('systemAI.replace')}</Button>
       </div>
       <dl className={styles.facts}>
         <div><dt>{t('systemAI.service')}</dt><dd className={styles.factStrong}>{serviceName(view.adapter)}</dd></div>
-        <div><dt>{t('systemAI.model')}</dt><dd className={styles.mono}>{view.model}</dd></div>
+        <div><dt>{t('systemAI.model')}</dt><dd className={styles.mono}>{view.model}</dd>{effort && <dd className={styles.description}>{effort}</dd>}</div>
         <div><dt>{t('systemAI.key')}</dt><dd className={styles.mono}>{`•••• •••• ${view.key_last4 ?? ''}`}</dd></div>
       </dl>
       {by && <p className={styles.meta}>{by.kind === 'admin' ? t('systemAI.updatedBy', { name: by.name, time }) : t('systemAI.imported', { time })}</p>}
@@ -310,6 +337,11 @@ function ConnectionForm({ view, onCancel, onSaved, onDeleted, onError }: {
             service={service}
             disabled={!canList}
             invalid={Boolean(errorOn('model'))}
+            effort={{
+              value: form.effort,
+              adjustable: effortAdjustable(form.adapter, form.model, list.state === 'ready' ? list.models : [], view),
+              onChange: effort => edit('effort', effort),
+            }}
             describedBy={describedBy(errorOn('model') && 'system-ai-model-error', !canList && 'system-ai-model-hint')}
             onChange={modelId => edit('model', modelId)}
           />

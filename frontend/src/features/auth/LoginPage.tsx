@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../contract/classroomClient'
-import type { components } from '../../contract/classroomTypes'
 import { useAuth } from './AuthContext'
 import { useIsPhone } from '../../shared/useIsPhone'
+import { useFeatures } from '../../shared/publicConfig'
 import { joinTarget, safeNext } from '../../shared/next'
 import { JoinLayout } from './JoinLayout'
 import { errorCode, errorMessage } from '../../i18n/errors'
@@ -17,7 +17,6 @@ type Mode = 'login' | 'register' | 'forgot' | 'reset'
 type Note = { key: string } | { error: unknown } | null
 // 欄位錯誤存「描述」而不是句子：切換語言時會用新語言重新顯示
 type FieldIssue = Problem | { field: RegisterField; code: string }
-type DemoLogin = components['schemas']['DemoLoginView']
 
 const TAKEN: Record<string, Field> = { USERNAME_TAKEN: 'username', EMAIL_TAKEN: 'email' }
 const LINKS: Record<Mode, Mode[]> = {
@@ -33,13 +32,18 @@ function modeOf(params: URLSearchParams): Mode {
   return raw === 'register' || raw === 'forgot' ? raw : 'login'
 }
 
-export function LoginPage() {
+type Hooks = { onShown?(): void; onSubmitLogin?(): void; onSignedIn?(account: { account_role?: string; verified?: boolean; locale?: string | null }): void }
+
+/** `onShown`／`onSubmitLogin`／`onSignedIn`：路由層用來先下載登入後的頁面。 */
+export function LoginPage({ onShown, onSubmitLogin, onSignedIn }: Hooks = {}) {
+  useEffect(() => { onShown?.() }, [])
   const { t } = useT('auth')
   const { account, refresh, signIn } = useAuth()
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const mode = modeOf(params)
   const next = safeNext(params.get('next'))
-  const [name, setName] = useState(''), [email, setEmail] = useState(''), [password, setPassword] = useState('')
+  const [name, setName] = useState(''), [email, setEmail] = useState(params.get('email') ?? ''), [password, setPassword] = useState('')
   const [blocked, setBlocked] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<Note>(null)
@@ -58,15 +62,29 @@ export function LoginPage() {
   const { courseName, guestAllowed, restricted } = usePublicPreview(join)
   // Guests switched off: the name page found out at submit (closed), or the preview says so up front (restricted).
   const closed = params.get('closed') === '1'
-  const demo = useDemoLogin()
+  // 後端的 demo_login；沒有或讀不到都當作沒有
+  const { demoLogin: demo } = useFeatures()
 
   // 登入或註冊成功後 account 出現：已驗證回原網址，未驗證先到驗證頁（驗證完再回原網址）
-  if (account && mode !== 'reset') {
+  // 訪客也算有 account，但他可能是忘了舊帳號的密碼：忘記密碼的表單照樣給他看
+  const guest = account?.kind === 'guest'
+  if (account && mode !== 'reset' && !(guest && mode === 'forgot')) {
     const target = account.verified || account.kind === 'guest' ? next : '/verify?next=' + encodeURIComponent(next)
     return <Navigate to={target} replace />
   }
 
   function switchMode(target: Mode, keepNote: Note = null) {
+    // 訪客的登入與註冊是另外兩頁（會保留訪客紀錄），在這一頁切過去會被導回首頁
+    if (guest && (target === 'login' || target === 'register')) {
+      const query = new URLSearchParams()
+      if (target === 'login' && email.trim()) query.set('email', email.trim())
+      if (next !== '/') query.set('next', next)
+      const search = query.toString()
+      navigate((target === 'login' ? '/guest/login' : '/guest/register') + (search && '?' + search), {
+        replace: true, state: { passwordReset: mode === 'reset' && keepNote !== null },
+      })
+      return
+    }
     const nextParams = new URLSearchParams()
     if (target !== 'login') nextParams.set('mode', target)
     if (params.get('next')) nextParams.set('next', params.get('next'))
@@ -96,7 +114,12 @@ export function LoginPage() {
     setBusy(true)
     try {
       if (mode === 'login') {
-        signIn(await api('/auth/login', 'POST', { login: name, password }))
+        // 趁登入請求在路上先執行首頁的程式，登入完直接畫出來
+        onSubmitLogin?.()
+        const signedIn = await api('/auth/login', 'POST', { login: name, password })
+        signIn(signedIn)
+        // 要在 signIn 之後：換帳號會清掉記憶體快取，先抓的話剛送出的讀取全部作廢
+        onSignedIn?.(signedIn)
       } else if (mode === 'register') {
         const missingRole = studentOnly ? null : roleProblem(role)
         const problems = [...registerProblems({ username: name, email: email.trim(), password }), ...(missingRole ? [missingRole] : [])]
@@ -288,7 +311,7 @@ export function LoginPage() {
     </div>
   </JoinLayout>
 
-  return <AuthLayout>
+  return <AuthLayout className="auth-scene--login">
     <main className="auth-main">
       <section className="auth-board" aria-label={t('common:brand')}>
         <p className="auth-board__tagline">{t('hero.tagline')}</p>
@@ -316,17 +339,4 @@ function PersonIcon({ role }: { role: AccountRole }) {
   return <svg className={`auth-role__icon auth-role__icon--${role}`} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <circle cx="12" cy="7.5" r="3.5" /><path d="M4.5 21a7.5 7.5 0 0 1 15 0" />
   </svg>
-}
-
-/** 後端 /public-config 的 demo_login；沒有或讀不到都當作沒有。 */
-function useDemoLogin(): DemoLogin | null {
-  const [demo, setDemo] = useState<DemoLogin | null>(null)
-  useEffect(() => {
-    let live = true
-    Promise.resolve(api('/public-config'))
-      .then((config: { demo_login?: DemoLogin | null } | undefined) => { if (live) setDemo(config?.demo_login ?? null) })
-      .catch(() => {})
-    return () => { live = false }
-  }, [])
-  return demo
 }

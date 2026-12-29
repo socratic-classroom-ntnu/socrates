@@ -8,6 +8,10 @@ body{margin:0;background:radial-gradient(ellipse at 72% 0%,#51445c 0%,#292333 42
 .sc-home .quiet,.sc-classroom .quiet,.sc-auth .quiet{background:transparent;color:inherit;border:1px solid var(--sc-line)}
 .sc-home a,.sc-classroom a,.sc-auth a{color:inherit;text-decoration:none}
 .sc-home input,.sc-home textarea,.sc-home select,.sc-classroom input,.sc-classroom textarea,.sc-auth input{box-sizing:border-box;width:100%;font:inherit;border:1px solid var(--sc-line);border-radius:12px;background:#ffffff09;color:inherit;padding:13px 15px;outline-offset:3px}
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .sc-home input, .sc-home textarea, .sc-home select, .sc-classroom input, .sc-classroom textarea, .sc-auth input { font-size: 16px; }
+}
 .sc-home select option{background:var(--sc-plum)}
 .sc-home label,.sc-classroom label,.sc-auth label{display:grid;gap:7px;margin:15px 0;font-size:14px}
 .sc-home textarea,.sc-classroom textarea{min-height:105px;resize:vertical}

@@ -333,6 +333,66 @@ test('a teacher logs in, nothing is merged, and the panel says so (G24)', async 
   await waitFor(() => expect(where()).toBe('/'))
 })
 
+// ---- a guest who forgot the password of an account they already have -----------------------
+
+test('忘記密碼 shows a guest the form, with the email typed so far, instead of home', async () => {
+  const calls = serve(guest(), { 'POST /auth/forgot-password': { status: 'REQUEST_RECORDED', message: '' } })
+  openApp('/guest/login')
+  fireEvent.change(await screen.findByLabelText('使用者名稱或 Email'), { target: { value: 'ming@example.org' } })
+  fireEvent.click(screen.getByRole('link', { name: '忘記密碼' }))
+  expect(await screen.findByRole('heading', { name: '重設密碼' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Email')).toHaveValue('ming@example.org')
+  fireEvent.click(screen.getByRole('button', { name: /寄出重設信/ }))
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('如果這個 Email 有註冊過'))
+  expect(calls).toContainEqual({ key: 'POST /auth/forgot-password', body: { email: 'ming@example.org' } })
+})
+
+test.each([
+  ['回到登入', '/guest/login?next=%2Flearn%2Fcourses%2Fc-1', '登入並保留訪客紀錄'],
+  ['註冊', '/guest/register?next=%2Flearn%2Fcourses%2Fc-1', '註冊以保留紀錄'],
+])('from the forgot form %s takes a guest to the guest page, keeping the way back', async (button, url, title) => {
+  serve(guest())
+  openApp('/login?mode=forgot&next=%2Flearn%2Fcourses%2Fc-1')
+  // The account is read after the first paint; only then is this visitor known to be a guest.
+  await waitFor(() => expect(api).toHaveBeenCalledWith('/auth/me'))
+  await act(async () => {})
+  fireEvent.click(await screen.findByRole('button', { name: button }))
+  expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
+  expect(where()).toBe(url)
+})
+
+test('after resetting from the mail link a guest is back at the guest login, told to use the new password', async () => {
+  const calls = serve(guest(), { 'POST /auth/reset-password': { status: 'PASSWORD_RESET' } })
+  openApp('/?reset_token=tok-1')
+  await act(async () => {})
+  fireEvent.change(await screen.findByLabelText('新密碼'), { target: { value: 'Brand-new-pass-1' } })
+  fireEvent.click(screen.getByRole('button', { name: /設定新密碼/ }))
+  expect(await screen.findByRole('heading', { name: '登入並保留訪客紀錄' })).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('密碼已經更新，請用新密碼登入。')
+  expect(where()).toBe('/guest/login')
+  expect(calls).toContainEqual({ key: 'POST /auth/reset-password', body: { token: 'tok-1', password: 'Brand-new-pass-1' } })
+})
+
+test('a dead reset link leaves a guest a way to ask for a new mail', async () => {
+  serve(guest(), { 'POST /auth/reset-password': () => { throw new ApiError(400, 'AUTH_TOKEN_INVALID') } })
+  openApp('/login?mode=reset&token=old')
+  await act(async () => {})
+  fireEvent.change(await screen.findByLabelText('新密碼'), { target: { value: 'Brand-new-pass-1' } })
+  fireEvent.click(screen.getByRole('button', { name: /設定新密碼/ }))
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('這個連結已經失效'))
+  fireEvent.click(screen.getByRole('button', { name: '回到登入' }))
+  expect(await screen.findByRole('heading', { name: '登入並保留訪客紀錄' })).toBeInTheDocument()
+  expect(screen.queryByText('密碼已經更新，請用新密碼登入。')).toBeNull()
+  fireEvent.click(screen.getByRole('link', { name: '忘記密碼' }))
+  expect(await screen.findByRole('heading', { name: '重設密碼' })).toBeInTheDocument()
+})
+
+test('a guest opening the plain login page still goes on, as before', async () => {
+  serve(guest())
+  openApp('/login')
+  await waitFor(() => expect(where()).toBe('/'))
+})
+
 // ---- a guest scanning a course that does not take guests (G27, G28) -----------------------
 
 const coursePreview = { course_id: 'c-2', name: '哲學', teacher_name: '王', already_enrolled: false, default_display_name: '小-明', open_activity_title: null, allow_guest: false }

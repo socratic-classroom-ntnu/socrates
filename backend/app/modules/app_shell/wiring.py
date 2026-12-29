@@ -23,7 +23,7 @@ from app.modules.course_management.enrollment import (
     registered_enrollment_hooks,
 )
 from app.modules.course_management.account_records import HOOK as course_account_records
-from app.modules.course_management.activities import register_progress_hook
+from app.modules.course_management.activities import register_progress_hook, register_stats_hook
 from app.modules.course_management.guest_records import HOOK as course_guest_records
 from app.modules.identity_access.service import (
     register_account_hook,
@@ -38,6 +38,7 @@ from app.modules.platform.interaction_log import GUEST_HOOK as interaction_log_g
 from app.modules.platform.toggles import register_ready_check
 from app.modules.solo_activity.account_records import HOOK as solo_account_records
 from app.modules.solo_activity.card_progress import HOOK as solo_card_progress
+from app.modules.solo_activity.card_stats import HOOK as solo_card_stats
 from app.modules.solo_activity.enrollment_records import HOOK as solo_enrollment_records
 from app.modules.solo_activity.guest_records import HOOK as solo_guest_records
 
@@ -74,6 +75,7 @@ def install() -> None:
     register_guest_hook("platform", interaction_log_guest_records)
     register_enrollment_hook("solo-activity", solo_enrollment_records)
     register_progress_hook(solo_card_progress)
+    register_stats_hook(solo_card_stats)
     register_account_hook("ai-providers", provider_account_records)
     register_account_hook("course-management", course_account_records)
     register_account_hook("solo-activity", solo_account_records)

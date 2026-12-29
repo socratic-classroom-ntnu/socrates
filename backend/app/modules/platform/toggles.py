@@ -9,6 +9,7 @@ Voice mode is offered only when its switch is on and its key is set (platform co
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.platform.errors import DomainError
@@ -66,6 +67,10 @@ DB_TOGGLES: dict[str, ToggleDef] = {
 }
 
 
+def _all_rows(db: Session) -> dict[str, FeatureToggle]:
+    return {row.key: row for row in db.scalars(select(FeatureToggle)).all()}
+
+
 def toggle_enabled(db: Session, key: str) -> bool:
     row = db.get(FeatureToggle, key)
     return row.enabled if row is not None else DB_TOGGLES[key].default
@@ -92,7 +97,8 @@ def set_toggle(db: Session, key: str, enabled: bool, by: str, now: float) -> Fea
 
 
 def toggle_rows(db: Session) -> list[tuple[str, ToggleDef, FeatureToggle | None]]:
-    return [(key, spec, db.get(FeatureToggle, key)) for key, spec in DB_TOGGLES.items()]
+    rows = _all_rows(db)
+    return [(key, spec, rows.get(key)) for key, spec in DB_TOGGLES.items()]
 
 
 # Optional readiness hooks remain available to other toggles; voice availability belongs to the
@@ -113,7 +119,11 @@ def voice_mode_ready(db: Session) -> bool:
 
 
 def features(db: Session) -> dict[str, bool]:
-    return {key: toggle_enabled(db, key) for key in DB_TOGGLES}
+    rows = _all_rows(db)
+    return {
+        key: (rows[key].enabled if key in rows else spec.default)
+        for key, spec in DB_TOGGLES.items()
+    }
 
 
 def group_mode_required() -> None:

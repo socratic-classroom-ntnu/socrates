@@ -5,8 +5,8 @@ import { Dialog } from '../../../components/Dialog'
 import { errorCode, errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, Field, FormError } from '../../../ui'
-import { LIMITS, tooLong } from '../teach/editor/editorState'
-import { scenarioLimit, textLength } from '../teach/editor/scenarioLimit'
+import { tooLong } from '../teach/editor/editorState'
+import { scenarioLimit, textLength, titleLimit } from '../teach/editor/scenarioLimit'
 import { AiDraftPanel } from './AiDraftPanel'
 import { SparkleIcon } from './icons'
 import { pyStrip, type QuestionText, sameQuestion } from './sameQuestion'
@@ -74,7 +74,7 @@ export function BankItemDialog({ item, onClose, onSaved }: Props) {
     {item && <p className={styles.notice}><InfoIcon />{t('form.editNotice')}</p>}
     {duplicate && <FormError role="alert" className={styles.error}>{errorMessage(t, failure)}</FormError>}
     <Field id={`${formId}-title`} label={t('title')} required requiredText={t('form.required')} className={styles.field}>
-      <span id={`${formId}-title-count`} className={over.includes('title') ? `${styles.count} ${styles.over}` : styles.count}>{t('form.count', { count: textLength(title), max: LIMITS.title })}</span>
+      <span id={`${formId}-title-count`} className={over.includes('title') ? `${styles.count} ${styles.over}` : styles.count}>{t('form.count', { count: textLength(title), max: titleLimit(title) })}</span>
       <input id={`${formId}-title`} ref={titleRef} className={filledClass} value={title} aria-invalid={over.includes('title') || undefined} data-autofocus
         aria-describedby={`${formId}-title-count`} onChange={event => { setTitle(event.target.value); setAiFilled(false) }} />
     </Field>

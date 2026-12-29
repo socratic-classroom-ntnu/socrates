@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useResource } from '../../contract/useResource'
+import { RereadNotice } from '../../shared/RereadNotice'
 import { Dialog } from '../../components/Dialog'
 import { feedbackScreenshot, listFeedback, type FeedbackItem, type FeedbackPage } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
@@ -79,25 +81,20 @@ export function FeedbackDetailDialog({ item, onClose, onError }: { item: Feedbac
 export function FeedbackTable({ onError }: { onError?(failure: unknown): void } = {}) {
   const { t, locale } = useT('feedback')
   const [page, setPage] = useState(1)
-  const [state, setState] = useState<State>({ status: 'loading' })
   const [open, setOpen] = useState<FeedbackItem | null>(null)
+  const list = useResource<Awaited<ReturnType<typeof listFeedback>>>(`/feedback?page=${page}`, { keep: true, read: () => listFeedback(page) })
+  const state: State = list.data ? { status: 'ready', data: list.data } : list.error ? { status: 'error' } : { status: 'loading' }
 
-  useEffect(() => {
-    let alive = true
-    listFeedback(page)
-      .then(data => { if (alive) setState({ status: 'ready', data }) })
-      .catch((failure: unknown) => { if (alive) { setState({ status: 'error' }); onError?.(failure) } })
-    return () => { alive = false }
-  }, [page, onError])
+  useEffect(() => { if (list.error) onError?.(list.error) }, [list.error, onError])
 
   function go(next: number) {
-    setState({ status: 'loading' })
     setPage(next)
   }
 
   const time = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' })
   return <>
     {state.status === 'error' && <FormError role="alert">{t('list.loadFailed')}</FormError>}
+    {list.stale && <RereadNotice error={list.error} retry={list.reload} />}
     {state.status === 'ready' && (state.data.items.length === 0
       ? <p>{t('list.empty')}</p>
       : <div className={styles.tableWrap}>

@@ -390,15 +390,94 @@ test('on a phone the sheet follows the part of the screen the keyboard leaves vi
     renderAt()
     const dialog = await open()
     const overlay = dialog.parentElement as HTMLElement
-    expect(overlay.style.top).toBe('0px')
-    expect(overlay.style.height).toBe('640px')
+    act(() => { within(dialog).getByRole('textbox', { name: '回饋內容' }).focus() })
+    expect(overlay.style.gridTemplateRows).toBe('0px 640px')
 
     viewport.height = 330
     viewport.offsetTop = 180
     act(() => { listeners.forEach(listener => listener()) })
-    expect(overlay.style.top).toBe('180px')
-    expect(overlay.style.height).toBe('330px')
+    expect(overlay.style.gridTemplateRows).toBe('180px 330px')
+    // 遮罩本身不跟著縮，仍蓋滿整個畫面
+    expect(overlay.style.top).toBe('')
+    expect(overlay.style.height).toBe('')
   } finally {
     Reflect.deleteProperty(window, 'visualViewport')
   }
+})
+
+// 打字中直接按「送出」：按下去時輸入框先失去焦點，click 還沒到。面板這時移走，這一下就落空
+describe('pressing a button while the keyboard is open', () => {
+  const listeners = new Set<() => void>()
+  const viewport = {
+    height: 330, offsetTop: 180,
+    addEventListener: (_: string, listener: () => void) => { listeners.add(listener) },
+    removeEventListener: (_: string, listener: () => void) => { listeners.delete(listener) },
+  }
+  const resized = () => act(() => { listeners.forEach(listener => listener()) })
+  const later = (ms: number) => act(() => { jest.advanceTimersByTime(ms) })
+
+  async function typing() {
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport })
+    phone(true)
+    renderAt()
+    const dialog = await open()
+    const box = within(dialog).getByRole('textbox', { name: '回饋內容' })
+    fireEvent.change(box, { target: { value: '按鈕第一下沒反應' } })
+    act(() => { box.focus() })
+    jest.useFakeTimers()
+    const overlay = dialog.parentElement as HTMLElement
+    expect(overlay.style.gridTemplateRows).toBe('180px 330px')
+    return { dialog, overlay, box }
+  }
+  afterEach(() => {
+    jest.useRealTimers()
+    Reflect.deleteProperty(window, 'visualViewport')
+  })
+
+  test('with a mouse the sheet stays put until the click, however long the press', async () => {
+    send.mockResolvedValue(undefined)
+    const { dialog, overlay, box } = await typing()
+    const button = within(dialog).getByRole('button', { name: '送出' })
+    fireEvent.pointerDown(button)
+    act(() => { button.focus() })
+    expect(box).not.toHaveFocus()
+    resized()
+    later(2000)
+    expect(overlay.style.gridTemplateRows).toBe('180px 330px')
+    fireEvent.pointerUp(button)
+    fireEvent.click(button)
+    expect(send).toHaveBeenCalledTimes(1)
+    // 鍵盤收起：不等 Safari 回報，面板回到底部
+    later(0)
+    expect(overlay).not.toHaveClass('dialog--above-keyboard')
+    await act(async () => undefined)
+  })
+
+  test('with a finger the focus leaves only after it is lifted, right before the click', async () => {
+    const { dialog, overlay, box } = await typing()
+    const chip = within(dialog).getByRole('button', { name: '建議' })
+    fireEvent.pointerDown(chip)
+    fireEvent.pointerUp(chip)
+    act(() => { box.blur() })
+    resized()
+    expect(overlay.style.gridTemplateRows).toBe('180px 330px')
+    fireEvent.click(chip)
+    expect(chip).toHaveAttribute('aria-pressed', 'true')
+    later(0)
+    expect(overlay).not.toHaveClass('dialog--above-keyboard')
+  })
+
+  test('closing the keyboard without a press lets the sheet down, even when Safari never reports it', async () => {
+    const { overlay, box } = await typing()
+    act(() => { box.blur() })
+    later(300)
+    expect(overlay).not.toHaveClass('dialog--above-keyboard')
+  })
+
+  test('going on to another text box keeps the sheet above the keyboard', async () => {
+    const { overlay, box } = await typing()
+    act(() => { box.blur(); box.focus() })
+    later(1000)
+    expect(overlay.style.gridTemplateRows).toBe('180px 330px')
+  })
 })

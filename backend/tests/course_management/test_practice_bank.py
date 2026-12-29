@@ -6,7 +6,7 @@ import pytest
 
 from app.classroom_app import create_app
 from app.modules.course_management import practice
-from app.modules.course_management.contracts import scenario_limit
+from app.modules.course_management.contracts import scenario_limit, title_limit
 
 # spec §10.5：首批六題，逐字對照畫布
 EXPECTED = [
@@ -118,7 +118,8 @@ def test_a_small_valid_file_loads(tmp_path):
         GOOD.replace("title: The trolley problem", "title: ' '"),  # blank translated title
         GOOD.replace('"Would you pull the lever?"', "''"),  # blank translated body
         GOOD.replace(', body: "Would you pull the lever?"', ""),  # translation without a body
-        GOOD.replace("The trolley problem", "T" * 41),  # translated title too long
+        GOOD.replace("The trolley problem", "T" * 101),  # translated title too long
+        GOOD.replace("电车难题", "题" * 41),  # Chinese stays at 40
         GOOD.replace("Would you pull the lever?", "word " * 300 + "x"),  # over 1500
         GOOD.replace("你会拉下拉杆吗？", "字" * 301),  # Chinese stays at 300
     ],
@@ -135,7 +136,7 @@ def test_every_topic_has_all_four_languages():
         texts = [item.text(locale) for locale in ("zh-Hant", "zh-Hans", "en", "es")]
         assert len({t.body for t in texts}) == 4, item.id
         assert item.bodies() == {t.body for t in texts}
-        assert all(len(t.title) <= 40 for t in texts), item.id
+        assert all(len(t.title) <= title_limit(t.title) for t in texts), item.id
         assert [scenario_limit(t.body) for t in texts] == [300, 300, 1500, 1500], item.id
 
 

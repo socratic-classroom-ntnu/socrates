@@ -11,6 +11,8 @@ from tests.solo_activity.test_tutor_chain import SYSTEM_MODEL, fallback, system_
 
 PATH = "/api/v2/ai-settings/connection"
 TEACHER_KEY = "sk-or-test"  # what configure_ai saves
+# Saved before there was a choice, with a made-up model: medium, and not adjustable.
+EFFORT = {"effort": "medium", "effort_adjustable": False}
 
 
 def view(client):
@@ -30,7 +32,7 @@ def test_never_set_with_the_switch_on_uses_the_system_ai(client):
     fallback()
     assert view(client) == {
         "mode": "system",
-        "system": {"available": True, "model": SYSTEM_MODEL},
+        "system": {"available": True, "model": SYSTEM_MODEL, **EFFORT},
         "own": None,
     }
 
@@ -40,21 +42,31 @@ def test_the_switch_off_makes_the_system_ai_unavailable(client):
     system_ai()
     body = view(client)
     assert body["mode"] == "system"
-    assert body["system"] == {"available": False, "model": SYSTEM_MODEL}
+    assert body["system"] == {"available": False, "model": SYSTEM_MODEL, **EFFORT}
     assert body["own"] is None
 
 
 def test_a_system_ai_that_is_not_set_up_counts_as_unavailable(client):
     user(client, "owner", account_role="teacher")
     fallback()
-    assert view(client)["system"] == {"available": False, "model": None}
+    assert view(client)["system"] == {
+        "available": False,
+        "model": None,
+        "effort": None,
+        "effort_adjustable": False,
+    }
 
 
 def test_a_disabled_system_ai_counts_as_unavailable(client):
     user(client, "owner", account_role="teacher")
     system_ai(enabled=False)
     fallback()
-    assert view(client)["system"] == {"available": False, "model": None}
+    assert view(client)["system"] == {
+        "available": False,
+        "model": None,
+        "effort": None,
+        "effort_adjustable": False,
+    }
 
 
 def test_the_teachers_own_key_in_use(client):
@@ -74,6 +86,7 @@ def test_the_teachers_own_key_in_use(client):
         "key_last4": TEACHER_KEY[-4:],
         "enabled": True,
         "key_usable": True,
+        **EFFORT,
     }
     assert isinstance(body["own"]["updated_at"], (int, float))
     assert TEACHER_KEY not in response.text

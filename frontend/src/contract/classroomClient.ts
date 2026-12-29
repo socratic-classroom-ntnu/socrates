@@ -2,6 +2,7 @@ import axios, { type GenericAbortSignal } from 'axios'
 import type { components, paths } from './classroomTypes'
 import { errorText } from './errorText'
 import { announceSessionChange, isSessionSwitched, markSessionSwitched, reportSessionLost } from './sessionEvents'
+import { clearForNewAccount, clearResourceCache } from './resourceCache'
 
 // The adapter retains the established fetch(url, init) boundary used by resident tests.
 function fetchAdapter(credentials: RequestCredentials) {
@@ -88,8 +89,10 @@ let csrf = ''
 let csrfAccount = ''
 
 export function setCSRF(value: string | null | undefined, accountId?: string | null) {
+  const before = csrfAccount
   csrf = value || ''
   csrfAccount = (value && accountId) || ''
+  if (csrfAccount !== before) clearForNewAccount()
 }
 
 declare module 'axios' {
@@ -98,6 +101,10 @@ declare module 'axios' {
     csrfAccount?: string
     /** 已經因為 CSRF 重抓重送過一次，不再重試。 */
     csrfRetried?: boolean
+    /** 預抓：失敗不記錄、不登出（頁面打開時會自己再讀一次）。 */
+    background?: boolean
+    /** 這個寫入不清記憶體快取：呼叫端自己丟掉受影響的那幾頁（resourceCache.dropResources）。 */
+    keepsCache?: boolean
   }
 }
 
@@ -145,6 +152,8 @@ http.interceptors.request.use(config => {
     config.headers['X-CSRF-Token'] = csrf
   }
   config.csrfAccount = csrfAccount
+  // Any write may change what was read before; cleared again when it is answered.
+  if (WRITE_METHODS.has(method) && !config.keepsCache) clearResourceCache()
   return config
 })
 
@@ -275,6 +284,8 @@ async function retryWithFreshCSRF(config) {
     if (config.signal?.aborted) throw abortedError()
     throw new SessionChangedError('refresh_failed')
   }
+  // 等的期間這個分頁自己登出或換了帳號：這份回應是舊的，不套用、不重送，也不把分頁標成身分已切換
+  if (csrfAccount !== expected) throw new SessionChangedError('switched')
   if (!session?.csrf_token) {
     markSessionSwitched()
     throw new SessionChangedError('signed_out')
@@ -289,6 +300,7 @@ async function retryWithFreshCSRF(config) {
 
 http.interceptors.response.use(
   response => {
+    if (isWrite(response.config) && !response.config.keepsCache) clearResourceCache()
     if (changesSession(response.config)) announceSessionChange()
     return response
   },
@@ -301,6 +313,8 @@ http.interceptors.response.use(
       error.response?.data ??
       error.message
     const failure = new ApiError(status, detail)
+    if (status === 401 || (isWrite(error.config) && !error.config?.keepsCache)) clearResourceCache()
+    if (error.config?.background) return Promise.reject(failure)
     const path = requestPath(error.config)
     recordApiError(failure, { method: error.config?.method, path })
     reportSessionLost(detail, path)
@@ -312,12 +326,13 @@ http.interceptors.response.use(
 )
 
 /** `signal`：給沒有 body 的請求（GET 不能帶 body）。 */
-export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>, signal?: AbortSignal) {
+export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>, signal?: AbortSignal, options?: { background?: boolean; keepsCache?: boolean }) {
   const response = await http.request({
     url: path,
     method,
     data: body,
     signal: signal ?? body?.signal,
+    ...options,
   })
   return response.data
 }

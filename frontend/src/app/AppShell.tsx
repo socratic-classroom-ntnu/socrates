@@ -1,4 +1,4 @@
-import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
+import { type ReactNode, type SyntheticEvent, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useT } from '../i18n/useT'
 import '../styles/app-shell.css'
@@ -16,6 +16,8 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
+import { preloadHref, preloadWhenIdle, yieldToOpened } from './preloadPages'
+import { prefetchCourse, prefetchPage } from '../contract/prefetch'
 
 type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'settings' | 'notifications' | 'admin'
 
@@ -97,12 +99,37 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
   // 平台管理員（老師或學生都可能）在一般項目下方多一個「後台」（Figma AD1、AD2；手機不加，後台只做電腦版）
   if (account?.is_admin) navItems.push({ key: 'admin', label: t('nav.admin'), href: '/admin', icon: ADMIN_ICON, separated: true })
 
+  // 換頁就重新等畫面閒下來，新頁面的資料先抓
+  // 訪客的「我的練習」沒有清單可讀
+  const guest = account?.kind === 'guest'
+  const idleHrefs = navItems.map(item => item.href).filter(href => href !== '/admin' && !(guest && href === '/my-dialogues')).join(' ')
+  // 老師手機版沒有側欄，不先抓資料
+  const idleData = role === 'student' || !phone
+  useEffect(() => yieldToOpened(pathname), [pathname])
+  useEffect(() => preloadWhenIdle(role, idleHrefs.split(' '), idleData), [role, idleHrefs, idleData, pathname])
+
+  function preload(href: string) {
+    preloadHref(href)
+    if (!(guest && href === '/my-dialogues')) void prefetchPage(href, true)
+  }
+
+  // 內容區裡通往某一門課的連結（首頁課程卡、麵包屑），學生還有活動卡和「我的練習」：滑到、聚焦或按下就先抓
+  function aheadOfLink(event: SyntheticEvent) {
+    const href = (event.target as Element).closest('a')?.getAttribute('href') ?? ''
+    const course = (role === 'teacher' ? /^\/teach\/courses\/([^/?#]+)$/ : /^\/learn\/courses\/([^/?#]+)$/).exec(href)
+    const activity = role === 'student' ? /^\/learn\/activities\/([^/?#]+)$/.exec(href) : null
+    if (course) prefetchCourse(course[1], role)
+    // 活動只抓頁面檔：GET /solo/activities/{id} 會寫入（情境換成學生的語言），沒打開不能讀
+    else if (!activity && (role !== 'student' || href !== '/my-dialogues')) return
+    preload(href)
+  }
+
   function toggleCollapsed() {
     if (narrow) return setNarrowOpen(open => !open)
     setCollapsed(value => { writeCollapsed(!value); return !value })
   }
 
-  const content = <div className="app-shell__content" id="app-content">
+  const content = <div className="app-shell__content" id="app-content" onPointerOver={aheadOfLink} onPointerDown={aheadOfLink} onFocus={aheadOfLink}>
     <ShellActiveContext.Provider value={setDeclared}>
     <ShellBackContext.Provider value={setBack}>
     <ShellNavHiddenContext.Provider value={setNavHidden}>
@@ -139,6 +166,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
         avatarUrl={avatarSrc(account)}
         hasUnread={hasUnread}
         navHidden={navHidden}
+        preload={preload}
       >
         {content}
       </StudentPhoneShell>
@@ -164,7 +192,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
             {unread && <span className="app-shell__unread" aria-hidden="true" />}
           </>
           return <li key={item.key} className={item.separated ? 'app-shell__separated' : undefined}>
-            <Link to={item.href} {...props}>{body}</Link>
+            <Link to={item.href} {...props} onPointerEnter={() => preload(item.href)} onFocus={() => preload(item.href)} onPointerDown={() => preload(item.href)}>{body}</Link>
           </li>
         })}
       </ul>
@@ -202,6 +230,7 @@ function StudentPhoneShell({
   avatarUrl,
   hasUnread,
   navHidden,
+  preload,
   children,
 }: {
   top: ReactNode
@@ -210,6 +239,7 @@ function StudentPhoneShell({
   avatarUrl?: string
   hasUnread: boolean
   navHidden: boolean
+  preload(href: string): void
   children: ReactNode
 }) {
   const { t } = useT('shell')
@@ -228,9 +258,9 @@ function StudentPhoneShell({
     <header className="app-shell__topbar">{top}</header>
     {children}
     {!typing && !navHidden && <BottomNav label={t('nav.label')} className="app-shell__bottom-nav" items={[
-      { key: 'home', label: t('nav.home'), icon: ITEMS[0].icon, to: '/', current: active === 'home' },
-      { key: 'dialogues', label: t('nav.dialogues'), icon: ITEMS[1].icon, to: '/my-dialogues', current: active === 'dialogues' },
-      { key: 'notifications', label: t('nav.notificationsShort'), icon: <NotificationBell mobile />, to: '/notifications', current: active === 'notifications', dotLabel: hasUnread ? t('nav.unread') : undefined },
+      { key: 'home', label: t('nav.home'), icon: ITEMS[0].icon, to: '/', current: active === 'home', onPreload: () => preload('/') },
+      { key: 'dialogues', label: t('nav.dialogues'), icon: ITEMS[1].icon, to: '/my-dialogues', current: active === 'dialogues', onPreload: () => preload('/my-dialogues') },
+      { key: 'notifications', label: t('nav.notificationsShort'), icon: <NotificationBell mobile />, to: '/notifications', current: active === 'notifications', onPreload: () => preload('/notifications'), dotLabel: hasUnread ? t('nav.unread') : undefined },
       { key: 'me', label: t('nav.me'), icon: <Avatar name={name} src={avatarUrl} />, onSelect: () => setSheet(open => !open), expanded: sheet, buttonRef: me },
     ]} />}
     {sheet && <AccountSheet onClose={() => setSheet(false)} onLogout={logout.request} />}

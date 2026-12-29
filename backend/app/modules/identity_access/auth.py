@@ -322,12 +322,18 @@ def login(body, guest_token=None):
 
 def identity(db, token, csrf=None, mutation=False, verified=True, allow_guest=False):
     """The session's account. Guests get in only where the endpoint opts in (allow_guest)."""
-    now = time.time()
-    session = db.get(LoginSession, digest(token or ""))
-    if session is None:
+    if not token:
         raise DomainError("LOGIN_REQUIRED", 401)
-    account = db.get(Account, session.account_id)
-    if account is None or account.kind == "deleted":
+    now = time.time()
+    row = db.execute(
+        select(LoginSession, Account)
+        .join(Account, Account.id == LoginSession.account_id)
+        .where(LoginSession.token_hash == digest(token))
+    ).first()
+    if row is None:
+        raise DomainError("LOGIN_REQUIRED", 401)
+    session, account = row
+    if account.kind == "deleted":
         raise DomainError("LOGIN_REQUIRED", 401)
     # A guest's session ends together with the guest, so guest expiry is checked first: the
     # student then sees GUEST_EXPIRED (scan the QR code again), not a login prompt. An

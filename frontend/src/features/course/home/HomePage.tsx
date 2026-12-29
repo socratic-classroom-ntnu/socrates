@@ -6,6 +6,7 @@ import type { components } from '../../../contract/classroomTypes'
 import { useAuth } from '../../auth/AuthContext'
 import { GuestHomeNotices } from '../../auth/GuestPanels'
 import { accountName } from '../../../shared/accountName'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { nextChange, useReloadAt } from '../../../shared/useReloadAt'
 import { useIsPhone, useNeedsComputer } from '../../../shared/useIsPhone'
 import { EmptyClassroomIllustration } from '../../../components/EmptyClassroomIllustration'
@@ -45,7 +46,7 @@ function Greeting() {
 function StudentHome({ phone }: { phone: boolean }) {
   const { t } = useT('home')
   const { account } = useAuth()
-  const lists = useLocalizedResource<Lists>('/courses')
+  const lists = useLocalizedResource<Lists>('/courses', { keep: true })
   const dialogueGone = useTold()?.dialogueGone
   const data = lists.data
   // 卡片上的活動到了開始或結束的時間，換成新的狀態
@@ -67,6 +68,8 @@ function StudentHome({ phone }: { phone: boolean }) {
       </div>
       {lists.loading && !data && <div aria-busy="true" className="home__loading" />}
       {!data && !lists.loading && <FormError role="alert">{t('loadFailed')}</FormError>}
+      {/* 卡片上只有連結，先給看；重讀失敗才說這是上次讀到的 */}
+      {Boolean(lists.stale && lists.error) && <RereadNotice error={lists.error} retry={lists.reload} />}
       {data && (data.learning.length === 0
         ? <div className="home__empty">
           <EmptyClassroomIllustration />
@@ -105,7 +108,7 @@ function useTold(): Told | null {
 function TeacherHome() {
   const { t } = useT('home')
   const deletedCourse = useTold()?.deletedCourse
-  const lists = useLocalizedResource<Lists>('/courses')
+  const lists = useLocalizedResource<Lists>('/courses', { keep: true })
   const [params, setParams] = useSearchParams()
   const creating = params.get('create') === '1'
   const data = lists.data

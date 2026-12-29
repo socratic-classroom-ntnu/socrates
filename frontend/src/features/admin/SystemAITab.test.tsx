@@ -23,14 +23,14 @@ const probe = testSystemAI as jest.Mock
 const save = saveSystemAI as jest.Mock
 const models = listSystemAIModels as jest.Mock
 const LISTED: ModelOption[] = [
-  { id: 'anthropic/claude-haiku-5.5', name: 'Claude Haiku 5.5', provider: 'anthropic', free: false },
-  { id: 'openai/gpt-5-mini', name: 'GPT-5 Mini', provider: 'openai', free: false },
-  { id: 'meta-llama/llama-4:free', name: 'Llama 4 (free)', provider: 'meta-llama', free: true },
+  { id: 'anthropic/claude-haiku-5.5', name: 'Claude Haiku 5.5', provider: 'anthropic', free: false, effort_adjustable: true },
+  { id: 'openai/gpt-5-mini', name: 'GPT-5 Mini', provider: 'openai', free: false, effort_adjustable: true },
+  { id: 'meta-llama/llama-4:free', name: 'Llama 4 (free)', provider: 'meta-llama', free: true, effort_adjustable: true },
 ]
 const me = { id: 'a-1', username: 'wang', kind: 'registered', verified: true, is_admin: true, account_role: 'teacher' }
 
 const saved: SystemAIView = {
-  configured: true, adapter: 'openrouter', model: 'anthropic/claude-haiku-5.5', base_url: null, key_last4: '7K2M',
+  configured: true, adapter: 'openrouter', model: 'anthropic/claude-haiku-5.5', base_url: null, key_last4: '7K2M', effort: 'medium', effort_adjustable: true,
   updated_at: 1_763_533_920, updated_by: { kind: 'admin', name: 'Fizzy' }, fallback_enabled: false,
 }
 const noVoice: VoiceAIView = {
@@ -42,7 +42,7 @@ const voiceOn: VoiceAIView = {
   updated_at: 1_763_533_920, updated_by: { kind: 'deploy' }, voice_mode_enabled: true,
 }
 const empty: SystemAIView = {
-  configured: false, adapter: null, model: null, base_url: null, key_last4: null, updated_at: null, updated_by: null, fallback_enabled: false,
+  configured: false, adapter: null, model: null, base_url: null, key_last4: null, effort: null, effort_adjustable: false, updated_at: null, updated_by: null, fallback_enabled: false,
 }
 
 function renderAt(path = '/admin/system-ai') {
@@ -83,7 +83,7 @@ async function openForm() {
 }
 
 const keyField = () => screen.getByLabelText('API 金鑰')
-const modelField = () => screen.getByLabelText('模型')
+const modelField = () => screen.getByLabelText('模型', { selector: 'button' })
 
 const SERVICE_LABELS: Record<string, string> = {
   openrouter: 'OpenRouter', openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Google Gemini', 'openai-compatible': '自訂相容服務',
@@ -101,6 +101,8 @@ function chooseModel(id: string) {
   fireEvent.change(screen.getByRole('combobox', { name: '搜尋模型名稱或供應商' }), { target: { value: id } })
   const typed = screen.queryByRole('option', { name: `使用「${id}」` })
   fireEvent.click(typed ?? document.querySelector(`[data-value="${CSS.escape(id)}"]`)!)
+  // Picking leaves the menu open for the 思考強度; the field closes it.
+  fireEvent.click(modelField())
 }
 const saveButton = () => screen.getByRole('button', { name: '儲存' })
 
@@ -217,9 +219,9 @@ test('a blank key is left out of the request so the saved key is kept', async ()
   chooseModel('openai/gpt-5-mini')
   fireEvent.click(screen.getByRole('button', { name: '測試連線' }))
   await screen.findByText(/^測試成功：/)
-  expect(probe).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'openai/gpt-5-mini' })
+  expect(probe).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'openai/gpt-5-mini', effort: 'medium' })
   fireEvent.click(saveButton())
-  await waitFor(() => expect(save).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'openai/gpt-5-mini' }))
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'openai/gpt-5-mini', effort: 'medium' }))
   expect(await screen.findByText('openai/gpt-5-mini')).toBeInTheDocument()
   expect(screen.queryByRole('form')).not.toBeInTheDocument()
 })
@@ -232,7 +234,7 @@ test('a pasted key and a compatible URL are sent', async () => {
   fireEvent.change(keyField(), { target: { value: ' sk-new ' } })
   fireEvent.click(screen.getByRole('button', { name: '測試連線' }))
   await waitFor(() => expect(probe).toHaveBeenCalledWith({
-    adapter: 'openai-compatible', model: 'anthropic/claude-haiku-5.5', api_key: 'sk-new', base_url: 'https://llm.example.com/v1',
+    adapter: 'openai-compatible', model: 'anthropic/claude-haiku-5.5', effort: 'medium', api_key: 'sk-new', base_url: 'https://llm.example.com/v1',
   }))
 })
 
@@ -385,11 +387,11 @@ test('the saved connection loads the model list at once and shows names, provide
   expect(modelField()).toHaveTextContent('Claude Haiku 5.5')
   fireEvent.click(modelField())
   const list = screen.getByRole('listbox')
-  expect(within(list).getAllByRole('option')).toHaveLength(3)
+  expect(within(list).getAllByRole('option')).toHaveLength(4) // the recommended Haiku, then all three
   expect(screen.getByText('全部模型 · 3 個')).toBeInTheDocument()
   const selected = within(list).getByRole('option', { selected: true })
   expect(selected).toHaveTextContent('Claude Haiku 5.5')
-  expect(selected).toHaveTextContent('anthropic')
+  expect(selected).toHaveTextContent('最快、最省')
   expect(within(list).getByText('免費・可能限流')).toBeInTheDocument()
 })
 
@@ -424,11 +426,11 @@ test('the keyboard moves through the list, Enter picks and Escape closes', async
   expect(screen.getByRole('listbox')).toBeInTheDocument()
   fireEvent.keyDown(search, { key: 'ArrowDown' })
   fireEvent.keyDown(search, { key: 'ArrowDown' })
+  fireEvent.keyDown(search, { key: 'ArrowDown' })
   fireEvent.keyDown(search, { key: 'Enter' })
-  expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  expect(screen.getByRole('listbox')).toBeInTheDocument() // stays open for the 思考強度
   expect(modelField()).toHaveTextContent('GPT-5 Mini')
-  fireEvent.click(modelField())
-  fireEvent.keyDown(screen.getByRole('combobox', { name: '搜尋模型名稱或供應商' }), { key: 'Escape' })
+  fireEvent.keyDown(search, { key: 'Escape' })
   expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
 })
 
@@ -467,7 +469,7 @@ test('a list that arrives after the service changed is dropped', async () => {
   models.mockReturnValueOnce(late.promise)
   await openForm()
   await waitFor(() => expect(models).toHaveBeenCalledTimes(1))
-  models.mockResolvedValue({ models: [{ id: 'claude-x', name: 'Claude X', provider: null, free: false }] })
+  models.mockResolvedValue({ models: [{ id: 'claude-x', name: 'Claude X', provider: null, free: false, effort_adjustable: true }] })
   chooseService('anthropic')
   fireEvent.change(keyField(), { target: { value: 'sk-ant' } })
   await waitFor(() => expect(models).toHaveBeenCalledTimes(2))
@@ -496,7 +498,6 @@ test('keys pressed while the list is loading still pick once it arrives', async 
   await waitFor(() => expect(models).toHaveBeenCalledTimes(1))
   await act(async () => { late.resolve({ models: LISTED }) })
   fireEvent.keyDown(search, { key: 'Enter' })
-  expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
   expect(modelField()).not.toHaveTextContent('選擇模型')
 })
 
@@ -563,4 +564,31 @@ test('while the test runs, the circle turns on the 測試連線 button itself', 
   const testing = screen.getByRole('button', { name: '測試中…' })
   expect(testing).toBeDisabled()
   expect(testing).toHaveAttribute('aria-busy', 'true')
+})
+
+// ---- 思考強度 --------------------------------------------------------------
+
+test('only the 思考強度 changes: the saved key is kept and the card shows the new level', async () => {
+  probe.mockResolvedValue({ ok: true })
+  save.mockResolvedValue({ ...saved, effort: 'high' })
+  await openForm()
+  expect(modelField()).toHaveTextContent('思考強度：中')
+  fireEvent.click(modelField())
+  fireEvent.click(screen.getByRole('radio', { name: '高' }))
+  expect(modelField()).toHaveTextContent('思考強度：高')
+  fireEvent.click(screen.getByRole('button', { name: '測試連線' }))
+  await screen.findByText(/^測試成功：/)
+  fireEvent.click(saveButton())
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'anthropic/claude-haiku-5.5', effort: 'high' }))
+  expect(await screen.findByText('思考強度：高')).toBeInTheDocument()
+})
+
+test('a compatible service says its model cannot take a 思考強度', async () => {
+  get.mockResolvedValue({ ...saved, adapter: 'openai-compatible', base_url: 'https://llm.example.com/v1', effort_adjustable: false })
+  renderAt()
+  fireEvent.click(await screen.findByRole('button', { name: '更換' }))
+  expect(modelField()).not.toHaveTextContent('思考強度')
+  fireEvent.click(modelField())
+  expect(screen.getByText('這個模型不能調思考強度')).toBeInTheDocument()
+  for (const level of screen.getAllByRole('radio')) expect(level).toBeDisabled()
 })

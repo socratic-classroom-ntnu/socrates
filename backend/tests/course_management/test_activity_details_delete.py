@@ -233,8 +233,10 @@ def test_patch_details_rejects_a_name_over_40_characters(client):
     activity = published(client, course["id"])
     lock(activity["id"])
 
-    assert patch(client, activity["id"], {"title": "x" * 41}).status_code == 422
-    assert patch(client, activity["id"], {"title": "x" * 40}).status_code == 200
+    for too_long in ("字" * 41, "x" * 101):
+        assert patch(client, activity["id"], {"title": too_long}).status_code == 422
+    for longest in ("字" * 40, "x" * 100):
+        assert patch(client, activity["id"], {"title": longest}).status_code == 200
 
 
 def test_unpublished_change_flag_for_drafts_is_false(client):

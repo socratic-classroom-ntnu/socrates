@@ -7,6 +7,7 @@ import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink } from '../../../ui'
 import { useLocalizedResource } from '../../../shared/useLocalizedResource'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { shownName } from '../reading'
 import { useCourseBackfill } from '../translations/useCourseBackfill'
 import { ActivityCards } from './ActivityCards'
@@ -30,12 +31,14 @@ export function TeacherCoursePage() {
   const { courseId = '' } = useParams()
   const { pathname } = useLocation()
   const tab = tabOf(pathname)
-  const course = useLocalizedResource<Course>(`/courses/${courseId}?role=teacher`)
+  const course = useLocalizedResource<Course>(`/courses/${courseId}?role=teacher`, { keep: true })
   const activities = useLocalizedResource<components['schemas']['ActivityTeacherList']>(
     tab === 'activities' ? `/courses/${courseId}/activities?role=teacher` : null,
+    { keep: true },
   )
   const roster = useResource<components['schemas']['SoloCourseRosterView']>(
     tab === 'students' ? `/solo/courses/${courseId}/students` : null,
+    { keep: true },
   )
   const [inviting, setInviting] = useState(false)
   // 補翻寫好幾次就加幾次：設定頁的多語版本區塊跟著重讀
@@ -72,7 +75,7 @@ export function TeacherCoursePage() {
         <h1>{shownName(data)}</h1>
         <span className="teach-head__meta">{t('course.meta', { teacher: data.teacher_name, count: data.student_count })}</span>
       </div>
-      <Button variant="outline" onClick={() => setInviting(true)}>
+      <Button variant="outline" disabled={course.stale} onClick={() => setInviting(true)}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3M21 14v7h-7" /></svg>
         {t('course.invite')}
       </Button>
@@ -82,9 +85,13 @@ export function TeacherCoursePage() {
         {item.label}{item.count !== undefined && <span className="teach-tabs__count"> {item.count}</span>}
       </Link>)}
     </nav>
+    {tab !== 'settings' && course.stale && course.error !== null && <RereadNotice error={course.error} retry={course.reload} />}
     {tab === 'activities' && <ActivityCards courseId={data.id} canCreate={data.available_actions.includes('create_activity')} resource={activities} />}
     {tab === 'students' && <CourseStudentsPanel courseId={data.id} onChanged={() => { void course.reload() }} resource={roster} />}
-    {tab === 'settings' && <CourseSettingsPanel key={data.id} course={data} backfilled={backfilled} onChanged={() => { void course.reload() }} />}
+    {/* 設定頁是表單，不能拿上次的內容起草：新的回來才開 */}
+    {tab === 'settings' && (course.stale
+      ? <RereadNotice error={course.error} retry={course.reload} />
+      : <CourseSettingsPanel key={data.id} course={data} backfilled={backfilled} onChanged={() => { void course.reload() }} />)}
     {inviting && <InviteDialog
       kind="course"
       name={shownName(data)}

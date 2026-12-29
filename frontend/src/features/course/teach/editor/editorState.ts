@@ -1,5 +1,5 @@
 import { pyStrip } from '../../bank/sameQuestion'
-import { scenarioLimit, textLength } from './scenarioLimit'
+import { scenarioLimit, textLength, titleLimit } from './scenarioLimit'
 import type { components } from '../../../../contract/classroomTypes'
 
 // T3 表單的狀態與規則：純函式，頁面和草稿復原都用這裡。
@@ -13,9 +13,6 @@ export type ActivityForm = {
 }
 type DraftIn = components['schemas']['ActivityDraft']
 type DraftOut = components['schemas']['ActivityDraft']
-
-/** 情境描述的上限看文字本身，見 scenarioLimit.ts */
-export const LIMITS = { title: 40 } as const
 
 export type Problem = { field: string; kind: 'required' | 'endBeforeStart' | 'endPast' | 'startPast' | 'tooLong' }
 
@@ -61,9 +58,10 @@ const blank = (value: string) => value.trim() === ''
 
 /** 超過上限的欄位：打字時就顯示，也擋下儲存（不截斷老師的字）。頭尾空白後端會去掉，不算。 */
 export function tooLong(f: Pick<ActivityForm, 'title' | 'scenario'>): Problem[] {
+  const title = pyStrip(f.title)
   const scenario = pyStrip(f.scenario)
   const problems: Problem[] = []
-  if (textLength(pyStrip(f.title)) > LIMITS.title) problems.push({ field: 'title', kind: 'tooLong' })
+  if (textLength(title) > titleLimit(title)) problems.push({ field: 'title', kind: 'tooLong' })
   if (textLength(scenario) > scenarioLimit(scenario)) problems.push({ field: 'scenario', kind: 'tooLong' })
   return problems
 }

@@ -6,12 +6,15 @@
 
 from __future__ import annotations
 
+import json
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.ai_providers.service import resolve_owner_chain, usable_platform_profile
 from app.modules.course_management import service as courses
 from app.modules.identity_access.repositories import Account
+from app.modules.platform import etag
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity import practice_records, service
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
@@ -22,6 +25,10 @@ TUTOR_ROLE = "socratic_tutor"
 def _require_student(account: Account) -> None:
     if account.account_role != "student":
         raise DomainError("ACCOUNT_ROLE_FORBIDDEN", 403)
+
+
+_BANK_CACHE_ID: int | None = None
+_BANK_CACHE: dict[str, tuple[bytes, str]] = {}
 
 
 def bank_view(account: Account) -> list[dict]:
@@ -39,6 +46,24 @@ def bank_view(account: Account) -> list[dict]:
             }
         )
     return rows
+
+
+def bank_payload(account: Account) -> tuple[bytes, str]:
+    """Pre-encoded JSON bytes and weak ETag for the static practice bank, per locale."""
+    global _BANK_CACHE_ID
+    items = courses.practice_bank()
+    bank_id = id(items)
+    if _BANK_CACHE_ID != bank_id:
+        _BANK_CACHE.clear()
+        _BANK_CACHE_ID = bank_id
+    locale_key = account.locale or ""
+    cached = _BANK_CACHE.get(locale_key)
+    if cached is not None:
+        return cached
+    raw = json.dumps(bank_view(account), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    entry = (raw, etag.weak_etag(raw))
+    _BANK_CACHE[locale_key] = entry
+    return entry
 
 
 def _quota(used: int) -> dict:

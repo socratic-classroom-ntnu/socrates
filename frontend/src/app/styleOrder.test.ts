@@ -23,7 +23,9 @@ function stylesheetOrder(entry: string): string[] {
   const walk = (file: string) => {
     if (seen.has(file)) return
     seen.add(file)
-    for (const [, typeOnly, spec] of fs.readFileSync(file, 'utf8').matchAll(IMPORT)) {
+    // app/rest.tsx 是動態載入的，但完整樣式表照它在 loadRest 位置的順序排（vite.config.js 的 splitStyles）
+    const source = fs.readFileSync(file, 'utf8').replace(/^.*import\('\.\/rest'\), .*$/m, "import './rest'")
+    for (const [, typeOnly, spec] of source.matchAll(IMPORT)) {
       if (typeOnly || !spec.startsWith('.')) continue
       if (spec.endsWith('.css')) {
         const sheet = relativeSourcePath(path.resolve(path.dirname(file), spec))

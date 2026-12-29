@@ -1,0 +1,12 @@
+/* 模型選單底部的思考強度：分段控制，選中的那格浮起 */
+.effort { display: flex; flex-direction: column; gap: 6px; }
+.title { font-size: 13px; font-weight: 700; color: var(--ui-color-ink); }
+.levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: 8px; background: var(--ui-color-neutral-soft); }
+.levels .level { position: relative; margin: 0; display: block; font-size: 14px; line-height: 1.5; text-align: center; cursor: pointer; }
+.levels .level input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.level span { display: block; padding: 6px 4px; border-radius: 6px; color: var(--ui-color-muted); }
+.level input:checked + span { background: var(--ui-color-panel); color: var(--ui-color-primary); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); }
+.level input:focus-visible + span { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
+.effort[aria-disabled='true'] .level { cursor: not-allowed; }
+.effort[aria-disabled='true'] .level span { opacity: 0.55; }
+.note { font-size: 12px; line-height: 1.5; color: var(--ui-color-muted); }

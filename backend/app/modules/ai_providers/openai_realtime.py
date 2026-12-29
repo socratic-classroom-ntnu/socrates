@@ -88,6 +88,9 @@ class OpenAIRealtimeSession:
         self.usage: dict[str, Any] = {}
         self.speaking = False
         self.awaiting: set[str] = set()  # student audio items whose transcript is not out yet
+        # A response is being made: asking for another one is an error, which ends the session.
+        self.responding = False
+        self.speech_ended: float | None = None  # when the last speech was committed (monotonic)
         self.held: list[LiveEvent] = []
         self.item: str | None = None  # the answer being generated
         self.released_bytes = 0
@@ -138,6 +141,7 @@ class OpenAIRealtimeSession:
         kind = message.get("type", "")
         if kind == "input_audio_buffer.committed" and message.get("item_id"):
             self.speaking = False
+            self.speech_ended = time.monotonic()
             self.awaiting.add(message["item_id"])
             return []
         if kind == "conversation.item.input_audio_transcription.completed":
@@ -147,6 +151,9 @@ class OpenAIRealtimeSession:
         if kind == "conversation.item.input_audio_transcription.failed":
             self.awaiting.discard(message.get("item_id", ""))
             return self._flush()
+        if kind == "response.created":
+            self.responding = True
+            return []
         if kind == "response.output_item.added":
             self.item = (message.get("item") or {}).get("id")
             return []
@@ -161,6 +168,7 @@ class OpenAIRealtimeSession:
             _add(self.usage, (message.get("response") or {}).get("usage") or {})
             out = [] if self.dropping else self._out(LiveEvent("turn_complete"), always=True)
             self.item, self.released_bytes = None, 0
+            self.responding = False
             self.dropping, self.cut_off = False, False
             if self.cut_at is not None:
                 heard_ms, self.cut_at = self.cut_at, None

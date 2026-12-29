@@ -24,6 +24,8 @@
   box-shadow: 0 6px 14px rgba(31, 36, 33, 0.25);
 }
 .phone svg { width: 22px; height: 22px; }
+/* 手機的登入、註冊頁：表單和按鈕佔滿右下角，按鈕（FeedbackLayer 排在頁面後面）放到頁首右邊的空位，跟著頁面捲走，不會蓋到欄位（bottom 由 FeedbackLayer 寫在 style 上） */
+.phone:is(:global(.auth-scene--login) ~ *) { position: absolute; top: 14px; bottom: auto !important; }
 
 .tooltip {
   position: absolute;

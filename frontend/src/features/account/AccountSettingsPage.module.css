@@ -21,6 +21,10 @@
   box-sizing: border-box; width: 100%; height: 30px; padding: 4px 8px; border: 1px solid var(--ui-color-border); border-radius: 6px;
   background: var(--ui-color-panel); color: var(--ui-color-ink); font-size: 14px; font-weight: 700;
 }
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .nameInput { font-size: 16px; }
+}
 .nameInput[aria-invalid='true'] { border: 2px solid var(--ui-color-danger); padding: 3px 7px; }
 .nameInput:focus { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 10px; }

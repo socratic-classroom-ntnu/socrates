@@ -30,6 +30,22 @@
             ],
             "title": "Base Url"
           },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -140,6 +156,19 @@
             ],
             "title": "Base Url"
           },
+          "effort": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Effort",
+            "type": "string"
+          },
+          "effort_adjustable": {
+            "title": "Effort Adjustable",
+            "type": "boolean"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -186,7 +215,9 @@
           "name",
           "key_last4",
           "enabled",
-          "key_usable"
+          "key_usable",
+          "effort",
+          "effort_adjustable"
         ],
         "title": "AIConnectionOwnView",
         "type": "object"
@@ -195,6 +226,26 @@
         "properties": {
           "available": {
             "title": "Available",
+            "type": "boolean"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "effort_adjustable": {
+            "title": "Effort Adjustable",
             "type": "boolean"
           },
           "model": {
@@ -211,7 +262,9 @@
         },
         "required": [
           "available",
-          "model"
+          "model",
+          "effort",
+          "effort_adjustable"
         ],
         "title": "AIConnectionSystemView",
         "type": "object"
@@ -599,7 +652,7 @@
           "title": {
             "anyOf": [
               {
-                "maxLength": 40,
+                "maxLength": 100,
                 "minLength": 1,
                 "type": "string"
               },
@@ -639,7 +692,7 @@
             "title": "Starts At"
           },
           "title": {
-            "maxLength": 40,
+            "maxLength": 100,
             "minLength": 1,
             "title": "Title",
             "type": "string"
@@ -682,7 +735,7 @@
             "title": "Suggestion"
           },
           "title": {
-            "maxLength": 40,
+            "maxLength": 100,
             "minLength": 1,
             "title": "Title",
             "type": "string"
@@ -1372,6 +1425,17 @@
             "title": "Available Actions",
             "type": "array"
           },
+          "done": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done"
+          },
           "ends_at": {
             "anyOf": [
               {
@@ -1382,6 +1446,17 @@
               }
             ],
             "title": "Ends At"
+          },
+          "enrolled": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enrolled"
           },
           "has_unpublished_changes": {
             "title": "Has Unpublished Changes",
@@ -1394,6 +1469,17 @@
           "locked": {
             "title": "Locked",
             "type": "boolean"
+          },
+          "started": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started"
           },
           "starts_at": {
             "anyOf": [
@@ -6636,6 +6722,11 @@
       },
       "ModelOption": {
         "properties": {
+          "effort_adjustable": {
+            "default": false,
+            "title": "Effort Adjustable",
+            "type": "boolean"
+          },
           "free": {
             "title": "Free",
             "type": "boolean"
@@ -11200,6 +11291,22 @@
             ],
             "title": "Base Url"
           },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -11304,6 +11411,26 @@
             "title": "Configured",
             "type": "boolean"
           },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "effort_adjustable": {
+            "title": "Effort Adjustable",
+            "type": "boolean"
+          },
           "fallback_enabled": {
             "title": "Fallback Enabled",
             "type": "boolean"
@@ -11373,6 +11500,8 @@
           "model",
           "base_url",
           "key_last4",
+          "effort",
+          "effort_adjustable",
           "updated_at",
           "updated_by",
           "fallback_enabled"
@@ -11575,7 +11704,7 @@
             "type": "string"
           },
           "title": {
-            "maxLength": 40,
+            "maxLength": 100,
             "minLength": 1,
             "title": "Title",
             "type": "string"
@@ -12610,7 +12739,7 @@
           "title": {
             "anyOf": [
               {
-                "maxLength": 40,
+                "maxLength": 100,
                 "minLength": 1,
                 "type": "string"
               },

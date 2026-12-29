@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { getAIConnection, getAIConnectionUsage, setAIConnectionMode, type AIConnectionView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { Button, FormError } from '../../ui'
+import { RereadNotice } from '../../shared/RereadNotice'
+import { Button, FormError, useEffortText } from '../../ui'
+import { dropResource, isHandedOff, keepResource, peekResource, pendingResource, resourceGeneration, resourceOwner, takeHandOff, trackResource } from '../../contract/resourceCache'
 import { DiscardSetupDialog } from './DiscardSetupDialog'
 import styles from './AIConnection.module.css'
 import { AIConnectionForm, type FormState } from './AIConnectionForm'
@@ -13,6 +15,7 @@ import { dollars, UsagePanel, usedShare, type Usage } from './UsagePanel'
 import { TeacherVoiceConnection } from './TeacherVoiceConnection'
 
 type Editing = null | 'replace'
+const KEPT = '/ai-settings/connection'
 const IDLE: FormState = { adapter: '', failure: null, busy: false, dirty: false }
 
 /**
@@ -23,7 +26,20 @@ export function AIConnectionPage() {
   const { t } = useT('teach')
   const serviceName = useServiceName()
   const failureText = useFailureText()
-  const [view, setView] = useState<AIConnectionView | null>(null)
+  // 上次讀到的先畫出來（會直接攤開設定表單的那種不用）；stale＝新的還沒回來
+  // 滑到側欄連結時剛讀到的：就是現在的內容，不必再讀
+  const [fresh] = useState(() => isHandedOff(KEPT) ? peekResource<AIConnectionView>(KEPT) ?? null : null)
+  const [kept] = useState(() => {
+    if (fresh) return fresh
+    const before = peekResource<AIConnectionView>(KEPT)
+    return before && (before.mode === 'own' || before.system.available) ? before : null
+  })
+  const [view, setView] = useState<AIConnectionView | null>(kept)
+  const [stale, setStale] = useState(kept !== null && fresh === null)
+  const [staleError, setStaleError] = useState<unknown>(null)
+  const changed = useRef(false)
+  // 打開這頁時的帳號：換人之後才回來的寫入回應不進快取
+  const [owner] = useState(resourceOwner)
   const [loadFailed, setLoadFailed] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
   // After confirming own mode, show setup if there is no usable saved key; system remains active until Apply.
@@ -46,18 +62,46 @@ export function AIConnectionPage() {
       .catch(() => setUsage({ state: 'ready', usage: { status: 'failed', adapter: null, used: null, limit: null, remaining: null, limit_reset: null } }))
   }, [])
 
-  const show = useCallback((next: AIConnectionView) => {
+  const apply = useCallback((next: AIConnectionView) => {
     setView(next)
-    setEditing(null)
-    setChoosingOwn(false)
-    setForm(IDLE)
+    setStale(false)
     if (next.mode === 'own') loadUsage()
     else setUsage(null)
   }, [loadUsage])
 
+  const show = useCallback((next: AIConnectionView) => {
+    changed.current = true
+    if (owner === resourceOwner()) keepResource(KEPT, next, resourceGeneration())
+    apply(next)
+    setEditing(null)
+    setChoosingOwn(false)
+    setForm(IDLE)
+  }, [apply, owner])
+
+  const load = useCallback(function load(): Promise<void> {
+    const generation = resourceGeneration()
+    const ahead = pendingResource<AIConnectionView>(KEPT)
+    return (ahead ? ahead.catch(() => getAIConnection()) : trackResource(KEPT, getAIConnection())).then(next => {
+      // Something was written (or the account changed) while the read sent ahead was on its way.
+      if (ahead && generation !== resourceGeneration()) return load()
+      // A change made meanwhile is newer than this answer.
+      if (changed.current) return
+      setStaleError(null)
+      keepResource(KEPT, next, generation)
+      apply(next)
+    }).catch(problem => {
+      const gone = [401, 403, 404, 410].includes(problem?.status)
+      if (gone) dropResource(KEPT)
+      // Offline or a server fault leaves what was kept on screen, saying so.
+      if (gone || !kept) setLoadFailed(true)
+      else setStaleError(problem)
+    })
+  }, [apply, kept])
+
   useEffect(() => {
-    getAIConnection().then(show).catch(() => setLoadFailed(true))
-  }, [show])
+    if (fresh && takeHandOff(KEPT)) apply(fresh)
+    else void load()
+  }, [load, apply, fresh])
 
   if (loadFailed) return <main className={styles.page}><FormError role="alert">{t('aiSettings.loadFailed')}</FormError></main>
   if (!view) return <main className={styles.page} aria-busy="true" />
@@ -65,7 +109,7 @@ export function AIConnectionPage() {
   const own = view.own
   const keptUsable = Boolean(own?.key_usable)
   const systemOff = !view.system.available
-  const formShown = editing !== null || (view.mode === 'system' && (choosingOwn || (systemOff && !keptUsable)))
+  const formShown = !stale && (editing !== null || (view.mode === 'system' && (choosingOwn || (systemOff && !keptUsable))))
   const selected: Mode = view.mode === 'own' || choosingOwn || (systemOff && !own) ? 'own' : 'system'
   const ownUsage = view.mode === 'own' && usage?.state === 'ready' ? usage.usage : null
   const share = ownUsage ? usedShare(ownUsage) : null
@@ -143,6 +187,7 @@ export function AIConnectionPage() {
     {tab === 'voice' ? <TeacherVoiceConnection /> : <>
 
     <div className={styles.top}>
+      {stale && <RereadNotice error={staleError} retry={load} />}
       {view.mode === 'system' && systemOff && own && <ConnectionAlert tone="warning">{t('aiSettings.systemClosed')}</ConnectionAlert>}
       {topFailure && <ConnectionAlert tone="error">{topFailure}{/[。！？]$/.test(topFailure) ? '' : ' '}{t('aiSettings.notSaved')}</ConnectionAlert>}
       {switchFailed && <ConnectionAlert tone="error">{switchFailed}</ConnectionAlert>}
@@ -150,7 +195,7 @@ export function AIConnectionPage() {
         {t(view.mode === 'own' ? 'aiSettings.current' : 'aiSettings.kept', { service, model: own.model, last4: own.key_last4 ?? '' })}
       </ConnectionAlert>}
       {/* A test or apply on its way locks the cards too, as on the voice tab: an apply cannot be thrown away halfway. */}
-      <ModeChoice value={selected} systemDisabled={systemOff} busy={switching || (formShown && form.busy)} onChoose={choose} />
+      <ModeChoice value={selected} systemDisabled={systemOff} busy={stale || switching || (formShown && form.busy)} onChoose={choose} />
     </div>
 
     {formShown
@@ -172,10 +217,10 @@ export function AIConnectionPage() {
           {ownUsage && share !== null && remaining > 0 && share > 0.9 && <ConnectionAlert tone="warning">
             {t('aiSettings.lowQuota', { amount: dollars(remaining), percent: ((remaining / (ownUsage.limit ?? 1)) * 100).toFixed(1), service })}
           </ConnectionAlert>}
-          <OwnCard view={view} onReplace={() => setEditing('replace')} />
+          <OwnCard view={view} stale={stale} onReplace={() => setEditing('replace')} />
           {usage && <UsagePanel usage={usage} adapter={own.adapter} onRefresh={loadUsage} />}
         </div>
-        : <div className={styles.stack}><SystemCard model={view.system.model} /></div>}
+        : <div className={styles.stack}><SystemCard system={view.system} /></div>}
 
     {confirmSystem && <Dialog
       title={t('aiSettings.confirmSystemTitle')}
@@ -221,12 +266,14 @@ function TopUp({ adapter, short }: { adapter: string; short?: boolean }) {
  * A01、B06：目前使用中的系統提供。說明併在卡片下半段（Fizzy 12/05）：
  * 系統提供時不顯示用量，原本右下的說明卡旁邊只剩空白。
  */
-function SystemCard({ model }: { model: string | null }) {
+function SystemCard({ system }: { system: AIConnectionView['system'] }) {
   const { t } = useT('teach')
+  const { model } = system
+  const effort = useEffortText()(system.effort, system.effort_adjustable)
   return <section className={`${styles.card} ${styles.systemCard}`} aria-labelledby="ai-system-title">
     <p className={styles.inUse}>{t('aiSettings.inUse')}</p>
     <h2 id="ai-system-title" className={styles.systemTitle}>{t('aiSettings.systemCardTitle')}</h2>
-    <p className={styles.systemModel}><span>{t('aiSettings.systemModel')}</span><b>{model ?? '—'}</b></p>
+    <p className={styles.systemModel}><span>{t('aiSettings.systemModel')}</span><b>{model ?? '—'}</b>{effort && <span>{effort}</span>}</p>
     <p className={styles.meta}>{t('aiSettings.systemManaged')}</p>
     {model !== null && <span className={styles.readyPill}>●  {t('aiSettings.systemReady')}</span>}
     <div className={styles.systemExplain}>
@@ -237,18 +284,19 @@ function SystemCard({ model }: { model: string | null }) {
 }
 
 /** A08：已連線的自己的金鑰。 */
-function OwnCard({ view, onReplace }: { view: AIConnectionView; onReplace: () => void }) {
+function OwnCard({ view, stale, onReplace }: { view: AIConnectionView; stale: boolean; onReplace: () => void }) {
   const { t } = useT('teach')
   const serviceName = useServiceName()
   const own = view.own!
+  const effort = useEffortText()(own.effort, own.effort_adjustable)
   return <section className={`${styles.card} ${styles.ownCard}`} aria-labelledby="ai-own-title">
     <div className={styles.cardHead}>
       <h2 id="ai-own-title" className={styles.cardTitle}>{t('aiSettings.ownCardTitle')}</h2>
-      <Button variant="outline" onClick={onReplace}>{t('aiSettings.replace')}</Button>
+      <Button variant="outline" disabled={stale} onClick={onReplace}>{t('aiSettings.replace')}</Button>
     </div>
     <dl className={styles.facts}>
       <div><dt>{t('aiSettings.service')}</dt><dd>{serviceName(own.adapter)}</dd></div>
-      <div><dt>{t('aiSettings.model')}</dt><dd>{own.model}</dd></div>
+      <div><dt>{t('aiSettings.model')}</dt><dd>{own.model}</dd>{effort && <span className={styles.small}>{effort}</span>}</div>
       <div><dt>{t('aiSettings.key')}</dt><dd>{`•••• •••• ${own.key_last4 ?? ''}`}</dd><span className={styles.small}>{t('aiSettings.encrypted')}</span></div>
     </dl>
     <div className={styles.cardFoot}>

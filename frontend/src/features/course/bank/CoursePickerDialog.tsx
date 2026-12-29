@@ -4,6 +4,7 @@ import type { components } from '../../../contract/classroomTypes'
 import { useResource } from '../../../contract/useResource'
 import { Dialog } from '../../../components/Dialog'
 import { errorMessage } from '../../../i18n/errors'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError, RadioCards } from '../../../ui'
 import { shownName } from '../reading'
@@ -37,11 +38,13 @@ export function preselect(courses: readonly Course[]): string | null {
 export function CoursePickerDialog({ source, save, onClose }: Props) {
   const { t } = useT('teacherBank')
   const navigate = useNavigate()
-  const lists = useResource<CourseLists>('/courses')
+  const lists = useResource<CourseLists>('/courses', { keep: true })
   const courses = lists.data?.teaching ?? null
   const [picked, setPicked] = useState<string | null>(null)
   const chosen = picked ?? (courses ? preselect(courses) : null)
   const query = `${source.kind}=${encodeURIComponent(source.id)}`
+  // 上次讀到的課程先照常用，重讀失敗才說
+  const rereadFailed = lists.stale && lists.error != null && <RereadNotice error={lists.error} retry={lists.reload} />
 
   if (courses !== null && courses.length === 0) {
     return <Dialog
@@ -54,6 +57,7 @@ export function CoursePickerDialog({ source, save, onClose }: Props) {
         <Button variant="dark" onClick={() => navigate(`/?tab=teach&create=1&${query}`)}>{t('picker.createCourse')}</Button>
       </>}
     >
+      {rereadFailed}
       <p className="dialog__text">{t('picker.noCourseBody', { title: source.title })}</p>
       {save?.error != null && <FormError role="alert">{errorMessage(t, save.error)}</FormError>}
     </Dialog>
@@ -71,6 +75,7 @@ export function CoursePickerDialog({ source, save, onClose }: Props) {
       </Button>
     </>}
   >
+    {rereadFailed}
     {lists.error != null && courses === null && <div className={styles.loadError}>
       <FormError role="alert">{t('picker.loadFailed')}</FormError>
       <Button variant="outline" onClick={() => void lists.reload()}>{t('retry')}</Button>

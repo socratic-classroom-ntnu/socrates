@@ -7,6 +7,8 @@ from app.modules.platform.model_base import TrimmedModel
 
 Adapter = Literal["openrouter", "openai", "anthropic", "gemini", "openai-compatible"]
 ADAPTERS = frozenset(get_args(Adapter))
+# 思考強度：低／中／高
+Effort = Literal["low", "medium", "high"]
 
 
 # 從網頁複製金鑰時常夾帶的零寬字元：去掉後再檢查

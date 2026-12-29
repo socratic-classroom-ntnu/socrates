@@ -47,6 +47,9 @@
   padding: 8px 16px calc(28px + env(safe-area-inset-bottom)); animation: dialog-sheet-up 0.2s ease-out;
 }
 .dialog--bottom .dialog__body { padding: 0; }
+/* 鍵盤打開時：遮罩仍蓋滿整個畫面，面板放在第二列（鍵盤上方看得見的那一段，列高由 Dialog.tsx 給） */
+.dialog--above-keyboard { display: grid; grid-template-columns: 100%; }
+.dialog--above-keyboard .dialog__panel { grid-row: 2; }
 .dialog__handle { align-self: center; width: 40px; height: 5px; margin-bottom: 8px; border-radius: 3px; background: var(--ui-color-border); }
 @keyframes dialog-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .dialog--bottom .dialog__panel { animation: none; } }

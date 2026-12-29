@@ -3,6 +3,7 @@ import { ApiError } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
 import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { useShellBack } from '../../../shared/shellContext'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { nextChange, useReloadAt } from '../../../shared/useReloadAt'
 import { useIsPhone } from '../../../shared/useIsPhone'
 import { TranslatedText } from '../../../components/TranslatedText'
@@ -27,8 +28,8 @@ export function StudentCoursePage() {
   const { t, locale } = useT('learn')
   const { courseId = '' } = useParams()
   const phone = useIsPhone()
-  const course = useLocalizedResource<Course>(`/courses/${courseId}?role=student`)
-  const list = useLocalizedResource<List>(`/courses/${courseId}/activities?role=student`)
+  const course = useLocalizedResource<Course>(`/courses/${courseId}?role=student`, { keep: true })
+  const list = useLocalizedResource<List>(`/courses/${courseId}/activities?role=student`, { keep: true })
   // 到了開始或結束的時間，卡片自己換到對的分類，按鈕跟著換
   useReloadAt(list.data && nextChange(list.data.items), list.reload)
   const [params, setParams] = useSearchParams()
@@ -89,6 +90,9 @@ export function StudentCoursePage() {
         <CopyButton text={data.code} label={t('copyCode')} iconOnly tone="quiet" />
       </div>}
     </header>
+    {/* 上次讀到的內容；卡片上只有連結，重讀失敗才提示 */}
+    {[course, list].filter(read => read.stale && read.error).slice(0, 1).map(read =>
+      <RereadNotice key="reread" error={read.error} retry={() => Promise.all([course.reload(), list.reload()])} />)}
     {data.intro.trim() && <div className="learn-about">
       <TranslatedText className="learn-intro" text={data.intro} original={data.original_intro} origin={data.intro_origin}
         textLang={data.intro_lang} originalLang={data.original_intro_lang} />

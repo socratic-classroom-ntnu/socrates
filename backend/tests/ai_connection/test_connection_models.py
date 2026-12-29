@@ -95,15 +95,28 @@ def test_openrouter_lists_only_models_that_take_our_request(client, teacher, lis
             "name": "Claude Haiku 5.5",
             "provider": "anthropic",
             "free": False,
+            "effort_adjustable": False,
         },
-        {"id": "z/free:free", "name": "Free", "provider": "z", "free": True},
+        {
+            "id": "z/free:free",
+            "name": "Free",
+            "provider": "z",
+            "free": True,
+            "effort_adjustable": False,
+        },
     ]
     assert listed[0]["secret"] == KEY
 
 
 def test_other_services_keep_the_shared_rules(client, teacher, listed):
     assert models(client, adapter="openai", api_key=KEY) == [
-        {"id": "gpt-5-mini", "name": "gpt-5-mini", "provider": None, "free": False}
+        {
+            "id": "gpt-5-mini",
+            "name": "gpt-5-mini",
+            "provider": None,
+            "free": False,
+            "effort_adjustable": False,
+        }
     ]
 
 

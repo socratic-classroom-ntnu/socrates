@@ -53,7 +53,10 @@ async function loadLocale(locale: Locale): Promise<void> {
   const parts: Loaders[] = [];
   if (!has(locale, 'common')) parts.push(localeLoaders);
   if (restWanted && !has(locale, 'teach')) parts.push(restLoaders);
-  await Promise.all(parts.map(async loaders => addLocale(locale, (await loaders[locale]()).default)));
+  // 等每個檔都有結果再回報失敗：applyLocale 在這之前要一直擋著重新整理
+  const results = await Promise.allSettled(parts.map(async loaders => addLocale(locale, (await loaders[locale]()).default)));
+  const failed = results.find(result => result.status === 'rejected');
+  if (failed) throw failed.reason;
 }
 
 /** 畫登入頁以外的東西之前要等它：目前語言其餘的文字（下載中換了語言就跟著換）。 */
@@ -68,12 +71,25 @@ export const initialLocale = initial;
 
 let latest = 0;
 
-/** 先下載好再切換，畫面不會出現 key 或空白。下載失敗會 reject，語言維持原本的。 */
-export async function applyLocale(locale: Locale): Promise<void> {
+// 使用者切語言的下載期間擋掉 app/chunkLoad.ts 的整頁重新整理；錯誤照樣往上丟。
+// 模組載入時就掛：同一個目標的監聽照掛上的順序叫，要排在 main.tsx 掛的那一個前面
+let keeping = 0;
+window.addEventListener('vite:preloadError', event => { if (keeping) event.stopImmediatePropagation(); }, true);
+
+/**
+ * 先下載好再切換，畫面不會出現 key 或空白。下載失敗會 reject，語言維持原本的。
+ * `keepPage`（使用者自己切語言）：下載失敗不整頁重新整理（app/chunkLoad.ts），打到一半的內容留著。
+ */
+export async function applyLocale(locale: Locale, { keepPage = false }: { keepPage?: boolean } = {}): Promise<void> {
   const turn = ++latest;
   // 已經下載過就不要 await：語言在呼叫當下就切換
   while (!loaded(locale)) {
-    await loadLocale(locale);
+    if (keepPage) keeping += 1;
+    try {
+      await loadLocale(locale);
+    } finally {
+      if (keepPage) keeping -= 1;
+    }
     if (turn !== latest) return;
   }
   await i18next.changeLanguage(locale);

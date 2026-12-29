@@ -52,7 +52,7 @@ export function MyDialoguesPage() {
   const guest = account?.kind === 'guest'
   const bank = useBankTopics()
   const list = useResource<PracticeList>(guest ? null : '/solo/practice', { keep: true })
-  // 上次讀到的清單：次數、對話可能已經變了，新的回來前不能開始、接著聊或刪除
+  // 上次讀到的清單：次數、對話可能已經變了，新的回來前不能開始或刪除（接著聊只是換頁，照常）
   const stale = Boolean(list.stale)
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -382,10 +382,7 @@ function DialogueCard({ dialogue, stale, deleting, onRemove }: { dialogue: Dialo
       {/* fb014: a finished dialogue says what it concluded, without opening it. */}
       {done && dialogue.conclusion && <span className={styles.conclusion}>{t(dialogue.conclusion_unconfirmed ? 'conclusionUnconfirmed' : 'conclusion', { text: dialogue.conclusion })}</span>}
     </div>
-    {stale
-      // 連結不能停用，先換成按不下去的按鈕
-      ? <Button variant={done ? 'quiet' : 'primary'} className={styles.action} disabled>{t(done ? 'review' : 'resume')}<span aria-hidden="true">→</span></Button>
-      : done
+    {done
       ? <ButtonLink variant="quiet" className={styles.action} to={to}>{t('review')}<span aria-hidden="true">→</span></ButtonLink>
       : <ButtonLink variant="primary" className={styles.action} to={to}>{t('resume')}<span aria-hidden="true">→</span></ButtonLink>}
   </article>

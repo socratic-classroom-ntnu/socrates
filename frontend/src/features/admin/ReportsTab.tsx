@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useResource } from '../../contract/useResource'
 import { RereadNotice } from '../../shared/RereadNotice'
 import { getEvalReport, getInteractionLog, getVoiceReport, interactionLogFile, type EvalReportView, type InteractionLogView, type VoiceReportView } from '../../contract/classroomClient'
@@ -32,6 +32,12 @@ export function ReportsTab({ onError }: { onError: OnError }) {
   const error = all.find(report => report.error)?.error
   const stale = all.some(report => report.stale)
   useEffect(() => { if (error) onError(error) }, [error, onError])
+  // 換天數時舊報表留著，新的三份都到了才一起換
+  const complete = evals.data && voice.data && log.data ? { days, evals: evals.data, voice: voice.data, log: log.data } : null
+  const last = useRef(complete)
+  if (complete) last.current = complete
+  const held = complete ?? (last.current?.days !== days ? last.current : null)
+  const shown = held ?? { evals: evals.data, voice: voice.data, log: log.data }
 
   return <>
     <ChipGroup label={t('reports.range')}>
@@ -40,9 +46,9 @@ export function ReportsTab({ onError }: { onError: OnError }) {
     <p className={styles.hint}>{t('reports.lead')}</p>
     {!stale && Boolean(error) && <FormError role="alert">{t('reports.loadFailed')}</FormError>}
     {stale && <RereadNotice error={error ?? null} retry={() => Promise.all(all.map(report => report.reload()))} />}
-    {evals.data && <EvalSection report={evals.data} />}
-    {voice.data && <VoiceSection report={voice.data} />}
-    {log.data && <LogSection log={log.data} days={days} />}
+    {shown.evals && <EvalSection report={shown.evals} />}
+    {shown.voice && <VoiceSection report={shown.voice} />}
+    {shown.log && <LogSection log={shown.log} days={days} />}
   </>
 }
 

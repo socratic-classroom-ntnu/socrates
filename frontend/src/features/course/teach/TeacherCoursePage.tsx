@@ -38,6 +38,7 @@ export function TeacherCoursePage() {
   )
   const roster = useResource<components['schemas']['SoloCourseRosterView']>(
     tab === 'students' ? `/solo/courses/${courseId}/students` : null,
+    { keep: true },
   )
   const [inviting, setInviting] = useState(false)
   // 補翻寫好幾次就加幾次：設定頁的多語版本區塊跟著重讀

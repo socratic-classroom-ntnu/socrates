@@ -19,9 +19,10 @@ const cx = (...names: string[]) => names.map(name => styles[name]).join(' ')
 function Reread({ of }: { of: Resource<unknown>[] }) {
   const old = of.filter(resource => resource.stale)
   if (!old.length) return null
-  return <div className={cx('reread')}>
-    <RereadNotice error={old.find(resource => resource.error)?.error ?? null} retry={() => Promise.all(old.map(resource => resource.reload()))} />
-  </div>
+  const error = old.find(resource => resource.error)?.error ?? null
+  const notice = <RereadNotice error={error} retry={() => Promise.all(old.map(resource => resource.reload()))} />
+  // 只有失敗訊息要外框；重讀中的小標籤自己浮著，套了外框會留下空框
+  return error ? <div className={cx('reread')}>{notice}</div> : notice
 }
 
 function useEscapeToCourse(courseId: string) {

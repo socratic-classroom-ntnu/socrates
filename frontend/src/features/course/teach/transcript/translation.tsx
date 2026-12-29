@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError, api } from '../../../../contract/classroomClient'
 import type { components } from '../../../../contract/classroomTypes'
+import { dropResources } from '../../../../contract/resourceCache'
 import { errorMessage } from '../../../../i18n/errors'
 import { useT } from '../../../../i18n/useT'
 import { Button, FormError, IconButton } from '../../../../ui'
@@ -136,6 +137,20 @@ export function QuotedWords({ said }: { said: { quote: string; message_id: strin
   return <span lang={langOf(said.quote)}>{t('analysis.quote', { text: read(said.quote, quoteKey(said)) })}</span>
 }
 
+/**
+ * One round of translating. It writes only translations, so only this activity's pages that show them
+ * are dropped from memory: the students' transcripts and the class's decision factors.
+ */
+async function requestTranslations(path: string, body: Record<string, unknown>): Promise<Result> {
+  const activity = /^\/solo\/activities\/[^/]+\//.exec(path)?.[0]
+  try {
+    return await api(`${path}/translations`, 'POST', body, undefined, { keepsCache: true })
+  } finally {
+    // A round that failed may have written some too.
+    if (activity) dropResources(kept => kept.startsWith(activity) && /^(students\/|decision-factors)/.test(kept.slice(activity.length)))
+  }
+}
+
 type Props = {
   path: string
   /** The page asking, where the server offers more than one: the analysis shows more texts of a student. */
@@ -209,7 +224,7 @@ function Bar({ path, scope, state, translated, pending, original, onOriginal, re
     const body = scope ? { scope } : {}
     let finished = true
     try {
-      let result: Result = await api(`${path}/translations`, 'POST', { ...body, retry })
+      let result = await requestTranslations(path, { ...body, retry })
       const total = result.remaining_batches + BATCHES_PER_REQUEST
       // A student can write just then, so one round without fewer batches left is no failure yet.
       let stalls = 0
@@ -218,7 +233,7 @@ function Bar({ path, scope, state, translated, pending, original, onOriginal, re
         setProgress({ done: Math.max(0, total - left), total })
         if (alive.current) await reload()
         if (!wanted()) { finished = false; break }
-        result = await api(`${path}/translations`, 'POST', { ...body, retry: false })
+        result = await requestTranslations(path, { ...body, retry: false })
         stalls = result.remaining_batches >= left ? stalls + 1 : 0
         if (stalls === 2) { setStuck(true); break }
       }

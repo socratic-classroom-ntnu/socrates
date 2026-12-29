@@ -1,5 +1,5 @@
 import { preloadPage, savingData } from '../../../app/preloadPages'
-import { prefetchActivity } from '../../../contract/prefetch'
+import { prefetchActivityTabs } from '../../../contract/prefetch'
 
 const PAGES = { live: 'features/course/teach/TeacherLivePage', analysis: 'features/course/teach/TeacherAnalysisPage' }
 
@@ -7,5 +7,5 @@ const PAGES = { live: 'features/course/teach/TeacherLivePage', analysis: 'featur
 export function prefetchActivityPage(activityId: string, tab: 'live' | 'analysis' = 'live') {
   if (savingData()) return
   void preloadPage(PAGES[tab], 'auto')
-  prefetchActivity(activityId, tab)
+  prefetchActivityTabs(activityId, tab)
 }

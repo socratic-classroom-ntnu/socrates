@@ -53,7 +53,7 @@ function bodyOf(form: Form): VoiceAIInput {
 }
 
 /** 系統 AI 分頁的第二張卡「語音連線」（後台 spec P42–P47）。 */
-export function VoiceConnection({ view, onSaved, onError }: { view: VoiceAIView; onSaved: (view: VoiceAIView) => void; onError: OnError }) {
+export function VoiceConnection({ view, stale = false, onSaved, onError }: { view: VoiceAIView; stale?: boolean; onSaved: (view: VoiceAIView) => void; onError: OnError }) {
   const { t, locale } = useT('admin')
   const [editing, setEditing] = useState(false)
   if (editing) {
@@ -68,8 +68,8 @@ export function VoiceConnection({ view, onSaved, onError }: { view: VoiceAIView;
         <p className={styles.panelLead}>{t('voiceAI.lead')}</p>
       </div>
       {view.configured
-        ? <Button variant="outline" aria-label={t('voiceAI.editTitle')} onClick={() => setEditing(true)}>{t('systemAI.replace')}</Button>
-        : <Button variant="outline" onClick={() => setEditing(true)}>{t('voiceAI.setUp')}</Button>}
+        ? <Button variant="outline" aria-label={t('voiceAI.editTitle')} disabled={stale} onClick={() => setEditing(true)}>{t('systemAI.replace')}</Button>
+        : <Button variant="outline" disabled={stale} onClick={() => setEditing(true)}>{t('voiceAI.setUp')}</Button>}
     </div>
     {view.configured
       ? <>

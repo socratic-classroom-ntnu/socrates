@@ -13,6 +13,8 @@ export type BottomNavItem = {
   /** Accessible description of the dot on the icon. */
   dotLabel?: string
   onSelect?(): void
+  /** 導頁連結被滑到、聚焦或按下時（先抓那一頁）。 */
+  onPreload?(): void
   /** 按鈕打開的面板開著時為 true（aria-expanded），外觀同選取中。 */
   expanded?: boolean
   /** 按鈕的 ref：面板關掉後把焦點還給它（iOS Safari 點按鈕不會讓它取得焦點）。 */
@@ -32,7 +34,8 @@ export function BottomNav({ label, items, className }: { label: string; items: B
       </>
       const active = classNames(styles.item, (item.current || item.expanded) && styles.active)
       return item.to !== undefined
-        ? <Link key={item.key} to={item.to} className={active} aria-current={item.current ? 'page' : undefined}>{body}</Link>
+        ? <Link key={item.key} to={item.to} className={active} aria-current={item.current ? 'page' : undefined}
+          onPointerEnter={item.onPreload} onFocus={item.onPreload} onPointerDown={item.onPreload}>{body}</Link>
         : <button key={item.key} ref={item.buttonRef} type="button" className={active} aria-haspopup="dialog" aria-expanded={!!item.expanded} onClick={item.onSelect}>{body}</button>
     })}
   </nav>

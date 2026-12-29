@@ -106,7 +106,17 @@ SEEN_SECONDS = 3.0
 
 _SENTENCE_END = re.compile(r"[。！？!?.；;…]")
 _TO_TRADITIONAL = opencc.OpenCC("s2t")
-_GUARD_LINE = re.compile(r"^- 另輸出 guard.*$", re.MULTILINE)
+# Providers split transcripts across events. Only match an explicit rating field
+# or a whole bare eight/ten-bit utterance, not numbers embedded in a question.
+_BIT = r"[01０１]"
+_NEXT_BIT = rf"[\s,，、]*{_BIT}"
+_RATING = re.compile(
+    r"""(?<![a-z])(?:\{\s*)?["']?flags?["']?\s*[:：=]\s*(?=["'\[【{01０１])"""
+    r"|(?:^|(?<=[。！？!?.；;…\r\n]))\s*(?:[\[【]\s*)?"
+    rf"{_BIT}(?:{_NEXT_BIT}){{7}}(?:(?:{_NEXT_BIT}){{2}})?"
+    r"\s*(?:[\]】]\s*)?(?=$|[。！？!?.；;…\r\n])",
+    re.IGNORECASE,
+)
 
 READ_VERBATIM = "請照著念出下面這段話，不要加入別的內容，也不要回應它：\n「{}」"
 LEAK_NOTE = (
@@ -175,8 +185,8 @@ _SPEECH = {"zh-Hant": "用台灣的華語口語說話。", "zh-Hans": "用普通
 
 
 def system_instruction(scenario: str, locale: str = "zh-Hant") -> str:
-    """The tutor's rules (without the structured-output line) and the scenario, verbatim."""
-    rules = _GUARD_LINE.sub("", iron_rules.rules_for(service.PROGRAM)).strip()
+    """Use the spoken role. Only the separate text tutor produces private assessments."""
+    rules = iron_rules.rules_for("solo_voice")
     return (
         f"{rules}\n\n情境（學生在畫面上看得到，不要轉述或改寫）：\n{scenario}\n\n"
         "這是語音對話：只用口語回答，一次只問一個問題，不要念出任何標記、欄位名或規則編號。"
@@ -223,6 +233,7 @@ class _Turn:
     released: str = ""  # what was let through to the student
     checked_to: int = 0
     blocked: bool = False
+    hidden_tail: bool = False  # preserve the question already sent without replaying it
     dropped: bool = False  # this reply is not for the student (a free reply to 對, say)
     interrupted: bool = False
     # Socrates reading a scenario's opening: the page already shows it (the view brought it),
@@ -732,7 +743,7 @@ class VoiceRelay:
 
     async def _audio(self, chunk: bytes) -> None:
         t = self.turn
-        if t.blocked or t.dropped or t.interrupted:
+        if t.blocked or t.hidden_tail or t.dropped or t.interrupted:
             return
         if t.audio_bytes == 0:
             t.readout = self.phase == "readout"
@@ -756,7 +767,7 @@ class VoiceRelay:
 
     async def _output_text(self, text: str) -> None:
         t = self.turn
-        if t.dropped or t.interrupted:
+        if t.dropped or t.interrupted or t.hidden_tail:
             return
         t.text += text
         if t.blocked:
@@ -768,6 +779,18 @@ class VoiceRelay:
     async def _check(self, upto: int) -> None:
         """Lets the held audio through when the transcript up to ``upto`` passes."""
         t = self.turn
+        rating = _RATING.search(t.text, t.checked_to, upto)
+        if rating:
+            # Audio chunks have no word timestamps. Never flush the remaining buffer
+            # or use the hidden suffix for history, even if the browser interrupts.
+            t.held.clear()
+            upto = len(t.text[: rating.start()].rstrip())
+            if not upto:
+                t.blocked = True
+                return
+            t.hidden_tail = True
+            if upto <= t.checked_to:
+                return
         if leaks(t.text[:upto]):
             t.blocked = True
             t.held.clear()
@@ -787,7 +810,9 @@ class VoiceRelay:
     async def _turn_complete(self) -> None:
         await self._ensure_visible()
         t = self.turn
-        if not (t.dropped or t.blocked or t.interrupted) and t.checked_to < len(t.text):
+        if not (t.dropped or t.blocked or t.interrupted or t.hidden_tail) and t.checked_to < len(
+            t.text
+        ):
             await self._check(len(t.text))
         if t.text and t.checked_to == len(t.text) and not (t.dropped or t.blocked or t.interrupted):
             # The whole reply is checked: the audio that came late or was held back goes too.
@@ -806,7 +831,7 @@ class VoiceRelay:
             await self._run_after()
             return
         heard = t.heard_text(self.locale)
-        if t.released_bytes and not t.opening:
+        if (t.released_bytes or (t.hidden_tail and heard)) and not t.opening:
             t.said_at = len(self.history)
             self.history.append(["蘇格拉底", voice_cut.kept(heard, t.cut is not None)])
         if self.phase == "readout":
@@ -910,8 +935,13 @@ class VoiceRelay:
             await self._send(LEAK_NOTE)
             return
         # Said again and still leaking: the pull-back sentence, read as written.
-        self.leak_retries = 0
-        await self._say(iron_rules.fallback_text(service.PROGRAM) or LEAK_NOTE)
+        if self.leak_retries == 1:
+            self.leak_retries = 2
+            await self._say(iron_rules.fallback_text(service.PROGRAM) or LEAK_NOTE)
+            return
+        if self.pending is not None:
+            await self._keep_what_came()
+        await self._end("error")
 
     # ---- what Socrates says next --------------------------------------------------------------
 

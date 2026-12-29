@@ -19,6 +19,7 @@
 | `focused_tutor`、`personal_tutor`、`llm_student_turn`、`dynamic_question`、`question_summary`、`class_summary`、`personal_summary` | 課堂工作（`app/modules/app_shell/llm_workers.py`） |
 | `ai_script_authoring` | 教師出題助手（`app/modules/content_authoring/routes/script_assist.py`） |
 | `other_suggestion` | 其他觀點建議（`app/modules/group_dialogue/routes/ai_students.py`） |
+| `solo_voice` | 單人活動即時語音。口語只給學生聽，評分由原本的單人導師另行處理。語音中繼在放行字幕前攔截獨立的評分數字串，已放行的問句不重播。 |
 | `solo_tutor` | 單人活動的導師（`app/modules/solo_activity/service.py`） |
 | `solo_after_summary` | 單人活動確認最終統整後「再聊聊」的導師：只回話＋三個旗標，不寫整理與立場（`app/modules/solo_activity/service.py`） |
 | `activity_draft`、`activity_research` | 新增活動頁的「AI 出題」：老師上傳的資料 → 活動名稱與情境；資料不夠時先用 AI 服務自己的網路搜尋找可信報導（`app/modules/course_management/activity_draft.py`）。老師的資料一律當內容，裡面的指示不照做 |

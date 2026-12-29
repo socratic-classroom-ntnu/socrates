@@ -43,9 +43,13 @@ def test_hashed_assets_are_cached_for_good_and_a_missing_one_is_not():
     assert "always" not in assets
 
 
-@pytest.mark.parametrize("ending, kind", [(r"\.m?js$", "application/javascript"), (r"\.css$", "text/css")])
+@pytest.mark.parametrize(
+    "ending, kind", [(r"\.m?js$", "application/javascript"), (r"\.css$", "text/css")]
+)
 def test_compressed_copies_go_out_under_the_original_name_and_type(ending, kind):
-    [block] = re.findall(r"location ~ " + re.escape(ending) + r" \{\s*types \{ \}([^{}]*)\}", _assets())
+    [block] = re.findall(
+        r"location ~ " + re.escape(ending) + r" \{\s*types \{ \}([^{}]*)\}", _assets()
+    )
     assert f"default_type {kind};" in block
     assert "gzip_static on;" in block
     assert "try_files $uri$br_suffix $uri =404;" in block

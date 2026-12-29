@@ -16,6 +16,7 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
+import { PetLayer } from '../features/desktop-pet/PetLayer'
 import { preloadHref, preloadWhenIdle } from './preloadPages'
 import { prefetchCourse, prefetchPage } from '../contract/prefetch'
 
@@ -139,6 +140,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
     </ShellBackContext.Provider>
     </ShellActiveContext.Provider>
     <NotificationLayer />
+    {features.desktop_pet && <PetLayer accountId={account?.id ?? ''} />}
   </div>
 
   if (phone) {

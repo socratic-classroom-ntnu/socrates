@@ -106,7 +106,7 @@ export interface components { schemas: {
   "FactorStanceOptionView": { "stance_id": string; "stance_label": string };
   "FactorStanceView": { "stance_id": (string | null); "stance_label": (string | null); "student_count": number; "classified_count": number; "factors": Array<components["schemas"]["DecisionFactorCountView"]> };
   "FactorStudentView": { "enrollment_id": string; "display_name": string; "scenarios": Array<components["schemas"]["FactorScenarioView"]> };
-  "FeaturesView": { "group_mode": boolean; "voice_mode": boolean };
+  "FeaturesView": { "group_mode": boolean; "voice_mode": boolean; "desktop_pet": boolean };
   "FeedbackCreate": { "kind"?: ("problem" | "suggestion" | "other" | null); "message": string; "contact"?: (string | null); "page": string; "viewport": components["schemas"]["Viewport"]; "locale": string; "screenshot"?: (components["schemas"]["ScreenshotUpload"] | null) };
   "FeedbackCreated": { "id": string };
   "FeedbackItem": { "id": string; "created_at": number; "kind": ("problem" | "suggestion" | "other" | null); "message": string; "contact": (string | null); "page": string; "viewport_w": number; "viewport_h": number; "locale": string; "user_agent": string; "release_id": string; "identity": "teacher" | "student" | "guest" | "anonymous"; "account_kind": ("registered" | "guest" | "expired_guest" | "deleted" | null); "account_name": (string | null); "has_screenshot": boolean };
@@ -400,7 +400,7 @@ export interface requestComponents { schemas: {
   "FactorStanceOptionView": { "stance_id": string; "stance_label": string };
   "FactorStanceView": { "stance_id": (string | null); "stance_label": (string | null); "student_count": number; "classified_count": number; "factors": Array<requestComponents["schemas"]["DecisionFactorCountView"]> };
   "FactorStudentView": { "enrollment_id": string; "display_name": string; "scenarios": Array<requestComponents["schemas"]["FactorScenarioView"]> };
-  "FeaturesView": { "group_mode": boolean; "voice_mode"?: boolean };
+  "FeaturesView": { "group_mode": boolean; "voice_mode"?: boolean; "desktop_pet"?: boolean };
   "FeedbackCreate": { "kind"?: ("problem" | "suggestion" | "other" | null); "message": string; "contact"?: (string | null); "page": string; "viewport": requestComponents["schemas"]["Viewport"]; "locale": string; "screenshot"?: (requestComponents["schemas"]["ScreenshotUpload"] | null) };
   "FeedbackCreated": { "id": string };
   "FeedbackItem": { "id": string; "created_at": number; "kind": ("problem" | "suggestion" | "other" | null); "message": string; "contact": (string | null); "page": string; "viewport_w": number; "viewport_h": number; "locale": string; "user_agent": string; "release_id": string; "identity": "teacher" | "student" | "guest" | "anonymous"; "account_kind": ("registered" | "guest" | "expired_guest" | "deleted" | null); "account_name": (string | null); "has_screenshot": boolean };

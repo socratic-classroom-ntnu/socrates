@@ -6,7 +6,7 @@
 ## Scope（由 docs/modules/modules.json 產生；邊界 ✅）
 
 - 端：前端；default owner：前端開發團隊；視覺：視覺設計團隊
-- 可依賴的模組：platform、contract、auth
+- 可依賴的模組：platform、contract、auth、desktop-pet
 
 檔案範圍：
 - `frontend/src/features/account/`

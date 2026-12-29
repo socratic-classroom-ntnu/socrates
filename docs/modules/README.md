@@ -59,7 +59,8 @@
 | [課程](./frontend/course.md) | ✅ | `frontend/src/features/course/` | platform、contract、auth、solo-activity | 0 |
 | [單人活動](./frontend/solo-activity.md) | ✅ | `frontend/src/features/solo-activity/` | platform、contract | 0 |
 | [意見回饋](./frontend/feedback.md) | ✅ | `frontend/src/features/feedback/` | platform、contract、auth | 0 |
-| [個人設定](./frontend/account.md) | ✅ | `frontend/src/features/account/` | platform、contract、auth | 0 |
+| [個人設定](./frontend/account.md) | ✅ | `frontend/src/features/account/` | platform、contract、auth、desktop-pet | 0 |
+| [桌寵](./frontend/desktop-pet.md) | ✅ | `frontend/src/features/desktop-pet/` | platform | 0 |
 | [後台](./frontend/admin.md) | ✅ | `frontend/src/features/admin/` | platform、contract、auth、feedback | 0 |
 | [通知中心](./frontend/notifications.md) | ✅ | `frontend/src/features/notifications/` | platform、contract、auth | 0 |
 

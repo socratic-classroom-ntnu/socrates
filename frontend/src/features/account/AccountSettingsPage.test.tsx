@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { AccountSettingsPage } from './AccountSettingsPage'
 import { useAuth } from '../auth/AuthContext'
 import { api } from '../../contract/classroomClient'
+import { PublicConfigProvider } from '../../shared/publicConfig'
 
 
 jest.mock('../auth/AuthContext', () => ({
@@ -25,7 +26,7 @@ const originalAccount = {
 
 const replaceAccount = jest.fn()
 
-function setup() {
+function setup(features?: { group_mode: boolean; desktop_pet: boolean }) {
   jest.mocked(useAuth).mockReturnValue({
     status: 'ready',
     account: originalAccount,
@@ -35,11 +36,12 @@ function setup() {
     signOut: jest.fn(),
   } as unknown as ReturnType<typeof useAuth>)
 
-  return render(
+  const page = (
     <MemoryRouter>
       <AccountSettingsPage />
-    </MemoryRouter>,
+    </MemoryRouter>
   )
+  return render(features ? <PublicConfigProvider initial={features}>{page}</PublicConfigProvider> : page)
 }
 
 beforeEach(() => {
@@ -130,4 +132,41 @@ test('keeps input when API fails', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('儲存失敗，請稍後再試')
   expect(screen.getByRole('textbox', { name: '顯示名稱' })).toHaveValue('保留這個名稱')
   expect(replaceAccount).not.toHaveBeenCalled()
+})
+
+describe('desktop pet setting', () => {
+  function mockDesktop(desktop: boolean) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: desktop && query.includes('pointer: fine'),
+        media: query, onchange: null, addListener() {}, removeListener() {},
+        addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true,
+      }),
+    })
+  }
+
+  test('lets a desktop user turn the pet on and off, remembered in this browser', () => {
+    mockDesktop(true)
+    setup()
+    const toggle = screen.getByRole('switch', { name: '顯示桌寵' })
+    expect(toggle).not.toBeChecked()
+    fireEvent.click(toggle)
+    expect(toggle).toBeChecked()
+    expect(localStorage.getItem('socrates.desktopPet.enabled:account-1')).toBe('true')
+    fireEvent.click(toggle)
+    expect(toggle).not.toBeChecked()
+  })
+
+  test('has no pet setting while the admin has the pet switched off', () => {
+    mockDesktop(true)
+    setup({ group_mode: true, desktop_pet: false })
+    expect(screen.queryByRole('switch', { name: '顯示桌寵' })).not.toBeInTheDocument()
+  })
+
+  test('has no pet setting on a phone or touch device', () => {
+    mockDesktop(false)
+    setup()
+    expect(screen.queryByRole('switch', { name: '顯示桌寵' })).not.toBeInTheDocument()
+  })
 })

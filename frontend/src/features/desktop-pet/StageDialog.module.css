@@ -1,0 +1,160 @@
+/* 霓虹演唱會舞台：全部是裝飾（aria-hidden），只有中間去背的 Mr.Ji 影片是內容。
+   各層都用百分比與 cqw 排版，所以舞台縮放時整個等比例縮。 */
+.stage {
+  position: relative; overflow: hidden; container-type: inline-size; isolation: isolate; outline: none;
+  width: min(100%, calc((100dvh - 240px) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto;
+  border-radius: 12px; background: #07040f;
+}
+.stage:focus, .stage:focus-visible { outline: none; }
+
+/* 後方 LED 牆：彩色光暈加上點陣，顏色慢慢轉 */
+.wall {
+  position: absolute; inset: 0 0 34% 0; z-index: 0;
+  background:
+    radial-gradient(ellipse 70% 90% at 50% 105%, rgba(255, 60, 200, 0.5), transparent 70%),
+    radial-gradient(circle at 15% 25%, rgba(60, 200, 255, 0.45), transparent 48%),
+    radial-gradient(circle at 85% 25%, rgba(150, 90, 255, 0.5), transparent 48%),
+    #0b0620;
+  animation: wallHue 7s ease-in-out infinite alternate;
+}
+.wall::after {
+  content: ''; position: absolute; inset: 0; opacity: 0.9;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.22) 0 1px, transparent 1.6px);
+  background-size: 1.1cqw 1.1cqw;
+}
+/* 顏色只在粉紅、紫、藍之間來回，不轉到綠色去，才跟粉紅霓虹字搭 */
+@keyframes wallHue { from { filter: hue-rotate(-35deg); } to { filter: hue-rotate(40deg); } }
+
+/* 牆上的霓虹字 */
+.sign {
+  position: absolute; z-index: 1; top: 11%; left: 50%; margin: 0; transform: translateX(-50%); white-space: nowrap;
+  font: 800 9cqw/1 'Arial Black', 'Helvetica Neue', Arial, sans-serif; letter-spacing: 0.06em; color: #ffe9fb;
+  text-shadow: 0 0 0.6cqw #ff4fc8, 0 0 1.6cqw #ff4fc8, 0 0 3.4cqw #ff2bb8, 0 0 6cqw rgba(255, 43, 184, 0.7);
+  animation: flicker 6s linear infinite; user-select: none;
+}
+@keyframes flicker {
+  0%, 18%, 22%, 62%, 66%, 100% { opacity: 1; }
+  20%, 64% { opacity: 0.55; }
+}
+
+/* 雷射光束：從桁架往下掃 */
+.beams { position: absolute; inset: 0; z-index: 2; pointer-events: none; mix-blend-mode: screen; animation: wallHue 9s ease-in-out infinite alternate; }
+.beam {
+  position: absolute; top: 3%; width: 14%; height: 100%; margin-left: -7%; transform-origin: 50% 0; opacity: 0.55;
+  background: linear-gradient(var(--color), transparent 82%);
+  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+  filter: blur(1.5px); transform: rotate(var(--from));
+  animation: swing var(--time) ease-in-out infinite alternate;
+}
+@keyframes swing { to { transform: rotate(var(--to)); } }
+
+/* 頂上的燈架 */
+.truss {
+  position: absolute; z-index: 3; top: 0; left: 0; right: 0; height: 6%;
+  background:
+    radial-gradient(circle, #fff7d6 0 22%, rgba(255, 200, 120, 0.55) 30%, transparent 62%) 0 60% / 12.5% 100% repeat-x,
+    linear-gradient(#18122f, #0b0818);
+  border-bottom: 0.25cqw solid #2c2257; box-shadow: 0 0.8cqw 2.4cqw rgba(255, 80, 200, 0.45);
+}
+
+/* 兩側的音響：跟著節拍輕輕鼓動 */
+.speaker {
+  position: absolute; z-index: 4; bottom: 14%; width: 11%; aspect-ratio: 1 / 1.7; border-radius: 0.8cqw;
+  background:
+    radial-gradient(circle at 50% 27%, #25253a 0 7%, #08080e 8% 20%, #2b2b44 21% 23%, #0c0c14 24% 31%, transparent 32%),
+    radial-gradient(circle at 50% 72%, #25253a 0 10%, #08080e 11% 26%, #2b2b44 27% 29%, #0c0c14 30% 40%, transparent 41%),
+    linear-gradient(#171726, #0a0a12);
+  border: 0.2cqw solid #34345a; box-shadow: 0 0 2.2cqw rgba(70, 220, 255, 0.35), inset 0 0 1.6cqw rgba(0, 0, 0, 0.8);
+  transform-origin: 50% 100%; animation: pump 0.5s ease-in-out infinite;
+}
+.speakerLeft { left: 3%; }
+.speakerRight { right: 3%; box-shadow: 0 0 2.2cqw rgba(255, 80, 200, 0.35), inset 0 0 1.6cqw rgba(0, 0, 0, 0.8); }
+@keyframes pump { 50% { transform: scale(1.025, 0.985); } }
+
+/* 地板：霓虹格線往觀眾席流過來 */
+.floor {
+  position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 40%; overflow: hidden; perspective: 38cqw; perspective-origin: 50% 0;
+  background: linear-gradient(#150a30, #07040f 90%);
+  border-top: 0.2cqw solid rgba(255, 110, 220, 0.9); box-shadow: 0 -0.6cqw 2cqw rgba(255, 70, 200, 0.5);
+}
+.grid {
+  position: absolute; left: -60%; right: -60%; top: 0; bottom: -40%; transform: rotateX(62deg); transform-origin: 50% 0;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 80, 210, 0.9) 0 0.25cqw, transparent 0.25cqw 7cqw),
+    repeating-linear-gradient(0deg, rgba(70, 225, 255, 0.9) 0 0.25cqw, transparent 0.25cqw 5cqw);
+  animation: flow 1.2s linear infinite;
+}
+@keyframes flow { to { background-position: 0 0, 0 5cqw; } }
+
+/* 腳下的光池與頭頂的聚光燈 */
+.glow {
+  position: absolute; z-index: 4; left: 50%; bottom: 14%; width: 56%; height: 12%; transform: translateX(-50%); pointer-events: none;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255, 120, 230, 0.55), rgba(90, 200, 255, 0.25) 55%, transparent 72%);
+  animation: breathe 1.2s ease-in-out infinite alternate;
+}
+@keyframes breathe { to { opacity: 0.6; transform: translateX(-50%) scale(1.06); } }
+.spot {
+  position: absolute; z-index: 6; left: 50%; top: 0; width: 70%; height: 100%; transform: translateX(-50%); pointer-events: none; mix-blend-mode: screen;
+  background: radial-gradient(ellipse 45% 100% at 50% 0, rgba(255, 245, 215, 0.28), transparent 72%);
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+}
+
+/* 去背的 Mr.Ji：影片本身是 16:9，縮到舞台的 68%、貼著台口（身體被切掉的下緣藏在觀眾後面）；邊緣打上粉紅與青色的舞台光 */
+.dancer {
+  position: absolute; z-index: 5; left: 16%; bottom: 0; width: 68%; aspect-ratio: 16 / 9; object-fit: contain; user-select: none; -webkit-user-drag: none;
+  filter: drop-shadow(0 0 0.5cqw rgba(255, 90, 210, 0.7)) drop-shadow(0 0 1.6cqw rgba(70, 220, 255, 0.45));
+}
+
+/* 亮片往上飄 */
+.sparks { position: absolute; inset: 0; z-index: 7; pointer-events: none; overflow: hidden; }
+.spark {
+  position: absolute; left: var(--x); bottom: -4%; width: var(--size); height: var(--size); border-radius: 1px; opacity: 0;
+  background: hsl(calc(320 + var(--hue) * 80), 100%, 70%); box-shadow: 0 0 6px hsl(calc(320 + var(--hue) * 80), 100%, 70%);
+  animation: rise var(--time) linear var(--delay) infinite;
+}
+@keyframes rise {
+  0% { transform: translateY(0) rotate(0); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translateY(-120cqw) rotate(540deg); opacity: 0; }
+}
+
+/* 前排觀眾的剪影（兩排：後排淡一點、錯開半個人）與螢光棒 */
+.crowd { position: absolute; z-index: 8; left: 0; right: 0; bottom: 0; height: 17%; pointer-events: none; }
+.crowd::before, .crowd::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; background-repeat: repeat-x, repeat-x, no-repeat; }
+.crowd::before {
+  height: 100%; opacity: 0.95;
+  background-image:
+    radial-gradient(circle 1.7cqw at 50% 26%, #0c0720 0 98%, transparent 100%),
+    radial-gradient(ellipse 3.6cqw 3cqw at 50% 76%, #0c0720 0 98%, transparent 100%),
+    linear-gradient(#0c0720, #0c0720);
+  background-size: 7cqw 100%, 7cqw 100%, 100% 34%; background-position: 3.5cqw 0, 3.5cqw 0, 0 100%;
+}
+.crowd::after {
+  height: 78%;
+  background-image:
+    radial-gradient(circle 2cqw at 50% 24%, #020106 0 98%, transparent 100%),
+    radial-gradient(ellipse 4.4cqw 3.6cqw at 50% 78%, #020106 0 98%, transparent 100%),
+    linear-gradient(#020106, #020106);
+  background-size: 8.5cqw 100%, 8.5cqw 100%, 100% 34%; background-position: 0 0, 0 0, 0 100%;
+}
+.stick {
+  position: absolute; z-index: 1; bottom: 9%; left: calc(8% + var(--i) * 13.5%); width: 0.7cqw; height: 9cqw; border-radius: 0.5cqw; transform-origin: 50% 100%;
+  background: var(--color); box-shadow: 0 0 1.2cqw var(--color), 0 0 3cqw var(--color);
+  animation: sway 1.1s ease-in-out calc(var(--i) * -0.17s) infinite alternate;
+}
+@keyframes sway { from { transform: rotate(-24deg); } to { transform: rotate(24deg); } }
+
+/* 台口的燈條 */
+.lip {
+  position: absolute; z-index: 9; left: 0; right: 0; bottom: 0; height: 1.6%; pointer-events: none;
+  background: linear-gradient(90deg, #ff4fc8, #46e0ff, #ffd45a, #a46bff, #ff4fc8) 0 0 / 200% 100%;
+  box-shadow: 0 0 1.4cqw rgba(255, 90, 210, 0.9); animation: strip 3s linear infinite;
+}
+@keyframes strip { to { background-position: 200% 0; } }
+
+.buttons { display: flex; justify-content: center; margin-top: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wall, .beams, .beam, .speaker, .grid, .glow, .sign, .stick, .lip { animation: none; }
+  .spark { animation: none; opacity: 0.8; bottom: calc(10% + var(--hue) * 18%); }
+}

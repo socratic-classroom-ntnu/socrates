@@ -31,7 +31,7 @@ export function useChangeLocale() {
     const turn = ++latest
     setFailure(null)
     try {
-      await applyLocale(value)
+      await applyLocale(value, { keepPage: true })
     } catch (error) {
       // 語言檔沒下載到：畫面維持原本的語言
       if (turn === latest) setFailure(error)

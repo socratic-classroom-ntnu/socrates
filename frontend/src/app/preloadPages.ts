@@ -8,6 +8,7 @@ import { cancelPrefetch, prefetchPage } from '../contract/prefetch'
 
 /** 頁面代號是它在 src/ 底下的模組路徑。 */
 const HREF_PAGES: Record<string, string> = {
+  '/my-dialogues': 'features/course/practice/MyDialoguesPage',
   '/groups': 'features/student-classroom/GroupsPage',
   '/teach/bank': 'features/course/bank/BankPage',
   '/teach/ai-settings': 'features/ai-settings/AIConnectionPage',
@@ -111,7 +112,8 @@ export function savingData(): boolean {
  */
 export function preloadWhenIdle(role: 'student' | 'teacher', hrefs: string[], withData = role === 'teacher'): () => void {
   if (savingData()) return () => {}
-  const sides = hrefs.filter(href => HREF_PAGES[href])
+  // 首頁的程式在 COURSE_PAGES 裡，這裡是為了學生先抓它的資料
+  const sides = hrefs.filter(href => HREF_PAGES[href] || (role === 'student' && href === '/'))
   let cancelled = false
   let timer = 0
   let observer: PerformanceObserver | undefined

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../contract/classroomClient'
 import { useShellActive, useShellBack } from '../../shared/shellContext'
 import { useLocalizedResource } from '../../shared/useLocalizedResource'
+import { RereadNotice } from '../../shared/RereadNotice'
 import { useReloadAt } from '../../shared/useReloadAt'
 import { errorMessage } from '../../i18n/errors'
 import { formatDateTime } from '../../i18n/format'
@@ -21,7 +22,7 @@ export function SoloActivityPage() {
   const { t, locale } = useT('solo')
   const { activityId = '' } = useParams()
   const navigate = useNavigate()
-  const activity = useLocalizedResource<SoloActivityView>(`/solo/activities/${activityId}`)
+  const activity = useLocalizedResource<SoloActivityView>(`/solo/activities/${activityId}`, { keep: true })
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<unknown>(null)
   const scenarioWait = useScenarioWait(activityId)
@@ -145,11 +146,13 @@ export function SoloActivityPage() {
         {/* C7: an ended activity takes no more answers; the dialogue page only shows the record. */}
         {brief && !completed && data.status === 'ended' && <p className="solo-activity__closed">{t('activity.endedReadOnly')}</p>}
         {(brief || data.status === 'open')
-          ? <button className="solo-activity__cta" type="button" disabled={starting} onClick={start}>
+          ? <button className="solo-activity__cta" type="button" disabled={starting || activity.stale} onClick={start}>
             {brief ? t(completed || data.status === 'ended' ? 'activity.viewRecord' : 'activity.continue') : t('activity.start')}
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </button>
           : <p className="solo-activity__closed">{t(scheduled ? 'activity.opensByItself' : 'activity.closed')}</p>}
+        {/* 上次讀到的狀態：活動可能剛開始、結束或被刪，新的回來前不能開始 */}
+        {activity.stale && <RereadNotice error={activity.error} retry={activity.reload} />}
         <ScenarioWaitStatus waiting={scenarioWait.waiting} />
         {startError && <p role="alert">{errorMessage(t, startError, 'solo')}</p>}
         <small>{t('activity.saved')}</small>

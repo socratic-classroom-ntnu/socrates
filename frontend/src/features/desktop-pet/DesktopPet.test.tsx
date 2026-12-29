@@ -30,6 +30,11 @@ beforeEach(() => {
 const mascot = () => screen.queryByRole('button', { name: /^桌寵/ })
 const clickMascot = () => fireEvent.click(mascot() as HTMLElement)
 const video = (container: HTMLElement) => container.querySelector('video') as HTMLVideoElement
+/** 跳舞那支被 play() 了幾次（其他動作影片也會 play，不算在內）。 */
+const dancePlays = () => play.mock.contexts.filter(clip => (clip as HTMLElement).dataset.clip === 'dance').length
+/** 現在看得到的是哪一支動作影片。 */
+const showing = () => document.querySelector<HTMLVideoElement>('video[data-clip]:not(.offstage)')?.dataset.clip
+const clipFor = (name: string) => document.querySelector(`video[data-clip="${name}"]`) as HTMLVideoElement
 const affection = () => screen.getByRole('meter', { name: '好感度' }).getAttribute('aria-valuenow')
 
 describe('showing the pet', () => {
@@ -54,7 +59,7 @@ describe('showing the pet', () => {
     const { container } = render(<DesktopPet accountId={ME} />)
     expect(video(container).muted).toBe(true)
     expect(video(container).loop).toBe(false)
-    expect(play).not.toHaveBeenCalled()
+    expect(dancePlays()).toBe(0)
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 })
@@ -71,7 +76,7 @@ describe('the pet and its table', () => {
     expect(screen.getByRole('table')).toBeInTheDocument()
     expect(screen.getAllByText('Mr.Ji').length).toBeGreaterThan(0)
     expect(affection()).toBe('1')
-    expect(play).not.toHaveBeenCalled()
+    expect(dancePlays()).toBe(0)
     clickMascot()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
@@ -90,7 +95,7 @@ describe('the pet and its table', () => {
     fireEvent.click(screen.getByRole('button', { name: '跳舞' }))
     expect(video(container).muted).toBe(false)
     expect(video(container).currentTime).toBe(0)
-    expect(play).toHaveBeenCalledTimes(1)
+    expect(dancePlays()).toBe(1)
   })
 
   test('goes back to standing quietly when the dance ends', () => {
@@ -114,13 +119,13 @@ describe('the pet and its table', () => {
   })
 
   test('falls back to a silent dance when the browser refuses sound', async () => {
-    play.mockRejectedValueOnce(new Error('NotAllowedError')).mockResolvedValue(undefined)
     const { container } = render(<DesktopPet accountId={ME} />)
     clickMascot()
+    play.mockRejectedValueOnce(new Error('NotAllowedError')).mockResolvedValue(undefined)
     fireEvent.click(screen.getByRole('button', { name: '跳舞' }))
     await act(async () => { await Promise.resolve() })
     expect(video(container).muted).toBe(true)
-    expect(play).toHaveBeenCalledTimes(2)
+    expect(dancePlays()).toBe(2)
   })
 
   test('interact answers with one of the replies and does not dance', () => {
@@ -128,7 +133,7 @@ describe('the pet and its table', () => {
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '互動' }))
     expect(screen.getByText(/今天過得好嗎|你怎麼想呢|再多說一點|一起慢慢想吧|你的想法很有意思|加油，你可以的/)).toBeInTheDocument()
-    expect(play).not.toHaveBeenCalled()
+    expect(dancePlays()).toBe(0)
   })
 
   test('the reply is picked at random', () => {
@@ -342,6 +347,57 @@ describe('the game button', () => {
     clickMascot()
     fireEvent.click(screen.getByRole('button', { name: '跳舞' }))
     expect(screen.getByRole('button', { name: '遊戲' })).toBeDisabled()
+  })
+})
+
+describe('what Mr.Ji does', () => {
+  beforeEach(() => {
+    setPetEnabled(ME, true)
+    jest.spyOn(Math, 'random').mockReturnValue(0.9) // 不加好感度
+  })
+  const interact = () => { clickMascot(); fireEvent.click(screen.getByRole('button', { name: '互動' })) }
+
+  test('waves when he shows up, then stands breathing', () => {
+    render(<DesktopPet accountId={ME} />)
+    expect(showing()).toBe('wave')
+    fireEvent.ended(clipFor('wave'))
+    expect(showing()).toBe('idle')
+    expect(clipFor('idle').loop).toBe(true)
+  })
+
+  test('jumps when you interact, every time', () => {
+    render(<DesktopPet accountId={ME} />)
+    interact()
+    expect(showing()).toBe('jump')
+    clipFor('jump').currentTime = 2
+    fireEvent.click(screen.getByRole('button', { name: '互動' }))
+    expect(clipFor('jump').currentTime).toBe(0)
+    fireEvent.ended(clipFor('jump'))
+    expect(showing()).toBe('idle')
+  })
+
+  test('cheers after the jump when the affection went up', () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0)
+    render(<DesktopPet accountId={ME} />)
+    interact()
+    expect(showing()).toBe('jump') // 先做完手上的動作
+    fireEvent.ended(clipFor('jump'))
+    expect(showing()).toBe('cheer')
+    fireEvent.ended(clipFor('cheer'))
+    expect(showing()).toBe('idle')
+  })
+
+  test('stands quietly for people who asked for less motion', () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes('pointer: fine') || query.includes('prefers-reduced-motion'), media: query, onchange: null,
+        addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true,
+      }),
+    })
+    render(<DesktopPet accountId={ME} />)
+    expect(showing()).toBe('idle')
+    expect(play).not.toHaveBeenCalled()
   })
 })
 

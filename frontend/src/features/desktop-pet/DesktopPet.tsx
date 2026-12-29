@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useT } from '../../i18n/useT'
 import { Button, IconButton } from '../../ui'
-import petClip from './assets/pet.webm'
 import styles from './DesktopPet.module.css'
 import { AFFECTION_MAX, rollAffection, useAffection } from './petAffection'
 import { GameDialog } from './games/GameDialog'
+import { PetFigure, prefersStillness, type Motion } from './PetFigure'
 import { StageDialog } from './StageDialog'
 import { STAGE_VIDEOS, stageReached } from './stage'
 import { pickGame } from './games/registry'
@@ -20,7 +20,7 @@ const NUDGE = 16
 
 const REPLIES = ['day', 'opinion', 'more', 'together', 'idea', 'cheer'] as const
 
-/** 站在視窗底部的桌寵，預設在左下側欄的空白處，可以拖曳到喜歡的位置（位置記在這台瀏覽器）。點小人只會打開／收起角色表；表裡有「跳舞」（影片的聲音）、「互動」（隨機回一句話）、「遊戲」（隨機抽一款小遊戲）三個按鈕，每個動作有機率 +1 好感度（遊戲要達到一定分數才擲），升到 5、10 時自動打開舞台播影片。只在電腦版、且使用者開啟時出現。 */
+/** 站在視窗底部的桌寵，預設在左下側欄的空白處，可以拖曳到喜歡的位置（位置記在這台瀏覽器）。點小人只會打開／收起角色表；表裡有「跳舞」（影片的聲音）、「互動」（隨機回一句話）、「遊戲」（隨機抽一款小遊戲）三個按鈕，每個動作有機率 +1 好感度（遊戲要達到一定分數才擲），升到 5、10 時自動打開舞台播影片。小人平常站著輕輕動，出現時揮手、互動時跳一下、好感度 +1 時歡呼。只在電腦版、且使用者開啟時出現。 */
 export function DesktopPet({ accountId }: { accountId: string }) {
   const enabled = usePetEnabled(accountId)
   const supported = usePetSupported()
@@ -35,8 +35,12 @@ function Mascot({ accountId }: { accountId: string }) {
   const bubbleTimer = useRef<ReturnType<typeof setTimeout>>()
   const affection = useAffection(accountId)
   const [panelOpen, setPanelOpen] = useState(false)
-  const [dancing, setDancing] = useState(false)
-  const [hopping, setHopping] = useState(false)
+  // 一出現先揮個手（要求減少動態的人直接站著）
+  const [motion, setMotion] = useState<Motion>(() => ({ name: prefersStillness() ? 'idle' : 'wave', take: 0 }))
+  const dancing = motion.name === 'dance'
+  const act = useCallback((name: Motion['name']) => setMotion(previous => ({ name, take: previous.take + 1 })), [])
+  // 好感度剛加了，等手上的動作做完（小遊戲、舞台關掉）再歡呼
+  const [cheerPending, setCheerPending] = useState(false)
   const [line, setLine] = useState<string | null>(null)
   const [gained, setGained] = useState(false)
   const [stageLevel, setStageLevel] = useState<number | null>(null)
@@ -77,23 +81,31 @@ function Mascot({ accountId }: { accountId: string }) {
 
   // 好感度升到舞台等級（5、10）：自動開舞台。不管是跳舞、互動或小遊戲加的，只看數字從哪升到哪
   useEffect(() => {
-    const reached = stageReached(lastAffection.current, affection)
+    const before = lastAffection.current
+    const reached = stageReached(before, affection)
     lastAffection.current = affection
-    if (reached !== null) setStagePending(reached)
+    if (reached !== null) setStagePending(reached) // 舞台本身就是慶祝
+    else if (affection > before) setCheerPending(true)
   }, [affection])
 
   useEffect(() => {
     if (stagePending === null || play) return
     clearTimeout(bubbleTimer.current)
     setLine(null)
-    setHopping(false)
     const clip = video.current
     if (clip) { clip.pause(); clip.muted = true; clip.currentTime = 0 }
-    setDancing(false)
+    act('idle')
+    setCheerPending(false)
     setPanelOpen(false)
     setStageLevel(stagePending)
     setStagePending(null)
-  }, [stagePending, play])
+  }, [stagePending, play, act])
+
+  useEffect(() => {
+    if (!cheerPending || play || stagePending !== null || stageLevel !== null || motion.name !== 'idle') return
+    setCheerPending(false)
+    act('cheer')
+  }, [cheerPending, play, stagePending, stageLevel, motion, act])
 
   // 量角色表真正的高度（語言不同高度不同），位置才放得準；jsdom 量不到（0）就用估計值
   useLayoutEffect(() => {
@@ -115,18 +127,13 @@ function Mascot({ accountId }: { accountId: string }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [panelOpen])
 
-  // 站著的樣子是影片第一格；不循環、不自己播
-  useEffect(() => {
-    const clip = video.current
-    if (clip) { clip.pause(); clip.currentTime = 0 }
-    return () => clearTimeout(bubbleTimer.current)
-  }, [])
+  useEffect(() => () => clearTimeout(bubbleTimer.current), [])
 
   const rest = useCallback(() => {
     const clip = video.current
     if (clip) { clip.pause(); clip.muted = true; clip.currentTime = 0 }
-    setDancing(false)
-  }, [])
+    act('idle')
+  }, [act])
 
   const roll = useCallback(() => setGained(rollAffection(accountId)), [accountId])
 
@@ -135,19 +142,18 @@ function Mascot({ accountId }: { accountId: string }) {
     if (!clip) return
     clip.muted = false
     clip.currentTime = 0
-    setDancing(true)
+    act('dance')
     clip.play().catch(() => {
       // 沒有互動授權就不能出聲：改成無聲照跳，不要整個卡住
       clip.muted = true
       clip.play().catch(rest)
     })
-  }, [rest])
+  }, [act, rest])
 
   const say = useCallback((text: string) => {
     clearTimeout(bubbleTimer.current)
     setLine(text)
-    setHopping(true)
-    bubbleTimer.current = setTimeout(() => { setLine(null); setHopping(false) }, 3000)
+    bubbleTimer.current = setTimeout(() => setLine(null), 3000)
   }, [])
 
   function onDance() {
@@ -213,6 +219,7 @@ function Mascot({ accountId }: { accountId: string }) {
   function onInteract() {
     setGained(false)
     say(t(`accountSettings.pet.replies.${REPLIES[Math.floor(Math.random() * REPLIES.length)]}`))
+    act('jump')
     roll()
   }
 
@@ -272,7 +279,7 @@ function Mascot({ accountId }: { accountId: string }) {
         {line && <p className={placement.bubbleToRight ? `${styles.bubble} ${styles.bubbleToRight}` : styles.bubble} role="status">{line}</p>}
         <button
           type="button"
-          className={[styles.button, dancing ? styles.dancing : '', hopping ? styles.hop : ''].join(' ').trim()}
+          className={dancing ? `${styles.button} ${styles.dancing}` : styles.button}
           onClick={onPetClick}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -282,17 +289,7 @@ function Mascot({ accountId }: { accountId: string }) {
           aria-label={t('accountSettings.pet.mascotLabel')}
           aria-expanded={panelOpen}
         >
-          <video
-            ref={video}
-            className={styles.video}
-            src={petClip}
-            muted
-            playsInline
-            preload="auto"
-            disablePictureInPicture
-            draggable={false}
-            onEnded={rest}
-          />
+          <PetFigure motion={motion} danceRef={video} onDone={rest} />
           {/* 影片外框大半是透明的，只有人物本身吃滑鼠，不然會蓋住背後的頁面按鈕 */}
           <span className={styles.hit} aria-hidden="true" />
         </button>

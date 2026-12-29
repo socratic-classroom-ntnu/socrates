@@ -4,18 +4,18 @@
 }
 .stage { position: absolute; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-end; }
 .button {
-  position: relative; display: block; padding: 0; border: 0; background: transparent; pointer-events: none; touch-action: none;
+  position: relative; display: block; width: 127px; height: 150px; padding: 0; border: 0; background: transparent; pointer-events: none; touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
 /* 影片外框大半是透明的：整顆按鈕不吃滑鼠，只有罩在人物上的這一塊（約中間一半寬）可以點、可以拖 */
 .hit { position: absolute; inset: 0 24% 0 24%; cursor: grab; pointer-events: auto; }
 .hit:active { cursor: grabbing; }
 .button:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 2px; border-radius: 8px; }
-.video { display: block; height: 150px; width: auto; user-select: none; -webkit-user-drag: none; }
+/* 每支動作影片都疊在同一格：腳底對齊、左右置中。跳舞的原片是 254×300，其他是 272×306（同樣的人物大小，多一點邊） */
+.video { position: absolute; left: 50%; bottom: -1px; height: 153px; width: auto; transform: translateX(-50%); user-select: none; -webkit-user-drag: none; }
+.video[data-clip='dance'] { bottom: 0; height: 150px; }
+.offstage { visibility: hidden; }
 .dancing .video { filter: drop-shadow(0 0 10px rgba(255, 220, 120, 0.9)); }
-.hop { animation: hop 0.6s ease-in-out 2; }
-@keyframes hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
-@media (prefers-reduced-motion: reduce) { .hop { animation: none; } }
 
 .bubble {
   position: absolute; right: 136px; bottom: 84px; width: max-content; max-width: 220px; padding: 8px 12px;

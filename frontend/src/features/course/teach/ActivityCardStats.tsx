@@ -1,9 +1,7 @@
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { useT } from '../../../i18n/useT'
 
-type CardStatus = components['schemas']['ActivityTeacherCard']['status']
-type Progress = components['schemas']['SoloActivityProgressView']
+type Card = components['schemas']['ActivityTeacherCard']
 
 function percent(value: number, total: number) {
   if (total <= 0) return 0
@@ -19,16 +17,11 @@ function Stat({ label, value, total }: { label: string; value: number; total: nu
   </span>
 }
 
-export function ActivityCardStats({ activityId, status }: { activityId: string; status: CardStatus }) {
+/** The numbers come with the activity list; only open and ended activities have them. */
+export function ActivityCardStats({ enrolled, started, done }: Pick<Card, 'enrolled' | 'started' | 'done'>) {
   const { t } = useT('teach')
-  const readsProgress = status === 'open' || status === 'ended'
-  const progress = useResource<Progress>(readsProgress ? `/solo/activities/${activityId}/progress` : null, { keep: true })
-
-  if (!readsProgress || (!progress.data && progress.error)) return null
-
-  // 數字還沒回來先佔好同樣高的位置，卡片不跳動
-  const { enrolled, started, done } = progress.data?.summary ?? { enrolled: 0, started: 0, done: 0 }
-  return <div className="activity-card-stats" style={progress.data ? undefined : { visibility: 'hidden' }}>
+  if (enrolled == null || started == null || done == null) return null
+  return <div className="activity-card-stats">
     <Stat label={t('cards.started', { started, enrolled })} value={started} total={enrolled} />
     <Stat label={t('cards.done', { done, enrolled })} value={done} total={enrolled} />
   </div>

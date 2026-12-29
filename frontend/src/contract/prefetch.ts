@@ -5,12 +5,8 @@
  */
 import { api } from './classroomClient'
 import { keepResource, peekResource, pendingResource, resourceGeneration, trackResource } from './resourceCache'
-import type { components } from './classroomTypes'
 
 type Job = () => Promise<void>
-
-/** 一門課最多先讀幾個活動的統計。 */
-export const PREFETCH_STATS_LIMIT = 8
 
 let queue: Job[] = []
 let running = false
@@ -42,12 +38,11 @@ async function read<T>(path: string): Promise<T | undefined> {
 }
 
 /** Queued for the account signed in now: after any clear it is no longer wanted. */
-function job(path: string, after?: (data: unknown) => void): Job {
+function job(path: string): Job {
   const generation = resourceGeneration()
   return async () => {
     if (generation !== resourceGeneration()) return
-    const data = await read(path)
-    if (data !== undefined && generation === resourceGeneration()) after?.(data)
+    await read(path)
   }
 }
 
@@ -69,14 +64,7 @@ export function prefetchPage(href: string, urgent = false): Promise<void> {
   return new Promise(done => add([...paths.map(path => job(path)), async () => done()], urgent))
 }
 
-/** 課程頁：課程、活動清單，接著是進行中／已結束活動的統計。只給滑到或聚焦的那一門。 */
+/** 課程頁：課程和活動清單（清單帶著卡片的統計）。只給滑到或聚焦的那一門。 */
 export function prefetchCourse(courseId: string): void {
-  add([
-    job(`/courses/${courseId}?role=teacher`),
-    job(`/courses/${courseId}/activities?role=teacher`, data => {
-      const cards = (data as components['schemas']['ActivityTeacherList']).items
-      add(cards.filter(card => card.status === 'open' || card.status === 'ended').slice(0, PREFETCH_STATS_LIMIT)
-        .map(card => job(`/solo/activities/${card.id}/progress`)), true)
-    }),
-  ], true)
+  add([job(`/courses/${courseId}?role=teacher`), job(`/courses/${courseId}/activities?role=teacher`)], true)
 }

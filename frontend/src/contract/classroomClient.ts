@@ -2,7 +2,7 @@ import axios, { type GenericAbortSignal } from 'axios'
 import type { components, paths } from './classroomTypes'
 import { errorText } from './errorText'
 import { announceSessionChange, isSessionSwitched, markSessionSwitched, reportSessionLost } from './sessionEvents'
-import { clearResourceCache } from './resourceCache'
+import { clearForNewAccount, clearResourceCache } from './resourceCache'
 
 // The adapter retains the established fetch(url, init) boundary used by resident tests.
 function fetchAdapter(credentials: RequestCredentials) {
@@ -92,7 +92,7 @@ export function setCSRF(value: string | null | undefined, accountId?: string | n
   const before = csrfAccount
   csrf = value || ''
   csrfAccount = (value && accountId) || ''
-  if (csrfAccount !== before) clearResourceCache()
+  if (csrfAccount !== before) clearForNewAccount()
 }
 
 declare module 'axios' {

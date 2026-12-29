@@ -102,14 +102,19 @@ def _available_actions(course: Course) -> list[str]:
 
 def teacher_view(db, course: Course, locale: str | None) -> dict:
     name = localized_name(db, course, locale)
-    student_count = db.scalar(
-        select(func.count()).select_from(Enrollment).where(Enrollment.course_id == course.id)
-    )
-    activity_count = db.scalar(
-        select(func.count())
-        .select_from(Activity)
-        .where(Activity.course_id == course.id, Activity.deleted.is_(False))
-    )
+    counts = db.execute(
+        select(
+            select(func.count())
+            .select_from(Enrollment)
+            .where(Enrollment.course_id == course.id)
+            .scalar_subquery(),
+            select(func.count())
+            .select_from(Activity)
+            .where(Activity.course_id == course.id, Activity.deleted.is_(False))
+            .scalar_subquery(),
+        )
+    ).one()
+    student_count, activity_count = counts
     return {
         "role": "teacher",
         "id": course.id,
@@ -188,12 +193,18 @@ def lists(db, account: Account) -> dict:
         )
         .order_by(Enrollment.created_at, Course.id)
     ).all()
-    summaries = activity_service.course_summaries(
-        db, sorted({course.id for course in [*teaching, *learning]}), at
+    summaries = (
+        activity_service.course_summaries(db, [course.id for course in teaching], at)
+        if teaching
+        else {}
     )
     # Everyone reads course names in their own language; a teacher also gets what they wrote.
-    studied = activity_service.course_summaries(
-        db, [course.id for course in learning], at, account.locale or "zh-Hant", account.id
+    studied = (
+        activity_service.course_summaries(
+            db, [course.id for course in learning], at, account.locale or "zh-Hant", account.id
+        )
+        if learning
+        else {}
     )
     names = translations.only_translated(
         db,
@@ -248,7 +259,7 @@ def lists(db, account: Account) -> dict:
                 "id": course.id,
                 "name": names.get(course.id, course.name),
                 "teacher_name": course.teacher_name,
-                "open_activity_count": summaries[course.id]["open_activity_count"],
+                "open_activity_count": studied[course.id]["open_activity_count"],
                 "highlight": studied[course.id]["highlight"],
             }
             for course in learning

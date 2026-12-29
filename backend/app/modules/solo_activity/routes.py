@@ -28,6 +28,7 @@ from fastapi.exceptions import RequestValidationError
 from app.modules.ai_providers import service as ai_service
 from app.modules.identity_access import service as auth
 from app.modules.identity_access.service import account, same_origin
+from app.modules.platform import etag
 from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
 from app.modules.solo_activity import (
@@ -85,11 +86,15 @@ router = APIRouter(prefix="/solo", tags=["solo"])
 
 
 @router.get("/practice/bank", response_model=list[PracticeTopic])
-def get_practice_bank(request: Request):
+def get_practice_bank(request: Request) -> Response:
     """The main-flow bank; guests may read it (their 我的對話 page shows the topics locked)."""
     with transaction() as db:
         current, _ = account(db, request, allow_guest=True)
-        return practice.bank_view(current)
+        raw, tag = practice.bank_payload(current)
+    headers = {"ETag": tag, "Cache-Control": "private, no-cache"}
+    if etag.matches(request.headers.get("if-none-match"), tag):
+        return Response(status_code=304, headers=headers)
+    return Response(content=raw, media_type="application/json", headers=headers)
 
 
 @router.get("/practice", response_model=PracticeList)

@@ -70,6 +70,8 @@ export function Select({
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLUListElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  const hasFooter = Boolean(footer)
   const current = options.find(option => option.value === value)
 
   const items = useMemo<Item[]>(() => {
@@ -91,6 +93,11 @@ export function Select({
     document.addEventListener('mousedown', away)
     return () => document.removeEventListener('mousedown', away)
   }, [open, search])
+
+  // The footer sits at the very bottom of a tall popup: bring all of it into view.
+  useEffect(() => {
+    if (open && hasFooter) popup.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, hasFooter])
 
   // With a search box nothing is highlighted until ↑↓ is used, so Enter after typing keeps
   // searching instead of picking whatever happens to be first. Without one, the current option is.
@@ -170,11 +177,12 @@ export function Select({
       onClick={() => (open ? setOpen(false) : show())}
       onKeyDown={triggerKeys}
     >
-      <span className={value ? styles.value : styles.placeholder}>{current?.label ?? (value || placeholder)}</span>
-      {valueDetail && <span className={styles.detail}>{valueDetail}</span>}
+      {valueDetail
+        ? <span className={styles.detailed}><span className={styles.value}>{current?.label ?? value}</span><span className={styles.detail}>{valueDetail}</span></span>
+        : <span className={value ? styles.value : styles.placeholder}>{current?.label ?? (value || placeholder)}</span>}
       {CHEVRON}
     </button>
-    {open && <div className={classNames(styles.popup, align === 'end' && styles.alignEnd)} onKeyDown={popupKeys}>
+    {open && <div ref={popup} className={classNames(styles.popup, align === 'end' && styles.alignEnd)} onKeyDown={popupKeys}>
       {search && <input
         autoFocus
         role="combobox"

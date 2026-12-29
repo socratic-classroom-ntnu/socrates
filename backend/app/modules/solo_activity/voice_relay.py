@@ -649,6 +649,7 @@ class VoiceRelay:
     async def _give_up(self, key: str | None) -> None:
         if key is not None:
             await self._db(lambda db, acc: voice_turns.give_up_turn(db, acc, self.attempt_id, key))
+            service.judge_kept_later(self.attempt_id)
 
     def _drop_owed(self) -> None:
         """Nothing more may be written: the analyses stop and what waits is let go."""
@@ -898,6 +899,8 @@ class VoiceRelay:
             return prepared, view
 
         begun: tuple[dict[str, Any] | None, dict[str, Any] | None] = await self._db(work)
+        if begun[0] is None:
+            service.judge_kept_later(self.attempt_id)  # no tutor turn will answer it
         return begun
 
     def _not_analysed(self, turn: _Turn) -> None:

@@ -141,7 +141,8 @@ def keep_words(
     if row.state not in ("tutor_unavailable", "awaiting_tutor"):
         return None
     service._refuse_if_ended(db, row, at)
-    service._add_message(db, row, "student", said, locale=locale_of(account))
+    meta = {service.KEPT: True}
+    service._add_message(db, row, "student", said, meta=meta, locale=locale_of(account))
     view: dict[str, Any] = service._attempt_view(db, row, at)
     return view
 
@@ -202,6 +203,9 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
                 # position is placed in the stance space.
                 service._keep_flags(db, row, turn, prepared["message_texts"])
                 placing = service._prepare_stance(db, row, new, turn, account, prepared["bindings"])
+        if called is None or called[1]:
+            said_id = list(prepared["message_texts"].values())[-1][0]
+            _judge_on_its_own(db.get(SoloMessage, said_id))
         if new is not None:
             service._store(row, new)
         view = service._attempt_view(db, row, service.now())
@@ -210,6 +214,7 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
         step = VoiceStep(view=view, say=say, reply_id=reply_id)
     if placing is not None:
         _place_later(placing)
+    service.judge_kept_later(row.id)
     return step
 
 
@@ -221,6 +226,16 @@ def give_up_turn(db: Any, account: Account, attempt_id: str, key: str) -> None:
     new = machine.tutor_failed(service._state(row), key, "tutor_unavailable")
     if new is not None:
         service._store(row, new)
+        # The turn's sentence: any stored after it was only kept, and is marked so already.
+        said = [m for m in service._messages(db, row.id) if m.role == "student"]
+        _judge_on_its_own([m for m in said if not (m.meta or {}).get(service.KEPT)][-1])
+
+
+def _judge_on_its_own(message: Any) -> None:
+    """No turn's flags will cover this sentence: it is judged as a kept one is
+    (service.judge_kept_later), unless it has flags by then."""
+    if message.flags is None:
+        message.meta = {**(message.meta or {}), service.KEPT: True}
 
 
 # Placements run beside the conversation, as a typed turn's run after its reply is shown: the
@@ -294,7 +309,7 @@ def keep_limit_readout(
     service._refuse_if_ended(db, row, at)  # #212: nothing is written once the activity has ended
     now = point_of(db, account, attempt_id, at)
     if now is not None and now.kind == point.kind and now.digest == point.digest:
-        service._add_message(db, row, "tutor", heard)
+        _add_reply(db, row, heard)
     view: dict[str, Any] = service._attempt_view(db, row, at)
     return view
 
@@ -355,7 +370,7 @@ def answer(
     # #212: 再問一次／再讀一次 write without begin_action, so they check the end here like it does.
     service._refuse_if_ended(db, row, at)
     # What the student heard is stored as said, as typing stores the tutor's reply.
-    service._add_message(db, row, "tutor", kept(heard, cut))
+    _add_reply(db, row, kept(heard, cut))
     if step in ("ask_again", "read_again"):
         service._add_message(db, row, "student", said, meta={"voice_confirmation": audit})
         again = (

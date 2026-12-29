@@ -2,71 +2,85 @@
   {
     "name": "empty",
     "text": "",
-    "limit": 1500
+    "limit": 1500,
+    "title_limit": 100
   },
   {
     "name": "Chinese",
     "text": "你會拉下拉桿嗎？",
-    "limit": 300
+    "limit": 300,
+    "title_limit": 40
   },
   {
     "name": "Simplified Chinese",
     "text": "你会拉下拉杆吗？",
-    "limit": 300
+    "limit": 300,
+    "title_limit": 40
   },
   {
     "name": "English",
     "text": "Would you pull the lever?",
-    "limit": 1500
+    "limit": 1500,
+    "title_limit": 100
   },
   {
     "name": "Spanish",
     "text": "¿Tirarías de la palanca?",
-    "limit": 1500
+    "limit": 1500,
+    "title_limit": 100
   },
   {
     "name": "Chinese with foreign names",
     "text": "薩波斯基（Robert Sapolsky）在《命定》中主張：人沒有自由意志。",
-    "limit": 300
+    "limit": 300,
+    "title_limit": 40
   },
   {
     "name": "short Chinese with a long foreign name",
     "text": "蒂莉（Tilly Norwood）是演員嗎？",
-    "limit": 300
+    "limit": 300,
+    "title_limit": 40
   },
   {
     "name": "English quoting a few Han characters",
     "text": "The word 仁 (ren) is often translated as benevolence in English.",
-    "limit": 1500
+    "limit": 1500,
+    "title_limit": 100
   },
   {
     "name": "as many Han characters as words",
     "text": "電車 trolley problem",
-    "limit": 1500
+    "limit": 1500,
+    "title_limit": 100
   },
   {
     "name": "one more Han character than words",
     "text": "電車題 trolley problem",
-    "limit": 300
+    "limit": 300,
+    "title_limit": 40
   },
   {
     "name": "Han and Latin without spaces",
     "text": "AI演員OK嗎",
-    "limit": 300
+    "limit": 300,
+    "title_limit": 40
   },
   {
     "name": "digits and marks only",
     "text": "2026, 100%!",
-    "limit": 1500
+    "limit": 1500,
+    "title_limit": 100
   },
   {
     "name": "rare Han characters",
     "text": "𠮷𠮷 a",
-    "limit": 300
+    "limit": 300,
+    "title_limit": 40
   },
   {
     "name": "apostrophe splits a word on both sides",
     "text": "don't 不要",
-    "limit": 1500
+    "limit": 1500,
+    "title_limit": 100
   }
 ]

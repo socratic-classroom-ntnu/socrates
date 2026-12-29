@@ -117,6 +117,11 @@
   overflow-wrap: anywhere;
 }
 
+/* 活動名稱完整顯示：不限行數，那一欄放不下就比 QR code 高一點，仍在卡片裡置中 */
+.copy h1.wholeTitle { display: block; overflow: visible; }
+.copy h1.longTitle { font-size: clamp(18px, 3cqw, 56px); letter-spacing: -.025em; }
+.copy:has(.wholeTitle) { height: auto; min-height: min(62cqh, 39cqw); gap: 2.2cqh; }
+
 .description {
   max-width: 34cqw;
   margin: 2.2cqh 0 0;

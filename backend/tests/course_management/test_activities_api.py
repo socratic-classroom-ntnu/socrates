@@ -84,7 +84,8 @@ def test_draft_hidden_from_students(client):
     "broken",
     [
         {"title": ""},
-        {"title": "x" * 41},
+        {"title": "字" * 41},  # Chinese: 40
+        {"title": "x" * 101},  # anything else: 100
         {"scenario": ""},
         {"scenario": None},
         {"scenario": "字" * 301},  # Chinese: 300

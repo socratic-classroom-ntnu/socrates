@@ -20,7 +20,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.modules.course_management import practice
-from app.modules.course_management.contracts import fits_scenario
+from app.modules.course_management.contracts import TITLE_MAX, fits_scenario
 from app.modules.course_management.repositories import Activity, ContentTranslation, Course
 from app.modules.llm_runtime.service import translation
 from app.modules.platform.errors import DomainError
@@ -30,13 +30,16 @@ COURSE = "course"
 ANNOUNCEMENT = "announcement"  # the site's own words (site_translating.py)
 # A translation past the usual length is kept and flagged; past MAX_LENGTH it is refused.
 # A title has more room: a 40-character Chinese one can need over 160 letters in Spanish.
+# In English and Spanish a title's usual length is what the teacher may type in them.
 _USUAL = {"title": 80, "name": 120, "intro": 4000, "content": 2000}
 MAX_LENGTH = {"title": 200, "scenario": 3000, "name": 240, "intro": 8000, "content": 4000}
 
 
-def over_usual(field: str, text: str) -> bool:
+def over_usual(field: str, text: str, locale: str) -> bool:
     if field == "scenario":
         return not fits_scenario(text)
+    if field == "title" and not locale.startswith("zh"):
+        return len(text) > TITLE_MAX
     return len(text) > _USUAL[field]
 
 
@@ -343,7 +346,7 @@ def view(
                     "source_hash": hashes[field],
                     "previous_text": earlier,
                     "previous_by_teacher": old is not None and old.origin == "teacher",
-                    "over_limit": bool(text) and over_usual(field, text),
+                    "over_limit": bool(text) and over_usual(field, text, locale),
                     "max_length": MAX_LENGTH[field],
                     "editable": not locked and status not in ("pending", "same"),
                 }

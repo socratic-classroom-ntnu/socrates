@@ -652,7 +652,7 @@
           "title": {
             "anyOf": [
               {
-                "maxLength": 40,
+                "maxLength": 100,
                 "minLength": 1,
                 "type": "string"
               },
@@ -692,7 +692,7 @@
             "title": "Starts At"
           },
           "title": {
-            "maxLength": 40,
+            "maxLength": 100,
             "minLength": 1,
             "title": "Title",
             "type": "string"
@@ -735,7 +735,7 @@
             "title": "Suggestion"
           },
           "title": {
-            "maxLength": 40,
+            "maxLength": 100,
             "minLength": 1,
             "title": "Title",
             "type": "string"
@@ -11704,7 +11704,7 @@
             "type": "string"
           },
           "title": {
-            "maxLength": 40,
+            "maxLength": 100,
             "minLength": 1,
             "title": "Title",
             "type": "string"
@@ -12739,7 +12739,7 @@
           "title": {
             "anyOf": [
               {
-                "maxLength": 40,
+                "maxLength": 100,
                 "minLength": 1,
                 "type": "string"
               },

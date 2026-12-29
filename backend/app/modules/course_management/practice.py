@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.course_management import activities, bank_stances
 from app.modules.course_management.codes import new_code
-from app.modules.course_management.contracts import ActivityDraft, Scenario
+from app.modules.course_management.contracts import ActivityDraft, Scenario, Title
 from app.modules.course_management.repositories import Activity, Course, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.llm_runtime.contracts import ActivityExpansion
@@ -37,7 +37,7 @@ class BankText(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True, strict=True)
 
-    title: str = Field(min_length=1, max_length=40)
+    title: Title
     body: Scenario
 
 
@@ -55,7 +55,7 @@ class BankItem(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True, strict=True)
 
     id: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
-    title: str = Field(min_length=1, max_length=40)
+    title: Title
     body: Scenario
     category: Category
     recommended: bool

@@ -244,14 +244,15 @@ class GuestJoinResult(Strict):
 
 SCENARIO_MAX = 1500
 _HAN_SCENARIO_MAX = 300
+TITLE_MAX = 100
+_HAN_TITLE_MAX = 40
 _HAN = re.compile("[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af]")
 
 
-def scenario_limit(text: str) -> int:
-    """How long this scenario may be: 300 characters when it is mostly Chinese, else 1500, since
-    the same passage takes three to four times as many letters. Each Han character counts as one
-    word, so a few foreign words (or a few Han characters) do not change the answer. The page
-    applies the same rule (scenarioLimit.ts); both are tested on scenarioLimit.cases.json."""
+def _mostly_han(text: str) -> bool:
+    """Each Han character counts as one word, so a few foreign words (or a few Han characters) do
+    not change the answer. The page applies the same rule (scenarioLimit.ts); both are tested on
+    scenarioLimit.cases.json."""
     han = words = 0
     in_word = False
     for char in text:
@@ -260,15 +261,25 @@ def scenario_limit(text: str) -> int:
         han += is_han
         words += letter and not in_word
         in_word = letter
-    return _HAN_SCENARIO_MAX if han > words else SCENARIO_MAX
+    return han > words
+
+
+def scenario_limit(text: str) -> int:
+    """How long this scenario may be: 300 characters when it is mostly Chinese, else 1500, since
+    the same passage takes three to four times as many letters."""
+    return _HAN_SCENARIO_MAX if _mostly_han(text) else SCENARIO_MAX
+
+
+def title_limit(text: str) -> int:
+    """How long an activity's or question's title may be: 40 when mostly Chinese, else 100."""
+    return _HAN_TITLE_MAX if _mostly_han(text) else TITLE_MAX
 
 
 def fits_scenario(text: str) -> bool:
     return len(text) <= scenario_limit(text)
 
 
-def _within_limit(text: str) -> str:
-    limit = scenario_limit(text)
+def _at_most(text: str, limit: int) -> str:
     if len(text) > limit:
         raise PydanticCustomError(
             "string_too_long",
@@ -279,7 +290,14 @@ def _within_limit(text: str) -> str:
 
 
 Scenario = Annotated[
-    str, Field(min_length=1, max_length=SCENARIO_MAX), AfterValidator(_within_limit)
+    str,
+    Field(min_length=1, max_length=SCENARIO_MAX),
+    AfterValidator(lambda text: _at_most(text, scenario_limit(text))),
+]
+Title = Annotated[
+    str,
+    Field(min_length=1, max_length=TITLE_MAX),
+    AfterValidator(lambda text: _at_most(text, title_limit(text))),
 ]
 
 
@@ -287,7 +305,7 @@ class ActivityDraft(Strict):
     """The activity's name (what cards and students see) and the scenario text the first
     scenario is written from. Incomplete drafts are rejected, never stored."""
 
-    title: str = Field(min_length=1, max_length=40)
+    title: Title
     scenario: Scenario
     starts_at: float | None = None
     ends_at: float
@@ -341,7 +359,7 @@ class ActivityDraftGenerated(Strict):
     """AI 出題's answer: the form's two fields (not saved), where they came from, and — when the
     materials were thin and the connection could not search — what is worth adding."""
 
-    title: str = Field(min_length=1, max_length=40)
+    title: Title
     scenario: str = Field(min_length=1, max_length=300)
     sources: list[ActivityDraftSource]
     suggestion: str | None = None
@@ -350,7 +368,7 @@ class ActivityDraftGenerated(Strict):
 class ActivityDetailsUpdate(Strict):
     """Operational fields a teacher may still change after the content locks."""
 
-    title: str | None = Field(default=None, min_length=1, max_length=40)
+    title: Title | None = None
     ends_at: float | None = None
 
     @field_validator("title", "ends_at")
@@ -481,7 +499,7 @@ class CourseLists(Strict):
 class TeacherBankItemInput(Strict):
     """題目名稱＋情境描述, with the same limits as an activity. Both are sent on every write."""
 
-    title: str = Field(min_length=1, max_length=40)
+    title: Title
     scenario: Scenario
 
 
@@ -590,7 +608,7 @@ class TranslationFieldView(Strict):
     source_hash: str  # names the original this is about; an edit sends it back
     previous_text: str | None  # the translation of an earlier original, to copy from
     previous_by_teacher: bool  # the original before this one had the teacher's own translation
-    over_limit: bool  # longer than an original may be
+    over_limit: bool  # longer than usual: kept, but worth a look
     max_length: int
     editable: bool
 

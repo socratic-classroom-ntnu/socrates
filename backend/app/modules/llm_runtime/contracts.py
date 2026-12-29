@@ -459,7 +459,7 @@ class ActivityDraftOutput(Strict):
     writes the question. needs_research=1 asks the backend to search the web with research_focus;
     title and scenario are then empty. source_ids may only name ids of kind=search materials: the
     backend maps them back to the reports it found, the model never writes a link. The lengths
-    leave room over the activity's own caps (40／300); a longer answer is asked again shorter by
+    leave room over the activity's own caps (title 40, or 100 when not Chinese; scenario 300); a longer answer is asked again shorter by
     the caller, since a schema failure here would not be retried.
     """
 
@@ -469,7 +469,7 @@ class ActivityDraftOutput(Strict):
     # 0/1 rather than bool or Literal, as in the solo activity's contracts (Gemini's responseSchema).
     needs_research: int = Field(ge=0, le=1)
     research_focus: str = Field(max_length=400)
-    title: str = Field(max_length=80)
+    title: str = Field(max_length=200)
     scenario: str = Field(max_length=600)
     source_ids: list[str] = Field(max_length=12)
 

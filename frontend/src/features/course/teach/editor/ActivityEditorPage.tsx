@@ -26,14 +26,14 @@ import { TranslationsCard } from '../../translations/TranslationsCard'
 import { translateMissing } from '../../translations/translationApi'
 import { activityDraftKey, type DraftMaterials, type LostMaterial, saveActivityDraft } from './draftStorage'
 import {
-  type ActivityForm, emptyForm, fromDraft, fromEpochSeconds, LIMITS, type Problem, problemsFrom422, toDraft, tooLong,
+  type ActivityForm, emptyForm, fromDraft, fromEpochSeconds, type Problem, problemsFrom422, toDraft, tooLong,
   toEpochSeconds, validate,
 } from './editorState'
 import { ErrorSummary } from './ErrorSummary'
 import { MATERIAL_LIMITS, MaterialsCard } from './MaterialsCard'
 import { type AiMaterialState, dismissKeys, emptyAiState, presentKeys, readMaterialSnapshot, saveMaterialSnapshot } from './aiMaterials'
 import { locate } from './problemText'
-import { scenarioLimit, textLength } from './scenarioLimit'
+import { scenarioLimit, textLength, titleLimit } from './scenarioLimit'
 import { useActivityDraftRecovery } from './useActivityDraftRecovery'
 import { questionSource, useQuestionPrefill } from './useQuestionPrefill'
 import '../../../../styles/editor.css'
@@ -824,7 +824,7 @@ function Editor({ course, view, reload, reopen, navState }: { course: Course; vi
               </fieldset>
             </div>
             {!readonlyAll && <FieldHint id="editor-window-hint">{mode === 'locked' ? t('fields.lockedWindowHint') : t('fields.windowHint')}</FieldHint>}
-            <EditorField id="title" label={t('fields.title')} required error={fieldError('title')} hint={count(form.title, LIMITS.title)} t={t}>
+            <EditorField id="title" label={t('fields.title')} required error={fieldError('title')} hint={count(form.title, titleLimit(form.title))} t={t}>
               <input id="title" className={highlight ? 'editor-ai-filled' : undefined} value={form.title} readOnly={frozen}
                 aria-invalid={fieldError('title') ? true : undefined} aria-describedby={describedBy(fieldError('title') && 'title-error')} onChange={event => change({ ...form, title: event.target.value })} />
             </EditorField>

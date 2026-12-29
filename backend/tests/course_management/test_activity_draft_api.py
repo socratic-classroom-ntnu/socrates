@@ -462,6 +462,15 @@ def test_a_connection_that_cannot_search_is_not_asked_to(client, provider, monke
     assert response.json()["suggestion"] == "補一篇台灣的相關報導"
 
 
+def test_an_english_title_may_take_100_characters(client, provider):
+    calls, replies = provider
+    _, course = teacher_course(client)
+    replies += [draft_reply(title="t" * 101), draft_reply(title="t" * 100)]
+    response = generate(client, course["id"], texts=["AI homework"])
+    assert response.json()["title"] == "t" * 100
+    assert "title 寫了 101 字，上限 100 字" in calls[1]["messages"][0]["content"]
+
+
 def test_a_title_or_scenario_over_the_form_limits_is_asked_again_shorter(client, provider):
     calls, replies = provider
     _, course = teacher_course(client)

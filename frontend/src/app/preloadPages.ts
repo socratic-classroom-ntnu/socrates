@@ -14,10 +14,22 @@ const HREF_PAGES: Record<string, string> = {
   '/admin': 'features/admin/AdminPage',
 }
 
-// 從課程頁點進去的頁面（首頁與課程頁本身在主程式裡，不用預載）
+const HOME = 'features/course/home/HomePage'
+
+// 登入後常去的頁面：首頁、課程頁，以及從課程頁點進去的頁面
 const COURSE_PAGES: Record<'student' | 'teacher', string[]> = {
-  student: [],
+  student: [
+    HOME,
+    'features/course/learn/StudentCoursePage',
+    'features/solo-activity/SoloActivityPage',
+    'features/solo-activity/SoloDialoguePage',
+    'features/course/practice/MyDialoguesPage',
+    'features/course/join/JoinActivityPage',
+    'features/course/join/JoinCoursePage',
+  ],
   teacher: [
+    HOME,
+    'features/course/teach/TeacherCoursePage',
     'features/course/teach/TeacherLivePage',
     'features/course/teach/editor/ActivityEditorPage',
     'features/course/teach/TeacherAnalysisPage',
@@ -69,6 +81,25 @@ export function preloadHref(href: string): void {
 }
 
 type Connection = { saveData?: boolean; effectiveType?: string }
+
+// 直接打開某個網址時，那一頁的程式和登入狀態同時下載
+const PATH_PAGES: [RegExp, string][] = [
+  [/^\/$/, HOME],
+  [/^\/my-dialogues$/, 'features/course/practice/MyDialoguesPage'],
+  [/^\/learn\/courses\//, 'features/course/learn/StudentCoursePage'],
+  [/^\/learn\/activities\/[^/]+\/dialogue$/, 'features/solo-activity/SoloDialoguePage'],
+  [/^\/learn\/activities\/[^/]+$/, 'features/solo-activity/SoloActivityPage'],
+  [/^\/teach\/courses\/[^/]+(\/students|\/settings)?$/, 'features/course/teach/TeacherCoursePage'],
+]
+
+export function preloadPath(pathname: string): void {
+  void preloadPage(PATH_PAGES.find(([pattern]) => pattern.test(pathname))?.[1], 'auto')
+}
+
+/** 登入表單出來後先下載首頁，登入完就不用等。 */
+export function preloadHome(): void {
+  if (!savingData()) void preloadPage(HOME, 'low')
+}
 
 export function savingData(): boolean {
   const connection = (navigator as Navigator & { connection?: Connection }).connection

@@ -3,6 +3,8 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../contract/classroomClient'
 import type { components } from '../../contract/classroomTypes'
 import { useAuth } from './AuthContext'
+import { preloadHome } from '../../app/preloadPages'
+import { HomePage } from '../../app/homePage'
 import { useIsPhone } from '../../shared/useIsPhone'
 import { joinTarget, safeNext } from '../../shared/next'
 import { JoinLayout } from './JoinLayout'
@@ -34,6 +36,7 @@ function modeOf(params: URLSearchParams): Mode {
 }
 
 export function LoginPage() {
+  useEffect(preloadHome, [])
   const { t } = useT('auth')
   const { account, refresh, signIn } = useAuth()
   const [params, setParams] = useSearchParams()
@@ -96,6 +99,8 @@ export function LoginPage() {
     setBusy(true)
     try {
       if (mode === 'login') {
+        // 檔案多半已由 preloadHome 下載好；趁登入請求在路上先執行，登入完首頁直接畫出來
+        void HomePage.preload()
         signIn(await api('/auth/login', 'POST', { login: name, password }))
       } else if (mode === 'register') {
         const missingRole = studentOnly ? null : roleProblem(role)

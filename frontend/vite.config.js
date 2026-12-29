@@ -53,4 +53,28 @@ function pageAssets(){
     }},
   }
 }
-export default defineConfig({plugins:[react(),pdfjsAssets(),pageAssets()],server:{host:'0.0.0.0',port:5173,strictPort:true,proxy:{'/api':{target,changeOrigin:true,ws:true}}},preview:{host:'0.0.0.0',port:4173,strictPort:true},build:{sourcemap:true}})
+// 第一個畫面：主樣式表移到 <body> 尾端（src/app/bootStyles.ts 會搬回 <head>），目前語言的檔案和主程式同時下載。
+// 語言的挑法跟 src/i18n/locale.ts 的 resolveLocale 一樣；猜錯只是多下載一個檔。
+function bootShell(){
+  return {
+    name:'boot-shell',
+    transformIndexHtml:{order:'post',handler(html,{bundle}){
+      if(!bundle)return
+      const files={}
+      for(const chunk of Object.values(bundle)){
+        const locale=chunk.type==='chunk'&&chunk.facadeModuleId?.match(/\/i18n\/locales\/([^/]+)\/index\.ts$/)?.[1]
+        if(locale)files[locale]='/'+chunk.fileName
+      }
+      const pick=`(function(f){var l,i,t,p;try{l=localStorage.getItem('socrates.locale')}catch(e){}
+if(!f[l]){t=navigator.languages||[navigator.language];l=null
+for(i=0;i<t.length&&!l;i++){p=String(t[i]).toLowerCase().split(/[-_]/)
+l=p[0]=='en'||p[0]=='es'?p[0]:p[0]!='zh'?null:/^(hant|tw|hk|mo)$/.test(p[1])?'zh-Hant':/^(hans|cn|sg)$/.test(p[1])?'zh-Hans':null}}
+var k=document.createElement('link');k.rel='modulepreload';k.crossOrigin='';k.href=f[l||'zh-Hant'];document.head.appendChild(k)})(${JSON.stringify(files)})`
+      const styles=html.match(/<link rel="stylesheet"[^>]*>/g)||[]
+      for(const tag of styles)html=html.replace(tag,'')
+      html=html.replace('</body>',styles.join('')+'</body>')
+      return {html,tags:[{tag:'script',children:pick,injectTo:'head'}]}
+    }},
+  }
+}
+export default defineConfig({plugins:[react(),pdfjsAssets(),pageAssets(),bootShell()],server:{host:'0.0.0.0',port:5173,strictPort:true,proxy:{'/api':{target,changeOrigin:true,ws:true}}},preview:{host:'0.0.0.0',port:4173,strictPort:true},build:{sourcemap:true}})

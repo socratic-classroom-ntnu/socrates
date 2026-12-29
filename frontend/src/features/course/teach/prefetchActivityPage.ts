@@ -1,0 +1,11 @@
+import { prefetchActivityTabs } from '../../../contract/prefetch'
+import { loadPageCode, savingData } from '../../../shared/pageCode'
+
+const PAGES = { live: 'features/course/teach/TeacherLivePage', analysis: 'features/course/teach/TeacherAnalysisPage' }
+
+/** 滑到、聚焦或按下通往活動頁的地方：先抓程式和資料。省流量模式不抓。 */
+export function prefetchActivityPage(activityId: string, tab: 'live' | 'analysis' = 'live') {
+  if (savingData()) return
+  loadPageCode(PAGES[tab])
+  prefetchActivityTabs(activityId, tab)
+}

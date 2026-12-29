@@ -11,6 +11,7 @@ export const RESOURCE_CACHE_LIMIT = 50
 type Entry = { data: unknown; freshUntil: number }
 const entries = new Map<string, Entry>()
 let generation = 0
+let owner = 0
 /** Reads sent ahead of their page that have not answered yet. */
 const pending = new Map<string, Promise<unknown>>()
 
@@ -30,6 +31,25 @@ export function clearResourceCache(): void {
   generation += 1
   entries.clear()
   pending.clear()
+}
+
+/** A clear for the paths `match` picks; the others stay. Reads on the way are asked again, as after a clear. */
+export function dropResources(match: (path: string) => boolean): void {
+  generation += 1
+  for (const map of [entries, pending]) {
+    for (const path of map.keys()) if (match(path)) map.delete(path)
+  }
+}
+
+/** Another account, or none, may hold the cookie now: everything goes. */
+export function clearForNewAccount(): void {
+  owner += 1
+  clearResourceCache()
+}
+
+/** Changes only with the account, not on writes: for keeping what a write answered. */
+export function resourceOwner(): number {
+  return owner
 }
 
 /** Changes on every clear: an answer asked for before it must not be kept. */
@@ -73,6 +93,6 @@ export function takeHandOff(path: string): boolean {
   return handed
 }
 
-onSessionLost(clearResourceCache)
-onSessionChangedElsewhere(clearResourceCache)
-onSessionSwitched(clearResourceCache)
+onSessionLost(clearForNewAccount)
+onSessionChangedElsewhere(clearForNewAccount)
+onSessionSwitched(clearForNewAccount)

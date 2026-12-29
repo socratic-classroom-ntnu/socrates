@@ -5,6 +5,7 @@ import type { components } from '../../../contract/classroomTypes'
 import { Dialog } from '../../../components/Dialog'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { useReloadAt } from '../../../shared/useReloadAt'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError, StatusPill } from '../../../ui'
@@ -12,6 +13,7 @@ import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { OriginalName } from '../reading'
 import { useShownName } from './transcript/translation'
 import { InviteDialog } from './InviteDialog'
+import { prefetchActivityPage } from './prefetchActivityPage'
 
 type Activity = Pick<components['schemas']['SoloActivityProgressView'],
   'activity_id' | 'title' | 'course_id' | 'course_name' | 'original_title' | 'original_course_name' | 'status' | 'ends_at'>
@@ -26,7 +28,7 @@ export function ActivityPageHeader({ activity, current, onEnded }: {
   const shownName = useShownName()
   const title = shownName(activity.title, activity.original_title)
   const course = shownName(activity.course_name, activity.original_course_name)
-  const detail = useLocalizedResource<ActivityView>(`/activities/${activity.activity_id}`)
+  const detail = useLocalizedResource<ActivityView>(`/activities/${activity.activity_id}`, { keep: true })
   // 時間到自己結束時，按鈕要跟著狀態一起換：兩份資料都重讀
   const reloadDetail = detail.reload
   useReloadAt(activity.status === 'open' ? activity.ends_at : null, onEnded)
@@ -48,7 +50,7 @@ export function ActivityPageHeader({ activity, current, onEnded }: {
   const canEnd = detail.data?.available_actions.includes('end_now') ?? false
 
   async function endActivity() {
-    if (working) return
+    if (working || detail.stale) return
     setConfirmEnd(false)
     setWorking(true)
     setNotice(null)
@@ -78,15 +80,18 @@ export function ActivityPageHeader({ activity, current, onEnded }: {
       </div>
       <div className="teacher-live__actions">
         <Button variant="quiet" onClick={() => setInviting(true)}>{t('live.qr')}</Button>
-        {canEnd && <Button variant="dark" disabled={working} onClick={() => setConfirmEnd(true)}>{t('live.endEarly')}</Button>}
+        {canEnd && <Button variant="dark" disabled={working || detail.stale} onClick={() => setConfirmEnd(true)}>{t('live.endEarly')}</Button>}
       </div>
     </header>
 
     <nav className="teach-tabs" aria-label={t('live.tabsLabel')}>
-      <Link to={`/teach/activities/${activity.activity_id}`} aria-current={current === 'live' ? 'page' : undefined}>{t('live.tabs.live')}</Link>
-      <Link to={`/teach/activities/${activity.activity_id}/analysis`} aria-current={current === 'analysis' ? 'page' : undefined}>{t('live.tabs.analysis')}</Link>
+      <Link to={`/teach/activities/${activity.activity_id}`} aria-current={current === 'live' ? 'page' : undefined}
+        onPointerEnter={() => prefetchActivityPage(activity.activity_id, 'live')} onPointerDown={() => prefetchActivityPage(activity.activity_id, 'live')} onFocus={() => prefetchActivityPage(activity.activity_id, 'live')}>{t('live.tabs.live')}</Link>
+      <Link to={`/teach/activities/${activity.activity_id}/analysis`} aria-current={current === 'analysis' ? 'page' : undefined}
+        onPointerEnter={() => prefetchActivityPage(activity.activity_id, 'analysis')} onPointerDown={() => prefetchActivityPage(activity.activity_id, 'analysis')} onFocus={() => prefetchActivityPage(activity.activity_id, 'analysis')}>{t('live.tabs.analysis')}</Link>
     </nav>
 
+    {detail.stale && Boolean(detail.error) && <RereadNotice error={detail.error} retry={detail.reload} />}
     {notice && <FormError role="alert">{notice}</FormError>}
 
     {inviting && <InviteDialog

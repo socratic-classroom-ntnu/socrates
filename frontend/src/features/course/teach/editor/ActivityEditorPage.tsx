@@ -78,7 +78,7 @@ export function ActivityEditorPage() {
   const cid = courseId ?? activity.data?.course_id ?? null
   // 等待發布時草稿在別處改過：用最新的草稿重開這一頁，老師確認的才是下次會發布的內容
   const [reopened, setReopened] = useState<{ id: string; round: number } | null>(null)
-  const course = useLocalizedResource<Course>(cid ? `/courses/${cid}?role=teacher` : null)
+  const course = useLocalizedResource<Course>(cid ? `/courses/${cid}?role=teacher` : null, { keep: true })
 
   // 只拿這個網址自己的活動初始化表單（複製後換網址時，不能用上一個活動的內容）
   const own = activityId ? (activity.data?.id === activityId ? activity.data : null) : null

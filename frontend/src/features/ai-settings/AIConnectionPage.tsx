@@ -4,7 +4,7 @@ import { getAIConnection, getAIConnectionUsage, setAIConnectionMode, type AIConn
 import { useT } from '../../i18n/useT'
 import { RereadNotice } from '../../shared/RereadNotice'
 import { Button, FormError, useEffortText } from '../../ui'
-import { dropResource, isHandedOff, keepResource, peekResource, pendingResource, resourceGeneration, takeHandOff, trackResource } from '../../contract/resourceCache'
+import { dropResource, isHandedOff, keepResource, peekResource, pendingResource, resourceGeneration, resourceOwner, takeHandOff, trackResource } from '../../contract/resourceCache'
 import { DiscardSetupDialog } from './DiscardSetupDialog'
 import styles from './AIConnection.module.css'
 import { AIConnectionForm, type FormState } from './AIConnectionForm'
@@ -38,6 +38,8 @@ export function AIConnectionPage() {
   const [stale, setStale] = useState(kept !== null && fresh === null)
   const [staleError, setStaleError] = useState<unknown>(null)
   const changed = useRef(false)
+  // 打開這頁時的帳號：換人之後才回來的寫入回應不進快取
+  const [owner] = useState(resourceOwner)
   const [loadFailed, setLoadFailed] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
   // After confirming own mode, show setup if there is no usable saved key; system remains active until Apply.
@@ -69,12 +71,12 @@ export function AIConnectionPage() {
 
   const show = useCallback((next: AIConnectionView) => {
     changed.current = true
-    keepResource(KEPT, next, resourceGeneration())
+    if (owner === resourceOwner()) keepResource(KEPT, next, resourceGeneration())
     apply(next)
     setEditing(null)
     setChoosingOwn(false)
     setForm(IDLE)
-  }, [apply])
+  }, [apply, owner])
 
   const load = useCallback(function load(): Promise<void> {
     const generation = resourceGeneration()

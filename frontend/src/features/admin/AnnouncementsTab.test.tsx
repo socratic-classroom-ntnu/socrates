@@ -121,3 +121,11 @@ test('disables repeated submission and preserves the draft on a failed request',
   expect(screen.getByRole('button', { name: '發布' })).toBeEnabled()
   expect(onError).toHaveBeenCalledWith(error)
 })
+
+test('retrying a failed first load says it is loading', async () => {
+  jest.mocked(listAnnouncements).mockReset().mockRejectedValueOnce(new Error('offline')).mockReturnValue(new Promise(() => {}))
+  render(<AnnouncementsTab onError={jest.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: '重試' }))
+  expect(screen.getByRole('status')).toHaveTextContent('載入')
+  expect(screen.queryByRole('button', { name: '重試' })).toBeNull()
+})

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { components } from '../../../../contract/classroomTypes'
 import { useResource } from '../../../../contract/useResource'
+import { RereadNotice } from '../../../../shared/RereadNotice'
 import { errorMessage } from '../../../../i18n/errors'
 import { useT } from '../../../../i18n/useT'
 import { FormError } from '../../../../ui'
@@ -16,7 +17,7 @@ const REFRESH_MS = 10_000
 /** 學生確認過的想法：沒有立場可以分類時，老師照樣看得到每個人怎麼想；點姓名看這位學生。 */
 export function ConfirmedViewpoints({ activityId, onOpenStudent }: { activityId: string; onOpenStudent(enrollmentId: string): void }) {
   const { t } = useT('teach')
-  const analysis = useResource<Analysis>(`/solo/activities/${activityId}/analysis`)
+  const analysis = useResource<Analysis>(`/solo/activities/${activityId}/analysis`, { keep: true })
   const [showAll, setShowAll] = useState(false)
 
   useEffect(() => {
@@ -34,6 +35,7 @@ export function ConfirmedViewpoints({ activityId, onOpenStudent }: { activityId:
       <h3 id="viewpoints-title">{t('analysis.viewpoints.title')}</h3>
       <span className={styles.muted}>{t('analysis.viewpoints.count', { count: confirmed.length })}</span>
     </header>
+    {analysis.stale && <RereadNotice error={analysis.error} retry={analysis.reload} />}
     {visible.map(student => <article key={student.enrollment_id} className={styles.viewpoint}><WordsOf student={student.enrollment_id}><Viewpoint student={student} onOpenStudent={onOpenStudent} /></WordsOf></article>)}
     {confirmed.length === 0 && <p className={styles.muted}>{t('analysis.viewpoints.empty')}</p>}
     {!showAll && confirmed.length > FIRST_SHOWN && <button type="button" className={styles.link} onClick={() => setShowAll(true)}>{t('analysis.viewpoints.showAll', { count: confirmed.length })}</button>}

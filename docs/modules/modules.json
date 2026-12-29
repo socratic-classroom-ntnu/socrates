@@ -476,6 +476,7 @@
         "frontend/src/shared/RereadNotice.tsx",
         "frontend/src/shared/useVisualViewport.ts",
         "frontend/src/shared/next.ts",
+        "frontend/src/shared/pageCode.ts",
         "frontend/src/shared/accountName.ts",
         "frontend/src/i18n/",
         "frontend/src/features/dev-console/",

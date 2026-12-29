@@ -6,6 +6,7 @@ import { useResource } from '../../../contract/useResource'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { useIsPhone } from '../../../shared/useIsPhone'
 import { Button, ButtonLink, Chip, ChipGroup, FormError, iconButtonClass } from '../../../ui'
 import { Dialog } from '../../../components/Dialog'
@@ -50,7 +51,9 @@ export function MyDialoguesPage() {
   const navigate = useNavigate()
   const guest = account?.kind === 'guest'
   const bank = useBankTopics()
-  const list = useResource<PracticeList>(guest ? null : '/solo/practice')
+  const list = useResource<PracticeList>(guest ? null : '/solo/practice', { keep: true })
+  // 上次讀到的清單：次數、對話可能已經變了，新的回來前不能開始或刪除（接著聊只是換頁，照常）
+  const stale = Boolean(list.stale)
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -112,18 +115,19 @@ export function MyDialoguesPage() {
     {/* 載入中這句放在忙碌區塊外：aria-busy 裡的內容報讀器會先不念，status 才會主動播報 */}
     {loading && <p role="status" className="sr-only">{t('loading')}</p>}
     <section className={styles.panel} aria-label={t('title')} aria-busy={loading}>
+      {stale && <RereadNotice error={list.error} retry={list.reload} />}
       {guest
         ? <GuestView topics={topics} loading={loading} failed={failed} />
         : <>
           {loading && <LoadingCards />}
           {failed && <FormError role="alert">{t('loadFailed')}</FormError>}
           {!loading && !failed && data && (data.dialogues.length === 0
-            ? <FirstTime topics={topics} quota={data.quota} busy={busy} onStart={start}
-                onPick={allTopics.length > topics.length ? () => setPicking(true) : undefined} />
-            : <WithDialogues data={data} topics={topics} phone={phone} busy={busy} onStart={start}
+            ? <FirstTime topics={topics} quota={data.quota} busy={busy || stale} onStart={start}
+                onPick={allTopics.length > topics.length ? () => setPicking(true) : undefined} stale={stale} />
+            : <WithDialogues data={data} topics={topics} phone={phone} busy={busy} stale={stale} onStart={start}
                 onPick={() => setPicking(true)} deletingIds={deletingIds} onRemove={setPendingDelete} />)}
           {deleteFailed && <FormError role="alert">{t('deleteFailed')}</FormError>}
-          {data && list.error !== null && <FormError role="alert">{t('refreshFailed')}</FormError>}
+          {data && !stale && list.error !== null && <FormError role="alert">{t('refreshFailed')}</FormError>}
         </>}
     </section>
     {/* 開始失敗跳提示：放在卡片下面的話，題目一多就要往下捲才看得到（回饋：沒有系統 AI 金鑰時像是沒反應） */}
@@ -154,15 +158,15 @@ export function MyDialoguesPage() {
       dialogues={data.dialogues}
       remaining={data.quota.remaining}
       phone={phone}
-      busy={busy}
+      busy={busy || stale}
       onStart={start}
       onClose={() => setPicking(false)}
     />}
   </main>
 }
 
-function FirstTime({ topics, quota, busy, onStart, onPick }: {
-  topics: Topic[]; quota: PracticeList['quota']; busy: boolean; onStart(topic: Topic): void; onPick?(): void
+function FirstTime({ topics, quota, busy, stale, onStart, onPick }: {
+  topics: Topic[]; quota: PracticeList['quota']; busy: boolean; stale: boolean; onStart(topic: Topic): void; onPick?(): void
 }) {
   const { t } = useT('practice')
   return <>
@@ -171,7 +175,7 @@ function FirstTime({ topics, quota, busy, onStart, onPick }: {
       <h2>{t('start')}</h2>
     </div>
     {quota.remaining <= 0 && <p role="status" className={styles.quota}>{t('quotaUsed', { limit: quota.limit })}</p>}
-    {onPick && <Button variant="quiet" className={styles.pickAll} disabled={quota.remaining <= 0} aria-haspopup="dialog" onClick={onPick}>{t('seeAll')}</Button>}
+    {onPick && <Button variant="quiet" className={styles.pickAll} disabled={stale || quota.remaining <= 0} aria-haspopup="dialog" onClick={onPick}>{t('seeAll')}</Button>}
     <div className={styles.grid}>
       {topics.map(topic => <TopicCard key={topic.id} topic={topic} state={quota.remaining > 0 ? 'open' : 'tomorrow'} busy={busy} onStart={onStart} />)}
     </div>
@@ -300,8 +304,8 @@ function DialogueFilters({ filter, total }: { filter: ReturnType<typeof useDialo
   </div>
 }
 
-function WithDialogues({ data, topics, phone, busy, onStart, onPick, deletingIds, onRemove }: {
-  data: PracticeList; topics: Topic[]; phone: boolean; busy: boolean; onStart(topic: Topic): void; onPick(): void
+function WithDialogues({ data, topics, phone, busy, stale, onStart, onPick, deletingIds, onRemove }: {
+  data: PracticeList; topics: Topic[]; phone: boolean; busy: boolean; stale: boolean; onStart(topic: Topic): void; onPick(): void
   deletingIds: ReadonlySet<string>; onRemove(dialogue: Dialogue): void
 }) {
   const { t } = useT('practice')
@@ -319,7 +323,7 @@ function WithDialogues({ data, topics, phone, busy, onStart, onPick, deletingIds
       <h2 className={styles.recentTitle}>{t('recent')} <span className={styles.count}>{dialogues.length}</span></h2>
       <span className={styles.barEnd}>
         {!exhausted && <span className={styles.remaining}>{t('remaining', { count: quota.remaining })}</span>}
-        <Button variant="primary" disabled={exhausted} aria-haspopup="dialog" onClick={onPick}><span aria-hidden="true">+</span>{t('newDialogue')}</Button>
+        <Button variant="primary" disabled={stale || exhausted} aria-haspopup="dialog" onClick={onPick}><span aria-hidden="true">+</span>{t('newDialogue')}</Button>
       </span>
     </div>
     {exhausted && <p role="status" className={styles.quota}>{t('quotaUsed', { limit: quota.limit })}</p>}
@@ -331,21 +335,21 @@ function WithDialogues({ data, topics, phone, busy, onStart, onPick, deletingIds
         {!filter.open && <button type="button" className={styles.linkButton} onClick={filter.clear}>{t('filter.clear')}</button>}
       </div>
       : <ul className={styles.grid} aria-label={t('recent')}>
-        {filter.shown.map(dialogue => <li key={dialogue.activity_id}><DialogueCard dialogue={dialogue} deleting={deletingIds.has(dialogue.attempt_id)} onRemove={onRemove} /></li>)}
+        {filter.shown.map(dialogue => <li key={dialogue.activity_id}><DialogueCard dialogue={dialogue} stale={stale} deleting={deletingIds.has(dialogue.attempt_id)} onRemove={onRemove} /></li>)}
       </ul>}
     {more.length > 0 && <section className={styles.more} aria-labelledby="practice-more">
       <div className={styles.moreBar}>
         <h3 id="practice-more">{t('more')}</h3>
-        <button type="button" className={styles.linkButton} onClick={onPick} disabled={exhausted}>{t(phone ? 'seeAllPhone' : 'seeAll')}</button>
+        <button type="button" className={styles.linkButton} onClick={onPick} disabled={stale || exhausted}>{t(phone ? 'seeAllPhone' : 'seeAll')}</button>
       </div>
       <div className={phone ? styles.row : styles.grid}>
-        {more.map(topic => <TopicCard key={topic.id} topic={topic} state={exhausted ? 'tomorrow' : 'open'} busy={busy} onStart={onStart} />)}
+        {more.map(topic => <TopicCard key={topic.id} topic={topic} state={exhausted ? 'tomorrow' : 'open'} busy={busy || stale} onStart={onStart} />)}
       </div>
     </section>}
   </>
 }
 
-function DialogueCard({ dialogue, deleting, onRemove }: { dialogue: Dialogue; deleting: boolean; onRemove(dialogue: Dialogue): void }) {
+function DialogueCard({ dialogue, stale, deleting, onRemove }: { dialogue: Dialogue; stale: boolean; deleting: boolean; onRemove(dialogue: Dialogue): void }) {
   const { t, locale } = useT('practice')
   const done = dialogue.status === 'completed'
   // During a rolling deploy an older backend can still omit the action list.
@@ -362,7 +366,7 @@ function DialogueCard({ dialogue, deleting, onRemove }: { dialogue: Dialogue; de
         trigger={<span aria-hidden="true">⋮</span>}
         align="end"
         triggerClassName={iconButtonClass('quiet')}
-        disabled={deleting}
+        disabled={stale || deleting}
         items={[{
           key: 'delete',
           label: t('delete'),

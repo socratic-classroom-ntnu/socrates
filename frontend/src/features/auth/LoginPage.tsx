@@ -32,8 +32,10 @@ function modeOf(params: URLSearchParams): Mode {
   return raw === 'register' || raw === 'forgot' ? raw : 'login'
 }
 
-/** `onShown`／`onSubmitLogin`：路由層用來先下載登入後的第一頁。 */
-export function LoginPage({ onShown, onSubmitLogin }: { onShown?(): void; onSubmitLogin?(): void } = {}) {
+type Hooks = { onShown?(): void; onSubmitLogin?(): void; onSignedIn?(account: { account_role?: string; verified?: boolean; locale?: string | null }): void }
+
+/** `onShown`／`onSubmitLogin`／`onSignedIn`：路由層用來先下載登入後的頁面。 */
+export function LoginPage({ onShown, onSubmitLogin, onSignedIn }: Hooks = {}) {
   useEffect(() => { onShown?.() }, [])
   const { t } = useT('auth')
   const { account, refresh, signIn } = useAuth()
@@ -100,7 +102,10 @@ export function LoginPage({ onShown, onSubmitLogin }: { onShown?(): void; onSubm
       if (mode === 'login') {
         // 趁登入請求在路上先執行首頁的程式，登入完直接畫出來
         onSubmitLogin?.()
-        signIn(await api('/auth/login', 'POST', { login: name, password }))
+        const signedIn = await api('/auth/login', 'POST', { login: name, password })
+        signIn(signedIn)
+        // 要在 signIn 之後：換帳號會清掉記憶體快取，先抓的話剛送出的讀取全部作廢
+        onSignedIn?.(signedIn)
       } else if (mode === 'register') {
         const missingRole = studentOnly ? null : roleProblem(role)
         const problems = [...registerProblems({ username: name, email: email.trim(), password }), ...(missingRole ? [missingRole] : [])]

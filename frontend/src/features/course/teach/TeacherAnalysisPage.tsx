@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { FormError } from '../../../ui'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import '../../../styles/teach.css'
 import '../../../styles/teacher-live.css'
 import '../../../styles/teacher-analysis.css'
@@ -24,8 +25,8 @@ export function TeacherAnalysisPage() {
   const { activityId } = useParams()
   const { t } = useT('teach')
   const [params, setParams] = useSearchParams()
-  const progress = useLocalizedResource<Progress>(activityId ? `/solo/activities/${activityId}/progress` : null)
-  const factors = useLocalizedResource<DecisionFactors>(activityId ? `/solo/activities/${activityId}/decision-factors` : null)
+  const progress = useLocalizedResource<Progress>(activityId ? `/solo/activities/${activityId}/progress` : null, { keep: true })
+  const factors = useLocalizedResource<DecisionFactors>(activityId ? `/solo/activities/${activityId}/decision-factors` : null, { keep: true })
 
   useEffect(() => {
     const timer = window.setInterval(() => { void progress.reload(); void factors.reload() }, REFRESH_MS)
@@ -64,6 +65,7 @@ export function TeacherAnalysisPage() {
 
   return <Originals shown={original}><ClassTranslationContext.Provider value={state && !original ? { students, locale: state.locale } : null}><main className="teach-page teacher-live teacher-analysis" data-testid="teacher-analysis-page">
     <ActivityPageHeader activity={view} current="analysis" onEnded={progress.reload} />
+    {(progress.stale || factors.stale) && <RereadNotice error={(progress.stale && progress.error) || (factors.stale && factors.error) || null} retry={() => Promise.all([progress.reload(), factors.reload()])} />}
 
     <div className="analysis-toolbar">
       <div className="analysis-scope" role="tablist" aria-label={t('analysis.views.label')}>

@@ -141,6 +141,8 @@
 
 /* 學生手機（S2sm／S5m）：底部導覽固定在最下方，內容留出它的高度與 iPhone 安全區 */
 /* 有底部導覽時圓鈕浮在導覽上方：間隔 12＋圓鈕 44＋間隔 12 */
+/* 重讀中的小標籤（shared/RereadNotice）浮在底部導覽（高 64）上面 */
+.app-shell--bottom-nav { --reread-bottom: 76px; }
 .app-shell--bottom-nav .app-shell__content { padding-bottom: calc(64px + 68px + env(safe-area-inset-bottom)); }
 .app-shell__bottom-nav .app-shell__avatar { width: 24px; height: 24px; font-size: 12px; }
 .app-shell__bottom-nav [aria-expanded="true"] .app-shell__avatar { box-shadow: 0 0 0 2px var(--ui-color-panel), 0 0 0 4px var(--ui-color-primary); }

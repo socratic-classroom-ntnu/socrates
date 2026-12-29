@@ -26,6 +26,11 @@ export function useIsPhone(): boolean {
   return useMedia(PHONE)
 }
 
+/** useNeedsComputer's answer outside a component. */
+export function needsComputerNow(): boolean {
+  return matches(PHONE) && !matches(COMPUTER)
+}
+
 /** For the pages that ask for a computer (老師的頁面、後台): narrow, and not a computer whose window
  * is only narrow or zoomed. */
 export function useNeedsComputer(): boolean {

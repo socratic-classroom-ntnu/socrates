@@ -115,14 +115,19 @@ def set_summary_aside(
     db: Any, account: Account, attempt_id: str, at: float
 ) -> dict[str, Any] | None:
     """The student went on talking without having heard the summary the attempt is at (it was
-    analysed behind the conversation): back to the dialogue as 再聊聊 does, so nothing is recorded
-    against the summary, and it is never taken as answered. Returns the view then, or None when the
-    attempt is at no scenario's summary; at the message limit it raises SOLO_ACTION_UNAVAILABLE."""
+    analysed behind the conversation): it is taken back, never taken as answered. Unlike 再聊聊,
+    which the student presses, nothing holds the next summary back: the sentence they went on with
+    may bring it again. Returns the view then, or None when the attempt is at no scenario's
+    summary; where 再聊聊 is not offered (the message limit) it raises SOLO_ACTION_UNAVAILABLE."""
     row = service._locked_attempt(db, account, attempt_id)
     if row.state != "confirming":
         return None
-    out = service.begin_action(db, account, attempt_id, "talk_more", None, at)
-    view: dict[str, Any] = out["view"]
+    # Written without begin_action, so what it checks first is checked here: the activity's end,
+    # and that the student may still talk.
+    service.ensure_available(db, account, attempt_id, "talk_more", at)
+    a = service._state(row)
+    service._store(row, machine.withdraw_viewpoint(a, a.current.summary_digest or ""))
+    view: dict[str, Any] = service._attempt_view(db, row, at)
     return view
 
 

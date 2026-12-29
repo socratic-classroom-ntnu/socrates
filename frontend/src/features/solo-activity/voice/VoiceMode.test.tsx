@@ -639,6 +639,81 @@ describe('聊天室先顯示說過的話（不等 tutor 分析）', () => {
     }
   })
 
+  /** 連講三句就切回打字：第一句存好、還在分析，滿 22 秒後仍欠著回覆。 */
+  async function leftWithThree() {
+    const page = leavingVoice()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    const ws = FakeSocket.last!
+    act(() => { ws.onopen?.() })
+    act(() => {
+      for (const n of ['一', '二', '三']) {
+        ws.receive({ type: 'student', text: `學生${n}` })
+        ws.receive({ type: 'caption', text: `回覆${n}？` })
+        ws.receive({ type: 'turn_complete' })
+      }
+    })
+    fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+    act(() => { page.show(waitingWith('學生一')) })
+    await act(async () => { jest.advanceTimersByTime(22100) })
+    return { ...page, texts: () => page.last()!.map(line => line.text) }
+  }
+  const waitingWith = (...texts: string[]) => ({ ...base, state: 'awaiting_tutor', available_actions: [], messages: stored(...texts) }) as SoloAttemptView
+  const unsaved = ['回覆一？', '學生二', '回覆二？', '學生三', '回覆三？']
+
+  describe('滿 22 秒，後端還在分析', () => {
+    beforeEach(() => { jest.useFakeTimers() })
+    afterEach(() => { jest.useRealTimers() })
+
+    it('還沒存的話留著，存好一句才收一句', async () => {
+      const { texts, show } = await leftWithThree()
+      expect(texts()).toEqual(unsaved)
+      act(() => { show(waitingWith('學生一', '回覆一？', '學生二')) })
+      expect(texts()).toEqual(['回覆二？', '學生三', '回覆三？'])
+      act(() => { show(waitingWith('學生一', '回覆一？', '學生二', '回覆二？', '學生三')) })
+      expect(texts()).toEqual(['回覆三？'])
+      act(() => { show({ ...base, messages: stored('學生一', '回覆一？', '學生二', '回覆二？', '學生三', '回覆三？') } as SoloAttemptView) })
+      expect(texts()).toEqual([])
+    })
+
+    it.each([
+      ['導師失敗', { state: 'tutor_unavailable', available_actions: ['retry'] }],
+      ['活動結束', { state: 'in_dialogue', available_actions: [] }],
+    ])('%s，不再欠回覆：沒有新訊息也收掉，不會一直留著', async (_, now) => {
+      const { texts, show } = await leftWithThree()
+      expect(texts()).toEqual(unsaved)
+      act(() => { show({ ...base, ...now, messages: stored('學生一') } as SoloAttemptView) })
+      expect(texts()).toEqual([])
+    })
+
+    it('一直停在等回覆：最後一次存好後 150 秒才收掉', async () => {
+      const { texts, show } = await leftWithThree()
+      act(() => { jest.advanceTimersByTime(100000) })
+      act(() => { show(waitingWith('學生一', '回覆一？', '學生二')) })
+      act(() => { jest.advanceTimersByTime(149000) })
+      expect(texts()).toEqual(['回覆二？', '學生三', '回覆三？'])
+      act(() => { jest.advanceTimersByTime(1000) })
+      expect(texts()).toEqual([])
+    })
+  })
+
+  it('22 秒內導師就失敗、沒有新訊息：到期時收掉', async () => {
+    jest.useFakeTimers()
+    try {
+      const { last, show } = leavingVoice()
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+      const ws = FakeSocket.last!
+      act(() => { ws.onopen?.() })
+      act(() => { ws.receive({ type: 'student', text: '我不拉' }) })
+      fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
+      act(() => { show({ ...base, state: 'tutor_unavailable', available_actions: ['retry'] } as SoloAttemptView) })
+      expect(last()).toEqual([{ role: 'student', text: '我不拉' }])
+      await act(async () => { jest.advanceTimersByTime(22100) })
+      expect(last()).toEqual([])
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('連線自己斷掉時一樣：話留著，請頁面重讀', async () => {
     const { onLeft, last } = leavingVoice()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })

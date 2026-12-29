@@ -13,10 +13,12 @@ import logging
 import pytest
 from sqlalchemy import select
 
+from app.modules.identity_access.repositories import Account
 from app.modules.llm_runtime import iron_rules
 from app.modules.platform import storage
 from app.modules.platform.config import settings
-from app.modules.solo_activity import service
+from app.modules.platform.errors import DomainError
+from app.modules.solo_activity import service, voice_turns
 from app.modules.solo_activity import voice_relay as vr
 from app.modules.solo_activity.attempt_machine import MESSAGE_LIMIT
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
@@ -286,6 +288,113 @@ def test_a_summary_the_student_has_already_talked_past_is_not_read(client, tutor
     state, progress = row_of(attempt_id)
     assert state == "in_dialogue" and progress["confirmed_summary"] is None
     assert progress["rejected_at"] == []
+
+
+def test_a_summary_talked_past_is_read_after_the_next_sentence_when_the_goal_is_still_met(
+    client, tutor, monkeypatch
+):
+    """One more sentence said while the summary was analysed does not hold the next one back."""
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    replies.extend([NOT_MET, MET, MET])
+    analysis = Analysis(monkeypatch)
+
+    async def script():
+        await put(h, *exchange(A, R1))
+        await put(h, *exchange(B, R2))
+        await put(h, *exchange(C, R3))
+        await analysis.finish(0)
+        await analysis.finish(1)
+        await analysis.finish(2)
+        await until(lambda: reads(h) == 1, "the summary read")
+        assert messages(attempt_id) == both((A, R1), (B, R2), (C, R3))
+
+    run(h, analysis, script)
+    state, progress = row_of(attempt_id)
+    assert state == "confirming" and progress["rejected_at"] == []
+
+
+def test_a_card_taken_back_for_a_murmur_comes_again_on_the_next_met_turn(
+    client, tutor, monkeypatch
+):
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    replies.extend([NOT_MET, MET, MET])
+    analysis = Analysis(monkeypatch)
+
+    async def script():
+        await put(h, *exchange(A, R1))
+        await put(h, *exchange(B, R2))
+        await analysis.finish(0)
+        await stored(attempt_id, [*both((A, R1)), ("student", B)])
+        await put(h, *student_says("嗯"))
+        await analysis.finish(1)
+        await until(lambda: views(h)[-1]["view"]["state"] == "confirming", "the card")
+        await put(h, *socrates_says(R3))
+        await analysis.finish(2)
+        await until(lambda: reads(h) == 1, "the summary read")
+        assert messages(attempt_id) == both((A, R1), (B, R2), ("嗯", R3))
+        assert [v["view"]["state"] for v in views(h)][-3:] == [
+            "confirming",
+            "in_dialogue",
+            "confirming",
+        ]
+
+    run(h, analysis, script)
+
+
+def at_a_summary(client, tutor, monkeypatch):
+    """An attempt left at its first scenario's summary."""
+    _, replies = tutor
+    s, attempt_id, h, _ = _begin_at_real_time(client)
+    replies.extend([NOT_MET, MET])
+    analysis = Analysis(monkeypatch)
+
+    async def script():
+        await put(h, *exchange(A, R1))
+        await put(h, *exchange(B, R2))
+        analysis.finish_all()
+        await until(lambda: reads(h) == 1, "the summary read")
+
+    run(h, analysis, script)
+    assert row_of(attempt_id)[0] == "confirming"
+    return s, attempt_id
+
+
+def set_aside(attempt_id):
+    with storage.transaction() as db:
+        account = db.get(Account, db.get(SoloAttempt, attempt_id).account_id)
+        return voice_turns.set_summary_aside(db, account, attempt_id, service.now())
+
+
+def test_setting_a_summary_aside_only_clears_it_and_starts_no_hold(client, tutor, monkeypatch):
+    _, attempt_id = at_a_summary(client, tutor, monkeypatch)
+    before = row_of(attempt_id)[1]
+    view = set_aside(attempt_id)
+    assert view["state"] == "in_dialogue" and view["candidate_summary"] is None
+    state, progress = row_of(attempt_id)
+    assert state == "in_dialogue"
+    cleared = {"candidate_summary": None, "summary_digest": None, "source_factors": []}
+    assert progress == {**before, **cleared}
+    assert set_aside(attempt_id) is None
+
+
+@pytest.mark.parametrize(
+    "why, code", [("ended", "ACTIVITY_ENDED"), ("limit", "SOLO_ACTION_UNAVAILABLE")]
+)
+def test_a_summary_is_not_set_aside_once_the_student_may_not_talk(
+    client, tutor, monkeypatch, why, code
+):
+    s, attempt_id = at_a_summary(client, tutor, monkeypatch)
+    if why == "ended":
+        end_now(client, s)
+    else:
+        near_the_limit(attempt_id, MESSAGE_LIMIT - 1)
+    before = row_of(attempt_id)
+    with pytest.raises(DomainError) as refused:
+        set_aside(attempt_id)
+    assert refused.value.code == code
+    assert row_of(attempt_id) == before
 
 
 def test_a_summary_waits_for_a_noise_the_voice_model_is_answering(client, tutor, monkeypatch):

@@ -526,10 +526,11 @@ def talk_more(a: AttemptState) -> AttemptState:
 def withdraw_viewpoint(a: AttemptState, digest: str) -> AttemptState:
     """Voice mode only: the summary being read goes back unconfirmed, without counting as 不太對.
 
-    The student did not hear it with its meaning intact (cut off, or read twice and bent). Nothing is
-    recorded as turned down and the revise hold does not start; the dialogue goes on and policy.py
-    decides as usual when to offer a summary again. Not an action the student is offered: the
-    voice relay calls it after its own checks. Only the summary currently shown may be withdrawn.
+    The student did not hear it with its meaning intact (cut off, or read twice and bent), or had
+    already gone on talking before it could be read. Nothing is recorded as turned down and the
+    revise hold does not start; the dialogue goes on and policy.py decides as usual when to offer a
+    summary again. Not an action the student is offered: the voice relay calls it after its own
+    checks. Only the summary currently shown may be withdrawn.
     """
     if a.state != "confirming":
         raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)

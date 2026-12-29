@@ -7,9 +7,7 @@
     <meta name="description" content="哲學課堂的蘇格拉底式對話：學生和 AI 對話，照見自己原有的立場；老師開課、出題、看全班的想法。" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- 字型載好才套用：樣式表直接寫 rel="stylesheet" 會擋住畫面，連不上 Google 的網路就整頁空白。
-         全站的 Google 字型都列在這一行，CSS 裡不要再 @import（app/fonts.test.ts 會擋） -->
-    <link rel="preload" as="style" onload="this.onload=null;this.rel='stylesheet'" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif:wght@600;900&family=Noto+Serif+SC:wght@600;900&family=Noto+Serif+TC:wght@600;900&family=LXGW+WenKai+TC:wght@400;700&family=JetBrains+Mono:wght@500;700&family=Arimo:wght@400;700&display=swap" />
+    <!-- 字型由 src/app/fonts.ts 在畫面出來後才載：不要在這裡或 CSS 裡加（app/fonts.test.ts 會擋） -->
   </head>
   <body>
     <div id="root"></div>

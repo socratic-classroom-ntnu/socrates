@@ -68,7 +68,7 @@ export function preloadHref(href: string): void {
 
 type Connection = { saveData?: boolean; effectiveType?: string }
 
-function savingData(): boolean {
+export function savingData(): boolean {
   const connection = (navigator as Navigator & { connection?: Connection }).connection
   return Boolean(connection?.saveData || connection?.effectiveType?.includes('2g'))
 }

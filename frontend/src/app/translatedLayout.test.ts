@@ -24,7 +24,7 @@ describe('the font order follows the interface language', () => {
   // TC／SC 的 Noto 把 ’ “ ” 畫成全形：英文、西文要先用拉丁字型
   test('English and Spanish draw apostrophes and quotes with a Latin font', () => {
     expect([stack(':root:lang(en), :root:lang(es)', 'sans'), stack(':root:lang(en), :root:lang(es)', 'serif')]).toEqual(['Noto Sans', 'Noto Serif'])
-    expect(read('../index.html')).toContain('family=Noto+Serif:wght@600;900&')
+    expect(read('app/fonts.ts')).toContain("'Noto+Serif' + SERIF")
   })
 
   test('no other stylesheet names a Chinese font of its own', () => {

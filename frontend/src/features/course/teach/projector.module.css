@@ -309,3 +309,16 @@
     transition-duration: .01ms !important;
   }
 }
+
+.reread {
+  position: fixed;
+  top: 1.5vh;
+  left: 50%;
+  z-index: 10;
+  transform: translateX(-50%);
+  padding: 4px 16px;
+  border: 1px solid #cdd2cd;
+  border-radius: 8px;
+  background: #fff;
+  text-align: center;
+}

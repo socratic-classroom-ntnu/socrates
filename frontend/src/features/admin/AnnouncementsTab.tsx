@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useResource } from '../../contract/useResource'
+import { RereadNotice } from '../../shared/RereadNotice'
 import { Dialog } from '../../components/Dialog'
 import { createAnnouncement, deleteAnnouncement, listAnnouncements, type Announcement, type AnnouncementInput } from '../../contract/notificationClient'
 import { errorCode } from '../../i18n/errors'
@@ -12,39 +14,27 @@ const AUDIENCES = ['all', 'teacher', 'student'] as const satisfies readonly Anno
 
 export function AnnouncementsTab({ onError }: { onError: OnError }) {
   const { t, locale } = useT('admin')
-  const [rows, setRows] = useState<Announcement[] | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [loadAttempt, setLoadAttempt] = useState(0)
+  const list = useResource<Announcement[]>('/admin/announcements', { keep: true, read: listAnnouncements })
+  // 剛發布或刪除後的清單，蓋在讀到的上面
+  const [changed, setRows] = useState<Announcement[] | null>(null)
+  const rows = changed ?? list.data
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Announcement | null>(null)
 
-  useEffect(() => {
-    let active = true
-    void listAnnouncements().then(
-      data => { if (active) setRows(data) },
-      error => {
-        if (!active) return
-        setFailed(true)
-        onError(error)
-      },
-    )
-    return () => { active = false }
-  }, [onError, loadAttempt])
+  useEffect(() => { if (list.error) onError(list.error) }, [list.error, onError])
 
-  if (failed) return <div className={styles.announcementToolbar}>
+  if (!rows && list.error) return <div className={styles.announcementToolbar}>
     <FormError role="alert">{t('announcements.loadFailed')}</FormError>
-    <Button variant="outline" onClick={() => {
-      setFailed(false)
-      setLoadAttempt(value => value + 1)
-    }}>{t('announcements.retry')}</Button>
+    <Button variant="outline" onClick={() => void list.reload()}>{t('announcements.retry')}</Button>
   </div>
   if (!rows) return <p role="status" className={styles.hint}>{t('announcements.loading')}</p>
 
   return <>
     <div className={styles.announcementToolbar}>
       <span className={styles.hint}>{t('announcements.count', { count: rows.length })}</span>
-      <Button variant="primary" onClick={() => setCreating(true)}>{t('announcements.create')}</Button>
+      <Button variant="primary" disabled={list.stale} onClick={() => setCreating(true)}>{t('announcements.create')}</Button>
     </div>
+    {list.stale && <RereadNotice error={list.error} retry={list.reload} />}
     {rows.length > 0 ? <div className={`${styles.card} ${styles.announcementTableFrame}`}>
       <table className={styles.announcementTable}>
         <thead><tr>
@@ -59,7 +49,7 @@ export function AnnouncementsTab({ onError }: { onError: OnError }) {
           <td>{t(`announcements.audiences.${row.audience}`)}</td>
           <td>{row.title}</td>
           <td>{row.published_by_username ?? t('announcements.deletedPublisher')}</td>
-          <td><Button variant="outline" className={styles.removeButton} onClick={() => setDeleting(row)}>
+          <td><Button variant="outline" className={styles.removeButton} disabled={list.stale} onClick={() => setDeleting(row)}>
             {t('announcements.delete')}
           </Button></td>
         </tr>)}</tbody>
@@ -73,7 +63,7 @@ export function AnnouncementsTab({ onError }: { onError: OnError }) {
       onError={onError}
       onClose={() => setCreating(false)}
       onSave={saved => {
-        setRows(current => current && [saved, ...current])
+        setRows(rows && [saved, ...rows])
         setCreating(false)
       }}
     />}
@@ -82,7 +72,7 @@ export function AnnouncementsTab({ onError }: { onError: OnError }) {
       onError={onError}
       onClose={() => setDeleting(null)}
       onDelete={() => {
-        setRows(current => current?.filter(row => row.id !== deleting.id) ?? null)
+        setRows(rows?.filter(row => row.id !== deleting.id) ?? null)
         setDeleting(null)
       }}
     />}

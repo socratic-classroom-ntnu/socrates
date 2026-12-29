@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import type { components } from '../../../contract/classroomTypes'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { Dialog } from '../../../components/Dialog'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
@@ -43,7 +44,7 @@ export function PickQuestionDialog({ onClose, onUse, current, disabled = false }
   const { t } = useT('teacherBank')
   const idBase = useId()
   const store = useBankTopics()
-  const mine = useLocalizedResource<BankList>('/teacher-bank/items')
+  const mine = useLocalizedResource<BankList>('/teacher-bank/items', { keep: true })
   const records = useTrialRecords()
   const [tab, setTab] = useState<Tab>('store')
   // 每個分頁自己選中的題目；null 表示第一題
@@ -73,7 +74,7 @@ export function PickQuestionDialog({ onClose, onUse, current, disabled = false }
     onClose={onClose}
     footer={<>
       <Button variant="quiet" onClick={onClose}>{t('cancel')}</Button>
-      <Button variant="primary" disabled={selected === null || applied || disabled} onClick={() => { if (selected) onUse(selected) }}>
+      <Button variant="primary" disabled={selected === null || applied || disabled || (tab === 'mine' && mine.stale)} onClick={() => { if (selected) onUse(selected) }}>
         {applied ? <><CheckIcon />{t('pick.applied')}</> : t('use')}
       </Button>
     </>}
@@ -88,6 +89,7 @@ export function PickQuestionDialog({ onClose, onUse, current, disabled = false }
         items={[{ key: 'store', label: t('pick.store') }, { key: 'mine', label: t('pick.mine') }]}
       />
       <div {...tabPanel(idBase, tab)} className={styles.panel}>
+        {tab === 'mine' && mine.stale && <RereadNotice error={mine.error} retry={mine.reload} />}
         {resource.error != null && resource.data === null
           ? <div className={styles.loadError}>
             <FormError role="alert">{t('loadFailed')}</FormError>

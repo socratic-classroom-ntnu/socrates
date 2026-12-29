@@ -2,6 +2,8 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ComingSoonPage } from '../../components/ComingSoonPage'
 import { Dialog } from '../../components/Dialog'
+import { useResource } from '../../contract/useResource'
+import { RereadNotice } from '../../shared/RereadNotice'
 import { addAdmin, ApiError, listAdmins, listToggles, removeAdmin, updateToggle, type AdminView, type ToggleView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
 import { useNeedsComputer } from '../../shared/useIsPhone'
@@ -57,22 +59,22 @@ export function AdminPage({ tab }: { tab: Tab }) {
 
 function TogglesTab({ onError }: { onError: OnError }) {
   const { t, locale } = useT('admin')
-  const [rows, setRows] = useState<ToggleView[] | null>(null)
-  const [loadFailed, setLoadFailed] = useState(false)
+  const toggles = useResource<ToggleView[]>('/admin/toggles', { keep: true, read: listToggles })
+  // 剛存好的那幾列，蓋在讀到的清單上
+  const [saved, setSaved] = useState<Record<string, ToggleView>>({})
+  const rows = toggles.data?.map(row => saved[row.key] ?? row) ?? null
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState<ToggleView | null>(null)
-  useEffect(() => {
-    void listToggles().then(setRows).catch((failure: unknown) => { setLoadFailed(true); onError(failure) })
-  }, [onError])
+  useEffect(() => { if (toggles.error) onError(toggles.error) }, [toggles.error, onError])
 
   async function change(row: ToggleView, enabled: boolean) {
     setConfirm(null)
     setBusy(row.key)
     setFailed(false)
     try {
-      const saved = await updateToggle(row.key, enabled)
-      setRows(current => current?.map(item => (item.key === saved.key ? saved : item)) ?? current)
+      const next = await updateToggle(row.key, enabled)
+      setSaved(current => ({ ...current, [next.key]: next }))
     } catch (failure) {
       setFailed(true)
       onError(failure)
@@ -82,7 +84,8 @@ function TogglesTab({ onError }: { onError: OnError }) {
   }
 
   return <>
-    {loadFailed && <FormError role="alert">{t('toggles.loadFailed')}</FormError>}
+    {!rows && Boolean(toggles.error) && <FormError role="alert">{t('toggles.loadFailed')}</FormError>}
+    {toggles.stale && <RereadNotice error={toggles.error} retry={toggles.reload} />}
     {failed && <FormError role="alert">{t('toggles.failed')}</FormError>}
     {rows && <section className={`${styles.card} ${styles.toggleCard}`} aria-label={t('tabs.toggles')}>
       {rows.map(row => <div key={row.key} className={styles.toggleRow}>
@@ -98,7 +101,7 @@ function TogglesTab({ onError }: { onError: OnError }) {
           </span>
           <span className={styles.description}>{row.description}</span>
         </div>
-        <ToggleSwitch row={row} busy={busy === row.key} onClick={() => {
+        <ToggleSwitch row={row} busy={busy === row.key || Boolean(toggles.stale)} onClick={() => {
           if (!row.enabled) void change(row, true)
           else if (row.disable_warning) setConfirm(row)
           else void change(row, false)
@@ -175,25 +178,15 @@ const ADD_ERRORS = new Set(['ADMIN_ACCOUNT_NOT_FOUND', 'ADMIN_GUEST_NOT_ALLOWED'
 
 function AdminsTab({ onError }: { onError: OnError }) {
   const { t } = useT('admin')
-  const [people, setPeople] = useState<AdminView[] | null>(null)
-  const [loadFailed, setLoadFailed] = useState(false)
+  const admins = useResource<AdminView[]>('/admin/admins', { keep: true, read: listAdmins })
+  const people = admins.data
+  const refresh = admins.reload
+  useEffect(() => { if (admins.error) onError(admins.error) }, [admins.error, onError])
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState<AdminView | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
-  const refresh = useCallback(async () => {
-    try {
-      setPeople(await listAdmins())
-      setLoadFailed(false)
-    } catch (failure) {
-      setPeople(null)
-      setLoadFailed(true)
-      onError(failure)
-    }
-  }, [onError])
-  useEffect(() => { void refresh() }, [refresh])
-
   function reason(failure: unknown): string {
     const code = failure instanceof ApiError && typeof failure.detail === 'string' ? failure.detail : ''
     return ADD_ERRORS.has(code) || code === 'ADMIN_CANNOT_REMOVE_SELF' ? t(`admins.errors.${code}`) : t('admins.errors.generic')
@@ -201,7 +194,7 @@ function AdminsTab({ onError }: { onError: OnError }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!name.trim() || busy) return
+    if (!name.trim() || busy || admins.stale) return
     setBusy(true)
     setError(null)
     try {
@@ -233,12 +226,13 @@ function AdminsTab({ onError }: { onError: OnError }) {
       <label htmlFor="admin-username">{t('admins.addLabel')}</label>
       <div className={styles.formRow}>
         <input id="admin-username" className={styles.input} value={name} placeholder={t('admins.placeholder')} aria-invalid={error ? true : undefined} aria-describedby={error ? 'admin-username-error' : undefined} onChange={event => setName(event.target.value)} />
-        <Button type="submit" variant="primary" disabled={busy || !name.trim()}>{t('admins.add')}</Button>
+        <Button type="submit" variant="primary" disabled={busy || admins.stale || !name.trim()}>{t('admins.add')}</Button>
       </div>
       {error && <p id="admin-username-error" role="alert" className={styles.fieldError}>{error}</p>}
       <span className={styles.hint}>{t('admins.hint')}</span>
     </form>
-    {loadFailed && <FormError role="alert">{t('admins.loadFailed')}</FormError>}
+    {!admins.stale && Boolean(admins.error) && <FormError role="alert">{t('admins.loadFailed')}</FormError>}
+    {admins.stale && <RereadNotice error={admins.error} retry={admins.reload} />}
     {people && <section className={styles.card} aria-label={t('admins.listLabel')}>
       <h2 className={styles.listTitle}>{t('admins.listTitle', { count: people.length })}</h2>
       <ul className={styles.list}>
@@ -247,7 +241,7 @@ function AdminsTab({ onError }: { onError: OnError }) {
           <span className={styles.personText}><b>{person.display_name || person.username}</b><span className={styles.personMeta}>{person.username} · {t(`admins.role.${person.account_role === 'teacher' ? 'teacher' : 'student'}`)}</span></span>
           {person.is_you
             ? <span className={styles.you}>{t('admins.you')}</span>
-            : <Button variant="outline" className={styles.removeButton} onClick={() => { setRemoveError(null); setRemoving(person) }}>{t('admins.remove')}</Button>}
+            : <Button variant="outline" className={styles.removeButton} disabled={admins.stale} onClick={() => { setRemoveError(null); setRemoving(person) }}>{t('admins.remove')}</Button>}
         </li>)}
       </ul>
     </section>}

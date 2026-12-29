@@ -37,7 +37,7 @@ export function preselect(courses: readonly Course[]): string | null {
 export function CoursePickerDialog({ source, save, onClose }: Props) {
   const { t } = useT('teacherBank')
   const navigate = useNavigate()
-  const lists = useResource<CourseLists>('/courses')
+  const lists = useResource<CourseLists>('/courses', { keep: true })
   const courses = lists.data?.teaching ?? null
   const [picked, setPicked] = useState<string | null>(null)
   const chosen = picked ?? (courses ? preselect(courses) : null)

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useResource } from '../../contract/useResource'
+import { RereadNotice } from '../../shared/RereadNotice'
 import { getEvalReport, getInteractionLog, getVoiceReport, interactionLogFile, type EvalReportView, type InteractionLogView, type VoiceReportView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
 import { Button, Chip, ChipGroup, CopyButton, FormError } from '../../ui'
@@ -23,28 +25,24 @@ function cost(value: number | null): string {
 export function ReportsTab({ onError }: { onError: OnError }) {
   const { t } = useT('admin')
   const [days, setDays] = useState<Range>(7)
-  const [evals, setEvals] = useState<EvalReportView | null>(null)
-  const [voice, setVoice] = useState<VoiceReportView | null>(null)
-  const [log, setLog] = useState<InteractionLogView | null>(null)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let live = true
-    setFailed(false)
-    void Promise.all([getEvalReport(days), getVoiceReport(days), getInteractionLog(days)])
-      .then(([e, v, l]) => { if (live) { setEvals(e); setVoice(v); setLog(l) } })
-      .catch((failure: unknown) => { if (live) { setFailed(true); onError(failure) } })
-    return () => { live = false }
-  }, [days, onError])
+  const evals = useResource<EvalReportView>(`/admin/reports/eval?days=${days}`, { keep: true, read: () => getEvalReport(days) })
+  const voice = useResource<VoiceReportView>(`/admin/reports/voice?days=${days}`, { keep: true, read: () => getVoiceReport(days) })
+  const log = useResource<InteractionLogView>(`/admin/interaction-log?days=${days}`, { keep: true, read: () => getInteractionLog(days) })
+  const all = [evals, voice, log]
+  const error = all.find(report => report.error)?.error
+  const stale = all.some(report => report.stale)
+  useEffect(() => { if (error) onError(error) }, [error, onError])
 
   return <>
     <ChipGroup label={t('reports.range')}>
       {RANGES.map(range => <Chip key={range} pressed={days === range} onClick={() => setDays(range)}>{t(`reports.days.${range}`)}</Chip>)}
     </ChipGroup>
     <p className={styles.hint}>{t('reports.lead')}</p>
-    {failed && <FormError role="alert">{t('reports.loadFailed')}</FormError>}
-    {evals && <EvalSection report={evals} />}
-    {voice && <VoiceSection report={voice} />}
-    {log && <LogSection log={log} days={days} />}
+    {!stale && Boolean(error) && <FormError role="alert">{t('reports.loadFailed')}</FormError>}
+    {stale && <RereadNotice error={error ?? null} retry={() => Promise.all(all.map(report => report.reload()))} />}
+    {evals.data && <EvalSection report={evals.data} />}
+    {voice.data && <VoiceSection report={voice.data} />}
+    {log.data && <LogSection log={log.data} days={days} />}
   </>
 }
 

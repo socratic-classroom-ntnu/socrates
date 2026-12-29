@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import type { components } from '../../../contract/classroomTypes'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { Dialog } from '../../../components/Dialog'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
@@ -71,7 +72,7 @@ export function QuestionSidebar({ courseId, current, blocked, onApply, onGenerat
   const idBase = useId()
   const store = useBankTopics()
   // 讀不到就當沒有，只列商店推薦（不擋住商店的題目，也不另外報錯）
-  const mine = useLocalizedResource<BankList>('/teacher-bank/items')
+  const mine = useLocalizedResource<BankList>('/teacher-bank/items', { keep: true })
   const [tab, setTab] = useState<Tab>('recommended')
   const [picking, setPicking] = useState(false)
   const [confirm, setConfirm] = useState<{ question: Question; fromPicker: boolean } | null>(null)
@@ -110,6 +111,7 @@ export function QuestionSidebar({ courseId, current, blocked, onApply, onGenerat
             <Button variant="outline" onClick={() => void store.reload()}>{t('retry')}</Button>
           </div>}
           {store.error == null && cards === null && <p className={styles.status}>{t('loading')}</p>}
+          {mine.stale && <RereadNotice error={mine.error} retry={mine.reload} />}
           {cards !== null && <ul className={styles.cards} aria-label={t('side.listLabel')}>
             {cards.map(card => {
               const applied = isApplied(current, card)
@@ -120,7 +122,7 @@ export function QuestionSidebar({ courseId, current, blocked, onApply, onGenerat
                   {card.source.kind === 'mine'
                     ? <span className={styles.mineTag}>{t('tabs.mine')}</span>
                     : <span className={styles.category}>{t(`practice:category.${card.source.category}`)}</span>}
-                  <Button className={`${styles.use}${applied ? ` ${styles.useApplied}` : ''}`} disabled={applied || blocked}
+                  <Button className={`${styles.use}${applied ? ` ${styles.useApplied}` : ''}`} disabled={applied || blocked || (card.source.kind === 'mine' && mine.stale)}
                     aria-describedby={`${idBase}-${card.key}`}
                     onClick={() => request(card, false)}>
                     {applied ? <><CheckIcon />{t('pick.applied')}</> : t('use')}

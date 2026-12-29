@@ -28,8 +28,12 @@ function start<T>(path: string | null, keep: boolean): State<T> {
  * `keep` (only for pages where last visit's data does no harm for a moment): a path read before is
  * shown at once from memory (see resourceCache) while it is read again. A 401/403/404/410 then
  * takes it away; other failures leave it, next to the error.
+ *
+ * `read` replaces the plain GET when the page has its own typed function for this path.
  */
-export function useResource<T>(path: string | null, { keep = false }: { keep?: boolean } = {}): Resource<T> {
+export function useResource<T>(path: string | null, { keep = false, read: own }: { keep?: boolean; read?: () => Promise<T> } = {}): Resource<T> {
+  const fetcher = useRef(own)
+  fetcher.current = own
   const [state, setState] = useState<State<T>>(() => start<T>(path, keep))
   const current = useRef(path)
   current.current = path
@@ -42,12 +46,13 @@ export function useResource<T>(path: string | null, { keep = false }: { keep?: b
       : start<T>(path, keep))
     if (path === null || (keep && takeHandOff(path))) return
     let live = true
+    const get = () => fetcher.current ? fetcher.current() : api(path)
     const read = () => {
       const turn = ++asked.current
       const generation = resourceGeneration()
       // A read of this path still on the way (sent ahead, say) is this read; if it fails, ask again.
       const ahead = keep ? pendingResource(path) : undefined
-      ;(ahead ? ahead.catch(() => api(path)) : keep ? trackResource(path, api(path)) : api(path)).then(
+      ;(ahead ? ahead.catch(get) : keep ? trackResource(path, get()) : get()).then(
         data => {
           if (!live || turn < answered.current) return
           // Something was written (or the account changed) while this was on its way: it may be from before.
@@ -79,7 +84,7 @@ export function useResource<T>(path: string | null, { keep = false }: { keep?: b
     const turn = ++asked.current
     const generation = resourceGeneration()
     try {
-      const data = await api(path)
+      const data = await (fetcher.current ? fetcher.current() : api(path))
       if (current.current !== path || turn < answered.current) return
       answered.current = turn
       if (keep) keepResource(path, data, generation)

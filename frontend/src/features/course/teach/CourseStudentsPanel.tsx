@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { components } from '../../../contract/classroomTypes'
 import { useResource, type Resource } from '../../../contract/useResource'
 import { Menu } from '../../../components/Menu'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, iconButtonClass } from '../../../ui'
@@ -30,7 +31,7 @@ export function CourseStudentsPanel({
 }) {
   const { t, locale } = useT('teach')
   const translate = t as unknown as Translate
-  const fetched = useResource<Roster>(resource ? null : `/solo/courses/${courseId}/students`)
+  const fetched = useResource<Roster>(resource ? null : `/solo/courses/${courseId}/students`, { keep: true })
   const roster = resource ?? fetched
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
@@ -70,6 +71,7 @@ export function CourseStudentsPanel({
         onChange={event => { setQuery(event.target.value); setPage(1) }}
       />
     </div>
+    {roster.stale && <RereadNotice error={roster.error} retry={roster.reload} />}
     <div className={styles.tableWrap}>
       <table className={styles.table} aria-label={t('students.tableLabel')}>
         <thead>
@@ -105,6 +107,7 @@ export function CourseStudentsPanel({
                 items={[{ key: 'remove', label: t('students.remove'), danger: true, onSelect: () => setRemoving(student) }]}
                 align="end"
                 triggerClassName={iconButtonClass('quiet')}
+                disabled={roster.stale}
               />
             </td>
           </tr>)}

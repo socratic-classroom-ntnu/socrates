@@ -141,7 +141,7 @@ export function TrialAction({ source }: { source: TrialSource }) {
 
 /** 這位老師從題庫試過的題目。每次打開頁面重新讀，從試答回來次數就是新的。 */
 export function useTrialRecords() {
-  return useLocalizedResource<TrialRecord[]>('/solo/trials/records')
+  return useLocalizedResource<TrialRecord[]>('/solo/trials/records', { keep: true })
 }
 
 type TriedQuestion = Parameters<typeof sameAsMine>[0]

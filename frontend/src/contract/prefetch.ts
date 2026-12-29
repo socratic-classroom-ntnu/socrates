@@ -80,3 +80,9 @@ export function prefetchCourse(courseId: string): void {
   void job(`/courses/${courseId}?role=teacher`, true)()
   void job(`/courses/${courseId}/activities?role=teacher`, true)()
 }
+
+/** 活動頁：即時狀況和統計分析共用進度；另外讀那一頁自己要的。只給滑到、聚焦或按下的那一個。 */
+export function prefetchActivity(activityId: string, tab: 'live' | 'analysis' = 'live'): void {
+  void job(`/solo/activities/${activityId}/progress`, true)()
+  void job(tab === 'live' ? `/activities/${activityId}` : `/solo/activities/${activityId}/decision-factors`, true)()
+}

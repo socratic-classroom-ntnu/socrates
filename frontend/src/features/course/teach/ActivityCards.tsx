@@ -15,6 +15,7 @@ import { OriginalName, shownTitle } from '../reading'
 import { ActivityCardStats } from './ActivityCardStats'
 import { DeleteActivityDialog } from './DeleteActivityDialog'
 import { InviteDialog } from './InviteDialog'
+import { prefetchActivityPage } from './prefetchActivityPage'
 import { NoReasonsNote } from './NoReasonsNote'
 import { dismissPublishing, isRunning, publishActivity, type Publishing, retryReasons, usePublishing } from './publishActivity'
 
@@ -211,7 +212,8 @@ export function ActivityCards({
     {notice && <FormError role="alert">{notice}</FormError>}
     {shown.length === 0 && <p className="activity-cards__none">{t('cards.noMatch')}</p>}
     <div className="activity-cards__list">
-      {shown.map(card => <article key={card.id} className={`activity-card activity-card--${card.status}`}>
+      {shown.map(card => <article key={card.id} className={`activity-card activity-card--${card.status}`}
+        onPointerEnter={() => prefetchActivityPage(card.id)} onPointerDown={() => prefetchActivityPage(card.id)} onFocus={() => prefetchActivityPage(card.id)}>
         <div className="activity-card__main">
           <div className="activity-card__head">
             <h3><Link className="activity-card__link" to={`/teach/activities/${card.id}`} onClick={ignoreSecondClick}>{shownTitle(card)}</Link></h3>

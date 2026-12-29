@@ -1,3 +1,5 @@
+import { RereadNotice } from '../../../shared/RereadNotice'
+import type { Resource } from '../../../contract/useResource'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { components } from '../../../contract/classroomTypes'
@@ -12,6 +14,15 @@ type Course = components['schemas']['CourseTeacherView']
 type Activity = components['schemas']['ActivityTeacherView']
 
 const cx = (...names: string[]) => names.map(name => styles[name]).join(' ')
+
+/** 上次讀到的畫面：代碼或狀態可能變了，新的回來前在最上面說明。 */
+function Reread({ of }: { of: Resource<unknown>[] }) {
+  const old = of.filter(resource => resource.stale)
+  if (!old.length) return null
+  return <div className={cx('reread')}>
+    <RereadNotice error={old.find(resource => resource.error)?.error ?? null} retry={() => Promise.all(old.map(resource => resource.reload()))} />
+  </div>
+}
 
 function useEscapeToCourse(courseId: string) {
   const navigate = useNavigate()
@@ -176,23 +187,23 @@ function ActivityScreen({ activity, courseName }: { activity: Activity; courseNa
 export function CourseProjectorPage() {
   const { courseId = '' } = useParams()
   useEscapeToCourse(courseId)
-  const course = useLocalizedResource<Course>(courseId ? `/courses/${courseId}?role=teacher` : null)
+  const course = useLocalizedResource<Course>(courseId ? `/courses/${courseId}?role=teacher` : null, { keep: true })
 
   if (course.loading && !course.data) return <LoadingScreen />
   if (!course.data) return <LoadError error={course.error} resource="course" reload={course.reload} />
-  if (!course.data.code_enabled) return <CourseDisabled name={shownName(course.data)} />
+  if (!course.data.code_enabled) return <><Reread of={[course]} /><CourseDisabled name={shownName(course.data)} /></>
 
-  return <JoinScreen
+  return <><Reread of={[course]} /><JoinScreen
     name={shownName(course.data)}
     code={course.data.code}
     url={`${window.location.origin}/join?code=${course.data.code}`}
-  />
+  /></>
 }
 
 export function ActivityProjectorPage() {
   const { activityId = '' } = useParams()
-  const activity = useLocalizedResource<Activity>(activityId ? `/activities/${activityId}` : null)
-  const course = useLocalizedResource<Course>(activity.data ? `/courses/${activity.data.course_id}?role=teacher` : null)
+  const activity = useLocalizedResource<Activity>(activityId ? `/activities/${activityId}` : null, { keep: true })
+  const course = useLocalizedResource<Course>(activity.data ? `/courses/${activity.data.course_id}?role=teacher` : null, { keep: true })
   useEscapeToCourse(activity.data?.course_id ?? '')
 
   if (activity.loading && !activity.data) return <LoadingScreen />
@@ -200,5 +211,5 @@ export function ActivityProjectorPage() {
   if (course.loading && !course.data) return <LoadingScreen />
   if (!course.data) return <LoadError error={course.error} resource="parentCourse" reload={course.reload} />
 
-  return <ActivityScreen activity={activity.data} courseName={shownName(course.data)} />
+  return <><Reread of={[activity, course]} /><ActivityScreen activity={activity.data} courseName={shownName(course.data)} /></>
 }

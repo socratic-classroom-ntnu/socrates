@@ -34,6 +34,11 @@
   - 沒有任何留存統整、老師沒有可用的 AI 連線、或模型兩條路都失敗：409 `RADAR_NOT_READY`。
 - `PATCH /solo/activities/{id}/radar/dimensions/{index}`：老師改軸名；還沒有雷達時 409 `RADAR_NOT_READY`，index 超出時 404 `RADAR_DIMENSION_NOT_FOUND`。
 
+## 整理我的想法
+
+- 動作 `refresh_summary`：學生看過或聽過這個情境的整理卡、又離開（再聊聊、不太對、語音撤回）之後，每一輪回覆的整理留在 `ScenarioProgress.summary_draft`，有留著才給這個動作；按下直接用它出卡、算新的 digest，不呼叫 AI。
+- 留不留由 `llm_runtime/policy.py` 的 `summary_draft_step` 決定：危險訊息、立場或理由空白時清掉；離題被拉回的那一輪維持原樣。語音連講時在背後收回、沒上過畫面也沒念過的整理不算出過卡；語音那句事後才判到危險，一樣清掉。`summary_draft` 不放進任何 view。
+
 ## 決策因素
 
 - `GET /solo/activities/{id}/decision-factors`（課程擁有者）：只回活動**目前版本**的作答，用較早版本作答的學生不列入，也不會合併。理由清單、立場與統計都以那一版為準。

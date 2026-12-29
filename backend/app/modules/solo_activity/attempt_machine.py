@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
 from app.modules.llm_runtime.contracts import PersonalTutorTurn, SoloTutorTurn
-from app.modules.llm_runtime.service import should_advance, should_conclude
+from app.modules.llm_runtime.service import should_advance, should_conclude, summary_draft_step
 from app.modules.platform.errors import DomainError
 from app.modules.solo_activity.contracts import (
     ReviseHint,
@@ -95,6 +95,11 @@ class ScenarioProgress:
     candidate_summary: dict[str, Any] | None = None
     summary_digest: str | None = None
     principle_label: str | None = None
+    # The student has left a summary card of this scenario, one they saw or heard, to talk on.
+    # From then on each reply's summary is kept in summary_draft ({summary, source_factors, principle_label}) as policy.py's
+    # summary_draft_step says, for 整理我的想法 (refresh_summary). Never part of any view.
+    card_shown: bool = False
+    summary_draft: dict[str, Any] | None = None
     # The turn whose observations last reported a position shift; policy.py holds confirmation.
     last_shift_turn: int | None = None
     confirmed_summary: dict[str, Any] | None = None
@@ -225,6 +230,8 @@ def actions_for(a: AttemptState, now: float, activity_ended: bool = False) -> li
     if a.state == "confirming" and not _can_still_talk(a.current):
         # 不太對 leads back to a dialogue with no message left in it: only confirming is offered.
         return ["confirm_viewpoint"]
+    if a.state == "in_dialogue" and a.current.summary_draft is not None:
+        return ["send_message", "refresh_summary"]
     return list(_ACTIONS.get(a.state, []))
 
 
@@ -345,28 +352,91 @@ def apply_tutor_turn(
     # blanks and all.
     capped = not settled_view and not _can_still_talk(a.current)
     if not settled_view and not capped:
-        progress = _with_current(settled, candidate_summary=None, summary_digest=None)
+        progress = _with_current(
+            settled,
+            candidate_summary=None,
+            summary_digest=None,
+            summary_draft=_next_draft(a.current, turn, summary, source_factors or []),
+        )
         return replace(settled, state="in_dialogue", progress=progress)
-    progress = _with_current(
+    if capped:
+        settled = replace(settled, progress=_with_current(settled, status="capped"))
+    return _show_card(
         settled,
-        **({"status": "capped"} if capped else {}),
+        summary,
+        [] if capped else source_factors or [],
+        turn.observations.principle_label,
+    )
+
+
+def _next_draft(
+    current: ScenarioProgress,
+    turn: PersonalTutorTurn | SoloTutorTurn,
+    summary: dict[str, Any],
+    source_factors: list[list[str] | None],
+) -> dict[str, Any] | None:
+    """The summary 整理我的想法 would show after this reply; None when it may not be asked for."""
+    flags = turn.flags if isinstance(turn, SoloTutorTurn) else None
+    step = summary_draft_step(
+        # rejected_at: an attempt that turned its card down before card_shown was stored. Not
+        # last_revise_turn: voice once set it for summaries taken back before anyone saw them.
+        card_shown=current.card_shown or bool(current.rejected_at),
+        complete=_is_complete(summary),
+        off_topic=turn.guard != "on_topic" or (flags is not None and flags.off_topic == 1),
+        in_danger=flags is not None and flags.danger_tendency == 1,
+    )
+    if step == "keep":
+        return current.summary_draft
+    if step == "clear":
+        return None
+    return {
+        "summary": summary,
+        "source_factors": source_factors,
+        "principle_label": turn.observations.principle_label,
+    }
+
+
+def _show_card(
+    a: AttemptState,
+    summary: dict[str, Any],
+    source_factors: list[list[str] | None],
+    principle_label: str | None,
+) -> AttemptState:
+    """The scenario's summary card, under the digest its confirmation must carry."""
+    progress = _with_current(
+        a,
         candidate_summary=summary,
-        source_factors=[] if capped else source_factors or [],
+        source_factors=source_factors,
         summary_digest=summary_digest(
             a.attempt_id, a.scenario_index, a.current.turn_index, summary
         ),
-        principle_label=turn.observations.principle_label,
+        principle_label=principle_label,
+        summary_draft=None,
     )
-    return replace(settled, state="confirming", progress=progress)
+    return replace(a, state="confirming", progress=progress)
 
 
-def apply_pulled_back_turn(a: AttemptState, key: str) -> AttemptState | None:
+def refresh_summary(a: AttemptState) -> AttemptState:
+    """整理我的想法: after 再聊聊 or 不太對 and at least one more exchange, the student asks for
+    the card. It is the summary the tutor wrote with its latest reply; no model is called."""
+    _require(a, "refresh_summary")
+    draft = a.current.summary_draft
+    assert draft is not None  # actions_for offers the action only with one
+    return _show_card(a, draft["summary"], draft["source_factors"], draft["principle_label"])
+
+
+def apply_pulled_back_turn(
+    a: AttemptState, key: str, *, in_danger: bool = False
+) -> AttemptState | None:
     """The reply for ``key`` broke the iron rules twice and was replaced by the pull-back
     sentence: nothing the model reported is trusted, so the scenario stays in dialogue.
+    Only a sign of danger (``in_danger``) counts: the summary the student could ask for goes.
     None when it is stale."""
     if not _is_pending(a, key):
         return None
     settled = replace(a, pending_key=None, pending_since=None, notice=None)
+    if in_danger:
+        settled = replace(settled, progress=_with_current(settled, summary_draft=None))
     if not _can_still_talk(a.current):
         # No message left and nothing trustworthy to confirm: the scenario ends capped.
         capped = replace(
@@ -498,6 +568,7 @@ def revise_viewpoint(a: AttemptState, now: float | None = None) -> AttemptState:
         a,
         candidate_summary=None,
         summary_digest=None,
+        card_shown=True,
         revising=True,
         source_factors=[],
         rejected_summary=a.current.candidate_summary,
@@ -517,27 +588,43 @@ def talk_more(a: AttemptState) -> AttemptState:
         candidate_summary=None,
         summary_digest=None,
         source_factors=[],
+        card_shown=True,
         # The turn the student's next message will be: send_message's own turn_index + 1.
         last_revise_turn=a.current.turn_index + 1,
     )
     return replace(a, state="in_dialogue", progress=progress)
 
 
-def withdraw_viewpoint(a: AttemptState, digest: str) -> AttemptState:
+def withdraw_viewpoint(a: AttemptState, digest: str, *, seen: bool = False) -> AttemptState:
     """Voice mode only: the summary being read goes back unconfirmed, without counting as 不太對.
 
     The student did not hear it with its meaning intact (cut off, or read twice and bent), or had
     already gone on talking before it could be read. Nothing is recorded as turned down and the
     revise hold does not start; the dialogue goes on and policy.py decides as usual when to offer a
     summary again. Not an action the student is offered: the voice relay calls it after its own
-    checks. Only the summary currently shown may be withdrawn.
+    checks. Only the summary currently shown may be withdrawn. ``seen``: its card was on the page
+    or it was being read, so the student may ask for it again after talking on (refresh_summary).
     """
     if a.state != "confirming":
         raise DomainError("SOLO_ACTION_UNAVAILABLE", 409)
     if digest != a.current.summary_digest:
         raise DomainError("SOLO_SUMMARY_STALE", 409)
-    progress = _with_current(a, candidate_summary=None, summary_digest=None, source_factors=[])
+    progress = _with_current(
+        a,
+        candidate_summary=None,
+        summary_digest=None,
+        source_factors=[],
+        card_shown=a.current.card_shown or seen,
+    )
     return replace(a, state="in_dialogue", progress=progress)
+
+
+def drop_summary_draft(a: AttemptState, scenario_index: int) -> AttemptState:
+    """A message of this scenario shows danger: no summary may be asked for until a later reply
+    brings one. A card already on the page stays."""
+    progress = list(a.progress)
+    progress[scenario_index] = replace(progress[scenario_index], summary_draft=None)
+    return replace(a, progress=tuple(progress))
 
 
 def next_scenario(a: AttemptState) -> AttemptState:

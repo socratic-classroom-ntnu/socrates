@@ -195,5 +195,5 @@ def test_every_entry_of_not_quite_right_goes_back_to_the_dialogue(client, tutor,
     view = ok(do(client, attempt_id, "send_message", {"text": "我想補充", "revise_hint": hint}))
     assert view["state"] == "in_dialogue"
     assert view["revising"] is False
-    assert view["available_actions"] == ["send_message"]
+    assert view["available_actions"] == ["send_message", "refresh_summary"]
     assert [m["revise_hint"] for m in view["messages"] if m["role"] == "student"][-1] == hint

@@ -28,6 +28,8 @@ type Props = {
   sending?: boolean
   voiceEntry?: VoiceEntry
   onSend(body: SoloSendMessageBody): Promise<boolean>
+  /** 整理我的想法: a new summary card from what was said since the last one (refresh_summary) */
+  onSummarize?(): void
   /** On a phone, the 老師的資料／查一查 buttons right above the answer box (SoloSide puts them there) */
   dock?: ReactNode
 }
@@ -39,7 +41,7 @@ export function composerShown(view: SoloAttemptView): boolean {
   return view.state === 'tutor_unavailable' || view.state === 'awaiting_tutor' || can(view, 'send_message')
 }
 
-export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend, dock = null }: Props) {
+export function SoloComposer({ view, pending, finishing = false, sending = false, voiceEntry, onSend, onSummarize, dock = null }: Props) {
   const { t, locale } = useT('solo')
   const draftKey = soloDraftKey(view.id, view.scenario_index)
   const [text, setText] = useState(() => unsentSoloDraft(view))
@@ -248,6 +250,8 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
     : selectedHint ? t('revise.selectedHint', { option: selectedHint }) : null
   const sendDisabled = disabled || !text.trim() || tooLong
 
+  const label = <label htmlFor="solo-answer">{view.revising ? t('revise.label') : answering ? t('composer.answerLabel') : t('composer.label')}</label>
+
   // data-feedback-avoid：意見回饋按鈕浮在輸入區上方
   // --voice-entry: on phones the sphere takes the idle dictation microphone's place; a site
   // without voice mode has no sphere, so the microphone stays (solo.css).
@@ -264,7 +268,12 @@ export function SoloComposer({ view, pending, finishing = false, sending = false
         onClick={() => chooseHint(option.value)}
       >{reviseHint === option.value && <span aria-hidden="true">✓</span>}{option.label}</button>)}
     </div>}
-    <label htmlFor="solo-answer">{view.revising ? t('revise.label') : answering ? t('composer.answerLabel') : t('composer.label')}</label>
+    {onSummarize && can(view, 'refresh_summary')
+      ? <div className="solo-composer__head">
+        {label}
+        <button className="solo-secondary" type="button" disabled={pending || finishing} onClick={onSummarize}>{t('refreshSummary')}</button>
+      </div>
+      : label}
     <div className="solo-composer__entry">
       <textarea
         ref={inputRef}

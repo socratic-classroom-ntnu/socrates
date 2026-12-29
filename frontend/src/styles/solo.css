@@ -176,6 +176,9 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 .solo-chip[aria-pressed='true'] { padding-left: 10px; border-color: var(--ui-color-dark); background: var(--ui-color-dark); color: #efebe0; }
 .solo-chip[aria-pressed='true'] > span { color: #e8c46a; }
 .solo-chip:disabled { opacity: .45; cursor: default; }
+/* 整理我的想法：電腦版跟標籤同一行、不多佔高度；手機的標籤不顯示，按鈕佔滿一整列 */
+.solo-composer__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.solo-composer__head > label { font-size: 14px; font-weight: 700; }
 .solo-composer__new-stance { display: flex; flex-direction: column; gap: 10px; margin: 0 0 12px; padding: 14px 16px; border: 1px dashed #a99e8a; border-radius: 12px; background: #fffdf8; }
 .solo-composer__new-stance legend { padding: 0 6px; color: #3a362f; font-size: 14px; font-weight: 700; }
 .solo-composer__new-stance p { margin: 0; color: #57514a; font-size: 13px; }
@@ -284,18 +287,7 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-conversation:has(> .solo-viewpoint):has(> .solo-composer--voice) { padding-bottom: 0; }
 }
 .solo-conversation > .solo-final { flex: none; }
-/* 確認之後的第二個問題，放在動作區裡、「再聊聊」上方：手機的動作區貼在底部，放外面會被蓋住 */
-.solo-final__ask { margin: 0; font-weight: 700; }
 @media not all and (max-width: 767px) {
-  .solo-final__actions { display: grid; grid-template-columns: minmax(max-content, 1fr) auto auto; }
-  .solo-final__ask { grid-column: 1 / -1; text-align: right; }
-  .solo-final__actions .solo-download { justify-self: start; }
-  /* 試答沒有「回到活動」：最後一顆仍靠右 */
-  .solo-final__talk:last-child { grid-column: 2 / -1; }
-  /* 英文、西文三顆按鈕一行放不下：整顆換行，不把字擠成兩行 */
-  .solo-final__actions:is(:lang(en), :lang(es)) { display: flex; flex-wrap: wrap; }
-  .solo-final__actions:is(:lang(en), :lang(es)) > * { white-space: nowrap; }
-  .solo-final__actions:is(:lang(en), :lang(es)) .solo-final__ask { flex-basis: 100%; white-space: normal; }
   /* 右下角的意見回饋圓鈕（離右緣 28px、寬 56px）曾蓋到卡片最右邊的按鈕：按鈕往左讓開 */
   .solo-conversation .solo-viewpoint__actions, .solo-conversation .solo-viewpoint__wrong,
   .solo-conversation .solo-after__actions { padding-right: 14px; }
@@ -386,8 +378,9 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
 
   .solo-composer { position: sticky; bottom: 0; z-index: 1; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--solo-line); background: var(--solo-bg); }
   /* 標籤留給螢幕報讀，畫面上不顯示（A0m 沒有） */
-  .solo-composer > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .solo-composer > label, .solo-composer__head > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .solo-composer__entry { gap: 8px; padding: 6px 6px 6px 14px; }
+  .solo-composer__head > button { flex: 1; }
   .solo-composer .solo-composer__voice-mode { display: grid; width: 44px; height: 44px; flex: none; place-items: center; padding: 0; border-radius: 12px; background: var(--ui-color-dark); }
   .solo-composer__voice-mode .solo-voice__sphere { width: 38px; height: 38px; }
   .solo-composer__voice-mode:disabled { opacity: .4; cursor: default; }
@@ -443,12 +436,9 @@ html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }
   .solo-viewpoint__preparing { margin: 14px 12px 0; }
   .solo-viewpoint dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .solo-viewpoint__actions { position: sticky; bottom: 0; flex-direction: column; margin: 16px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--solo-line); border-radius: 0 0 16px 16px; background: var(--solo-paper); }
-  .solo-viewpoint__actions > * { width: 100%; }
+  .solo-viewpoint__actions > * { width: 100%; min-height: 44px; }
   /* 最終統整比一個畫面長：按鈕貼底會蓋住內容，改接在內容後面，從標題往下讀完再按 */
   .solo-final .solo-viewpoint__actions { position: static; }
-  /* 按鈕直排時，「再聊聊」緊接在它的問題下面 */
-  .solo-final__ask { order: -2; }
-  .solo-final__talk { order: -1; }
   .solo-review { margin: 0 12px 14px; padding: 16px; }
   .solo-review p { font-size: 18px; }
   .solo-ended,

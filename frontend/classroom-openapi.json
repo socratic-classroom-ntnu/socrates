@@ -9618,6 +9618,7 @@
                 "submit_reflection",
                 "continue_without_tutor",
                 "talk_more",
+                "refresh_summary",
                 "talk_after_summary"
               ],
               "type": "string"
@@ -20575,6 +20576,7 @@
                 "submit_reflection",
                 "continue_without_tutor",
                 "talk_more",
+                "refresh_summary",
                 "talk_after_summary"
               ],
               "title": "Action",

@@ -112,13 +112,15 @@ def begin_turn(
 
 
 def set_summary_aside(
-    db: Any, account: Account, attempt_id: str, at: float
+    db: Any, account: Account, attempt_id: str, at: float, *, seen: str | None = None
 ) -> dict[str, Any] | None:
     """The student went on talking without having heard the summary the attempt is at (it was
     analysed behind the conversation): it is taken back, never taken as answered. Unlike 再聊聊,
     which the student presses, nothing holds the next summary back: the sentence they went on with
     may bring it again. Returns the view then, or None when the attempt is at no scenario's
-    summary; where 再聊聊 is not offered (the message limit) it raises SOLO_ACTION_UNAVAILABLE."""
+    summary; where 再聊聊 is not offered (the message limit) it raises SOLO_ACTION_UNAVAILABLE.
+    ``seen`` is the digest of the last card the page was shown: only that summary counts as one the
+    student had."""
     row = service._locked_attempt(db, account, attempt_id)
     if row.state != "confirming":
         return None
@@ -126,7 +128,8 @@ def set_summary_aside(
     # and that the student may still talk.
     service.ensure_available(db, account, attempt_id, "talk_more", at)
     a = service._state(row)
-    service._store(row, machine.withdraw_viewpoint(a, a.current.summary_digest or ""))
+    digest = a.current.summary_digest or ""
+    service._store(row, machine.withdraw_viewpoint(a, digest, seen=seen == digest))
     view: dict[str, Any] = service._attempt_view(db, row, at)
     return view
 
@@ -183,7 +186,8 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
         elif called is None or called[1]:
             # Pulled back, or the tutor failed after the student already heard Socrates: what was
             # heard is kept, and nothing the tutor reported is used.
-            new = machine.apply_pulled_back_turn(a, key)
+            in_danger = called is not None and service._in_danger(called[0])
+            new = machine.apply_pulled_back_turn(a, key, in_danger=in_danger)
             if new is not None and (called is not None or heard_text.strip()):
                 reply_id = _add_reply(db, row, heard_text)
         else:
@@ -207,6 +211,7 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
             said_id = list(prepared["message_texts"].values())[-1][0]
             _judge_on_its_own(db.get(SoloMessage, said_id))
         if new is not None:
+            new = service._without_draft_in_danger(db, row, new, prepared["message_texts"])
             service._store(row, new)
         view = service._attempt_view(db, row, service.now())
         found = point_of(db, account, prepared["attempt_id"], service.now())
@@ -396,7 +401,7 @@ def answer(
         service.begin_action(db, account, attempt_id, "revise_viewpoint", None, at)
     else:
         a = service._state(row)
-        service._store(row, machine.withdraw_viewpoint(a, point.digest))
+        service._store(row, machine.withdraw_viewpoint(a, point.digest, seen=True))
     # The answer goes on as the student's next message (stored by send_message).
     prepared = begin_turn(db, account, attempt_id, said, at)
     _note(db, row, audit)

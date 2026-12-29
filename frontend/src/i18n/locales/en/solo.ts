@@ -105,14 +105,15 @@ export default {
     title: 'I tried to sum up your whole line of thought. Is this right?', subtitle: 'Socrates wrote this from the views you confirmed; you decide whether it is right',
     points: 'Summary', trajectory: 'Line of thought', step: 'Scenario {{number}}', shift: 'Why it changed: {{reason}}',
     position: 'Your final stance', style: 'What you often judge by', question: 'A question to explore further', quote: 'You said: “{{quote}}”',
-    // Two questions: first whether the summary is right (revise, confirm); once confirmed, whether to talk on (O10).
-    revise: 'Not quite', confirm: 'Yes, confirm', talkAsk: 'Want to talk some more?', talkMore: 'Talk more',
+    revise: 'Not quite', confirm: 'Yes, confirm',
     download: 'Download conversation and summary', downloadFailed: 'The download failed. Please try again.',
     reviseLabel: 'What is off? One sentence is enough', revisePlaceholder: 'For example: I am not that sure, actually', reviseSend: 'Ask Socrates to rewrite it', reviseCancel: 'Cancel',
     lastChance: 'After this the activity ends, and this summary is marked “not confirmed”.', reviseEnd: 'Send and finish',
     doneTitle: 'Your line of thought', confirmed: 'Confirmed', unconfirmed: 'Not confirmed', doneNoSummary: 'This activity is complete', back: 'Back to the activity',
   },
-  // O10: talking on after the confirmed final summary.
+  // O10: talking on after the confirmed final summary; no longer offered, only for those who had begun.
+  // Above the answer box after 再聊聊: the summary card again, with the latest summary.
+  refreshSummary: 'Sum up my thinking',
   after: {
     title: 'Talk more', intro: 'Your summary is confirmed; nothing you say now will change it. Tell Socrates whatever is still on your mind.',
     label: 'What else would you like to talk about?', placeholder: 'For example: I still can’t let go of that one person', send: 'Send', stopped: 'You have reached the message limit for this follow-up conversation.',

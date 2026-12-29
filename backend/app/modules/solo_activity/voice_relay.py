@@ -347,6 +347,7 @@ class VoiceRelay:
         self.farewell: asyncio.Task[None] | None = None  # the same, when voice is ending
         self.due = False  # a summary waits to be read
         self.shown: dict[str, Any] | None = None  # the last view sent
+        self.card: str | None = None  # the digest of the last summary card shown or read out
         self.input_at = 0.0  # when the last words of the student's came in (monotonic)
         self.ended: ToTyping | None = None
         self.counted_at = clock()
@@ -883,12 +884,16 @@ class VoiceRelay:
         no analysis follows) and the view: with an analysis, the one to show first when a summary was
         set aside for it; without one, the attempt with the sentence kept."""
 
+        card = self.card
+
         def work(db: Any, account: Account) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
             waiting = voice_turns.keep_words(db, account, self.attempt_id, said, self.clock())
             if waiting is not None:
                 return None, waiting
             try:
-                view = voice_turns.set_summary_aside(db, account, self.attempt_id, self.clock())
+                view = voice_turns.set_summary_aside(
+                    db, account, self.attempt_id, self.clock(), seen=card
+                )
             except DomainError as refused:
                 if refused.code != "SOLO_ACTION_UNAVAILABLE":
                     raise
@@ -1351,6 +1356,7 @@ class VoiceRelay:
                 await self._after_point(view)
             return
         self.point, self.asks, self.reads = point, 0, 0
+        self.card = point.digest
         await self._say(point.expected)
 
     def _leave_point(self) -> None:
@@ -1377,6 +1383,8 @@ class VoiceRelay:
         if view is not None:
             await self._ensure_visible()
             self.shown = view
+            if view.get("summary_digest") and not self.left:
+                self.card = view["summary_digest"]
             message: dict[str, Any] = {"type": "view", "view": view}
             unstored = self._unstored()
             if unstored:

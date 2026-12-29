@@ -105,14 +105,15 @@ export default {
     title: 'Intenté resumir todo tu razonamiento. ¿Es así?', subtitle: 'Sócrates lo escribió a partir de las posturas que confirmaste; tú decides si es correcto',
     points: 'Resumen', trajectory: 'Razonamiento', step: 'Escenario {{number}}', shift: 'Por qué cambió: {{reason}}',
     position: 'Tu postura final', style: 'En qué te basas a menudo para juzgar', question: 'Una pregunta para seguir explorando', quote: 'Dijiste: «{{quote}}»',
-    // Two questions: first whether the summary is right (revise, confirm); once confirmed, whether to talk on (O10).
-    revise: 'No del todo', confirm: 'Sí, confirmar', talkAsk: '¿Quieres seguir hablando?', talkMore: 'Seguir hablando',
+    revise: 'No del todo', confirm: 'Sí, confirmar',
     download: 'Descargar conversación y resumen', downloadFailed: 'La descarga falló. Inténtalo de nuevo.',
     reviseLabel: '¿Qué no encaja? Basta con una frase', revisePlaceholder: 'Por ejemplo: en realidad no estoy tan seguro', reviseSend: 'Pedir a Sócrates que lo reescriba', reviseCancel: 'Cancelar',
     lastChance: 'Después de esto la actividad termina y este resumen queda marcado como «no confirmado».', reviseEnd: 'Enviar y terminar',
     doneTitle: 'Tu razonamiento', confirmed: 'Confirmado', unconfirmed: 'No confirmado', doneNoSummary: 'Esta actividad está completa', back: 'Volver a la actividad',
   },
-  // O10: talking on after the confirmed final summary.
+  // O10: talking on after the confirmed final summary; no longer offered, only for those who had begun.
+  // Above the answer box after 再聊聊: the summary card again, with the latest summary.
+  refreshSummary: 'Resumir mis ideas',
   after: {
     title: 'Seguir hablando', intro: 'Tu resumen ya está confirmado; lo que digas ahora no lo cambiará. Cuéntale a Sócrates lo que aún tengas en mente.',
     label: '¿De qué más quieres hablar?', placeholder: 'Por ejemplo: aún no puedo dejar de pensar en esa persona', send: 'Enviar', stopped: 'Llegaste al límite de mensajes de esta conversación de seguimiento.',

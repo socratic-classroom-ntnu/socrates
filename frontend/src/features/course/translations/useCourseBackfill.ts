@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { api } from '../../../contract/classroomClient'
-import { backfillCourse, isPending, type Translations, translationsPath } from './translationApi'
+import { backfillCourse, dropCourseReads, isPending, type Translations, translationsPath } from './translationApi'
 
 const POLL_MS = 3000
 
@@ -23,7 +23,10 @@ export function useCourseBackfill(courseId: string | null, onWritten: () => void
         void Promise.resolve(api(translationsPath('courses', courseId))).then(view => {
           if (!live) return
           if (isPending(view as Translations)) wait()
-          else written.current()
+          else {
+            dropCourseReads(courseId)
+            written.current()
+          }
         }).catch(() => undefined)
       }, POLL_MS)
     }

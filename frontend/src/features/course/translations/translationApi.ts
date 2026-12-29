@@ -1,4 +1,5 @@
 import { api } from '../../../contract/classroomClient'
+import { dropResources } from '../../../contract/resourceCache'
 import type { components } from '../../../contract/classroomTypes'
 import { errorCode } from '../../../i18n/errors'
 
@@ -59,12 +60,24 @@ const backfills = new Map<string, Promise<Backfilled>>()
 export function backfillCourse(id: string): Promise<Backfilled> {
   const running = backfills.get(id)
   if (running) return running
-  const run = fillMissing(translationsPath('courses', id)).finally(() => backfills.delete(id))
+  const run = fillMissing(id).finally(() => backfills.delete(id))
   backfills.set(id, run)
   return run
 }
 
-async function fillMissing(path: string): Promise<Backfilled> {
+// What is kept and never shows a course's name or introduction
+const NO_COURSE_TEXT = /^\/(teacher-bank|solo\/practice|ai-settings)\//
+
+/** Drops the kept pages that may show this course's name or introduction: all but those above and other courses. */
+export function dropCourseReads(id: string): void {
+  dropResources(path => {
+    const other = /^\/courses\/([^/?]+)/.exec(path)
+    return !NO_COURSE_TEXT.test(path) && (other === null || other[1] === id)
+  })
+}
+
+async function fillMissing(id: string): Promise<Backfilled> {
+  const path = translationsPath('courses', id)
   const asked = new Set<string>()
   let written = false
   let view: Translations = await api(path)
@@ -74,8 +87,8 @@ async function fillMissing(path: string): Promise<Backfilled> {
       && entry.fields.some(field => field.status === 'missing'))
     if (!wanted.length) break
     wanted.forEach(entry => asked.add(entry.locale))
-    await Promise.all(wanted.map(entry => Promise.resolve(api(`${path}/${entry.locale}`, 'POST', { force: false, missing_only: true }))
-      .then(() => { written = true }, () => undefined)))
+    await Promise.all(wanted.map(entry => Promise.resolve(api(`${path}/${entry.locale}`, 'POST', { force: false, missing_only: true }, undefined, { keepsCache: true }))
+      .then(() => { written = true; dropCourseReads(id) }, () => undefined)))
     view = await api(path)
   }
   return { written, pending: isPending(view) }

@@ -103,6 +103,8 @@ declare module 'axios' {
     csrfRetried?: boolean
     /** 預抓：失敗不記錄、不登出（頁面打開時會自己再讀一次）。 */
     background?: boolean
+    /** 這個寫入不清記憶體快取：呼叫端自己丟掉受影響的那幾頁（resourceCache.dropResources）。 */
+    keepsCache?: boolean
   }
 }
 
@@ -151,7 +153,7 @@ http.interceptors.request.use(config => {
   }
   config.csrfAccount = csrfAccount
   // Any write may change what was read before; cleared again when it is answered.
-  if (WRITE_METHODS.has(method)) clearResourceCache()
+  if (WRITE_METHODS.has(method) && !config.keepsCache) clearResourceCache()
   return config
 })
 
@@ -296,7 +298,7 @@ async function retryWithFreshCSRF(config) {
 
 http.interceptors.response.use(
   response => {
-    if (isWrite(response.config)) clearResourceCache()
+    if (isWrite(response.config) && !response.config.keepsCache) clearResourceCache()
     if (changesSession(response.config)) announceSessionChange()
     return response
   },
@@ -309,7 +311,7 @@ http.interceptors.response.use(
       error.response?.data ??
       error.message
     const failure = new ApiError(status, detail)
-    if (status === 401 || isWrite(error.config)) clearResourceCache()
+    if (status === 401 || (isWrite(error.config) && !error.config?.keepsCache)) clearResourceCache()
     if (error.config?.background) return Promise.reject(failure)
     const path = requestPath(error.config)
     recordApiError(failure, { method: error.config?.method, path })
@@ -322,7 +324,7 @@ http.interceptors.response.use(
 )
 
 /** `signal`：給沒有 body 的請求（GET 不能帶 body）。 */
-export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>, signal?: AbortSignal, options?: { background?: boolean }) {
+export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>, signal?: AbortSignal, options?: { background?: boolean; keepsCache?: boolean }) {
   const response = await http.request({
     url: path,
     method,

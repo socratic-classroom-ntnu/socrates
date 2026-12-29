@@ -32,6 +32,14 @@ export function clearResourceCache(): void {
   pending.clear()
 }
 
+/** A clear for the paths `match` picks; the others stay. Reads on the way are asked again, as after a clear. */
+export function dropResources(match: (path: string) => boolean): void {
+  generation += 1
+  for (const map of [entries, pending]) {
+    for (const path of map.keys()) if (match(path)) map.delete(path)
+  }
+}
+
 /** Changes on every clear: an answer asked for before it must not be kept. */
 export function resourceGeneration(): number {
   return generation

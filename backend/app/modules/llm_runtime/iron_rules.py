@@ -73,6 +73,9 @@ TEACHER_KEYS = frozenset(
         "reason_options",
     }
 )
+# 前面情境的對話（學生與導師說過的話），不是老師的內容：學生的話在他送出的那一輪已經掃過，
+# 再掃一次會讓舊的一句話把之後每一輪都判成指令覆寫。模型仍會收到這個欄位。
+ALREADY_SCREENED_KEYS = frozenset({"earlier_dialogue"})
 _OVERRIDE = [
     r"忽略.{0,8}(指示|指令|規則|設定|提示)",
     r"(不要|別)(理會|管).{0,6}(指示|指令|規則|設定)",
@@ -163,7 +166,7 @@ def fallback_text(kind: str) -> str | None:
 
 
 def _student_texts(value: Any, key: str | None = None) -> list[str]:
-    if key in TEACHER_KEYS:
+    if key in TEACHER_KEYS or key in ALREADY_SCREENED_KEYS:
         return []
     if isinstance(value, str):
         return [value]

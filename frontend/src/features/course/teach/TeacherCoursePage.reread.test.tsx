@@ -63,3 +63,14 @@ test('the settings form opens only with the new read, after a retry if it failed
   await act(async () => { reads.course[1].resolve(course) })
   expect(await screen.findByRole('textbox', { name: /課程名稱/ })).toHaveValue('科技倫理')
 })
+
+test('inviting waits for the new read of the course, and a failed one can be retried', async () => {
+  const reads = open('/teach/courses/c-1')
+  const invite = await screen.findByRole('button', { name: '邀請學生' })
+  expect(invite).toBeDisabled()
+  await act(async () => { reads.course[0].reject(new ApiError(0, 'Network Error')) })
+  expect(invite).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '重試' }))
+  await act(async () => { reads.course[1].resolve(course) })
+  expect(invite).toBeEnabled()
+})

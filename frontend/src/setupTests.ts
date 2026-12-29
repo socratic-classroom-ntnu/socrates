@@ -35,3 +35,6 @@ configure({ asyncUtilTimeout: 4000 });
 // Tests read zh-Hant text unless they switch language themselves; jsdom reports en-US.
 beforeEach(async () => { localStorage.clear(); await applyLocale('zh-Hant'); localStorage.clear(); });
 afterEach(() => { cleanup(); jest.restoreAllMocks(); });
+
+// What useResource keeps between visits must not carry from one test to the next.
+afterEach(() => { jest.requireActual<typeof import('./contract/resourceCache')>('./contract/resourceCache').clearResourceCache() })

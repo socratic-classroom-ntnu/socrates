@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { getAIConnection, getAIConnectionUsage, setAIConnectionMode, type AIConnectionView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
 import { Button, FormError } from '../../ui'
+import { dropResource, keepResource, peekResource, resourceGeneration } from '../../contract/resourceCache'
 import { DiscardSetupDialog } from './DiscardSetupDialog'
 import styles from './AIConnection.module.css'
 import { AIConnectionForm, type FormState } from './AIConnectionForm'
@@ -13,6 +14,7 @@ import { dollars, UsagePanel, usedShare, type Usage } from './UsagePanel'
 import { TeacherVoiceConnection } from './TeacherVoiceConnection'
 
 type Editing = null | 'replace'
+const KEPT = '/ai-settings/connection'
 const IDLE: FormState = { adapter: '', failure: null, busy: false, dirty: false }
 
 /**
@@ -23,7 +25,14 @@ export function AIConnectionPage() {
   const { t } = useT('teach')
   const serviceName = useServiceName()
   const failureText = useFailureText()
-  const [view, setView] = useState<AIConnectionView | null>(null)
+  // 上次讀到的先畫出來（會直接攤開設定表單的那種不用）；stale＝新的還沒回來
+  const [kept] = useState(() => {
+    const before = peekResource<AIConnectionView>(KEPT)
+    return before && (before.mode === 'own' || before.system.available) ? before : null
+  })
+  const [view, setView] = useState<AIConnectionView | null>(kept)
+  const [stale, setStale] = useState(kept !== null)
+  const changed = useRef(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
   // After confirming own mode, show setup if there is no usable saved key; system remains active until Apply.
@@ -46,18 +55,36 @@ export function AIConnectionPage() {
       .catch(() => setUsage({ state: 'ready', usage: { status: 'failed', adapter: null, used: null, limit: null, remaining: null, limit_reset: null } }))
   }, [])
 
-  const show = useCallback((next: AIConnectionView) => {
+  const apply = useCallback((next: AIConnectionView) => {
     setView(next)
-    setEditing(null)
-    setChoosingOwn(false)
-    setForm(IDLE)
+    setStale(false)
     if (next.mode === 'own') loadUsage()
     else setUsage(null)
   }, [loadUsage])
 
+  const show = useCallback((next: AIConnectionView) => {
+    changed.current = true
+    keepResource(KEPT, next, resourceGeneration())
+    apply(next)
+    setEditing(null)
+    setChoosingOwn(false)
+    setForm(IDLE)
+  }, [apply])
+
   useEffect(() => {
-    getAIConnection().then(show).catch(() => setLoadFailed(true))
-  }, [show])
+    const generation = resourceGeneration()
+    getAIConnection().then(next => {
+      // A change made meanwhile is newer than this answer.
+      if (changed.current) return
+      keepResource(KEPT, next, generation)
+      apply(next)
+    }).catch(problem => {
+      const gone = [401, 403, 404, 410].includes(problem?.status)
+      if (gone) dropResource(KEPT)
+      // Offline or a server fault leaves what was kept on screen.
+      if (gone || !kept) setLoadFailed(true)
+    })
+  }, [apply, kept])
 
   if (loadFailed) return <main className={styles.page}><FormError role="alert">{t('aiSettings.loadFailed')}</FormError></main>
   if (!view) return <main className={styles.page} aria-busy="true" />
@@ -65,7 +92,7 @@ export function AIConnectionPage() {
   const own = view.own
   const keptUsable = Boolean(own?.key_usable)
   const systemOff = !view.system.available
-  const formShown = editing !== null || (view.mode === 'system' && (choosingOwn || (systemOff && !keptUsable)))
+  const formShown = !stale && (editing !== null || (view.mode === 'system' && (choosingOwn || (systemOff && !keptUsable))))
   const selected: Mode = view.mode === 'own' || choosingOwn || (systemOff && !own) ? 'own' : 'system'
   const ownUsage = view.mode === 'own' && usage?.state === 'ready' ? usage.usage : null
   const share = ownUsage ? usedShare(ownUsage) : null

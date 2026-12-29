@@ -2,6 +2,7 @@ import axios, { type GenericAbortSignal } from 'axios'
 import type { components, paths } from './classroomTypes'
 import { errorText } from './errorText'
 import { announceSessionChange, isSessionSwitched, markSessionSwitched, reportSessionLost } from './sessionEvents'
+import { clearResourceCache } from './resourceCache'
 
 // The adapter retains the established fetch(url, init) boundary used by resident tests.
 function fetchAdapter(credentials: RequestCredentials) {
@@ -88,8 +89,10 @@ let csrf = ''
 let csrfAccount = ''
 
 export function setCSRF(value: string | null | undefined, accountId?: string | null) {
+  const before = csrfAccount
   csrf = value || ''
   csrfAccount = (value && accountId) || ''
+  if (csrfAccount !== before) clearResourceCache()
 }
 
 declare module 'axios' {
@@ -145,6 +148,8 @@ http.interceptors.request.use(config => {
     config.headers['X-CSRF-Token'] = csrf
   }
   config.csrfAccount = csrfAccount
+  // Any write may change what was read before; cleared again when it is answered.
+  if (WRITE_METHODS.has(method)) clearResourceCache()
   return config
 })
 
@@ -289,6 +294,7 @@ async function retryWithFreshCSRF(config) {
 
 http.interceptors.response.use(
   response => {
+    if (isWrite(response.config)) clearResourceCache()
     if (changesSession(response.config)) announceSessionChange()
     return response
   },
@@ -301,6 +307,7 @@ http.interceptors.response.use(
       error.response?.data ??
       error.message
     const failure = new ApiError(status, detail)
+    if (status === 401 || isWrite(error.config)) clearResourceCache()
     const path = requestPath(error.config)
     recordApiError(failure, { method: error.config?.method, path })
     reportSessionLost(detail, path)

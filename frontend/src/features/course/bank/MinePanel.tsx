@@ -94,7 +94,8 @@ export function MinePanel({ bank, query, onCreate }: {
       footnote={t('mine.footnote')}
       footerActions={item => <Button variant="dark" onClick={() => setOpen({ kind: 'use', item })}>{t('use')}</Button>}
     />
-    {open?.kind === 'edit' && <BankItemDialog item={open.item} onClose={() => setOpen(null)} onSaved={edited} />}
+    {/* 畫面上還是上次讀到的就先等新的回來，不讓舊內容進編輯表單 */}
+    {open?.kind === 'edit' && !bank.stale && <BankItemDialog item={bank.items?.find(item => item.id === open.item.id) ?? open.item} onClose={() => setOpen(null)} onSaved={edited} />}
     {open?.kind === 'use' && <CoursePickerDialog source={{ kind: 'bankItem', id: open.item.id, title: shownTitle(open.item) }} onClose={() => setOpen(null)} />}
     {open?.kind === 'delete' && <DeleteBankItemDialog title={shownTitle(open.item)} original={open.item.translated_title ? open.item.title : null} itemId={open.item.id}
       onCancel={() => setOpen(null)} onDeleted={() => deleted(open.item)} />}

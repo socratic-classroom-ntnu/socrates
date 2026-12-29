@@ -30,7 +30,7 @@ export function TeacherCoursePage() {
   const { courseId = '' } = useParams()
   const { pathname } = useLocation()
   const tab = tabOf(pathname)
-  const course = useLocalizedResource<Course>(`/courses/${courseId}?role=teacher`)
+  const course = useLocalizedResource<Course>(`/courses/${courseId}?role=teacher`, { keep: true })
   const activities = useLocalizedResource<components['schemas']['ActivityTeacherList']>(
     tab === 'activities' ? `/courses/${courseId}/activities?role=teacher` : null,
   )
@@ -45,8 +45,11 @@ export function TeacherCoursePage() {
     void course.reload()
   })
 
-  if (course.loading && !course.data) return <main className="teach-page" aria-busy="true" />
-  if (!course.data) {
+  // 設定頁是表單，不能用上次的內容起草：等新的回來
+  // 設定頁是表單，不能拿上次的內容起草：新的回來才開
+  const kept = tab === 'settings' && course.stale
+  if ((course.loading && !course.data) || (kept && !course.error)) return <main className="teach-page" aria-busy="true" />
+  if (!course.data || kept) {
     const notFound = course.error instanceof ApiError && course.error.status === 404
     return <main className="teach-page teach-page--message">
       <h1>{notFound ? t('course.notFound.title') : errorMessage(t, course.error)}</h1>

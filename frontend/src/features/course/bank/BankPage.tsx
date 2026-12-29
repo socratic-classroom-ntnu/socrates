@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import type { components } from '../../../contract/classroomTypes'
+import { handOffResource, peekResource } from '../../../contract/resourceCache'
 import { useResource } from '../../../contract/useResource'
 import { useT } from '../../../i18n/useT'
 import { Button } from '../../../ui'
@@ -26,13 +27,15 @@ export type MyBank = {
   items: BankItem[] | null
   error: unknown
   reload(): Promise<void>
+  /** 畫面上是上次讀到的、新的還沒回來：先不能編輯（會拿到舊內容） */
+  stale?: boolean
   /** 放進題庫的移到最上面（後端的順序規則）；已經在列表裡的（同一個 id）只搬位置 */
   putOnTop(item: BankItem): void
   remove(id: string): void
 }
 
 function useMyBank(): MyBank {
-  const resource = useLocalizedResource<BankList>(MINE_PATH)
+  const resource = useLocalizedResource<BankList>(MINE_PATH, { keep: true })
   const [local, setLocal] = useState<BankItem[] | null>(null)
   const loaded = resource.data?.items ?? null
   // 重新讀到的（換了介面語言、重試）是後端最新的，蓋過畫面上先改的
@@ -43,7 +46,7 @@ function useMyBank(): MyBank {
   const remove = useCallback((id: string) => {
     setLocal(previous => (previous ?? loaded ?? []).filter(entry => entry.id !== id))
   }, [loaded])
-  return { items: local ?? loaded, error: resource.error, reload: resource.reload, putOnTop, remove }
+  return { items: local ?? loaded, error: resource.error, reload: resource.reload, stale: resource.stale, putOnTop, remove }
 }
 
 /**
@@ -58,8 +61,11 @@ export function defaultTab(mine: { items: unknown[] } | null, failed: boolean): 
 /** /teach/bank：照 defaultTab 換到 /teach/bank/mine 或 /teach/bank/store（replace，上一頁不會回到這裡又被轉走） */
 export function BankIndexRedirect() {
   const { t } = useT('teacherBank')
-  const mine = useResource<BankList>(MINE_PATH)
-  const tab = defaultTab(mine.data, mine.error !== null)
+  // 之前讀過就直接照它分頁（Bank 會自己重讀）；沒讀過才在這裡讀，讀到的交給 Bank，不讀第二次
+  const [known] = useState(() => peekResource<BankList>(MINE_PATH))
+  const mine = useResource<BankList>(known ? null : MINE_PATH, { keep: true })
+  if (mine.data) handOffResource(MINE_PATH)
+  const tab = defaultTab(known ?? mine.data, mine.error !== null)
   if (tab) return <Navigate to={`/teach/bank/${tab}`} replace />
   return <main className={styles.page}>
     <h1 className={styles.title}>{t('page.title')}</h1>

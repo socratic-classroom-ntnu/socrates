@@ -1,0 +1,63 @@
+/**
+ * What useResource({ keep: true }) read last, so that a page opened again shows it at once while
+ * it reads anew. In memory only (a reload of the tab empties it) and emptied by anything that could
+ * make it someone else's or out of date: every write (sign in and out, guest upgrade, language,
+ * delete, publish…), a 401, another account in this tab, and session news from other tabs.
+ */
+import { isSessionSwitched, onSessionChangedElsewhere, onSessionLost, onSessionSwitched } from './sessionEvents'
+
+export const RESOURCE_CACHE_LIMIT = 50
+
+type Entry = { data: unknown; handedOff: number }
+const entries = new Map<string, Entry>()
+let generation = 0
+
+export function clearResourceCache(): void {
+  generation += 1
+  entries.clear()
+}
+
+/** Changes on every clear: an answer asked for before it must not be kept. */
+export function resourceGeneration(): number {
+  return generation
+}
+
+/** `undefined` when nothing is kept, and always while the tab's cookie may be someone else's. */
+export function peekResource<T>(path: string): T | undefined {
+  return isSessionSwitched() ? undefined : entries.get(path)?.data as T | undefined
+}
+
+export function keepResource(path: string, data: unknown, askedIn: number): void {
+  if (askedIn !== generation || isSessionSwitched()) return
+  entries.delete(path)
+  entries.set(path, { data, handedOff: 0 })
+  if (entries.size > RESOURCE_CACHE_LIMIT) entries.delete(entries.keys().next().value as string)
+}
+
+export function dropResource(path: string): void {
+  entries.delete(path)
+}
+
+const HAND_OFF_MS = 2_000
+
+/** A page that has just read `path` and moves on to one that shows it: that one does not read it again. */
+export function handOffResource(path: string): void {
+  const entry = entries.get(path)
+  if (entry) entry.handedOff = Date.now()
+}
+
+export function isHandedOff(path: string): boolean {
+  const entry = entries.get(path)
+  return entry !== undefined && Date.now() - entry.handedOff < HAND_OFF_MS
+}
+
+/** Once: the next open reads it again. */
+export function takeHandOff(path: string): boolean {
+  const handed = isHandedOff(path)
+  if (handed) entries.get(path)!.handedOff = 0
+  return handed
+}
+
+onSessionLost(clearResourceCache)
+onSessionChangedElsewhere(clearResourceCache)
+onSessionSwitched(clearResourceCache)

@@ -8,6 +8,7 @@ import { useT } from '../../../i18n/useT'
 import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { shownName } from '../reading'
 import { isNotFound } from './ActivityGone'
+import { mostlyHan, textLength } from './editor/scenarioLimit'
 import styles from './projector.module.css'
 
 type Course = components['schemas']['CourseTeacherView']
@@ -140,6 +141,9 @@ function JoinScreen({
 }) {
   const { t } = useT('teach')
   const isActivity = parentCourse !== undefined
+  // 活動名稱整句顯示，不截兩行；兩行放不下的（中文約 20 字、其他約 40 字）再縮小字
+  const long = textLength(name) > (mostlyHan(name) ? 20 : 40)
+  const title = !isActivity ? undefined : long ? cx('wholeTitle', 'longTitle') : cx('wholeTitle')
   return <main className={cx('page')}>
     <div className={cx('join')}>
       <section className={cx('qrColumn')}>
@@ -149,7 +153,7 @@ function JoinScreen({
         <div>
           <div className={cx('eyebrow')}>{isActivity ? t('projectorPage.activity') : t('projectorPage.joinCourse')}</div>
           {isActivity && <div className={cx('parentCourse')}>{parentCourse}</div>}
-          <h1>{name}</h1>
+          <h1 className={title}>{name}</h1>
           <p className={cx('description')}>{isActivity
             ? upcoming ? t('projectorPage.activityUpcoming') : t('projectorPage.activityJoin')
             : t('projectorPage.courseJoin')}</p>

@@ -10,7 +10,7 @@ const WORD = /(?:(?![\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u{20000}-\u{323af}]
  * 規則由後端決定（course_management/contracts.py 的 scenario_limit、title_limit），
  * 這裡照著算來顯示字數；兩邊都用 scenarioLimit.cases.json 測。
  */
-function mostlyHan(text: string): boolean {
+export function mostlyHan(text: string): boolean {
   const han = text.match(HAN)?.length ?? 0
   const words = text.match(WORD)?.length ?? 0
   return han > words

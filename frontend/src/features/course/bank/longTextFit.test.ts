@@ -29,3 +29,9 @@ test('個人題庫建立題目的情境描述：固定高度，放不下在欄�
 test('題庫推薦卡片維持兩行（Figma 4-2）', () => {
   expect(rule(read('QuestionSidebar.module.css'), '.cardBody')).toContain('-webkit-line-clamp: 2;')
 })
+
+test('題庫列表與預覽的題目名稱：很長的單字在框裡斷行', () => {
+  const css = read('BankListPreview.module.css')
+  expect(rule(css, '\n.title')).toContain('overflow-wrap: anywhere;')
+  expect(rule(css, '\n.rowTitle')).toContain('overflow-wrap: anywhere;')
+})

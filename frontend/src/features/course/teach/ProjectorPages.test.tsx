@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { Route } from 'react-router-dom'
 import { ApiError, api } from '../../../contract/classroomClient'
@@ -140,4 +142,23 @@ test('Escape closes the projector first and replaces history with the owner cour
   expect(screen.queryByText('course-page')).toBeNull()
   await act(async () => { jest.advanceTimersByTime(500) })
   expect(screen.getByText('course-page')).toBeInTheDocument()
+})
+
+// jsdom 量不到版面：這裡守住「活動名稱整句顯示、長的才縮小」和整句顯示用的 CSS 規則
+test.each([
+  ['a 100-character English title', 'Should a self-driving car always protect its passengers first, even if it puts others close at risk?', true, true],
+  ['a short English title', 'The trolley problem', true, false],
+  ['a 40-character Chinese title', '字'.repeat(40), true, true],
+  ['a short Chinese title', '電車難題', true, false],
+])('%s: shown whole %s', async (_, title, whole, long) => {
+  openActivity({ ...activity(), draft: { ...activity().draft, title } })
+  const heading = await screen.findByRole('heading', { name: title })
+  expect(heading.classList.contains('wholeTitle')).toBe(whole)
+  expect(heading.classList.contains('longTitle')).toBe(long)
+})
+
+test('a title shown whole has no line limit, and its column may grow', () => {
+  const css = readFileSync(join(__dirname, 'projector.module.css'), 'utf8')
+  expect(css).toContain('.copy h1.wholeTitle { display: block; overflow: visible; }')
+  expect(css).toMatch(/\.copy:has\(\.wholeTitle\) \{ height: auto;/)
 })

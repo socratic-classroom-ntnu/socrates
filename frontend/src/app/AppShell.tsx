@@ -17,7 +17,7 @@ import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
 import { preloadHref, preloadWhenIdle } from './preloadPages'
-import { prefetchCourse, prefetchPage } from '../contract/prefetch'
+import { prefetchActivity, prefetchCourse, prefetchPage } from '../contract/prefetch'
 
 type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'settings' | 'notifications' | 'admin'
 
@@ -100,24 +100,27 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
   if (account?.is_admin) navItems.push({ key: 'admin', label: t('nav.admin'), href: '/admin', icon: ADMIN_ICON, separated: true })
 
   // 換頁就重新等畫面閒下來，新頁面的資料先抓
-  const idleHrefs = navItems.map(item => item.href).filter(href => href !== '/admin').join(' ')
+  // 訪客的「我的練習」沒有清單可讀
+  const guest = account?.kind === 'guest'
+  const idleHrefs = navItems.map(item => item.href).filter(href => href !== '/admin' && !(guest && href === '/my-dialogues')).join(' ')
   // 老師手機版沒有側欄，不先抓資料
-  const idleData = role === 'teacher' && !phone
+  const idleData = role === 'student' || !phone
   useEffect(() => preloadWhenIdle(role, idleHrefs.split(' '), idleData), [role, idleHrefs, idleData, pathname])
 
   function preload(href: string) {
     preloadHref(href)
-    if (role === 'teacher') void prefetchPage(href, true)
+    if (!(guest && href === '/my-dialogues')) void prefetchPage(href, true)
   }
 
-  // 內容區裡通往某一門課的連結（首頁課程卡、麵包屑）：滑到、聚焦或按下就先抓那一門
-  function aheadOfCourse(event: SyntheticEvent) {
-    if (role !== 'teacher') return
+  // 內容區裡通往某一門課的連結（首頁課程卡、麵包屑），學生還有活動卡和「我的練習」：滑到、聚焦或按下就先抓
+  function aheadOfLink(event: SyntheticEvent) {
     const href = (event.target as Element).closest('a')?.getAttribute('href') ?? ''
-    const course = /^\/teach\/courses\/([^/?#]+)$/.exec(href)
-    if (!course) return
-    preloadHref(href)
-    prefetchCourse(course[1])
+    const course = (role === 'teacher' ? /^\/teach\/courses\/([^/?#]+)$/ : /^\/learn\/courses\/([^/?#]+)$/).exec(href)
+    const activity = role === 'student' ? /^\/learn\/activities\/([^/?#]+)$/.exec(href) : null
+    if (course) prefetchCourse(course[1], role)
+    else if (activity) prefetchActivity(activity[1])
+    else if (role !== 'student' || href !== '/my-dialogues') return
+    preload(href)
   }
 
   function toggleCollapsed() {
@@ -125,7 +128,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
     setCollapsed(value => { writeCollapsed(!value); return !value })
   }
 
-  const content = <div className="app-shell__content" id="app-content" onPointerOver={aheadOfCourse} onPointerDown={aheadOfCourse} onFocus={aheadOfCourse}>
+  const content = <div className="app-shell__content" id="app-content" onPointerOver={aheadOfLink} onPointerDown={aheadOfLink} onFocus={aheadOfLink}>
     <ShellActiveContext.Provider value={setDeclared}>
     <ShellBackContext.Provider value={setBack}>
     <ShellNavHiddenContext.Provider value={setNavHidden}>

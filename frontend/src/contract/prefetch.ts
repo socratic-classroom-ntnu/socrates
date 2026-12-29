@@ -60,6 +60,9 @@ function add(jobs: Job[]): void {
 }
 
 const PAGE_DATA: Record<string, string[]> = {
+  // 學生的側欄：首頁與我的練習
+  '/': ['/courses'],
+  '/my-dialogues': ['/solo/practice', '/solo/practice/bank'],
   '/teach/bank': ['/teacher-bank/items', '/solo/practice/bank'],
   '/teach/ai-settings': ['/ai-settings/connection'],
 }
@@ -76,7 +79,12 @@ export function prefetchPage(href: string, urgent = false): Promise<void> {
 }
 
 /** 課程頁：課程和活動清單（清單帶著卡片的統計）。只給滑到或聚焦的那一門。 */
-export function prefetchCourse(courseId: string): void {
-  void job(`/courses/${courseId}?role=teacher`, true)()
-  void job(`/courses/${courseId}/activities?role=teacher`, true)()
+export function prefetchCourse(courseId: string, role: 'student' | 'teacher' = 'teacher'): void {
+  void job(`/courses/${courseId}?role=${role}`, true)()
+  void job(`/courses/${courseId}/activities?role=${role}`, true)()
+}
+
+/** 學生的活動頁（不含對話內容）。 */
+export function prefetchActivity(activityId: string): void {
+  void job(`/solo/activities/${activityId}`, true)()
 }

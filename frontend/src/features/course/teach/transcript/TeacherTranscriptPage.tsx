@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { RereadNotice } from '../../../../shared/RereadNotice'
 import { Link, useParams } from 'react-router-dom'
 import type { components } from '../../../../contract/classroomTypes'
 import { useResource } from '../../../../contract/useResource'
@@ -24,7 +25,7 @@ const REFRESH_MS = 10_000
 export function TeacherTranscriptPage() {
   const { activityId, enrollmentId } = useParams()
   const { t, locale } = useT('teach')
-  const resource = useLocalizedResource<Transcript>(activityId && enrollmentId ? `/solo/activities/${activityId}/students/${enrollmentId}/attempt` : null)
+  const resource = useLocalizedResource<Transcript>(activityId && enrollmentId ? `/solo/activities/${activityId}/students/${enrollmentId}/attempt` : null, { keep: true })
   // 活動不在和學生不在課裡都是同一個 404：再讀一次老師自己的活動就分得出來
   const missing = isNotFound(resource.error)
   const activity = useResource<components['schemas']['ActivityTeacherView']>(missing && activityId ? `/activities/${activityId}` : null)
@@ -86,6 +87,7 @@ export function TeacherTranscriptPage() {
 
   return <main className="teach-page transcript-page" data-testid="teacher-transcript-page">
     {header}
+    {resource.stale && <RereadNotice error={resource.error} retry={resource.reload} />}
     {body}
   </main>
 }

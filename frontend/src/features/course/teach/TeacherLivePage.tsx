@@ -4,6 +4,7 @@ import type { components } from '../../../contract/classroomTypes'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { FormError } from '../../../ui'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import '../../../styles/teach.css'
 import '../../../styles/teacher-live.css'
 import { useLocalizedResource } from '../../../shared/useLocalizedResource'
@@ -36,7 +37,7 @@ const SEGMENTS: Segment[] = ['done', 'inProgress', 'notStarted']
 export function TeacherLivePage() {
   const { activityId } = useParams()
   const { t } = useT('teach')
-  const progress = useLocalizedResource<ProgressView>(activityId ? `/solo/activities/${activityId}/progress` : null)
+  const progress = useLocalizedResource<ProgressView>(activityId ? `/solo/activities/${activityId}/progress` : null, { keep: true })
   const [filter, setFilter] = useState<Filter>('all')
 
   useEffect(() => {
@@ -87,6 +88,7 @@ export function TeacherLivePage() {
 
   return <main className="teach-page teacher-live" data-testid="teacher-live-page">
     <ActivityPageHeader activity={view} current="live" onEnded={progress.reload} />
+    {progress.stale && <RereadNotice error={progress.error} retry={progress.reload} />}
 
     <section className="live-share" aria-labelledby="live-share-title">
       <header className="live-share__head">

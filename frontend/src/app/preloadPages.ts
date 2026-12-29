@@ -72,7 +72,7 @@ export function download(url: string, priority: 'low' | 'auto'): Promise<boolean
   return done
 }
 
-export function preloadPage(page: string | undefined, priority: 'low' | 'auto'): Promise<unknown> {
+export function preloadPage(page: string | undefined, priority: 'low' | 'auto'): Promise<boolean[]> {
   const files = (page && manifest()[page]) || []
   return Promise.all(files.map(url => download(url, priority)))
 }
@@ -105,6 +105,15 @@ export function preloadPath(pathname: string): void {
 export function savingData(): boolean {
   const connection = (navigator as Navigator & { connection?: Connection }).connection
   return Boolean(connection?.saveData || connection?.effectiveType?.includes('2g'))
+}
+
+/** 老師剛登入：題庫和 AI 設定的檔案與資料馬上抓（資料在 FRESH_MS 內開頁不再讀一次）。省流量模式不抓。 */
+export function preloadTeacherSidePages(): void {
+  if (savingData()) return
+  for (const href of ['/teach/bank', '/teach/ai-settings']) {
+    void preloadPage(HREF_PAGES[href], 'auto')
+    void prefetchPage(href, true)
+  }
 }
 
 /**

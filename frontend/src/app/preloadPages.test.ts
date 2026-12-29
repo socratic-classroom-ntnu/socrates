@@ -1,4 +1,10 @@
-import { preloadHref, preloadWhenIdle, QUIET_MS, resetPreloads } from './preloadPages'
+import * as prefetch from '../contract/prefetch'
+import { preloadHref, preloadTeacherSidePages, preloadWhenIdle, QUIET_MS, resetPreloads } from './preloadPages'
+
+jest.mock('../contract/prefetch', () => {
+  const actual = jest.requireActual<typeof import('../contract/prefetch')>('../contract/prefetch')
+  return { ...actual, prefetchPage: jest.fn(actual.prefetchPage) }
+})
 
 const BANK = 'features/course/bank/BankPage'
 const LIVE = 'features/course/teach/TeacherLivePage'
@@ -67,3 +73,15 @@ test('a teacher\'s idle preloading reads the sidebar page\'s data after its file
   await jest.advanceTimersByTimeAsync(QUIET_MS)
   expect(fetched()).toEqual(['/assets/bank.js', '/assets/bank.css', '/api/v2/teacher-bank/items', '/api/v2/solo/practice/bank', '/assets/live.js'])
 })
+
+test.each([[false, ['/assets/bank.js', '/assets/bank.css'], ['/teach/bank', '/teach/ai-settings']], [true, [], []]])(
+  'a teacher signing in fetches the bank and AI settings at once, unless saving data: %s', async (saveData, files, pages) => {
+    Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData } })
+    const data = jest.mocked(prefetch.prefetchPage)
+    data.mockClear()
+    pages.forEach(() => data.mockResolvedValueOnce())
+    preloadTeacherSidePages()
+    await jest.advanceTimersByTimeAsync(0)
+    expect(fetched()).toEqual(files)
+    expect(data.mock.calls).toEqual(pages.map(href => [href, true]))
+  })

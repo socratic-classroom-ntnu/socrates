@@ -358,3 +358,25 @@ test('AI 出題 without a course goes to the personal bank path with the same fo
     expect((init.body as FormData).getAll('texts')).toEqual(['一']);
     expect(init.headers['X-CSRF-Token']).toBe('token');
 });
+
+test.each([
+    ['signed out', '', '', json(200, { id: 'u-1', csrf_token: 'old-again' })],
+    ['switched account', 'token-2', 'u-2', json(401, { detail: 'LOGIN_REQUIRED' })],
+])('a sign-in re-read that answers after this tab %s changes nothing', async (_, token, account, answer) => {
+    setCSRF('old-token', 'u-1');
+    let arrive: () => void = () => undefined;
+    const fn = jest.fn((url: string) => url.endsWith('/auth/me')
+        ? new Promise(resolve => { arrive = () => resolve(answer); })
+        : Promise.resolve(csrfRejected()));
+    globalThis.fetch = fn as unknown as typeof fetch;
+    const write = sendFeedback({ message: 'x', page: '/' } as never).catch(error => error);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    setCSRF(token, account);
+    arrive();
+    expect(await write).toBeInstanceOf(SessionChangedError);
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(isSessionSwitched()).toBe(false);
+    fn.mockImplementation(() => Promise.resolve(json(201, { id: 'f' })));
+    await sendFeedback({ message: 'y', page: '/' } as never);
+    expect(((fn.mock.calls[2] as unknown[])[1] as { headers: Record<string, string> }).headers['X-CSRF-Token']).toBe(token || undefined);
+});

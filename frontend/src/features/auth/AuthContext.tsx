@@ -27,28 +27,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // 這個分頁目前是誰：null＝還沒讀過，''＝未登入
   const known = useRef<string | null>(null)
 
-  const replaceAccount = useCallback((view: Account) => {
+  const apply = useCallback((view: Account) => {
     known.current = view.id
     setCSRF(view.csrf_token, view.id)
     setAccount(view)
     setStatus('ready')
   }, [])
 
+  // 每次重讀的編號：別的分頁登出又登入會連發好幾次通知，較早發出、較晚回來的結果不能蓋掉較新的
+  const latestRead = useRef(0)
+  // 這個分頁的第幾個登入狀態：登入、登出、session 結束或換新就加一，之前送出的請求回來時作廢
+  const session = useRef(0)
+  const [epoch, setEpoch] = useState(0)
+  const newSession = useCallback(() => {
+    latestRead.current++
+    setEpoch(++session.current)
+  }, [])
+
+  // 給存檔之類的回應用：拿到它之後登入狀態變過，或回應不是目前這個帳號的，就丟掉
+  const replaceAccount = useMemo(() => (view: Account) => {
+    if (epoch === session.current && view.id === known.current) apply(view)
+  }, [epoch, apply])
+
   // spec §4.8：登入後以帳號偏好為準；帳號還沒有偏好時，把登入前已經在用的語言寫進帳號。
   const adopt = useCallback((view: Account) => {
-    replaceAccount(view)
+    apply(view)
     if (view.locale) {
       // 語言檔下載失敗就維持原本的語言（chunkLoad.ts 會重新整理一次）
       void applyLocale(view.locale).catch(() => undefined)
       return
     }
+    const asked = session.current
     void api('/account/locale', 'PUT', { locale: currentLocale() })
-      .then((saved: Account) => replaceAccount(saved))
+      .then((saved: Account) => { if (asked === session.current && saved.id === known.current) apply(saved) })
       .catch(() => undefined)
-  }, [replaceAccount])
-
-  // 每次重讀的編號：別的分頁登出又登入會連發好幾次通知，較早發出、較晚回來的結果不能蓋掉較新的
-  const latestRead = useRef(0)
+  }, [apply])
 
   /**
    * 重新讀 /auth/me。讀回來的身分和這個分頁原本的不同（A→B、登入→登出、登出→登入），就**不**在背景換過去：
@@ -73,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (isSessionSwitched()) {
       if (before === null || after !== before) return
       clearSessionSwitched()
+      newSession()
       if (next) adopt(next)
       return
     }
@@ -87,25 +101,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       adopt(next)
       return
     }
+    newSession()
     known.current = ''
     setAccount(null)
     setStatus('anonymous')
-  }, [adopt])
+  }, [adopt, newSession])
 
   const refresh = useCallback(() => read('check'), [read])
 
-  // 剛登入：登入前送出、還沒回來的 /auth/me 作廢，它的 401 不能把人彈回登入頁
   const signIn = useCallback((view: Account) => {
-    latestRead.current++
+    newSession()
     adopt(view)
-  }, [adopt])
+  }, [adopt, newSession])
 
   const clearSession = useCallback(() => {
+    newSession()
     known.current = ''
     setCSRF('')
     setAccount(null)
     setStatus('anonymous')
-  }, [])
+  }, [newSession])
 
   const signOut = useCallback(async () => {
     await api('/auth/logout', 'POST')

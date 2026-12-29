@@ -38,13 +38,15 @@ def test_solo_reply_style_section():
     assert "【回覆風格】" not in _template("personal_tutor")
 
 
-def test_solo_good_example_obeys_the_hypothetical_rule():
-    """The model imitates the good example: it must not change a condition without saying so."""
+def test_solo_hypothetical_is_said_in_plain_words():
+    """The page already tags a hypothetical, so the reply itself does not use our word for it. The
+    model imitates the good example, which must not use it either."""
     solo = _template("solo_tutor")
+    assert "reply_text 不要寫出「延伸情境」「原題」這類系統用語" in solo
+    assert "要明確寫出「延伸情境」" not in solo
     good = solo.split("好的例子：「", 1)[1].split("」壞的例子", 1)[0]
     assert good.count("？") == 1, good
-    if any(word in good for word in ("如果", "改成", "換成", "假設")):
-        assert "延伸情境" in good, good
+    assert "延伸情境" not in good, good
 
 
 def test_solo_tutor_is_a_request_program_under_the_iron_rules():
@@ -69,6 +71,28 @@ def test_an_answer_off_the_question_is_no_position():
     assert "請他回到情境裡的問題" in solo
     # One question at a time (review of #269): off-topic and vague each get their own ask.
     assert "reply_text 只問一件事" in solo
+
+
+def test_a_readable_typo_is_understood_and_a_real_contradiction_gets_a_scenario():
+    """A slip the context explains (「步要」 for 「不要」) is read as meant, never asked about; only a
+    contradiction the student really has is put to them, as an extended scenario to choose in."""
+    solo = _template("solo_tutor")
+    assert "看得懂的錯字、同音字和口語省略" in solo
+    assert "說得模糊到從上下文也看不懂" in solo
+    assert "你擅長找出學生想法裡的關鍵矛盾" in solo
+    assert "找出最關鍵的一個矛盾或陷阱" in solo
+    assert "沒有就照常追問，不要硬找" in solo
+
+
+def test_an_example_fits_the_discussion_and_the_students_own_contradiction():
+    """Any example or scenario follows from what was discussed and meets a real gap in the
+    student's thinking; one that does not fit is replaced, not defended."""
+    solo = _template("solo_tutor")
+    assert "它接得上前面討論的內容" in solo
+    assert "它能讓學生碰到自己想法裡真正的矛盾" in solo
+    assert "學生說例子對不上、太抽象或看不懂時，先承認" in solo
+    assert "學生要說出自己更看重什麼才答得出來" in solo
+    assert "不要用無關緊要的小事" in solo
 
 
 def test_the_final_summary_does_not_invent_a_shift():

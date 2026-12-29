@@ -149,6 +149,9 @@ def test_confirming_writes_the_next_scenario_from_this_students_own_words(client
     ]
     assert [m["ref"] for m in context["student_messages"]] == ["m1", "m2"]
     assert context["output_locale"]
+    # What Socrates already asked, so that the new scenario does not pose it again.
+    assert [m["role"] for m in context["dialogue"]] == ["student", "tutor", "student", "tutor"]
+    assert context["dialogue"][0]["text"] == "不能主動害人"
 
     second = view["scenarios"][1]
     assert second["text"] == EXTENSION["scenario"]
@@ -156,6 +159,20 @@ def test_confirming_writes_the_next_scenario_from_this_students_own_words(client
     assert second["lead"] == EXTENSION["lead"]
     assert view["scenarios"][0]["change"] is None
     assert view["scenarios"][0]["lead"] is None
+
+
+def test_the_tutor_knows_what_earlier_scenarios_already_asked(client, tutor):
+    """From the second scenario on it reads the earlier dialogue; quotes stay this scenario's."""
+    calls, replies = tutor
+    _, attempt_id, _ = to_confirmed_view(client, replies, EXTENSION)
+    replies.append(NOT_MET)
+    ok(do(client, attempt_id, "send_message", {"text": "我還是不會動手"}))
+    contexts = [json.loads(call["messages"][1]["content"]) for call in calls]
+    assert "earlier_dialogue" not in contexts[0]
+    latest = contexts[-1]
+    earlier = [m["text"] for m in latest["earlier_dialogue"] if m["role"] == "student"]
+    assert earlier == ["不能主動害人", "因為是我親手造成的"]
+    assert [m["text"] for m in latest["student_messages"]] == ["我還是不會動手"]
 
 
 def test_the_scenario_is_stored_once_and_survives_refreshing_and_moving_on(client, tutor):
@@ -232,7 +249,11 @@ def test_two_students_who_answer_differently_are_not_given_each_others_words(cli
         "我會拉桿，五條命比一條多",
         "數字比較重要",
     ]
-    assert "不能主動害人" not in json.dumps(second, ensure_ascii=False)
+    # Only the student's side: the test's own tutor line happens to say 「不能主動害人」 to both.
+    theirs = [m["text"] for m in second["dialogue"] if m["role"] == "student"]
+    assert theirs == ["我會拉桿，五條命比一條多", "數字比較重要"]
+    without_dialogue = {k: v for k, v in second.items() if k != "dialogue"}
+    assert "不能主動害人" not in json.dumps(without_dialogue, ensure_ascii=False)
     assert "五條命比一條多" not in json.dumps(first, ensure_ascii=False)
 
 

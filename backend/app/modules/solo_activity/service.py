@@ -700,18 +700,29 @@ def _student_locale(account: Account) -> str:
     return account.locale or DEFAULT_LOCALE
 
 
+# How much of the dialogue so far a call is shown so that it does not ask the same thing again.
+_ASKED_BEFORE = 40
+
+
+def _dialogue(messages: list[SoloMessage]) -> list[dict[str, str]]:
+    """What was asked and answered, oldest first; at most the last _ASKED_BEFORE messages."""
+    return [{"role": m.role, "text": m.text} for m in messages[-_ASKED_BEFORE:]]
+
+
 def _tutor_context(
     db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn, locale: str, upto=None
 ) -> tuple[dict, dict]:
-    """Only this scenario's text, this student's answer and this scenario's dialogue; and the
-    student's messages by the ref the summary quotes them with.
+    """This scenario's text, this student's answer and this scenario's dialogue; the student's
+    messages by the ref the summary quotes them with; and, from the second scenario on, the
+    dialogue of the earlier ones, so that what was settled there is not asked again.
 
     output_locale is what the student reads in: the iron rules' script check holds the reply
     and the summary to its language and script (a zh-Hant reply has no Simplified characters).
     """
     progress = a.progress[pending.scenario_index]
-    messages = [m for m in _messages(db, row.id) if m.scenario_index == pending.scenario_index]
-    messages = [m for m in messages if upto is None or m.seq <= upto]
+    everything = [m for m in _messages(db, row.id) if upto is None or m.seq <= upto]
+    messages = [m for m in everything if m.scenario_index == pending.scenario_index]
+    earlier = [m for m in everything if m.scenario_index < pending.scenario_index]
     said = [m for m in messages if m.role == "student"]
     refs = {f"m{number}": m for number, m in enumerate(said, start=1)}
     content = _content(db, row)
@@ -728,6 +739,8 @@ def _tutor_context(
         "output_locale": locale,
     }
     # Keys only when they apply: the prompt ignores a missing key, as in the group dialogue.
+    if earlier:
+        context["earlier_dialogue"] = _dialogue(earlier)
     if content.get("reason_space"):  # a teacher key too
         context["reason_options"] = content["reason_space"]
     latest = next((m for m in reversed(messages) if m.role == "student"), None)
@@ -893,7 +906,8 @@ def begin_action(
 def _prepare_extension(db, row: SoloAttempt, a: AttemptState, account: Account) -> dict | None:
     """What writing this student's next scenario needs; None when there is nobody to write it.
 
-    Only this student's words in this scenario go in, each under a ref the model quotes by.
+    Only this student's words in this scenario go in under a ref the model quotes by; the dialogue
+    so far goes in with them, so that a scenario the tutor already posed is not written again.
     """
     activity = db.get(Activity, row.activity_id)
     course = db.get(Course, activity.course_id)
@@ -901,17 +915,15 @@ def _prepare_extension(db, row: SoloAttempt, a: AttemptState, account: Account) 
     if not bindings:
         return None
     current = a.current
-    said = [
-        m
-        for m in _messages(db, row.id)
-        if m.scenario_index == a.scenario_index and m.role == "student"
-    ]
+    messages = _messages(db, row.id)
+    said = [m for m in messages if m.scenario_index == a.scenario_index and m.role == "student"]
     refs = {f"m{number}": m for number, m in enumerate(said, start=1)}
     context = {
         # A teacher key, as in the tutor's context: the scenario is not student input.
         "scenario": current.text,
         "earlier_scenarios": [item.text for item in a.progress[: a.scenario_index]],
         "confirmed": _own_words(current.confirmed_summary),
+        "dialogue": _dialogue(messages),
         "student_messages": [{"ref": ref, "text": m.text} for ref, m in refs.items()],
         "output_locale": account.locale or DEFAULT_LOCALE,
     }

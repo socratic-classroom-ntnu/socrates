@@ -2,6 +2,7 @@ import axios, { type GenericAbortSignal } from 'axios'
 import type { components, paths } from './classroomTypes'
 import { errorText } from './errorText'
 import { announceSessionChange, isSessionSwitched, markSessionSwitched, reportSessionLost } from './sessionEvents'
+import { clearResourceCache } from './resourceCache'
 
 // The adapter retains the established fetch(url, init) boundary used by resident tests.
 function fetchAdapter(credentials: RequestCredentials) {
@@ -88,8 +89,10 @@ let csrf = ''
 let csrfAccount = ''
 
 export function setCSRF(value: string | null | undefined, accountId?: string | null) {
+  const before = csrfAccount
   csrf = value || ''
   csrfAccount = (value && accountId) || ''
+  if (csrfAccount !== before) clearResourceCache()
 }
 
 declare module 'axios' {
@@ -98,6 +101,8 @@ declare module 'axios' {
     csrfAccount?: string
     /** 已經因為 CSRF 重抓重送過一次，不再重試。 */
     csrfRetried?: boolean
+    /** 預抓：失敗不記錄、不登出（頁面打開時會自己再讀一次）。 */
+    background?: boolean
   }
 }
 
@@ -145,6 +150,8 @@ http.interceptors.request.use(config => {
     config.headers['X-CSRF-Token'] = csrf
   }
   config.csrfAccount = csrfAccount
+  // Any write may change what was read before; cleared again when it is answered.
+  if (WRITE_METHODS.has(method)) clearResourceCache()
   return config
 })
 
@@ -289,6 +296,7 @@ async function retryWithFreshCSRF(config) {
 
 http.interceptors.response.use(
   response => {
+    if (isWrite(response.config)) clearResourceCache()
     if (changesSession(response.config)) announceSessionChange()
     return response
   },
@@ -301,6 +309,8 @@ http.interceptors.response.use(
       error.response?.data ??
       error.message
     const failure = new ApiError(status, detail)
+    if (status === 401 || isWrite(error.config)) clearResourceCache()
+    if (error.config?.background) return Promise.reject(failure)
     const path = requestPath(error.config)
     recordApiError(failure, { method: error.config?.method, path })
     reportSessionLost(detail, path)
@@ -312,12 +322,13 @@ http.interceptors.response.use(
 )
 
 /** `signal`：給沒有 body 的請求（GET 不能帶 body）。 */
-export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>, signal?: AbortSignal) {
+export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>, signal?: AbortSignal, options?: { background?: boolean }) {
   const response = await http.request({
     url: path,
     method,
     data: body,
     signal: signal ?? body?.signal,
+    ...options,
   })
   return response.data
 }

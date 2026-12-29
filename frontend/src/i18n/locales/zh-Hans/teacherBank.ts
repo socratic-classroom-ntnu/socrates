@@ -29,6 +29,7 @@ export default {
     savedBadge: '✓ 已收进',
   },
   mine: {
+    gone: '这个题目已经不在了。',
     create: '＋ 创建题目',
     listLabel: '我的题目',
     footnote: '放进课程后会变成新的活动，原本的活动不受影响。',

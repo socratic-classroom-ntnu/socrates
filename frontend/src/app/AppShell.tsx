@@ -1,4 +1,4 @@
-import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
+import { type ReactNode, type SyntheticEvent, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useT } from '../i18n/useT'
 import '../styles/app-shell.css'
@@ -17,6 +17,7 @@ import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
 import { preloadHref, preloadWhenIdle } from './preloadPages'
+import { prefetchCourse, prefetchPage } from '../contract/prefetch'
 
 type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'settings' | 'notifications' | 'admin'
 
@@ -100,14 +101,31 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
 
   // 換頁就重新等畫面閒下來，新頁面的資料先抓
   const idleHrefs = navItems.map(item => item.href).filter(href => href !== '/admin').join(' ')
-  useEffect(() => preloadWhenIdle(role, idleHrefs.split(' ')), [role, idleHrefs, pathname])
+  // 老師手機版沒有側欄，不先抓資料
+  const idleData = role === 'teacher' && !phone
+  useEffect(() => preloadWhenIdle(role, idleHrefs.split(' '), idleData), [role, idleHrefs, idleData, pathname])
+
+  function preload(href: string) {
+    preloadHref(href)
+    if (role === 'teacher') void prefetchPage(href, true)
+  }
+
+  // 內容區裡通往某一門課的連結（首頁課程卡、麵包屑）：滑到、聚焦或按下就先抓那一門
+  function aheadOfCourse(event: SyntheticEvent) {
+    if (role !== 'teacher') return
+    const href = (event.target as Element).closest('a')?.getAttribute('href') ?? ''
+    const course = /^\/teach\/courses\/([^/?#]+)$/.exec(href)
+    if (!course) return
+    preloadHref(href)
+    prefetchCourse(course[1])
+  }
 
   function toggleCollapsed() {
     if (narrow) return setNarrowOpen(open => !open)
     setCollapsed(value => { writeCollapsed(!value); return !value })
   }
 
-  const content = <div className="app-shell__content" id="app-content">
+  const content = <div className="app-shell__content" id="app-content" onPointerOver={aheadOfCourse} onPointerDown={aheadOfCourse} onFocus={aheadOfCourse}>
     <ShellActiveContext.Provider value={setDeclared}>
     <ShellBackContext.Provider value={setBack}>
     <ShellNavHiddenContext.Provider value={setNavHidden}>
@@ -169,7 +187,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
             {unread && <span className="app-shell__unread" aria-hidden="true" />}
           </>
           return <li key={item.key} className={item.separated ? 'app-shell__separated' : undefined}>
-            <Link to={item.href} {...props} onPointerEnter={() => preloadHref(item.href)} onFocus={() => preloadHref(item.href)}>{body}</Link>
+            <Link to={item.href} {...props} onPointerEnter={() => preload(item.href)} onFocus={() => preload(item.href)} onPointerDown={() => preload(item.href)}>{body}</Link>
           </li>
         })}
       </ul>

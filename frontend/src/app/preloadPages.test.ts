@@ -42,7 +42,7 @@ test('a failed download stays quiet, reloads nothing and is tried again next tim
 })
 
 test('idle preloading waits for the quiet time, then takes the sidebar and course pages', async () => {
-  preloadWhenIdle('teacher', ['/', '/teach/bank'])
+  preloadWhenIdle('teacher', ['/', '/teach/bank'], false)
   await jest.advanceTimersByTimeAsync(QUIET_MS - 1)
   expect(request).not.toHaveBeenCalled()
   await jest.advanceTimersByTimeAsync(1)
@@ -60,4 +60,10 @@ test.each([{ saveData: true }, { effectiveType: '2g' }, { effectiveType: 'slow-2
   preloadWhenIdle('teacher', ['/teach/bank'])
   await jest.advanceTimersByTimeAsync(QUIET_MS)
   expect(request).not.toHaveBeenCalled()
+})
+
+test('a teacher\'s idle preloading reads the sidebar page\'s data after its files', async () => {
+  preloadWhenIdle('teacher', ['/teach/bank'])
+  await jest.advanceTimersByTimeAsync(QUIET_MS)
+  expect(fetched()).toEqual(['/assets/bank.js', '/assets/bank.css', '/api/v2/teacher-bank/items', '/api/v2/solo/practice/bank', '/assets/live.js'])
 })

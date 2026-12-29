@@ -10,6 +10,14 @@ import { PublicConfigProvider } from './shared/publicConfig'
 import { ChunkErrorBoundary } from './app/ChunkErrorBoundary'
 import { LoginPage } from './features/auth/LoginPage'
 import { LoadingScreen } from './features/auth/RequireAuth'
+import { HomePage } from './app/homePage'
+import { downloadAfterForm, loadRestWhenHere } from './app/downloadAfterForm'
+
+const formShown = () => { void downloadAfterForm() }
+// 其餘的那份要先掛上樣式表，再 import 首頁（首頁的 CSS 才會排在後面）
+const loginSubmitted = () => {
+  void loadRestWhenHere('auto').then(ready => ready ? HomePage.preload() : undefined)
+}
 
 function Failed({ error }: { error: unknown }): never {
   throw error
@@ -26,7 +34,7 @@ function Screens() {
   const waiting = error ? <Failed error={error} /> : <LoadingScreen />
   return <>
     <ChunkErrorBoundary resetKey={pathname}>
-      {login ? <LoginPage /> : module ? <module.AppRoutes /> : waiting}
+      {login ? <LoginPage onShown={formShown} onSubmitLogin={loginSubmitted} /> : module ? <module.AppRoutes /> : waiting}
     </ChunkErrorBoundary>
     {module && <module.Extras />}
   </>

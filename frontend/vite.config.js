@@ -103,6 +103,16 @@ function publicFiles(dir='public'){
   return readdirSync(dir,{withFileTypes:true}).flatMap(item=>item.isDirectory()
     ?publicFiles(join(dir,item.name)):[encodeURI('/'+join(dir,item.name).split(sep).slice(1).join('/'))])
 }
+// 開發伺服器照 import 執行順序插入樣式，其餘那份的會排到 styles.css 後面。先照原本的順序載一次
+function devStyleOrder(){
+  return {
+    name:'dev-style-order',
+    apply:'serve',
+    transformIndexHtml(){
+      return [{tag:'script',attrs:{type:'module'},children:"import '/src/ui/tokens.css';import '/src/ui/fonts.css';import '/src/app/rest.tsx'",injectTo:'head'}]
+    },
+  }
+}
 // 產出的 CSS 只要還有沒換掉的佔位字，圖片或字型就載不到：直接讓建置失敗
 function noCssPlaceholders(){
   return {
@@ -161,4 +171,4 @@ if(!/^\\/login\\/?$/i.test(location.pathname)){a.js.forEach(function(u){add('mod
     }},
   }
 }
-export default defineConfig({plugins:[react(),pdfjsAssets(),pageAssets(),splitStyles(),noCssPlaceholders(),bootShell()],server:{host:'0.0.0.0',port:5173,strictPort:true,proxy:{'/api':{target,changeOrigin:true,ws:true}}},preview:{host:'0.0.0.0',port:4173,strictPort:true},build:{sourcemap:true}})
+export default defineConfig({plugins:[react(),pdfjsAssets(),pageAssets(),splitStyles(),devStyleOrder(),noCssPlaceholders(),bootShell()],server:{host:'0.0.0.0',port:5173,strictPort:true,proxy:{'/api':{target,changeOrigin:true,ws:true}}},preview:{host:'0.0.0.0',port:4173,strictPort:true},build:{sourcemap:true}})

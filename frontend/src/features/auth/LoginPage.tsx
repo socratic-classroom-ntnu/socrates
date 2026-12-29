@@ -3,9 +3,6 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../contract/classroomClient'
 import type { components } from '../../contract/classroomTypes'
 import { useAuth } from './AuthContext'
-import { loadRest } from '../../app/loadRest'
-import { downloadAfterForm } from '../../app/downloadAfterForm'
-import { HomePage } from '../../app/homePage'
 import { useIsPhone } from '../../shared/useIsPhone'
 import { joinTarget, safeNext } from '../../shared/next'
 import { JoinLayout } from './JoinLayout'
@@ -36,8 +33,9 @@ function modeOf(params: URLSearchParams): Mode {
   return raw === 'register' || raw === 'forgot' ? raw : 'login'
 }
 
-export function LoginPage() {
-  useEffect(() => { void downloadAfterForm() }, [])
+/** `onShown`／`onSubmitLogin`：路由層用來先下載登入後的第一頁。 */
+export function LoginPage({ onShown, onSubmitLogin }: { onShown?(): void; onSubmitLogin?(): void } = {}) {
+  useEffect(() => { onShown?.() }, [])
   const { t } = useT('auth')
   const { account, refresh, signIn } = useAuth()
   const [params, setParams] = useSearchParams()
@@ -100,10 +98,8 @@ export function LoginPage() {
     setBusy(true)
     try {
       if (mode === 'login') {
-        // 檔案多半已由 preloadHome 下載好；趁登入請求在路上先執行，登入完首頁直接畫出來
-        // 其餘的那份要先掛上樣式表，再 import 首頁（首頁的 CSS 才會排在後面）
-        void loadRest().catch(() => undefined)
-        void HomePage.preload()
+        // 趁登入請求在路上先執行首頁的程式，登入完直接畫出來
+        onSubmitLogin?.()
         signIn(await api('/auth/login', 'POST', { login: name, password }))
       } else if (mode === 'register') {
         const missingRole = studentOnly ? null : roleProblem(role)

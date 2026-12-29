@@ -105,7 +105,7 @@ function useTold(): Told | null {
 function TeacherHome() {
   const { t } = useT('home')
   const deletedCourse = useTold()?.deletedCourse
-  const lists = useLocalizedResource<Lists>('/courses')
+  const lists = useLocalizedResource<Lists>('/courses', { keep: true })
   const [params, setParams] = useSearchParams()
   const creating = params.get('create') === '1'
   const data = lists.data

@@ -39,6 +39,8 @@ function set(next: State) {
 }
 
 export function loadRest(): Promise<void> {
+  // 重試時先清掉上次的錯誤，畫面回到載入中
+  if (!pending && state.error) set({ module: null, error: null })
   pending ??= Promise.all([addFullStylesheet(), import('./rest'), loadRestLocale()]).then(
     ([, module]) => set({ module, error: null }),
     (error: unknown) => {

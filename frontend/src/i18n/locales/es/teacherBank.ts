@@ -29,6 +29,7 @@ export default {
     savedBadge: '✓ Añadida',
   },
   mine: {
+    gone: 'Esta pregunta ya no está.',
     create: '+ Nueva pregunta',
     listLabel: 'Mis preguntas',
     footnote: 'Al añadirla a un curso se crea una actividad nueva; las actividades existentes no cambian.',

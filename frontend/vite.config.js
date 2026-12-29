@@ -1,7 +1,7 @@
 import { createReadStream, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { defineConfig } from 'vite'
+import { defineConfig, transformWithEsbuild } from 'vite'
 import react from '@vitejs/plugin-react'
 const target=process.env.SOCRATES_DEV_API_ORIGIN||'http://127.0.0.1:8000'
 
@@ -53,6 +53,49 @@ function pageAssets(){
     }},
   }
 }
+// 樣式表分兩份：第一包的（vite 照常產生）只有登入頁用的；其餘的程式（app/rest.tsx）換成一整份完整樣式表，
+// 照「全部靜態 import」的順序接起來，載入後疊放順序和只有一包時一樣（app/styleOrder.test.ts）。
+function splitStyles(){
+  const css=new Map()
+  return {
+    name:'split-styles',
+    apply:'build',
+    transform(code,id){if(id.endsWith('.css'))css.set(id,code)},
+    generateBundle:{order:'pre',async handler(_,bundle){
+      const chunks=Object.values(bundle).filter(file=>file.type==='chunk')
+      const entry=chunks.find(chunk=>chunk.isEntry)
+      const rest=chunks.find(chunk=>chunk.moduleIds.some(id=>id.endsWith('/src/app/rest.tsx')))
+      const early=staticClosure(bundle,entry.fileName)
+      const late=[...staticClosure(bundle,rest.fileName)].filter(name=>!early.has(name))
+      const wanted=new Set([...early,...late].flatMap(name=>bundle[name].moduleIds))
+      const seen=new Set(),sheets=[]
+      const walk=id=>{
+        if(seen.has(id))return
+        seen.add(id)
+        const info=this.getModuleInfo(id)
+        info.importedIds.forEach(walk)
+        if(id.endsWith('/src/app/loadRest.ts'))info.dynamicallyImportedIds.forEach(walk)
+        if(css.has(id)&&wanted.has(id))sheets.push(css.get(id))
+      }
+      walk(entry.facadeModuleId)
+      const {code}=await transformWithEsbuild(sheets.join('\n'),'full.css',{loader:'css',minify:true})
+      this.emitFile({type:'asset',name:'full.css',source:code})
+      // 其餘那幾塊自己的 CSS 都在完整那份裡，不再另外下載
+      for(const name of late){
+        const imported=bundle[name].viteMetadata.importedCss
+        for(const file of imported)delete bundle[file]
+        imported.clear()
+      }
+    }},
+  }
+}
+function staticClosure(bundle,start,seen=new Set()){
+  const chunk=bundle[start]
+  if(!chunk||seen.has(start))return seen
+  seen.add(start)
+  for(const next of chunk.imports)staticClosure(bundle,next,seen)
+  return seen
+}
 // 第一個畫面：主樣式表移到 <body> 尾端（src/app/bootStyles.ts 會搬回 <head>），目前語言的檔案和主程式同時下載。
 // 語言的挑法跟 src/i18n/locale.ts 的 resolveLocale 一樣；猜錯只是多下載一個檔。
 function bootShell(){
@@ -60,21 +103,34 @@ function bootShell(){
     name:'boot-shell',
     transformIndexHtml:{order:'post',handler(html,{bundle}){
       if(!bundle)return
-      const files={}
-      for(const chunk of Object.values(bundle)){
-        const locale=chunk.type==='chunk'&&chunk.facadeModuleId?.match(/\/i18n\/locales\/([^/]+)\/index\.ts$/)?.[1]
-        if(locale)files[locale]='/'+chunk.fileName
+      const locales={}
+      const chunks=Object.values(bundle).filter(file=>file.type==='chunk')
+      for(const chunk of chunks){
+        const match=chunk.facadeModuleId?.match(/\/i18n\/locales\/([^/]+)\/(login|rest)\.ts$/)
+        if(match)(locales[match[1]]??={})[match[2]]='/'+chunk.fileName
       }
-      const pick=`(function(f){var l,i,t,p;try{l=localStorage.getItem('socrates.locale')}catch(e){}
+      const early=staticClosure(bundle,chunks.find(chunk=>chunk.isEntry).fileName)
+      const rest=chunks.find(chunk=>chunk.moduleIds.some(id=>id.endsWith('/src/app/rest.tsx')))
+      const assets={
+        js:[...staticClosure(bundle,rest.fileName)].filter(name=>!early.has(name)).map(name=>'/'+name),
+        css:'/'+Object.keys(bundle).find(name=>/\/full-[^/]+\.css$/.test(name)),
+        locales,
+      }
+      const pick=`(function(f,a){var l,i,t,p;try{l=localStorage.getItem('socrates.locale')}catch(e){}
 if(!f[l]){t=navigator.languages||[navigator.language];l=null
 for(i=0;i<t.length&&!l;i++){p=String(t[i]).toLowerCase().split(/[-_]/)
 l=p[0]=='en'||p[0]=='es'?p[0]:p[0]!='zh'?null:/^(hant|tw|hk|mo)$/.test(p[1])?'zh-Hant':/^(hans|cn|sg)$/.test(p[1])?'zh-Hans':null}}
-var k=document.createElement('link');k.rel='modulepreload';k.crossOrigin='';k.href=f[l||'zh-Hant'];document.head.appendChild(k)})(${JSON.stringify(files)})`
+function add(rel,href,as){var k=document.createElement('link');k.rel=rel;if(as)k.as=as;else k.crossOrigin='';k.href=href;document.head.appendChild(k)}
+l=f[l||'zh-Hant'];add('modulepreload',l.login)
+if(!/^\\/login\\/?$/i.test(location.pathname)){a.js.forEach(function(u){add('modulepreload',u)});add('modulepreload',l.rest);add('preload',a.css,'style')}})(${JSON.stringify(locales)},${JSON.stringify(assets)})`
       const styles=html.match(/<link rel="stylesheet"[^>]*>/g)||[]
       for(const tag of styles)html=html.replace(tag,'')
       html=html.replace('</body>',styles.join('')+'</body>')
-      return {html,tags:[{tag:'script',children:pick,injectTo:'head'}]}
+      return {html,tags:[
+        {tag:'script',attrs:{type:'application/json',id:'rest-assets'},children:JSON.stringify(assets),injectTo:'head'},
+        {tag:'script',children:pick,injectTo:'head'},
+      ]}
     }},
   }
 }
-export default defineConfig({plugins:[react(),pdfjsAssets(),pageAssets(),bootShell()],server:{host:'0.0.0.0',port:5173,strictPort:true,proxy:{'/api':{target,changeOrigin:true,ws:true}}},preview:{host:'0.0.0.0',port:4173,strictPort:true},build:{sourcemap:true}})
+export default defineConfig({plugins:[react(),pdfjsAssets(),pageAssets(),splitStyles(),bootShell()],server:{host:'0.0.0.0',port:5173,strictPort:true,proxy:{'/api':{target,changeOrigin:true,ws:true}}},preview:{host:'0.0.0.0',port:4173,strictPort:true},build:{sourcemap:true}})

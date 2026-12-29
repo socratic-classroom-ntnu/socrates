@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { keepResource, resourceGeneration } from '../../contract/resourceCache'
 import {
   ApiError, applyAIConnection, getAIConnection, getAIConnectionUsage, listAIConnectionModels, setAIConnectionMode, testAIConnection,
   type AIConnectionUsageView, type AIConnectionView,
@@ -567,3 +568,15 @@ async function openPageEn() {
   render(<AIConnectionPage />)
   await screen.findByRole('heading', { level: 1, name: 'AI connections' })
 }
+
+test('kept content with a failed read says so, keeps the form shut, and can try again', async () => {
+  keepResource('/ai-settings/connection', ownInUse, resourceGeneration())
+  get.mockRejectedValueOnce(new ApiError(0, 'Network Error')).mockResolvedValue(ownInUse)
+  render(<AIConnectionPage />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('讀不到最新內容')
+  expect(screen.getByRole('button', { name: /更換/ })).toBeDisabled()
+  expect(screen.queryByRole('form')).not.toBeInTheDocument()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '重試' })) })
+  expect(screen.queryByText(/讀不到最新內容/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /更換/ })).toBeEnabled()
+})

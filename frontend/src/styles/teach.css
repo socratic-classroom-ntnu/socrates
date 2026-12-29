@@ -109,3 +109,4 @@
 .activity-card__preparing svg { animation: activity-card-spin 0.9s linear infinite; }
 @keyframes activity-card-spin { to { transform: rotate(360deg); } }
 .activity-cards__none { margin: 24px 0; text-align: center; color: var(--ui-color-muted); }
+.activity-cards__bar [role='status'] { margin: 0 0 0 auto; font-size: 13px; color: var(--ui-color-muted); }

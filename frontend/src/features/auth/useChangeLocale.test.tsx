@@ -1,7 +1,8 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import { ApiError } from '../../contract/classroomClient'
 import { announceSessionChange } from '../../contract/sessionEvents'
-import i18n, { applyLocale } from '../../i18n'
+import i18n, { applyLocale, localeLoaders } from '../../i18n'
+import { NAMESPACES } from '../../i18n/resources'
 import { mockApi, renderAt, signedIn } from '../../testing/pageHarness'
 import { LanguageSwitcher, switchLanguage } from '../../testing/languageSwitch'
 
@@ -57,4 +58,23 @@ test('when the newest choice fails, the last saved language comes back', async (
   await act(async () => finishFirst())
   await waitFor(() => expect(i18n.language).toBe('en'))
   expect(screen.getByRole('alert')).toBeInTheDocument()
+})
+
+test('when the language file cannot be downloaded the language stays and an error shows', async () => {
+  const save = jest.fn(() => Promise.resolve(signedIn))
+  open(save)
+  await screen.findByRole('combobox', { name: '語言' })
+  const load = localeLoaders.es
+  const spanish = NAMESPACES.map(ns => [ns, i18n.getResourceBundle('es', ns)] as const)
+  NAMESPACES.forEach(ns => i18n.removeResourceBundle('es', ns))
+  localeLoaders.es = () => Promise.reject(new Error('offline'))
+  try {
+    await switchLanguage('es')
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(i18n.language).toBe('zh-Hant')
+    expect(save).not.toHaveBeenCalled()
+  } finally {
+    localeLoaders.es = load
+    spanish.forEach(([ns, bundle]) => i18n.addResourceBundle('es', ns, bundle))
+  }
 })

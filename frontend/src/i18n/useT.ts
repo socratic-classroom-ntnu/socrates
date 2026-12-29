@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import './index';
 import { DEFAULT_LOCALE, isLocale, type Locale } from './locale';
-import type { Namespace } from './resources';
+import type { Namespace } from './namespaces';
 
 // The only way new components read translations; ESLint blocks direct react-i18next imports.
 // Keys are not type-checked: i18next's key types need strictNullChecks, which this project turns off.

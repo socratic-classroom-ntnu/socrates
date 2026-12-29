@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { BrowserRouter } from 'react-router-dom'
 import { ApiError, api } from '../../contract/classroomClient'
 import { AuthProvider } from './AuthContext'
+import { PublicConfigProvider } from '../../shared/publicConfig'
 import { AppRoutes } from '../../app/routes'
 import { applyLocale } from '../../i18n'
 import { readableText } from './testText'
@@ -16,7 +17,8 @@ const VERIFY_NOTE_TEXT = '註冊後會寄一封驗證信到你的 Email。'
 
 jest.mock('../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
-  return { ApiError: actual.ApiError, api: jest.fn(), command: jest.fn(), setCSRF: jest.fn() }
+  const api = jest.fn()
+  return { ApiError: actual.ApiError, api, command: jest.fn(), setCSRF: jest.fn(), getPublicConfig: () => api('/public-config') }
 })
 jest.mock('../classroom-stage/Arena', () => ({ Arena: () => null }))
 jest.mock('../group-dialogue/GroupClassroom', () => ({ GroupClassroomGate: () => null }))
@@ -555,6 +557,19 @@ describe('test accounts (only where the server seeded them)', () => {
     demo_login: { password: 'preview-password', accounts: [{ username: 'teacher001', role: 'teacher' }, { username: 'user001', role: 'student' }] },
   }
   const offering = (more: (url: string) => unknown = () => []) => anonymous(url => (url === '/public-config' ? demo : more(url)))
+  // The buttons come from the config App's provider reads, so these open the app with it.
+  function openApp(url: string) {
+    window.history.replaceState({}, '', url)
+    render(<BrowserRouter><AuthProvider><PublicConfigProvider><AppRoutes /></PublicConfigProvider></AuthProvider></BrowserRouter>)
+  }
+
+  test('the login page and the feature flags share one /public-config request', async () => {
+    offering()
+    openApp('/login')
+    await screen.findByRole('group', { name: '測試帳號' })
+    await act(async () => {})
+    expect(jest.mocked(api).mock.calls.filter(([url]) => url === '/public-config')).toHaveLength(1)
+  })
 
   test('a button fills the account and password but does not log in', async () => {
     offering()

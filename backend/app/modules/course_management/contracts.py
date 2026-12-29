@@ -2,7 +2,7 @@
 status allows, and the request/response models."""
 
 import re
-from typing import Annotated, Literal, Protocol
+from typing import Annotated, Literal, Protocol, TypedDict
 
 from fastapi import UploadFile
 from pydantic import (
@@ -63,6 +63,25 @@ class ActivityProgressHook(Protocol):
     def progress(
         self, db: Session, account_id: str, activity_ids: list[str]
     ) -> dict[str, ActivityProgress]: ...
+
+
+class ActivityStats(TypedDict):
+    enrolled: int
+    started: int
+    done: int
+
+
+class ActivityStatsHook(Protocol):
+    """What the module that keeps students' answers provides so the teacher's activity cards can
+    say how many started and finished (the app shell registers it with
+    activities.register_stats_hook).
+
+    stats: one entry for each of ``activity_ids``, all of them the course's.
+    """
+
+    def stats(
+        self, db: Session, course_id: str, owner_id: str, activity_ids: list[str]
+    ) -> dict[str, ActivityStats]: ...
 
 
 class ActivityTimes(Protocol):
@@ -382,6 +401,10 @@ class ActivityTeacherCard(Strict):
     starts_at: float | None
     ends_at: float | None
     available_actions: list[TeacherAction]
+    # How many students there are, began, and finished; only on open and ended activities.
+    enrolled: int | None = None
+    started: int | None = None
+    done: int | None = None
 
 
 class ActivityStudentCard(Strict):

@@ -7,6 +7,7 @@ import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink } from '../../../ui'
 import { useLocalizedResource } from '../../../shared/useLocalizedResource'
+import { RereadNotice } from '../../../shared/RereadNotice'
 import { shownName } from '../reading'
 import { useCourseBackfill } from '../translations/useCourseBackfill'
 import { ActivityCards } from './ActivityCards'
@@ -30,9 +31,10 @@ export function TeacherCoursePage() {
   const { courseId = '' } = useParams()
   const { pathname } = useLocation()
   const tab = tabOf(pathname)
-  const course = useLocalizedResource<Course>(`/courses/${courseId}?role=teacher`)
+  const course = useLocalizedResource<Course>(`/courses/${courseId}?role=teacher`, { keep: true })
   const activities = useLocalizedResource<components['schemas']['ActivityTeacherList']>(
     tab === 'activities' ? `/courses/${courseId}/activities?role=teacher` : null,
+    { keep: true },
   )
   const roster = useResource<components['schemas']['SoloCourseRosterView']>(
     tab === 'students' ? `/solo/courses/${courseId}/students` : null,
@@ -84,7 +86,10 @@ export function TeacherCoursePage() {
     </nav>
     {tab === 'activities' && <ActivityCards courseId={data.id} canCreate={data.available_actions.includes('create_activity')} resource={activities} />}
     {tab === 'students' && <CourseStudentsPanel courseId={data.id} onChanged={() => { void course.reload() }} resource={roster} />}
-    {tab === 'settings' && <CourseSettingsPanel key={data.id} course={data} backfilled={backfilled} onChanged={() => { void course.reload() }} />}
+    {/* 設定頁是表單，不能拿上次的內容起草：新的回來才開 */}
+    {tab === 'settings' && (course.stale
+      ? <RereadNotice error={course.error} retry={course.reload} />
+      : <CourseSettingsPanel key={data.id} course={data} backfilled={backfilled} onChanged={() => { void course.reload() }} />)}
     {inviting && <InviteDialog
       kind="course"
       name={shownName(data)}

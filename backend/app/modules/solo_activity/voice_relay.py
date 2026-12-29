@@ -283,6 +283,10 @@ class _Turn:
     message_id: str | None = None  # the stored message, once it is
     said_at: int | None = None  # its line in the relay's history
     exchange: _Exchange | None = None  # the student's sentence it answers
+    # Only for a session with immediate audio:
+    sounded_at: float | None = None  # first sound that went out before its sentence was known
+    silenced: bool = False  # the relay stopped its sound over what the transcript said
+    heard_ms: int | None = None  # where the browser stopped it, for text that comes later
 
     def heard_text(self, locale: str) -> str:
         """An interruption can leave even an empty prefix of the released text."""
@@ -360,6 +364,7 @@ class VoiceRelay:
         self.sent_audio = False
         # Token usage each voice model session reported, for the cost readback (one per scenario).
         self.usage: list[dict[str, Any]] = []
+        self.session_adapter: str | None = None
         self.practice = False
         self.seen_at = float("-inf")
         # Replies are numbered by the turn_complete messages the browser got before them: the
@@ -375,6 +380,11 @@ class VoiceRelay:
     def pending(self) -> asyncio.Task[VoiceStep] | None:
         """The analysis running now."""
         return self.owed[0].task if self.owed else None
+
+    @property
+    def immediate(self) -> bool:
+        """The session's audio goes out as it arrives (GPT-Live); its text is checked after."""
+        return bool(getattr(self.live, "immediate_audio", False))
 
     @property
     def working(self) -> bool:
@@ -675,12 +685,14 @@ class VoiceRelay:
             self.worker.cancel()
             await asyncio.gather(self.worker, return_exceptions=True)
         if self.live is not None:
-            self._keep_usage(self.live)
             await self.live.close()
+            self._keep_usage(self.live)  # closing brings the last count of billed seconds
             self.live = None
         await asyncio.to_thread(self._record_usage)
 
     def _keep_usage(self, live: LiveSession) -> None:
+        # A session that is not its connection's usual one says so (GPT-Live).
+        self.session_adapter = getattr(live, "audit_adapter", None)
         usage = getattr(live, "usage", None)
         if usage:
             self.usage.append(dict(usage))
@@ -692,7 +704,10 @@ class VoiceRelay:
                 actor_id=self.account_id,
                 endpoint="solo.voice",
                 role="voice",
-                binding={"adapter": AUDIT_ADAPTER[self.voice.adapter], "model": self.voice.model},
+                binding={
+                    "adapter": self.session_adapter or AUDIT_ADAPTER[self.voice.adapter],
+                    "model": self.voice.model,
+                },
                 state="READY",
                 audit={"token_usage": usage, "voice_source": self.voice_source},
             )
@@ -737,7 +752,7 @@ class VoiceRelay:
             self.said += str(event.data)
             self.input_at = time.monotonic()
         elif (
-            event.kind in ("audio", "output_text")
+            event.kind in (("output_text",) if self.immediate else ("audio", "output_text"))
             and self._words()
             and self.turn.exchange is None
             and self.ended is None
@@ -875,6 +890,8 @@ class VoiceRelay:
     def _owe(self, exchange: _Exchange) -> None:
         self.turn.exchange = exchange
         self.owed.append(exchange)
+        if self.turn.sounded_at is not None:
+            self._log_delay(exchange, self.turn.sounded_at)
 
     async def _begin(self, said: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         """Stores the sentence as the student's message. Returns what finish_turn needs (None when
@@ -1047,7 +1064,9 @@ class VoiceRelay:
             t.readout = self.phase == "readout"
         t.held.append(chunk)
         t.audio_bytes += len(chunk)
-        if t.checked_to:
+        if self.immediate and self.phase != "answer":
+            await self._release(whole=True)
+        elif t.checked_to:
             await self._release()
 
     async def _release(self, whole: bool = False) -> None:
@@ -1062,34 +1081,71 @@ class VoiceRelay:
             chunk = t.held.pop(0)
             if not t.released_bytes and chunk and t.exchange is not None:
                 self._log_delay(t.exchange)
+            elif not t.released_bytes and chunk and self.immediate:
+                t.sounded_at = time.monotonic()
             t.released_bytes += len(chunk)
             await self.send_audio_out(chunk)
             if chunk:
                 t.spoken_prefix = t.released
 
-    def _log_delay(self, exchange: _Exchange) -> None:
+    def _log_delay(self, exchange: _Exchange, sounded_at: float | None = None) -> None:
         """From the student's last word to the first sound of the answer, and how many sentences
         were still being stored ahead of this one."""
         if self.left:
             return  # nobody hears it
         ahead = self.owed.index(exchange) if exchange in self.owed else 0
-        ms = max(0, round((time.monotonic() - exchange.finished_at) * 1000))
+        ms = max(0, round(((sounded_at or time.monotonic()) - exchange.finished_at) * 1000))
         _log.info("voice reply delay ms=%d waiting=%d", ms, ahead)
 
     async def _output_text(self, text: str) -> None:
         t = self.turn
+        if self.immediate and t.interrupted and not (t.dropped or t.blocked or t.hidden_tail):
+            await self._late_text(t, text)  # the words of sound already played
+            return
         if t.dropped or t.interrupted or t.hidden_tail:
             return
         t.text += text
         if t.blocked or t.unasked:
             return
+        if self.immediate and self.phase != "answer":
+            await self._release(whole=True)  # what was held while an answer was judged
         ends = [m.end() for m in _SENTENCE_END.finditer(t.text, t.checked_to)]
         if ends:
             await self._check(ends[-1])
 
+    def _passes(self, text: str) -> bool:
+        return not (leaks(text) or _has_rating(text))
+
+    async def _late_text(self, t: _Turn, text: str) -> None:
+        """Immediate audio: the transcript of a talked-over reply can follow the report of where
+        it stopped. What was heard is worked out again as it comes."""
+        t.text += text
+        if t.heard_ms is None or t.opening or not self._passes(t.text):
+            return
+        part, _ = voice_cut.heard_part(t.text, t.audio_bytes, t.heard_ms)
+        if part == t.cut:
+            return
+        t.cut = t.released = part
+        heard = t.heard_text(self.locale)
+        if t.readout:
+            self.heard_readout = heard
+        await self.send_json({"type": "cut", "text": voice_cut.kept(heard, True)})
+
+    async def _silence(self, t: _Turn) -> None:
+        """Immediate audio: the transcript shows what must not be said. No more of the reply goes
+        out, the browser drops what it has not played, and only the text that passed is kept."""
+        t.held.clear()
+        t.blocked = not t.released
+        t.hidden_tail = not t.blocked
+        t.silenced = True
+        await self.send_json({"type": "interrupted"})
+
     async def _check(self, upto: int) -> None:
         """Lets the held audio through when the transcript up to ``upto`` passes."""
         t = self.turn
+        if self.immediate and not self._passes(t.text[:upto]):
+            await self._silence(t)
+            return
         if _has_rating(t.text[t.checked_to : upto]):
             # Without word timestamps, the mixed buffer cannot safely be split.
             # Retract any caption ahead of playback. Retry only a silent turn.
@@ -1120,6 +1176,18 @@ class VoiceRelay:
     async def _turn_complete(self) -> None:
         await self._ensure_visible()
         t = self.turn
+        if (
+            self.immediate
+            and t.audio_bytes
+            and t.exchange is None
+            and self.phase != "readout"
+            and self._words()
+            and self.ended is None
+        ):
+            # Heard before any text of it came (or with none): the sentence still counts.
+            await self._student_finished()
+            if self.turn is not t:
+                return
         if t.unasked:
             # Nothing was answered: 「好，就這樣確認了」 would claim a confirmation that did not happen.
             t.dropped = True
@@ -1199,11 +1267,11 @@ class VoiceRelay:
             t, live = self.last, False
         else:
             return
-        if t.released_bytes == 0 or t.cut is not None or t.dropped or t.blocked:
+        if t.released_bytes == 0 or t.cut is not None or t.dropped or t.blocked or t.silenced:
             return  # nothing of it was playing, or it is already cut
         ms = voice_cut.clamp_ms(ms, t.released_bytes)
         part, cut = voice_cut.heard_part(t.text, t.audio_bytes, ms)
-        if len(part) > len(t.released):
+        if len(part) > len(t.released) and not (self.immediate and self._passes(part)):
             part = t.released
         if live:
             cut = True  # still being said: whatever comes after it goes unheard
@@ -1211,6 +1279,9 @@ class VoiceRelay:
             return  # the student heard all of it
         self.active_at = self.clock()
         t.cut = part
+        if self.immediate:
+            t.heard_ms = ms
+            t.released = part if len(part) > len(t.released) else t.released
         if live:
             t.interrupted = True
             t.held.clear()
@@ -1422,8 +1493,8 @@ class VoiceRelay:
         self._leave_point()
         self.history = []
         if old is not None:
-            self._keep_usage(old)
             await old.close()
+            self._keep_usage(old)
         # A new session, a new turn: the old session's unfinished reply (the free reply to 對,
         # dropped) must not silence the opening.
         # Only a written opening is already in the chat; the fixed sentence is not (sol round 11).

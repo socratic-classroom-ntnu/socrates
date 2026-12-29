@@ -8,8 +8,8 @@ GPT-Live is one continuous full-duplex stream, so what it lacks is made here:
   text waits until the student's sentence it answers is out, so the relay still learns the student
   finished from ``input_text`` arriving before any output text.
 - No end of the student's sentence: fragments are collected until they and the microphone have been
-  quiet for SETTLE_S, then sent as one ``input_text``. Their timestamps share the output stream's
-  timeline, so a late fragment of the sentence being answered is not taken for an interruption.
+  quiet for SETTLE_S, then sent as one ``input_text``. A fragment arriving just
+  after a reply began belongs to the sentence being answered and is not an interruption.
 - An append holds 500 tokens at most, and one sent during speech can interrupt it: a long readout
   goes in pieces, each after the one before was read, all inside one reply.
 - No truncate: ``cut`` tells the model silently what the student heard and drops the rest.
@@ -44,10 +44,15 @@ END_SILENCE_MS = 1500
 READ_PAUSE_MS = 4000  # silence that ends a readout whose transcript has not covered its text
 READ_COVERED = 0.8
 DROPPED_END_MS = 500  # a talked-over reply ends sooner, so the answer to it is not dropped too
+DROPPED_MAX_MS = 3000  # and at the latest this long after, speech or not
+CUT_SLACK_MS = 300
+FRAGMENT_LAG_MS = 700  # a fragment arrives about this far into the output past its words
 OVER_MS = 600  # speech after this much silence is an answer, not an interruption
 SETTLE_S = 0.7
 TRANSCRIPT_LAG_S = 1.5  # input fragments arrive about this long after the words were said
 TEXT_WAIT_S = 2.5  # the longest a reply's text waits for the student's sentence
+NOISE_S = 15  # a microphone loud this long with no new words is noise
+ASKED_S = 8  # how long an asked-for reply may take to start
 APPEND_TOKENS = 450  # estimated; the service's limit is 500
 HEARD_CHARS = 200
 
@@ -59,6 +64,9 @@ LANGUAGE = {
 }
 
 _PIECE = re.compile(r"[^。！？!?.；;…\n]*[。！？!?.；;…\n]+[」』”’\"')）]*\s*|.+", re.S)
+
+# 「對」「嗯」 and the like while Socrates speaks are listening, not interrupting.
+_BACKCHANNEL = re.compile(r"(?:[對对嗯喔哦好啊]|\W)+")
 
 Connect = Callable[..., Awaitable[Any]]
 
@@ -125,6 +133,7 @@ def appends(text: str) -> list[tuple[str, int]]:
 class OpenAILiveSession:
     # The relay lets this session's audio through without waiting for the sentence check.
     immediate_audio = True
+    audit_adapter = "openai_live"  # how the usage row names the service
 
     def __init__(self, ws: Any, clock: Callable[[], float] = time.monotonic) -> None:
         self.ws = ws
@@ -134,12 +143,16 @@ class OpenAILiveSession:
         self.said_at = 0.0  # when the last of them arrived
         self.said_start = 0.0  # where the first of them is on the session's timeline
         self.voice_at = float("-inf")  # last audible microphone frame
+        self.loud_since = float("-inf")  # where that run of sound began
+        self.speech_ended: float | None = None  # the student's last audible frame
+        self.asked_at = float("-inf")  # send_text, until its reply ends
         self.pos_ms = 0.0  # output stream received
         self.replying = False
         self.onset_ms = 0.0  # where this reply started
         self.onset_at = float("-inf")
         self.loud_end = 0.0  # where its last audible frame ended
         self.dropping = False  # talked over: the rest of this reply is not handed on
+        self.dropped_at = 0.0  # where that happened
         self.held: list[LiveEvent] = []  # Socrates' text, waiting for the student's
         self.queue: list[tuple[str, int]] = []  # pieces of a readout still to be sent
         self.due: str | None = None  # the piece to send now
@@ -150,7 +163,15 @@ class OpenAILiveSession:
 
     @property
     def input_pending(self) -> bool:
-        return bool(self.said) or self.clock() - self.voice_at < SETTLE_S
+        now = self.clock()
+        heard_at = max(self.loud_since, self.said_at)
+        loud = now - self.voice_at < SETTLE_S and now - heard_at < NOISE_S
+        return bool(self.said) or loud
+
+    @property
+    def responding(self) -> bool:
+        """A reply is being made or was just asked for."""
+        return self.replying or self.clock() - self.asked_at < ASKED_S
 
     async def _send(self, message: dict[str, Any]) -> None:
         await self.ws.send(json.dumps(message))
@@ -162,7 +183,10 @@ class OpenAILiveSession:
 
     async def send_audio(self, pcm: bytes) -> None:
         if _rms(pcm) > LOUD:
-            self.voice_at = self.clock()
+            now = self.clock()
+            if now - self.voice_at >= SETTLE_S:
+                self.loud_since = now
+            self.voice_at = self.speech_ended = now
         data = base64.b64encode(upsample_16k_to_24k(pcm)).decode()
         await self._send({"type": "session.input_audio.append", "audio": data})
 
@@ -170,16 +194,18 @@ class OpenAILiveSession:
         """Read this aloud / say it again."""
         (first, self.expected), *self.queue = appends(text)
         self.read, self.due = 0, None
+        self.asked_at = self.clock()
         await self._append("instructions", first)
 
     def _abandon_readout(self) -> None:
         self.queue, self.due, self.expected = [], None, 0
 
     async def cut(self, heard_ms: int, heard: str) -> None:
-        self._abandon_readout()
-        if self.replying:
-            self.dropping = True
-            self.held.clear()
+        # More was played than this reply holds: the browser stopped an earlier one.
+        if not self.replying or heard_ms <= self.pos_ms - self.onset_ms + CUT_SLACK_MS:
+            self._abandon_readout()
+            if self.replying and not self.dropping:
+                self.dropping, self.dropped_at = True, self.pos_ms
         part = heard if len(heard) <= HEARD_CHARS else "…" + heard[-HEARD_CHARS:]
         await self._append(
             "thinking", f"學生打斷了你，你剛才那句話學生只聽到「{part}」，之後的沒有聽到。"
@@ -193,6 +219,7 @@ class OpenAILiveSession:
                 message = json.loads(raw)
                 kind = message.get("type", "")
                 if kind == "error":
+                    self.closed.set()
                     await self.ws.close()
                     return
                 if kind == "session.delegation.created":
@@ -210,6 +237,7 @@ class OpenAILiveSession:
                 if kind == "session.closed":
                     return
                 self.receiving = True
+            self.closed.set()  # the stream ended: close() has nothing to wait for
         finally:
             self.receiving = False
 
@@ -227,8 +255,7 @@ class OpenAILiveSession:
         elif kind == "session.output_transcript.delta":
             delta = message.get("delta", "")
             self.read += _spoken(delta)
-            if not self.dropping:
-                self.held.append(LiveEvent("output_text", delta))
+            self.held.append(LiveEvent("output_text", delta))
         elif kind == "session.output_audio.delta":
             out = self._audio(base64.b64decode(message.get("delta", "")))
         return out + self._flush()
@@ -236,7 +263,9 @@ class OpenAILiveSession:
     def _heard(self, message: dict[str, Any]) -> list[LiveEvent]:
         out: list[LiveEvent] = []
         delta = message.get("delta", "")
-        start = float(message.get("start_ms", self.pos_ms))
+        # By arrival, not by its own timestamp: the browser sends no microphone audio while
+        # Socrates plays, so the input's timeline may fall behind the output's.
+        start = self.pos_ms - FRAGMENT_LAG_MS
         during = self.replying and start >= self.onset_ms
         if (
             during
@@ -251,12 +280,17 @@ class OpenAILiveSession:
             self.said_start = start
         self.said += delta
         self.said_at = self.clock()
-        if during and not self.dropping and len(self.said.strip()) > 1:
-            self.dropping = True
-            self.held.clear()
+        if during and not self.dropping and len(self.said.strip()) > 1 and not self._nodding():
+            self.dropping, self.dropped_at = True, self.pos_ms
             self._abandon_readout()
-            out.append(LiveEvent("interrupted"))
+            if self.said_start < self.onset_ms:
+                out += self._sentence()  # not the interrupting words: none came before this
+            out += [*self.held, LiveEvent("interrupted")]
+            self.held = []
         return out
+
+    def _nodding(self) -> bool:
+        return bool(_BACKCHANNEL.fullmatch(self.said))
 
     def _audio(self, pcm: bytes) -> list[LiveEvent]:
         start = self.pos_ms
@@ -275,7 +309,8 @@ class OpenAILiveSession:
             need = READ_PAUSE_MS
         else:
             need = END_SILENCE_MS
-        if self.pos_ms - self.loud_end >= need:
+        over = self.dropping and self.pos_ms - self.dropped_at >= DROPPED_MAX_MS
+        if over or self.pos_ms - self.loud_end >= need:
             if self.queue:
                 # The next piece belongs to the same reply.
                 (self.due, self.expected), *self.queue = self.queue
@@ -291,21 +326,29 @@ class OpenAILiveSession:
     def _finish(self) -> list[LiveEvent]:
         """The reply is over: what still waited goes, the sentence it answered first."""
         out: list[LiveEvent] = []
-        if not self.dropping and self.said_start < self.onset_ms:
+        if self.said_start < self.onset_ms:
             out = self._sentence()
         out += [*self.held, LiveEvent("turn_complete")]
         self.held = []
         self.replying = self.dropping = False
         self.expected = self.read = 0
+        self.asked_at = float("-inf")
         return out
 
     def _flush(self) -> list[LiveEvent]:
         """The student's sentence once it has settled, then the text waiting behind it. After
         TEXT_WAIT_S of a reply its text goes even if the microphone is still noisy."""
         now = self.clock()
-        if self.dropping:
-            return []  # the interrupting sentence is still being said
-        settled = now - self.said_at >= SETTLE_S and now - self.voice_at >= SETTLE_S
+        if self.dropping and self.said_start >= self.onset_ms:
+            # The interrupting sentence is still being said; the reply's text does not wait.
+            out, self.held = self.held, []
+            return out
+        if self.said and self.replying and self.said_start >= self.onset_ms and self._nodding():
+            # Kept until the reply ends; its text goes on.
+            out, self.held = self.held, []
+            return out
+        quiet = now - self.voice_at >= SETTLE_S or now - self.said_at >= TEXT_WAIT_S
+        settled = now - self.said_at >= SETTLE_S and quiet
         overdue = bool(self.held) and now - self.onset_at >= TEXT_WAIT_S
         if self.said:
             if not (settled or overdue):
@@ -318,6 +361,12 @@ class OpenAILiveSession:
 
     async def close(self) -> None:
         """session.close, wait for the final usage, then drop the socket."""
+        try:
+            await self._finish_up()
+        finally:
+            await self.ws.close()
+
+    async def _finish_up(self) -> None:
         with suppress(Exception):
             await self._send({"type": "session.close"})
             async with asyncio.timeout(5):
@@ -328,7 +377,6 @@ class OpenAILiveSession:
                     message = json.loads(await self.ws.recv())
                     if message.get("type") in ("session.usage.updated", "session.closed"):
                         self._on(message)
-        await self.ws.close()
 
 
 def _session_start(config: VoiceConfig, instruction: str, locale: str) -> dict[str, Any]:

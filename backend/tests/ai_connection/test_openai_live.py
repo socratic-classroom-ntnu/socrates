@@ -160,7 +160,7 @@ def test_talking_over_drops_the_rest_and_ends_that_reply():
     asyncio.run(session.cut(500, "你認為"))
     assert "你認為" in socket.appended("thinking")[0]
     out = play(session, socket, said("應該"), audio(TONE, 3), audio(SILENCE, 5))
-    assert out == [("turn_complete", ""), ("input_text", "等一下")]
+    assert out == [("output_text", "應該"), ("turn_complete", ""), ("input_text", "等一下")]
 
 
 def test_speech_after_socrates_finished_is_an_answer_not_an_interruption():
@@ -236,3 +236,58 @@ def test_an_error_at_open_raises_its_code():
         asyncio.run(live.open_session(CONFIG, "", "en", connect=connect, clock=clock))
     assert failure.value.code == "model_not_found" and failure.value.param == "session.model"
     assert socket.closed
+
+
+def test_text_of_sound_already_played_comes_before_the_interruption():
+    session, socket, _ = opened()
+    out = play(session, socket, audio(TONE, 10), said("你認為"), heard("等一下", 700))
+    assert [kind for kind, _ in out][-2:] == ["output_text", "interrupted"]
+
+
+def test_responding_from_the_request_until_the_reply_ends():
+    session, socket, _ = opened()
+    assert not session.responding
+    asyncio.run(session.send_text("念這個"))
+    assert session.responding
+    play(session, socket, audio(TONE, 3), audio(SILENCE, 15))
+    assert not session.responding
+    assert session.speech_ended is None
+    asyncio.run(session.send_audio(array.array("h", [2000] * 320).tobytes()))
+    assert session.speech_ended == session.clock()
+
+
+def loud(session, clock_step=0.5, seconds=20):
+    for _ in range(int(seconds / clock_step)):
+        asyncio.run(session.send_audio(array.array("h", [2000] * 320).tobytes()))
+        session.clock.now += clock_step
+
+
+def test_a_noisy_room_stops_counting_as_the_student_speaking():
+    session, _, _ = opened()
+    loud(session, seconds=2)
+    assert session.input_pending
+    loud(session)
+    assert not session.input_pending
+
+
+def test_a_dropped_reply_ends_even_if_speech_goes_on():
+    session, socket, _ = opened()
+    play(session, socket, audio(TONE, 10), heard("等一下", 700))
+    out = play(session, socket, audio(TONE, 40))
+    kinds = [kind for kind, _ in out]
+    assert "turn_complete" in kinds and kinds[-1] == "audio"
+
+
+def test_nodding_along_does_not_stop_the_reply():
+    session, socket, _ = opened()
+    out = play(session, socket, audio(TONE, 10), heard("嗯嗯", 700), audio(TONE, 5))
+    assert out == [("audio", "")]
+    out = play(session, socket, audio(SILENCE, 15))
+    assert out[-2:] == [("turn_complete", ""), ("input_text", "嗯嗯")]
+
+
+def test_a_cut_of_an_earlier_reply_leaves_this_one():
+    session, socket, _ = opened()
+    play(session, socket, audio(TONE, 3))
+    asyncio.run(session.cut(5000, "上一句"))
+    assert play(session, socket, audio(TONE, 3)) == [("audio", "")]

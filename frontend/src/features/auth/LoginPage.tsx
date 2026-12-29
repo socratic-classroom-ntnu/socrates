@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../contract/classroomClient'
 import { useAuth } from './AuthContext'
 import { useIsPhone } from '../../shared/useIsPhone'
@@ -40,9 +40,10 @@ export function LoginPage({ onShown, onSubmitLogin, onSignedIn }: Hooks = {}) {
   const { t } = useT('auth')
   const { account, refresh, signIn } = useAuth()
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const mode = modeOf(params)
   const next = safeNext(params.get('next'))
-  const [name, setName] = useState(''), [email, setEmail] = useState(''), [password, setPassword] = useState('')
+  const [name, setName] = useState(''), [email, setEmail] = useState(params.get('email') ?? ''), [password, setPassword] = useState('')
   const [blocked, setBlocked] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<Note>(null)
@@ -65,12 +66,25 @@ export function LoginPage({ onShown, onSubmitLogin, onSignedIn }: Hooks = {}) {
   const { demoLogin: demo } = useFeatures()
 
   // 登入或註冊成功後 account 出現：已驗證回原網址，未驗證先到驗證頁（驗證完再回原網址）
-  if (account && mode !== 'reset') {
+  // 訪客也算有 account，但他可能是忘了舊帳號的密碼：忘記密碼的表單照樣給他看
+  const guest = account?.kind === 'guest'
+  if (account && mode !== 'reset' && !(guest && mode === 'forgot')) {
     const target = account.verified || account.kind === 'guest' ? next : '/verify?next=' + encodeURIComponent(next)
     return <Navigate to={target} replace />
   }
 
   function switchMode(target: Mode, keepNote: Note = null) {
+    // 訪客的登入與註冊是另外兩頁（會保留訪客紀錄），在這一頁切過去會被導回首頁
+    if (guest && (target === 'login' || target === 'register')) {
+      const query = new URLSearchParams()
+      if (target === 'login' && email.trim()) query.set('email', email.trim())
+      if (next !== '/') query.set('next', next)
+      const search = query.toString()
+      navigate((target === 'login' ? '/guest/login' : '/guest/register') + (search && '?' + search), {
+        replace: true, state: { passwordReset: mode === 'reset' && keepNote !== null },
+      })
+      return
+    }
     const nextParams = new URLSearchParams()
     if (target !== 'login') nextParams.set('mode', target)
     if (params.get('next')) nextParams.set('next', params.get('next'))

@@ -30,7 +30,13 @@ export function useChangeLocale() {
     const previousLocale = account?.locale ?? locale
     const turn = ++latest
     setFailure(null)
-    await applyLocale(value)
+    try {
+      await applyLocale(value)
+    } catch (error) {
+      // 語言檔沒下載到：畫面維持原本的語言
+      if (turn === latest) setFailure(error)
+      return false
+    }
     if (!account) return true
     setSaving(true)
     if (unsaved++ === 0) kept = null
@@ -46,7 +52,7 @@ export function useChangeLocale() {
     } catch (error) {
       if (turn !== latest) return false
       if (kept) replaceAccount(kept)
-      await applyLocale((kept?.locale as Locale | undefined) ?? previousLocale)
+      await applyLocale((kept?.locale as Locale | undefined) ?? previousLocale).catch(() => undefined)
       setFailure(error ?? new Error('locale update failed'))
       return false
     } finally {

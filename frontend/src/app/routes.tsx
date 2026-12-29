@@ -10,14 +10,36 @@ import {
 // 元件庫的樣式（CSS Modules，還沒進 @layer，D20）在所有課程頁之前載入一次，頁面傳進去的 className 才蓋得過；順序由 styleOrder.test.ts 守住
 import '../ui'
 import { NotFoundPage } from '../components/ComingSoonPage'
-import { HomePage } from '../features/course/home/HomePage'
-import { JoinActivityPage } from '../features/course/join/JoinActivityPage'
-import { JoinCoursePage } from '../features/course/join/JoinCoursePage'
-import { StudentCoursePage } from '../features/course/learn/StudentCoursePage'
-import { SoloActivityPage } from '../features/solo-activity/SoloActivityPage'
-import { SoloDialoguePage } from '../features/solo-activity/SoloDialoguePage'
-import { TeacherCoursePage } from '../features/course/teach/TeacherCoursePage'
-import { MyDialoguesPage } from '../features/course/practice/MyDialoguesPage'
+import '../styles/dialog.css'
+import '../ui/Button/Button.module.css'
+import '../ui/IconButton/IconButton.module.css'
+import '../ui/Field/Field.module.css'
+import '../ui/FormError/FormError.module.css'
+import '../ui/StatusPill/StatusPill.module.css'
+import '../ui/Chip/Chip.module.css'
+import '../ui/CopyButton/CopyButton.module.css'
+import '../ui/PasswordInput/PasswordInput.module.css'
+import '../ui/Select/Select.module.css'
+import '../ui/QrCode/QrCode.module.css'
+import '../ui/BottomNav/BottomNav.module.css'
+import '../ui/RadioCards/RadioCards.module.css'
+import '../ui/VoiceConnectionFields/VoiceConnectionFields.module.css'
+import '../styles/teach.css'
+import '../features/course/scan/ScanButton.module.css'
+import '../styles/home.css'
+import '../styles/join.css'
+import '../components/TranslatedText.module.css'
+import '../styles/learn.css'
+import '../styles/solo.css'
+import '../features/solo-activity/ScenarioWait.module.css'
+import '../features/solo-activity/ScenarioText.module.css'
+import '../features/solo-activity/materials/Materials.module.css'
+import '../styles/menu.css'
+import '../features/course/translations/TranslationsCard.module.css'
+import '../features/course/teach/CourseSettingsPanel.module.css'
+import '../features/course/teach/CourseStudentsPanel.module.css'
+import '../styles/teacher-live.css'
+import '../features/course/practice/MyDialogues.module.css'
 // 以下重型教師頁改為動態載入，但保留全域樣式表的靜態 import 順序，確保與 styleOrder.test.ts 一致。
 import '../styles/teacher-analysis.css'
 import '../styles/teacher-transcript.css'
@@ -39,7 +61,31 @@ import { AdminGate } from '../features/admin/AdminGate'
 import { GroupModeGate } from '../shared/GroupModeGate'
 import { NotificationsProvider } from '../features/notifications/NotificationsProvider'
 
-// 非首屏與重型頁面採 React.lazy 拆包，縮減初始 JS bundle。
+// 登入頁用不到的頁面採 React.lazy 拆包，縮減初始 JS bundle；樣式表仍在上面靜態 import（順序不變），登入後由 preloadPages.ts 先下載。
+const HomePage = lazy(() =>
+  import('../features/course/home/HomePage').then(m => ({ default: m.HomePage })),
+)
+const JoinActivityPage = lazy(() =>
+  import('../features/course/join/JoinActivityPage').then(m => ({ default: m.JoinActivityPage })),
+)
+const JoinCoursePage = lazy(() =>
+  import('../features/course/join/JoinCoursePage').then(m => ({ default: m.JoinCoursePage })),
+)
+const StudentCoursePage = lazy(() =>
+  import('../features/course/learn/StudentCoursePage').then(m => ({ default: m.StudentCoursePage })),
+)
+const SoloActivityPage = lazy(() =>
+  import('../features/solo-activity/SoloActivityPage').then(m => ({ default: m.SoloActivityPage })),
+)
+const SoloDialoguePage = lazy(() =>
+  import('../features/solo-activity/SoloDialoguePage').then(m => ({ default: m.SoloDialoguePage })),
+)
+const TeacherCoursePage = lazy(() =>
+  import('../features/course/teach/TeacherCoursePage').then(m => ({ default: m.TeacherCoursePage })),
+)
+const MyDialoguesPage = lazy(() =>
+  import('../features/course/practice/MyDialoguesPage').then(m => ({ default: m.MyDialoguesPage })),
+)
 const ActivityFormModal = lazy(() =>
   import('../features/authoring/activity-form/ActivityFormModal').then(m => ({ default: m.ActivityFormModal })),
 )

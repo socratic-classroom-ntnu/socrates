@@ -2,7 +2,11 @@ import '@testing-library/jest-dom';
 import { cleanup, configure } from '@testing-library/react';
 import { TextDecoder, TextEncoder } from 'node:util';
 import { vi } from './testkit';
-import { applyLocale } from './i18n';
+import { addLocale, applyLocale } from './i18n';
+import { resources } from './i18n/resources';
+import { LOCALES } from './i18n/locale';
+// app 一次只下載一種語言；測試先全部放好，切換語言才是同步的。
+for (const locale of LOCALES) addLocale(locale, resources[locale]);
 Object.defineProperty(globalThis, 'TextEncoder', { configurable: true, value: TextEncoder });
 Object.defineProperty(globalThis, 'TextDecoder', { configurable: true, value: TextDecoder });
 const stored = new Map();

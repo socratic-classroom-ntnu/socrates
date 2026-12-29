@@ -8,9 +8,15 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- 字型由 src/app/fonts.ts 在畫面出來後才載：不要在這裡或 CSS 裡加（app/fonts.test.ts 會擋） -->
+    <style>
+      .boot{display:flex;align-items:center;justify-content:center;min-height:100vh;background:#ece4d3}
+      .boot__dot{width:36px;height:36px;border-radius:50%;background:#2e5045;opacity:.5}
+      @media (prefers-color-scheme:dark){.boot{background:#1d211f}.boot__dot{background:#e8c46a}}
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- 主程式下載時先看到的外框，React 接手時整個換掉。沒有文字（還不知道語言），螢幕報讀器略過 -->
+    <div id="root"><div class="boot" aria-hidden="true"><div class="boot__dot"></div></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

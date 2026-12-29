@@ -38,7 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const adopt = useCallback((view: Account) => {
     replaceAccount(view)
     if (view.locale) {
-      void applyLocale(view.locale)
+      // 語言檔下載失敗就維持原本的語言（chunkLoad.ts 會重新整理一次）
+      void applyLocale(view.locale).catch(() => undefined)
       return
     }
     void api('/account/locale', 'PUT', { locale: currentLocale() })

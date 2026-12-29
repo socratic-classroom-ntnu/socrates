@@ -3,6 +3,7 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../contract/classroomClient'
 import type { components } from '../../contract/classroomTypes'
 import { useAuth } from './AuthContext'
+import { preloadHome } from '../../app/preloadPages'
 import { useIsPhone } from '../../shared/useIsPhone'
 import { joinTarget, safeNext } from '../../shared/next'
 import { JoinLayout } from './JoinLayout'
@@ -34,6 +35,7 @@ function modeOf(params: URLSearchParams): Mode {
 }
 
 export function LoginPage() {
+  useEffect(preloadHome, [])
   const { t } = useT('auth')
   const { account, refresh, signIn } = useAuth()
   const [params, setParams] = useSearchParams()

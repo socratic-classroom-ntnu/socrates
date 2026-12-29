@@ -142,6 +142,8 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   const phone = usePhone()
   // Voice mode: what was said since the last view, shown in the chat before the tutor's analysis is stored.
   const [voiceSaid, setVoiceSaid] = useState<VoiceSaid>([])
+  // The card on screen was asked for (整理我的想法), so a phone shows it from its start too.
+  const [cardFromStart, setCardFromStart] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   // Set once a read shows the sent message already stored, while the reply is still pending.
   const [savedEarly, setSavedEarly] = useState(false)
@@ -348,6 +350,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
   /** The first message of a scenario is the student's own answer; the same action carries it. */
   async function sendMessage(body: SoloSendMessageBody) {
     if (resumed) setContinued(activityId)
+    setCardFromStart(false)
     const first = unanswered(view!) ? { ...body, scenario_text: scenario!.text } : body
     return sendWithSaveCheck('send_message', first, { text: body.text, first: view!.state === 'answering' })
   }
@@ -425,6 +428,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               retrying={pendingAction === 'retry'}
               onRetry={() => { void perform('retry') }}
               cardBelow={Boolean(view.candidate_summary)}
+              cardFromStart={cardFromStart}
             />
             {/* fb023: right above the answer box, where the student is about to write.
                 data-feedback-avoid: the feedback button floats above it, as above the answer box. */}
@@ -435,12 +439,15 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
               view={view}
               pending={pendingAction !== null}
               confirming={pendingAction === 'confirm_viewpoint'}
+              fromStart={cardFromStart}
               onConfirm={async () => {
                 if (view.summary_digest) await perform('confirm_viewpoint', { summary_digest: view.summary_digest })
               }}
               onTalkMore={async () => { await perform('talk_more') }}
               onRevise={async () => { await perform('revise_viewpoint') }}
             />
+            {/* Words begun before 整理我的想法 was pressed: 再聊聊 brings them back into the box, 繼續 leaves it. */}
+            {!ended && view.candidate_summary && <UnsentText text={unsentSoloDraft(view)} />}
             {/* Ended: no voice mode, and not even the "answering resumes later" note of a paused composer.
                 While voice is on, VoiceMode shows its status bar in the composer's place (Figma V01–V05). */}
             {!ended && !frame?.still && <VoiceMode
@@ -460,6 +467,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
                 pending={pendingAction !== null}
                 sending={pendingAction === 'send_message' && !savedEarly}
                 onSend={sendMessage}
+                onSummarize={() => { setCardFromStart(true); void perform('refresh_summary') }}
                 dock={inComposer ? dock : null}
               />}
             />}

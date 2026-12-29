@@ -46,6 +46,8 @@ SoloAction = Literal[
     "continue_without_tutor",
     # 再聊聊 on a scenario's summary: back to the dialogue, without saying the summary is wrong.
     "talk_more",
+    # 整理我的想法, after talking on: the scenario's summary card again, with the latest summary.
+    "refresh_summary",
     # One message after the confirmed final summary.
     "talk_after_summary",
 ]

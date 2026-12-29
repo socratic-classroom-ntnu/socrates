@@ -9,6 +9,8 @@ import { CARD_ID } from './useStepFocus'
 type Props = {
   view: SoloAttemptView
   pending: boolean
+  /** Asked for by the student (整理我的想法): read from its start on a phone as well */
+  fromStart?: boolean
   /** 對 (or 好，我知道了) has been pressed and what follows is being written. */
   confirming?: boolean
   onConfirm(): Promise<void>
@@ -17,10 +19,10 @@ type Props = {
   onRevise(): Promise<void>
 }
 
-export function ViewpointCard({ view, pending, confirming = false, onConfirm, onTalkMore, onRevise }: Props) {
+export function ViewpointCard({ view, pending, confirming = false, fromStart = false, onConfirm, onTalkMore, onRevise }: Props) {
   const { t } = useT('solo')
   const summary = view.candidate_summary
-  const askRef = useShowTitle(`viewpoint|${view.summary_digest ?? ''}`)
+  const askRef = useShowTitle(`viewpoint|${view.summary_digest ?? ''}`, fromStart)
   const preparing = <Preparing text={t('viewpoint.preparing')} socrates={t('timeline.socrates')} mark={t('timeline.socratesMark')} />
   // Confirmed, and the next scenario is still being written: also what a reloaded page shows.
   if (view.writing_next_scenario) return preparing

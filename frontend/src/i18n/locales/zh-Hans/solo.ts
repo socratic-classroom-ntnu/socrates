@@ -105,14 +105,15 @@ export default {
     title: '我试着整理你整个思路，这样说对吗？', subtitle: '苏格拉底依你确认过的想法整理，是否正确由你决定',
     points: '统整', trajectory: '思路', step: '情境 {{number}}', shift: '转变的原因：{{reason}}',
     position: '最后的主张', style: '你判断时常依据', question: '还可以衍生的问题', quote: '你说过：“{{quote}}”',
-    // Two questions: first whether the summary is right (revise, confirm); once confirmed, whether to talk on (O10).
-    revise: '不太对', confirm: '对，确认', talkAsk: '还想再聊聊吗？', talkMore: '再聊聊',
+    revise: '不太对', confirm: '对，确认',
     download: '下载对话与统整', downloadFailed: '下载失败，请再试一次。',
     reviseLabel: '哪里不对？写一句就好', revisePlaceholder: '例如：我其实没有那么确定', reviseSend: '请苏格拉底重写', reviseCancel: '取消',
     lastChance: '这次之后就会结束，这份统整会标成“未确认”。', reviseEnd: '送出并结束',
     doneTitle: '你的思路统整', confirmed: '已确认', unconfirmed: '未确认', doneNoSummary: '这个活动已经完成', back: '回到活动',
   },
-  // O10: talking on after the confirmed final summary.
+  // O10: talking on after the confirmed final summary; no longer offered, only for those who had begun.
+  // Above the answer box after 再聊聊: the summary card again, with the latest summary.
+  refreshSummary: '整理我的想法',
   after: {
     title: '再聊聊', intro: '这份统整已经确认，接下来聊的内容不会改动它。想到什么都可以跟苏格拉底说。',
     label: '你还想聊什么？', placeholder: '例如：我还是放不下那一个人', send: '发送', stopped: '这段续聊的消息已达上限。',

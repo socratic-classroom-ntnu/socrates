@@ -700,18 +700,29 @@ def _student_locale(account: Account) -> str:
     return account.locale or DEFAULT_LOCALE
 
 
+# How much of the dialogue so far a call is shown so that it does not ask the same thing again.
+_ASKED_BEFORE = 40
+
+
+def _dialogue(messages: list[SoloMessage]) -> list[dict[str, str]]:
+    """What was asked and answered, oldest first; at most the last _ASKED_BEFORE messages."""
+    return [{"role": m.role, "text": m.text} for m in messages[-_ASKED_BEFORE:]]
+
+
 def _tutor_context(
     db, row: SoloAttempt, a: AttemptState, pending: machine.PendingTurn, locale: str, upto=None
 ) -> tuple[dict, dict]:
-    """Only this scenario's text, this student's answer and this scenario's dialogue; and the
-    student's messages by the ref the summary quotes them with.
+    """This scenario's text, this student's answer and this scenario's dialogue; the student's
+    messages by the ref the summary quotes them with; and, from the second scenario on, the
+    dialogue of the earlier ones, so that what was settled there is not asked again.
 
     output_locale is what the student reads in: the iron rules' script check holds the reply
     and the summary to its language and script (a zh-Hant reply has no Simplified characters).
     """
     progress = a.progress[pending.scenario_index]
-    messages = [m for m in _messages(db, row.id) if m.scenario_index == pending.scenario_index]
-    messages = [m for m in messages if upto is None or m.seq <= upto]
+    everything = [m for m in _messages(db, row.id) if upto is None or m.seq <= upto]
+    messages = [m for m in everything if m.scenario_index == pending.scenario_index]
+    earlier = [m for m in everything if m.scenario_index < pending.scenario_index]
     said = [m for m in messages if m.role == "student"]
     refs = {f"m{number}": m for number, m in enumerate(said, start=1)}
     content = _content(db, row)
@@ -728,6 +739,8 @@ def _tutor_context(
         "output_locale": locale,
     }
     # Keys only when they apply: the prompt ignores a missing key, as in the group dialogue.
+    if earlier:
+        context["earlier_dialogue"] = _dialogue(earlier)
     if content.get("reason_space"):  # a teacher key too
         context["reason_options"] = content["reason_space"]
     latest = next((m for m in reversed(messages) if m.role == "student"), None)
@@ -773,6 +786,8 @@ def _transition(db, row: SoloAttempt, a: AttemptState, action: str, body, at: fl
         return machine.revise_viewpoint(a, at), None
     if action == "talk_more":
         return machine.talk_more(a), None
+    if action == "refresh_summary":
+        return machine.refresh_summary(a), None
     if action == "next_scenario":
         return machine.next_scenario(a), None
     if action == "submit_review":
@@ -893,7 +908,8 @@ def begin_action(
 def _prepare_extension(db, row: SoloAttempt, a: AttemptState, account: Account) -> dict | None:
     """What writing this student's next scenario needs; None when there is nobody to write it.
 
-    Only this student's words in this scenario go in, each under a ref the model quotes by.
+    Only this student's words in this scenario go in under a ref the model quotes by; the dialogue
+    so far goes in with them, so that a scenario the tutor already posed is not written again.
     """
     activity = db.get(Activity, row.activity_id)
     course = db.get(Course, activity.course_id)
@@ -901,17 +917,15 @@ def _prepare_extension(db, row: SoloAttempt, a: AttemptState, account: Account) 
     if not bindings:
         return None
     current = a.current
-    said = [
-        m
-        for m in _messages(db, row.id)
-        if m.scenario_index == a.scenario_index and m.role == "student"
-    ]
+    messages = _messages(db, row.id)
+    said = [m for m in messages if m.scenario_index == a.scenario_index and m.role == "student"]
     refs = {f"m{number}": m for number, m in enumerate(said, start=1)}
     context = {
         # A teacher key, as in the tutor's context: the scenario is not student input.
         "scenario": current.text,
         "earlier_scenarios": [item.text for item in a.progress[: a.scenario_index]],
         "confirmed": _own_words(current.confirmed_summary),
+        "dialogue": _dialogue(messages),
         "student_messages": [{"ref": ref, "text": m.text} for ref, m in refs.items()],
         "output_locale": account.locale or DEFAULT_LOCALE,
     }
@@ -1186,7 +1200,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
             new = machine.tutor_failed(a, key, "tutor_unavailable")
         elif called[1]:
             # Pulled back: show the pull-back sentence, keep nothing else from the reply.
-            new = machine.apply_pulled_back_turn(a, key)
+            new = machine.apply_pulled_back_turn(a, key, in_danger=_in_danger(called[0]))
             if new is not None:
                 _add_message(db, row, "tutor", called[0].reply_text)
         else:
@@ -1204,7 +1218,7 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
                 _keep_flags(db, row, turn, prepared["message_texts"])
                 placing = _prepare_stance(db, row, new, turn, account, prepared["bindings"])
         if new is not None:
-            _store(row, new)
+            _store(row, _without_draft_in_danger(db, row, new, prepared["message_texts"]))
         view = _attempt_view(db, row, now())
     if placing is not None:
         if defer is not None:
@@ -1214,6 +1228,25 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
     if called is not None:
         judge_kept_later(row.id)
     return view
+
+
+def _in_danger(turn: SoloTutorTurn | None) -> bool:
+    return turn is not None and turn.flags.danger_tendency == 1
+
+
+def _without_draft_in_danger(
+    db, row: SoloAttempt, a: AttemptState, texts: dict[str, tuple[str, str]]
+) -> AttemptState:
+    """The turn's sentence, or one voice kept after it, may have been judged on its own before
+    the reply came (judge_kept): with danger in it the reply's summary may not be asked for."""
+    if a.current.summary_draft is None:
+        return a
+    said = [m for m in _messages(db, row.id) if m.role == "student"]
+    ids = [m.id for m in said]
+    since = said[ids.index(list(texts.values())[-1][0]) :]
+    if any((m.flags or {}).get("danger_tendency") == 1 for m in since):
+        return machine.drop_summary_draft(a, a.scenario_index)
+    return a
 
 
 def _keep_flags(
@@ -1250,7 +1283,8 @@ def judge_kept_later(attempt_id: str) -> None:
 
 
 async def _judge_kept(attempt_id: str) -> None:
-    """Only the flags are used. A failed or pulled-back call leaves the sentence unflagged for
+    """Only the flags are used; danger also takes away the summary the student could ask for
+    (整理我的想法), as it does in a turn of its own. A failed or pulled-back call leaves the sentence unflagged for
     the next time."""
     try:
         tried: set[str] = set()
@@ -1260,9 +1294,17 @@ async def _judge_kept(attempt_id: str) -> None:
             called = await _call_tutor(prepared, unshown=("reply_text",))
             if called is not None and not called[1]:
                 with transaction() as db:
+                    # The attempt first: a reply being stored now either sees these flags
+                    # (_without_draft_in_danger) or has stored its summary for this to drop.
+                    row = db.scalar(
+                        select(SoloAttempt).where(SoloAttempt.id == attempt_id).with_for_update()
+                    )
                     message = db.get(SoloMessage, message_id)
-                    if message is not None and message.flags is None:
+                    if row is not None and message is not None and message.flags is None:
                         message.flags = called[0].flags.model_dump()
+                        if _in_danger(called[0]):
+                            a = machine.drop_summary_draft(_state(row), message.scenario_index)
+                            row.progress = [asdict(entry) for entry in a.progress]
     except Exception as failed:  # noqa: BLE001 — the type only: a database error carries the words
         logging.getLogger(__name__).warning("kept flags failed: %s", type(failed).__name__)
 

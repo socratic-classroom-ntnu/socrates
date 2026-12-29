@@ -390,14 +390,16 @@ test('on a phone the sheet follows the part of the screen the keyboard leaves vi
     renderAt()
     const dialog = await open()
     const overlay = dialog.parentElement as HTMLElement
-    expect(overlay.style.top).toBe('0px')
-    expect(overlay.style.height).toBe('640px')
+    act(() => { within(dialog).getByRole('textbox', { name: '回饋內容' }).focus() })
+    expect(overlay.style.gridTemplateRows).toBe('0px 640px')
 
     viewport.height = 330
     viewport.offsetTop = 180
     act(() => { listeners.forEach(listener => listener()) })
-    expect(overlay.style.top).toBe('180px')
-    expect(overlay.style.height).toBe('330px')
+    expect(overlay.style.gridTemplateRows).toBe('180px 330px')
+    // 遮罩本身不跟著縮，仍蓋滿整個畫面
+    expect(overlay.style.top).toBe('')
+    expect(overlay.style.height).toBe('')
   } finally {
     Reflect.deleteProperty(window, 'visualViewport')
   }

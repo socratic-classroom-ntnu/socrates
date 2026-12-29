@@ -4,6 +4,7 @@ import { BrowserRouter, useLocation } from 'react-router-dom'
 import { loadRest, useRest } from './app/loadRest'
 import { isLoginOnly } from './app/loginPath'
 import { DocumentTitle } from './app/documentTitle'
+import { ScrollToTop } from './app/ScrollToTop'
 import { ROUTER_OPTIONS } from './app/routerOptions'
 import { AuthProvider } from './features/auth/AuthContext'
 import { PublicConfigProvider } from './shared/publicConfig'
@@ -53,6 +54,7 @@ function Screens() {
 export default function App() {
   return <BrowserRouter {...ROUTER_OPTIONS}>
     <DocumentTitle />
+    <ScrollToTop />
     <AuthProvider>
       <PublicConfigProvider>
         <Screens />

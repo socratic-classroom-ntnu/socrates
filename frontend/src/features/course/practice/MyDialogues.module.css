@@ -120,6 +120,10 @@
   box-sizing: border-box; min-height: 40px; padding: 0 12px; border: 1px solid var(--ui-color-border); border-radius: 10px;
   background: var(--ui-color-panel); color: var(--ui-color-ink); font: inherit; font-size: 14px;
 }
+/* iOS Safari 對 16px 以下的輸入框會自動放大頁面，關掉後不會縮回（跟 fb018 同一個原因）。電腦版維持原樣。 */
+@media (pointer: coarse) {
+  .dateField input { font-size: 16px; }
+}
 .dateField input:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 2px; }
 .filterFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 40px; border-top: 1px solid var(--ui-color-line); padding-top: 6px; }
 .srOnly { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

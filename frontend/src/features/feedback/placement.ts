@@ -14,7 +14,8 @@ export const FAB_PHONE = { size: 44, right: 16, base: 16 } as const
 const NEAR_BOTTOM = 160
 
 export function bottomOffset(base: number, buttonWidth: number, right: number): number {
-  const height = window.innerHeight
+  // iPhone 鍵盤打開時 innerHeight 會跟著變矮，固定在底部的東西仍照整個版面高度排
+  const height = Math.max(window.innerHeight, document.documentElement.clientHeight)
   const width = window.innerWidth
   let offset = base
   const rects = Array.from(document.querySelectorAll<HTMLElement>(SELECTOR), element => element.getBoundingClientRect())
@@ -44,11 +45,17 @@ export function useFloatingBottom(base: number, buttonWidth: number, right: numb
     observer?.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] })
     window.addEventListener('resize', update)
     window.addEventListener('scroll', update, true)
+    // iPhone 收起鍵盤可能只通知 visualViewport
+    const viewport = window.visualViewport
+    viewport?.addEventListener('resize', update)
+    viewport?.addEventListener('scroll', update)
     return () => {
       cancelAnimationFrame(frame)
       observer?.disconnect()
       window.removeEventListener('resize', update)
       window.removeEventListener('scroll', update, true)
+      viewport?.removeEventListener('resize', update)
+      viewport?.removeEventListener('scroll', update)
     }
   }, [base, buttonWidth, right, enabled])
   return enabled ? bottom : base

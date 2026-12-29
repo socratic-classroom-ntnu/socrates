@@ -16,6 +16,7 @@ import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 import { NotificationBell } from '../features/notifications/NotificationBell'
 import { NotificationLayer } from '../features/notifications/NotificationLayer'
 import { useNotifications } from '../features/notifications/NotificationsProvider'
+import { preloadHref, preloadWhenIdle } from './preloadPages'
 
 type NavKey = 'home' | 'dialogues' | 'groups' | 'bank' | 'settings' | 'notifications' | 'admin'
 
@@ -97,6 +98,10 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
   // 平台管理員（老師或學生都可能）在一般項目下方多一個「後台」（Figma AD1、AD2；手機不加，後台只做電腦版）
   if (account?.is_admin) navItems.push({ key: 'admin', label: t('nav.admin'), href: '/admin', icon: ADMIN_ICON, separated: true })
 
+  // 換頁就重新等畫面閒下來，新頁面的資料先抓
+  const idleHrefs = navItems.map(item => item.href).filter(href => href !== '/admin').join(' ')
+  useEffect(() => preloadWhenIdle(role, idleHrefs.split(' ')), [role, idleHrefs, pathname])
+
   function toggleCollapsed() {
     if (narrow) return setNarrowOpen(open => !open)
     setCollapsed(value => { writeCollapsed(!value); return !value })
@@ -164,7 +169,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
             {unread && <span className="app-shell__unread" aria-hidden="true" />}
           </>
           return <li key={item.key} className={item.separated ? 'app-shell__separated' : undefined}>
-            <Link to={item.href} {...props}>{body}</Link>
+            <Link to={item.href} {...props} onPointerEnter={() => preloadHref(item.href)} onFocus={() => preloadHref(item.href)}>{body}</Link>
           </li>
         })}
       </ul>

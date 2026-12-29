@@ -1,0 +1,108 @@
+// 按需載入頁面的預先下載：滑鼠移到或焦點到側欄項目時下載那一頁，畫面閒下來後再下載其他頁。
+// 只用 fetch 把檔案放進瀏覽器的快取，不用 import()：import() 失敗會發 vite:preloadError（整頁重新整理），
+// 瀏覽器和 React.lazy 也會記住失敗結果，之後真的點進去就載不到了。fetch 失敗什麼都不影響。
+// 每一頁要哪些檔案由 build 寫進 index.html（vite.config.js 的 pageAssets）；開發伺服器沒有這份清單，什麼都不做。
+
+/** 頁面代號是它在 src/ 底下的模組路徑。 */
+const HREF_PAGES: Record<string, string> = {
+  '/groups': 'features/student-classroom/GroupsPage',
+  '/teach/bank': 'features/course/bank/BankPage',
+  '/teach/ai-settings': 'features/ai-settings/AIConnectionPage',
+  '/notifications': 'features/notifications/NotificationsPage',
+  '/admin': 'features/admin/AdminPage',
+}
+
+// 從課程頁點進去的頁面（首頁與課程頁本身在主程式裡，不用預載）
+const COURSE_PAGES: Record<'student' | 'teacher', string[]> = {
+  student: [],
+  teacher: [
+    'features/course/teach/TeacherLivePage',
+    'features/course/teach/editor/ActivityEditorPage',
+    'features/course/teach/TeacherAnalysisPage',
+    'features/course/teach/transcript/TeacherTranscriptPage',
+  ],
+}
+
+/** 這麼久沒有任何下載完成，才當作目前頁面的資料抓完了。 */
+export const QUIET_MS = 2000
+
+const requested = new Set<string>()
+let cached: Record<string, string[]> | null = null
+
+function manifest(): Record<string, string[]> {
+  if (cached) return cached
+  const text = document.getElementById('page-assets')?.textContent
+  if (!text) return {}
+  try { cached = JSON.parse(text) as Record<string, string[]> } catch { cached = {} }
+  return cached
+}
+
+/** 測試之間清掉記住的狀態。 */
+export function resetPreloads(): void {
+  requested.clear()
+  cached = null
+}
+
+async function download(url: string, priority: 'low' | 'auto'): Promise<void> {
+  if (requested.has(url)) return
+  requested.add(url)
+  try {
+    const response = await fetch(url, { priority } as RequestInit)
+    if (!response.ok) throw new Error(String(response.status))
+    // 讀完整個內容，瀏覽器才會存進快取
+    await response.arrayBuffer()
+  } catch {
+    requested.delete(url)
+  }
+}
+
+function preloadPage(page: string | undefined, priority: 'low' | 'auto'): Promise<unknown> {
+  const files = (page && manifest()[page]) || []
+  return Promise.all(files.map(url => download(url, priority)))
+}
+
+/** 使用者看起來要點這個連結了：馬上下載。 */
+export function preloadHref(href: string): void {
+  void preloadPage(HREF_PAGES[href], 'auto')
+}
+
+type Connection = { saveData?: boolean; effectiveType?: string }
+
+export function savingData(): boolean {
+  const connection = (navigator as Navigator & { connection?: Connection }).connection
+  return Boolean(connection?.saveData || connection?.effectiveType?.includes('2g'))
+}
+
+/**
+ * 畫面閒下來後一頁一頁下載側欄頁與課程頁。回傳取消函式：換頁時呼叫，讓新頁面的資料先走。
+ */
+export function preloadWhenIdle(role: 'student' | 'teacher', hrefs: string[]): () => void {
+  if (savingData()) return () => {}
+  const pages = [...hrefs.map(href => HREF_PAGES[href]).filter(Boolean), ...COURSE_PAGES[role]]
+  let cancelled = false
+  let timer = 0
+  let observer: PerformanceObserver | undefined
+
+  async function run() {
+    observer?.disconnect()
+    for (const page of pages) {
+      if (cancelled) return
+      await preloadPage(page, 'low')
+    }
+  }
+  function wait() {
+    window.clearTimeout(timer)
+    timer = window.setTimeout(() => { void run() }, QUIET_MS)
+  }
+
+  if (typeof PerformanceObserver !== 'undefined') {
+    observer = new PerformanceObserver(wait)
+    observer.observe({ entryTypes: ['resource'] })
+  }
+  wait()
+  return () => {
+    cancelled = true
+    observer?.disconnect()
+    window.clearTimeout(timer)
+  }
+}

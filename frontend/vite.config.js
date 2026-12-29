@@ -27,4 +27,30 @@ function pdfjsAssets(){
     },
   }
 }
-export default defineConfig({plugins:[react(),pdfjsAssets()],server:{host:'0.0.0.0',port:5173,strictPort:true,proxy:{'/api':{target,changeOrigin:true,ws:true}}},preview:{host:'0.0.0.0',port:4173,strictPort:true},build:{sourcemap:true}})
+// 每個按需載入的頁面要下載哪些檔案（扣掉主程式已經帶的），寫進 index.html 給 src/app/preloadPages.ts 預先下載。
+// 放在 index.html 而不是 JS 裡：檔名帶 hash，而 index.html 每次都確認新版。
+function pageAssets(){
+  return {
+    name:'page-assets',
+    transformIndexHtml:{order:'post',handler(html,{bundle}){
+      if(!bundle)return
+      const chunks=Object.values(bundle).filter(file=>file.type==='chunk')
+      const closure=(start,seen=new Set())=>{
+        const chunk=bundle[start]
+        if(!chunk||seen.has(start))return seen
+        seen.add(start)
+        for(const next of chunk.imports)closure(next,seen)
+        return seen
+      }
+      const files=names=>[...names].flatMap(name=>[name,...bundle[name].viteMetadata.importedCss])
+      const loaded=new Set(files(closure(chunks.find(chunk=>chunk.isEntry).fileName)))
+      const pages={}
+      for(const chunk of chunks){
+        const page=chunk.isDynamicEntry&&chunk.facadeModuleId?.match(/\/src\/(features\/.+)\.tsx?$/)?.[1]
+        if(page)pages[page]=[...new Set(files(closure(chunk.fileName)))].filter(name=>!loaded.has(name)).map(name=>'/'+name)
+      }
+      return {html,tags:[{tag:'script',attrs:{type:'application/json',id:'page-assets'},children:JSON.stringify(pages),injectTo:'body'}]}
+    }},
+  }
+}
+export default defineConfig({plugins:[react(),pdfjsAssets(),pageAssets()],server:{host:'0.0.0.0',port:5173,strictPort:true,proxy:{'/api':{target,changeOrigin:true,ws:true}}},preview:{host:'0.0.0.0',port:4173,strictPort:true},build:{sourcemap:true}})

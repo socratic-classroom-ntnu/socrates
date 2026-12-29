@@ -62,10 +62,18 @@ server {
 
   # The page itself: ask every time whether it changed (304 when not), or a browser keeps showing
   # the old site after a release. `/` and /learn/... end up here too: try_files below hands them
-  # over internally. The files it names carry a hash and keep the browser's own caching.
+  # over internally. The files it names carry a hash and are cached for good (/assets/ below).
   # An add_header here replaces any set at server level: repeat those here if some are added.
   location = /index.html {
     add_header Cache-Control "no-cache";
+  }
+
+  # Files under /assets/ carry a content hash in their names, so a browser never has to ask again.
+  # A name from an older release is a 404 here, not index.html: that must not be kept for a year.
+  # (add_header without `always` leaves the 404 without this header.)
+  location /assets/ {
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=31536000, immutable";
   }
 
   location / {

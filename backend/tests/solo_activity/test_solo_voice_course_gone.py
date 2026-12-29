@@ -283,6 +283,7 @@ def test_a_reply_finished_right_after_the_delete_is_not_stored(client, tutor, vo
         await talking(h, replies)
         delete_course(course_id)
         await take(h, vr.LiveEvent("turn_complete"))
+        await asyncio.wait_for(h.relay.worker, 5)  # storing runs behind the conversation
         assert h.json[-1] == UNAVAILABLE
         await h.relay.close()
 

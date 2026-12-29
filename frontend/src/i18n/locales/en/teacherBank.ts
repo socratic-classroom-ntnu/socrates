@@ -29,6 +29,7 @@ export default {
     savedBadge: '✓ Added',
   },
   mine: {
+    gone: 'This question is no longer there.',
     create: '+ New question',
     listLabel: 'My questions',
     footnote: 'Adding it to a course creates a new activity; existing activities are not affected.',

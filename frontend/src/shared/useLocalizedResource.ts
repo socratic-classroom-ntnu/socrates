@@ -18,8 +18,8 @@ export function useAccountLocale(): string | null {
  * changes (the texts shown stay until the new ones arrive). If that read fails, the page says the
  * texts are still in the old language and offers to read them once more.
  */
-export function useLocalizedResource<T>(path: string | null): Resource<T> {
-  const resource = useResource<T>(path)
+export function useLocalizedResource<T>(path: string | null, options?: { keep?: boolean }): Resource<T> {
+  const resource = useResource<T>(path, options)
   const locale = useAccountLocale()
   const read = useRef({ path, locale })
   const { reload, data, error } = resource

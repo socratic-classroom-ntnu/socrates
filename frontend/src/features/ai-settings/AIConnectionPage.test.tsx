@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { keepResource, resourceGeneration } from '../../contract/resourceCache'
 import {
   ApiError, applyAIConnection, getAIConnection, getAIConnectionUsage, listAIConnectionModels, setAIConnectionMode, testAIConnection,
   type AIConnectionUsageView, type AIConnectionView,
@@ -589,4 +590,16 @@ test('系統提供 shows its 思考強度 read-only, and none for a model withou
   await openPage({ ...systemFresh, system: { ...SYSTEM_ON, effort: 'high' } })
   expect(screen.getByText('思考強度：高')).toBeInTheDocument()
   expect(screen.queryByRole('radio', { name: '高' })).not.toBeInTheDocument()
+})
+
+test('kept content with a failed read says so, keeps the form shut, and can try again', async () => {
+  keepResource('/ai-settings/connection', ownInUse, resourceGeneration())
+  get.mockRejectedValueOnce(new ApiError(0, 'Network Error')).mockResolvedValue(ownInUse)
+  render(<AIConnectionPage />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('讀不到最新內容')
+  expect(screen.getByRole('button', { name: /更換/ })).toBeDisabled()
+  expect(screen.queryByRole('form')).not.toBeInTheDocument()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '重試' })) })
+  expect(screen.queryByText(/讀不到最新內容/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /更換/ })).toBeEnabled()
 })

@@ -52,6 +52,13 @@ describe('defaultTab', () => {
 })
 
 describe('opening /teach/bank', () => {
+  test('what decides the tab is handed to the page, not read twice', async () => {
+    const calls = open('/teach/bank')
+    expect(await screen.findByRole('tab', { name: /我的題目/, selected: true })).toBeInTheDocument()
+    await screen.findByRole('button', { name: /建立題目/ })
+    expect(calls.filter(call => call.key === 'GET /teacher-bank/items')).toHaveLength(1)
+  })
+
   test('a teacher with questions of their own lands on 我的題目', async () => {
     open('/teach/bank')
     await waitFor(() => expect(where()).toMatch(/^\/teach\/bank\/mine(\?|$)/))

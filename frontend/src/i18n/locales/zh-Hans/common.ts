@@ -6,6 +6,7 @@ const common: Shape<typeof zhHant> = {
   loading: '加载中…',
   close: '关闭',
   translation: { original: '原文', ai: '机器翻译', edited: '翻译', originalName: '原文：{{name}}', showOriginal: '看原文', showTranslation: '看译文' },
+  reread: { loading: '正在读取最新内容…', failed: '读不到最新内容，画面上是上次读到的。{{reason}}', retry: '重试' },
   copied: '已复制',
   copyFailed: '无法复制',
   staleLanguage: { message: '有些内容还没换成新的语言。', retry: '再试一次' },

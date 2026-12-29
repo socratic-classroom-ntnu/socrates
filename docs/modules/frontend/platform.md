@@ -20,6 +20,9 @@
 - `frontend/src/shared/useIsPhone.ts`
 - `frontend/src/shared/useReloadAt.ts`
 - `frontend/src/shared/useLocalizedResource.ts`
+- `frontend/src/shared/useLocalizedResource.test.tsx`
+- `frontend/src/shared/staleContent.ts`
+- `frontend/src/shared/RereadNotice.tsx`
 - `frontend/src/shared/useVisualViewport.ts`
 - `frontend/src/shared/next.ts`
 - `frontend/src/shared/accountName.ts`

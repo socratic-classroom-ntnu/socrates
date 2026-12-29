@@ -12,12 +12,16 @@ from app.modules.platform.errors import DomainError
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 
 
+# A message the student wrote; an attempt without one is not started.
+BY_STUDENT = SoloMessage.role == "student"
+
+
 def first_student_times(db: Session, attempt_ids: list[str]) -> dict[str, float]:
     if not attempt_ids:
         return {}
     rows = db.execute(
         select(SoloMessage.attempt_id, func.min(SoloMessage.created_at))
-        .where(SoloMessage.attempt_id.in_(attempt_ids), SoloMessage.role == "student")
+        .where(SoloMessage.attempt_id.in_(attempt_ids), BY_STUDENT)
         .group_by(SoloMessage.attempt_id)
     )
     return {attempt_id: first for attempt_id, first in rows}

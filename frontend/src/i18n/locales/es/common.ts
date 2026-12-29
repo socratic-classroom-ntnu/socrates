@@ -6,6 +6,7 @@ const common: Shape<typeof zhHant> = {
   loading: 'Cargando…',
   close: 'Cerrar',
   translation: { original: 'Original', ai: 'Traducción automática', edited: 'Traducción', originalName: 'Original: {{name}}', showOriginal: 'Ver original', showTranslation: 'Ver traducción' },
+  reread: { loading: 'Obteniendo lo más reciente…', failed: 'No se pudo obtener lo más reciente; se muestra lo leído la última vez. {{reason}}', retry: 'Reintentar' },
   copied: 'Copiado',
   copyFailed: 'No se pudo copiar',
   staleLanguage: { message: 'Parte del texto sigue en el idioma anterior.', retry: 'Reintentar' },

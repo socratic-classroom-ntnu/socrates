@@ -260,6 +260,9 @@ class _Turn:
     blocked: bool = False
     hidden_tail: bool = False  # preserve the question already sent without replaying it
     dropped: bool = False  # this reply is not for the student (a free reply to 對, say)
+    # The model began answering a summary before the student said anything (noise, say): held, and
+    # dropped at the turn's end unless the student's words arrive after all.
+    unasked: bool = False
     interrupted: bool = False
     # Socrates reading a scenario's opening: the page already shows it (the view brought it),
     # so its captions are marked and the chat does not show it a second time.
@@ -659,6 +662,10 @@ class VoiceRelay:
                 # Settling the answer moved voice to a new session (the next scenario): this event
                 # is the old session's reply and must not leak into the new one (sol round 12).
                 return
+        elif event.kind in ("audio", "output_text") and self.phase == "answer":
+            t = self.turn
+            if self.pending is None and not (t.text or t.audio_bytes or t.interrupted):
+                t.unasked = True
         if event.kind == "audio":
             await self._audio(bytes(event.data) if isinstance(event.data, bytes) else b"")
         elif event.kind == "output_text":
@@ -680,6 +687,7 @@ class VoiceRelay:
         """The voice model began answering: the student's sentence is complete."""
         said, self.said = to_script(self._words(), self.locale), ""
         self.history.append(["學生", said])
+        self.turn.unasked = False
         if self.phase == "dialogue" or self.point is None:
             prepared = await self._db(
                 lambda db, acc: voice_turns.begin_turn(
@@ -803,7 +811,7 @@ class VoiceRelay:
         if t.dropped or t.interrupted or t.hidden_tail:
             return
         t.text += text
-        if t.blocked:
+        if t.blocked or t.unasked:
             return
         ends = [m.end() for m in _SENTENCE_END.finditer(t.text, t.checked_to)]
         if ends:
@@ -842,6 +850,10 @@ class VoiceRelay:
     async def _turn_complete(self) -> None:
         await self._ensure_visible()
         t = self.turn
+        if t.unasked:
+            # Nothing was answered: 「好，就這樣確認了」 would claim a confirmation that did not happen.
+            t.dropped = True
+            t.held.clear()
         if not (t.dropped or t.blocked or t.interrupted or t.hidden_tail) and t.checked_to < len(
             t.text
         ):

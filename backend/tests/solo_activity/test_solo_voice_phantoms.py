@@ -182,6 +182,46 @@ def test_the_line_alone_does_not_answer_a_summary(client, tutor, voice_on, monke
         assert db.get(SoloAttempt, attempt_id).state != "confirming"
 
 
+@pytest.mark.parametrize("heard", ["", LINE])
+def test_the_model_cannot_confirm_a_summary_nobody_answered(client, tutor, voice_on, heard):  # noqa: F811
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    text = readout(MET["summary"], "zh-Hant")
+    claim = "好，那我們就這樣確認了。"
+
+    async def script():
+        await play(h, *to_confirming(h, replies), *socrates_says(text))
+        before = messages(attempt_id)
+        await play(h, *student_says(heard), *socrates_says(claim, b"\x07"))
+        assert b"\x07" not in h.audio_out
+        assert claim not in [m.get("text") for m in h.json]
+        assert messages(attempt_id) == before
+        assert h.relay.phase == "answer"
+
+    asyncio.run(with_relay(h, script))
+    with storage.transaction() as db:
+        assert db.get(SoloAttempt, attempt_id).state == "confirming"
+
+
+def test_a_reply_ahead_of_the_students_words_is_heard_once_they_arrive(client, tutor, voice_on):  # noqa: F811
+    _, replies = tutor
+    attempt_id, h, _ = begin(client, tutor)
+    text = readout(MET["summary"], "zh-Hant")
+
+    async def script():
+        await play(h, *to_confirming(h, replies), *socrates_says(text))
+        replies.append(OPENING)
+        await play(h, vr.LiveEvent("audio", b"\x07"))
+        assert b"\x07" not in h.audio_out
+        await play(h, *student_says("不對，我不是這個意思"))
+        await play(h, vr.LiveEvent("output_text", REPLY), vr.LiveEvent("turn_complete"))
+        assert b"\x07" in h.audio_out
+        assert h.relay.pending is None
+
+    asyncio.run(with_relay(h, script))
+    assert messages(attempt_id)[-2:] == [("student", "不對，我不是這個意思"), ("tutor", REPLY)]
+
+
 @pytest.mark.parametrize("limit", [5.0, 0.0])
 def test_leaving_voice_with_only_the_line_heard_stores_nothing(
     client,

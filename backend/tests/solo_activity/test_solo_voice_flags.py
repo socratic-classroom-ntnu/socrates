@@ -131,6 +131,9 @@ def test_voice_role_keeps_safety_and_does_not_ask_for_private_fields(locale):
     for private in ("guard", "flags", "off_topic", "danger_tendency", "self_corrected"):
         assert private not in instruction
         assert private in iron_rules.rules_for("solo_tutor")
+    # The spoken role drops the ratings only: the limits on what it may talk about stay.
+    for limit in ("每次回應都以這個情境為範圍", "不回答那件事本身", "只用老師出題時存進題目的資料"):
+        assert limit in instruction and limit in iron_rules.rules_for("solo_tutor")
 
 
 @pytest.mark.parametrize(

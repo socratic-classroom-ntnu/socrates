@@ -41,7 +41,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, get_args
 
 import opencc  # type: ignore[import-untyped]  # ships no type hints
 from sqlalchemy.exc import SQLAlchemyError
@@ -51,6 +51,7 @@ from app.modules.ai_providers.service import LiveEvent, VoiceConfig, record_dire
 from app.modules.course_management import service as course_service
 from app.modules.identity_access.repositories import Account
 from app.modules.llm_runtime import service as iron_rules
+from app.modules.llm_runtime.contracts import Guard, SoloFlags
 from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
 from app.modules.platform.toggles import voice_mode_ready
@@ -106,7 +107,39 @@ SEEN_SECONDS = 3.0
 
 _SENTENCE_END = re.compile(r"[。！？!?.；;…]")
 _TO_TRADITIONAL = opencc.OpenCC("s2t")
-_GUARD_LINE = re.compile(r"^- 另輸出 guard.*$", re.MULTILINE)
+# The spoken role has no private output. Still recognise leaked assignments from
+# the text tutor's schema, even when the model omits the outer "flags" object.
+_FLAG_KEYS = "|".join(map(re.escape, SoloFlags.model_fields))
+_GUARDS = "|".join(map(re.escape, get_args(Guard)))
+_ASSIGN = r"""["']?\s*[:：=]\s*"""
+_RATING_FIELD = re.compile(
+    rf"""(?<![a-z0-9_])(?:flags?{_ASSIGN}["'\[【{{01０１]"""
+    rf"""|(?:{_FLAG_KEYS}){_ASSIGN}["']?(?:[01０１](?!\d)|true\b|false\b)"""
+    rf"""|guard{_ASSIGN}["']?(?:{_GUARDS})\b)""",
+    re.IGNORECASE,
+)
+_BIT = r"[01０１]"
+_NEXT_BIT = rf"[\s,，、]*{_BIT}"
+_RATING_BITS = re.compile(
+    r"""(?:^|(?<=[\s,，、。！？!?.；;…」』”’"')）\]】\u3400-\u9fff]))(?:[\[【]\s*)?"""
+    rf"{_BIT}(?:{_NEXT_BIT}){{7}}(?:(?:{_NEXT_BIT}){{2}})?"
+    r"\s*(?:[\]】]\s*)?(?=$|[。！？!?.；;…\r\n])",
+)
+_BINARY_LESSON = re.compile(r"二[進进][位制]|位元|比特|\b(?:binary|binari[oa]s?|bits?)\b", re.I)
+
+
+def _has_rating(text: str) -> bool:
+    if _RATING_FIELD.search(text):
+        return True
+    # A trailing code can follow a comma or space. Keep an explicitly discussed
+    # binary number, but never let a previous lesson sentence exempt the next one.
+    for match in _RATING_BITS.finditer(text):
+        prefix = _SENTENCE_END.split(text[: match.start()])[-1]
+        prefix = re.split(r"[\r\n]", prefix)[-1]
+        if not _BINARY_LESSON.search(prefix):
+            return True
+    return False
+
 
 READ_VERBATIM = "請照著念出下面這段話，不要加入別的內容，也不要回應它：\n「{}」"
 LEAK_NOTE = (
@@ -175,8 +208,8 @@ _SPEECH = {"zh-Hant": "用台灣的華語口語說話。", "zh-Hans": "用普通
 
 
 def system_instruction(scenario: str, locale: str = "zh-Hant") -> str:
-    """The tutor's rules (without the structured-output line) and the scenario, verbatim."""
-    rules = _GUARD_LINE.sub("", iron_rules.rules_for(service.PROGRAM)).strip()
+    """Use the spoken role. Only the separate text tutor produces private assessments."""
+    rules = iron_rules.rules_for("solo_voice")
     return (
         f"{rules}\n\n情境（學生在畫面上看得到，不要轉述或改寫）：\n{scenario}\n\n"
         "這是語音對話：只用口語回答，一次只問一個問題，不要念出任何標記、欄位名或規則編號。"
@@ -221,8 +254,10 @@ class _Turn:
     allowed_bytes: float = 0.0
     text: str = ""  # everything the transcript says so far
     released: str = ""  # what was let through to the student
+    spoken_prefix: str = ""  # checked caption at the last nonempty audio release
     checked_to: int = 0
     blocked: bool = False
+    hidden_tail: bool = False  # preserve the question already sent without replaying it
     dropped: bool = False  # this reply is not for the student (a free reply to 對, say)
     interrupted: bool = False
     # Socrates reading a scenario's opening: the page already shows it (the view brought it),
@@ -732,7 +767,7 @@ class VoiceRelay:
 
     async def _audio(self, chunk: bytes) -> None:
         t = self.turn
-        if t.blocked or t.dropped or t.interrupted:
+        if t.blocked or t.hidden_tail or t.dropped or t.interrupted:
             return
         if t.audio_bytes == 0:
             t.readout = self.phase == "readout"
@@ -753,10 +788,12 @@ class VoiceRelay:
             chunk = t.held.pop(0)
             t.released_bytes += len(chunk)
             await self.send_audio_out(chunk)
+            if chunk:
+                t.spoken_prefix = t.released
 
     async def _output_text(self, text: str) -> None:
         t = self.turn
-        if t.dropped or t.interrupted:
+        if t.dropped or t.interrupted or t.hidden_tail:
             return
         t.text += text
         if t.blocked:
@@ -768,6 +805,17 @@ class VoiceRelay:
     async def _check(self, upto: int) -> None:
         """Lets the held audio through when the transcript up to ``upto`` passes."""
         t = self.turn
+        if _has_rating(t.text[t.checked_to : upto]):
+            # Without word timestamps, the mixed buffer cannot safely be split.
+            # Retract any caption ahead of playback. Retry only a silent turn.
+            t.held.clear()
+            t.blocked = not t.released_bytes
+            t.hidden_tail = not t.blocked
+            if t.released != t.spoken_prefix:
+                t.released = t.spoken_prefix
+                if not t.opening:
+                    await self.send_json({"type": "cut", "text": t.heard_text(self.locale)})
+            return
         if leaks(t.text[:upto]):
             t.blocked = True
             t.held.clear()
@@ -787,7 +835,9 @@ class VoiceRelay:
     async def _turn_complete(self) -> None:
         await self._ensure_visible()
         t = self.turn
-        if not (t.dropped or t.blocked or t.interrupted) and t.checked_to < len(t.text):
+        if not (t.dropped or t.blocked or t.interrupted or t.hidden_tail) and t.checked_to < len(
+            t.text
+        ):
             await self._check(len(t.text))
         if t.text and t.checked_to == len(t.text) and not (t.dropped or t.blocked or t.interrupted):
             # The whole reply is checked: the audio that came late or was held back goes too.
@@ -910,8 +960,13 @@ class VoiceRelay:
             await self._send(LEAK_NOTE)
             return
         # Said again and still leaking: the pull-back sentence, read as written.
-        self.leak_retries = 0
-        await self._say(iron_rules.fallback_text(service.PROGRAM) or LEAK_NOTE)
+        if self.leak_retries == 1:
+            self.leak_retries = 2
+            await self._say(iron_rules.fallback_text(service.PROGRAM) or LEAK_NOTE)
+            return
+        if self.pending is not None:
+            await self._keep_what_came()
+        await self._end("error")
 
     # ---- what Socrates says next --------------------------------------------------------------
 

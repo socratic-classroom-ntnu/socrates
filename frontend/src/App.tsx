@@ -22,9 +22,10 @@ const loginSubmitted = () => {
   void Promise.all([loadRestWhenHere('auto'), preloadPage(HOME, 'auto')])
     .then(([ready, files]) => ready && !files.includes(false) ? HomePage.preload() : undefined)
 }
-// 老師常一進首頁就點題庫或 AI 設定：一知道身分就先抓，不等畫面閒下來。手機版沒有側欄，不抓
-const signedIn = (account: { account_role?: string; verified?: boolean }) => {
-  if (account.account_role === 'teacher' && account.verified && !needsComputerNow()) preloadTeacherSidePages()
+// 老師常一進首頁就點題庫或 AI 設定：一知道身分就先抓，不等畫面閒下來。手機版沒有側欄，不抓。
+// 帳號還沒有語言偏好時只抓檔案：緊接著寫入語言會清掉快取，寫入前讀到的文字也可能不是那個語言
+const signedIn = (account: { account_role?: string; verified?: boolean; locale?: string | null }) => {
+  if (account.account_role === 'teacher' && account.verified && !needsComputerNow()) preloadTeacherSidePages(Boolean(account.locale))
 }
 
 function Failed({ error }: { error: unknown }): never {

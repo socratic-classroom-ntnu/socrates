@@ -10,8 +10,8 @@ jest.mock('../../contract/classroomClient', () => {
 })
 const { setCSRF } = jest.requireMock<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
 
-const own = { adapter: 'openrouter', model: 'm', base_url: null, name: 'OpenRouter', key_last4: '7K2M', enabled: true, key_usable: true }
-const view: AIConnectionView = { mode: 'own', system: { available: true, model: 's' }, own }
+const own = { adapter: 'openrouter', model: 'm', base_url: null, name: 'OpenRouter', key_last4: '7K2M', enabled: true, key_usable: true, effort: 'medium' as const, effort_adjustable: false }
+const view: AIConnectionView = { mode: 'own', system: { available: true, model: 's', effort: 'medium', effort_adjustable: false }, own }
 
 test.each([['another account', 'u-2', false], ['the same account', 'u-1', true]])('an answer that arrives for %s', async (_, next, kept) => {
   await applyLocale('zh-Hant')

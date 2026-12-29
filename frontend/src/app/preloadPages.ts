@@ -5,6 +5,7 @@
 
 import { downloadAsset } from '../contract/assetClient'
 import { cancelPrefetch, prefetchPage } from '../contract/prefetch'
+import { savingData, setPageCodeLoader } from '../shared/pageCode'
 
 /** 頁面代號是它在 src/ 底下的模組路徑。 */
 const HREF_PAGES: Record<string, string> = {
@@ -86,7 +87,6 @@ export function preloadHref(href: string): void {
   else preloadPath(href)
 }
 
-type Connection = { saveData?: boolean; effectiveType?: string }
 
 // 直接打開某個網址時，那一頁的程式和登入狀態同時下載
 const PATH_PAGES: [RegExp, string][] = [
@@ -102,17 +102,17 @@ export function preloadPath(pathname: string): void {
   void preloadPage(PATH_PAGES.find(([pattern]) => pattern.test(pathname))?.[1], 'auto')
 }
 
-export function savingData(): boolean {
-  const connection = (navigator as Navigator & { connection?: Connection }).connection
-  return Boolean(connection?.saveData || connection?.effectiveType?.includes('2g'))
-}
+export { savingData }
 
-/** 老師剛登入：題庫和 AI 設定的檔案與資料馬上抓（資料在 FRESH_MS 內開頁不再讀一次）。省流量模式不抓。 */
-export function preloadTeacherSidePages(): void {
+setPageCodeLoader(page => preloadPage(page, 'auto'))
+
+/** 老師剛登入：題庫和 AI 設定的檔案與資料馬上抓（資料在 FRESH_MS 內開頁不再讀一次）。省流量模式不抓。
+ * `withData` 為 false 時只抓檔案。 */
+export function preloadTeacherSidePages(withData = true): void {
   if (savingData()) return
   for (const href of ['/teach/bank', '/teach/ai-settings']) {
     void preloadPage(HREF_PAGES[href], 'auto')
-    void prefetchPage(href, true)
+    if (withData) void prefetchPage(href, true)
   }
 }
 

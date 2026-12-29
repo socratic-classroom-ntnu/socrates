@@ -75,7 +75,7 @@ test('home and the course page seen before show at once', async () => {
   expect(await screen.findByRole('link', { name: '第三週倫理討論' })).toBeInTheDocument()
 })
 
-test('my practice seen before shows at once with nothing that starts, resumes or deletes', async () => {
+test('my practice seen before shows at once with nothing that starts or deletes; resuming stays a link', async () => {
   const open = () => renderAt('/my-dialogues', '/my-dialogues', <MyDialoguesPage />)
   mockApi({ 'GET /solo/practice/bank': BANK, 'GET /solo/practice': PRACTICE })
   const first = open()
@@ -86,8 +86,7 @@ test('my practice seen before shows at once with nothing that starts, resumes or
   mockApi({ 'GET /solo/practice/bank': BANK, 'GET /solo/practice': () => new Promise(done => { answer = done }) })
   open()
   expect(await screen.findByRole('heading', { name: '我的那一題' })).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: /接著聊|繼續/ })).toBeNull()
-  expect(screen.getByRole('button', { name: /接著聊|繼續/ })).toBeDisabled()
+  expect(screen.getByRole('link', { name: /接著聊|繼續/ })).toHaveAttribute('href', '/learn/activities/p-1/dialogue')
   expect(screen.getByRole('button', { name: /開始練習/ })).toBeDisabled()
   expect(screen.getByRole('button', { name: /我的那一題/ })).toBeDisabled()
   await act(async () => { answer(PRACTICE) })

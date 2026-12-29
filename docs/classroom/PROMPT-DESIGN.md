@@ -17,7 +17,7 @@
 | other_suggestion | 其他觀點的建議 | 保留 | OtherSuggestionResult | content-authoring |
 | 舊的單人 ladder 對話 | 舊的單人對話 | 隨 solo-dialogue 模組一起刪除 | — | — |
 | solo_tutor | 單人活動的導師 | **改寫**：依敘述對話、輸出 flags、確認統整帶引用、output_locale | SoloTutorTurn | solo-activity |
-| activity_expansion | 敘述 → 立場空間＋追問方向 | **新增** | ActivityExpansion | course-management |
+| activity_expansion | 敘述 → 立場空間＋這一題的理由清單＋追問方向 | **新增** | ActivityExpansion | course-management |
 | stance_classify | 學生的自由文字 → 歸到立場空間的哪一個 | **新增** | StanceClassification | solo-activity |
 | scenario_extension | 學生確認過的立場與理由 → 只改一個條件的下一個情境（第一個情境是老師原文，不經 LLM） | **新增** | ScenarioExtension | solo-activity |
 | final_summary | 多次確認統整 → 思想脈絡 | **新增** | FinalSummary | solo-activity |
@@ -25,6 +25,12 @@
 | radar_dimensions／radar_scoring | 備援路線：LLM 定維度與打分 | **新增** | RadarDimensions／RadarScores | solo-activity |
 | activity_draft | 老師上傳的資料 → 活動名稱與情境（真的有爭議、正反都有力、結尾問選哪邊） | **新增** | ActivityDraftOutput | course-management |
 | activity_research | 資料不夠時用 AI 服務的網路搜尋找可信報導（台灣媒體優先） | **新增** | WebResearch | course-management |
+| student_research_screen | 學生的「查一查」→ 要答案就不查；否則挑搜尋關鍵字與換個說法 | **新增** | ResearchScreen | solo-activity |
+| student_research | 「查一查」用 AI 服務的網路搜尋找可信來源，整理給學生看（不選邊、不代答） | **新增** | WebResearch | solo-activity |
+| student_experts | 「專家怎麼說」：依情境的領域上網找對這個議題發表過看法的人物（哲學問題找哲學家，其他找該領域的知名人物，再找專家或機構），每位附搜尋結果裡的網頁；不寫原話、不硬湊 | **新增** | WebResearch | solo-activity |
+| student_terms | 「名詞解釋」：挑情境裡二到四個專有名詞，各接一句國高中生聽得懂的口語解釋（最多 30 字），每個附搜尋結果裡的網頁；查不到就不放。網址對不上的詞帶 only_term 單獨補搜一次 | **新增** | WebResearch | solo-activity |
+| source_translation | 查一查的來源卡（標題與摘錄）或 AI 自己寫的整理、專家介紹、名詞解釋還是別的語言時，一次忠實翻成學生的語言；專有名詞保留原文 | **新增** | SourceTranslation | solo-activity |
+| term_rewrite | 「名詞解釋」每條解釋用口語白話重說一次、最多 30 字（仍超過時帶 previous 再改一次）；不加原本沒有的意思 | **新增** | TermRewrite | solo-activity |
 
 ## 2. 共用輸入
 - `output_locale`：學生的語言（帳號 locale；訪客在加入時選）。鐵則 L1 加一條「回覆語言＝output_locale」。回覆後檢查語言，不符就重新產生一次（接 `guarded_generate` 的重試）。

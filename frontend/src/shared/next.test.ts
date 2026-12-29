@@ -30,6 +30,11 @@ test('next accepts only same-site paths', () => {
   expect(safeNext('/\uFFFD')).toBe('/')
 })
 
+// 瀏覽器解析網址時會拿掉 Tab 和換行：/<Tab>/host 變成 //host，登入後路由接不住，整頁空白
+test.each(['/\t/evil.example', '/\n/evil.example', '/\r/evil.example', '\t//evil.example', '/learn\n/courses', '/\u0000'])('next with a control character goes home: %j', next => {
+  expect(safeNext(next)).toBe('/')
+})
+
 test('next never sends the user back to the login or verify screens', () => {
   expect(safeNext('/login?next=/x')).toBe('/')
   expect(safeNext('/verify?token=t')).toBe('/')

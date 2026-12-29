@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 // 分組課的頁面先 import：它們帶進的全域樣式要排在外框與課程頁的 CSS 前面，後者才蓋得過。
 // 下面課程頁的 import 照搬來之前的順序排，課程與外框的樣式表之間才會照原本的順序疊。順序由 app/styleOrder.test.ts 守住。
 import {
@@ -7,20 +7,39 @@ import {
   LegacyTeacherCourseRoute,
   LegacyTeacherRoute,
 } from './legacyRoutes'
-import type { components } from '../contract/classroomTypes'
-import { useResource } from '../contract/useResource'
-import { useT } from '../i18n/useT'
 // 元件庫的樣式（CSS Modules，還沒進 @layer，D20）在所有課程頁之前載入一次，頁面傳進去的 className 才蓋得過；順序由 styleOrder.test.ts 守住
 import '../ui'
-import { ComingSoonPage, NotFoundPage } from '../components/ComingSoonPage'
-import { HomePage } from '../features/course/home/HomePage'
-import { JoinActivityPage } from '../features/course/join/JoinActivityPage'
-import { JoinCoursePage } from '../features/course/join/JoinCoursePage'
-import { StudentCoursePage } from '../features/course/learn/StudentCoursePage'
-import { SoloActivityPage } from '../features/solo-activity/SoloActivityPage'
-import { SoloDialoguePage } from '../features/solo-activity/SoloDialoguePage'
-import { TeacherCoursePage } from '../features/course/teach/TeacherCoursePage'
-import { MyDialoguesPage } from '../features/course/practice/MyDialoguesPage'
+import { NotFoundPage } from '../components/ComingSoonPage'
+import '../styles/dialog.css'
+import '../ui/Button/Button.module.css'
+import '../ui/IconButton/IconButton.module.css'
+import '../ui/Field/Field.module.css'
+import '../ui/FormError/FormError.module.css'
+import '../ui/StatusPill/StatusPill.module.css'
+import '../ui/Chip/Chip.module.css'
+import '../ui/CopyButton/CopyButton.module.css'
+import '../ui/PasswordInput/PasswordInput.module.css'
+import '../ui/Select/Select.module.css'
+import '../ui/QrCode/QrCode.module.css'
+import '../ui/BottomNav/BottomNav.module.css'
+import '../ui/RadioCards/RadioCards.module.css'
+import '../ui/VoiceConnectionFields/VoiceConnectionFields.module.css'
+import '../styles/teach.css'
+import '../features/course/scan/ScanButton.module.css'
+import '../styles/home.css'
+import '../styles/join.css'
+import '../components/TranslatedText.module.css'
+import '../styles/learn.css'
+import '../styles/solo.css'
+import '../features/solo-activity/ScenarioWait.module.css'
+import '../features/solo-activity/ScenarioText.module.css'
+import '../features/solo-activity/materials/Materials.module.css'
+import '../styles/menu.css'
+import '../features/course/translations/TranslationsCard.module.css'
+import '../features/course/teach/CourseSettingsPanel.module.css'
+import '../features/course/teach/CourseStudentsPanel.module.css'
+import '../styles/teacher-live.css'
+import '../features/course/practice/MyDialogues.module.css'
 // 以下重型教師頁改為動態載入，但保留全域樣式表的靜態 import 順序，確保與 styleOrder.test.ts 一致。
 import '../styles/teacher-analysis.css'
 import '../styles/teacher-transcript.css'
@@ -35,13 +54,36 @@ import { AppShell } from './AppShell'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 import { LoadingScreen, RequireAuth } from '../features/auth/RequireAuth'
 import { DemoSurface } from './DemoSurface'
+import { nextParam } from '../shared/next'
+import { HomePage } from './homePage'
 import { RoleGate } from './RoleGate'
 // 後台用 src/ui 元件：要在 import '../ui' 與課程頁之後（styleOrder.test.ts）
 import { AdminGate } from '../features/admin/AdminGate'
 import { GroupModeGate } from '../shared/GroupModeGate'
 import { NotificationsProvider } from '../features/notifications/NotificationsProvider'
 
-// 非首屏與重型頁面採 React.lazy 拆包，縮減初始 JS bundle。
+// 登入頁用不到的頁面採 React.lazy 拆包，縮減初始 JS bundle；樣式表仍在上面靜態 import（順序不變），登入後由 preloadPages.ts 先下載。
+const JoinActivityPage = lazy(() =>
+  import('../features/course/join/JoinActivityPage').then(m => ({ default: m.JoinActivityPage })),
+)
+const JoinCoursePage = lazy(() =>
+  import('../features/course/join/JoinCoursePage').then(m => ({ default: m.JoinCoursePage })),
+)
+const StudentCoursePage = lazy(() =>
+  import('../features/course/learn/StudentCoursePage').then(m => ({ default: m.StudentCoursePage })),
+)
+const SoloActivityPage = lazy(() =>
+  import('../features/solo-activity/SoloActivityPage').then(m => ({ default: m.SoloActivityPage })),
+)
+const SoloDialoguePage = lazy(() =>
+  import('../features/solo-activity/SoloDialoguePage').then(m => ({ default: m.SoloDialoguePage })),
+)
+const TeacherCoursePage = lazy(() =>
+  import('../features/course/teach/TeacherCoursePage').then(m => ({ default: m.TeacherCoursePage })),
+)
+const MyDialoguesPage = lazy(() =>
+  import('../features/course/practice/MyDialoguesPage').then(m => ({ default: m.MyDialoguesPage })),
+)
 const ActivityFormModal = lazy(() =>
   import('../features/authoring/activity-form/ActivityFormModal').then(m => ({ default: m.ActivityFormModal })),
 )
@@ -95,11 +137,11 @@ const AccountSubpage = lazy(() =>
 const NotificationsPage = lazy(() =>
   import('../features/notifications/NotificationsPage').then(m => ({ default: m.NotificationsPage })),
 )
-const MinePage = lazy(() =>
-  import('../features/course/bank/MinePage').then(m => ({ default: m.MinePage })),
+const BankPage = lazy(() =>
+  import('../features/course/bank/BankPage').then(m => ({ default: m.BankPage })),
 )
-const StorePage = lazy(() =>
-  import('../features/course/bank/StorePage').then(m => ({ default: m.StorePage })),
+const BankIndexRedirect = lazy(() =>
+  import('../features/course/bank/BankPage').then(m => ({ default: m.BankIndexRedirect })),
 )
 const TrialPage = lazy(() =>
   import('../features/course/bank/TrialPage').then(m => ({ default: m.TrialPage })),
@@ -111,7 +153,11 @@ const TrialPage = lazy(() =>
 function legacyRedirect(pathname: string, search: string): string | null {
   const params = new URLSearchParams(search)
   const verify = params.get('verify_token')
-  if (verify) return '/verify?token=' + encodeURIComponent(verify)
+  if (verify) {
+    // 驗證信記著學生註冊前要去的地方（掃的活動、課程邀請）
+    const next = nextParam(params.get('next') ?? '')
+    return '/verify?token=' + encodeURIComponent(verify) + (next && '&' + next)
+  }
   const reset = params.get('reset_token')
   if (reset) return '/login?mode=reset&token=' + encodeURIComponent(reset)
   const view = params.get('view')
@@ -124,29 +170,13 @@ function legacyRedirect(pathname: string, search: string): string | null {
   return null
 }
 
-type PlaceholderKind = 'account' | 'activity' | 'live' | 'analysis' | 'aiAnalysis'
-
-
-// 教師端的佔位頁回到所屬課程；活動頁要先查活動才知道課程，查不到就回「我的授課」
-function TeachPlaceholder({ kind }: { kind: PlaceholderKind }) {
-  const { t } = useT('common')
-  const { courseId, activityId } = useParams()
-  const activity = useResource<components['schemas']['ActivityTeacherView']>(activityId ? `/activities/${activityId}` : null)
-  const owner = courseId ?? activity.data?.course_id
-  return <ComingSoonPage
-    body={t(`comingSoon.${kind}`)}
-    backTo={owner ? `/teach/courses/${owner}` : '/?tab=teach'}
-    backLabel={t('comingSoon.toCourse')}
-  />
-}
-
 export function AppRoutes() {
   const { pathname, search } = useLocation()
   const redirect = legacyRedirect(pathname, search)
   if (redirect) return <Navigate to={redirect} replace />
   // 外框（AppShell）裡的按需載入頁面由外框自己的 Suspense 接住，載入中只蓋內容區、側欄不消失；
   // 這一層只會接到不在外框裡的全螢幕頁面（/scan、投影、試答、分組教室、示範頁）。
-  // 不靠 v7_startTransition 保留舊畫面：原因見 routerFuture.ts。
+  // 不靠 startTransition 保留舊畫面：原因見 routerOptions.ts。
   return <NotificationsProvider><ChunkErrorBoundary resetKey={pathname}><Suspense fallback={<LoadingScreen />}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/verify" element={<VerifyPage />} />
@@ -225,10 +255,10 @@ export function AppRoutes() {
           <Route path="/teach/activities/:activityId" element={<TeacherLivePage />} />
           <Route path="/teach/activities/:activityId/students/:enrollmentId" element={<TeacherTranscriptPage />} />
           <Route path="/teach/activities/:activityId/analysis" element={<TeacherAnalysisPage />} />
-          <Route path="/teach/activities/:activityId/analysis/ai" element={<TeachPlaceholder kind="aiAnalysis" />} />
           <Route path="/teach/ai-settings" element={<AIConnectionPage />} />
-          <Route path="/teach/bank/mine" element={<MinePage />} />
-          <Route path="/teach/bank/store" element={<StorePage />} />
+          {/* 題庫一頁兩個分頁（mine、store）；/teach/bank 照「有自己的題目先開我的題目，沒有先開商店」轉過去 */}
+          <Route path="/teach/bank" element={<BankIndexRedirect />} />
+          <Route path="/teach/bank/:tab" element={<BankPage />} />
         </Route>
         <Route element={<TeacherDesktopOnly />}>
           {/* 舊教師頁：多人課程首頁與課程頁要多人模式（P8）；個人題庫、題庫商店、AI 連線設定的 ?view= 已由 legacyRedirect 轉走 */}

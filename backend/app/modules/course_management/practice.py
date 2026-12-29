@@ -16,11 +16,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.modules.course_management import activities
+from app.modules.course_management import activities, bank_stances
 from app.modules.course_management.codes import new_code
-from app.modules.course_management.contracts import ActivityDraft
+from app.modules.course_management.contracts import ActivityDraft, Scenario
 from app.modules.course_management.repositories import Activity, Course, Enrollment
 from app.modules.identity_access.repositories import Account
+from app.modules.llm_runtime.contracts import ActivityExpansion
+from app.modules.llm_runtime.service import translation
 from app.modules.platform.env import env_int, env_str
 from app.modules.platform.errors import DomainError
 from app.modules.identity_access.service import display_name
@@ -30,17 +32,52 @@ BANK_PATH = Path(__file__).with_name("practice_bank.yaml")
 Category = Literal["life", "honesty", "self", "tech"]
 
 
+class BankText(BaseModel):
+    """One topic in one language, with the same limits as a teacher's question."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True, strict=True)
+
+    title: str = Field(min_length=1, max_length=40)
+    body: Scenario
+
+
+class BankTranslations(BaseModel):
+    """Every language but zh-Hant, which is the item's own title and body. All are required."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    zh_hans: BankText = Field(alias="zh-Hans")
+    en: BankText
+    es: BankText
+
+
 class BankItem(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True, strict=True)
 
     id: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
     title: str = Field(min_length=1, max_length=40)
-    body: str = Field(min_length=1, max_length=300)
+    body: Scenario
     category: Category
     recommended: bool
+    translations: BankTranslations
+
+    def text(self, locale: str | None) -> BankText:
+        """The topic in the account's language; zh-Hant for no or an unknown language."""
+        translated = {
+            "zh-Hans": self.translations.zh_hans,
+            "en": self.translations.en,
+            "es": self.translations.es,
+        }
+        return translated.get(locale or "") or BankText(title=self.title, body=self.body)
+
+    def bodies(self) -> set[str]:
+        """The scenario in every language."""
+        t = self.translations
+        return {self.body, t.zh_hans.body, t.en.body, t.es.body}
 
 
 _bank: tuple[BankItem, ...] = ()
+_expansions: bank_stances.BankExpansions = {}
 
 
 def load_bank(path: Path | None = None) -> tuple[BankItem, ...]:
@@ -62,9 +99,12 @@ def load_bank(path: Path | None = None) -> tuple[BankItem, ...]:
 
 
 def install_bank(path: Path | None = None) -> None:
-    """Called once at startup; keeps the validated bank for the request handlers."""
-    global _bank
-    _bank = load_bank(path)
+    """Called once at startup; keeps the validated bank, with every topic's stances and reasons,
+    for the request handlers."""
+    global _bank, _expansions
+    items = load_bank(path)
+    _expansions = bank_stances.load([item.id for item in items])
+    _bank = items
 
 
 def bank() -> tuple[BankItem, ...]:
@@ -73,6 +113,23 @@ def bank() -> tuple[BankItem, ...]:
 
 def bank_item(item_id: str) -> BankItem | None:
     return next((item for item in _bank if item.id == item_id), None)
+
+
+def bank_match(title: str, scenario: str) -> tuple[BankItem, str] | None:
+    """The topic this question is, word for word in one language, and that language."""
+    asked = (title.strip(), scenario.strip())
+    for item in _bank:
+        for locale in translation.LOCALES:
+            text = item.text(locale)
+            if (text.title, text.body) == asked:
+                return item, locale
+    return None
+
+
+def bank_expansion(item: BankItem, locale: str | None) -> ActivityExpansion:
+    """The topic's stances and reasons in this language; zh-Hant for no or an unknown one."""
+    written = _expansions[item.id]
+    return written.get(locale or "") or written["zh-Hant"]
 
 
 # 系統帳號：擁有所有私人課程。`@` 不符合註冊的使用者名稱規則，沒人註冊得到；沒有 email 和密碼，
@@ -221,9 +278,22 @@ def lock_practice_course(db: Session, course: Course) -> None:
     db.scalar(select(Course).where(Course.id == course.id).with_for_update())
 
 
-def create_practice_activity(db: Session, course: Course, item: BankItem, at: float) -> Activity:
-    """Create and publish one activity within the caller's private course lock."""
-    return create_private_activity(db, course, item.title, item.body, at, bank_item_id=item.id)
+def create_practice_activity(
+    db: Session, course: Course, item: BankItem, locale: str | None, at: float
+) -> Activity:
+    """Create and publish one activity within the caller's private course lock, in the language
+    the student reads now, with the topic's stances and reasons in that language, so the tutor
+    tags the dialogue as in a course. It keeps that text when the student changes language later."""
+    text = item.text(locale)
+    return create_private_activity(
+        db,
+        course,
+        text.title,
+        text.body,
+        at,
+        bank_item_id=item.id,
+        expansion=bank_expansion(item, locale),
+    )
 
 
 def create_private_activity(
@@ -234,12 +304,15 @@ def create_private_activity(
     at: float,
     *,
     bank_item_id: str | None = None,
+    expansion: ActivityExpansion | None = None,
 ) -> Activity:
     """A published activity with no end in a private course, written from this text."""
     draft = ActivityDraft(title=title, scenario=scenario, starts_at=at, ends_at=PRACTICE_ENDS_AT)
     activity = activities.create_draft(db, course, draft)
     activity.bank_item_id = bank_item_id
     activity.created_at = at
+    if expansion is not None:
+        activities.set_expansion(db, activity, expansion, at)
     activities.publish(db, activity, at)
     return activity
 
@@ -254,11 +327,14 @@ def practice_activities(db: Session, course: Course | None) -> list[Activity]:
     )
 
 
-def display_title(item: BankItem | None, stored_text: str) -> str:
-    """The topic's short title; for a topic since removed from the bank, the first 20 characters
-    of what the activity stored."""
+def display_title(item: BankItem | None, stored_title: str, scenario: str) -> str:
+    """The title the dialogue was started with, in its language. Older activities stored the whole
+    scenario as their title: those show the topic's short title or, for a topic since removed from
+    the bank, the first 20 characters."""
+    if stored_title != scenario:
+        return stored_title
     if item is not None:
         return item.title
-    if len(stored_text) <= FALLBACK_TITLE_LENGTH:
-        return stored_text
-    return stored_text[:FALLBACK_TITLE_LENGTH] + "…"
+    if len(stored_title) <= FALLBACK_TITLE_LENGTH:
+        return stored_title
+    return stored_title[:FALLBACK_TITLE_LENGTH] + "…"

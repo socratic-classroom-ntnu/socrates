@@ -18,7 +18,7 @@ test('on desktop the conversation column scrolls as one once the final review ca
   // 對話紀錄不再自己捲，跟卡片一起由對話欄捲
   expect(desktop).toContain('.solo-conversation:has(> .solo-viewpoint) > .solo-timeline { flex: none; overflow: visible; }')
   // 對話欄仍限一個畫面高，整頁不會被撐長
-  expect(css).toContain('.solo-conversation { display: flex; min-width: 0; max-height: calc(100vh - 72px);')
+  expect(css).toContain('.solo-conversation { display: flex; min-width: 0; max-height: calc(100vh - 60px);')
 })
 
 // 767～768px 之間（縮放、小數 DPR）min-width: 768px 和 max-width: 767px 都不成立，整頁又被撐長。
@@ -49,4 +49,17 @@ test('the bottom of the column leaves room for the feedback button when there is
 test('the root element is painted in the dialogue paper colour, not only the body', () => {
   expect(css).toContain('html:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }')
   expect(css).toContain('body:has(.solo-dialogue) { background: var(--ui-classroom-paper-bg); }')
+})
+
+// 手機的按鈕原本貼在畫面底部，統整比一個畫面長，內容被蓋到只剩半行標題。
+test('on a phone the final card buttons follow its content instead of covering it', () => {
+  expect(css.slice(phoneStart)).toContain('.solo-final .solo-viewpoint__actions { position: static; }')
+})
+
+// 同一句說明會出現在淺色卡片和深綠的整理列；整理列上用深字會跟底色一樣，完全看不見。
+test('the note that no next scenario could be written is light on the dark bar', () => {
+  const colours = [...css.matchAll(/([^{}]*)\{([^}]*)\}/g)]
+    .filter(([, selector]) => selector.split(',').some(one => one.trim() === '.solo-review .solo-final__note'))
+    .flatMap(([, , body]) => body.match(/(?<![-\w])color: [^;]+/g) ?? [])
+  expect(colours.at(-1)).toBe('color: var(--ui-color-on-dark-soft)')
 })

@@ -30,6 +30,16 @@
   min-height: 46px;
 }
 
+/* 300px 的側欄放兩個西文分頁：間距收窄，各自一行 */
+.tabs:is(:lang(en), :lang(es)) {
+  gap: 12px;
+  padding: 0 10px;
+}
+
+.tabs:is(:lang(en), :lang(es)) > [role='tab'] {
+  white-space: nowrap;
+}
+
 .body {
   display: flex;
   flex: 1;
@@ -100,6 +110,8 @@
 
 .cardFoot {
   display: flex;
+  /* 分類和「使用這題」放不下一行時，按鈕整顆換到下一行靠右 */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -111,8 +123,21 @@
   font-size: 12px;
 }
 
+/* 老師自己的題目：在分類的位置放「我的題目」小標（跟題庫頁的來源標籤同色），跟商店題分得出來 */
+.mineTag {
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 /* 「使用這題」：主色外框、30 高（Figma 4-2；Figma 裡字沒有上下置中，這裡置中） */
 .use {
+  margin-left: auto;
+  white-space: nowrap;
   min-height: 30px;
   padding: 0 11px;
   border-color: var(--ui-color-primary);

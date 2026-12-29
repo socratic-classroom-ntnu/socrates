@@ -96,3 +96,24 @@ test('size="wide" widens the panel; the default size stays narrow', () => {
   render(<Dialog title="窄" onClose={() => {}}><p>內容</p></Dialog>)
   expect(screen.getByRole('dialog')).not.toHaveClass('dialog__panel--wide')
 })
+
+// A real browser moves the focus to <body> when the dimmed page is pressed, unless the press is prevented.
+test('pressing the backdrop of a dialog that stays open keeps the focus inside', () => {
+  render(<Dialog title="準備中" locked onClose={jest.fn()}><button disabled>準備中…</button></Dialog>)
+  const backdrop = screen.getByRole('dialog').parentElement as HTMLElement
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  expect(document.body).toHaveFocus()
+  // fireEvent returns false when the default was prevented
+  expect(fireEvent.mouseDown(backdrop)).toBe(false)
+  expect(screen.getByRole('dialog')).toHaveFocus()
+})
+
+test('pressing the backdrop leaves the focus on the field being filled in', () => {
+  openDialog({ closeOnBackdrop: false })
+  const field = screen.getByRole('textbox', { name: '欄位' })
+  field.focus()
+  expect(fireEvent.mouseDown(screen.getByRole('dialog').parentElement as HTMLElement)).toBe(false)
+  expect(field).toHaveFocus()
+  // Inside the panel the press does what it always did
+  expect(fireEvent.mouseDown(field)).toBe(true)
+})

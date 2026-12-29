@@ -6,13 +6,13 @@ import {
   type AIConnectionInput, type AIConnectionModelsInput, type AIConnectionView,
 } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { Button, describedBy, Field, FieldError, FieldHint, iconButtonClass, PasswordInput, Select } from '../../ui'
+import { Button, defaultEffort, describedBy, effortAdjustable, Field, FieldError, FieldHint, iconButtonClass, PasswordInput, Select, type Effort } from '../../ui'
 import styles from './AIConnection.module.css'
 import { ADAPTERS, COMPATIBLE, FIELD_OF, useFailureText, useServiceName, type FieldName } from './aiConnectionServices'
 import { ConnectionAlert } from './ConnectionAlert'
 import { ConnectionModelPicker, type ModelList } from './ConnectionModelPicker'
 
-type Form = { adapter: string; model: string; apiKey: string; baseUrl: string }
+type Form = { adapter: string; model: string; apiKey: string; baseUrl: string; effort: Effort }
 type Failure = { code: string; message: string }
 /** What the page shows around the form: the top error (A10、A12), the side card, 「測試中」. */
 export type FormState = { adapter: string; failure: Failure | null; busy: boolean; dirty: boolean }
@@ -24,7 +24,7 @@ const LIST_DELAY_MS = 500
 
 /** A blank key stays out of the request: the backend keeps the saved key. No name: the backend names it after the service. */
 function bodyOf(form: Form): AIConnectionInput {
-  const body: AIConnectionInput = { adapter: form.adapter, model: form.model.trim() }
+  const body: AIConnectionInput = { adapter: form.adapter, model: form.model.trim(), effort: form.effort }
   if (form.apiKey.trim()) body.api_key = form.apiKey.trim()
   if (form.adapter === COMPATIBLE) body.base_url = form.baseUrl.trim()
   return body
@@ -40,8 +40,8 @@ const sameAddress = (typed: string, saved: string | null) => typed.trim().replac
 /** 更換時從目前的設定開始（比照後台系統 AI）：服務、模型、網址帶入，金鑰不回傳所以留空（Fizzy 12/06）。 */
 function formOf(own: AIConnectionView['own']): Form {
   return own
-    ? { adapter: own.adapter, model: own.model, apiKey: '', baseUrl: own.adapter === COMPATIBLE ? own.base_url ?? '' : '' }
-    : { adapter: '', model: '', apiKey: '', baseUrl: '' }
+    ? { adapter: own.adapter, model: own.model, apiKey: '', baseUrl: own.adapter === COMPATIBLE ? own.base_url ?? '' : '', effort: own.effort }
+    : { adapter: '', model: '', apiKey: '', baseUrl: '', effort: defaultEffort }
 }
 
 /**
@@ -95,7 +95,7 @@ export function AIConnectionForm({ view, onApplied, onDeleted, onCancel, onState
       listAIConnectionModels(JSON.parse(source) as AIConnectionModelsInput)
         .then(found => { if (mine === listRequest.current) setList({ state: 'ready', models: found.models }) })
         .catch((problem: unknown) => {
-          if (mine === listRequest.current) setList({ state: 'failed', message: failureText(problem).message })
+          if (mine === listRequest.current) setList({ state: 'failed', ...failureText(problem) })
         })
     }, form.apiKey.trim() ? LIST_DELAY_MS : 0)
     return () => clearTimeout(timer)
@@ -172,8 +172,11 @@ export function AIConnectionForm({ view, onApplied, onDeleted, onCancel, onState
     void apply()
   }
 
+  // A key the service turns away already fails the model list, before 測試 can be pressed (it needs a
+  // model): said on the key field, not only inside the model menu.
+  const refusedKey = list.state === 'failed' && FIELD_OF[list.code ?? ''] === 'apiKey' ? list.message : null
   const fieldWithError = failure ? FIELD_OF[failure.code] : undefined
-  const errorOn = (name: FieldName) => (fieldWithError === name ? failure?.message ?? '' : null)
+  const errorOn = (name: FieldName) => (fieldWithError === name ? failure?.message ?? '' : name === 'apiKey' ? refusedKey : null)
   // A02：沒選服務時提醒步驟；留空可沿用已存的金鑰時說一聲（A04–A07）；失敗時說這把金鑰還沒存（A10、A12）。
   const keyHint = errorOn('apiKey') ? null
     : failure ? (form.apiKey.trim() ? t('aiSettings.keyNotSaved') : null)
@@ -230,6 +233,11 @@ export function AIConnectionForm({ view, onApplied, onDeleted, onCancel, onState
             service={form.adapter ? service : ''}
             disabled={!canList}
             invalid={Boolean(errorOn('model'))}
+            effort={{
+              value: form.effort,
+              adjustable: effortAdjustable(form.adapter, form.model, list.state === 'ready' ? list.models : [], own),
+              onChange: effort => edit('effort', effort),
+            }}
             describedBy={describedBy(errorOn('model') && 'ai-model-error', hasSource && !canList && 'ai-model-hint')}
             onChange={modelId => edit('model', modelId)}
           />

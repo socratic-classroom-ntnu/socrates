@@ -205,6 +205,7 @@ def test_activity_notifications_follow_current_schedule_and_enrollment(client):
         activity_ids = {name: row.id for name, row in activities.items()}
     rows = notifications(client)
     assert {item["activity_name"] for item in rows.values()} == {"open", "ended", "starts-at-join"}
+    assert [item["activity_name"] for item in rows.values() if item["ended"]] == ["ended"]
     assert all(item["course_name"] == "Ethics" and not item["pop_up"] for item in rows.values())
     mark(client, "activity:" + activity_ids["ended"])
     assert notifications(client)["activity:" + activity_ids["ended"]]["read"]

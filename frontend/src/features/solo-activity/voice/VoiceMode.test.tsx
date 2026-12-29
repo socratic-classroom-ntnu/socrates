@@ -59,9 +59,9 @@ const base = {
   revising: false, rejected_summary: null, notice: null, available_actions: ['send_message'], voice_available: true,
 } as unknown as SoloAttemptView
 
-function renderVoice(view: SoloAttemptView, voiceOn = true, onView = jest.fn(), slot: HTMLElement | null = null) {
+function renderVoice(view: SoloAttemptView, voiceOn = true, onView = jest.fn(), slot: HTMLElement | null = null, practice = false) {
   render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: voiceOn }}>
-    <VoiceMode view={view} onView={onView} slot={slot} composer={() => <textarea aria-label="打字回答" />} />
+    <VoiceMode view={view} onView={onView} slot={slot} practice={practice} composer={() => <textarea aria-label="打字回答" />} />
   </PublicConfigProvider>)
   return onView
 }
@@ -145,6 +145,28 @@ describe('左欄常駐的蘇格拉底卡（Figma V01、V06）', () => {
     fireEvent.click(screen.getByRole('button', { name: '切換回文字模式' }))
     expect(screen.queryByRole('region', { name: '語音模式' })).toBeNull()
     expect(screen.getByRole('button', { name: '開始語音模式' })).toBeInTheDocument()
+  })
+
+  it('手機的「老師的資料／查一查」：打字時在輸入框裡，語音開著時在狀態列裡', async () => {
+    render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <VoiceMode view={base} onView={jest.fn()} dock={<div data-testid="dock" />}
+        composer={() => <section aria-label="打字回答"><div data-testid="dock" /></section>} />
+    </PublicConfigProvider>)
+    expect(screen.getAllByTestId('dock')).toHaveLength(1)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    expect(screen.getAllByTestId('dock')).toHaveLength(1)
+    expect(screen.getByTestId('dock').closest('.solo-composer--voice')).not.toBeNull()
+  })
+
+  it('手機的確認想法：狀態列排在頁面給的位置，不留在對話捲動區裡蓋住卡片的按鈕', async () => {
+    const barSlot = document.body.appendChild(document.createElement('div'))
+    render(<PublicConfigProvider initial={{ group_mode: true, voice_mode: true }}>
+      <VoiceMode view={base} onView={jest.fn()} barSlot={barSlot} />
+    </PublicConfigProvider>)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
+    expect(barSlot).toContainElement(screen.getByRole('button', { name: '切換回文字模式' }))
+    expect(document.querySelectorAll('.solo-composer--voice')).toHaveLength(1)
+    barSlot.remove()
   })
 
   it('還沒開始時點「全螢幕」，直接開始並進入全螢幕', async () => {
@@ -729,9 +751,35 @@ describe('全螢幕退出後，待命卡只出現在左欄', () => {
   })
 })
 
-describe('同頁能否再開啟語音', () => {
-  async function firstStart() {
+describe('語音停止的原因用讀者的語言', () => {
+  const REASONS = ['done', 'capped', 'ended', 'quota', 'disabled', 'idle', 'error', 'unavailable', 'practice_quota']
+  const START = { 'zh-Hant': '全螢幕', 'zh-Hans': '全屏', en: 'Full screen', es: 'Pantalla completa' } as const
+
+  async function stopped(locale: keyof typeof START, reason: string) {
+    applyLocale(locale)
     renderVoice(base)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: START[locale] })) })
+    act(() => { FakeSocket.last!.receive({ type: 'to_typing', reason, text: '後端的中文' }) })
+    return screen.getByRole('status').textContent!
+  }
+  afterEach(() => { applyLocale('zh-Hant') })
+
+  it.each((Object.keys(START) as (keyof typeof START)[]).flatMap(locale => REASONS.map(reason => [locale, reason] as const)))(
+    '%s：%s', async (locale, reason) => {
+      const said = await stopped(locale, reason)
+      expect(said).not.toContain('後端的中文')
+      expect(said).not.toContain('voice.')
+      expect(/[\u3400-\u9fff]/.test(said)).toBe(locale.startsWith('zh'))
+    })
+
+  it('不認得的原因才用後端的文字', async () => {
+    expect(await stopped('en', 'something_new')).toContain('後端的中文')
+  })
+})
+
+describe('同頁能否再開啟語音', () => {
+  async function firstStart(practice = false) {
+    renderVoice(base, true, jest.fn(), null, practice)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '全螢幕' })) })
     return FakeSocket.last!
   }
@@ -742,10 +790,19 @@ describe('同頁能否再開啟語音', () => {
       socket.receive({ type: 'to_typing', reason, text: '請改用文字' })
       socket.onclose?.({ code: 4403 } as CloseEvent)
     })
-    expect(screen.getByRole('status')).toHaveTextContent(reason === 'unavailable' ? '這筆練習已無法使用' : '請改用文字')
+    expect(screen.getByRole('status')).toHaveTextContent({ disabled: '語音模式已關閉', quota: '今天的語音時間用完了', unavailable: '這段對話已無法使用' }[reason]!)
     expect(screen.queryByRole('button', { name: '開始語音模式' })).toBeNull()
     expect(document.querySelector('.solo-voice')).toBeNull()
     expect(screen.getByRole('textbox')).toBeEnabled()
+  })
+
+  it('自己的練習不能用時，說的是練習', async () => {
+    const socket = await firstStart(true)
+    act(() => {
+      socket.receive({ type: 'to_typing', reason: 'unavailable', text: '請改用文字' })
+      socket.onclose?.({ code: 4403 } as CloseEvent)
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('這筆練習已無法使用')
   })
 
   it('只收到拒絕碼 4403 也收起入口', async () => {
@@ -769,7 +826,7 @@ describe('同頁能否再開啟語音', () => {
   it.each(['idle', 'error'])('%s 仍可重新開始', async reason => {
     const socket = await firstStart()
     act(() => { socket.receive({ type: 'to_typing', reason, text: '稍後再試' }) })
-    expect(screen.getByRole('status')).toHaveTextContent('稍後再試')
+    expect(screen.getByRole('status')).toHaveTextContent(reason === 'idle' ? '一段時間沒有聽到你說話' : '語音服務暫時無法使用')
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '開始語音模式' })) })
     expect(FakeSocket.last).not.toBe(socket)
   })
@@ -820,7 +877,7 @@ describe('傳給輸入框的語音入口', () => {
     expect(screen.queryByText('輸入框入口')).toBeNull()
     act(() => { FakeSocket.last!.receive({ type: 'to_typing', reason: 'quota', text: '額度用完' }) })
     expect(screen.getByRole('textbox', { name: '只打字' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('額度用完')
+    expect(screen.getByRole('status')).toHaveTextContent('今天的語音時間用完了')
   })
 })
 
@@ -1355,7 +1412,7 @@ describe('語音連線中的麥克風失效', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('蘇格拉底說話中')
     act(() => { jest.advanceTimersByTime(100) })
     expectTyping()
-    expect(screen.getByRole('status')).toHaveTextContent('已暫停語音')
+    expect(screen.getByRole('status')).toHaveTextContent('一段時間沒有聽到你說話')
     expect(track.stop).toHaveBeenCalledTimes(1)
   })
 

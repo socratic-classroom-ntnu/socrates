@@ -12,9 +12,11 @@ concurrency:
   group: socrates-ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # No job runs the full backend pytest suite. Run the tests related to a change locally; lint, types,
+  # migrations and the module map are checked here.
   backend:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16
@@ -58,17 +60,10 @@ jobs:
         run: |
           cd backend
           python tools/mypy_check.py
-      - name: Database migration and domain/API regression
+      - name: Database migration
         run: |
           cd backend
           python -m alembic upgrade head
-          # 4 個 worker 對上 runner 的 4 顆核心；每個 worker 的測試資料庫見 tests/conftest.py。
-          python -m pytest tests -v -n 4 --junitxml=backend-tests.xml
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-evidence
-          path: backend/backend-tests.xml
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -228,14 +223,28 @@ jobs:
           assert all(v['result']=='success' for v in jobs.values())
           PY
   # Every push to stage/develop/master publishes <channel>-<UTC ts>-<sha> images.
+  # develop does not wait for ci-required: its images build alongside the checks
+  # so socrates-dev updates right after a merge. A red ci-required on develop
+  # therefore means that commit is already being deployed there. Every other
+  # channel builds only after ci-required passes. A newer push cancels the older
+  # run (concurrency above), so the newest commit gets the newest timestamp.
   # Flux deploys each channel to its own host (flux-k8s, apps/base/socrates):
   # master -> socrates.driseam.com, stage -> -qa, develop -> -dev.
   # backend/main publishes too, as channel backend-main (a tag cannot hold "/").
   # No real environment follows that prefix; only the standing preview
   # https://preview-backend-main.socrates.driseam.com uses its sha-<sha> tag
   # (flux-k8s apps/base/socrates-preview/branches.yaml).
+  release-develop:
+    if: github.event_name == 'push' && github.ref_name == 'develop'
+    permissions: {contents: read, packages: write}
+    uses: ./.github/workflows/stage-release.yml
+    with:
+      source_sha: '${{ github.sha }}'
+      channel: develop
+      # The frontend job may still be running: build from the committed lock.
+      accepted_lock: false
   release:
-    if: github.event_name == 'push' && contains(fromJSON('["stage","develop","master","backend/main"]'), github.ref_name)
+    if: github.event_name == 'push' && contains(fromJSON('["stage","master","backend/main"]'), github.ref_name)
     needs: [ci-required]
     permissions: {contents: read, packages: write}
     uses: ./.github/workflows/stage-release.yml

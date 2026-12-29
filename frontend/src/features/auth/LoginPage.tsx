@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../contract/classroomClient'
-import type { components } from '../../contract/classroomTypes'
 import { useAuth } from './AuthContext'
 import { useIsPhone } from '../../shared/useIsPhone'
+import { useFeatures } from '../../shared/publicConfig'
 import { joinTarget, safeNext } from '../../shared/next'
 import { JoinLayout } from './JoinLayout'
 import { errorCode, errorMessage } from '../../i18n/errors'
@@ -17,7 +17,6 @@ type Mode = 'login' | 'register' | 'forgot' | 'reset'
 type Note = { key: string } | { error: unknown } | null
 // 欄位錯誤存「描述」而不是句子：切換語言時會用新語言重新顯示
 type FieldIssue = Problem | { field: RegisterField; code: string }
-type DemoLogin = components['schemas']['DemoLoginView']
 
 const TAKEN: Record<string, Field> = { USERNAME_TAKEN: 'username', EMAIL_TAKEN: 'email' }
 const LINKS: Record<Mode, Mode[]> = {
@@ -33,7 +32,9 @@ function modeOf(params: URLSearchParams): Mode {
   return raw === 'register' || raw === 'forgot' ? raw : 'login'
 }
 
-export function LoginPage() {
+/** `onShown`／`onSubmitLogin`：路由層用來先下載登入後的第一頁。 */
+export function LoginPage({ onShown, onSubmitLogin }: { onShown?(): void; onSubmitLogin?(): void } = {}) {
+  useEffect(() => { onShown?.() }, [])
   const { t } = useT('auth')
   const { account, refresh, signIn } = useAuth()
   const [params, setParams] = useSearchParams()
@@ -58,7 +59,8 @@ export function LoginPage() {
   const { courseName, guestAllowed, restricted } = usePublicPreview(join)
   // Guests switched off: the name page found out at submit (closed), or the preview says so up front (restricted).
   const closed = params.get('closed') === '1'
-  const demo = useDemoLogin()
+  // 後端的 demo_login；沒有或讀不到都當作沒有
+  const { demoLogin: demo } = useFeatures()
 
   // 登入或註冊成功後 account 出現：已驗證回原網址，未驗證先到驗證頁（驗證完再回原網址）
   if (account && mode !== 'reset') {
@@ -96,6 +98,8 @@ export function LoginPage() {
     setBusy(true)
     try {
       if (mode === 'login') {
+        // 趁登入請求在路上先執行首頁的程式，登入完直接畫出來
+        onSubmitLogin?.()
         signIn(await api('/auth/login', 'POST', { login: name, password }))
       } else if (mode === 'register') {
         const missingRole = studentOnly ? null : roleProblem(role)
@@ -104,6 +108,8 @@ export function LoginPage() {
         setIssues({})
         signIn(await api('/auth/register', 'POST', {
           username: name, email: email.trim(), password, account_role: studentOnly ? 'student' : role,
+          // 學生驗證完直接到原本要去的活動或課程，在別的瀏覽器打開信也一樣
+          ...((studentOnly || role === 'student') && next !== '/' && { next }),
         }))
       } else if (mode === 'forgot') {
         await api('/auth/forgot-password', 'POST', { email })
@@ -289,9 +295,7 @@ export function LoginPage() {
   return <AuthLayout>
     <main className="auth-main">
       <section className="auth-board" aria-label={t('common:brand')}>
-        <span className="auth-board__eyebrow"><span className="auth-board__seal" aria-hidden="true">問</span>{t('hero.eyebrow')}</span>
         <p className="auth-board__tagline">{t('hero.tagline')}</p>
-        <p className="auth-board__sub">{t('hero.sub')}</p>
       </section>
       <form className="auth-card" noValidate={mode === 'register'} onSubmit={event => void submit(event)}>
         <Screws />
@@ -316,17 +320,4 @@ function PersonIcon({ role }: { role: AccountRole }) {
   return <svg className={`auth-role__icon auth-role__icon--${role}`} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <circle cx="12" cy="7.5" r="3.5" /><path d="M4.5 21a7.5 7.5 0 0 1 15 0" />
   </svg>
-}
-
-/** 後端 /public-config 的 demo_login；沒有或讀不到都當作沒有。 */
-function useDemoLogin(): DemoLogin | null {
-  const [demo, setDemo] = useState<DemoLogin | null>(null)
-  useEffect(() => {
-    let live = true
-    Promise.resolve(api('/public-config'))
-      .then((config: { demo_login?: DemoLogin | null } | undefined) => { if (live) setDemo(config?.demo_login ?? null) })
-      .catch(() => {})
-    return () => { live = false }
-  }, [])
-  return demo
 }

@@ -4,7 +4,9 @@ export default {
     afternoon: '午安，{{name}}',
     evening: '晚安，{{name}}',
   },
-  learn: { title: '我學的課', count: '{{count}} 門' },
+  learn: { title: '我的課程' },
+  courseDeleted: '已刪除課程「{{name}}」。',
+  dialogueGone: '這段對話已經不能使用，可能是老師刪除了課程或活動。',
   join: {
     label: '課程代碼',
     placeholder: '輸入 8 碼課程代碼',
@@ -64,7 +66,6 @@ export default {
     learnPractice: '也可以先到「我的練習」練習。',
     toPractice: '去我的練習',
     teachTitle: '還沒有任何課程',
-    teachBody: '建立第一門課，邀請學生用代碼或 QR 加入，就可以開始出題，看見每位學生的想法。',
     teachCreate: '建立第一門課',
     stepsLabel: '開始的三個步驟',
     steps: {
@@ -73,7 +74,7 @@ export default {
       activity: { title: '新增活動', body: '寫下情境，學生和蘇格拉底對話後，你會看到全班的想法。' },
     },
   },
-  teach: { title: '我的課程', count: '{{count}} 門' },
+  teach: { title: '我的課程' },
   teacherPhone: {
     title: '老師的功能請用電腦開啟',
     body: '建立課程、出題和查看學生的想法，目前只能在電腦上使用。請用電腦登入同一個帳號。',
@@ -100,6 +101,8 @@ export default {
     endedAt: '{{end}} 結束',
     nothing: '老師還沒有開放活動',
     start: '開始',
+    continue: '繼續',
+    view: '查看',
     enter: '進入課程',
   },
   loadFailed: '課程清單沒有載入成功。',

@@ -4,6 +4,8 @@
 擁有者（老師）的連線，沒有就照後台「沒金鑰改用系統 AI」開關。試答只有老師自己看得到，也不算進「我的對話」的每日上限。
 """
 
+import json
+
 import pytest
 from sqlalchemy import func, select
 
@@ -101,6 +103,24 @@ def test_a_store_topic_opens_a_trial_on_its_own_text(client):
     assert "send_message" in attempt["available_actions"]
 
 
+@pytest.mark.parametrize("locale", ["zh-Hans", "en", "es"])
+def test_a_store_topic_is_tried_in_the_teachers_language(client, tutor, locale):
+    """The opening, the tutor's scenario and the record are the same translation, whole."""
+    teacher(client)
+    assert client.put("/api/v2/account/locale", json={"locale": locale}).status_code == 200
+    text = store_topic("forced-evacuation").text(locale)
+    trial_id = started(client, topic_id="forced-evacuation")
+    view = trial(client, trial_id).json()
+    assert (view["title"], view["attempt"]["scenarios"][0]["text"]) == (text.title, text.body)
+    reply(client, trial_id, tutor)
+    sent = "".join(m["content"] for m in tutor[0][0]["messages"])
+    assert text.body in sent or json.dumps(text.body, ensure_ascii=False)[1:-1] in sent
+    (row,) = records(client)
+    assert (row["title"], row["scenario"]) == (text.title, text.body)
+    # 收進我的題目、再拿來建立活動都是整題，不截斷
+    assert bank_item(client, text.title, text.body)
+
+
 def test_a_bank_item_opens_a_trial_on_its_title_and_scenario(client):
     teacher(client)
     item_id = bank_item(client)
@@ -119,10 +139,10 @@ def test_a_typed_title_and_scenario_open_a_trial_unsaved(client):
         assert db.scalar(select(func.count()).select_from(TeacherBankItem)) == 0
 
 
-def test_each_press_opens_a_new_trial(client):
+def test_every_trial_is_in_the_teachers_one_trial_course(client):
     account = teacher(client)
     first = started(client, topic_id="trolley")
-    second = started(client, topic_id="trolley")
+    second = started(client, restart_of=first)
     assert first != second
     with storage.transaction() as db:
         # Both in the teacher's one trial course: the teacher owns it and is its only student.
@@ -250,8 +270,10 @@ def test_the_dialogue_runs_on_the_teachers_own_connection(client, tutor):
 def test_trials_are_not_held_to_the_daily_limit(client, tutor, monkeypatch):
     monkeypatch.setenv("SOCRATES_PRACTICE_DAILY_LIMIT", "1")
     teacher(client)
+    trial_id = started(client, topic_id="trolley")
     for _ in range(3):
-        reply(client, started(client, topic_id="trolley"), tutor)
+        reply(client, trial_id, tutor)
+        trial_id = started(client, restart_of=trial_id)
 
 
 def test_voice_opens_on_a_trial_past_the_daily_limit(client, tutor, monkeypatch):
@@ -260,8 +282,9 @@ def test_voice_opens_on_a_trial_past_the_daily_limit(client, tutor, monkeypatch)
     connect_voice()
     with storage.transaction() as db:
         toggles.set_toggle(db, "voice_mode", True, "admin", 0.0)
-    reply(client, started(client, topic_id="trolley"), tutor)
-    fresh = started(client, topic_id="trolley")
+    first = started(client, topic_id="trolley")
+    reply(client, first, tutor)
+    fresh = started(client, restart_of=first)
     with storage.transaction() as db:
         state = voice_relay.available(db, db.get(Account, account["id"]), fresh, service.now())
     assert state.state == "answering"
@@ -303,6 +326,8 @@ def test_the_same_title_and_scenario_share_one_record(client):
     teacher(client)
     topic = store_topic()
     from_store = started(client, topic_id=topic.id)
+    with storage.transaction() as db:
+        db.get(SoloAttempt, from_store).state = "completed"
     from_bank = started(client, bank_item_id=bank_item(client, topic.title, topic.body))
     other = started(client, bank_item_id=bank_item(client))
     record_message(from_store, 1000.0)
@@ -317,7 +342,7 @@ def test_the_same_title_and_scenario_share_one_record(client):
 def test_latest_means_the_latest_first_reply(client):
     teacher(client)
     early_start = started(client, topic_id="trolley")
-    late_start = started(client, topic_id="trolley")
+    late_start = started(client, restart_of=early_start)
     # Opened second but answered first: the first opened one is the latest.
     record_message(late_start, 1000.0)
     record_message(early_start, 2000.0)
@@ -426,3 +451,108 @@ def test_record_reads_the_same_trial_with_no_actions(client, tutor):
     assert live["attempt"]["available_actions"]
     assert shown["attempt"]["available_actions"] == []
     assert shown["attempt"]["messages"] == live["attempt"]["messages"]
+
+
+# ---- 老師的資料與查一查 ----------------------------------------------------------------------
+
+
+def editor_materials(client) -> tuple[str, list[str]]:
+    """新增活動's 給學生看的資料: an upload and a link, still unattached, on a course of the teacher."""
+    from tests.course_management.test_activity_materials import upload
+
+    course = create_course(client)
+    first = upload(client, course["id"], name="電車難題講義.pdf").json()
+    second = upload(client, course["id"], name="補充.pdf").json()
+    return course["id"], [second["id"], first["id"]]
+
+
+def test_a_typed_trial_shows_the_editors_materials(client):
+    from app.modules.course_management.repositories import ActivityMaterial
+
+    teacher(client)
+    _, ids = editor_materials(client)
+    trial_id = started(client, title=TITLE, scenario=SCENARIO, material_ids=ids)
+    activity_id = trial(client, trial_id).json()["attempt"]["activity_id"]
+
+    listed = client.get(f"/api/v2/activities/{activity_id}/materials")
+    assert listed.status_code == 200, listed.text
+    items = listed.json()["items"]
+    assert [item["title"] for item in items] == ["補充.pdf", "電車難題講義.pdf"]
+    assert all(item["visible"] and item["id"] not in ids for item in items)
+    file = client.get(f"/api/v2/activities/{activity_id}/materials/{items[0]['id']}/file")
+    assert file.status_code == 200 and file.content.startswith(b"%PDF-")
+    # The editor's own rows stay as they were: unattached, for the activity still to be saved.
+    with storage.transaction() as db:
+        assert all(db.get(ActivityMaterial, i).activity_id is None for i in ids)
+
+
+def test_a_trial_from_a_bank_has_no_materials(client):
+    teacher(client)
+    trial_id = started(client, bank_item_id=bank_item(client))
+    activity_id = trial(client, trial_id).json()["attempt"]["activity_id"]
+    assert client.get(f"/api/v2/activities/{activity_id}/materials").json()["items"] == []
+
+
+def test_materials_go_only_with_the_typed_fields(client):
+    teacher(client)
+    _, ids = editor_materials(client)
+    before = counts()
+    r = open_trial(client, bank_item_id=bank_item(client), material_ids=ids)
+    assert r.status_code == 422
+    assert counts() == before
+
+
+def test_another_teachers_materials_open_nothing(client):
+    teacher(client, "other")
+    _, ids = editor_materials(client)
+    teacher(client, "owner")
+    before = counts()
+    r = open_trial(client, title=TITLE, scenario=SCENARIO, material_ids=ids)
+    assert r.status_code == 404 and r.json()["detail"] == "MATERIAL_NOT_FOUND"
+    assert counts() == before
+
+
+def test_a_trials_copies_are_swept_after_a_day(client):
+    import time as clock
+
+    from app.modules.course_management import materials
+    from app.modules.course_management.repositories import ActivityMaterial
+
+    teacher(client)
+    _, ids = editor_materials(client)
+    started(client, title=TITLE, scenario=SCENARIO, material_ids=ids)
+    with storage.transaction() as db:
+        assert db.scalar(select(func.count()).select_from(ActivityMaterial)) == 4
+        assert materials.purge(db, clock.time()) == 0
+    with storage.transaction() as db:
+        assert materials.purge(db, clock.time() + materials.TRIAL_SECONDS + 1) == 2
+    with storage.transaction() as db:
+        left = set(db.scalars(select(ActivityMaterial.id)))
+    assert left == set(ids)
+
+
+def test_a_trial_searches_on_its_own_count(client, monkeypatch):
+    """查一查 in a trial: the teacher's connection, SEARCH_LIMIT per trial, apart from students'."""
+    import json
+
+    from app.modules.ai_providers import classroom_gateway
+    from app.modules.solo_activity.contracts import SEARCH_LIMIT
+    from tests.solo_activity.test_solo_searches import FOUND, SCREEN
+
+    replies = [SCREEN, FOUND]
+
+    async def generate(binding, messages, schema, on_delta, **options):
+        return json.loads(json.dumps(replies.pop(0))), {"provider": binding["adapter"]}
+
+    monkeypatch.setattr(classroom_gateway, "generate", generate)
+    teacher(client)
+    trial_id = started(client, title=TITLE, scenario=SCENARIO)
+    activity_id = trial(client, trial_id).json()["attempt"]["activity_id"]
+    r = client.post(f"/api/v2/solo/activities/{activity_id}/searches", json={"query": "真實案例"})
+    assert r.status_code == 201, r.text
+    listed = client.get(f"/api/v2/solo/activities/{activity_id}/searches").json()
+    assert (listed["limit"], listed["used"]) == (SEARCH_LIMIT, 1)
+    # The next trial starts again from nothing.
+    other = trial(client, started(client, restart_of=trial_id)).json()
+    again = client.get(f"/api/v2/solo/activities/{other['attempt']['activity_id']}/searches")
+    assert again.json()["used"] == 0

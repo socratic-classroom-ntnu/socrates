@@ -17,16 +17,21 @@ from typing import TYPE_CHECKING, cast
 from sqlalchemy import select
 
 from app.modules.course_management.contracts import (
+    ActivityProgressHook,
+    ActivityStatsHook,
     ActivityStatus,
     ActivityTimes,
     TeacherAction,
     status,
     teacher_actions,
 )
-from app.modules.course_management import enrollment
+from app.modules.course_management import enrollment, materials, practice, translations
+from app.modules.course_management.course_rows import live
 from app.modules.course_management.repositories import Activity, ActivityRevision, Course
 from app.modules.identity_access import service as identity
 from app.modules.identity_access.repositories import Account
+from app.modules.llm_runtime.contracts import OTHER_REASON_ID
+from app.modules.llm_runtime.service import translation
 from app.modules.platform.errors import DomainError
 
 if TYPE_CHECKING:
@@ -36,6 +41,14 @@ if TYPE_CHECKING:
 # Fields a teacher may change without a new revision, and the course snapshot publish adds.
 _OPERATIONAL = ("title", "starts_at", "ends_at")
 _COURSE_SNAPSHOT = ("course_intro", "course_goals")
+_EXPANSION_CONTENT = ("stance_space", "tutor_goal", "probe_hints", "reason_space")
+
+# Closes every reason list, so a reason outside the list still has a place. The id is fixed.
+_OTHER_REASON = {
+    "id": OTHER_REASON_ID,
+    "label": "其他",
+    "description": "清單以外的理由。",
+}
 
 
 def now() -> float:
@@ -48,11 +61,32 @@ def _status(activity: Activity, at: float) -> ActivityStatus:
     return status(cast(ActivityTimes, activity), at)
 
 
-def get_activity(db, activity_id: str) -> Activity:
-    """A soft-deleted activity is indistinguishable from a missing one."""
-    activity = db.scalar(
-        select(Activity).where(Activity.id == activity_id, Activity.deleted.is_(False))
+def has_opened(activity: Activity, at: float) -> bool:
+    """Open or ended: what its students may see (給學生看的資料)."""
+    return _status(activity, at) in ("open", "ended")
+
+
+def has_ended(activity: Activity, at: float) -> bool:
+    """Ended: its materials are gone (materials.purge_ended)."""
+    return _status(activity, at) == "ended"
+
+
+def _found(activity_id: str):
+    """The activity, unless it or its course was deleted."""
+    return (
+        select(Activity)
+        .join(Course, Course.id == Activity.course_id)
+        .where(
+            Activity.id == activity_id,
+            Activity.deleted.is_(False),
+            Course.deleted.is_(False),
+        )
     )
+
+
+def get_activity(db, activity_id: str) -> Activity:
+    """A soft-deleted activity, or one in a deleted course, is indistinguishable from a missing one."""
+    activity = db.scalar(_found(activity_id))
     if activity is None:
         raise DomainError("ACTIVITY_NOT_FOUND", 404)
     return activity
@@ -61,10 +95,7 @@ def get_activity(db, activity_id: str) -> Activity:
 def _lock_row(db, activity_id: str) -> Activity:
     """Row lock shared by update, publish and lock, so a first attempt and a republish serialize."""
     activity = db.scalar(
-        select(Activity)
-        .where(Activity.id == activity_id, Activity.deleted.is_(False))
-        .with_for_update()
-        .execution_options(populate_existing=True)
+        _found(activity_id).with_for_update(of=Activity).execution_options(populate_existing=True)
     )
     if activity is None:
         raise DomainError("ACTIVITY_NOT_FOUND", 404)
@@ -145,14 +176,35 @@ def _content_hash(content: dict) -> str:
 
 def _expansion_content(expansion: dict | None) -> dict:
     """What a revision holds of the stance space: the stances under ``stance_space`` (the key the
-    solo activity reads), with the tutor's goal and probe hints beside them."""
+    solo activity reads), with the tutor's goal and probe hints beside them, and the reasons under
+    ``reason_space``. Without reasons that key is left out, so the hash of an activity published
+    before reasons existed stays the same and it does not show unpublished changes."""
     if not expansion:
         return {}
-    return {
+    content = {
         "stance_space": deepcopy(expansion["stances"]),
         "tutor_goal": expansion["tutor_goal"],
         "probe_hints": deepcopy(expansion["probe_hints"]),
     }
+    if expansion.get("reasons"):
+        content["reason_space"] = deepcopy(expansion["reasons"])
+    return content
+
+
+def _stored_expansion(expansion: ActivityExpansion) -> dict:
+    """The expansion as kept on the activity: the reasons numbered r1…rN in their order, whatever
+    ids the model or the caller wrote, because the filter that keeps codes out of a reply knows
+    only those; then 「其他」 closes a non-empty list exactly once, however often it is saved.
+    Nothing else in an expansion refers to a reason's id. Without reasons the key is left out, as
+    in older rows."""
+    stored = expansion.model_dump(exclude={"reasons"})
+    reasons = [
+        {**reason.model_dump(), "id": f"r{number}"}
+        for number, reason in enumerate(expansion.written_reasons(), start=1)
+    ]
+    if reasons:
+        stored["reasons"] = [*reasons, dict(_OTHER_REASON)]
+    return stored
 
 
 def _require_unlocked(db, row: Activity, at: float) -> None:
@@ -186,15 +238,46 @@ def set_expansion(
     _require_unlocked(db, row, at)
     if written_from is not None and row.draft["scenario"] != written_from:
         raise DomainError("EXPANSION_STALE", 409)
-    row.expansion = expansion.model_dump()
+    row.expansion = _stored_expansion(expansion)
     row.updated_at = at
     return row
 
 
-def publish(db, activity: Activity, at: float) -> ActivityRevision:
+def take_bank_expansion(db, activity: Activity, locale: str | None) -> bool:
+    """A question that is one of the built-in bank's, word for word in any language, takes the
+    stances and reasons written for it, in the teacher's language: no AI call. True when the
+    activity now holds them. What the teacher or the AI already wrote stays, and so does a
+    locked revision."""
+    row = _lock_row(db, activity.id)
+    found = practice.bank_match(row.draft["title"], row.draft["scenario"])
+    if found is None or is_locked(db, row):
+        return False
+    item, _ = found
+    if row.expansion is None:
+        row.expansion = _stored_expansion(practice.bank_expansion(item, locale))
+        return True
+    return any(
+        row.expansion == _stored_expansion(practice.bank_expansion(item, language))
+        for language in translation.LOCALES
+    )
+
+
+def _draft_version(activity: Activity) -> str:
+    """Names the draft's content; it changes with the draft and never with the stance space."""
+    return _content_hash(activity.draft)
+
+
+def publish(
+    db, activity: Activity, at: float, *, draft_version: str | None = None
+) -> ActivityRevision:
+    """``draft_version`` is the draft the teacher pressed publish on. Writing the reasons first
+    takes up to two minutes; a draft saved meanwhile was never meant for the students, so it is
+    refused here, under the lock (ACTIVITY_DRAFT_CHANGED)."""
     row = _lock_row(db, activity.id)
     if is_locked(db, row):
         raise DomainError("ACTIVITY_LOCKED", 409)
+    if draft_version is not None and draft_version != _draft_version(row):
+        raise DomainError("ACTIVITY_DRAFT_CHANGED", 409)
     draft = row.draft
     starts_at = draft["starts_at"] if draft["starts_at"] is not None else at
     ends_at = draft["ends_at"]
@@ -272,7 +355,8 @@ def update_details(db, activity: Activity, data: ActivityDetailsUpdate, at: floa
 
 
 def delete(db, activity: Activity) -> None:
-    """Soft delete: hide the activity everywhere but keep it and its revisions.
+    """Soft delete: hide the activity everywhere but keep it and its revisions. Its materials
+    (the teacher's files) go at once, the same rule as ending it; a draft never published too.
 
     Attempts and statistics in solo_activity are not touched here; course_management does
     not import solo_activity.
@@ -280,6 +364,7 @@ def delete(db, activity: Activity) -> None:
     row = _lock_row(db, activity.id)
     row.deleted = True
     row.updated_at = time.time()
+    materials.purge_activity(db, row.id)
 
 
 def _has_unpublished_changes_for(activity: Activity, revision: ActivityRevision | None) -> bool:
@@ -291,8 +376,13 @@ def _has_unpublished_changes_for(activity: Activity, revision: ActivityRevision 
     if (draft["title"], starts_at, draft["ends_at"]) != live:
         return True
     planned = {k: v for k, v in draft.items() if k not in _OPERATIONAL}
-    planned.update(_expansion_content(activity.expansion))
-    served = {k: v for k, v in revision.content.items() if k not in _OPERATIONAL + _COURSE_SNAPSHOT}
+    ignored: tuple[str, ...] = _OPERATIONAL + _COURSE_SNAPSHOT
+    if _is_locked_revision(revision):
+        # A stance space written too late can no longer go in, and the teacher changed nothing.
+        ignored += _EXPANSION_CONTENT
+    else:
+        planned.update(_expansion_content(activity.expansion))
+    served = {k: v for k, v in revision.content.items() if k not in ignored}
     return _content_hash(planned) != _content_hash(served)
 
 
@@ -306,7 +396,8 @@ def has_unpublished_changes(db, activity: Activity) -> bool:
 
 
 def copy(db, activity: Activity) -> Activity:
-    """A fresh draft with the same content; the title is copied unchanged."""
+    """A fresh draft with the same content and its finished translations; the title is copied
+    unchanged."""
     duplicate = Activity(
         course_id=activity.course_id,
         title=activity.title,
@@ -315,6 +406,8 @@ def copy(db, activity: Activity) -> Activity:
     )
     db.add(duplicate)
     db.flush()
+    originals = {"title": duplicate.title, "scenario": duplicate.draft["scenario"]}
+    translations.copy_to(db, activity.id, duplicate.id, originals)
     return duplicate
 
 
@@ -345,6 +438,7 @@ def _teacher_view_with_revision(
         "has_unpublished_changes": _has_unpublished_changes_for(activity, revision),
         "revision": revision.number if revision else None,
         "draft": activity.draft,
+        "draft_version": _draft_version(activity),
         "expansion": activity.expansion,
         "starts_at": activity.starts_at if published else activity.draft["starts_at"],
         "ends_at": activity.ends_at if published else activity.draft["ends_at"],
@@ -389,7 +483,14 @@ def _status_order(
     return (_STATUS_RANK[current], within, activity_id)
 
 
-def teacher_cards(db, course: Course, at: float) -> list[dict]:
+def translated_title(db, activity: Activity, locale: str | None) -> str | None:
+    """The draft's title as this teacher reads it, None where they read what they wrote."""
+    originals = {activity.id: activity.draft["title"]}
+    shown = translations.only_translated(db, translations.ACTIVITY, "title", originals, locale)
+    return shown.get(activity.id)
+
+
+def teacher_cards(db, course: Course, at: float, locale: str | None = None) -> list[dict]:
     activities = _course_activities(db, course)
     revisions = _revisions_by_id(db, activities)
     cards = []
@@ -416,6 +517,12 @@ def teacher_cards(db, course: Course, at: float) -> list[dict]:
         order[activity.id] = _status_order(
             view["status"], activity.created_at, view["starts_at"], view["ends_at"], activity.id
         )
+    if locale is not None:
+        originals = {card["id"]: card["title"] for card in cards}
+        titles = translations.only_translated(db, translations.ACTIVITY, "title", originals, locale)
+        for card in cards:
+            card["translated_title"] = titles.get(card["id"])
+    _add_stats(db, course, cards)
     return sorted(cards, key=lambda card: order[card["id"]])
 
 
@@ -427,7 +534,56 @@ def _published(db, activity: Activity) -> ActivityRevision:
     return revision
 
 
-def student_cards(db, course: Course, at: float) -> list[dict]:
+def _translate_titles(db, cards: list[dict], locale: str | None) -> None:
+    """Each card's title in the reader's language, the teacher's own where there is none."""
+    titles = translations.localized(
+        db, translations.ACTIVITY, "title", {card["id"]: card["title"] for card in cards}, locale
+    )
+    for card in cards:
+        card["title"] = titles[card["id"]]
+
+
+# course-management cannot import the module that keeps students' answers, so it registers here.
+_progress_hooks: list[ActivityProgressHook] = []
+
+
+def register_progress_hook(hook: ActivityProgressHook) -> None:
+    if hook not in _progress_hooks:
+        _progress_hooks.append(hook)
+
+
+def _add_progress(db, cards: list[dict], account_id: str) -> None:
+    """``progress`` of this student on each card they have begun."""
+    for hook in _progress_hooks:
+        begun = hook.progress(db, account_id, [card["id"] for card in cards])
+        for card in cards:
+            if card["id"] in begun:
+                card["progress"] = begun[card["id"]]
+
+
+_stats_hooks: list[ActivityStatsHook] = []
+
+
+def register_stats_hook(hook: ActivityStatsHook) -> None:
+    if hook not in _stats_hooks:
+        _stats_hooks.append(hook)
+
+
+def _add_stats(db, course: Course, cards: list[dict]) -> None:
+    """``enrolled``, ``started`` and ``done`` on each open or ended card, read for all at once."""
+    counted = [card for card in cards if card["status"] in ("open", "ended")]
+    if not counted:
+        return
+    ids = [card["id"] for card in counted]
+    for hook in _stats_hooks:
+        stats = hook.stats(db, course.id, course.owner_id, ids)
+        for card in counted:
+            card.update(stats[card["id"]])
+
+
+def student_cards(
+    db, course: Course, at: float, locale: str | None = None, account_id: str | None = None
+) -> list[dict]:
     activities = _course_activities(db, course)
     published_activities = [
         activity for activity in activities if activity.published_at is not None
@@ -443,6 +599,9 @@ def student_cards(db, course: Course, at: float) -> list[dict]:
         if revision is None:
             raise DomainError("ACTIVITY_NOT_FOUND", 404)
         cards.append(_student_card(activity, _status(activity, at)))
+    _translate_titles(db, cards, locale)
+    if account_id is not None:
+        _add_progress(db, cards, account_id)
     return sorted(cards, key=lambda card: (card["starts_at"], card["id"]))
 
 
@@ -456,7 +615,13 @@ def _student_card(activity: Activity, current: ActivityStatus) -> dict:
     }
 
 
-def course_summaries(db, course_ids: list[str], at: float) -> dict[str, dict]:
+def course_summaries(
+    db,
+    course_ids: list[str],
+    at: float,
+    locale: str | None = None,
+    account_id: str | None = None,
+) -> dict[str, dict]:
     """Home-card numbers for many courses at once, from one activity query.
 
     The highlight is the open activity ending soonest, else the next scheduled one, else the
@@ -492,13 +657,24 @@ def course_summaries(db, course_ids: list[str], at: float) -> dict[str, dict]:
         if current == "open":
             summaries[course_id]["open_activity_title"] = activity.title
         summaries[course_id]["highlight"] = _student_card(activity, current)
+    highlights = [s["highlight"] for s in summaries.values() if s["highlight"]]
+    if account_id is not None:
+        _add_progress(db, highlights, account_id)
+    if locale is not None:
+        _translate_titles(db, highlights, locale)
+        shown = {card["id"]: card["title"] for card in highlights}
+        for summary in summaries.values():
+            if summary["open_activity_title"] is not None:
+                # The highlight of a course with an open activity is that activity.
+                summary["open_activity_title"] = shown[summary["highlight"]["id"]]
     return summaries
 
 
-def _joinable_course(db, activity: Activity) -> Course:
-    """The course behind a join link; a private course's activity (我的對話) is not found."""
-    course = db.get(Course, activity.course_id)
-    if course.practice_account_id is not None:
+def _joinable_course(db, activity: Activity, *, joining: bool = False) -> Course:
+    """The course behind a join link; a private course's activity (我的對話) is not found.
+    joining holds the course until the enrollment is committed."""
+    course = live(db, activity.course_id, "use" if joining else None)
+    if course is None or course.practice_account_id is not None:
         raise DomainError("ACTIVITY_NOT_FOUND", 404)
     return course
 
@@ -506,11 +682,18 @@ def _joinable_course(db, activity: Activity) -> Course:
 def join_preview(db, account: Account, activity: Activity, at: float) -> dict:
     _published(db, activity)
     course = _joinable_course(db, activity)
+    card = {"id": activity.id}
+    _add_progress(db, [card], account.id)
     return {
+        "progress": card.get("progress", "not_started"),
         "activity_id": activity.id,
-        "title": activity.title,
+        "title": translations.one(
+            db, translations.ACTIVITY, activity.id, "title", activity.title, account.locale
+        ),
         "course_id": course.id,
-        "course_name": course.name,
+        "course_name": translations.one(
+            db, translations.COURSE, course.id, "name", course.name, account.locale
+        ),
         "teacher_name": course.teacher_name,
         "starts_at": activity.starts_at,
         "ends_at": activity.ends_at,
@@ -521,13 +704,16 @@ def join_preview(db, account: Account, activity: Activity, at: float) -> dict:
     }
 
 
-def public_preview(db, activity_id: str, at: float) -> dict:
+def public_preview(db, activity_id: str, at: float, locale: str | None = None) -> dict:
     """What a published activity link shows anyone; drafts and deleted ones are not found."""
     activity = get_activity(db, activity_id)
     _published(db, activity)
     course = _joinable_course(db, activity)
+    name = course.name
+    if locale is not None:  # nobody is signed in: the page says which language it is in
+        name = translations.one(db, translations.COURSE, course.id, "name", name, locale)
     return {
-        "course_name": course.name,
+        "course_name": name,
         "allow_guest": course.allow_guest,
         "status": _status(activity, at),
     }
@@ -538,7 +724,7 @@ def join_as_new_guest(
 ) -> tuple[str, dict]:
     """A new guest from an activity link joins its course; nothing is left when it cannot."""
     _published(db, activity)
-    course = _joinable_course(db, activity)
+    course = _joinable_course(db, activity, joining=True)
     current: ActivityStatus = _status(activity, at)
     if current == "ended":
         raise DomainError("ACTIVITY_ENDED", 409)
@@ -555,7 +741,7 @@ def join_by_activity(
     db, account: Account, activity: Activity, display_name: str, at: float
 ) -> dict:
     _published(db, activity)
-    course = _joinable_course(db, activity)
+    course = _joinable_course(db, activity, joining=True)
     current: ActivityStatus = _status(activity, at)
     if current == "ended":
         raise DomainError("ACTIVITY_ENDED", 409)

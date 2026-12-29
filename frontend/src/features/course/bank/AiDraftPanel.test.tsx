@@ -85,6 +85,7 @@ test('files, texts and links share one list; each row can be removed', async () 
   fireEvent.click(within(panel).getByRole('button', { name: '加入' }))
   const list = within(panel).getByRole('list', { name: '已加入的資料' })
   const rows = within(list).getAllByRole('listitem')
+  // 每列只有名稱（檔案加大小），不標會不會帶進給學生看的資料
   expect(rows.map(row => row.textContent)).toEqual(['學習倫理講義.pdf2.4 MB', '某國中近三成心得作業句型相似', 'news.example.tw/ai-hw'])
   expect(within(panel).getByRole('button', { name: '生成題目' })).toBeEnabled()
   fireEvent.click(within(list).getByRole('button', { name: '移除「某國中近三成心得作業句型相似」' }))

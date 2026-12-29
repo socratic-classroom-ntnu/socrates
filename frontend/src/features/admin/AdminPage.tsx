@@ -4,7 +4,7 @@ import { ComingSoonPage } from '../../components/ComingSoonPage'
 import { Dialog } from '../../components/Dialog'
 import { addAdmin, ApiError, listAdmins, listToggles, removeAdmin, updateToggle, type AdminView, type ToggleView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { useIsPhone } from '../../shared/useIsPhone'
+import { useNeedsComputer } from '../../shared/useIsPhone'
 import { Button, FormError } from '../../ui'
 import { useAuth } from '../auth/AuthContext'
 import { FeedbackTable } from '../feedback/FeedbackTable'
@@ -38,7 +38,7 @@ const TABS: { key: Tab; to: string }[] = [
 /** 後台（Figma AD3–AD9、後台 spec P11–P15、P31）：每個分頁對應一個網址；只做電腦版。 */
 export function AdminPage({ tab }: { tab: Tab }) {
   const { t } = useT('admin')
-  const phone = useIsPhone()
+  const phone = useNeedsComputer()
   const onError = useLostAccess()
   if (phone) return <ComingSoonPage illustration="desktopOnly" title={t('desktopOnly.title')} body={t('desktopOnly.body')} />
   return <main className={styles.page}>

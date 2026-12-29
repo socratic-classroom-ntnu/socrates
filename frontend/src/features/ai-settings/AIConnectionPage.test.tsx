@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { keepResource, resourceGeneration } from '../../contract/resourceCache'
 import {
   ApiError, applyAIConnection, getAIConnection, getAIConnectionUsage, listAIConnectionModels, setAIConnectionMode, testAIConnection,
   type AIConnectionUsageView, type AIConnectionView,
@@ -22,11 +23,12 @@ const setMode = setAIConnectionMode as jest.Mock
 const models = listAIConnectionModels as jest.Mock
 const usage = getAIConnectionUsage as jest.Mock
 
-const OWN = {
+const OWN: NonNullable<AIConnectionView['own']> = {
   adapter: 'openrouter', model: 'google/gemini-2.5-flash', base_url: null, name: 'OpenRouter', key_last4: '7K2M', enabled: true, key_usable: true,
+  effort: 'medium', effort_adjustable: true,
 }
-const SYSTEM_ON = { available: true, model: 'system-model' }
-const SYSTEM_OFF = { available: false, model: 'system-model' }
+const SYSTEM_ON: AIConnectionView['system'] = { available: true, model: 'system-model', effort: 'medium', effort_adjustable: true }
+const SYSTEM_OFF: AIConnectionView['system'] = { ...SYSTEM_ON, available: false }
 const systemFresh: AIConnectionView = { mode: 'system', system: SYSTEM_ON, own: null }
 const ownInUse: AIConnectionView = { mode: 'own', system: SYSTEM_ON, own: OWN }
 const systemKept: AIConnectionView = { mode: 'system', system: SYSTEM_ON, own: { ...OWN, enabled: false } }
@@ -38,8 +40,8 @@ beforeEach(async () => {
   await applyLocale('zh-Hant')
   for (const mock of [get, probe, apply, setMode, models, usage]) mock.mockReset()
   models.mockResolvedValue({ models: [
-    { id: 'google/gemini-2.5-flash', name: 'Gemini 2.5 Flash', provider: 'google', free: false },
-    { id: 'meta/llama:free', name: 'Llama', provider: 'meta', free: true },
+    { id: 'google/gemini-2.5-flash', name: 'Gemini 2.5 Flash', provider: 'google', free: false, effort_adjustable: true },
+    { id: 'meta/llama:free', name: 'Llama', provider: 'meta', free: true, effort_adjustable: true },
   ] })
   usage.mockResolvedValue(NO_USAGE)
 })
@@ -70,6 +72,8 @@ function chooseModel(id: string) {
   fireEvent.change(screen.getByRole('combobox', { name: '搜尋模型名稱或供應商' }), { target: { value: id } })
   const typed = screen.queryByRole('option', { name: `使用「${id}」` })
   fireEvent.click(typed ?? document.querySelector(`[data-value="${CSS.escape(id)}"]`)!)
+  // Picking leaves the menu open for the 思考強度; the field closes it.
+  fireEvent.click(screen.getByLabelText('選擇模型'))
 }
 
 /** 選服務 → 貼金鑰 → 選模型 (the model list loads after the key). */
@@ -272,7 +276,7 @@ test('testing turns the circle on the 測試 button itself, then 連線成功; �
   expect(screen.getByText('測試中，尚未變更目前連線')).toBeInTheDocument()
   await act(async () => { finish() })
   expect(screen.getByRole('status')).toHaveTextContent('連線成功')
-  expect(probe).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'google/gemini-2.5-flash', api_key: 'sk-or-new-key' })
+  expect(probe).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'google/gemini-2.5-flash', effort: 'medium', api_key: 'sk-or-new-key' })
 })
 
 test('editing while a test is on its way ends 測試中 and drops the old result', async () => {
@@ -287,6 +291,33 @@ test('editing while a test is on its way ends 測試中 and drops the old result
   expect(screen.getByRole('button', { name: '測試' })).toBeEnabled()
   await act(async () => { finish() })
   expect(screen.queryByText('連線成功')).not.toBeInTheDocument()
+})
+
+test('a pasted key the service turns away is said on the key field, without opening the model menu', async () => {
+  models.mockRejectedValue(new ApiError(424, 'AI_CONNECTION_KEY_INVALID'))
+  await openPage({ mode: 'system', system: SYSTEM_OFF, own: null })
+  chooseService('Anthropic')
+  fireEvent.change(keyField(), { target: { value: 'sk-ant-wrong' } })
+  expect(await screen.findByText('金鑰無效，請重新貼上後再試一次。', undefined, { timeout: 2000 })).toBeInTheDocument()
+  expect(keyField()).toHaveAttribute('aria-invalid', 'true')
+  expect(keyField()).toHaveAccessibleDescription('金鑰無效，請重新貼上後再試一次。')
+
+  // Another key is given a fresh chance.
+  models.mockResolvedValue({ models: [] })
+  fireEvent.change(keyField(), { target: { value: 'sk-ant-right' } })
+  expect(screen.queryByText('金鑰無效，請重新貼上後再試一次。')).toBeNull()
+  await waitFor(() => expect(models).toHaveBeenCalledTimes(2), { timeout: 2000 })
+  expect(keyField()).not.toHaveAttribute('aria-invalid')
+})
+
+test('a model list that fails for another reason does not blame the key', async () => {
+  models.mockRejectedValue(new ApiError(504, 'AI_CONNECTION_TIMEOUT'))
+  await openPage({ mode: 'system', system: SYSTEM_OFF, own: null })
+  chooseService('Anthropic')
+  fireEvent.change(keyField(), { target: { value: 'sk-ant-some' } })
+  await waitFor(() => expect(models).toHaveBeenCalled(), { timeout: 2000 })
+  await act(async () => {})
+  expect(keyField()).not.toHaveAttribute('aria-invalid')
 })
 
 test('an invalid key marks only the key field, no banner (A11)', async () => {
@@ -326,7 +357,7 @@ test('the first setup applies without asking', async () => {
   apply.mockResolvedValue(ownInUse)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '套用' })) })
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(apply).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'google/gemini-2.5-flash', api_key: 'sk-or-new-key' })
+  expect(apply).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'google/gemini-2.5-flash', effort: 'medium', api_key: 'sk-or-new-key' })
   expect(screen.getByText(/已連線，套用到全部 AI/)).toBeInTheDocument()
 })
 
@@ -355,7 +386,7 @@ test('replacing the key in use asks first (B01)', async () => {
   fireEvent.click(screen.getByRole('button', { name: '套用' }))
   const dialog = screen.getByRole('dialog', { name: '確認更換金鑰或模型？' })
   expect(dialog).toHaveTextContent('新設定驗證成功後才會套用。')
-  expect(dialog).toHaveTextContent('若更換失敗，系統會維持原有的模型設定，您仍可繼續使用目前的連線。')
+  expect(dialog).toHaveTextContent('若更換失敗，系統會維持原有的模型設定，你仍可繼續使用目前的連線。')
   expect(apply).not.toHaveBeenCalled()
   apply.mockResolvedValue(ownInUse)
   await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '確認' })) })
@@ -399,7 +430,7 @@ test('changing only the model applies without sending a key', async () => {
   apply.mockResolvedValue(ownInUse)
   fireEvent.click(screen.getByRole('button', { name: '套用' }))
   await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '確認' })) })
-  expect(apply).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'meta/llama:free' })
+  expect(apply).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'meta/llama:free', effort: 'medium' })
 })
 
 test('another service clears the model and asks for a key again', async () => {
@@ -538,5 +569,37 @@ test('the page speaks the teacher\'s language', async () => {
 async function openPageEn() {
   get.mockResolvedValue(systemFresh)
   render(<AIConnectionPage />)
-  await screen.findByRole('heading', { level: 1, name: 'AI connection' })
+  await screen.findByRole('heading', { level: 1, name: 'AI connections' })
 }
+
+test('only the 思考強度 changes: it applies without a key, and the card shows the level', async () => {
+  await openPage(ownInUse)
+  expect(screen.getByText('思考強度：中')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '更換金鑰或模型' }))
+  fireEvent.click(screen.getByLabelText('選擇模型'))
+  fireEvent.click(screen.getByRole('radio', { name: '低' }))
+  expect(screen.getByLabelText('選擇模型', { selector: 'button' })).toHaveTextContent('思考強度：低')
+  apply.mockResolvedValue({ ...ownInUse, own: { ...OWN, effort: 'low' } })
+  fireEvent.click(screen.getByRole('button', { name: '套用' }))
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '確認' })) })
+  expect(apply).toHaveBeenCalledWith({ adapter: 'openrouter', model: 'google/gemini-2.5-flash', effort: 'low' })
+  expect(screen.getByText('思考強度：低')).toBeInTheDocument()
+})
+
+test('系統提供 shows its 思考強度 read-only, and none for a model without one', async () => {
+  await openPage({ ...systemFresh, system: { ...SYSTEM_ON, effort: 'high' } })
+  expect(screen.getByText('思考強度：高')).toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: '高' })).not.toBeInTheDocument()
+})
+
+test('kept content with a failed read says so, keeps the form shut, and can try again', async () => {
+  keepResource('/ai-settings/connection', ownInUse, resourceGeneration())
+  get.mockRejectedValueOnce(new ApiError(0, 'Network Error')).mockResolvedValue(ownInUse)
+  render(<AIConnectionPage />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('讀不到最新內容')
+  expect(screen.getByRole('button', { name: /更換/ })).toBeDisabled()
+  expect(screen.queryByRole('form')).not.toBeInTheDocument()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '重試' })) })
+  expect(screen.queryByText(/讀不到最新內容/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /更換/ })).toBeEnabled()
+})

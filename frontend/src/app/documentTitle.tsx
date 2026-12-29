@@ -17,8 +17,8 @@ const RULES: Rule[] = [
   [/^\/classrooms\/[^/]+$/, 'nav.groups'],
   [/^\/teacher\/courses\/[^/]+$/, 'nav.groups'],
   [/^\/teach\/ai-settings$/, 'nav.settings'],
-  [/^\/teach\/bank\/mine$/, 'nav.bank'],
-  [/^\/teach\/bank\/store$/, 'nav.store'],
+  // 題庫一頁兩個分頁（/teach/bank/:tab；不認得的分頁會轉回 /teach/bank）
+  [/^\/teach\/bank(\/[^/]+)?$/, 'nav.bank'],
   [/^\/teach\/trials\/[^/]+$/, 'pageTitle.trial'],
   [/^\/(admin(\/[^/]+)?|feedback)$/, 'nav.admin'],
   [/^\/account(\/(avatar|password|delete))?$/, 'pageTitle.account'],

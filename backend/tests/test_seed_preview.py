@@ -9,7 +9,14 @@ from pathlib import Path
 import pytest
 from sqlalchemy import func, select
 
-from app.modules.course_management.repositories import Activity, Course, Enrollment
+from app.modules.course_management import activities, courses, translations
+from app.modules.course_management.repositories import (
+    Activity,
+    ActivityRevision,
+    ContentTranslation,
+    Course,
+    Enrollment,
+)
 from app.modules.identity_access.auth import HASHER
 from app.modules.identity_access.repositories import Account
 from app.modules.platform import storage
@@ -124,3 +131,114 @@ def test_already_seeded_accounts_still_get_the_demo_course(db):
     seed_preview.seed_into(db, now=1_800_000_000.0)
     assert _account(db, "teacher001").password_hash == "x"
     assert len(_demo_courses(db, _account(db, "teacher001"))) == 1
+
+
+def _demo_activity(db):
+    [course] = _demo_courses(db, _account(db, "teacher001"))
+    [activity] = db.scalars(select(Activity).where(Activity.course_id == course.id)).all()
+    return activity
+
+
+def test_the_demo_activity_comes_in_four_languages_with_stances_and_reasons(db):
+    seed_preview.seed_into(db, now=1_800_000_000.0)
+    activity = _demo_activity(db)
+    assert set(seed_preview.DEMO_TEXTS) == {"zh-Hant", "zh-Hans", "en", "es"}
+    for field, original, at in (
+        ("title", activity.title, 0),
+        ("scenario", activity.draft["scenario"], 1),
+    ):
+        for locale, texts in seed_preview.DEMO_TEXTS.items():
+            read = translations.one(db, "activity", activity.id, field, original, locale)
+            assert read == texts[at]
+    content = activities.current_revision(db, activity).content
+    assert len(content["stance_space"]) == 3
+    assert [r["id"] for r in content["reason_space"]] == [f"r{n}" for n in range(1, 9)] + ["other"]
+    assert not activities.has_unpublished_changes(db, activity)
+
+
+def _as_seeded_before(db):
+    """The demo activity as earlier versions seeded it: no translations, no stances."""
+    seed_preview.seed_into(db, now=1_800_000_000.0)
+    activity = _demo_activity(db)
+    for row in db.scalars(select(ContentTranslation)).all():
+        db.delete(row)
+    activity.expansion = None
+    activity.draft = {**activity.draft, "starts_at": None}
+    revision = activities.current_revision(db, activity)
+    drop = ("stance_space", "reason_space", "tutor_goal", "probe_hints")
+    revision.content = {k: v for k, v in revision.content.items() if k not in drop}
+    db.flush()
+    return activity, revision
+
+
+def test_a_demo_activity_seeded_before_is_completed_once(db):
+    activity, _ = _as_seeded_before(db)
+    for later in (100.0, 200.0):
+        seed_preview.seed_into(db, now=1_800_000_000.0 + later)
+        revision = activities.current_revision(db, activity)
+        assert revision.number == 2
+        assert len(revision.content["reason_space"]) == 9
+        assert activity.starts_at == 1_800_000_000.0
+        # Title and scenario of the activity, name and intro of the course, in four languages.
+        assert db.scalar(select(func.count()).select_from(ContentTranslation)) == 16
+
+
+@pytest.mark.parametrize("why", ["a student started", "the teacher is editing", "it ended"])
+def test_a_demo_activity_in_use_keeps_its_content(db, why):
+    activity, revision = _as_seeded_before(db)
+    now = 1_800_000_100.0
+    if why == "a student started":
+        activities.lock_current_revision(db, activity.id)
+    elif why == "the teacher is editing":
+        activity.draft = {**activity.draft, "title": "改過的名稱"}
+    else:
+        now = activity.ends_at + 1
+    seed_preview.seed_into(db, now=now)
+    assert activity.current_revision_id == revision.id
+    assert activity.expansion is None
+    assert db.scalar(select(func.count()).select_from(ActivityRevision)) == 1
+
+
+def _course_read_by_a_student(db, locale):
+    [course] = _demo_courses(db, _account(db, "teacher001"))
+    student = _account(db, "user001")
+    student.locale = locale
+    [row] = courses.lists(db, student)["learning"]
+    enrolled = db.scalar(select(Enrollment).where(Enrollment.account_id == student.id))
+    page = courses.student_view(db, course, enrolled, locale)
+    assert row["name"] == page["name"]
+    return page["name"], page["intro"]
+
+
+@pytest.mark.parametrize("seeded_before", [False, True])
+def test_a_student_reads_the_demo_course_in_their_language(db, seeded_before):
+    if seeded_before:
+        _as_seeded_before(db)
+    seed_preview.seed_into(db, now=1_800_000_000.0)
+    seen = {locale: _course_read_by_a_student(db, locale) for locale in ("zh-Hans", "en", "es")}
+    assert seen["zh-Hans"] == ("示范课程：电车难题", "测试用的示范课程。")
+    assert seen["en"] == ("Demo course: The trolley problem", "A demo course for testing.")
+    assert seen["es"] == ("Curso de demostración: el dilema del tranvía", "Un curso de prueba.")
+    assert _course_read_by_a_student(db, "zh-Hant") == (
+        seed_preview.DEMO_COURSE_NAME,
+        "測試用的示範課程。",
+    )
+
+
+def test_what_the_teacher_changed_on_the_demo_course_stays(db):
+    seed_preview.seed_into(db, now=1_800_000_000.0)
+    [course] = _demo_courses(db, _account(db, "teacher001"))
+    name = {"name": course.name}
+    seen = translations.translation.source_hash(course.name)
+    edits = [("name", "Trolleys", seen)]
+    translations.save_teacher(db, translations.COURSE, course.id, "en", name, edits)
+    course.intro = "我自己寫的簡介"
+    db.flush()
+    seed_preview.seed_into(db, now=1_800_000_100.0)
+    assert _course_read_by_a_student(db, "en") == ("Trolleys", "我自己寫的簡介")
+
+    course.name = "我改過的課名"
+    db.flush()
+    seed_preview.seed_into(db, now=1_800_000_200.0)
+    assert course.name == "我改過的課名"
+    assert courses.localized_name(db, course, "en") == "我改過的課名"

@@ -87,7 +87,8 @@ def test_draft_hidden_from_students(client):
         {"title": "x" * 41},
         {"scenario": ""},
         {"scenario": None},
-        {"scenario": "x" * 301},
+        {"scenario": "字" * 301},  # Chinese: 300
+        {"scenario": "x" * 1501},  # anything else: 1500
         {"ends_at": None},
         {"questions": [{"id": "q1", "title": "多題", "scenario": "x", "options": []}]},
         {"topic_direction": "已移除的欄位"},
@@ -555,8 +556,10 @@ def test_activity_cards_batch_load_revisions_in_constant_queries(client):
         finally:
             event.remove(engine, "before_cursor_execute", before_exec)
 
-    assert teacher_queries == 2
-    assert student_queries == 2
+    # Activities and revisions, then the open cards' enrolled and started/done.
+    assert teacher_queries == 4
+    # The third is the titles in the reader's language, one query for the whole list.
+    assert student_queries == 3
     assert len(teacher_list) == 9
     assert len(student_list) == 8
     by_id = {card["id"]: card for card in teacher_list}

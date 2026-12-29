@@ -1,7 +1,7 @@
 /* H1／H2 首頁（電腦）與 H1m／H2m（手機） */
 .home {
   box-sizing: border-box; min-height: 100%; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 24px;
-  color: var(--ui-color-ink); font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  color: var(--ui-color-ink); font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 .home__greeting { margin: 0; font-size: 30px; font-weight: 700; }
 .home__head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
@@ -35,8 +35,9 @@
 }
 .join-code__error strong { font-size: 14px; }
 
-/* 課程卡片 */
+/* 課程卡片：課名、活動名可能很長又沒有空格 */
 .course-card {
+  overflow-wrap: anywhere;
   display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; border-radius: 12px; background: var(--ui-color-panel);
   border: 1px solid var(--ui-color-line); position: relative;
 }
@@ -49,7 +50,7 @@
 .course-card__stretch:focus-visible { outline: none; }
 .course-card__stretch:focus-visible::after { outline: 2px solid var(--ui-color-primary); outline-offset: 2px; }
 .course-card__content { display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px solid #ECECE8; }
-.course-card__activity { font-size: 15px; font-weight: 700; }
+.course-card__activity { min-width: 0; font-size: 15px; font-weight: 700; }
 .course-card__meta { font-size: 14px; color: var(--ui-color-muted); }
 .course-card__stats { display: flex; gap: 24px; padding-top: 12px; border-top: 1px solid #ECECE8; font-size: 14px; color: var(--ui-color-ink-soft); }
 .course-card__code { position: relative; z-index: 1; align-self: flex-end; display: flex; align-items: center; gap: 4px; font-family: 'Noto Sans Mono', ui-monospace, monospace; font-size: 13px; color: var(--ui-color-muted); }
@@ -88,13 +89,13 @@
 /* 錯誤卡出現時分頁不跟著往下移 */
 .home__bar { align-items: flex-start; }
 .join-code__input { text-transform: uppercase; }
-.join-code__input::placeholder { text-transform: none; font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif; letter-spacing: normal; }
+.join-code__input::placeholder { text-transform: none; font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif; letter-spacing: normal; }
 .join-code .join-code__button { flex-shrink: 0; white-space: nowrap; }
 
 
 /* 老師首頁（H1t／H2t）：「我的課程 N 門」＋建立課程；沒課時是建立第一門課＋三個步驟 */
+.home__notice { margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--ui-color-primary-soft); color: var(--ui-color-primary); font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .home__title { margin: 0; font-size: 18px; font-weight: 700; }
-.home__count { color: var(--ui-color-muted); font-size: 14px; font-weight: 400; }
 .home__empty h3 { margin: 12px 0 0; font-size: 18px; }
 .home__empty--teach p { max-width: 440px; line-height: 1.7; }
 /* 大按鈕（畫布 H2t：高 52、字 17）；加父層提高優先序，蓋過共用 Button 的尺寸 */
@@ -112,7 +113,7 @@
 @media (max-width: 900px) { .home__steps { grid-template-columns: minmax(0, 1fr); } }
 
 /* 手機老師（S4m-t）：只有請用電腦，置中 */
-.home--teacher-phone { align-items: center; justify-content: center; min-height: calc(100dvh - 60px); text-align: center; }
+.home--teacher-phone { align-items: center; justify-content: center; min-height: calc(100dvh - 60px - var(--app-floating-clearance)); text-align: center; }
 .home--teacher-phone h1 { margin: 8px 0 0; font-size: 20px; font-weight: 700; }
 .home--teacher-phone > p { margin: 0; max-width: 320px; color: var(--ui-color-muted); font-size: 15px; line-height: 1.7; }
 /* 「目前登入」小卡（畫布 S4m-t）：淡灰底、沒有框 */

@@ -1,6 +1,6 @@
 export default {
   title: "后台",
-  tabsLabel: "后台分页",
+  tabsLabel: "后台标签页",
   tabs: {
     announcements: "公告",
     toggles: "功能开关",

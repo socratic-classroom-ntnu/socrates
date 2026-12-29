@@ -1,6 +1,6 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { Dialog } from '../../components/Dialog'
 import { api } from '../../contract/classroomClient'
 import { useIsPhone } from '../../shared/useIsPhone'
@@ -17,7 +17,8 @@ import { useT } from '../../i18n/useT'
 import { LANGUAGE_NAMES, LOCALES } from '../../i18n/locale'
 import { DeleteAccountDialog } from './DeleteAccountDialog'
 import { setPetEnabled, usePetEnabled, usePetSupported } from '../desktop-pet/petPreference'
-import type { AccountNotice } from './AccountSubpage'
+import { takeAccountNotice } from './accountNotice'
+import { FROM_SETTINGS } from './AccountSubpage'
 
 const MAX_NAME_LENGTH = 40
 
@@ -42,19 +43,13 @@ export function AccountSettingsPage() {
   const petSupported = usePetSupported() && features.desktop_pet === true
   const petEnabled = usePetEnabled(account?.id ?? '')
   const navigate = useNavigate()
-  const location = useLocation()
-  const notice = (location.state as AccountNotice | null)?.notice
 
   useEffect(() => {
     if (!editing) setName(currentName)
   }, [currentName, editing])
 
-  // 手機改完密碼從內頁回來（M10 → M00）：顯示一次成功提示，清掉 state，重新整理就不再出現
-  useEffect(() => {
-    if (notice !== 'passwordUpdated') return
-    setPasswordSuccess('updated')
-    navigate(location.pathname, { replace: true, state: null })
-  }, [notice, navigate, location.pathname])
+  // 手機改完密碼從內頁回來（M10 → M00）：顯示一次成功提示，重新整理就不再出現
+  useEffect(() => { if (takeAccountNotice() === 'passwordUpdated') setPasswordSuccess('updated') }, [])
 
   if (!account) return null
   if (account.kind === 'guest' || account.kind === 'expired_guest') return <Navigate to="/" replace />
@@ -217,7 +212,7 @@ export function AccountSettingsPage() {
             variant="outline"
             onClick={() => {
               setPasswordSuccess('')
-              if (phone) navigate('/account/password')
+              if (phone) navigate('/account/password', { state: FROM_SETTINGS })
               else setPasswordOpen(true)
             }}
           >
@@ -334,7 +329,7 @@ export function AccountSettingsPage() {
       <section className={styles.dangerSection} aria-labelledby="danger-title">
         <h2 id="danger-title">{t('accountSettings.deleteAccount.sectionTitle')}</h2>
         {phone ? (
-          <button type="button" className={styles.dangerRow} onClick={() => navigate('/account/delete')}>
+          <button type="button" className={styles.dangerRow} onClick={() => navigate('/account/delete', { state: FROM_SETTINGS })}>
             <span className={styles.dangerText}>
               <span className={styles.dangerTitle}>{t('accountSettings.deleteAccount.title')}</span>
               <span className={styles.dangerHint}>{t('accountSettings.deleteAccount.irreversible')}</span>

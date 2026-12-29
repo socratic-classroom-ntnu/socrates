@@ -65,6 +65,7 @@ def test_logging_in_moves_the_guest_records_and_ends_the_guest_session(client):
     assert r.json()["guest_merge"] == "MERGED"
     assert records.moves == [(guest_id, client.account_id)]
     assert client.get("/api/v2/auth/me").json()["id"] == client.account_id
+    client.cookies.clear()
     client.cookies.set("socrates_session", guest_cookie)
     assert client.get("/api/v2/auth/me").json()["detail"] == "LOGIN_REQUIRED"
 
@@ -92,6 +93,7 @@ def test_a_failing_hook_rolls_the_merge_back_but_not_the_login(client):
     assert r.status_code == 200 and r.json()["id"] == client.account_id
     assert r.json()["guest_merge"] == "NONE"
     # Rolled back with the hooks: the guest session was not ended either.
+    client.cookies.clear()
     client.cookies.set("socrates_session", guest_cookie)
     assert client.get("/api/v2/auth/me").json()["id"] == guest_id
 
@@ -123,5 +125,6 @@ def test_a_teacher_account_logs_in_but_keeps_the_guest_separate(client):
     assert r.status_code == 200 and r.json()["id"] == teacher_id
     assert r.json()["guest_merge"] == "REFUSED_TEACHER"
     assert records.moves == []
+    client.cookies.clear()
     client.cookies.set("socrates_session", guest_cookie)
     assert client.get("/api/v2/auth/me").json()["id"] == guest_id

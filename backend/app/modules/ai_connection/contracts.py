@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.modules.ai_providers.contracts import Effort
+
 
 class ModelOption(BaseModel):
     id: str
@@ -10,6 +12,8 @@ class ModelOption(BaseModel):
     provider: str | None
     # OpenRouter free models: listed, but marked as likely rate-limited (spec P40).
     free: bool
+    # Whether its 思考強度 can be set to 低／中／高. Always false for voice models.
+    effort_adjustable: bool = False
 
 
 class AIConnectionSystemView(BaseModel):
@@ -17,6 +21,10 @@ class AIConnectionSystemView(BaseModel):
     available: bool
     # The 系統 AI's model while it is set up, even with the switch off; null when it is not.
     model: str | None
+    # 思考強度, read-only here; null when the 系統 AI is not set up.
+    effort: Effort | None
+    # False = 這個模型不能調思考強度: calls are sent without one.
+    effort_adjustable: bool
 
 
 class AIConnectionOwnView(BaseModel):
@@ -31,6 +39,10 @@ class AIConnectionOwnView(BaseModel):
     enabled: bool
     # False = 金鑰已失效: a student's dialogue cannot use it (gone, or no longer decrypts).
     key_usable: bool
+    # 思考強度; a connection saved before there was a choice reads as medium.
+    effort: Effort
+    # False = 這個模型不能調思考強度: calls are sent without one.
+    effort_adjustable: bool
     # Compared before the teacher deletes this saved connection.
     updated_at: float | None = None
 
@@ -54,6 +66,8 @@ class AIConnectionInput(BaseModel):
     base_url: str | None = None
     # Blank = the service's name (a number added when the teacher already has one).
     name: str | None = None
+    # 思考強度. Left out = the saved connection's (same service and address), else medium.
+    effort: Effort | None = None
 
 
 class AIConnectionModeInput(BaseModel):

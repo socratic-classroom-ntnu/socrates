@@ -1,0 +1,16 @@
+.panel { display: flex; flex-direction: column; gap: 24px; width: 100%; max-width: 760px; }
+.card {
+  box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; min-width: 0; padding: 24px;
+  border: 1px solid var(--ui-color-line); border-radius: 12px; background: var(--ui-color-panel);
+}
+.card h2 { margin: 0; font-size: 18px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.actions p { margin: 0; }
+.saved { color: var(--ui-color-success); font-size: 14px; font-weight: 700; }
+.danger { border-color: var(--ui-color-danger); }
+.danger h2 { color: var(--ui-color-error-ink); }
+.danger p { margin: 0; color: var(--ui-color-ink-soft); font-size: 14px; line-height: 1.7; }
+.danger button { align-self: flex-start; }
+.losses { margin: 12px 0; padding-left: 22px; line-height: 1.8; }
+.final { font-weight: 700; }
+@media (max-width: 767px) { .card { padding: 18px 16px; } }

@@ -141,19 +141,19 @@ describe('the avatar on the settings page', () => {
     settings('/api/v2/account/avatar?v=1')
     const image = document.querySelector('img')!
     fireEvent.error(image)
-    expect(screen.getByRole('button', { name: 'Edit' })).toHaveTextContent('王')
+    expect(screen.getByRole('button', { name: '編輯' })).toHaveTextContent('王')
   })
 
   test('without a picture the menu only offers to change it', () => {
     settings()
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }))
     expect(screen.getByRole('menuitem', { name: '更換圖片' })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: '刪除圖片' })).toBeNull()
   })
 
   test('the computer menu works from the keyboard: focus on the first item, Escape closes', async () => {
     settings('/api/v2/account/avatar?v=1')
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }))
     await waitFor(() => expect(screen.getByRole('menuitem', { name: '更換圖片' })).toHaveFocus())
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' })
     expect(screen.getByRole('menuitem', { name: '刪除圖片' })).toHaveFocus()
@@ -164,16 +164,16 @@ describe('the avatar on the settings page', () => {
   test('while the picture is being deleted it cannot be changed at the same time', async () => {
     jest.mocked(deleteAvatar).mockReturnValue(new Promise(() => {}))
     settings('/api/v2/account/avatar?v=1')
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '刪除圖片' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: '編輯' })).toBeDisabled())
   })
 
   test('on a phone, changing and cancelling wait for a pending delete', async () => {
     phone(true)
     jest.mocked(deleteAvatar).mockReturnValue(new Promise(() => {}))
     settings('/api/v2/account/avatar?v=1')
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }))
     const sheet = screen.getByRole('dialog', { name: '個人圖片' })
     fireEvent.click(within(sheet).getByRole('button', { name: '刪除圖片' }))
     await waitFor(() => expect(within(sheet).getByRole('button', { name: '更換圖片' })).toBeDisabled())
@@ -183,7 +183,7 @@ describe('the avatar on the settings page', () => {
   test('deleting the picture goes back to the letter', async () => {
     jest.mocked(deleteAvatar).mockResolvedValue({ ...UPDATED, avatar_updated_at: null } as never)
     const onUpdated = settings('/api/v2/account/avatar?v=1')
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '刪除圖片' }))
     await waitFor(() => expect(onUpdated).toHaveBeenCalledWith({ ...UPDATED, avatar_updated_at: null }))
   })
@@ -191,7 +191,7 @@ describe('the avatar on the settings page', () => {
   test('on a phone Edit opens a sheet from the bottom, and 更換圖片 opens the avatar page', () => {
     phone(true)
     settings('/api/v2/account/avatar?v=1')
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }))
     const sheet = screen.getByRole('dialog', { name: '個人圖片' })
     expect(within(sheet).getByRole('button', { name: '刪除圖片' })).toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: '取消' })).toBeInTheDocument()

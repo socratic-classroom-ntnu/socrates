@@ -256,7 +256,15 @@ def test_models_are_listed_for_the_chosen_service(client, admin, monkeypatch):
     response = client.post(PATH + "/models", json={"adapter": "openai", "api_key": KEY})
     assert response.status_code == 200, response.text
     assert response.json() == {
-        "models": [{"id": "gpt-realtime", "name": "gpt-realtime", "provider": None, "free": False}]
+        "models": [
+            {
+                "id": "gpt-realtime",
+                "name": "gpt-realtime",
+                "provider": None,
+                "free": False,
+                "effort_adjustable": False,
+            }
+        ]
     }
     from_env()
     client.post(PATH + "/models", json={"adapter": "gemini"})

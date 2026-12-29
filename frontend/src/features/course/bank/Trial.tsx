@@ -1,14 +1,14 @@
-import { createContext, useContext, useState, type MouseEvent } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError, typedApi } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { Button, FormError } from '../../../ui'
 import { TrialIcon } from './icons'
-import { sameQuestion, type QuestionText } from './sameQuestion'
+import { sameAsMine } from './sameQuestion'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import styles from './Trial.module.css'
 
 type TrialRecord = components['schemas']['TrialRecord']
@@ -22,7 +22,7 @@ type TrialRecord = components['schemas']['TrialRecord']
 export type TrialSource =
   | { kind: 'topic'; id: string }
   | { kind: 'bankItem'; id: string }
-  | { kind: 'typed'; title: string; scenario: string }
+  | { kind: 'typed'; title: string; scenario: string; materialIds?: string[] }
 
 /**
  * 離開這一頁去試答之前要先做完的事。新增活動頁放「把表單寫進本機暫存」，
@@ -43,30 +43,53 @@ export function trialPath(trialId: string, returnTo: string, record = false): st
 function body(source: TrialSource) {
   if (source.kind === 'topic') return { topic_id: source.id }
   if (source.kind === 'bankItem') return { bank_item_id: source.id }
-  return { title: source.title, scenario: source.scenario }
+  // 新增活動頁的「給學生看的資料」：試答的「老師的資料」
+  return source.materialIds?.length
+    ? { title: source.title, scenario: source.scenario, material_ids: source.materialIds }
+    : { title: source.title, scenario: source.scenario }
 }
 
-/** 開一場試答再換到試答頁；開好之前不能再按。錯誤由用的地方決定放哪（TrialError）。 */
-export function useTrialStart() {
+/** 開一場試答（同一題還沒聊完就接回那一場）再換到試答頁；開好之前不能再按，按鈕寫「準備中」（題目要先翻成老師的語言時會等一下）。錯誤由用的地方決定放哪（TrialError）。
+ * beforeLeave：提供 BeforeTrialProvider 的那一頁自己的按鈕不在 provider 裡面，直接傳進來。
+ * prepare：送出試答之前先做完、回傳真正要試的內容（新增活動頁要先等上傳中的附件回來，
+ * 換上最新的清單；等到離頁才等就太晚，試答已經用舊清單開好了）。 */
+export function useTrialStart(beforeLeaveHere?: () => Promise<void>, prepare?: (source: TrialSource) => Promise<TrialSource>) {
   const navigate = useNavigate()
   const location = useLocation()
-  const beforeLeave = useContext(BeforeTrial)
+  const fromContext = useContext(BeforeTrial)
+  const beforeLeave = beforeLeaveHere ?? fromContext
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  // 每次開始、取消、離開這一頁都加一：等 prepare 的時候老師按了取消或已經走了，
+  // 回來的那一次就不能再開試答、也不能把頁面帶走
+  const attempt = useRef(0)
+  useEffect(() => () => { attempt.current += 1 }, [])
   async function start(source: TrialSource) {
     if (busy) return
+    const mine = ++attempt.current
+    const current = () => attempt.current === mine
     setBusy(true)
     setError(null)
     try {
-      const started = await typedApi('/solo/trials', 'POST', { body: body(source) })
+      const ready = prepare ? await prepare(source) : source
+      if (!current()) return
+      const started = await typedApi('/solo/trials', 'POST', { body: body(ready) })
+      if (!current()) return
       await beforeLeave()
-      navigate(trialPath(started.trial_id, location.pathname + location.search))
+      if (!current()) return
+      navigate(trialPath(started.trial_id, location.pathname + location.search), { state: { resumed: started.resumed } })
     } catch (failure) {
+      if (!current()) return
       setError(failure)
       setBusy(false)
     }
   }
-  return { start, busy, error }
+  /** 還在等（例如等上傳中的附件）就放棄這一次：不開試答、不換頁，按鈕恢復可按。 */
+  function cancel() {
+    attempt.current += 1
+    setBusy(false)
+  }
+  return { start, cancel, busy, error }
 }
 
 export type TrialStart = ReturnType<typeof useTrialStart>
@@ -85,7 +108,7 @@ export function TrialButton({ trial, source, className }: {
     disabled={blocked || trial.busy}
     aria-busy={trial.busy || undefined}
     onClick={() => { if (source) void trial.start(source) }}
-  ><TrialIcon />{t('trial.start')}</Button>
+  ><TrialIcon />{t(trial.busy ? 'trial.preparing' : 'trial.start')}</Button>
   // 停用的按鈕收不到滑鼠事件，提示放在外面那一層
   return blocked ? <span className={styles.hintWrap} title={t('trial.needFields')}>{button}</span> : button
 }
@@ -118,17 +141,19 @@ export function TrialAction({ source }: { source: TrialSource }) {
 
 /** 這位老師從題庫試過的題目。每次打開頁面重新讀，從試答回來次數就是新的。 */
 export function useTrialRecords() {
-  return useResource<TrialRecord[]>('/solo/trials/records')
+  return useLocalizedResource<TrialRecord[]>('/solo/trials/records')
 }
 
-/** 這一題的試答紀錄（題目名稱＋情境描述完全相同就算同一題）；沒試過是 null。 */
-export function findTrialRecord(records: TrialRecord[] | null | undefined, item: QuestionText): TrialRecord | null {
-  const record = records?.find(entry => sameQuestion(entry, item))
+type TriedQuestion = Parameters<typeof sameAsMine>[0]
+
+/** 這一題的試答紀錄（題目名稱＋情境描述跟原文或老師看到的譯文完全相同就算同一題）；沒試過是 null。 */
+export function findTrialRecord(records: TrialRecord[] | null | undefined, item: TriedQuestion): TrialRecord | null {
+  const record = records?.find(entry => sameAsMine(item, entry))
   return record && record.count > 0 ? record : null
 }
 
 /** 預覽的 note：「你試過這題 N 次（M/D）・看試答紀錄」；沒試過（或還沒讀到）整行不顯示。 */
-export function trialNote(records: TrialRecord[] | null | undefined, item: QuestionText) {
+export function trialNote(records: TrialRecord[] | null | undefined, item: TriedQuestion) {
   const record = findTrialRecord(records, item)
   return record ? <TrialRecordNote record={record} /> : null
 }

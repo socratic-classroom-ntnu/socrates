@@ -38,8 +38,13 @@ jest.mock('../features/course/join/JoinActivityPage', () => {
   const { useParams } = jest.requireActual('react-router-dom')
   return { JoinActivityPage: () => { const { activityId } = useParams(); return <p>join-activity-page:{activityId}</p> } }
 })
-jest.mock('../features/course/bank/MinePage', () => ({ MinePage: () => <p>bank-mine-page</p> }))
-jest.mock('../features/course/bank/StorePage', () => ({ StorePage: () => <p>bank-store-page</p> }))
+jest.mock('../features/course/bank/BankPage', () => {
+  const { useParams } = jest.requireActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    BankIndexRedirect: () => <p>bank-index-page</p>,
+    BankPage: () => <p>bank-{useParams().tab}-page</p>,
+  }
+})
 jest.mock('../features/course/scan/ScanPage', () => ({ ScanPage: () => <p>scan-page</p> }))
 jest.mock('../features/course/learn/StudentCoursePage', () => {
   const { useParams } = jest.requireActual('react-router-dom')
@@ -148,7 +153,6 @@ test.each([
   ['/teach/activities/a1', 'teacher-live-page:a1'],
   ['/teach/activities/a1/students/e9', 'teacher-transcript-page:a1:e9'],
   ['/teach/activities/a1/analysis', 'teacher-analysis-page:a1'],
-  ['/teach/activities/a1/analysis/ai', '功能開發中'],
   ['/teach/courses/c1/projector', 'course-projector-page'],
   ['/teach/activities/a1/projector', 'activity-projector-page'],
   ['/account', '個人檔案'],
@@ -212,6 +216,7 @@ test.each([
 })
 
 test.each([
+  ['/teach/bank', 'bank-index-page'],
   ['/teach/bank/mine', 'bank-mine-page'],
   ['/teach/bank/store', 'bank-store-page'],
 ])('renders the bank page %s', async (url, marker) => {
@@ -367,6 +372,7 @@ describe('teacher pages on a phone', () => {
     '/teach/activities/a1/students/e9',
     '/teach/courses/c1/projector',
     '/teach/create-course',
+    '/teach/bank',
     '/teach/bank/mine',
     '/teach/bank/store',
     '/teacher/courses/c1',
@@ -409,33 +415,6 @@ test('create-course on a desktop opens the drawer on the home page', async () =>
   await waitFor(() => expect(where()).toBe('/?tab=teach&create=1'))
 })
 
-describe('teacher placeholders go back to their course', () => {
-  function withActivity() {
-    jest.mocked(api).mockImplementation(async (url: string) => {
-      if (url === '/auth/me') return teacher
-      if (url === '/activities/a1') return { id: 'a1', course_id: 'c9' }
-      return []
-    })
-  }
-
-  test('/teach/activities/a1/analysis/ai', async () => {
-    withActivity()
-    open('/teach/activities/a1/analysis/ai')
-    expect(await screen.findByText('功能開發中')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('link', { name: /回到課程/ })).toHaveAttribute('href', '/teach/courses/c9'))
-  })
-
-  test('an unknown activity falls back to my teaching', async () => {
-    jest.mocked(api).mockImplementation(async (url: string) => {
-      if (url === '/auth/me') return teacher
-      if (url === '/activities/a1') throw new ApiError(404, 'ACTIVITY_NOT_FOUND')
-      return []
-    })
-    open('/teach/activities/a1/analysis/ai')
-    expect(await screen.findByRole('link', { name: /回到課程/ })).toHaveAttribute('href', '/?tab=teach')
-  })
-})
-
 test('unknown path shows not found', async () => {
   mockSession(verified)
   open('/nope')
@@ -451,6 +430,7 @@ describe('pages of the other role', () => {
   test.each([
     ['/teach/courses/c1', false],
     ['/teach/activities/a1/projector', false],
+    ['/teach/bank', false],
     ['/teach/bank/mine', false],
     ['/teach/bank/store', true],
     ['/teacher/courses/c1', false],

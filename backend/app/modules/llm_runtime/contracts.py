@@ -1,5 +1,6 @@
 """Public structured-output contracts owned by LLM Runtime."""
 
+import re
 from typing import Annotated, Literal
 from pydantic import BeforeValidator, Field, field_validator, model_validator
 from app.modules.platform.contracts import Strict
@@ -239,6 +240,26 @@ class SoloTutorTurn(Strict):
     guard: Guard
 
 
+class SoloAfterSummaryFlags(Strict):
+    """The flags solo_after_summary judges on the student's latest message: only the ones the
+    teacher must not miss (需要留意) and the one the pull-back needs. The rest of SoloFlags feed the
+    teacher's rates, which never count a message after the confirmed final summary."""
+
+    off_topic: Flag
+    malicious_off_topic: Flag
+    danger_tendency: Flag
+
+
+class SoloAfterSummaryTurn(Strict):
+    """solo_after_summary output: talking on after the confirmed final summary (O10). Exactly three
+    fields, all required: reply_text, flags and guard. No observations, no summary, no stance, so
+    nothing confirmed can change."""
+
+    reply_text: str = Field(min_length=1, max_length=16000)
+    flags: SoloAfterSummaryFlags
+    guard: Guard
+
+
 class ConditionChange(Strict):
     """The one condition an extension changes, shown to the student as before → after.
 
@@ -279,8 +300,31 @@ class Stance(Strict):
     description: str = Field(min_length=1, max_length=2000)
 
 
+# The reason the backend adds after the others; the model never writes it.
+OTHER_REASON_ID = "other"
+MAX_WRITTEN_REASONS = 12
+
+
+class Reason(Strict):
+    """One thing a student may care about in this narrative. It says what matters, not which side
+    it supports, so it belongs to no stance: students on different stances can share a reason."""
+
+    id: str = Field(min_length=1, max_length=32)
+    # 40 leaves room for English and other Western languages; the template keeps Chinese short.
+    label: str = Field(min_length=1, max_length=40)
+    description: str = Field(min_length=1, max_length=300)
+
+    @field_validator("id")
+    @classmethod
+    def plain_id(cls, value: str) -> str:
+        if not re.fullmatch(r"[a-z0-9]+", value):
+            raise ValueError("理由 id 只能用小寫英文字母與數字")
+        return value
+
+
 class ActivityExpansion(Strict):
-    """activity_expansion output: the teacher's narrative → a stance space and probe directions.
+    """activity_expansion output: the teacher's narrative → a stance space, the reasons students
+    may give, and probe directions.
 
     The teacher reviews and edits this before it is locked into the ActivityRevision.
     """
@@ -288,12 +332,22 @@ class ActivityExpansion(Strict):
     stances: list[Stance] = Field(min_length=2, max_length=6)
     tutor_goal: str = Field(min_length=1, max_length=2000)
     probe_hints: list[str] = Field(min_length=1, max_length=6)
+    # Empty for an activity written before reasons existed. 13 = 12 written ones and 「其他」.
+    reasons: list[Reason] = Field(default=[], max_length=MAX_WRITTEN_REASONS + 1)
 
     @model_validator(mode="after")
     def distinct(self) -> "ActivityExpansion":
         if len({s.id for s in self.stances}) != len(self.stances):
             raise ValueError("立場 id 請各自唯一")
+        if len({r.id for r in self.reasons}) != len(self.reasons):
+            raise ValueError("理由 id 請各自唯一")
+        if len(self.written_reasons()) > MAX_WRITTEN_REASONS:
+            raise ValueError(f"「其他」以外的理由最多 {MAX_WRITTEN_REASONS} 個")
         return self
+
+    def written_reasons(self) -> list[Reason]:
+        """The reasons without the backend's 「其他」."""
+        return [r for r in self.reasons if r.id != OTHER_REASON_ID]
 
 
 class StanceClassification(Strict):
@@ -420,12 +474,84 @@ class ActivityDraftOutput(Strict):
     source_ids: list[str] = Field(max_length=12)
 
 
+class ResearchScreen(Strict):
+    """student_research_screen output: before a student's 查一查 is searched, whether it asks
+    for the answer to the activity's question, and the search terms to use.
+
+    own_thinking=1: the student asks what to think or which side is right — nothing is searched,
+    the page sends them back to the tutor. off_topic=1: the question has nothing to do with the
+    scenario or its issue (a game, a celebrity, another subject's homework) — nothing is searched
+    either; an extension of the issue that the scenario does not mention is on topic.
+    query: short search terms (empty when own_thinking or off_topic is 1).
+    suggestions: other, shorter ways to search for the same thing, shown when nothing is found.
+    """
+
+    # 0/1 rather than bool, as in the solo activity's contracts (Gemini's responseSchema).
+    own_thinking: int = Field(ge=0, le=1)
+    off_topic: int = Field(ge=0, le=1)
+    query: str = Field(max_length=120)
+    suggestions: list[str] = Field(max_length=3)
+
+
 class WebSource(Strict):
     """A page the provider's web search attached to its answer (not a link the model wrote)."""
 
     url: str = Field(min_length=1, max_length=2000)
     title: str = Field(max_length=300)
     quote: str = Field(max_length=1500)
+
+
+class PlainMeaning(Strict):
+    index: int = Field(ge=0, le=9)
+    meaning: str = Field(max_length=200)
+
+
+class TermRewrite(Strict):
+    """term_rewrite output: 名詞解釋 meanings that ran over the limit, each said again in plain,
+    spoken words within it; index is the term's place in the input."""
+
+    terms: list[PlainMeaning] = Field(max_length=10)
+
+
+class TranslatedPage(Strict):
+    """One page of source_translation: index is the page's place in the input; language is the
+    page's own (BCP 47); title and excerpt are in output_locale."""
+
+    index: int = Field(ge=0, le=9)
+    language: str = Field(min_length=2, max_length=20)
+    title: str = Field(max_length=300)
+    excerpt: str = Field(max_length=600)
+
+
+class TranslatedText(Strict):
+    """One text of source_translation: id is the input's; text is it in output_locale."""
+
+    id: str = Field(min_length=1, max_length=40)
+    text: str = Field(max_length=4000)
+
+
+class SourceTranslation(Strict):
+    """source_translation output: what 查一查 found that was left in another language, put in the
+    student's: pages are the cited pages' titles and excerpts, texts what the search's own answer
+    says (重點卡, summary, experts, terms)."""
+
+    pages: list[TranslatedPage] = Field(max_length=10)
+    texts: list[TranslatedText] = Field(default_factory=list, max_length=20)
+
+
+class TranslatedItem(Strict):
+    """One text of content_translation: id is the input's; source_language is the language the
+    text was written in (BCP 47); text is it in output_locale."""
+
+    id: str = Field(min_length=1, max_length=40)
+    source_language: str = Field(min_length=2, max_length=20)
+    text: str = Field(max_length=20000)
+
+
+class ContentTranslationResult(Strict):
+    """content_translation output: what teachers and students wrote, each in output_locale."""
+
+    items: list[TranslatedItem] = Field(max_length=200)
 
 
 class WebResearch(Strict):

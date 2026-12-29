@@ -11,8 +11,10 @@ export function deepLink(pathname: string, search = '', hash = ''): string {
 }
 
 // `next` 來自網址，任何人都能改：只接受站內路徑，外部網址、//host、反斜線一律回首頁。
+// Tab、換行這類控制字元也是：瀏覽器解析網址時會拿掉它們，/<Tab>/host 就變成 //host，路由接不住而整頁空白。
 export function safeNext(raw: string | null): string {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return '/'
+  if (/\p{Cc}/u.test(raw)) return '/'
   if (raw.includes('\uFFFD')) return '/'
   try {
     decodeURI(raw)
@@ -21,6 +23,12 @@ export function safeNext(raw: string | null): string {
   }
   if (AUTH_SCREENS.test(raw)) return '/'
   return raw
+}
+
+/** 網址上帶著站內目的地；沒有（或不安全）就是空字串。 */
+export function nextParam(next: string): string {
+  const safe = safeNext(next)
+  return safe === '/' ? '' : 'next=' + encodeURIComponent(safe)
 }
 
 export function loginPath(pathname: string, search = '', hash = ''): string {

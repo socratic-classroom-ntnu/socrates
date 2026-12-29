@@ -9,14 +9,14 @@ export const summary = (over: Partial<Summary> = {}): Summary => ({
 })
 
 export function message(id: string, role: 'student' | 'tutor', text: string, at: number, over: Partial<Message> = {}): Message {
-  return { id, scenario_index: 0, role, text, created_at: at, move: role === 'tutor' ? 'probe' : null, revise_hint: null, final_feedback: false, locale: role === 'student' ? 'zh-Hant' : null, ...over }
+  return { id, scenario_index: 0, role, text, created_at: at, move: role === 'tutor' ? 'probe' : null, revise_hint: null, final_feedback: false, after_summary: false, locale: role === 'student' ? 'zh-Hant' : null, ...over }
 }
 
 export function scenario(index: number, over: Partial<Scenario> = {}): Scenario {
   const texts = ['一輛失控的電車即將撞上五名工人。你可以拉下拉桿，但那條軌道上有一名工人。你會拉嗎？', '你站在天橋上，旁邊有一位陌生人。你可以推他下去擋住電車。你會推嗎？', '手術室裡有五位病人各需要一個器官。你可以摘取一位健康病人的器官。你會嗎？']
   return {
     index, id: `s${index + 1}`, text: texts[index] ?? `第 ${index + 1} 個情境。`, change: null, answer: null, status: 'in_progress',
-    confirmed_summary: null, rejected_at: [], first_message_id: null, stances: [], ...over,
+    confirmed_summary: null, rejected_at: [], first_message_id: null, stances: [], marked_messages: [], ...over,
   }
 }
 
@@ -30,7 +30,7 @@ export function attempt(over: Partial<Attempt> = {}): Attempt {
 
 export function transcript(over: { attempt?: Attempt | null; status?: Transcript['activity']['status']; student?: Partial<Transcript['student']> } = {}): Transcript {
   return {
-    activity: { id: 'a-1', title: '第三週倫理討論', course_id: 'c-1', course_name: '科技倫理', status: over.status ?? 'open' },
+    activity: { id: 'a-1', title: '第三週倫理討論', course_id: 'c-1', course_name: '科技倫理', original_title: null, original_course_name: null, status: over.status ?? 'open' },
     student: { enrollment_id: 'e-1', display_name: '小美', kind: 'registered', guest_number: null, last_activity_at: T0 + 1_920, ...over.student },
     attempt: over.attempt === undefined ? attempt() : over.attempt,
   }
@@ -84,6 +84,16 @@ export function completed(): Attempt {
       final_position: '我不願主動讓一個人死亡，來換取更多人的生命。', reasoning_style: '不能只把一個人當成達成目的的手段。', open_question: '不介入是否就能免除責任？', },
     cells: [{ status: 'confirmed', turns: null }, { status: 'confirmed', turns: null }],
   })
+}
+
+/** The final summary confirmed (O10), and `said` messages since: none means the student has not talked on. */
+export function afterSummary(said = 0): Attempt {
+  const done = completed()
+  return {
+    ...done, state: 'talking_after_summary',
+    messages: [...done.messages, ...Array.from({ length: said }, (_, index) =>
+      message(`later-${index + 1}`, index % 2 ? 'tutor' : 'student', index % 2 ? '想聊哪一點？' : '我還想聊', T0 + 9_000 + index * 60, { scenario_index: 1, after_summary: true }))],
+  }
 }
 
 /** 08: the student turned the final summary down twice. */

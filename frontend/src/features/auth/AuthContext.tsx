@@ -4,6 +4,7 @@ import { clearSessionSwitched, isSessionSwitched, markSessionSwitched, onSession
 import type { components } from '../../contract/classroomTypes'
 import { publishDevAccount } from '../dev-console/devConsoleStore'
 import { applyLocale, currentLocale } from '../../i18n'
+import { AccountLocaleContext } from '../../shared/useLocalizedResource'
 
 export type Account = components['schemas']['AccountView']
 type Status = 'loading' | 'anonymous' | 'ready'
@@ -37,7 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const adopt = useCallback((view: Account) => {
     replaceAccount(view)
     if (view.locale) {
-      void applyLocale(view.locale)
+      // 語言檔下載失敗就維持原本的語言（chunkLoad.ts 會重新整理一次）
+      void applyLocale(view.locale).catch(() => undefined)
       return
     }
     void api('/account/locale', 'PUT', { locale: currentLocale() })
@@ -123,7 +125,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }),
     [status, account, refresh, adopt, replaceAccount, signOut, clearSession],
   )
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={value}>
+    <AccountLocaleContext.Provider value={account?.locale ?? null}>{children}</AccountLocaleContext.Provider>
+  </AuthContext.Provider>
 }
 
 export function useAuth(): Auth {

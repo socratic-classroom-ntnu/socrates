@@ -309,6 +309,8 @@ for (const surface of SURFACES) {
     const cdp = await page.context().newCDPSession(page)
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
+      // 窄的那一輪量的是手機：用滑鼠的窄視窗算電腦，老師的頁面會照常顯示（shared/useIsPhone.ts）
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: width < 768 })
       await page.goto(surface.url, { waitUntil: 'networkidle' })
       await page.addStyleTag({ content: FREEZE })
       await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), undefined, { timeout: 5_000 }).catch(() => undefined)

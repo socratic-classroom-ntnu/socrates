@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, checkAccountDeletion } from '../../contract/classroomClient'
 import { applyLocale } from '../../i18n'
 import { useAuth } from '../auth/AuthContext'
@@ -35,11 +35,12 @@ function phone(matches: boolean) {
 }
 
 function Where() {
-  return <p data-testid="where">{useLocation().pathname}</p>
+  const navigate = useNavigate()
+  return <><p data-testid="where">{useLocation().pathname}</p><button type="button" onClick={() => navigate(-1)}>測試用上一頁</button></>
 }
 
-function open(path: string) {
-  return render(<MemoryRouter initialEntries={[path]}>
+function open(path: string, ...before: string[]) {
+  return render(<MemoryRouter initialEntries={[...before, path]}>
     <Routes>
       <Route path="/" element={<p>home</p>} />
       <Route path="/account" element={<AccountSettingsPage />} />
@@ -104,6 +105,19 @@ describe('on a phone', () => {
 
     await waitFor(() => expect(where()).toBe('/account'))
     expect(screen.getByRole('status')).toHaveTextContent('密碼已更新')
+  })
+
+  test.each([
+    ['變更密碼', '取消', '/account/password'],
+    [/刪除帳號/, '保留帳號', '/account/delete'],
+  ])('leaving %s goes back over it, so 上一頁 on the settings page does not open it again', async (opener, close, path) => {
+    open('/account', '/')
+    fireEvent.click(screen.getByRole('button', { name: opener }))
+    expect(where()).toBe(path)
+    fireEvent.click(await screen.findByRole('button', { name: close }))
+    await waitFor(() => expect(where()).toBe('/account'))
+    fireEvent.click(screen.getByRole('button', { name: '測試用上一頁' }))
+    await waitFor(() => expect(where()).toBe('/'))
   })
 
   test('刪除帳號 opens the delete page', () => {

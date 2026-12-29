@@ -1,7 +1,7 @@
 /* 教師端：T1 抽屜、T2／T4 課程頁、T2b 邀請 */
 .teach-page {
   box-sizing: border-box; min-height: 100%; padding: 28px 40px 40px; display: flex; flex-direction: column; gap: 20px;
-  color: var(--ui-color-ink); font-family: 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans', system-ui, sans-serif;
+  color: var(--ui-color-ink); font-family: var(--font-text-sans), 'Noto Sans', system-ui, sans-serif;
 }
 .teach-page--message { align-items: flex-start; }
 .teach-page--message h1 { margin: 0; font-size: 24px; }
@@ -97,8 +97,16 @@
 .activity-card-stat__text { color: var(--ui-color-ink); font-size: 14px; font-weight: 700; white-space: nowrap; }
 .activity-card-stat__track { width: 100%; height: 5px; overflow: hidden; border-radius: 3px; background: #ECECE8; }
 .activity-card-stat__fill { display: block; height: 100%; border-radius: inherit; background: var(--ui-color-primary); }
+/* 「Han empezado 30/30」比「已開始 30／30」長：統計區加寬，照字數分 */
+.activity-card__side:is(:lang(en), :lang(es)) { flex-basis: 300px; }
+.activity-card__side:is(:lang(en), :lang(es)) .activity-card-stats { gap: 16px; }
+.activity-card__side:is(:lang(en), :lang(es)) .activity-card-stat { flex-basis: auto; }
 .activity-card__actions { position: relative; z-index: 1; flex: 0 0 auto; margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .activity-card .activity-card__status { font-size: 12px; padding: 2px 9px; }
 /* 選單展開時蓋過下面卡片的按鈕 */
 .activity-card__actions:focus-within { z-index: 3; }
+.activity-card__preparing { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ui-color-ink-soft); white-space: nowrap; }
+.activity-card__preparing svg { animation: activity-card-spin 0.9s linear infinite; }
+@keyframes activity-card-spin { to { transform: rotate(360deg); } }
 .activity-cards__none { margin: 24px 0; text-align: center; color: var(--ui-color-muted); }
+.activity-cards__bar [role='status'] { margin: 0 0 0 auto; font-size: 13px; color: var(--ui-color-muted); }

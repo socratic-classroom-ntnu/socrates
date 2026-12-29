@@ -50,6 +50,7 @@ def test_teaching_card_counts(client):
     assert card == {
         "id": course["id"],
         "name": "科技倫理",
+        "translated_name": None,
         "teacher_name": "Fizzy",
         "code": course["code"],
         "code_enabled": True,

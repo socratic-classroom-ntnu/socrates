@@ -1,3 +1,5 @@
+import { pyStrip } from '../../bank/sameQuestion'
+import { scenarioLimit, textLength } from './scenarioLimit'
 import type { components } from '../../../../contract/classroomTypes'
 
 // T3 表單的狀態與規則：純函式，頁面和草稿復原都用這裡。
@@ -12,9 +14,10 @@ export type ActivityForm = {
 type DraftIn = components['schemas']['ActivityDraft']
 type DraftOut = components['schemas']['ActivityDraft']
 
-export const LIMITS = { title: 40, scenario: 300 } as const
+/** 情境描述的上限看文字本身，見 scenarioLimit.ts */
+export const LIMITS = { title: 40 } as const
 
-export type Problem = { field: string; kind: 'required' | 'endBeforeStart' | 'endPast' | 'startPast' }
+export type Problem = { field: string; kind: 'required' | 'endBeforeStart' | 'endPast' | 'startPast' | 'tooLong' }
 
 export function emptyForm(): ActivityForm {
   return { title: '', scenario: '', start: { mode: 'now' }, end: { date: '', time: '' } }
@@ -56,6 +59,15 @@ export function toDraft(f: ActivityForm): DraftIn {
 
 const blank = (value: string) => value.trim() === ''
 
+/** 超過上限的欄位：打字時就顯示，也擋下儲存（不截斷老師的字）。頭尾空白後端會去掉，不算。 */
+export function tooLong(f: Pick<ActivityForm, 'title' | 'scenario'>): Problem[] {
+  const scenario = pyStrip(f.scenario)
+  const problems: Problem[] = []
+  if (textLength(pyStrip(f.title)) > LIMITS.title) problems.push({ field: 'title', kind: 'tooLong' })
+  if (textLength(scenario) > scenarioLimit(scenario)) problems.push({ field: 'scenario', kind: 'tooLong' })
+  return problems
+}
+
 /** Every gap, in the order it appears on screen (T3E). */
 /** `startFixed`: the activity already opened, so its start is history, not a choice. */
 export function validate(f: ActivityForm, nowSeconds: number, options: { startFixed?: boolean } = {}): Problem[] {
@@ -72,7 +84,7 @@ export function validate(f: ActivityForm, nowSeconds: number, options: { startFi
   else if (end <= nowSeconds) problems.push({ field: 'end', kind: 'endPast' })
   if (blank(f.title)) problems.push({ field: 'title', kind: 'required' })
   if (blank(f.scenario)) problems.push({ field: 'scenario', kind: 'required' })
-  return problems
+  return [...problems, ...tooLong(f)]
 }
 
 const TOP_FIELDS: Record<string, string> = { title: 'title', scenario: 'scenario', starts_at: 'start', ends_at: 'end' }
@@ -85,7 +97,7 @@ export function problemsFrom422(detail: unknown): Problem[] {
     const loc = (issue as { loc?: unknown })?.loc
     if (!Array.isArray(loc) || loc[0] !== 'body' || loc.length !== 2) continue
     const field = typeof loc[1] === 'string' ? TOP_FIELDS[loc[1]] : undefined
-    if (field) found.push({ field, kind: 'required' })
+    if (field) found.push({ field, kind: (issue as { type?: unknown }).type === 'string_too_long' ? 'tooLong' : 'required' })
   }
   return found
 }

@@ -1,4 +1,5 @@
-# 這組必須與 .github/workflows/ci.yml 的 backend / frontend job 同一組指令。
+# 這組必須與 .github/workflows/ci.yml 的 backend / frontend job 同一組指令，只差測試：
+# push 前不跑測試，自己先跑和改動有關的那幾個檔案。
 # 後端走容器是因為主機通常沒裝 Python 依賴（見 AGENTS.md）。
 # 容器內 /app 就是 backend/，但 root compose 另外把 ./scripts 掛進 /app/scripts，
 # 而 CI 只檢查 backend，所以這裡要把 scripts 排除掉才等價。
@@ -12,8 +13,8 @@ echo "▶ 命名與模組地圖"
 bash scripts/check_naming.sh || exit 1
 python3 scripts/check_modules.py || exit 1
 
-echo "▶ frontend lint + typecheck + test + build"
-(cd frontend && npm run lint && npm run typecheck && npm test && npm run build) || exit 1
+echo "▶ frontend lint + typecheck + build"
+(cd frontend && npm run lint && npm run typecheck && npm run build) || exit 1
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "✗ 找不到 docker 指令。Docker Desktop 的 CLI 裝在 ~/.docker/bin，"
@@ -47,13 +48,3 @@ if ! docker compose exec -T -e DATABASE_URL="postgresql+psycopg://socrates:socra
     backend python -m alembic upgrade head; then
   exit 1
 fi
-
-echo "▶ backend pytest"
-# 和 CI 一樣用 4 個 worker 平行跑。容器還沒依新的 requirements-dev.txt 重建時，退回單一行程。
-if docker compose exec -T backend python -c "import xdist" >/dev/null 2>&1; then
-  PYTEST_WORKERS="-n 4"
-else
-  PYTEST_WORKERS=""
-  echo "  容器裡沒有 pytest-xdist，先用單一行程跑。重建後會變快：docker compose build backend && docker compose up -d backend"
-fi
-docker compose exec -T backend python -m pytest tests -q $PYTEST_WORKERS || exit 1

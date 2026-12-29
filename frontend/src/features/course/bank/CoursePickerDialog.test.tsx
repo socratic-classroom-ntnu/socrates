@@ -1,8 +1,10 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route } from 'react-router-dom'
 import { applyLocale } from '../../../i18n'
 import { mockApi, renderAt, signedInTeacher } from '../../../testing/pageHarness'
-import { MinePage } from './MinePage'
-import { StorePage } from './StorePage'
+import { ActivityEditorPage } from '../teach/editor/ActivityEditorPage'
+import { memoryKV, setDraftBackend } from '../teach/editor/draftStorage'
+import { BankPage } from './BankPage'
 
 jest.mock('../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../contract/classroomClient')>('../../../contract/classroomClient')
@@ -31,18 +33,19 @@ const COURSES = {
 function openStore(routes: Record<string, unknown> = {}) {
   const calls = mockApi({
     'GET /auth/me': signedInTeacher,
+    'GET /solo/trials/records': [],
     'GET /solo/practice/bank': BANK,
     'GET /teacher-bank/items': { items: [] },
     'GET /courses': COURSES,
     ...routes,
   })
-  renderAt('/teach/bank/store', '/teach/bank/store', <StorePage />)
+  renderAt('/teach/bank/store', '/teach/bank/:tab', <BankPage />)
   return calls
 }
 
 function openMine(routes: Record<string, unknown> = {}) {
-  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /teacher-bank/items': MINE, 'GET /courses': COURSES, ...routes })
-  renderAt('/teach/bank/mine', '/teach/bank/mine', <MinePage />)
+  mockApi({ 'GET /auth/me': signedInTeacher, 'GET /solo/trials/records': [], 'GET /teacher-bank/items': MINE, 'GET /solo/practice/bank': BANK, 'GET /courses': COURSES, ...routes })
+  renderAt('/teach/bank/mine', '/teach/bank/:tab', <BankPage />)
 }
 
 // 視窗一打開就去讀 /courses：包在 async act 裡，讀完的那次更新才不會落在 act 外面
@@ -127,8 +130,8 @@ describe('a teacher with no course', () => {
     await clickUse()
     const dialog = await screen.findByRole('dialog', { name: '你還沒有課程' })
     expect(dialog).toHaveTextContent('先建立一門課，才能把「16歲以下禁用社群媒體，是保護還是剝奪？」放進去，建好課程後會直接帶入這題。')
-    fireEvent.click(within(dialog).getByRole('button', { name: '先存到個人題庫' }))
-    expect(await within(dialog).findByRole('button', { name: '✓ 已存到個人題庫' })).toBeDisabled()
+    fireEvent.click(within(dialog).getByRole('button', { name: '先收進我的題目' }))
+    expect(await within(dialog).findByRole('button', { name: '✓ 已收進' })).toBeDisabled()
     expect(calls.filter(call => call.key === 'POST /teacher-bank/items')).toHaveLength(1)
     expect(screen.getByRole('dialog', { name: '你還沒有課程' })).toBeInTheDocument()
   })
@@ -137,7 +140,7 @@ describe('a teacher with no course', () => {
     openStore({ ...NONE, 'GET /teacher-bank/items': { items: [{ id: 'b-9', title: ` ${BANK[0].title}\n`, scenario: BANK[0].body }] } })
     await clickUse()
     const dialog = await screen.findByRole('dialog', { name: '你還沒有課程' })
-    expect(within(dialog).getByRole('button', { name: '✓ 已存到個人題庫' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: '✓ 已收進' })).toBeDisabled()
   })
 
   test('from the store: 建立課程 opens the home drawer carrying ?topic=', async () => {
@@ -151,8 +154,38 @@ describe('a teacher with no course', () => {
     openMine(NONE)
     await clickUse()
     const dialog = await screen.findByRole('dialog', { name: '你還沒有課程' })
-    expect(within(dialog).queryByRole('button', { name: /個人題庫/ })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /收進我的題目|已收進/ })).not.toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: '建立課程' }))
     await waitFor(() => expect(where()).toBe('/?tab=teach&create=1&bankItem=b-1'))
+  })
+})
+
+// 整條路走一次（題庫 1/3〈使用這題 → 選課 → 新增活動頁帶入題目〉）：到了新增活動頁，兩欄已經是這一題
+describe('all the way to the new-activity page', () => {
+  beforeEach(() => setDraftBackend(memoryKV()))
+  afterAll(() => setDraftBackend(null))
+  const editor = <Route path="/teach/courses/:courseId/activities/new" element={<ActivityEditorPage />} />
+  const teacherCourse = {
+    role: 'teacher', id: 'c-2', name: '科技倫理', teacher_name: '陳老師', intro: '', goals: '', code: 'ABC123',
+    code_enabled: true, student_count: 32, activity_count: 3, available_actions: [],
+  }
+
+  test.each([
+    ['store', '/teach/bank/store', BANK[0].title, BANK[0].body],
+    ['mine', '/teach/bank/mine', MINE.items[0].title, MINE.items[0].scenario],
+  ])('from %s the question is filled in', async (_tab, url, title, scenario) => {
+    mockApi({
+      'GET /auth/me': signedInTeacher, 'GET /solo/trials/records': [], 'GET /solo/practice/bank': BANK,
+      'GET /teacher-bank/items': MINE, 'GET /courses': COURSES, 'GET /courses/c-2?role=teacher': teacherCourse,
+      'GET /teacher-bank/items/b-1': { ...MINE.items[0], created_at: 1, updated_at: 1 },
+    })
+    renderAt(url, '/teach/bank/:tab', <BankPage />, editor)
+    await clickUse()
+    expect(await screen.findByRole('radio', { name: '科技倫理' })).toBeChecked()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '前往新增活動' })) })
+    await waitFor(() => expect(screen.getByLabelText(/^活動名稱/)).toHaveValue(title))
+    expect(screen.getByLabelText(/^情境描述/)).toHaveValue(scenario)
+    // 帶入之後網址上的題目就拿掉了
+    await waitFor(() => expect(where()).toBe('/teach/courses/c-2/activities/new'))
   })
 })

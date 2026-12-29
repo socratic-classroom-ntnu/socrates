@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { screen, waitFor } from '@testing-library/react'
-import { Outlet, Route } from 'react-router-dom'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { Link, Outlet, Route } from 'react-router-dom'
 import { mockApi, renderAt } from '../../../testing/pageHarness'
 import { CourseProjectorPage } from './ProjectorPages'
 import { TeacherCoursePage } from './TeacherCoursePage'
@@ -46,6 +46,16 @@ test('phone width shows S4m instead of the teacher course page', async () => {
   expect(calls.some(call => call.key.startsWith('GET /courses/c-1'))).toBe(false)
 })
 
+test('a computer zoomed to 200% is as narrow as a phone and still gets the page', async () => {
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => ({
+    matches: query.includes('max-width: 767px') || query === '(hover: hover) and (pointer: fine)', media: query, onchange: null,
+    addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true },
+  }) })
+  open()
+  expect(await screen.findByRole('heading', { level: 1, name: '科技倫理' })).toBeInTheDocument()
+  expect(screen.queryByText('暫時不支援手機操作')).toBeNull()
+})
+
 test('desktop width renders the page', async () => {
   const calls = open()
   expect(await screen.findByRole('heading', { level: 1, name: '科技倫理' })).toBeInTheDocument()
@@ -86,3 +96,52 @@ test('inside the app shell the phone notice stays plain, on the shell\'s own bac
   const page = (await screen.findByRole('heading', { name: '暫時不支援手機操作' })).closest('main') as HTMLElement
   expect(getComputedStyle(page).backgroundColor).toBe('transparent')
 }))
+
+describe('a window narrowed while a teacher page is open', () => {
+  let narrow = false
+  let changed: Array<() => void> = []
+  beforeEach(() => {
+    narrow = false
+    changed = []
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => ({
+      get matches() { return narrow && query.includes('max-width: 767px') }, media: query,
+      addEventListener(_: string, listener: () => void) { changed.push(listener) }, removeEventListener() {},
+    }) })
+  })
+  const resize = (to: boolean) => act(() => { narrow = to; changed.forEach(listener => listener()) })
+
+  function Editor() {
+    return <main><input aria-label="標題" /><Link to="/teach/two">下一頁</Link></main>
+  }
+  function openEditor() {
+    renderAt('/teach/one', '/', null, <Route element={<TeacherDesktopOnly />}>
+      <Route path="/teach/one" element={<Editor />} />
+      <Route path="/teach/two" element={<p>第二頁</p>} />
+    </Route>)
+  }
+
+  test('shows the notice, and widening brings back what was being written', async () => {
+    mockApi({})
+    openEditor()
+    const box = await screen.findByLabelText('標題')
+    fireEvent.change(box, { target: { value: '打到一半' } })
+    resize(true)
+    expect(screen.getByRole('heading', { name: '暫時不支援手機操作' })).toBeInTheDocument()
+    expect(box).not.toBeVisible()
+    resize(false)
+    expect(screen.queryByRole('heading', { name: '暫時不支援手機操作' })).toBeNull()
+    expect(screen.getByLabelText('標題')).toBe(box)
+    expect(box).toBeVisible()
+    expect(box).toHaveValue('打到一半')
+  })
+
+  test('another page opened while narrow is not rendered', async () => {
+    mockApi({})
+    openEditor()
+    const link = await screen.findByRole('link', { name: '下一頁' })
+    resize(true)
+    fireEvent.click(link)
+    expect(screen.getByRole('heading', { name: '暫時不支援手機操作' })).toBeInTheDocument()
+    expect(screen.queryByText('第二頁')).toBeNull()
+  })
+})

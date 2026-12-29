@@ -33,9 +33,9 @@ export function ShelfIcon({ size = 16 }: IconProps) {
   </svg>
 }
 
-// 以下照 Figma 題庫 2/3 畫框（4-1 下拉、4-2 右側欄）裡的圖示路徑，顏色跟著文字
+// 以下照 Figma 題庫 2/3 畫框（4-2 右側欄）裡的圖示路徑，顏色跟著文字
 
-/** 書本：「從題庫挑選」、右側欄「題庫推薦」分頁 */
+/** 書本：新增活動頁右側欄「題庫推薦」分頁 */
 export function BookIcon({ size = 16 }: IconProps) {
   return <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     <path d="M2.66667 3.33333C2.66667 2.97971 2.80714 2.64057 3.05719 2.39052C3.30724 2.14048 3.64638 2 4 2H12.6667V12.6667H4C3.64638 12.6667 3.30724 12.8071 3.05719 13.0572C2.80714 13.3072 2.66667 13.6464 2.66667 14V3.33333Z" />
@@ -47,13 +47,6 @@ export function BookIcon({ size = 16 }: IconProps) {
 export function CheckIcon({ size = 14 }: IconProps) {
   return <svg width={size} height={size} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     <path d="M2.91667 7L5.83333 9.91667L11.0833 4.08333" />
-  </svg>
-}
-
-/** 向下箭頭：「＋新增活動 ▾」 */
-export function ChevronDownIcon({ size = 18 }: IconProps) {
-  return <svg width={size} height={size} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    <path d="M4.5 6.75L9 11.25L13.5 6.75" />
   </svg>
 }
 

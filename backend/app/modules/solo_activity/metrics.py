@@ -54,6 +54,11 @@ class Answer:
         return len(STAGES)
 
 
+def message_marks(flags: dict[str, int] | None) -> list[str]:
+    """The marks (危險傾向／惡意離題) the tutor put on one student message, in MARKS order."""
+    return [key for key in MARKS if flags and flags.get(key)]
+
+
 def _rate(
     ids: list[str], total: int, *, count: int | None = None, empty: str = "no_data"
 ) -> dict[str, Any]:
@@ -202,7 +207,7 @@ def dialogue_metrics(
     if not answers:
         return {"metrics": None, "marks": [], "mark_message_ids": []}
     judged = [a for a in answers if a.flags]
-    marks = [key for key in MARKS if any(a.flags and a.flags[key] for a in judged)]
+    marks = [key for key in MARKS if any(key in message_marks(a.flags) for a in judged)]
     metrics: dict[str, Any] = {
         "engagement": _rate(
             [a.message_id for a in judged if not a.off_topic and a.behaviors], len(judged)
@@ -246,7 +251,7 @@ def dialogue_metrics(
         "marks": marks,
         "mark_message_ids": []
         if private
-        else [a.message_id for a in judged if a.flags and any(a.flags[k] for k in MARKS)],
+        else [a.message_id for a in judged if message_marks(a.flags)],
     }
 
 

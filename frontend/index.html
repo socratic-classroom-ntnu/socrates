@@ -7,10 +7,18 @@
     <meta name="description" content="哲學課堂的蘇格拉底式對話：學生和 AI 對話，照見自己原有的立場；老師開課、出題、看全班的想法。" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+SC:wght@600;900&family=Noto+Serif+TC:wght@600;900&family=LXGW+WenKai+TC:wght@400;700&display=swap" />
+    <!-- 字型由 src/app/fonts.ts 在畫面出來後才載：不要在這裡或 CSS 裡加（app/fonts.test.ts 會擋） -->
+    <style>
+      .boot{display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f3f3f1}
+      .boot--auth{background:#ece4d3}
+      .boot__dot{width:36px;height:36px;border-radius:50%;background:#2e5045;opacity:.5}
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- 主程式下載時先看到的外框，React 接手時整個換掉。沒有文字（還不知道語言），螢幕報讀器略過 -->
+    <div id="root"><div class="boot" aria-hidden="true"><div class="boot__dot"></div></div></div>
+    <!-- 底色跟接手的頁面一樣：登入、註冊、驗證是米色（styles/auth.css 的 --auth-wall），其他是 --ui-color-bg -->
+    <script>if (/^\/(login|verify|join\/guest|guest)(\/|$)/.test(location.pathname) || /[?&](verify|reset)_token=/.test(location.search)) document.querySelector('.boot').classList.add('boot--auth')</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

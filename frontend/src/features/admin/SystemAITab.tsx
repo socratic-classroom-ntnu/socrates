@@ -4,7 +4,7 @@ import { Dialog } from '../../components/Dialog'
 import { Menu } from '../../components/Menu'
 import { ApiError, deleteSystemAI, getSystemAI, getVoiceAI, listSystemAIModels, saveSystemAI, testSystemAI, type SystemAIInput, type SystemAIModelsInput, type SystemAIView, type VoiceAIView } from '../../contract/classroomClient'
 import { useT } from '../../i18n/useT'
-import { Button, describedBy, Field, FieldError, FieldHint, FormError, iconButtonClass, Select } from '../../ui'
+import { Button, defaultEffort, describedBy, effortAdjustable, Field, FieldError, FieldHint, FormError, iconButtonClass, Select, useEffortText, type Effort } from '../../ui'
 import styles from './Admin.module.css'
 import { adminTime } from './adminTime'
 import { keyFieldType, NOT_A_LOGIN } from './keyField'
@@ -45,16 +45,16 @@ const FIELD_OF: Record<string, FieldName> = {
 }
 const KNOWN = new Set([...Object.keys(FIELD_OF), 'SYSTEM_AI_TIMEOUT', 'SYSTEM_AI_UNREACHABLE', 'SYSTEM_AI_CHANGED'])
 
-type Form = { adapter: string; model: string; apiKey: string; baseUrl: string }
+type Form = { adapter: string; model: string; apiKey: string; baseUrl: string; effort: Effort }
 type Result = { state: 'idle' } | { state: 'testing' } | { state: 'ok'; model: string } | { state: 'failed'; code: string }
 
 function formOf(view: SystemAIView | null): Form {
-  return { adapter: view?.adapter ?? 'openrouter', model: view?.model ?? '', apiKey: '', baseUrl: view?.base_url ?? '' }
+  return { adapter: view?.adapter ?? 'openrouter', model: view?.model ?? '', apiKey: '', baseUrl: view?.base_url ?? '', effort: view?.effort ?? defaultEffort }
 }
 
 /** A blank key stays out of the request: the backend keeps the saved one (spec P32). */
 function bodyOf(form: Form): SystemAIInput {
-  const body: SystemAIInput = { adapter: form.adapter, model: form.model.trim() }
+  const body: SystemAIInput = { adapter: form.adapter, model: form.model.trim(), effort: form.effort }
   if (form.apiKey.trim()) body.api_key = form.apiKey.trim()
   if (form.adapter === COMPATIBLE) body.base_url = form.baseUrl.trim()
   return body
@@ -114,6 +114,7 @@ export function SystemAITab({ onError }: { onError: OnError }) {
 function Saved({ view, onReplace }: { view: SystemAIView; onReplace: () => void }) {
   const { t, locale } = useT('admin')
   const serviceName = useServiceName()
+  const effort = useEffortText()(view.effort, view.effort_adjustable)
   const time = view.updated_at === null ? '' : adminTime(locale, view.updated_at)
   const by = view.updated_by
   return <section className={`${styles.card} ${styles.panel}`} aria-labelledby="system-ai-title">
@@ -126,7 +127,7 @@ function Saved({ view, onReplace }: { view: SystemAIView; onReplace: () => void 
       </div>
       <dl className={styles.facts}>
         <div><dt>{t('systemAI.service')}</dt><dd className={styles.factStrong}>{serviceName(view.adapter)}</dd></div>
-        <div><dt>{t('systemAI.model')}</dt><dd className={styles.mono}>{view.model}</dd></div>
+        <div><dt>{t('systemAI.model')}</dt><dd className={styles.mono}>{view.model}</dd>{effort && <dd className={styles.description}>{effort}</dd>}</div>
         <div><dt>{t('systemAI.key')}</dt><dd className={styles.mono}>{`•••• •••• ${view.key_last4 ?? ''}`}</dd></div>
       </dl>
       {by && <p className={styles.meta}>{by.kind === 'admin' ? t('systemAI.updatedBy', { name: by.name, time }) : t('systemAI.imported', { time })}</p>}
@@ -310,6 +311,11 @@ function ConnectionForm({ view, onCancel, onSaved, onDeleted, onError }: {
             service={service}
             disabled={!canList}
             invalid={Boolean(errorOn('model'))}
+            effort={{
+              value: form.effort,
+              adjustable: effortAdjustable(form.adapter, form.model, list.state === 'ready' ? list.models : [], view),
+              onChange: effort => edit('effort', effort),
+            }}
             describedBy={describedBy(errorOn('model') && 'system-ai-model-error', !canList && 'system-ai-model-hint')}
             onChange={modelId => edit('model', modelId)}
           />

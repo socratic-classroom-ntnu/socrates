@@ -1,0 +1,21 @@
+/* 新增／編輯活動的「給學生看的資料」卡片（設計稿 V1-15） */
+.intro { margin: 4px 0 0; color: var(--ui-color-muted); font-size: 13px; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.url { flex: 1 1 260px; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--ui-color-border); border-radius: 10px; background: var(--ui-color-panel); color: var(--ui-color-ink); font: inherit; font-size: 15px; }
+.url:focus-visible { outline: 2px solid var(--ui-color-primary); outline-offset: 1px; }
+.addButton { display: inline-flex; align-items: center; gap: 6px; }
+.hint { margin: 0; color: var(--ui-color-muted); font-size: 13px; }
+.list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--ui-color-line); border-radius: 10px; background: var(--ui-color-panel); }
+.icon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 9px; background: var(--ui-color-primary-soft); color: var(--ui-color-primary); }
+.text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.text strong { font-size: 15px; overflow-wrap: anywhere; }
+.meta { color: var(--ui-color-muted); font-size: 12px; overflow-wrap: anywhere; }
+.statusReader { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-color-warn-ink); font-size: 12px; font-weight: 700; }
+.remove { flex: none; }
+.undo { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 14px; border: 1px solid var(--ui-color-line); border-radius: 10px; background: var(--ui-color-primary-soft); color: var(--ui-color-ink); font-size: 14px; }
+.undoText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.undoButton { flex: none; color: var(--ui-color-primary); font-weight: 700; }
+.removed { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--ui-color-primary-soft); color: var(--ui-color-ink); font-size: 14px; }
+.removed svg { flex: none; margin-top: 2px; }

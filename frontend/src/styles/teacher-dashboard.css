@@ -4,7 +4,7 @@
   --desk-green:#2f5546;--desk-green-ink:#fff;--desk-green-soft:#e5eee9;--desk-radius:10px;
   display:grid;grid-template-columns:200px minmax(0,1fr);gap:0;min-height:100dvh;
   background:var(--desk-bg);color:var(--desk-ink);color-scheme:light;
-  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.6
+  font-family:var(--font-text-sans),var(--font-text-system),system-ui,sans-serif;line-height:1.6
 }
 .teacher-desk :focus-visible{outline:2px solid var(--desk-green);outline-offset:2px}
 .teacher-desk svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -70,7 +70,7 @@
 /* Socratic task-first interface: existing routes, data and classroom rules. */
 .teacher-desk,.sc-home,.sc-classroom{
  --sc-ink:#23352f;--sc-muted:#5d6f66;--sc-accent:#2f624e;--sc-plum:#fff;--sc-line:#d7e1db;--sc-paper:#fff;--sc-dark:#23352f;
- color:var(--sc-ink);background:#f5f7f3;font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.65;color-scheme:light;
+ color:var(--sc-ink);background:#f5f7f3;font-family:var(--font-text-sans),var(--font-text-system),system-ui,sans-serif;line-height:1.65;color-scheme:light;
 }
 .teacher-desk *,.sc-home *,.sc-classroom *{box-sizing:border-box}
 .teacher-desk :focus-visible,.sc-home :focus-visible,.sc-classroom :focus-visible{outline:3px solid #537e67;outline-offset:3px}

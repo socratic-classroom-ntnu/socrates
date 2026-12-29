@@ -1,15 +1,17 @@
 """Application composition: /api/v2, plus /api/health and /api/release from app/main.py."""
 
 import asyncio
+import json
 from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from app.modules.llm_runtime import prompts
 from app.modules.platform import interaction_log
 from app.modules.course_management import draft_materials
+from app.modules.course_management import materials as activity_materials
 from app.modules.course_management import service as course_service
 from app.modules.ai_providers import service as ai_service
 from app.modules.admin import service as admin_service
@@ -23,11 +25,13 @@ from app.modules.platform.errors import DomainError
 from app.modules.classroom_core.realtime import BUS
 from app.modules.platform.storage import engine, transaction
 from app.modules.app_shell.llm_workers import (
+    announcement_translation_loop,
     clock_loop,
     feedback_purge_loop,
     guest_expiry_loop,
     interaction_log_purge_loop,
     llm_loop,
+    material_purge_loop,
     mail_loop,
 )
 from app.modules.platform.env import env_int
@@ -45,6 +49,8 @@ REQUEST_LIMIT = 1_100_000
 def request_limit(path: str) -> int:
     if draft_materials.GENERATE_PATH.match(path):
         return draft_materials.REQUEST_LIMIT
+    if activity_materials.UPLOAD_PATH.match(path):
+        return activity_materials.UPLOAD_REQUEST_LIMIT
     return REQUEST_LIMIT
 
 
@@ -62,6 +68,8 @@ async def lifespan(app):
     worker_count = max(1, env_int("CLASSROOM_LLM_WORKERS", 4))
     loops = [BUS.listen, BUS.sweep, clock_loop, mail_loop, guest_expiry_loop, feedback_purge_loop]
     loops.append(interaction_log_purge_loop)
+    loops.append(material_purge_loop)
+    loops.append(announcement_translation_loop)
     loops += [llm_loop] * worker_count
     tasks = [asyncio.create_task(fn()) for fn in loops]
     try:
@@ -111,14 +119,26 @@ def create_app(legacy=False, background=True):
     async def validation_error(request: Request, exc: RequestValidationError):
         """FastAPI's 422 quotes what was sent; on a form with an API key (系統 AI, AI 連線設定)
         that may be the key, so those errors leave out `input` and `ctx` (後台 spec P37).
-        Nothing here logs `exc`."""
-        if not request.url.path.startswith(KEY_FORM_PATHS):
-            return await request_validation_exception_handler(request, exc)
-        errors = [
-            {key: value for key, value in error.items() if key not in ("input", "ctx")}
-            for error in exc.errors()
-        ]
-        return JSONResponse({"detail": jsonable_encoder(errors)}, status_code=422)
+        Nothing here logs `exc`, and nothing here may raise: the server would print the traceback,
+        and `exc` prints everything that was sent, passwords included."""
+        try:
+            if not request.url.path.startswith(KEY_FORM_PATHS):
+                return await request_validation_exception_handler(request, exc)
+            errors = [
+                {key: value for key, value in error.items() if key not in ("input", "ctx")}
+                for error in exc.errors()
+            ]
+            return JSONResponse({"detail": jsonable_encoder(errors)}, status_code=422)
+        except Exception:  # noqa: BLE001 — any failure to quote the request ends up in the log
+            # What was sent cannot be written back as JSON (not UTF-8, lone surrogate, NaN,
+            # nested too deep): leave it out. `json.dumps` escapes surrogates in `loc` and `msg`.
+            errors = [
+                {key: error[key] for key in ("type", "loc", "msg") if key in error}
+                for error in exc.errors()
+            ]
+            return Response(
+                json.dumps({"detail": errors}), status_code=422, media_type="application/json"
+            )
 
     # 後台「分析紀錄」: every change made through the API, de-identified (platform/interaction_log).
     app.add_middleware(interaction_log.Middleware)

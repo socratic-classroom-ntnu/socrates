@@ -68,6 +68,13 @@ def test_a_decoy_path_is_logged_and_hands_out_the_ban_cookie(on, caplog):
     assert event["logged_in"] is False
 
 
+def test_a_malformed_host_does_not_get_past_the_decoys(on):
+    """Older Starlette rebuilt request.url from the Host, so `x?` hid the path from the decoys."""
+    response = on.get("/.env", headers={"host": "x?"})
+    assert response.status_code == 200
+    assert deception.BAN_COOKIE in response.headers["set-cookie"]
+
+
 def test_a_decoy_keeps_the_security_headers(on):
     assert on.get("/.env").headers["x-content-type-options"] == "nosniff"
 

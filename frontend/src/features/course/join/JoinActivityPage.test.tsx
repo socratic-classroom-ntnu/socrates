@@ -2,6 +2,8 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { ApiError } from '../../../contract/classroomClient'
 import { formatDateTime } from '../../../i18n/format'
 import { mockApi, renderAt } from '../../../testing/pageHarness'
+import { applyLocale } from '../../../i18n'
+import { LanguageSwitcher, languageServer, switchLanguage } from '../../../testing/languageSwitch'
 import { JoinActivityPage } from './JoinActivityPage'
 
 jest.mock('../../../contract/classroomClient', () => {
@@ -12,7 +14,7 @@ jest.mock('../../../contract/classroomClient', () => {
 const now = Math.floor(Date.now() / 1000)
 const base = {
   activity_id: 'a-1', title: '第三週倫理討論', course_id: 'c-1', course_name: '哲學導論', teacher_name: '王思齊',
-  starts_at: now - 60, ends_at: now + 3600, status: 'open', already_enrolled: false, default_display_name: 'Fizzy',
+  starts_at: now - 60, ends_at: now + 3600, status: 'open', already_enrolled: false, default_display_name: 'Fizzy', progress: 'not_started',
 }
 const where = () => screen.getByTestId('where').textContent
 const previewKey = 'GET /activities/a-1/join-preview'
@@ -28,7 +30,7 @@ test('open activity, not yet a student: join and start', async () => {
   const calls = open(base, { 'POST /activities/a-1/join': { course_id: 'c-1', activity_id: 'a-1', enrolled_now: true } })
   expect(await screen.findByRole('heading', { name: '老師邀請你參加這個活動' })).toBeInTheDocument()
   expect(screen.getByText('第三週倫理討論')).toBeInTheDocument()
-  expect(screen.getByText('哲學導論 ・ 王思齊 老師')).toBeInTheDocument()
+  expect(screen.getByText('哲學導論 ・ 王思齊')).toBeInTheDocument()
   expect(screen.getByText('你還不是「哲學導論」的學生，按下開始會同時加入這門課，之後可以從首頁回來。')).toBeInTheDocument()
   expect(document.body.textContent?.replace(/\s+/g, ' ')).toContain(at(base.ends_at, 'weekdayDateTime'))
   fireEvent.change(screen.getByLabelText('在這門課，大家怎麼稱呼你？'), { target: { value: '小美' } })
@@ -91,4 +93,31 @@ test('deleted activity shows not found', async () => {
   open(() => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') })
   expect(await screen.findByRole('heading', { name: '找不到這個活動' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '回到首頁' })).toHaveAttribute('href', '/')
+})
+
+test('switching language changes the course and activity names and keeps the name typed so far', async () => {
+  const server = languageServer()
+  mockApi({ ...server.routes, [previewKey]: () => ({
+    ...base, title: server.say('第三週倫理討論', 'Week 3 ethics'), course_name: server.say('哲學導論', 'Introduction to Philosophy'),
+  }) })
+  renderAt('/activities/a-1/join', '/activities/:activityId/join', <><LanguageSwitcher /><JoinActivityPage /></>)
+  const field = await screen.findByLabelText('在這門課，大家怎麼稱呼你？')
+  fireEvent.change(field, { target: { value: '小美' } })
+  await switchLanguage('en')
+  expect(await screen.findByRole('heading', { name: 'Week 3 ethics' })).toBeInTheDocument()
+  expect(document.body).toHaveTextContent('Introduction to Philosophy')
+  expect(field).toBeInTheDocument()
+  expect(field).toHaveValue('小美')
+  await act(async () => { await applyLocale('zh-Hant') })
+})
+
+test.each([
+  ['in_progress', '繼續對話'],
+  ['completed', '查看紀錄'],
+])('a student who has %s the activity is not asked to start it again', async (progress, label) => {
+  open({ ...base, already_enrolled: true, progress }, { 'POST /activities/a-1/join': { course_id: 'c-1', activity_id: 'a-1', enrolled_now: false } })
+  const go = await screen.findByRole('button', { name: label })
+  expect(screen.queryByRole('button', { name: '開始對話' })).toBeNull()
+  await act(async () => { fireEvent.click(go) })
+  await waitFor(() => expect(where()).toBe('/learn/activities/a-1'))
 })

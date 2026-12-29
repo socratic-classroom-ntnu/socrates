@@ -211,23 +211,27 @@ def test_leaving_while_the_students_sentence_is_being_stored_still_waits_for_the
     _, replies = tutor
     attempt_id, h, _ = begin(client, tutor)
     replies.append(OPENING)
-    begin_turn = vr.voice_turns.begin_turn
-    go = threading.Event()
+    go = asyncio.Event()
+    in_its_own_transaction = h.relay._db
+    held = []
 
-    def held(*args, **kwargs):
-        go.wait(5)
-        return begin_turn(*args, **kwargs)
+    async def hold_the_first(step):
+        # Held before its transaction, not inside it: SQLite's one connection stays free.
+        if h.relay.order.locked() and not held:
+            held.append(step)
+            await asyncio.wait_for(go.wait(), 5)
+        return await in_its_own_transaction(step)
 
-    monkeypatch.setattr(vr.voice_turns, "begin_turn", held)
+    monkeypatch.setattr(h.relay, "_db", hold_the_first)
 
     async def script():
         await play(h, *student_says(SAID))
         await h.live.queue.put(vr.LiveEvent("audio", b"\x01\x02"))
         for _ in range(200):
-            if h.relay.order.locked():
+            if held:
                 break
             await asyncio.sleep(0.01)
-        assert h.relay.order.locked() and h.relay.pending is None
+        assert held and h.relay.order.locked() and h.relay.pending is None
         left = await leaving(h)
         go.set()
         await h.live.queue.put(vr.LiveEvent("output_text", REPLY))

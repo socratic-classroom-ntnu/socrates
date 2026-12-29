@@ -44,6 +44,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
 import opencc  # type: ignore[import-untyped]  # ships no type hints
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.modules.ai_providers import service as ai_service
 from app.modules.ai_providers.service import LiveEvent, VoiceConfig, record_direct_call_audit
@@ -71,6 +72,7 @@ ToTyping = Literal[
 ]
 REFUSED: dict[str, ToTyping] = {
     "ACTIVITY_ENDED": "ended",
+    "ACTIVITY_NOT_FOUND": "unavailable",
     "VOICE_TIME_USED_UP": "quota",
     "VOICE_MODE_DISABLED": "disabled",
     "PRACTICE_DAILY_LIMIT": "practice_quota",
@@ -97,6 +99,11 @@ LEAVE_SECONDS = 20.0
 # to be recognised even before the provider first reports speech.
 INPUT_GRACE_SECONDS = 2.0
 
+# Whether the course (or the private dialogue) still exists is asked every second beside the
+# conversation (watch). Speech in an ordinary course goes on that answer while it is this recent;
+# with nothing newer it waits for one. What is stored is checked in its own transaction.
+SEEN_SECONDS = 3.0
+
 _SENTENCE_END = re.compile(r"[。！？!?.；;…]")
 _TO_TRADITIONAL = opencc.OpenCC("s2t")
 _GUARD_LINE = re.compile(r"^- 另輸出 guard.*$", re.MULTILINE)
@@ -107,6 +114,14 @@ LEAK_NOTE = (
     "用一句話接住學生剛才的話，再問一個和題目有關的問題。"
 )
 NEXT_SCENARIO = "我們看下一個情境，黑板上的內容是新的條件。你會怎麼做？為什麼？"
+NEXT_SCENARIO_IN: dict[str, str] = {
+    "zh-Hant": NEXT_SCENARIO,
+    "zh-Hans": "我们看下一个情境，黑板上的内容是新的条件。你会怎么做？为什么？",
+    "en": "Let's look at the next scenario. The board shows a new condition. "
+    "What would you do? Why?",
+    "es": "Veamos el siguiente escenario. En la pizarra hay una condición nueva. "
+    "¿Qué harías? ¿Por qué?",
+}
 
 
 def lead_of(view: dict[str, Any]) -> str | None:
@@ -118,19 +133,22 @@ def lead_of(view: dict[str, Any]) -> str | None:
     return None
 
 
-def opening_of(view: dict[str, Any]) -> str:
+def opening_of(view: dict[str, Any], locale: str) -> str:
     """What Socrates reads as a scenario opens: the opening written for it, or the fixed sentence
-    for a scenario that has none (the teacher's, or one written before openings existed)."""
-    return lead_of(view) or NEXT_SCENARIO
+    for a scenario that has none (the teacher's, or one written before openings existed), in the
+    dialogue's language."""
+    return lead_of(view) or NEXT_SCENARIO_IN.get(locale, NEXT_SCENARIO)
 
 
+# The page says each reason in the reader's language itself (voice.end in its solo texts); this text
+# is only shown for a reason the page does not know.
 TO_TYPING_TEXT: dict[ToTyping, str] = {
     "done": "這次的討論完成了，最後的整理在畫面上。",
     "capped": "這個情境的訊息已經到上限，整理在畫面上，看完按「好，我知道了」繼續。",
     "ended": "老師已經結束這個活動，語音先停在這裡。",
     "quota": voice_usage.USED_UP,
     "practice_quota": "今天的新練習額度用完，無法開始這筆練習。",
-    "unavailable": "這筆練習已無法使用。",
+    "unavailable": "這段對話已無法使用。",
     "disabled": "語音模式已關閉，可以繼續打字。",
     "idle": "一段時間沒有聽到你說話，先切回打字。",
     "error": "語音服務暫時無法使用，可以繼續打字。",
@@ -273,6 +291,7 @@ class VoiceRelay:
         # Token usage each voice model session reported, for the cost readback (one per scenario).
         self.usage: list[dict[str, Any]] = []
         self.practice = False
+        self.seen_at = float("-inf")
         # Replies are numbered by the turn_complete messages the browser got before them: the
         # browser's report names the reply it stopped. The last finished reply may still be
         # playing when the student talks over it.
@@ -308,10 +327,16 @@ class VoiceRelay:
         return state, scenario
 
     async def _ensure_visible(self) -> None:
-        if self.practice:
-            await service.ensure_prepared_attempt_visible(
-                {"account_id": self.account_id, "attempt_id": self.attempt_id}
-            )
+        """The student may delete a private dialogue, a teacher the whole course, at any moment."""
+        if self.practice or time.monotonic() - self.seen_at >= SEEN_SECONDS:
+            await self._look()
+
+    async def _look(self) -> None:
+        asked = time.monotonic()
+        await service.ensure_prepared_attempt_visible(
+            {"account_id": self.account_id, "attempt_id": self.attempt_id}
+        )
+        self.seen_at = asked
 
     async def _open(self, scenario: str, history: str = "") -> LiveSession | None:
         await self._ensure_visible()
@@ -365,12 +390,14 @@ class VoiceRelay:
         while self.ended is None and not self.stopped:
             await sleep(every)
             try:
-                await self._ensure_visible()
+                await (self._ensure_visible() if self.practice else self._look())
             except DomainError as refused:
                 if refused.code != "SOLO_ATTEMPT_NOT_FOUND":
                     raise
                 await self._end("unavailable")
                 return
+            except SQLAlchemyError:
+                continue  # asked again in a second; meanwhile speech waits once seen_at is old
             await self._tick()
 
     async def _tick(self) -> None:
@@ -749,6 +776,8 @@ class VoiceRelay:
         t.allowed_bytes = t.audio_bytes * upto / max(len(t.text), 1) - HOLD_BACK_BYTES
         t.released = t.text[:upto]
         await self._ensure_visible()
+        if t.interrupted or self.ended is not None or self.stopped:
+            return  # cut or ended while it was asked: the whole sentence must not follow that
         caption: dict[str, Any] = {"type": "caption", "text": to_script(t.released, self.locale)}
         if t.opening:
             caption["opening"] = True
@@ -899,7 +928,8 @@ class VoiceRelay:
 
     async def _send(self, text: str) -> None:
         await self._ensure_visible()
-        assert self.live is not None
+        if self.live is None:
+            return  # closed while it was asked
         await self.live.send_text(text)
 
     async def _say(self, text: str) -> None:
@@ -1004,7 +1034,7 @@ class VoiceRelay:
         # dropped) must not silence the opening.
         # Only a written opening is already in the chat; the fixed sentence is not (sol round 11).
         self.turn = _Turn(opening=lead_of(view) is not None)
-        await self._send(READ_VERBATIM.format(opening_of(view)))
+        await self._send(READ_VERBATIM.format(opening_of(view, self.locale)))
 
     # ---- time and switch -------------------------------------------------------------------
 

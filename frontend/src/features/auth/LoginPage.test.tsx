@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { BrowserRouter } from 'react-router-dom'
 import { ApiError, api } from '../../contract/classroomClient'
 import { AuthProvider } from './AuthContext'
+import { PublicConfigProvider } from '../../shared/publicConfig'
 import { AppRoutes } from '../../app/routes'
 import { applyLocale } from '../../i18n'
 import { readableText } from './testText'
@@ -16,7 +17,8 @@ const VERIFY_NOTE_TEXT = '註冊後會寄一封驗證信到你的 Email。'
 
 jest.mock('../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../contract/classroomClient')>('../../contract/classroomClient')
-  return { ApiError: actual.ApiError, api: jest.fn(), command: jest.fn(), setCSRF: jest.fn() }
+  const api = jest.fn()
+  return { ApiError: actual.ApiError, api, command: jest.fn(), setCSRF: jest.fn(), getPublicConfig: () => api('/public-config') }
 })
 jest.mock('../classroom-stage/Arena', () => ({ Arena: () => null }))
 jest.mock('../group-dialogue/GroupClassroom', () => ({ GroupClassroomGate: () => null }))
@@ -44,7 +46,7 @@ const submit = async (name: string) => {
 
 beforeEach(() => jest.mocked(api).mockReset())
 
-// 未登入時打開舊的 /teacher/home?view=bank 書籤，登入後要落在新的個人題庫頁，不能只剩 /teacher/home
+// 未登入時打開舊的 /teacher/home?view=bank 書籤，登入後要落在新的題庫頁「我的題目」分頁，不能只剩 /teacher/home
 test('login after an old bank bookmark lands on the new bank page', async () => {
   anonymous(url => (url === '/auth/login' ? { ...account, account_role: 'teacher' } : []))
   openApp('/teacher/home?view=bank#teacher-content')
@@ -55,7 +57,7 @@ test('login after an old bank bookmark lands on the new bank page', async () => 
 
   await waitFor(() => expect(api).toHaveBeenCalledWith('/auth/login', 'POST', { login: 'Fizzy', password: 'secret' }))
   await waitFor(() => expect(window.location.pathname + window.location.search + window.location.hash).toBe('/teach/bank/mine'))
-  expect(await screen.findByRole('link', { name: /個人題庫/ })).toHaveAttribute('aria-current', 'page')
+  expect(await screen.findByRole('link', { name: '題庫' })).toHaveAttribute('aria-current', 'page')
 })
 
 async function openRegister() {
@@ -153,7 +155,23 @@ describe('account role on register (P11–P13)', () => {
     fill(f, 'goose', 'a@b.co', 'Socratic-123456', null)
     await submit('註冊')
     expect(api).toHaveBeenCalledWith('/auth/register', 'POST', {
-      username: 'goose', email: 'a@b.co', password: 'Socratic-123456', account_role: 'student',
+      username: 'goose', email: 'a@b.co', password: 'Socratic-123456', account_role: 'student', next,
+    })
+  })
+
+  test('a teacher registering from a link sends no destination: their mail stays as it was', async () => {
+    anonymous()
+    openApp('/login?mode=register&next=' + encodeURIComponent('/teach/bank/mine'))
+    const f = {
+      username: await screen.findByLabelText('使用者名稱'),
+      email: screen.getByLabelText('Email'),
+      password: screen.getByLabelText('密碼'),
+    }
+    fill(f, 'goose', 'a@b.co', 'Socratic-123456', null)
+    fireEvent.click(screen.getByRole('radio', { name: /我是老師/ }))
+    await submit('註冊')
+    expect(api).toHaveBeenCalledWith('/auth/register', 'POST', {
+      username: 'goose', email: 'a@b.co', password: 'Socratic-123456', account_role: 'teacher',
     })
   })
 
@@ -480,7 +498,7 @@ describe.each<Locale>(['en', 'es'])('no Chinese leaks on the %s login page', loc
 
 describe('J0: login reached from an invite or activity QR', () => {
   test('join login shows course name from public preview', async () => {
-    anonymous(url => (url === '/course-join/public-preview?code=AB12' ? { course_name: '哲學導論' } : []))
+    anonymous(url => (url === '/course-join/public-preview?code=AB12&locale=zh-Hant' ? { course_name: '哲學導論' } : []))
     openApp('/login?next=' + encodeURIComponent('/join?code=AB12'))
     expect(await screen.findByText('正在加入：哲學導論')).toBeInTheDocument()
     expect(screen.getByText('由課程 QR Code 進入')).toBeInTheDocument()
@@ -491,7 +509,7 @@ describe('J0: login reached from an invite or activity QR', () => {
   })
 
   test('activity QR uses the activity preview and a neutral button', async () => {
-    anonymous(url => (url === '/activities/a-1/public-preview' ? { course_name: '哲學導論' } : []))
+    anonymous(url => (url === '/activities/a-1/public-preview?locale=zh-Hant' ? { course_name: '哲學導論' } : []))
     openApp('/login?next=' + encodeURIComponent('/activities/a-1/join?from=qr'))
     expect(await screen.findByText('正在加入：哲學導論')).toBeInTheDocument()
     expect(screen.getByText('由活動 QR Code 進入')).toBeInTheDocument()
@@ -502,7 +520,7 @@ describe('J0: login reached from an invite or activity QR', () => {
 
   test('join login without course name still logs in', async () => {
     anonymous(url => {
-      if (url === '/course-join/public-preview?code=AB12') throw new ApiError(404, 'ENROLL_CODE_NOT_FOUND')
+      if (url === '/course-join/public-preview?code=AB12&locale=zh-Hant') throw new ApiError(404, 'ENROLL_CODE_NOT_FOUND')
       if (url === '/auth/login') return account
       if (url === '/course-join/preview?code=AB12') throw new ApiError(404, 'ENROLL_CODE_NOT_FOUND')
       return []
@@ -517,7 +535,7 @@ describe('J0: login reached from an invite or activity QR', () => {
   })
 
   test('register link keeps next and uses the normal register layout', async () => {
-    anonymous(url => (url === '/course-join/public-preview?code=AB12' ? { course_name: '哲學導論' } : []))
+    anonymous(url => (url === '/course-join/public-preview?code=AB12&locale=zh-Hant' ? { course_name: '哲學導論' } : []))
     openApp('/login?next=' + encodeURIComponent('/join?code=AB12'))
     fireEvent.click(await screen.findByRole('button', { name: '還沒有帳號？註冊' }))
     expect(new URLSearchParams(window.location.search).get('mode')).toBe('register')
@@ -539,6 +557,19 @@ describe('test accounts (only where the server seeded them)', () => {
     demo_login: { password: 'preview-password', accounts: [{ username: 'teacher001', role: 'teacher' }, { username: 'user001', role: 'student' }] },
   }
   const offering = (more: (url: string) => unknown = () => []) => anonymous(url => (url === '/public-config' ? demo : more(url)))
+  // The buttons come from the config App's provider reads, so these open the app with it.
+  function openApp(url: string) {
+    window.history.replaceState({}, '', url)
+    render(<BrowserRouter><AuthProvider><PublicConfigProvider><AppRoutes /></PublicConfigProvider></AuthProvider></BrowserRouter>)
+  }
+
+  test('the login page and the feature flags share one /public-config request', async () => {
+    offering()
+    openApp('/login')
+    await screen.findByRole('group', { name: '測試帳號' })
+    await act(async () => {})
+    expect(jest.mocked(api).mock.calls.filter(([url]) => url === '/public-config')).toHaveLength(1)
+  })
 
   test('a button fills the account and password but does not log in', async () => {
     offering()
@@ -553,7 +584,7 @@ describe('test accounts (only where the server seeded them)', () => {
   })
 
   test('the join login offers them too', async () => {
-    offering(url => (url === '/course-join/public-preview?code=AB12' ? { course_name: '哲學導論' } : []))
+    offering(url => (url === '/course-join/public-preview?code=AB12&locale=zh-Hant' ? { course_name: '哲學導論' } : []))
     openApp('/login?next=' + encodeURIComponent('/join?code=AB12'))
     expect(await screen.findByRole('group', { name: '測試帳號' })).toBeInTheDocument()
   })

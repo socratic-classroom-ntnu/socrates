@@ -27,14 +27,18 @@ from app.modules.ai_providers.repositories import (
 from app.modules.identity_access.repositories import Account, LoginSession
 from app.modules.ai_providers.repositories import CallAudit
 from app.modules.platform.storage import digest, transaction
+from app.modules.ai_providers import reasoning
 from app.modules.ai_providers.contracts import (
     CreateProfile,
+    Effort,
     SettingsUpdate,
     UpdateProfile,
 )
 
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_EFFORT = reasoning.DEFAULT_EFFORT
 
 ROLE_KEYS = (
     "socratic_tutor",
@@ -90,8 +94,12 @@ def record_direct_call_audit(
     audit: dict | None = None,
     reason_code: str | None = None,
     latency_ms: int | None = None,
+    format_errors: list[dict] | None = None,
 ) -> dict:
-    """Persist one interactive LLM attempt without requiring a classroom Job row."""
+    """Persist one interactive LLM attempt without requiring a classroom Job row.
+
+    ``format_errors``: which fields of the reply broke the output format, as {try, path, rule} and
+    never what was in them; a call that passed on its second try has them in its audit."""
     audit = deepcopy(audit or {})
     metadata = {
         "state": state,
@@ -109,9 +117,13 @@ def record_direct_call_audit(
         "visible_output_tokens": audit.get("visible_output_tokens"),
         "output_budget_tokens": audit.get("output_budget_tokens"),
         "reasoning_budget_tokens": audit.get("reasoning_budget_tokens"),
+        "reasoning_effort": audit.get("reasoning_effort"),
         "estimated_cost": audit.get("estimated_cost"),
         "voice_source": audit.get("voice_source"),
         "reason_code": reason_code,
+        "format_errors": deepcopy(
+            format_errors or (audit.get("iron_rules") or {}).get("format_errors") or []
+        ),
         "recorded_at": time.time(),
     }
     with transaction() as db:
@@ -716,6 +728,22 @@ class PlatformConfig:
     model: str
     api_key: str
     base_url: str | None
+    # 思考強度：低／中／高
+    effort: Effort = reasoning.DEFAULT_EFFORT
+    # What OpenRouter's list said about this model; None = not asked, judged by the model's id.
+    effort_adjustable: bool | None = None
+
+
+def _effort_metadata(config: PlatformConfig) -> dict[str, Any]:
+    return reasoning.metadata(config.effort, config.model, config.effort_adjustable)
+
+
+def profile_effort(row: ProviderProfile, model: str) -> tuple[Effort, bool]:
+    """The connection's 思考強度, and whether `model` can be adjusted at all."""
+    return (
+        reasoning.saved_effort(row.metadata_json),
+        reasoning.is_adjustable(row.adapter, model, row.metadata_json),
+    )
 
 
 def platform_profile_config(env: Mapping[str, str] | None = None) -> PlatformConfig | None:
@@ -799,6 +827,7 @@ def upsert_platform_profile(db, owner_id: str, config: PlatformConfig) -> None:
     row.adapter = config.adapter
     row.base_url = config.base_url
     row.default_model = config.model
+    row.metadata_json = {**(row.metadata_json or {}), **_effort_metadata(config)}
     row.enabled = True
     row.credential_mode = "PERSISTENT"
     encrypted, version = _seal(config.api_key, profile_id=row.id, owner_id=owner_id)
@@ -857,7 +886,8 @@ def usable_platform_config(db, owner_id: str) -> PlatformConfig | None:
     if found is None:
         return None
     row, secret = found
-    return PlatformConfig(row.adapter, row.default_model, secret, row.base_url)
+    effort, _ = profile_effort(row, row.default_model)
+    return PlatformConfig(row.adapter, row.default_model, secret, row.base_url, effort)
 
 
 def platform_binding(db, owner_id: str, role: str) -> dict | None:
@@ -1154,7 +1184,8 @@ def probe_binding(config: PlatformConfig, owner_id: str) -> dict:
         "model": config.model,
         "secret": config.api_key,
         "role": "connection_probe",
-        "metadata": {},
+        # The test is sent exactly as the saved connection will be used.
+        "metadata": _effort_metadata(config),
     }
 
 
@@ -1189,12 +1220,16 @@ def check_base_url(adapter: str, value: str | None) -> str:
 
 
 async def list_models(binding: dict) -> list[dict]:
-    """The provider's model list for this binding: id, name and whether it takes structured output
-    (True, False, or None when the provider does not say)."""
+    """The provider's model list for this binding: id, name, whether it takes structured output
+    (True, False, or None when the provider does not say) and whether its 思考強度 can be set."""
     from app.modules.ai_providers import classroom_gateway
 
     result = await classroom_gateway.discover_models(binding)
-    return list(result["models"])
+    adapter = binding["adapter"]
+    return [
+        {**item, "effort_adjustable": reasoning.listed_adjustable(adapter, item)}
+        for item in result["models"]
+    ]
 
 
 # ---- 老師的 AI 連線設定（一組連線、全部 AI 共用；ai_connection 模組讀寫用）----
@@ -1216,6 +1251,8 @@ class OwnerConnection:
     key_usable: bool
     # Compared again under the lock before a save, with profile_id.
     updated_at: float
+    effort: Effort
+    effort_adjustable: bool
 
 
 def _owner_profile(db, owner_id: str) -> tuple[AccountAISettings, ProviderProfile] | None:
@@ -1264,16 +1301,20 @@ def owner_connection(db, owner_id: str) -> OwnerConnection | None:
     if found is None:
         return None
     settings, profile = found
+    model = (settings.model_matrix or {}).get("socratic_tutor") or profile.default_model
+    effort, adjustable = profile_effort(profile, model)
     return OwnerConnection(
         profile_id=profile.id,
         adapter=profile.adapter,
-        model=(settings.model_matrix or {}).get("socratic_tutor") or profile.default_model,
+        model=model,
         base_url=profile.base_url,
         name=profile.name,
         key_last4=profile.secret_last4,
         enabled=profile.enabled,
         key_usable=bool(_owner_secret(db, settings, profile)),
         updated_at=profile.updated_at,
+        effort=effort,
+        effort_adjustable=adjustable,
     )
 
 
@@ -1288,7 +1329,8 @@ def owner_connection_config(db, owner_id: str) -> PlatformConfig | None:
     if not secret:
         return None
     model = (settings.model_matrix or {}).get("socratic_tutor") or profile.default_model
-    return PlatformConfig(profile.adapter, model, secret, profile.base_url)
+    effort, _ = profile_effort(profile, model)
+    return PlatformConfig(profile.adapter, model, secret, profile.base_url, effort)
 
 
 def lock_owner(db, owner_id: str) -> None:
@@ -1329,6 +1371,7 @@ def write_owner_connection(
     row.adapter = config.adapter
     row.base_url = config.base_url
     row.default_model = config.model
+    row.metadata_json = {**(row.metadata_json or {}), **_effort_metadata(config)}
     row.enabled = True
     row.credential_mode = "PERSISTENT"
     encrypted, version = _seal(config.api_key, profile_id=row.id, owner_id=owner_id)

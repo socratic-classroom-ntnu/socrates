@@ -59,9 +59,21 @@ test('storage failure does not reject the editor flow', async () => {
   const fail = () => Promise.reject(new Error('blocked'))
   setDraftBackend({ get: fail, put: fail, delete: fail, keys: fail })
   const key = activityDraftKey('u-1', { kind: 'new', courseId: 'c-1' })
-  await expect(saveActivityDraft(key, emptyForm(), new Date().toISOString())).resolves.toBeUndefined()
+  await expect(saveActivityDraft(key, emptyForm(), new Date().toISOString())).resolves.toBe(false)
   await expect(loadActivityDraft(key)).resolves.toBeNull()
   await expect(clearActivityDraft(key)).resolves.toBeUndefined()
   await expect(purgeExpiredActivityDrafts(new Date())).resolves.toBeUndefined()
   expect(warn).toHaveBeenCalled()
+})
+
+test('a write already on its way cannot land after a later clear', async () => {
+  let land!: () => void
+  const slow = new Promise<void>(resolve => { land = resolve })
+  setDraftBackend({ ...kv, put: async (key, value) => { await slow; await kv.put(key, value) } })
+  const writing = saveActivityDraft('k', emptyForm(), new Date().toISOString())
+  const clearing = clearActivityDraft('k')
+  land()
+  await expect(writing).resolves.toBe(true)
+  await clearing
+  expect(kv.data.has('k')).toBe(false)
 })

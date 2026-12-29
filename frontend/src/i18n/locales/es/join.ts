@@ -65,6 +65,8 @@ const join: Shape<typeof zhHant> = {
     name: '¿Cómo quieres que te llamen en este curso?',
     joinAndStart: 'Unirme y empezar',
     start: 'Empezar conversación',
+    continue: 'Continuar conversación',
+    view: 'Ver tu conversación',
     joinCourse: 'Unirme al curso primero',
     toCourse: 'Volver al curso',
     home: 'Volver al inicio',

@@ -2,6 +2,7 @@ import axios, { type GenericAbortSignal } from 'axios'
 import type { components, paths } from './classroomTypes'
 import { errorText } from './errorText'
 import { announceSessionChange, isSessionSwitched, markSessionSwitched, reportSessionLost } from './sessionEvents'
+import { clearResourceCache } from './resourceCache'
 
 // The adapter retains the established fetch(url, init) boundary used by resident tests.
 function fetchAdapter(credentials: RequestCredentials) {
@@ -31,6 +32,8 @@ function fetchAdapter(credentials: RequestCredentials) {
     let data = null
     if (config.responseType === 'text' && typeof response.text === 'function') {
       data = await response.text()
+    } else if (response.ok && config.responseType === 'arraybuffer' && typeof response.arrayBuffer === 'function') {
+      data = await response.arrayBuffer()
     } else if (contentType.includes('application/json')) {
       data = await response.json()
     } else {
@@ -66,6 +69,7 @@ function fetchAdapter(credentials: RequestCredentials) {
     }
     if (
       config.responseType !== 'text' &&
+      config.responseType !== 'arraybuffer' &&
       !contentType.includes('application/json')
     ) {
       throw new axios.AxiosError(
@@ -85,8 +89,10 @@ let csrf = ''
 let csrfAccount = ''
 
 export function setCSRF(value: string | null | undefined, accountId?: string | null) {
+  const before = csrfAccount
   csrf = value || ''
   csrfAccount = (value && accountId) || ''
+  if (csrfAccount !== before) clearResourceCache()
 }
 
 declare module 'axios' {
@@ -95,6 +101,8 @@ declare module 'axios' {
     csrfAccount?: string
     /** 已經因為 CSRF 重抓重送過一次，不再重試。 */
     csrfRetried?: boolean
+    /** 預抓：失敗不記錄、不登出（頁面打開時會自己再讀一次）。 */
+    background?: boolean
   }
 }
 
@@ -142,6 +150,8 @@ http.interceptors.request.use(config => {
     config.headers['X-CSRF-Token'] = csrf
   }
   config.csrfAccount = csrfAccount
+  // Any write may change what was read before; cleared again when it is answered.
+  if (WRITE_METHODS.has(method)) clearResourceCache()
   return config
 })
 
@@ -286,6 +296,7 @@ async function retryWithFreshCSRF(config) {
 
 http.interceptors.response.use(
   response => {
+    if (isWrite(response.config)) clearResourceCache()
     if (changesSession(response.config)) announceSessionChange()
     return response
   },
@@ -298,6 +309,8 @@ http.interceptors.response.use(
       error.response?.data ??
       error.message
     const failure = new ApiError(status, detail)
+    if (status === 401 || isWrite(error.config)) clearResourceCache()
+    if (error.config?.background) return Promise.reject(failure)
     const path = requestPath(error.config)
     recordApiError(failure, { method: error.config?.method, path })
     reportSessionLost(detail, path)
@@ -308,12 +321,14 @@ http.interceptors.response.use(
   },
 )
 
-export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>) {
+/** `signal`：給沒有 body 的請求（GET 不能帶 body）。 */
+export async function api(path: string, method = 'GET', body?: { signal?: AbortSignal } & Record<string, unknown>, signal?: AbortSignal, options?: { background?: boolean }) {
   const response = await http.request({
     url: path,
     method,
     data: body,
-    signal: body?.signal,
+    signal: signal ?? body?.signal,
+    ...options,
   })
   return response.data
 }
@@ -412,6 +427,36 @@ export async function generateActivityDraft(courseId: string | null, input: Acti
     clearTimeout(timer)
     signal?.removeEventListener('abort', stop)
   }
+}
+
+// ---- 給學生看的資料 ----
+
+export type ActivityMaterial = components['schemas']['ActivityMaterialView']
+export type ActivityMaterialReader = components['schemas']['ActivityMaterialReader']
+export type ActivityMaterialChoice = components['schemas']['ActivityMaterialChoice']
+
+/** 新增／編輯活動的「上傳 PDF」：先存成這門課還沒掛到活動上的資料，儲存活動時才用 PUT /activities/{id}/materials 掛上。 */
+export async function uploadActivityMaterial(courseId: string, file: File): Promise<ActivityMaterial> {
+  const body = new FormData()
+  body.append('file', file, file.name)
+  const response = await http.post(`/courses/${encodeURIComponent(courseId)}/activity-materials/upload`, body, {
+    headers: { 'Content-Type': false },
+  })
+  return response.data as ActivityMaterial
+}
+
+/** 「加連結」：伺服器當下讀這個網址，決定學生看到的是 YouTube、PDF、嵌入網頁還是閱讀模式。 */
+export function addActivityMaterialLink(courseId: string, url: string): Promise<ActivityMaterial> {
+  return typedApi('/courses/{course_id}/activity-materials/link', 'POST', { path: { course_id: courseId }, body: { url } })
+}
+
+/** 上傳的 PDF 本身（給站內的 PDF 檢視器）。 */
+export async function activityMaterialFile(activityId: string, materialId: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const response = await http.get(
+    `/activities/${encodeURIComponent(activityId)}/materials/${encodeURIComponent(materialId)}/file`,
+    { responseType: 'arraybuffer', signal },
+  )
+  return response.data as ArrayBuffer
 }
 
 export function command(

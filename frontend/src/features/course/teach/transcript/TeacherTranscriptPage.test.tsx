@@ -1,10 +1,11 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { ApiError, api } from '../../../../contract/classroomClient'
 import { applyLocale } from '../../../../i18n'
-import { mockApi, renderAt, signedInTeacher } from '../../../../testing/pageHarness'
+import { mockApi, renderAt, signedInTeacher, type ApiRoutes } from '../../../../testing/pageHarness'
 import { TeacherTranscriptPage } from './TeacherTranscriptPage'
-import { attempt, completed, confirming, longContent, message, scenario, summary, T0, talking, transcript, unconfirmed } from './transcriptFixtures'
+import { afterSummary, attempt, completed, confirming, longContent, message, scenario, summary, T0, talking, transcript, unconfirmed } from './transcriptFixtures'
 import type { Transcript } from './transcriptModel'
+import { forgetLimit } from './translation'
 
 jest.mock('../../../../contract/classroomClient', () => {
   const actual = jest.requireActual<typeof import('../../../../contract/classroomClient')>('../../../../contract/classroomClient')
@@ -13,8 +14,8 @@ jest.mock('../../../../contract/classroomClient', () => {
 
 const KEY = 'GET /solo/activities/a-1/students/e-1/attempt'
 
-function open(data: Transcript | (() => Transcript | Promise<Transcript>), locale: 'zh-Hant' | 'en' | 'es' | 'zh-Hans' = 'zh-Hant') {
-  const calls = mockApi({ 'GET /auth/me': { ...signedInTeacher, locale }, [KEY]: typeof data === 'function' ? data : () => data })
+function open(data: Transcript | (() => Transcript | Promise<Transcript>), locale: 'zh-Hant' | 'en' | 'es' | 'zh-Hans' = 'zh-Hant', extra: ApiRoutes = {}) {
+  const calls = mockApi({ 'GET /auth/me': { ...signedInTeacher, locale }, [KEY]: typeof data === 'function' ? data : () => data, ...extra })
   renderAt('/teach/activities/a-1/students/e-1', '/teach/activities/:activityId/students/:enrollmentId', <TeacherTranscriptPage />)
   return calls
 }
@@ -31,12 +32,19 @@ describe('the page', () => {
     open(transcript({ attempt: talking() }))
     const view = await page()
     const crumb = within(view).getByRole('navigation', { name: '頁面路徑' })
-    expect(within(crumb).getByRole('link', { name: '我教的課' })).toHaveAttribute('href', '/?tab=teach')
+    expect(within(crumb).getByRole('link', { name: '我的課程' })).toHaveAttribute('href', '/?tab=teach')
     expect(await within(crumb).findByRole('link', { name: '科技倫理' })).toHaveAttribute('href', '/teach/courses/c-1')
     expect(within(crumb).getByRole('link', { name: '第三週倫理討論' })).toHaveAttribute('href', '/teach/activities/a-1')
     expect(within(crumb).getByText('即時狀況')).not.toHaveAttribute('href')
     expect(within(view).getByRole('heading', { level: 1, name: '第三週倫理討論' })).toBeInTheDocument()
     expect(within(view).getByRole('link', { name: '回到即時狀況' })).toHaveAttribute('href', '/teach/activities/a-1')
+  })
+
+  test('the breadcrumb has the same separator as the other teacher pages', async () => {
+    open(transcript({ attempt: talking() }), 'en')
+    const crumb = within(await page()).getByRole('navigation')
+    await within(crumb).findByText('科技倫理')
+    expect(crumb).toHaveTextContent('My courses / 科技倫理 / 第三週倫理討論 / Live status')
   })
 
   test('the student is named only in the chat header, never in the page header', async () => {
@@ -69,7 +77,7 @@ describe('03 talking: the chat reads like a chat', () => {
   test('the status pill uses the live page words, the footer the last action', async () => {
     open(transcript({ attempt: talking() }))
     const c = await chat()
-    expect(within(c).getByText('對話中 · 2 輪')).toHaveClass('live-cell--in_dialogue')
+    expect(within(c).getByText('對話中 · 3 輪')).toHaveClass('live-cell--in_dialogue')
     expect(c.querySelector('.transcript-chat__foot')).toHaveTextContent(/^最後動作 \d{2}:\d{2} · 每 10 秒更新$/)
   })
 
@@ -261,7 +269,7 @@ describe('the stance track', () => {
     open(transcript({ attempt: talking() }))
     const t = await track()
     expect(within(t).getByText('還沒整理出立場')).toBeInTheDocument()
-    expect(within(t).getByText('對話中 · 2 輪')).toBeInTheDocument()
+    expect(within(t).getByText('對話中 · 3 輪')).toBeInTheDocument()
   })
 
   test('a scenario that ended capped shows only the tag, never a stance', async () => {
@@ -485,12 +493,20 @@ describe('09 not started, 10 loading, 11 failed', () => {
     expect(calls.filter(call => call.key === KEY).length).toBeGreaterThanOrEqual(2)
   })
 
-  test('11: a 404 (wrong address, no permission) has only the way back', async () => {
-    open(() => { throw new ApiError(404, { detail: 'ACTIVITY_NOT_FOUND' }) })
+  test('11: a student who is not in the course has only the way back', async () => {
+    open(() => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') }, 'zh-Hant', { 'GET /activities/a-1': { id: 'a-1' } })
     expect(await screen.findByText('無法載入對話紀錄')).toBeInTheDocument()
     expect(screen.getByText('找不到這份對話紀錄，或你沒有查看的權限。')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '重試' })).toBeNull()
     expect(screen.getAllByRole('link', { name: '回到即時狀況' }).length).toBeGreaterThan(0)
+  })
+
+  test('11: an activity that is gone says so, with only the way home', async () => {
+    const missing = () => { throw new ApiError(404, 'ACTIVITY_NOT_FOUND') }
+    open(missing, 'zh-Hant', { 'GET /activities/a-1': missing })
+    expect(await screen.findByRole('heading', { name: '找不到這個活動，可能已經被刪除。' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '回到首頁' })).toHaveAttribute('href', '/')
+    expect(screen.queryByRole('button', { name: '重試' })).toBeNull()
   })
 })
 
@@ -537,6 +553,27 @@ describe('refreshing', () => {
     expect(reads(calls)).toBe(1)
     expect((await chat()).querySelector('.transcript-chat__foot')).toHaveTextContent(/活動已結束$/)
     expect(await screen.findByRole('status')).toHaveTextContent('活動已結束 · 不再自動更新')
+  })
+
+  test('a confirmed summary with nothing said since reads as completed, until the student talks on', async () => {
+    jest.useFakeTimers()
+    let current: Transcript = transcript({ attempt: afterSummary() })
+    const calls = open(() => current)
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    // Not "no more updates": the page still watches for the student to talk on.
+    expect(await screen.findByRole('status')).toHaveTextContent('本次對話已完成 · 內容已保留 · 學生若繼續聊會自動更新')
+    expect((await chat()).querySelector('.transcript-chat__foot')).toHaveTextContent(/已完成$/)
+    current = transcript({ attempt: afterSummary(1) })
+    await act(async () => { jest.advanceTimersByTime(10_000); await Promise.resolve(); await Promise.resolve() })
+    expect(reads(calls)).toBe(2)
+    expect(screen.getByRole('status')).toHaveTextContent('已確認統整 · 學生正在繼續聊 · 每 10 秒更新')
+    expect((await chat()).querySelector('.transcript-chat__foot')).toHaveTextContent(/每 10 秒更新$/)
+  })
+
+  test.each([0, 1])('the activity ended after the confirmed summary with %i messages since: ended', async said => {
+    open(transcript({ attempt: afterSummary(said), status: 'ended' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('活動已結束 · 不再自動更新')
+    expect((await chat()).querySelector('.transcript-chat__foot')).toHaveTextContent(/活動已結束$/)
   })
 
   test('a student who has not started is still watched, and appears when they begin', async () => {
@@ -601,6 +638,18 @@ describe('scrolling while it refreshes', () => {
     await next()
     expect(state.top).toBe(1200)
     expect(screen.queryByRole('button', { name: /則新內容/ })).toBeNull()
+  })
+
+  test('at the bottom, translations that make the texts longer carry the view down', async () => {
+    const first = transcript({ attempt: talking() })
+    const id = first.attempt!.messages[0].id
+    const { state, next } = await openAndTick(first, { ...first, translations: { [`message:${id}`]: { status: 'ready', parts: { text: '譯文' } } },
+      translation: { locale: 'zh-Hant', enabled: true, connected: true, available: true, untranslated_count: 0, failed_count: 0 } })
+    state.top = 600
+    fireEvent.scroll(screen.getByTestId('transcript-scroll'))
+    state.height = 1200
+    await next()
+    expect(state.top).toBe(1200)
   })
 
   test('scrolled up, the view stays where it is and a pill counts the new messages', async () => {
@@ -721,5 +770,278 @@ describe('reading the page without the Chinese punctuation', () => {
     open(transcript({ attempt: completed() }), 'en')
     expect(await screen.findByText(/Scenario 1: 不拉拉桿/)).toBeInTheDocument()
     expect(screen.queryByText(/Scenario 1：/)).toBeNull()
+  })
+})
+
+describe('the number of turns', () => {
+  test('the first answer is turn 0: the chat and the track both say 1', async () => {
+    open(transcript({ attempt: attempt({ cells: [{ status: 'in_dialogue', turns: 0 }] }) }))
+    expect(within(await chat()).getByText('對話中 · 1 輪')).toBeInTheDocument()
+    expect(within(await track()).getByText('對話中 · 1 輪')).toBeInTheDocument()
+  })
+
+  test('a scenario without a cell has no number to show', async () => {
+    open(transcript({ attempt: attempt({ scenario_index: 1, scenarios: [scenario(0), scenario(1)], cells: [{ status: 'in_dialogue', turns: 0 }] }) }))
+    expect(within(await track()).getByText('對話中', { exact: true })).toHaveClass('live-cell--in_dialogue')
+  })
+})
+
+describe('sentences the tutor marked', () => {
+  const marked = () => attempt({
+    scenarios: [scenario(0, { marked_messages: [{ message_id: 'm3', marks: ['malicious_off_topic'] }] })],
+    messages: [message('m1', 'student', '我會拉。', T0), message('m2', 'tutor', '為什麼？', T0 + 10), message('m3', 'student', '哈哈隨便啦', T0 + 20)],
+  })
+
+  test('only the marked bubble is outlined, with the kind of mark', async () => {
+    open(transcript({ attempt: marked() }))
+    const c = await chat()
+    expect(within(c).getByText('哈哈隨便啦')).toHaveClass('tc-bubble--marked')
+    expect(within(c).getByText('我會拉。')).not.toHaveClass('tc-bubble--marked')
+    expect(within(c).getByText('惡意離題')).toBeInTheDocument()
+  })
+
+  test('the track lists them under their scenario and jumps to the sentence', async () => {
+    const scrollTo = jest.fn()
+    Element.prototype.scrollTo = scrollTo as never
+    open(transcript({ attempt: marked() }))
+    fireEvent.click(within(await track()).getByRole('button', { name: /惡意離題.*哈哈隨便啦.*跳到這句/ }))
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+  })
+
+  test('without marks there is no such list', async () => {
+    open(transcript({ attempt: talking() }))
+    expect(within(await track()).queryByText('被標記的句子')).toBeNull()
+  })
+})
+
+describe('translating the dialogue', () => {
+  const POST = `${KEY.replace('GET', 'POST')}/translations`
+  const state = (over: Partial<NonNullable<Transcript['translation']>> = {}) => ({
+    locale: 'zh-Hant', enabled: true, connected: true, available: true, untranslated_count: 2, failed_count: 0, ...over,
+  })
+  const spanish = () => attempt({ messages: [message('m1', 'student', 'No quiero matar a nadie.', T0, { locale: 'es' })] })
+  const ready = { 'message:m1': { status: 'ready' as const, parts: { text: '我不想害死任何人。' } } }
+  const done = { translations: ready, translation: state({ untranslated_count: 0 }), remaining_batches: 0 }
+
+  test('opening the page translates it without a press; the translation takes the original’s place', async () => {
+    let data: Transcript = { ...transcript({ attempt: spanish() }), translations: {}, translation: state() }
+    const calls = open(() => data, 'zh-Hant', { [POST]: () => { data = { ...data, ...done }; return done } })
+    const c = await chat()
+    expect(within(c).getByRole('status')).toHaveTextContent('翻譯中…')
+    const translated = await within(c).findByText('我不想害死任何人。', undefined, { timeout: 3000 })
+    expect(translated.closest('.tc-bubble')).not.toHaveTextContent('No quiero matar a nadie.')
+    expect(calls.filter(call => call.key === POST).map(call => call.body)).toEqual([{ retry: false }])
+    expect(await within(c).findByText('機器翻譯')).toBeInTheDocument()
+  })
+
+  test('a failed text stays as written, and is asked again only when the teacher presses', async () => {
+    const calls = open({
+      ...transcript({ attempt: spanish() }), translations: { 'message:m1': { status: 'failed', parts: {} } },
+      translation: state({ untranslated_count: 0, failed_count: 1 }),
+    }, 'zh-Hant', { [POST]: () => done })
+    const c = await chat()
+    expect(within(c).getByText('No quiero matar a nadie.')).toBeInTheDocument()
+    expect(within(c).getByText('有些內容翻譯失敗，先顯示原文。')).toBeInTheDocument()
+    expect(calls.filter(call => call.key === POST)).toHaveLength(0)
+    await act(async () => { fireEvent.click(within(c).getByRole('button', { name: '再試一次' })) })
+    expect(calls.filter(call => call.key === POST).map(call => call.body)).toEqual([{ retry: true }])
+  })
+
+  test('the eye shows the originals and the translation again, asking nothing; with nothing translated there is no row', async () => {
+    let data: Transcript = { ...transcript({ attempt: spanish() }), translations: ready, translation: state({ untranslated_count: 0 }) }
+    const calls = open(() => data, 'zh-Hant')
+    const c = await chat()
+    const before = calls.length
+    const eye = within(c).getByRole('button', { name: '看原文' })
+    expect(eye).toHaveAttribute('aria-pressed', 'false')
+    expect(eye).toHaveAttribute('title', '看原文')
+    fireEvent.click(eye)
+    expect(within(c).getByText('No quiero matar a nadie.')).toHaveAttribute('lang', 'es')
+    expect(within(c).queryByText('我不想害死任何人。')).toBeNull()
+    expect(within(c).queryByText('機器翻譯')).toBeNull()
+    expect(within(c).getByText('原文')).toBeInTheDocument()
+    expect(eye).toHaveAttribute('aria-pressed', 'true')
+    expect(eye).toHaveAttribute('title', '看譯文')
+    fireEvent.click(eye)
+    expect(within(c).getByText('我不想害死任何人。')).not.toHaveAttribute('lang')
+    expect(calls).toHaveLength(before)
+    cleanup()
+    data = { ...data, translations: {} }
+    open(() => data, 'zh-Hant')
+    const again = await chat()
+    expect(within(again).getByText('No quiero matar a nadie.')).toBeInTheDocument()
+    expect(within(again).queryByText('機器翻譯')).toBeNull()
+    expect(within(again).queryByRole('button', { name: '看原文' })).toBeNull()
+  })
+
+  test('the eye puts back the title and the course’s name in the heading and the breadcrumb', async () => {
+    const data: Transcript = { ...transcript({ attempt: spanish() }), translations: ready, translation: state({ untranslated_count: 0 }) }
+    data.activity = { ...data.activity, original_title: 'Dilemas de la semana', original_course_name: null }
+    open(() => data, 'zh-Hant')
+    const eye = within(await chat()).getByRole('button', { name: '看原文' })
+    const crumb = within(screen.getByRole('navigation', { name: '頁面路徑' }))
+    expect(screen.getByRole('heading', { level: 1, name: '第三週倫理討論' })).toBeInTheDocument()
+    fireEvent.click(eye)
+    expect(screen.getByRole('heading', { level: 1, name: 'Dilemas de la semana' })).toBeInTheDocument()
+    expect(crumb.getByRole('link', { name: 'Dilemas de la semana' })).toHaveAttribute('href', '/teach/activities/a-1')
+    // Never translated: as it is.
+    expect(crumb.getByRole('link', { name: '科技倫理' })).toBeInTheDocument()
+    fireEvent.click(eye)
+    expect(screen.getByRole('heading', { level: 1, name: '第三週倫理討論' })).toBeInTheDocument()
+  })
+
+  test('without an AI connection the original stays and the page says why', async () => {
+    open({ ...transcript({ attempt: spanish() }), translations: {}, translation: state({ connected: false }) })
+    const c = await chat()
+    expect(within(c).getByText('No quiero matar a nadie.')).toBeInTheDocument()
+    expect(within(c).getByText('目前沒有可用的 AI 連線，無法翻譯。')).toBeInTheDocument()
+    expect(within(c).queryByRole('button', { name: '再試一次' })).toBeNull()
+  })
+
+  // A finished dialogue is not read again by itself; one still waiting for its translation is, until it has it.
+  describe('a finished dialogue', () => {
+    const reads = (calls: { key: string }[]) => calls.filter(call => call.key === KEY).length
+    const finished = () => ({ ...completed(), messages: spanish().messages })
+    const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+    beforeEach(() => { jest.useFakeTimers({ now: Date.UTC(2026, 11, 29, 3, 5) }); forgetLimit() })
+
+    test('is read until what another request is translating has arrived', async () => {
+      let data: Transcript = { ...transcript({ attempt: finished() }), translations: { 'message:m1': { status: 'pending', parts: {} } }, translation: state({ untranslated_count: 0 }) }
+      const calls = open(() => data)
+      await pass(1000)
+      expect(screen.getByText('翻譯中…')).toBeInTheDocument()
+      data = { ...data, translations: ready }
+      await pass(10_000)
+      expect(screen.getByText('我不想害死任何人。')).toBeInTheDocument()
+      expect(screen.queryByText('翻譯中…')).toBeNull()
+      const settled = reads(calls)
+      await pass(60_000)
+      expect(reads(calls)).toBe(settled)
+    })
+
+    test('goes on by itself in the next hour after the limit', async () => {
+      let data: Transcript = { ...transcript({ attempt: finished() }), translations: {}, translation: state() }
+      let refused = false
+      const calls = open(() => data, 'zh-Hant', { [POST]: () => {
+        if (!refused) { refused = true; throw new ApiError(429, { detail: { code: 'RATE_LIMITED' } }) }
+        data = { ...data, ...done }
+        return done
+      } })
+      await pass(1000)
+      await pass(1000)
+      expect(screen.getByText(/^這一小時的翻譯次數用完了/)).toBeInTheDocument()
+      await pass(50 * 60_000)
+      expect(calls.filter(call => call.key === POST)).toHaveLength(1)
+      await pass(6 * 60_000)
+      await pass(1000)
+      expect(calls.filter(call => call.key === POST)).toHaveLength(2)
+      expect(screen.getByText('我不想害死任何人。')).toBeInTheDocument()
+    })
+  })
+
+  test('the stance track reuses the summary cards’ translations, and names scenarios in the teacher’s words', async () => {
+    const data = confirming()
+    data.scenarios[0] = { ...data.scenarios[0], text: 'Un tranvía sin frenos.', original_text: '失控的電車。', text_lang: 'es', original_lang: 'zh-Hant' }
+    data.candidate_summary = { ...data.candidate_summary!, current_position: 'No empujar' }
+    const calls = open({
+      ...transcript({ attempt: data }),
+      translations: { candidate: { status: 'ready', parts: { current_position: '不推人' } } },
+      translation: state({ untranslated_count: 0 }),
+    })
+    const t = await track()
+    expect(within(t).getByText('失控的電車')).toHaveAttribute('lang', 'zh-Hant')
+    expect(within(t).queryByText('Un tranvía sin frenos')).toBeNull()
+    expect(within(t).getByText(/不推人/)).toBeInTheDocument()
+    // The teacher's own scenario needs no translation: it is read instead of the student's.
+    expect(within(await chat()).getByText('失控的電車。')).toBeInTheDocument()
+    expect(within(await chat()).queryByText('Un tranvía sin frenos.')).toBeNull()
+    expect(calls.filter(call => call.key === POST)).toHaveLength(0)
+  })
+
+  test('a scenario the student read in the teacher’s language is named in that language, as on the board', async () => {
+    const data = attempt({ scenarios: [scenario(0, { text: 'A runaway trolley.', original_text: '失控的電車。', text_lang: 'en', original_lang: 'zh-Hant' })] })
+    open({ ...transcript({ attempt: data }), translations: {}, translation: state({ locale: 'en', untranslated_count: 0 }) }, 'en')
+    const view = await page()
+    expect(await within(view).findByText('A runaway trolley')).toHaveAttribute('lang', 'en')
+    expect(within(view).getByText('A runaway trolley.')).toBeInTheDocument()
+    expect(within(view).queryByText('失控的電車')).toBeNull()
+  })
+
+  test('confirmed stances on the track are translated', async () => {
+    open({
+      ...transcript({ attempt: completed() }),
+      translations: {
+        'stance:0': { status: 'ready', parts: { current_position: 'Do not pull' } },
+        'stance:1': { status: 'ready', parts: { current_position: 'Do not push' } },
+      },
+      translation: state({ untranslated_count: 0 }),
+    })
+    const t = await track()
+    for (const text of ['Do not pull', 'Do not push']) expect(within(t).getByText(text).closest('.tt-row__stance')).not.toBeNull()
+  })
+
+  test('where the summary card is on the page the stance takes its translation', async () => {
+    open({
+      ...transcript({ attempt: { ...completed(), final_status: 'unconfirmed', final_summary: null } }),
+      translations: { 'summary:0': { status: 'ready', parts: { current_position: 'Do not pull' } } },
+      translation: state({ untranslated_count: 0 }),
+    })
+    expect(within(await track()).getByText('Do not pull').closest('.tt-row__stance')).not.toBeNull()
+  })
+
+  test('the unconfirmed review cards name a translated scenario in the teacher’s words', async () => {
+    const data = unconfirmed()
+    data.scenarios[0] = { ...data.scenarios[0], text: 'Un tranvía sin frenos.', original_text: '失控的電車。' }
+    open({ ...transcript({ attempt: data }), translations: {}, translation: state() })
+    const c = await chat()
+    expect(within(c).getByRole('heading', { name: /失控的電車/ })).toBeInTheDocument()
+    expect(within(c).queryByRole('heading', { name: /Un tranvía/ })).toBeNull()
+  })
+
+  test('switched off: the page says why; a scenario read in translation shows its original too', async () => {
+    open({
+      ...transcript({ attempt: attempt({ scenarios: [scenario(0, { text: 'Un tranvía.', original_text: '一輛電車。' })] }) }),
+      translations: {}, translation: state({ enabled: false }),
+    })
+    const c = await chat()
+    const board = within(c).getByRole('region', { name: '老師給的情境' })
+    expect(board).toHaveTextContent('Un tranvía.')
+    expect(board).not.toHaveTextContent('一輛電車')
+    expect(within(c).getByText('翻譯功能目前關閉，所以顯示原文。')).toBeInTheDocument()
+    expect(within(c).queryByRole('button', { name: '再試一次' })).toBeNull()
+    fireEvent.click(within(c).getByRole('button', { name: '看原文' }))
+    expect(board).toHaveTextContent('一輛電車。')
+  })
+
+  test.each([
+    ['English', 'en', 'A runaway trolley.'],
+    ['Spanish', 'es', 'Un tranvía sin frenos.'],
+  ] as const)('a scenario read in %s: an English teacher sees the teacher’s own words only after pressing the eye', async (_, lang, read) => {
+    const data = attempt({ scenarios: [scenario(0, { text: read, original_text: '失控的電車。', text_lang: lang, original_lang: 'zh-Hant' })] })
+    // Only what the student did not already read in the teacher's language is translated.
+    const translations: Transcript['translations'] = lang === 'en' ? {} : { 'text:0': { status: 'ready', parts: { text: 'A runaway trolley.' } } }
+    const calls = open({ ...transcript({ attempt: data }), translations, translation: state({ locale: 'en', untranslated_count: 0 }) }, 'en')
+    const view = await page()
+    const eye = await within(view).findByRole('button', { name: 'Show original' })
+    const board = () => view.querySelector('.tc-board') as HTMLElement
+    const label = () => view.querySelector('.tc-scenario .tc-label') as HTMLElement
+    const before = calls.length
+    for (const pressed of [false, true, false]) {
+      expect(eye).toHaveAttribute('aria-pressed', String(pressed))
+      expect(board()).toHaveTextContent(pressed ? '失控的電車。' : 'A runaway trolley.')
+      expect(board()).not.toHaveTextContent(pressed ? 'A runaway trolley' : '失控的電車')
+      expect(label()).toHaveTextContent(pressed ? '失控的電車' : 'A runaway trolley')
+      if (pressed) {
+        expect(within(board()).getByText('失控的電車。')).toHaveAttribute('lang', 'zh-Hant')
+        expect(within(label()).getByText('失控的電車')).toHaveAttribute('lang', 'zh-Hant')
+      }
+      fireEvent.click(eye)
+    }
+    expect(calls).toHaveLength(before)
+  })
+
+  test('a Chinese teacher with a Chinese student has no eye', async () => {
+    open({ ...transcript({ attempt: talking() }), translations: {}, translation: state({ untranslated_count: 0 }) })
+    expect(within(await chat()).queryByRole('button', { name: '看原文' })).toBeNull()
   })
 })

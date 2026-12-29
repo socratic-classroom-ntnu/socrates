@@ -6,8 +6,12 @@ import { useResource } from '../../../contract/useResource'
 import { errorMessage } from '../../../i18n/errors'
 import { useT } from '../../../i18n/useT'
 import { Button, ButtonLink } from '../../../ui'
-import { ComingSoonPage } from '../../../components/ComingSoonPage'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
+import { RereadNotice } from '../../../shared/RereadNotice'
+import { shownName } from '../reading'
+import { useCourseBackfill } from '../translations/useCourseBackfill'
 import { ActivityCards } from './ActivityCards'
+import { CourseSettingsPanel } from './CourseSettingsPanel'
 import { CourseStudentsPanel } from './CourseStudentsPanel'
 import { InviteDialog } from './InviteDialog'
 import '../../../styles/teach.css'
@@ -27,14 +31,21 @@ export function TeacherCoursePage() {
   const { courseId = '' } = useParams()
   const { pathname } = useLocation()
   const tab = tabOf(pathname)
-  const course = useResource<Course>(`/courses/${courseId}?role=teacher`)
-  const activities = useResource<components['schemas']['ActivityTeacherList']>(
+  const course = useLocalizedResource<Course>(`/courses/${courseId}?role=teacher`, { keep: true })
+  const activities = useLocalizedResource<components['schemas']['ActivityTeacherList']>(
     tab === 'activities' ? `/courses/${courseId}/activities?role=teacher` : null,
+    { keep: true },
   )
   const roster = useResource<components['schemas']['SoloCourseRosterView']>(
     tab === 'students' ? `/solo/courses/${courseId}/students` : null,
   )
   const [inviting, setInviting] = useState(false)
+  // 補翻寫好幾次就加幾次：設定頁的多語版本區塊跟著重讀
+  const [backfilled, setBackfilled] = useState(0)
+  useCourseBackfill(course.data?.id ?? null, () => {
+    setBackfilled(count => count + 1)
+    void course.reload()
+  })
 
   if (course.loading && !course.data) return <main className="teach-page" aria-busy="true" />
   if (!course.data) {
@@ -58,9 +69,9 @@ export function TeacherCoursePage() {
     <header className="teach-head">
       <div className="teach-head__title">
         <nav className="teach-head__crumb" aria-label={t('course.breadcrumbLabel')}>
-          <Link to="/?tab=teach">{t('course.breadcrumb')}</Link> <span aria-hidden="true">/</span>
+          <Link to="/?tab=teach">{t('course.breadcrumb')}</Link> <span aria-hidden="true">/</span> <span aria-current="page">{shownName(data)}</span>
         </nav>
-        <h1>{data.name}</h1>
+        <h1>{shownName(data)}</h1>
         <span className="teach-head__meta">{t('course.meta', { teacher: data.teacher_name, count: data.student_count })}</span>
       </div>
       <Button variant="outline" onClick={() => setInviting(true)}>
@@ -75,10 +86,13 @@ export function TeacherCoursePage() {
     </nav>
     {tab === 'activities' && <ActivityCards courseId={data.id} canCreate={data.available_actions.includes('create_activity')} resource={activities} />}
     {tab === 'students' && <CourseStudentsPanel courseId={data.id} onChanged={() => { void course.reload() }} resource={roster} />}
-    {tab === 'settings' && <ComingSoonPage variant="panel" body={t('course.settingsSoon')} backTo={base} backLabel={t('course.backToActivities')} />}
+    {/* 設定頁是表單，不能拿上次的內容起草：新的回來才開 */}
+    {tab === 'settings' && (course.stale
+      ? <RereadNotice error={course.error} retry={course.reload} />
+      : <CourseSettingsPanel key={data.id} course={data} backfilled={backfilled} onChanged={() => { void course.reload() }} />)}
     {inviting && <InviteDialog
       kind="course"
-      name={data.name}
+      name={shownName(data)}
       code={data.code}
       url={`${window.location.origin}/join?code=${data.code}`}
       projectorTo={base + '/projector'}

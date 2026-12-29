@@ -1,6 +1,7 @@
 """Stable decision criteria. A factor says what mattered, not which side was chosen."""
 
 import re
+from collections.abc import Container
 
 VERSION = "2"
 
@@ -53,10 +54,12 @@ _AMBIGUOUS = re.compile(
 )
 
 
-def clean_factors(ids: list[str] | None) -> list[str]:
-    """Only verified quotes on new turns get tags. Reserve missing data for historical quotes."""
+def clean_factors(ids: list[str] | None, allowed: Container[str] | None = None) -> list[str]:
+    """Only verified quotes on new turns get tags. Reserve missing data for historical quotes.
+    ``allowed`` is the activity's own reason list; without one the catalog applies."""
+    known: Container[str] = CATALOG if allowed is None else allowed
     keys = (value.strip().lower() for value in ids or [])
-    return list(dict.fromkeys(key for key in keys if key in CATALOG))[:3]
+    return list(dict.fromkeys(key for key in keys if key in known))[:3]
 
 
 def legacy_factors(quote: str, message: str) -> list[str]:

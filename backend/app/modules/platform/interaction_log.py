@@ -281,7 +281,8 @@ class Middleware:
         ):
             await self.app(scope, receive, send)
             return
-        keep_body = not path.startswith(NO_BODY)
+        # A teacher's corrected translation is not kept either.
+        keep_body = not path.startswith(NO_BODY) and "/translations" not in path
         body = bytearray()
         status = {"code": 500}
         started = time.monotonic()

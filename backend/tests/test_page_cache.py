@@ -1,5 +1,5 @@
 """index.html is asked for again on every visit, or a browser keeps showing the old site after a
-release (deploy/stage/nginx.conf.template). The hashed files it names keep the browser's caching."""
+release (deploy/stage/nginx.conf.template). The hashed files it names are cached for good."""
 
 from pathlib import Path
 import re
@@ -19,8 +19,17 @@ def test_only_the_page_itself_is_revalidated_every_time():
     text = _directives()
     [page] = re.findall(r"location = /index\.html \{([^{}]*)\}", text)
     assert 'add_header Cache-Control "no-cache";' in page
-    # Nowhere else: at server level it would reach the assets too.
-    assert text.count("Cache-Control") == 1
+    # Nowhere else but the hashed files: at server level it would reach everything.
+    assert text.count("Cache-Control") == 2
+
+
+def test_hashed_assets_are_cached_for_good_and_a_missing_one_is_not():
+    [assets] = re.findall(r"location /assets/ \{([^{}]*)\}", _directives())
+    assert 'add_header Cache-Control "public, max-age=31536000, immutable";' in assets
+    # No fallback to index.html under a name that would then be kept for a year, and no
+    # `always`, which would put the header on the 404 too.
+    assert "try_files $uri =404;" in assets
+    assert "always" not in assets
 
 
 def test_every_other_address_of_the_page_goes_through_that_location():

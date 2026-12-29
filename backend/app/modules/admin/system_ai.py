@@ -27,7 +27,7 @@ PREFIX = "SYSTEM_AI"
 
 def check_fields(body: SystemAIInput) -> connection.Draft:
     return connection.check_fields(
-        body.adapter, body.model, body.api_key, body.base_url, prefix=PREFIX
+        body.adapter, body.model, body.api_key, body.base_url, body.effort, prefix=PREFIX
     )
 
 
@@ -110,10 +110,13 @@ def view(db: Session) -> SystemAIView:
             model=None,
             base_url=None,
             key_last4=None,
+            effort=None,
+            effort_adjustable=False,
             updated_at=None,
             updated_by=None,
             fallback_enabled=fallback,
         )
+    effort, adjustable = ai_service.profile_effort(row, row.default_model)
     author = ai_service.platform_author(row)
     by: AdminAuthor | DeployAuthor = DeployAuthor()
     if author != ai_service.DEPLOY_AUTHOR:
@@ -125,6 +128,8 @@ def view(db: Session) -> SystemAIView:
         model=row.default_model,
         base_url=row.base_url,
         key_last4=row.secret_last4,
+        effort=effort,
+        effort_adjustable=adjustable,
         updated_at=row.updated_at,
         updated_by=by,
         fallback_enabled=fallback,

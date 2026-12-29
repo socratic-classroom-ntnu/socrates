@@ -46,9 +46,15 @@ def system_option(db: Session) -> AIConnectionSystemView:
     """The 系統 AI not set up counts as the switch off (需求〈系統提供和自己的金鑰〉)."""
     row = ai_service.usable_platform_profile(db, course_service.practice_owner(db).id)
     if row is None:
-        return AIConnectionSystemView(available=False, model=None)
+        return AIConnectionSystemView(
+            available=False, model=None, effort=None, effort_adjustable=False
+        )
+    effort, adjustable = ai_service.profile_effort(row, row.default_model)
     return AIConnectionSystemView(
-        available=toggle_enabled(db, "system_ai_fallback"), model=row.default_model
+        available=toggle_enabled(db, "system_ai_fallback"),
+        model=row.default_model,
+        effort=effort,
+        effort_adjustable=adjustable,
     )
 
 
@@ -67,6 +73,8 @@ def view(db: Session, owner_id: str) -> AIConnectionView:
             key_last4=own.key_last4,
             enabled=own.enabled,
             key_usable=own.key_usable,
+            effort=own.effort,
+            effort_adjustable=own.effort_adjustable,
             updated_at=own.updated_at,
         ),
     )
@@ -93,7 +101,9 @@ def _same_address(draft: checks.Draft) -> checks.Draft:
 def check_form(body: AIConnectionInput) -> Form:
     """Every check that needs no database and no network; error codes only, never the key."""
     draft = _same_address(
-        checks.check_fields(body.adapter, body.model, body.api_key, body.base_url, prefix=PREFIX)
+        checks.check_fields(
+            body.adapter, body.model, body.api_key, body.base_url, body.effort, prefix=PREFIX
+        )
     )
     name = None if checks.blank(body.name) else (body.name or "").strip()
     if name is not None and len(name) > NAME_LIMIT:

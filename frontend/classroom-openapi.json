@@ -30,6 +30,22 @@
             ],
             "title": "Base Url"
           },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -140,6 +156,19 @@
             ],
             "title": "Base Url"
           },
+          "effort": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Effort",
+            "type": "string"
+          },
+          "effort_adjustable": {
+            "title": "Effort Adjustable",
+            "type": "boolean"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -186,7 +215,9 @@
           "name",
           "key_last4",
           "enabled",
-          "key_usable"
+          "key_usable",
+          "effort",
+          "effort_adjustable"
         ],
         "title": "AIConnectionOwnView",
         "type": "object"
@@ -195,6 +226,26 @@
         "properties": {
           "available": {
             "title": "Available",
+            "type": "boolean"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "effort_adjustable": {
+            "title": "Effort Adjustable",
             "type": "boolean"
           },
           "model": {
@@ -211,7 +262,9 @@
         },
         "required": [
           "available",
-          "model"
+          "model",
+          "effort",
+          "effort_adjustable"
         ],
         "title": "AIConnectionSystemView",
         "type": "object"
@@ -6636,6 +6689,11 @@
       },
       "ModelOption": {
         "properties": {
+          "effort_adjustable": {
+            "default": false,
+            "title": "Effort Adjustable",
+            "type": "boolean"
+          },
           "free": {
             "title": "Free",
             "type": "boolean"
@@ -11200,6 +11258,22 @@
             ],
             "title": "Base Url"
           },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -11304,6 +11378,26 @@
             "title": "Configured",
             "type": "boolean"
           },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "effort_adjustable": {
+            "title": "Effort Adjustable",
+            "type": "boolean"
+          },
           "fallback_enabled": {
             "title": "Fallback Enabled",
             "type": "boolean"
@@ -11373,6 +11467,8 @@
           "model",
           "base_url",
           "key_last4",
+          "effort",
+          "effort_adjustable",
           "updated_at",
           "updated_by",
           "fallback_enabled"

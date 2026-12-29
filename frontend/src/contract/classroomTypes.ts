@@ -1,11 +1,11 @@
 // Generated from FastAPI /api/v2. Regenerate with scripts/gen_classroom_types.py.
 export interface components { schemas: {
-  "AIConnectionInput": { "adapter": string; "model": string; "api_key"?: (string | null); "base_url"?: (string | null); "name"?: (string | null) };
+  "AIConnectionInput": { "adapter": string; "model": string; "api_key"?: (string | null); "base_url"?: (string | null); "name"?: (string | null); "effort"?: ("low" | "medium" | "high" | null) };
   "AIConnectionModeInput": { "mode": "system" | "own" };
   "AIConnectionModelsInput": { "adapter": string; "api_key"?: (string | null); "base_url"?: (string | null) };
   "AIConnectionModelsView": { "models": Array<components["schemas"]["ModelOption"]> };
-  "AIConnectionOwnView": { "adapter": string; "model": string; "base_url": (string | null); "name": string; "key_last4": (string | null); "enabled": boolean; "key_usable": boolean; "updated_at"?: (number | null) };
-  "AIConnectionSystemView": { "available": boolean; "model": (string | null) };
+  "AIConnectionOwnView": { "adapter": string; "model": string; "base_url": (string | null); "name": string; "key_last4": (string | null); "enabled": boolean; "key_usable": boolean; "effort": "low" | "medium" | "high"; "effort_adjustable": boolean; "updated_at"?: (number | null) };
+  "AIConnectionSystemView": { "available": boolean; "model": (string | null); "effort": ("low" | "medium" | "high" | null); "effort_adjustable": boolean };
   "AIConnectionTestView": { "ok": true };
   "AIConnectionUsageView": { "status": "ok" | "unsupported" | "failed" | "none"; "adapter": (string | null); "used": (number | null); "limit": (number | null); "remaining": (number | null); "limit_reset": ("daily" | "weekly" | "monthly" | null) };
   "AIConnectionView": { "mode": "system" | "own"; "system": components["schemas"]["AIConnectionSystemView"]; "own": (components["schemas"]["AIConnectionOwnView"] | null) };
@@ -150,7 +150,7 @@ export interface components { schemas: {
   "MaintenanceWindow": { "date": string; "start": string; "end": string };
   "MemberView": { "id": string; "alias": string; "avatar": string; "seat": number; "online": boolean; "points": number; "achievements": Array<string>; "username"?: (string | null); "actor_type": "human" | "llm_student"; "persona_id"?: (string | null) };
   "ModelDiscoveryView": { "provider_profile_id": string; "adapter": "openrouter" | "openai" | "anthropic" | "gemini" | "openai-compatible"; "models": Array<components["schemas"]["DiscoveredModel"]>; "manual_model_id_allowed": boolean; "observed_at": number };
-  "ModelOption": { "id": string; "name": string; "provider": (string | null); "free": boolean };
+  "ModelOption": { "id": string; "name": string; "provider": (string | null); "free": boolean; "effort_adjustable": boolean };
   "NotificationReadInput": { "id": string };
   "Option": { "id": string; "text": string };
   "OtherSuggestionRequest": { "question_id": string; "title": string; "scenario": string; "existing_options"?: Array<string>; "room_id"?: (string | null) };
@@ -238,11 +238,11 @@ export interface components { schemas: {
   "Stance": { "id": string; "label": string; "description": string };
   "StanceOptionView": { "option_id": string; "text": string; "count": number; "percent": number };
   "Start": { "action_id": string; "expected_roster_digest": string; "accept_temporary_aliases": boolean };
-  "SystemAIInput": { "adapter": string; "model": string; "api_key"?: (string | null); "base_url"?: (string | null) };
+  "SystemAIInput": { "adapter": string; "model": string; "api_key"?: (string | null); "base_url"?: (string | null); "effort"?: ("low" | "medium" | "high" | null) };
   "SystemAIModelsInput": { "adapter": string; "api_key"?: (string | null); "base_url"?: (string | null) };
   "SystemAIModelsView": { "models": Array<components["schemas"]["ModelOption"]> };
   "SystemAITestView": { "ok": true };
-  "SystemAIView": { "configured": boolean; "adapter": (string | null); "model": (string | null); "base_url": (string | null); "key_last4": (string | null); "updated_at": (number | null); "updated_by": ((components["schemas"]["AdminAuthor"] | components["schemas"]["DeployAuthor"]) | null); "fallback_enabled": boolean };
+  "SystemAIView": { "configured": boolean; "adapter": (string | null); "model": (string | null); "base_url": (string | null); "key_last4": (string | null); "effort": ("low" | "medium" | "high" | null); "effort_adjustable": boolean; "updated_at": (number | null); "updated_by": ((components["schemas"]["AdminAuthor"] | components["schemas"]["DeployAuthor"]) | null); "fallback_enabled": boolean };
   "TeacherActivityView": { "id": string; "title": string; "course_id": string; "course_name": string; "original_title"?: (string | null); "original_course_name"?: (string | null); "status": "draft" | "scheduled" | "open" | "ended" };
   "TeacherAttemptView": { "id": string; "state": "answering" | "awaiting_tutor" | "tutor_unavailable" | "in_dialogue" | "confirming" | "between_scenarios" | "reviewing" | "awaiting_reflection_prompt" | "reflecting" | "budget_exhausted" | "completed" | "talking_after_summary" | "awaiting_after_summary" | "after_summary_unavailable"; "scenario_index": number; "scenarios": Array<components["schemas"]["TeacherScenarioView"]>; "messages": Array<components["schemas"]["SoloMessageView"]>; "candidate_summary": (components["schemas"]["PersonalSummaryView"] | null); "revising": boolean; "final_summary": (components["schemas"]["FinalSummaryView"] | null); "final_status": ("confirmed" | "unconfirmed" | null); "final_revised": boolean; "review_status": "not_started" | "in_progress" | "completed"; "cells": Array<components["schemas"]["SoloProgressCellView"]> };
   "TeacherBankItemInput": { "title": string; "scenario": string };
@@ -294,12 +294,12 @@ export interface components { schemas: {
 } }
 
 export interface requestComponents { schemas: {
-  "AIConnectionInput": { "adapter": string; "model": string; "api_key"?: (string | null); "base_url"?: (string | null); "name"?: (string | null) };
+  "AIConnectionInput": { "adapter": string; "model": string; "api_key"?: (string | null); "base_url"?: (string | null); "name"?: (string | null); "effort"?: ("low" | "medium" | "high" | null) };
   "AIConnectionModeInput": { "mode": "system" | "own" };
   "AIConnectionModelsInput": { "adapter": string; "api_key"?: (string | null); "base_url"?: (string | null) };
   "AIConnectionModelsView": { "models": Array<requestComponents["schemas"]["ModelOption"]> };
-  "AIConnectionOwnView": { "adapter": string; "model": string; "base_url": (string | null); "name": string; "key_last4": (string | null); "enabled": boolean; "key_usable": boolean; "updated_at"?: (number | null) };
-  "AIConnectionSystemView": { "available": boolean; "model": (string | null) };
+  "AIConnectionOwnView": { "adapter": string; "model": string; "base_url": (string | null); "name": string; "key_last4": (string | null); "enabled": boolean; "key_usable": boolean; "effort": "low" | "medium" | "high"; "effort_adjustable": boolean; "updated_at"?: (number | null) };
+  "AIConnectionSystemView": { "available": boolean; "model": (string | null); "effort": ("low" | "medium" | "high" | null); "effort_adjustable": boolean };
   "AIConnectionTestView": { "ok"?: true };
   "AIConnectionUsageView": { "status": "ok" | "unsupported" | "failed" | "none"; "adapter": (string | null); "used": (number | null); "limit": (number | null); "remaining": (number | null); "limit_reset": ("daily" | "weekly" | "monthly" | null) };
   "AIConnectionView": { "mode": "system" | "own"; "system": requestComponents["schemas"]["AIConnectionSystemView"]; "own": (requestComponents["schemas"]["AIConnectionOwnView"] | null) };
@@ -444,7 +444,7 @@ export interface requestComponents { schemas: {
   "MaintenanceWindow": { "date": string; "start": string; "end": string };
   "MemberView": { "id": string; "alias": string; "avatar": string; "seat": number; "online": boolean; "points": number; "achievements": Array<string>; "username"?: (string | null); "actor_type"?: "human" | "llm_student"; "persona_id"?: (string | null) };
   "ModelDiscoveryView": { "provider_profile_id": string; "adapter": "openrouter" | "openai" | "anthropic" | "gemini" | "openai-compatible"; "models": Array<requestComponents["schemas"]["DiscoveredModel"]>; "manual_model_id_allowed": boolean; "observed_at": number };
-  "ModelOption": { "id": string; "name": string; "provider": (string | null); "free": boolean };
+  "ModelOption": { "id": string; "name": string; "provider": (string | null); "free": boolean; "effort_adjustable"?: boolean };
   "NotificationReadInput": { "id": string };
   "Option": { "id": string; "text": string };
   "OtherSuggestionRequest": { "question_id": string; "title": string; "scenario": string; "existing_options"?: Array<string>; "room_id"?: (string | null) };
@@ -532,11 +532,11 @@ export interface requestComponents { schemas: {
   "Stance": { "id": string; "label": string; "description": string };
   "StanceOptionView": { "option_id": string; "text": string; "count": number; "percent": number };
   "Start": { "action_id": string; "expected_roster_digest": string; "accept_temporary_aliases"?: boolean };
-  "SystemAIInput": { "adapter": string; "model": string; "api_key"?: (string | null); "base_url"?: (string | null) };
+  "SystemAIInput": { "adapter": string; "model": string; "api_key"?: (string | null); "base_url"?: (string | null); "effort"?: ("low" | "medium" | "high" | null) };
   "SystemAIModelsInput": { "adapter": string; "api_key"?: (string | null); "base_url"?: (string | null) };
   "SystemAIModelsView": { "models": Array<requestComponents["schemas"]["ModelOption"]> };
   "SystemAITestView": { "ok"?: true };
-  "SystemAIView": { "configured": boolean; "adapter": (string | null); "model": (string | null); "base_url": (string | null); "key_last4": (string | null); "updated_at": (number | null); "updated_by": ((requestComponents["schemas"]["AdminAuthor"] | requestComponents["schemas"]["DeployAuthor"]) | null); "fallback_enabled": boolean };
+  "SystemAIView": { "configured": boolean; "adapter": (string | null); "model": (string | null); "base_url": (string | null); "key_last4": (string | null); "effort": ("low" | "medium" | "high" | null); "effort_adjustable": boolean; "updated_at": (number | null); "updated_by": ((requestComponents["schemas"]["AdminAuthor"] | requestComponents["schemas"]["DeployAuthor"]) | null); "fallback_enabled": boolean };
   "TeacherActivityView": { "id": string; "title": string; "course_id": string; "course_name": string; "original_title"?: (string | null); "original_course_name"?: (string | null); "status": "draft" | "scheduled" | "open" | "ended" };
   "TeacherAttemptView": { "id": string; "state": "answering" | "awaiting_tutor" | "tutor_unavailable" | "in_dialogue" | "confirming" | "between_scenarios" | "reviewing" | "awaiting_reflection_prompt" | "reflecting" | "budget_exhausted" | "completed" | "talking_after_summary" | "awaiting_after_summary" | "after_summary_unavailable"; "scenario_index": number; "scenarios": Array<requestComponents["schemas"]["TeacherScenarioView"]>; "messages": Array<requestComponents["schemas"]["SoloMessageView"]>; "candidate_summary": (requestComponents["schemas"]["PersonalSummaryView"] | null); "revising": boolean; "final_summary": (requestComponents["schemas"]["FinalSummaryView"] | null); "final_status": ("confirmed" | "unconfirmed" | null); "final_revised": boolean; "review_status": "not_started" | "in_progress" | "completed"; "cells": Array<requestComponents["schemas"]["SoloProgressCellView"]> };
   "TeacherBankItemInput": { "title": string; "scenario": string };

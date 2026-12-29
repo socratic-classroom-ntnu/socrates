@@ -6,9 +6,13 @@
 
 - `CLASSROOM_MAX_OUTPUT_TOKENS`（預設 2048）是回應本身的額度，`CLASSROOM_REASONING_MAX_TOKENS`（預設 1024）是思考的額度。
 - OpenAI 類（含 OpenRouter）與 Gemini 的上限都是兩者相加；OpenRouter 另外帶 `reasoning.max_tokens`，Gemini 帶 `thinkingConfig.thinkingBudget`。Gemini 的思考也算在 `maxOutputTokens` 裡，只給輸出額度時回應會被截斷。
-- 思考不能用 token 數設上限的模型改用強度（effort）：OpenRouter 上的 Gemini 4 與會自己挑模型的 `openrouter/auto`、`openrouter/free`、`@preset/…` 帶 `reasoning.effort`；直連 Gemini 的 Gemini 4 帶 `thinkingConfig.thinkingLevel`（它不收 `thinkingBudget`，會回 400）。這些模型的思考額度改用 `CLASSROOM_REASONING_EFFORT_MAX_TOKENS`（預設 8192），上限一樣是兩者相加。
-- 直連 Anthropic（Claude）的思考也算在 `max_tokens` 裡，所以 `max_tokens` 是回應額度加 `CLASSROOM_REASONING_EFFORT_MAX_TOKENS`（預設 2048＋8192＝10240），一般呼叫與網路搜尋都一樣。請求不帶 `thinking`／`effort`，用模型的預設。呼叫端自己給的回應額度最大是 8192（AI 出題），合計 16384；Claude API 上還沒退役的模型輸出上限最低是 64K（Haiku 4.5、Opus 4.5，2026-12-25 查官方文件），調高這些設定時不要超過它，否則會回 400。API 只收到 `max_tokens` 這一個總上限；稽核的 `output_budget_tokens`、`reasoning_budget_tokens` 對 Anthropic 記的是本地的預留拆分（相加等於 `max_tokens`），不是分開的上限。思考仍可能用超過預留的 8192 而擠到回答。
-- `CLASSROOM_REASONING_EFFORT` 設強度：`low`、`medium`、`high`，預設 `low`，其他值都當 `low`。
+- **思考強度**（`reasoning.py`）：每組連線選低／中／高，存在 `provider_profiles.metadata_json` 的 `effort`；沒有值的舊連線當「中」。能調的模型每次呼叫（一般、上網搜尋、連線測試）都照它送，思考額度改用 `CLASSROOM_REASONING_EFFORT_MAX_TOKENS`（預設 8192），上限一樣是兩者相加：
+  - Anthropic：`output_config.effort`，和結構化輸出的 `output_config.format` 放在一起；400 退回不帶 format 的那次也保留 effort。
+  - OpenRouter：`reasoning.effort`。
+  - OpenAI：Chat Completions 送 `reasoning_effort`（上限改用 `max_completion_tokens`，推理模型不收 `max_tokens`），上網搜尋的 Responses API 送 `reasoning.effort`。
+  - Gemini 4：`thinkingConfig.thinkingLevel`（它不收 `thinkingBudget`，會回 400）。
+- 低、中、高三級都支援的模型才算能調。OpenRouter 以模型清單的 `reasoning.supported_efforts` 為準（連線測試時查，和模型代碼一起記在 `effort_model`）；查不到，或這次呼叫用的是另一個模型時，照模型代碼判斷。其他服務都照模型代碼判斷。`openai-compatible` 一律不能調。不能調的模型照原本的送法，不帶強度。
+- 直連 Anthropic（Claude）的思考也算在 `max_tokens` 裡，所以 `max_tokens` 是回應額度加 `CLASSROOM_REASONING_EFFORT_MAX_TOKENS`（預設 2048＋8192＝10240），一般呼叫與網路搜尋都一樣。請求不帶 `thinking`。呼叫端自己給的回應額度最大是 8192（AI 出題），合計 16384；Claude API 上還沒退役的模型輸出上限最低是 64K（Haiku 4.5、Opus 4.5，2026-12-25 查官方文件），調高這些設定時不要超過它，否則會回 400。API 只收到 `max_tokens` 這一個總上限；稽核的 `output_budget_tokens`、`reasoning_budget_tokens` 對 Anthropic 記的是本地的預留拆分（相加等於 `max_tokens`），不是分開的上限。思考仍可能用超過預留的 8192 而擠到回答。
 - Gemini 3 仍用 `thinkingBudget`（3072／1024 實測穩定）。
 - OpenRouter 回 `finish_reason: length`、Gemini 回 `finishReason: MAX_TOKENS`、Anthropic 回 `stop_reason: max_tokens` 時丟 `PROVIDER_OUTPUT_TRUNCATED`（422），和 `PROVIDER_SCHEMA_MISMATCH`（格式不合）分開。
 - 網路搜尋的回答是 JSON（沒有逐段引用）時，來源只取搜尋服務真的回傳、且網址被回答寫出來的網頁。Gemini 的 groundingChunks 是 Google 的跳轉連結、標題只有網站名稱，所以先讀出跳轉指向的原文章網址（只問 `vertexaisearch.cloud.google.com`，不跟隨、8 秒內），再以完整網址比對；同一個網站的另一篇文章不算，讀不出跳轉的 chunk 只比對它自己的連結。

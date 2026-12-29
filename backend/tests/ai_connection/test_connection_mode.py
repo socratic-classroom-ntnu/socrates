@@ -98,7 +98,12 @@ def test_choosing_the_system_ai_without_a_connection_changes_nothing(client, tea
     fallback()
     assert ok(switch(client, "system")) == {
         "mode": "system",
-        "system": {"available": True, "model": "system-model"},
+        "system": {
+            "available": True,
+            "model": "system-model",
+            "effort": "medium",
+            "effort_adjustable": False,
+        },
         "own": None,
     }
     assert profiles(teacher) == []

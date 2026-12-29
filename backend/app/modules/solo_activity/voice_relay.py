@@ -65,6 +65,7 @@ from app.modules.solo_activity import (
     voice_usage,
 )
 from app.modules.solo_activity import voice_selection
+from app.modules.solo_activity.voice_phantoms import without_phantoms
 from app.modules.solo_activity.voice_readout import to_script
 from app.modules.solo_activity.voice_turns import Point, VoiceStep
 
@@ -298,7 +299,7 @@ class VoiceRelay:
         self.send_audio_out = send_audio
         self.clock = clock
         self.live: LiveSession | None = None
-        self.said = ""  # the student's words in the current turn
+        self.said = ""  # the transcript of the current turn, as it came (see _words)
         self.turn = _Turn()
         self.phase: Literal["dialogue", "readout", "answer"] = "dialogue"
         self.locale = "zh-Hant"
@@ -336,6 +337,12 @@ class VoiceRelay:
         self.cut_at: float | None = None
         # This session's conversation as the student heard it, for a session opened after a cut.
         self.history: list[list[str]] = []
+
+    def _words(self) -> str:
+        """What the student said in the current turn. Speech recognition's made-up subtitle lines
+        are not the student's words; with nothing else there, the student said nothing. Looked for
+        in the whole transcript so far, because a line can arrive in pieces."""
+        return without_phantoms(self.said).strip()
 
     # ---- database work, off the event loop ----------------------------------------------------
 
@@ -528,12 +535,12 @@ class VoiceRelay:
                 now = loop.time()
                 if self.ended is not None or now >= deadline:
                     self.drained = True
-                    if self.pending is not None or self.said.strip():
+                    if self.pending is not None or self._words():
                         await self._keep_what_came()
                     return
                 transcribing = bool(getattr(self.live, "input_pending", False))
                 if self.pending is None and not transcribing and now >= grace:
-                    if not self.said.strip():
+                    if not self._words():
                         self.drained = True
                         return
                     try:
@@ -564,12 +571,12 @@ class VoiceRelay:
                         self.heard.set_result(voice_cut.kept(got, True))
                     step = await self.pending
                     self.pending, self.heard = None, None
-                    if not self.said.strip() or "send_message" not in (step.view or {}).get(
+                    if not self._words() or "send_message" not in (step.view or {}).get(
                         "available_actions", []
                     ):
                         return
             if self.pending is None:
-                said, self.said = to_script(self.said.strip(), self.locale), ""
+                said, self.said = to_script(self._words(), self.locale), ""
                 prepared = await self._db(
                     lambda db, acc: voice_turns.begin_turn(
                         db, acc, self.attempt_id, said, self.clock(), practice_clock=self.clock
@@ -645,7 +652,7 @@ class VoiceRelay:
         if event.kind == "input_text":
             await self._ensure_visible()
             self.said += str(event.data)
-        elif event.kind in ("audio", "output_text") and self.said.strip() and self.pending is None:
+        elif event.kind in ("audio", "output_text") and self._words() and self.pending is None:
             turn = self.turn
             await self._student_finished()
             if self.turn is not turn:
@@ -671,7 +678,7 @@ class VoiceRelay:
 
     async def _student_finished(self) -> None:
         """The voice model began answering: the student's sentence is complete."""
-        said, self.said = to_script(self.said.strip(), self.locale), ""
+        said, self.said = to_script(self._words(), self.locale), ""
         self.history.append(["學生", said])
         if self.phase == "dialogue" or self.point is None:
             prepared = await self._db(

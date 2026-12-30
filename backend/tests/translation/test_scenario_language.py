@@ -186,7 +186,9 @@ def test_a_practice_follows_the_bank_in_its_title_scenario_and_list(client, ai, 
         assert (scene["text"], scene["original_text"]) == (text.body, None)
     say(client, ai, aid, scenario_text=text.body)
     assert told_the_tutor(ai, text.body)
+    # Answered, it is still shown in the language read now.
     assert client.put("/api/v2/account/locale", json={"locale": "zh-Hant"}).status_code == 200
+    text = item.text("zh-Hant")
     view = read(client, aid)
     assert (view["activity_title"], view["scenarios"][0]["text"]) == (text.title, text.body)
     [row] = listing(client)["dialogues"]

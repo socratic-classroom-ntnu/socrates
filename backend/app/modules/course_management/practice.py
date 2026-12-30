@@ -283,7 +283,8 @@ def create_practice_activity(
 ) -> Activity:
     """Create and publish one activity within the caller's private course lock, in the language
     the student reads now, with the topic's stances and reasons in that language, so the tutor
-    tags the dialogue as in a course. It keeps that text when the student changes language later."""
+    tags the dialogue as in a course. The stored text stays when the student changes language
+    later; what they are shown follows it (solo_activity.service.practice_text)."""
     text = item.text(locale)
     return create_private_activity(
         db,
@@ -328,7 +329,8 @@ def practice_activities(db: Session, course: Course | None) -> list[Activity]:
 
 
 def display_title(item: BankItem | None, stored_title: str, scenario: str) -> str:
-    """The title the dialogue was started with, in its language. Older activities stored the whole
+    """The stored title, for a dialogue not shown in the bank's words
+    (solo_activity.service.practice_text). Older activities stored the whole
     scenario as their title: those show the topic's short title or, for a topic since removed from
     the bank, the first 20 characters."""
     if stored_title != scenario:

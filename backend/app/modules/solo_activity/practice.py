@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -89,22 +90,21 @@ def practice_list(db: Session, account: Account, at: float) -> dict:
         else {}
     )
     first_times = practice_records.first_student_times(db, [row.id for row in attempts.values()])
-    rows = []
+    rows: list[dict[str, Any]] = []
     for activity in activities:
         attempt = attempts.get(activity.id)
         if attempt is None or attempt.id not in first_times:
             continue
         item = courses.practice_bank_item(activity.bank_item_id or "")
-        # As the student read them, which may be another language than the activity was opened in.
-        read = attempt.progress[0]["text"]
+        text = service.practice_text(activity, attempt, account.locale)
         concluded, unconfirmed = service.conclusion(attempt)
         rows.append(
             {
                 "activity_id": activity.id,
                 "attempt_id": attempt.id,
                 "topic_id": activity.bank_item_id or "",
-                "title": service.practice_title(activity, attempt),
-                "body": read,
+                "title": service.practice_title(activity, attempt, account.locale),
+                "body": text.body if text is not None else attempt.progress[0]["text"],
                 "category": item.category if item is not None else None,
                 "status": "completed" if service.is_done(attempt.state) else "in_progress",
                 "created_at": first_times[attempt.id],

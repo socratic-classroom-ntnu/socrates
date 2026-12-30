@@ -10,11 +10,11 @@ from app.modules.course_management import practice as course_practice
 from app.modules.course_management.repositories import Activity, Course, Enrollment
 from app.modules.identity_access.repositories import Account
 from app.modules.platform import storage
-from app.modules.solo_activity import service
+from app.modules.solo_activity import own_transcript, service
 from app.modules.solo_activity.repositories import SoloAttempt, SoloMessage
 from tests.course_management.conftest import user
 from tests.solo_activity.conftest import TAIPEI_LATE, TAIPEI_NEXT_DAY, prepare_practice
-from tests.solo_activity.test_solo_attempts_api import NOT_MET, do
+from tests.solo_activity.test_solo_attempts_api import NOT_MET, do, setup, start_and_answer
 
 
 def start(client, topic="trolley"):
@@ -627,19 +627,139 @@ def test_an_unset_or_unknown_language_reads_zh_hant(client, student):
         assert bank[1]["title"] == "電車難題"
 
 
-def test_a_started_dialogue_keeps_its_text_and_resumes_in_another_language(
-    client, student, at, tutor
-):
+def shown_to(client, started):
+    """(title, first scenario) in the list, the activity and the dialogue: one text everywhere."""
+    (row,) = listing(client)["dialogues"]
+    attempt = attempt_of(client, started)
+    activity = client.get(f"/api/v2/solo/activities/{started['activity_id']}").json()
+    assert row["title"] == activity["title"] == attempt["activity_title"]
+    assert row["body"] == attempt["scenarios"][0]["text"]
+    return row["title"], row["body"]
+
+
+def stored(started):
+    with storage.transaction() as db:
+        activity = db.get(Activity, started["activity_id"])
+        row = db.get(SoloAttempt, started["attempt_id"])
+        messages = db.scalars(select(SoloMessage).order_by(SoloMessage.seq))
+        return json.dumps(
+            [activity.draft, row.progress, row.final, row.updated_at]
+            + [[m.id, m.role, m.text, m.locale] for m in messages],
+            ensure_ascii=False,
+        )
+
+
+def test_a_started_dialogue_shows_its_topic_in_the_language_read_now(client, student, at, tutor):
+    first = start(client).json()
+    speak(client, tutor, first)
+    before, said = stored(first), attempt_of(client, first)["messages"]
+    speaks(client, "en")
+    assert start(client).json() == {**first, "resumed": True}
+    assert count(Activity) == 1
+    for locale in ("en", "es", "zh-Hans", "zh-Hant"):
+        speaks(client, locale)
+        text = course_practice.bank_item("trolley").text(locale)
+        assert shown_to(client, first) == (text.title, text.body)
+        attempt = attempt_of(client, first)
+        assert attempt["messages"] == said
+        # The bank's own text in every language: no 看原文, no AI label.
+        assert attempt["scenarios"][0]["original_text"] is None
+        assert attempt["scenarios"][0]["translation_origin"] is None
+    # Shown, never written down.
+    assert stored(first) == before
+
+
+def test_a_completed_dialogue_and_its_export_follow_the_language_too(client, student, at, tutor):
+    first = start(client).json()
+    speak(client, tutor, first)
+    finish_all()
+    before = stored(first)
+    speaks(client, "en")
+    text = course_practice.bank_item("trolley").text("en")
+    assert shown_to(client, first) == (text.title, text.body)
+    assert listing(client)["dialogues"][0]["status"] == "completed"
+    with storage.transaction() as db:
+        account = db.get(Account, student["id"])
+        markdown = own_transcript.export(db, account, first["attempt_id"], at["now"])["markdown"]
+    assert text.title in markdown
+    assert text.body.splitlines()[0] in markdown
+    assert stored(first) == before
+
+
+def test_the_tutor_still_reads_the_words_the_dialogue_began_with(client, student, at, tutor):
     first = start(client).json()
     speak(client, tutor, first)
     speaks(client, "en")
-    again = start(client)
-    assert again.json() == {**first, "resumed": True}
-    assert count(Activity) == 1
-    attempt = attempt_of(client, first)
-    assert attempt["activity_title"] == "電車難題"
-    assert attempt["scenarios"][0]["text"].startswith("一輛失控的電車")
-    assert [row["title"] for row in listing(client)["dialogues"]] == ["電車難題"]
+    speak(client, tutor, first)
+    item = course_practice.bank_item("trolley")
+    read = [json.loads(call["messages"][1]["content"]) for call in tutor[0]]
+    began, *_, later = [sent for sent in read if "scenario" in sent]
+    assert later["scenario"] == began["scenario"] == item.body
+    assert item.text("en").body not in json.dumps(later, ensure_ascii=False)
+
+
+def test_a_later_scenario_stays_in_its_own_words(client, student, at, tutor):
+    first = start(client).json()
+    speak(client, tutor, first)
+    # Even one that happens to be the topic's own text.
+    body = course_practice.bank_item("trolley").body
+    with storage.transaction() as db:
+        row = db.get(SoloAttempt, first["attempt_id"])
+        row.progress = [*row.progress, {**row.progress[0], "scenario_id": "s2", "text": body}]
+        row.scenario_index = 1
+    speaks(client, "en")
+    scenarios = attempt_of(client, first)["scenarios"]
+    assert [s["text"] for s in scenarios] == [
+        course_practice.bank_item("trolley").text("en").body,
+        body,
+    ]
+
+
+def test_words_that_are_not_the_banks_stay_as_stored(client, student, at, monkeypatch):
+    opened = start(client).json()
+    record_message(opened["attempt_id"], at["now"])
+    kept = shown_to(client, opened)
+    speaks(client, "en")
+    bank = course_practice.bank()
+    changed = tuple(
+        i.model_copy(update={"body": "改寫過的情境"}) if i.id == "trolley" else i for i in bank
+    )
+    monkeypatch.setattr(course_practice, "_bank", changed)
+    assert shown_to(client, opened) == kept
+    monkeypatch.setattr(course_practice, "_bank", tuple(i for i in bank if i.id != "trolley"))
+    assert shown_to(client, opened) == kept
+
+
+def test_an_old_activity_named_by_its_scenario_is_not_translated(client, student, at, tutor):
+    opened = start(client).json()
+    speak(client, tutor, opened)
+    with storage.transaction() as db:
+        activity = db.get(Activity, opened["activity_id"])
+        activity.title = activity.draft["scenario"]
+    kept = shown_to(client, opened)
+    assert kept == ("電車難題", course_practice.bank_item("trolley").body)
+    speaks(client, "en")
+    assert shown_to(client, opened) == kept
+
+
+def test_a_started_dialogue_reads_zh_hant_without_a_known_language(client, student, at):
+    speaks(client, "en")
+    opened = start(client).json()
+    record_message(opened["attempt_id"], at["now"])
+    item = course_practice.bank_item("trolley")
+    for locale in (None, "fr"):
+        with storage.transaction() as db:
+            db.get(Account, student["id"]).locale = locale
+        assert shown_to(client, opened) == (item.title, item.body)
+
+
+def test_a_teachers_course_with_a_bank_topic_keeps_the_words_answered(client, tutor):
+    item = course_practice.bank_item("trolley")
+    s = setup(client, title=item.title, scenario=item.body)
+    speaks(client, "zh-Hant")
+    attempt = start_and_answer(client, s["activity_id"], tutor)
+    speaks(client, "en")
+    assert attempt_of(client, {"attempt_id": attempt["id"]})["scenarios"][0]["text"] == item.body
 
 
 def test_an_unanswered_dialogue_is_replaced_in_the_new_language(client, student, at):

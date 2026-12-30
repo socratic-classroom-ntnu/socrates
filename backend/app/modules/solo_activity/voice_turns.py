@@ -180,8 +180,16 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
         row = service._locked_attempt(db, account, prepared["attempt_id"])
         a = service._state(row)
         key = prepared["key"]
+        refused = called is None and bool(prepared.get("refused"))
+        if refused:
+            service.mark_refused(db, row, list(prepared["message_texts"].values())[-1][0])
         # 再試一次 would answer a sentence the student has already gone on from.
-        if called is None and not heard_text.strip() and not moved_on():
+        if refused and not heard_text.strip() and not moved_on():
+            new = machine.apply_pulled_back_turn(a, key)
+            if new is not None:
+                reply = service.refused_reply(prepared)
+                reply_id = _add_reply(db, row, reply, meta={service.REFUSED: True})
+        elif called is None and not heard_text.strip() and not moved_on():
             new = machine.tutor_failed(a, key, "tutor_unavailable")
         elif called is None or called[1]:
             # Pulled back, or the tutor failed after the student already heard Socrates: what was
@@ -207,7 +215,7 @@ async def finish_turn(prepared: dict[str, Any], heard: Awaitable[str]) -> VoiceS
                 # position is placed in the stance space.
                 service._keep_flags(db, row, turn, prepared["message_texts"])
                 placing = service._prepare_stance(db, row, new, turn, account, prepared["bindings"])
-        if called is None or called[1]:
+        if not refused and (called is None or called[1]):
             said_id = list(prepared["message_texts"].values())[-1][0]
             _judge_on_its_own(db.get(SoloMessage, said_id))
         if new is not None:

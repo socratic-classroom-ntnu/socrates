@@ -11,7 +11,7 @@ export type SearchRequest = { kind: SearchKind; query: string; after?: string }
 /** Why the last search gave nothing to show: failed (not counted, try again), the limit is used
  * up, the course's AI cannot search (known from the list before any search too: available), or
  * the activity ended meanwhile. */
-export type SearchProblem = 'failed' | 'limit' | 'unavailable' | 'ended'
+export type SearchProblem = 'failed' | 'refused' | 'limit' | 'unavailable' | 'ended'
 
 /** The longest query the backend takes (SEARCH_QUERY_LIMIT in its contracts). */
 export const SEARCH_QUERY_LIMIT = 200
@@ -44,6 +44,7 @@ export type SoloSearchState = {
 
 const PROBLEMS: Record<string, SearchProblem> = {
   SOLO_SEARCH_LIMIT: 'limit',
+  SOLO_SEARCH_REFUSED: 'refused',
   SOLO_SEARCH_UNAVAILABLE: 'unavailable',
   ACTIVITY_ENDED: 'ended',
 }

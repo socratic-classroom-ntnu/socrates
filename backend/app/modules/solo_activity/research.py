@@ -57,6 +57,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.modules.ai_providers.service import (
+    ProviderRefused,
     provider_generate,
     record_direct_call_audit,
     supports_web_search,
@@ -458,13 +459,24 @@ def _polish_seconds(prepared: dict[str, Any], most: float = TRANSLATION_SECONDS)
 
 
 async def _screen(prepared: dict[str, Any]) -> ResearchScreen:
+    refused = False
     for binding in prepared["bindings"]:
         try:
             raw = await _call(prepared, binding, SCREEN, prepared["context"], SCREEN_SECONDS)
             return ResearchScreen.model_validate(raw)
+        except ProviderRefused:
+            refused = True
         except Exception:  # noqa: BLE001 — a failed call moves on to the next connection
             continue
-    raise DomainError("SOLO_SEARCH_FAILED", 502)
+    raise _failure(refused)
+
+
+def _failure(refused: bool) -> DomainError:
+    """No connection gave a result. A declined question is not an outage: the student is told to
+    ask another way. Either way nothing is kept or counted."""
+    if refused:
+        return DomainError("SOLO_SEARCH_REFUSED", 422)
+    return DomainError("SOLO_SEARCH_FAILED", 502)
 
 
 def _excerpt(text: str, limit: int = EXCERPT) -> str:
@@ -605,7 +617,7 @@ async def _search_with(
     nothing. SOLO_SEARCH_FAILED when none of them ran."""
     context = {**prepared["context"], "search_query": terms, **extra}
     context.pop("student_query", None)
-    ran = False
+    ran = refused = False
     for binding in prepared["searchers"]:
         search: dict[str, Any] = {"max_uses": SEARCH_USES}
         if binding.get("adapter") == "anthropic":
@@ -615,6 +627,9 @@ async def _search_with(
                 prepared, binding, program, context, RESEARCH_SECONDS, web_search=search
             )
             found = WebResearch.model_validate(raw)
+        except ProviderRefused:
+            refused = True
+            continue
         except Exception:  # noqa: BLE001 — a failed search moves on to the next connection
             continue
         ran = True
@@ -622,7 +637,7 @@ async def _search_with(
         if taken is not None:
             return taken
     if not ran:
-        raise DomainError("SOLO_SEARCH_FAILED", 502)
+        raise _failure(refused)
     return None
 
 

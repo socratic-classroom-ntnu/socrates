@@ -17,6 +17,15 @@ class ProviderHTTPError(ProviderWait):
         self.status, self.error = status, error
 
 
+class ProviderRefused(ProviderWait):
+    """The provider declined to answer (Claude's stop_reason "refusal", OpenAI's refusal or
+    content filter, Gemini's safety block). The call itself worked, and the same input is very
+    likely declined again, so this is not an outage to retry."""
+
+    def __init__(self):
+        super().__init__("PROVIDER_REFUSAL", 30)
+
+
 class ProviderSchemaMismatch(ProviderWait):
     """The reply broke the schema, or was not JSON at all. `fields` names each failure as (path,
     rule), e.g. ("summary.reason_summary", "string_too_short"), so llm-runtime can re-ask with the

@@ -96,6 +96,8 @@ const materials: Shape<typeof zhHant> = {
     talk: '回到对话，告诉苏格拉底',
     emptyTitle: '网络上也没有找到相符的资料',
     emptyBody: '试试换个说法，或用比较短的关键词：',
+    refusedTitle: '这个我不能帮忙查',
+    refusedBody: '换个和这一题有关的问法试试看。这次不算次数。',
     failedTitle: '网络搜索暂时没有响应',
     failedBody: '可能是网络不稳，或搜索服务忙线。',
     failedKept: '你刚才打的字还在。',

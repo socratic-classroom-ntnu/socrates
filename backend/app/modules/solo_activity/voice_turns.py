@@ -31,6 +31,7 @@ from typing import Any, Literal
 from sqlalchemy import select
 
 from app.modules.identity_access.repositories import Account
+from app.modules.llm_runtime.service import strip_flags
 from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
 from app.modules.solo_activity import attempt_machine as machine
@@ -153,6 +154,7 @@ def keep_words(
 def _add_reply(db: Any, row: Any, heard: str, *args: Any, **kwargs: Any) -> str | None:
     """What the student heard of a reply, as a tutor message; none when it was talked over before
     any of its text came."""
+    heard = strip_flags(heard)
     if not heard.strip():
         return None
     service._add_message(db, row, "tutor", heard, *args, **kwargs)

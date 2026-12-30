@@ -19,6 +19,11 @@ from app.modules.llm_runtime.iron_rules import (  # noqa: E402
 from app.modules.llm_runtime.prompts import (  # noqa: E402
     compile_program as compile_program,
 )
+from app.modules.llm_runtime.reply_flags import (  # noqa: E402
+    BINARY_LESSON as BINARY_LESSON,
+    clean_reply as clean_reply,
+    strip_flags as strip_flags,
+)
 from app.modules.llm_runtime import evals as _evals  # noqa: E402
 from app.modules.llm_runtime import translation as translation  # noqa: E402
 

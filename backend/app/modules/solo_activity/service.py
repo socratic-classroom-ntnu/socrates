@@ -41,9 +41,11 @@ from app.modules.llm_runtime.contracts import (
     StanceClassification,
 )
 from app.modules.llm_runtime.service import (
+    clean_reply,
     compile_program,
     guarded_generate,
     locate_citation,
+    strip_flags,
     translation,
 )
 from app.modules.platform.errors import DomainError
@@ -243,7 +245,10 @@ def _add_message(
     created_at: float | None = None,
 ) -> None:
     """The attempt row is locked, so the next seq cannot race. ``locale`` is the language the
-    student chose when writing; the text itself is kept exactly as written, never translated."""
+    student chose when writing; a student's text is kept exactly as written, never translated.
+    Every tutor reply, typed or spoken, is stored without the flags a model left on its end."""
+    if role == "tutor":
+        text = clean_reply(text, meta)
     last = db.scalar(select(func.max(SoloMessage.seq)).where(SoloMessage.attempt_id == row.id))
     db.add(
         SoloMessage(
@@ -1099,7 +1104,7 @@ async def _finish_extension(prepared: dict, defer: Defer | None = None) -> dict:
                     extension.change.model_dump(),
                     sources,
                     made_by,
-                    lead=extension.lead,
+                    lead=strip_flags(extension.lead),
                 )
                 _store(row, written)
                 return _attempt_view(db, row, now())

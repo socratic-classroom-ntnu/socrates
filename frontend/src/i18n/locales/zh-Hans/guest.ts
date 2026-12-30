@@ -22,6 +22,14 @@ export default {
     submitCourse: '加入课程',
     submitActivity: '加入活动',
   },
+  login: {
+    title: '免注册登录',
+    intro: '可直接登录，也能修改名字与语言；登录后再输入课程代码。',
+    submit: '以访客身份登录',
+    submitting: '登录中⋯',
+    tooLong: '名字最多 40 字，请缩短后再登录',
+    failed: '没有连上网络。名字和语言都还在，再按一次登录就好。',
+  },
   home: {
     title: '你目前是访客',
     body: '记录保留到 {{date}}。注册或登录后，课程和对话都会一直保留。',

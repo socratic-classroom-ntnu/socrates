@@ -22,6 +22,14 @@ export default {
     submitCourse: 'Unirme al curso',
     submitActivity: 'Unirme a la actividad',
   },
+  login: {
+    title: 'Entrar sin registrarse',
+    intro: 'Entra directamente; puedes cambiar tu nombre y el idioma. Después escribe el código del curso.',
+    submit: 'Entrar como invitado',
+    submitting: 'Entrando…',
+    tooLong: 'El nombre admite como máximo 40 caracteres; acórtalo',
+    failed: 'Sin conexión. Tu nombre y tu idioma siguen aquí; pulsa Entrar como invitado otra vez.',
+  },
   home: {
     title: 'Estás como invitado',
     body: 'Tus registros se guardan hasta el {{date}}. Regístrate o inicia sesión para conservar tus cursos y conversaciones.',

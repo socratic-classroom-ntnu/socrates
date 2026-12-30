@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../contract/classroomClient'
 import { useAuth } from './AuthContext'
 import { useIsPhone } from '../../shared/useIsPhone'
 import { useFeatures } from '../../shared/publicConfig'
-import { joinTarget, safeNext } from '../../shared/next'
+import { joinTarget, nextParam, safeNext } from '../../shared/next'
 import { JoinLayout } from './JoinLayout'
 import { errorCode, errorMessage } from '../../i18n/errors'
 import { useT } from '../../i18n/useT'
@@ -324,6 +324,8 @@ export function LoginPage({ onShown, onSubmitLogin, onSignedIn }: Hooks = {}) {
         <button type="submit" className="auth-button auth-button--primary" disabled={busy} aria-busy={busy}>
           {t(`${mode}.submit`)}<span aria-hidden="true">→</span>
         </button>
+        {/* 沒有課程或活動：先成為訪客，進首頁再輸入課程代碼或掃碼；帶著 next 是為了從那一頁回來時還在 */}
+        {mode === 'login' && <Link className="auth-button auth-button--quiet" to={{ pathname: '/join/guest', search: nextParam(next) }}>{t('guest:login.title')}</Link>}
         <div className="auth-card__links">
           {LINKS[mode].map(target => <button key={target} type="button" className="auth-button auth-button--quiet" onClick={() => switchMode(target)}>{t(`links.${target}`)}</button>)}
         </div>

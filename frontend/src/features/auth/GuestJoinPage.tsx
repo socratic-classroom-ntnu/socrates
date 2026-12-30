@@ -4,7 +4,7 @@ import { ApiError, api } from '../../contract/classroomClient'
 import type { components } from '../../contract/classroomTypes'
 import { errorCode, errorMessage } from '../../i18n/errors'
 import { useT } from '../../i18n/useT'
-import { joinTarget, safeNext } from '../../shared/next'
+import { type JoinTarget, joinTarget, nextParam, safeNext } from '../../shared/next'
 import { Button, Field, FieldError, FieldHint, FormError } from '../../ui'
 import { useAuth } from './AuthContext'
 import { GUEST_NAME_MAX, guestName, nameLength } from './guestNames'
@@ -13,21 +13,21 @@ import { JoinLoginBanner, usePublicPreview } from './JoinLoginCard'
 import { useChangeLocale } from './useChangeLocale'
 import { isLocale, LANGUAGE_NAMES, LOCALES } from '../../i18n/locale'
 
+type Account = components['schemas']['AccountView']
 type Result = components['schemas']['GuestJoinResult']
 type Problem = 'blank' | 'tooLong' | null
 
 /** The guest name page: pick a name and a language, then become a guest and join in one request.
  * Afterwards the student goes straight to the course (03) or the open activity, never through
- * the join confirmation. */
+ * the join confirmation. Opened from the plain login page there is nothing to join: the student
+ * becomes a guest and lands on the home page, which takes a course code or a QR code. */
 export function GuestJoinPage() {
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
-  const target = joinTarget(next)
-  if (!target) return <Navigate to="/" replace />
-  return <GuestJoin next={next} target={target} />
+  return <GuestJoin next={next} target={joinTarget(next)} />
 }
 
-function GuestJoin({ next, target }: { next: string; target: NonNullable<ReturnType<typeof joinTarget>> }) {
+function GuestJoin({ next, target }: { next: string; target: JoinTarget | null }) {
   const { t, locale } = useT('guest')
   const { account, refresh, signIn } = useAuth()
   const { courseName } = usePublicPreview(target)
@@ -44,7 +44,7 @@ function GuestJoin({ next, target }: { next: string; target: NonNullable<ReturnT
 
   if (destination) return <Navigate to={destination} replace />
   // 已經登入（學生或訪客）就照原本的加入流程
-  if (account) return <Navigate to={next} replace />
+  if (account) return <Navigate to={target ? next : '/'} replace />
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -55,6 +55,12 @@ function GuestJoin({ next, target }: { next: string; target: NonNullable<ReturnT
     setFailure(null)
     try {
       const body = { nickname: name.trim(), locale }
+      if (!target) {
+        const guest: Account = await api('/auth/guest', 'POST', body)
+        signIn(guest)
+        setDestination('/')
+        return
+      }
       const result: Result = target.kind === 'course'
         ? await api('/course-join/guest', 'POST', { code: target.code, ...body })
         : await api(`/activities/${encodeURIComponent(target.activityId)}/guest-join`, 'POST', body)
@@ -76,14 +82,17 @@ function GuestJoin({ next, target }: { next: string; target: NonNullable<ReturnT
   }
 
   const offline = failure !== null && (!(failure instanceof ApiError) || failure.status === 0)
-  const loginPath = '/login?next=' + encodeURIComponent(next)
+  const loginPath = target ? '/login?next=' + encodeURIComponent(next) : { pathname: '/login', search: nextParam(next) }
+  // Without a course or activity the same page says 登入 where it otherwise says 加入.
+  const words = target ? 'name' : 'login'
+  const submitLabel = !target ? 'login.submit' : target.kind === 'course' ? 'name.submitCourse' : 'name.submitActivity'
 
   return <JoinLayout>
     <div className="join-login">
-      <JoinLoginBanner courseName={courseName} kind={target.kind} />
+      {target && <JoinLoginBanner courseName={courseName} kind={target.kind} />}
       <form className="join-login__card" onSubmit={event => void submit(event)} noValidate aria-busy={busy}>
-        <h1>{t('name.title')}</h1>
-        <p className="join-login__intro">{t('name.intro')}</p>
+        <h1>{t(`${words}.title`)}</h1>
+        <p className="join-login__intro">{t(`${words}.intro`)}</p>
         <p className="join-alert join-alert--info">{t('name.notice')}</p>
         <Field id="guest-name" label={problem === 'tooLong' ? `${t('name.label')} · ${nameLength(name)}/${GUEST_NAME_MAX}` : t('name.label')} invalid={problem !== null} className="join-field">
           <div className="join-guest__row">
@@ -101,7 +110,7 @@ function GuestJoin({ next, target }: { next: string; target: NonNullable<ReturnT
             </button>
           </div>
           {problem
-            ? <FieldError id="guest-name-hint">{t(`name.${problem}`)}</FieldError>
+            ? <FieldError id="guest-name-hint">{t(problem === 'tooLong' ? `${words}.tooLong` : 'name.blank')}</FieldError>
             : <FieldHint id="guest-name-hint" className="join-guest__hint">{t('name.hint')}</FieldHint>}
         </Field>
         <Field id="guest-language" label={t('name.language')} className="join-field">
@@ -118,9 +127,9 @@ function GuestJoin({ next, target }: { next: string; target: NonNullable<ReturnT
           <p id="guest-language-hint" className="join-field-hint join-guest__hint">{t('name.languageHint')}</p>
         </Field>
         <Button type="submit" variant="primary" className="join-login__submit" disabled={busy}>
-          {busy ? t('name.submitting') : t(target.kind === 'course' ? 'name.submitCourse' : 'name.submitActivity')}
+          {busy ? t(`${words}.submitting`) : t(submitLabel)}
         </Button>
-        {failure !== null && <FormError role="alert">{offline ? t('name.failed') : errorMessage(t, failure)}</FormError>}
+        {failure !== null && <FormError role="alert">{offline ? t(`${words}.failed`) : errorMessage(t, failure)}</FormError>}
       </form>
       <p className="join-login__note"><Link className="join-link join-link--inline" to={loginPath}>{t('name.back')}</Link></p>
     </div>

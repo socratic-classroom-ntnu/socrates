@@ -22,6 +22,14 @@ export default {
     submitCourse: '加入課程',
     submitActivity: '加入活動',
   },
+  login: {
+    title: '免註冊登入',
+    intro: '可直接登入，也能修改名字與語言；登入後再輸入課程代碼。',
+    submit: '以訪客身分登入',
+    submitting: '登入中⋯',
+    tooLong: '名字最多 40 字，請縮短後再登入',
+    failed: '沒有連上網路。名字和語言都還在，再按一次登入就好。',
+  },
   home: {
     title: '你目前是訪客',
     body: '紀錄保留到 {{date}}。註冊或登入後，課程和對話都會一直保留。',

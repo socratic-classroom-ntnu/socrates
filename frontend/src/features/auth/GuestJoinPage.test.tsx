@@ -53,6 +53,97 @@ beforeEach(async () => {
   await applyLocale('zh-Hant')
 })
 
+// ---- the plain login page ------------------------------------------------------------------
+
+const DIRECT = '免註冊登入'
+
+test('the plain login page offers 免註冊登入 after 登入, before 註冊 and 忘記密碼', async () => {
+  anonymous({})
+  openApp('/login')
+  const link = await screen.findByRole('link', { name: DIRECT })
+  expect(link).toHaveAttribute('href', '/join/guest')
+  const login = screen.getByRole('button', { name: '登入' })
+  expect(login).toHaveClass('auth-button--primary')
+  expect(link).not.toHaveClass('auth-button--primary')
+  expect(login.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(link.compareDocumentPosition(screen.getByRole('button', { name: '註冊' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test.each([
+  ['register', '/login?mode=register', '建立帳號'],
+  ['forgot', '/login?mode=forgot', '重設密碼'],
+  ['reset', '/login?mode=reset&token=t-1', null],
+  ['a course invitation', '/login?next=' + encodeURIComponent('/join?code=AB12'), '加入課程'],
+  ['an activity QR', '/login?next=' + encodeURIComponent('/activities/a-1/join'), '加入活動'],
+])('免註冊登入 is not offered for %s', async (_, url, heading) => {
+  anonymous({
+    'GET /course-join/public-preview?code=AB12&locale=zh-Hant': { course_name: '哲學導論', allow_guest: true },
+    'GET /activities/a-1/public-preview?locale=zh-Hant': { course_name: '哲學導論', allow_guest: true, status: 'open' },
+  })
+  openApp(url)
+  await screen.findByRole('heading', heading ? { name: heading } : { level: 1 })
+  expect(screen.queryByRole('link', { name: DIRECT })).toBeNull()
+})
+
+test('someone already signed in never sees the login page or the name page', async () => {
+  for (const url of ['/login', '/join/guest']) {
+    jest.mocked(api).mockImplementation(async (path: string) => {
+      if (path === '/auth/me') return guest
+      return path === '/courses' ? { teaching: [], learning: [] } : []
+    })
+    window.history.replaceState({}, '', url)
+    const { unmount } = render(<BrowserRouter><AuthProvider><AppRoutes /></AuthProvider></BrowserRouter>)
+    await waitFor(() => expect(where()).toBe('/'))
+    expect(screen.queryByRole('link', { name: DIRECT })).toBeNull()
+    expect(screen.queryByLabelText('訪客名字')).toBeNull()
+    unmount()
+  }
+})
+
+test('without a course, 免註冊登入 makes a guest through /auth/guest and lands on home', async () => {
+  const calls = anonymous({ 'POST /auth/guest': guest, 'GET /courses': { teaching: [], learning: [] } })
+  openApp('/login')
+  fireEvent.click(await screen.findByRole('link', { name: DIRECT }))
+  expect(await screen.findByRole('heading', { name: DIRECT })).toBeInTheDocument()
+  // Nothing to join: no banner and no 加入 wording, but the 7-day notice and the language stay.
+  expect(screen.queryByText(/加入/)).toBeNull()
+  expect(screen.getByText('紀錄保留 7 天，註冊後就能永久保存。')).toBeInTheDocument()
+  expect(screen.getByLabelText('使用語言')).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('訪客名字'), { target: { value: '  小明  ' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '以訪客身分登入' })) })
+  expect(await screen.findByRole('heading', { name: '你目前是訪客' })).toBeInTheDocument()
+  expect(where()).toBe('/')
+  expect(calls.filter(call => call.key.startsWith('POST'))).toEqual([{ key: 'POST /auth/guest', body: { nickname: '小明', locale: 'zh-Hant' } }])
+})
+
+test('without a course, a network failure keeps the typed name and can be sent again', async () => {
+  let tries = 0
+  anonymous({
+    'POST /auth/guest': () => {
+      tries += 1
+      if (tries === 1) throw new ApiError(0, 'Network Error')
+      return guest
+    },
+    'GET /courses': { teaching: [], learning: [] },
+  })
+  openApp('/join/guest')
+  const input = await screen.findByLabelText('訪客名字')
+  fireEvent.change(input, { target: { value: '小明' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '以訪客身分登入' })) })
+  expect(await screen.findByRole('alert')).toHaveTextContent('沒有連上網路。名字和語言都還在，再按一次登入就好。')
+  expect(input).toHaveValue('小明')
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '以訪客身分登入' })) })
+  await waitFor(() => expect(where()).toBe('/'))
+})
+
+test('the page a visitor first asked for survives a look at the name page', async () => {
+  anonymous({})
+  const next = '?next=' + encodeURIComponent('/learn/courses/c-1')
+  openApp('/login' + next)
+  fireEvent.click(await screen.findByRole('link', { name: DIRECT }))
+  expect(await screen.findByRole('link', { name: '已有帳號？回到登入' })).toHaveAttribute('href', '/login' + next)
+})
+
 // ---- J0 -----------------------------------------------------------------------------------
 
 test('J0 puts 登入並加入課程 first, then 不想註冊？, then 免註冊加入 (方案 C)', async () => {

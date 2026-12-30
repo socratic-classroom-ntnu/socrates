@@ -22,6 +22,14 @@ export default {
     submitCourse: 'Join course',
     submitActivity: 'Join activity',
   },
+  login: {
+    title: 'Log in without registering',
+    intro: 'Log in right away. You can change your name and language, then enter a course code after logging in.',
+    submit: 'Log in as a guest',
+    submitting: 'Logging in…',
+    tooLong: 'A name can have at most 40 characters; please shorten it',
+    failed: 'No connection. Your name and language are still here; press Log in as a guest again.',
+  },
   home: {
     title: 'You are a guest',
     body: 'Your records are kept until {{date}}. Register or log in to keep your courses and conversations for good.',

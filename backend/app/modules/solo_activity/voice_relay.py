@@ -59,6 +59,7 @@ from app.modules.course_management import service as course_service
 from app.modules.identity_access.repositories import Account
 from app.modules.llm_runtime import service as iron_rules
 from app.modules.llm_runtime.contracts import Guard, SoloFlags
+from app.modules.llm_runtime.service import BINARY_LESSON, strip_flags
 from app.modules.platform.errors import DomainError
 from app.modules.platform.storage import transaction
 from app.modules.platform.toggles import voice_mode_ready
@@ -136,18 +137,17 @@ _RATING_BITS = re.compile(
     rf"{_BIT}(?:{_NEXT_BIT}){{7}}(?:(?:{_NEXT_BIT}){{2}})?"
     r"\s*(?:[\]】]\s*)?(?=$|[。！？!?.；;…\r\n])",
 )
-_BINARY_LESSON = re.compile(r"二[進进][位制]|位元|比特|\b(?:binary|binari[oa]s?|bits?)\b", re.I)
 
 
 def _has_rating(text: str) -> bool:
-    if _RATING_FIELD.search(text):
+    if _RATING_FIELD.search(text) or strip_flags(text) != text:
         return True
     # A trailing code can follow a comma or space. Keep an explicitly discussed
     # binary number, but never let a previous lesson sentence exempt the next one.
     for match in _RATING_BITS.finditer(text):
         prefix = _SENTENCE_END.split(text[: match.start()])[-1]
         prefix = re.split(r"[\r\n]", prefix)[-1]
-        if not _BINARY_LESSON.search(prefix):
+        if not BINARY_LESSON.search(prefix):
             return True
     return False
 

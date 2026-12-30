@@ -7,9 +7,21 @@ far; the pure state machine in attempt_machine.py owns its shape.
 import time
 from uuid import uuid4
 
-from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    event,
+)
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm.attributes import set_committed_value
 
+from app.modules.llm_runtime.service import clean_reply
 from app.modules.platform.storage import Base
 
 
@@ -56,6 +68,19 @@ class SoloMessage(Base):
     # teacher's metrics read them; the student's own view never carries them.
     flags: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+@event.listens_for(SoloMessage, "load")
+@event.listens_for(SoloMessage, "refresh")
+def _read_without_flags(message: SoloMessage, *_: object) -> None:
+    """Replies stored with the tutor's flags on the end are read without them, by every reader
+    (pages, export, the models' history). The row keeps what was written: the value is set as
+    already saved, so nothing writes it back."""
+    loaded = message.__dict__
+    if loaded.get("role") == "tutor" and loaded.get("text"):
+        cleaned = clean_reply(loaded["text"], loaded.get("meta"))
+        if cleaned != loaded["text"]:
+            set_committed_value(message, "text", cleaned)
 
 
 class SoloSummarySource(Base):

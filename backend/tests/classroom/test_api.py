@@ -2,6 +2,7 @@ import os
 import re
 import uuid
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from app.modules.platform import storage as storage
@@ -293,3 +294,79 @@ def test_register_race_on_unique_columns_is_a_stable_code(client, monkeypatch):
         json={"username": "learner", "email": "other@example.org", "password": "Socratic-123456"},
     )
     assert (r.status_code, r.json()) == (409, {"detail": "ACCOUNT_DATA_TAKEN"})
+
+
+def import_yaml(c, content):
+    return c.post(
+        "/api/v2/scripts/import", content=content, headers={"Content-Type": "application/yaml"}
+    )
+
+
+def test_yaml_import_checks_sign_in_and_csrf_before_reading_content(client, monkeypatch):
+    read = []
+    monkeypatch.setattr(yaml, "load", lambda *args, **kwargs: read.append(args))
+
+    for content in ("title: [\n", ""):
+        response = import_yaml(client, content)
+        assert response.status_code == 401
+        assert response.json() == {"detail": "LOGIN_REQUIRED"}
+
+    user(client)
+    client.headers["X-CSRF-Token"] = "wrong"
+    response = import_yaml(client, "title: x\n")
+    assert response.status_code == 403
+    assert response.json() == {"detail": "SESSION_CSRF_REQUIRED"}
+    assert read == []
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("title: &t 倫理\nmode: *t\n", "第 2 行、第 7 欄：不支援用 * 引用錨點"),
+        ("title: *missing\n", "不支援用 * 引用錨點"),
+        ("title: " + "[" * 30 + "]" * 30, "巢狀層數太多"),
+        ("- " * 5000 + "x", "巢狀層數太多"),
+        ("{a: " * 5000, "巢狀層數太多"),
+        ("title: [" + "1," * 20_001 + "]", "項目數量太多"),
+        ("title: 2026-13-45\n", "有無法讀取的值"),
+        ("title: !!int x\n", "有無法讀取的值"),
+    ],
+    ids=["reference", "unknown-reference", "nested", "block-nested", "open", "many", "date", "int"],
+)
+def test_yaml_import_refuses_unsupported_structure(client, content, message):
+    user(client)
+    response = import_yaml(client, content)
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith("YAML 格式錯誤：")
+    assert message in response.json()["detail"]
+
+
+def test_yaml_import_limits_the_error_detail(client):
+    user(client)
+    content = "".join(f"{'k' * 500}{n}: 1\n" for n in range(200))
+    response = import_yaml(client, content)
+    assert response.status_code == 422
+    assert len(response.json()["detail"]) == 50
+    assert len(response.content) < 30_000
+
+
+def test_yaml_import_limits_a_body_sent_without_a_length(client):
+    user(client)
+    response = import_yaml(client, iter([b"x" * 200_000, b"x" * 200_000]))
+    assert response.status_code == 413
+    assert response.json() == {"detail": "YAML 內容最多 256 KB。"}
+
+
+def test_yaml_export_imports_back_unchanged(client):
+    user(client)
+    questions = [
+        {**DOC["questions"][0], "id": f"q{n}", "probe_hints": ["為什麼？", "換個條件呢？"]}
+        for n in range(30)
+    ]
+    saved = client.post(
+        "/api/v2/scripts", json={"document": {**DOC, "questions": questions}}
+    ).json()
+    raw = client.get("/api/v2/scripts/" + saved["id"] + "/yaml").text
+    response = import_yaml(client, raw)
+    assert response.status_code == 200
+    assert response.json()["document"] == saved["document"]

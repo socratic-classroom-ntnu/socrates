@@ -120,7 +120,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     if (routeState?.resumed === true && !resumed) navigate(location.pathname + location.search, { replace: true, state: null })
   }, [routeState, resumed, navigate, location.pathname, location.search])
   // The names in the top bar follow the language. The attempt is read again for it only while nothing
-  // has been said (below): after that the dialogue stays in the words it was held in.
+  // has been said, or in 我的練習, whose first scenario the server shows in the account's language (below).
   const activity = useLocalizedResource<SoloActivityView>(frame ? null : `/solo/activities/${activityId}`)
   // 活動頁帶進來的 attemptId 讓 attempt 的 GET 跟活動的 GET 同時發出，不必等活動回來才知道 id。
   // 只帶 id、不帶資料：history state 在重新整理、上一頁後原封不動回來，內容一律以伺服器現在的為準。
@@ -198,21 +198,22 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     return () => { live = false; window.clearInterval(timer); window.removeEventListener('online', online) }
   }, [lost])
 
-  // Until the first message the scenario follows the language; the server picks the text. An answer
-  // older than the view on screen, or one that comes while a message is being sent, is dropped: the
-  // message says which words it answers (scenario_text).
+  // Until the first message, and in 我的練習 always, the scenario follows the language; the server
+  // picks the text. An answer older than the view on screen, or one that comes while a message is
+  // being sent, is dropped: the message says which words it answers (scenario_text).
   const locale = useAccountLocale()
   const readIn = useRef(locale)
   const viewId = view?.id
   const untranslated = view !== null && !frame?.still && unanswered(view) && currentScenario(view)?.translation_origin === 'untranslated'
   const still = frame?.still
+  const practice = activity.data?.practice === true
   useEffect(() => {
     if (!viewId || still) return
     let live = true
     let checks = 0
     const read = async () => {
       const shown = shownView.current
-      if (!shown || !unanswered(shown) || sendInFlight.current) return
+      if (!shown || !(practice || unanswered(shown)) || sendInFlight.current) return
       const now = await rereadAttempt(viewId)
       if (!live || !now || shownView.current !== shown || sendInFlight.current) return
       setView(now)
@@ -231,7 +232,7 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
       })
     }, TRANSLATION_CHECK_MS) : undefined
     return () => { live = false; window.clearInterval(timer) }
-  }, [locale, viewId, still, untranslated, reloadActivity])
+  }, [locale, viewId, still, practice, untranslated, reloadActivity])
 
   useStepFocus(view)
 
@@ -267,7 +268,6 @@ export function SoloDialoguePage({ frame }: { frame?: SoloDialogueFrame } = {}) 
     if (attempt.loading && !view) return <main className="solo-dialogue" aria-busy="true" />
     if (!view) return <main className="solo-dialogue solo-dialogue--message"><p>{errorMessage(t, attempt.error, 'solo')}</p></main>
   }
-  const practice = activity.data?.practice === true
 
   const scenario = currentScenario(view)
   if (!scenario) return <main className="solo-dialogue solo-dialogue--message"><p>{t('scenarioUnavailable')}</p></main>

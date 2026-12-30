@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { ApiError } from '../../../contract/classroomClient'
+import { LanguageSwitcher, languageServer, switchLanguage } from '../../../testing/languageSwitch'
 import { mockApi, renderAt, signedIn } from '../../../testing/pageHarness'
 import { MyDialoguesPage, type Dialogue } from './MyDialoguesPage'
 
@@ -652,6 +653,20 @@ describe('loading and card layout', () => {
       stylesheet.remove()
     }
   })
+})
+
+test('switching language reads the list again, so its titles change too', async () => {
+  const server = languageServer()
+  mockApi({
+    ...server.routes,
+    'GET /solo/practice/bank': BANK,
+    'GET /solo/practice': () => ({ dialogues: [dialogue({ title: server.say('電車難題', 'The trolley problem') })], quota: quota(1) }),
+  })
+  renderAt('/my-dialogues', '/my-dialogues', <><LanguageSwitcher /><MyDialoguesPage /></>)
+  const list = await screen.findByRole('list', { name: '最近的練習' })
+  expect(within(list).getByText('電車難題')).toBeInTheDocument()
+  await switchLanguage('en')
+  expect(await screen.findByText('The trolley problem')).toBeInTheDocument()
 })
 
 describe('fb014: a finished dialogue shows its conclusion', () => {

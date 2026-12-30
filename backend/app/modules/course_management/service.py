@@ -17,6 +17,7 @@ from app.modules.course_management.enrollment import locked as locked_enrollment
 from app.modules.course_management.practice import (  # noqa: F401
     BANK_PATH as PRACTICE_BANK_PATH,
     BankItem as BankItem,
+    BankText as BankText,
     bank as practice_bank,
     bank_item as practice_bank_item,
     bank_match as practice_bank_match,

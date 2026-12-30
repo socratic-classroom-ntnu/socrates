@@ -3741,7 +3741,7 @@ test('a review whose next scenario is not being written is the review, and is no
   expect(calls.filter(call => call.key === 'GET /solo/attempts/attempt-1')).toHaveLength(1)
 })
 
-// 送出第一句前情境跟著介面語言，之後固定
+// 送出第一句前情境跟著介面語言，之後固定；我的練習一直跟著
 describe('the scenario and the interface language', () => {
   const spanish = { ...attempt, scenarios: [{ ...attempt.scenarios[0], text: 'Un tranvía sin frenos.', original_text: scenario, translation_origin: 'bank' }] }
   function Page({ locale }: { locale: string }) {
@@ -3835,5 +3835,22 @@ describe('the scenario and the interface language', () => {
     rerender(<Page locale="es" />)
     await act(async () => {})
     expect(reads(calls)).toBe(before)
+  })
+
+  test('in 我的練習 a switch reads it again, and the messages stay as written', async () => {
+    const said = { state: 'in_dialogue', messages: [
+      { id: 'm-1', scenario_index: 0, role: 'student', text: '不拉。', created_at: 1 },
+      { id: 'm-2', scenario_index: 0, role: 'tutor', text: '為什麼？', created_at: 2 }] }
+    let now: unknown = { ...attempt, ...said }
+    const calls = mockApi({ 'GET /auth/me': signedIn, 'GET /solo/activities/a-1': { ...activity, practice: true }, 'GET /solo/attempts/attempt-1': () => now })
+    const { rerender } = render(<Page locale="zh-Hant" />)
+    await screen.findByText('為什麼？')
+    const before = reads(calls)
+    now = { ...spanish, ...said }
+    rerender(<Page locale="es" />)
+    expect(await screen.findByText('Un tranvía sin frenos.')).toBeInTheDocument()
+    expect(screen.getByText('不拉。')).toBeInTheDocument()
+    expect(screen.getByText('為什麼？')).toBeInTheDocument()
+    expect(reads(calls)).toBe(before + 1)
   })
 })

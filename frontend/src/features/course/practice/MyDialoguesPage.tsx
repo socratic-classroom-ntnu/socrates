@@ -2,12 +2,12 @@ import { type ReactNode, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api, typedApi } from '../../../contract/classroomClient'
 import type { components } from '../../../contract/classroomTypes'
-import { useResource } from '../../../contract/useResource'
 import { errorMessage } from '../../../i18n/errors'
 import { formatDateTime } from '../../../i18n/format'
 import { useT } from '../../../i18n/useT'
 import { RereadNotice } from '../../../shared/RereadNotice'
 import { useIsPhone } from '../../../shared/useIsPhone'
+import { useLocalizedResource } from '../../../shared/useLocalizedResource'
 import { Button, ButtonLink, Chip, ChipGroup, FormError, iconButtonClass } from '../../../ui'
 import { Dialog } from '../../../components/Dialog'
 import { Menu } from '../../../components/Menu'
@@ -51,7 +51,7 @@ export function MyDialoguesPage() {
   const navigate = useNavigate()
   const guest = account?.kind === 'guest'
   const bank = useBankTopics()
-  const list = useResource<PracticeList>(guest ? null : '/solo/practice', { keep: true })
+  const list = useLocalizedResource<PracticeList>(guest ? null : '/solo/practice', { keep: true })
   // 上次讀到的清單：次數、對話可能已經變了，新的回來前不能開始或刪除（接著聊只是換頁，照常）
   const stale = Boolean(list.stale)
   const [picking, setPicking] = useState(false)

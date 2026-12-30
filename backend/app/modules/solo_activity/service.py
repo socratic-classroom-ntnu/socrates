@@ -274,9 +274,26 @@ def _messages(db, attempt_id: str) -> list[SoloMessage]:
 # ---- views ---------------------------------------------------------------------------------
 
 
-def practice_title(activity: Activity, row: SoloAttempt | None) -> str:
-    """我的對話的題目名稱：跟黑板上的情境同一個語言，送出第一句後不再改（spec §10 M16）。
+def practice_text(
+    activity: Activity, row: SoloAttempt | None, locale: str | None
+) -> activities.BankText | None:
+    """我的對話的題目名稱和第一個情境，用帳號現在的語言，取自題庫的人工譯文。只影響顯示：存下來的、
+    導師讀到的都不變。情境要跟題庫這一題某個語言的內文一字不差；題目已下架、內文改過，或早期把
+    整段情境存成名稱的，回 None，照存的顯示。"""
+    item = activities.practice_bank_item(activity.bank_item_id or "")
+    written = activity.draft["scenario"]
+    read = row.progress[0]["text"] if row is not None else written
+    if item is None or activity.title == written or read not in item.bodies():
+        return None
+    return item.text(locale)
+
+
+def practice_title(activity: Activity, row: SoloAttempt | None, locale: str | None) -> str:
+    """我的對話的題目名稱：題庫的題目用帳號現在的語言（practice_text），其他照存的。
     早期的我的對話存的是整段情境，改顯示題庫的短標題。"""
+    text = practice_text(activity, row, locale)
+    if text is not None:
+        return text.title
     item = activities.practice_bank_item(activity.bank_item_id or "")
     written = activity.draft["scenario"]
     read = row.progress[0]["text"] if row is not None else written
@@ -291,9 +308,8 @@ def _titles(
     db, activity: Activity, course: Course, account: Account | None, row: SoloAttempt | None = None
 ) -> tuple[str, str]:
     """The activity's and the course's name as this account (a student, or the course's
-    teacher on a page that only shows them) reads them. 我的對話 is not translated: the bank
-    already has human translations and a dialogue keeps the words it began with. A 試答 reads as
-    the activity would for a student."""
+    teacher on a page that only shows them) reads them. 我的對話 takes the bank's own human
+    translations (practice_text). A 試答 reads as the activity would for a student."""
     locale = account.locale if account is not None else None
     if course.practice_kind == activities.PRACTICE_TRIAL:
         title = activities.translated(
@@ -305,7 +321,7 @@ def _titles(
             title = built_in[0].text(locale).title if built_in is not None else title
         return title, course.name
     if course.practice_account_id is not None:
-        return practice_title(activity, row), course.name
+        return practice_title(activity, row, locale), course.name
     return (
         activities.translated(
             db, activities.TRANSLATION_ACTIVITY, activity.id, "title", activity.title, locale
@@ -334,8 +350,10 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
     enrolled = activities.existing_enrollment(db, student, course)
     activity_title, course_name = _titles(db, activity, course, student, row)
     # The first scenario is the teacher's: a student who read it translated may see the original.
-    # In 我的對話 every language of the bank is its own text, whichever it was opened in.
-    original = None if _is_practice(course) else _content(db, row).get("scenario")
+    # In 我的對話 every language of the bank is its own text: it is shown in the account's.
+    practice = _is_practice(course)
+    original = None if practice else _content(db, row).get("scenario")
+    bank_text = practice_text(activity, row, student.locale) if practice else None
     reached = []
     # Scenarios after scenario_index never leave the server (AGENTS.md: 未進入的階段不回傳 title).
     for index, progress in enumerate(a.progress):
@@ -345,7 +363,7 @@ def _attempt_view(db, row: SoloAttempt, at: float) -> dict:
             {
                 "index": index,
                 "id": progress.scenario_id,
-                "text": progress.text,
+                "text": bank_text.body if index == 0 and bank_text is not None else progress.text,
                 "change": progress.change,
                 "answer": progress.answer,
                 "status": progress.status,

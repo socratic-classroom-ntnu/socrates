@@ -106,6 +106,8 @@ const materials: Shape<typeof zhHant> = {
     talk: 'Volver al diálogo para contárselo a Sócrates',
     emptyTitle: 'Tampoco se encontró nada en la web',
     emptyBody: 'Prueba otras palabras o palabras clave más cortas:',
+    refusedTitle: 'Con esa búsqueda no puedo ayudarte',
+    refusedBody: 'Prueba a preguntarlo de otra forma relacionada con esta pregunta. Esta no cuenta.',
     failedTitle: 'La búsqueda web no responde ahora',
     failedBody: 'Puede que la red sea inestable o el servicio esté ocupado.',
     failedKept: 'Lo que escribiste sigue aquí.',

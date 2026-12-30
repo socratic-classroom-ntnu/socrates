@@ -106,6 +106,8 @@ const materials: Shape<typeof zhHant> = {
     talk: 'Back to the dialogue to tell Socrates',
     emptyTitle: 'Nothing matching was found on the web either',
     emptyBody: 'Try other words, or shorter keywords:',
+    refusedTitle: 'I can’t help look that up',
+    refusedBody: 'Try asking another way that relates to this question. This one isn’t counted.',
     failedTitle: 'Web search is not responding right now',
     failedBody: 'The network may be unstable, or the search service busy.',
     failedKept: 'What you typed is still here.',

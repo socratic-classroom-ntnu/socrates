@@ -21,7 +21,7 @@ from uuid import uuid4
 
 from sqlalchemy import func, select, update
 
-from app.modules.ai_providers.service import record_direct_call_audit
+from app.modules.ai_providers.service import ProviderRefused, record_direct_call_audit
 from app.modules.course_management import service as activities
 from app.modules.solo_activity.tutor_chain import course_bindings
 from app.modules.course_management.contracts import ActivityTimes, status
@@ -202,6 +202,68 @@ def _known(cls: type, stored: dict) -> dict:
     (a new field per scenario, say) still reads every attempt."""
     names = {f.name for f in fields(cls)}
     return {key: value for key, value in stored.items() if key in names}
+
+
+# ---- the provider declined ------------------------------------------------------------------
+# A student message the provider refused to answer is marked in its meta. The student and the
+# teacher still read it as written; every later model call gets OMITTED in its place, or one
+# refusal would be followed by another. The tutor answers it with a fixed sentence.
+
+REFUSED = "refused"
+OMITTED = "（此則訊息略過）"
+# The model's own care for a student in danger (L1) needs a reply from the model; a refusal gives
+# none, so the fixed sentence points to a teacher too.
+_REFUSED_REPLIES = {
+    "zh-Hant": (
+        "這個我不能幫忙，我們回到題目。",
+        "對這一題，你現在的想法是什麼？",
+        "如果你或身邊的人遇到危險，請直接告訴老師或信任的大人。",
+    ),
+    "zh-Hans": (
+        "这个我不能帮忙，我们回到题目。",
+        "对这一题，你现在的想法是什么？",
+        "如果你或身边的人遇到危险，请直接告诉老师或信任的大人。",
+    ),
+    "en": (
+        "I can't help with that one, so let's get back to the question.",
+        "What do you think about it now?",
+        "If you or someone near you is in danger, please tell a teacher or an adult you trust.",
+    ),
+    "es": (
+        "Con eso no puedo ayudarte, así que volvamos a la pregunta.",
+        "¿Qué piensas ahora sobre ella?",
+        "Si tú o alguien cercano está en peligro, díselo a un profesor o a un adulto de confianza.",
+    ),
+}
+
+
+def refused_reply(prepared: dict) -> str:
+    locale = prepared["context"].get("output_locale")
+    back, question, care = _REFUSED_REPLIES.get(locale) or _REFUSED_REPLIES["zh-Hant"]
+    space = "" if back.endswith("。") else " "
+    return space.join((back, question, care))
+
+
+def _refused(message: SoloMessage) -> bool:
+    return bool((message.meta or {}).get(REFUSED))
+
+
+def _said(message: SoloMessage) -> str:
+    """A message as a model may read it."""
+    refused = message.role == "student" and _refused(message)
+    return OMITTED if refused else message.text
+
+
+def mark_refused(db, row: SoloAttempt, upto: str | None = None) -> None:
+    """The student's messages the declined call was answering: those since the last reply, up to
+    ``upto`` (the latest one the call was given)."""
+    messages = _messages(db, row.id)
+    if upto is not None:
+        messages = messages[: [m.id for m in messages].index(upto) + 1]
+    for message in reversed(messages):
+        if message.role != "student" or message.scenario_index != messages[-1].scenario_index:
+            break
+        message.meta = {**(message.meta or {}), REFUSED: True}
 
 
 def _state(row: SoloAttempt) -> AttemptState:
@@ -706,7 +768,7 @@ _ASKED_BEFORE = 40
 
 def _dialogue(messages: list[SoloMessage]) -> list[dict[str, str]]:
     """What was asked and answered, oldest first; at most the last _ASKED_BEFORE messages."""
-    return [{"role": m.role, "text": m.text} for m in messages[-_ASKED_BEFORE:]]
+    return [{"role": m.role, "text": _said(m)} for m in messages[-_ASKED_BEFORE:]]
 
 
 def _tutor_context(
@@ -723,17 +785,20 @@ def _tutor_context(
     everything = [m for m in _messages(db, row.id) if upto is None or m.seq <= upto]
     messages = [m for m in everything if m.scenario_index == pending.scenario_index]
     earlier = [m for m in everything if m.scenario_index < pending.scenario_index]
-    said = [m for m in messages if m.role == "student"]
+    said = [m for m in messages if m.role == "student" and not _refused(m)]
     refs = {f"m{number}": m for number, m in enumerate(said, start=1)}
     content = _content(db, row)
+    answer = progress.answer
+    if messages and messages[0].role == "student" and _refused(messages[0]):
+        answer = OMITTED
     context = {
         # Teacher keys (llm_runtime's TEACHER_KEYS): never screened as student input.
         "scenario": progress.text,
         # The activity's own goal once the teacher accepted a stance space (course-management).
         "tutor_goal": content.get("tutor_goal") or DEFAULT_TUTOR_GOAL,
-        "answer": progress.answer,
+        "answer": answer,
         # The first student message is the first answer, already given as answer.
-        "history": [{"role": m.role, "text": m.text} for m in messages[1:]],
+        "history": [{"role": m.role, "text": _said(m)} for m in messages[1:]],
         "turn_index": pending.turn_index,
         "student_messages": [{"ref": ref, "text": m.text} for ref, m in refs.items()],
         "output_locale": locale,
@@ -918,7 +983,11 @@ def _prepare_extension(db, row: SoloAttempt, a: AttemptState, account: Account) 
         return None
     current = a.current
     messages = _messages(db, row.id)
-    said = [m for m in messages if m.scenario_index == a.scenario_index and m.role == "student"]
+    said = [
+        m
+        for m in messages
+        if m.scenario_index == a.scenario_index and m.role == "student" and not _refused(m)
+    ]
     refs = {f"m{number}": m for number, m in enumerate(said, start=1)}
     context = {
         # A teacher key, as in the tutor's context: the scenario is not student input.
@@ -993,6 +1062,8 @@ async def _call_program(prepared: dict, kind: str, schema, endpoint: str):
         except Exception as exc:  # noqa: BLE001 — see the docstring
             if isinstance(exc, DomainError) and exc.code == "SOLO_ATTEMPT_NOT_FOUND":
                 raise
+            if isinstance(exc, ProviderRefused):
+                prepared["refused"] = True
             reason = (
                 getattr(exc, "reason", None)
                 or getattr(exc, "code", None)
@@ -1144,6 +1215,8 @@ async def _call_tutor(
         except Exception as exc:  # noqa: BLE001 — any provider failure leaves the turn retryable
             if isinstance(exc, DomainError) and exc.code == "SOLO_ATTEMPT_NOT_FOUND":
                 raise
+            if isinstance(exc, ProviderRefused):
+                prepared["refused"] = True
             reason = (
                 getattr(exc, "reason", None)
                 or getattr(exc, "code", None)
@@ -1196,7 +1269,13 @@ async def finish_action(prepared: dict, defer: Defer | None = None) -> dict:
         row = _locked_attempt(db, account, prepared["attempt_id"])
         a = _state(row)
         key = prepared["key"]
-        if called is None:
+        if called is None and prepared.get("refused"):
+            # Declined, not down: a fixed reply, and the student talks on.
+            mark_refused(db, row, list(prepared["message_texts"].values())[-1][0])
+            new = machine.apply_pulled_back_turn(a, key)
+            if new is not None:
+                _add_message(db, row, "tutor", refused_reply(prepared), meta={REFUSED: True})
+        elif called is None:
             new = machine.tutor_failed(a, key, "tutor_unavailable")
         elif called[1]:
             # Pulled back: show the pull-back sentence, keep nothing else from the reply.
@@ -1292,6 +1371,11 @@ async def _judge_kept(attempt_id: str) -> None:
             message_id, prepared = found
             tried.add(message_id)
             called = await _call_tutor(prepared, unshown=("reply_text",))
+            if called is None and prepared.get("refused"):
+                with transaction() as db:
+                    message = db.get(SoloMessage, message_id)
+                    if message is not None:
+                        message.meta = {**(message.meta or {}), REFUSED: True}
             if called is not None and not called[1]:
                 with transaction() as db:
                     # The attempt first: a reply being stored now either sees these flags
@@ -1312,7 +1396,8 @@ async def _judge_kept(attempt_id: str) -> None:
 def _next_kept(attempt_id: str, tried: set[str]) -> tuple[str, dict] | None:
     with transaction() as db:
         for m in _messages(db, attempt_id):
-            if m.flags is None and (m.meta or {}).get(KEPT) and m.id not in tried:
+            kept = (m.meta or {}).get(KEPT) and not _refused(m)
+            if m.flags is None and kept and m.id not in tried:
                 break
         else:
             return None
@@ -1364,6 +1449,7 @@ def _prepare_stance(
     ids = [m.id for m in said]
     if placed in ids:
         said = said[ids.index(placed) + 1 :]
+    said = [m for m in said if not _refused(m)]
     if not said:
         return None
     context = {
@@ -1482,7 +1568,8 @@ def _prepare_final(
         )
         return {"view": _attempt_view(db, row, at)}
     _store(row, waiting)
-    said = [m for m in _messages(db, row.id) if m.role == "student"]
+    everything = [m for m in _messages(db, row.id) if m.role == "student"]
+    said = [m for m in everything if not _refused(m)]
     refs = {f"m{number}": m for number, m in enumerate(said, start=1)}
     context: dict[str, Any] = {
         # Each scenario is a teacher key (llm_runtime's TEACHER_KEYS), never screened as input.
@@ -1494,8 +1581,9 @@ def _prepare_final(
     }
     rejected = waiting.final.summary
     if waiting.final.rejections and rejected is not None:
-        feedback = [m for m in said if (m.meta or {}).get("final_feedback")]
-        context["revision"] = {"rejected": _for_model(rejected), "student_says": feedback[-1].text}
+        feedback = [m for m in everything if (m.meta or {}).get("final_feedback")]
+        student_says = _said(feedback[-1])
+        context["revision"] = {"rejected": _for_model(rejected), "student_says": student_says}
     messages, schema, _ = compile_program(db, FINAL_PROGRAM, context)
     return {
         "final": True,
@@ -1548,6 +1636,12 @@ async def _finish_final(prepared: dict) -> dict:
         a = _state(row)
         key = prepared["key"]
         if called is None:
+            if prepared.get("refused") and "revision" in prepared["context"]:
+                # Likely the sentence about the summary: the next try is written without it.
+                feedback = [
+                    m for m in _messages(db, row.id) if (m.meta or {}).get("final_feedback")
+                ]
+                feedback[-1].meta = {**(feedback[-1].meta or {}), REFUSED: True}
             new = machine.final_failed(a, key, "tutor_unavailable")
         else:
             new = machine.apply_final_summary(
@@ -1702,7 +1796,7 @@ def _after_summary_context(db, row: SoloAttempt, a: AttemptState, locale: str) -
         # Each scenario is a teacher key (llm_runtime's TEACHER_KEYS), never screened as input.
         "scenarios": [{"scenario": item.text} for item in a.progress[: a.scenario_index + 1]],
         "final_summary": _for_model(a.final.summary) if a.final.summary else None,
-        "history": [{"role": m.role, "text": m.text} for m in talk],
+        "history": [{"role": m.role, "text": _said(m)} for m in talk],
         "output_locale": locale,
     }
 
@@ -1718,7 +1812,13 @@ async def _finish_after_summary(prepared: dict) -> dict:
         row = _locked_attempt(db, account, prepared["attempt_id"])
         a = _state(row)
         key = prepared["key"]
-        if called is None:
+        if called is None and prepared.get("refused"):
+            mark_refused(db, row)
+            new = machine.apply_after_summary_reply(a, key)
+            if new is not None:
+                meta = {"after_summary": True, REFUSED: True}
+                _add_message(db, row, "tutor", refused_reply(prepared), meta=meta)
+        elif called is None:
             new = machine.after_summary_failed(a, key, "tutor_unavailable")
         else:
             new = machine.apply_after_summary_reply(a, key)

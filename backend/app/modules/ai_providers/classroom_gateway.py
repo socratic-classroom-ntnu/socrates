@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from app.modules.platform.errors import DomainError
 from app.modules.ai_providers.classroom_provider import (
     ProviderHTTPError,
+    ProviderRefused,
     ProviderSchemaMismatch,
     ProviderWait,
 )
@@ -271,6 +272,39 @@ def _failed_fields(exc: ValidationError, schema) -> list[tuple[str, str]]:
     ]
 
 
+# Gemini's finishReason values that mean it declined, not that it failed.
+GEMINI_REFUSALS = frozenset({"SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY"})
+
+
+def _refuse_anthropic(body: dict) -> None:
+    """A declined Claude request is HTTP 200 with stop_reason "refusal" and empty or partial
+    content; what came with it is discarded."""
+    if body.get("stop_reason") == "refusal":
+        details = body.get("stop_details")
+        category = details.get("category") if isinstance(details, dict) else None
+        logger.warning("Claude declined the request: category=%s", category)
+        raise ProviderRefused()
+
+
+def _refuse_chat_choice(choice) -> None:
+    """Chat Completions (OpenAI, OpenRouter): a refusal message or the content filter."""
+    message = choice.get("message")
+    refusal = message.get("refusal") if isinstance(message, dict) else None
+    if choice.get("finish_reason") == "content_filter" or refusal:
+        raise ProviderRefused()
+
+
+def _refuse_gemini(body: dict) -> None:
+    """A blocked prompt has no candidates; a blocked answer has its own finishReason."""
+    feedback = body.get("promptFeedback")
+    if isinstance(feedback, dict) and feedback.get("blockReason"):
+        raise ProviderRefused()
+    candidates = body.get("candidates")
+    first = candidates[0] if isinstance(candidates, list) and candidates else None
+    if isinstance(first, dict) and first.get("finishReason") in GEMINI_REFUSALS:
+        raise ProviderRefused()
+
+
 def _validated_structured_result(value, schema, usage: dict | None = None) -> dict:
     if value is None or (isinstance(value, str) and not value.strip()):
         raise ProviderWait("PROVIDER_EMPTY_CONTENT", 30)
@@ -397,6 +431,7 @@ async def _openai_generate(binding, messages, schema, media=None, max_output_tok
     body = _provider_json(response)
     try:
         choice = body["choices"][0]
+        _refuse_chat_choice(choice)
         # Cut off at the token cap: the JSON is incomplete, which is not a schema mismatch.
         if choice.get("finish_reason") == "length":
             raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
@@ -473,6 +508,7 @@ async def _anthropic_generate(binding, messages, schema, media=None, max_output_
     }
     response = await _anthropic_send(binding, payload, schema)
     body = _provider_json(response)
+    _refuse_anthropic(body)
     # Models after 5.5 say so when the output never matched; what came back may be cut short.
     if body.get("stop_reason") == "schema_enforcement_failed":
         raise ProviderSchemaMismatch([("", "schema_enforcement_failed")], body.get("usage", {}))
@@ -534,6 +570,7 @@ async def _gemini_generate(binding, messages, schema, media=None, max_output_tok
         timeout=120,
     )
     body = _provider_json(response)
+    _refuse_gemini(body)
     try:
         candidate = body["candidates"][0]
         # Cut off at the token cap: the JSON is incomplete, which is not a schema mismatch.
@@ -664,6 +701,7 @@ async def _gemini_search(binding, messages, schema, web_search, media, max_outpu
         timeout=180,
     )
     body = _provider_json(response)
+    _refuse_gemini(body)
     try:
         candidate = body["candidates"][0]
         if candidate.get("finishReason") == "MAX_TOKENS":
@@ -806,6 +844,7 @@ async def _anthropic_search(binding, messages, schema, web_search, media, max_ou
         if body.get("stop_reason") != "pause_turn":
             break
         conversation = [*conversation, {"role": "assistant", "content": body.get("content", [])}]
+    _refuse_anthropic(body)
     if body.get("stop_reason") == "max_tokens":
         raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
     if not isinstance(body.get("content"), list):
@@ -928,6 +967,16 @@ async def _openai_search(binding, messages, schema, web_search, media, max_outpu
         timeout=180,
     )
     body = _provider_json(response)
+    incomplete = body.get("incomplete_details")
+    if isinstance(incomplete, dict) and incomplete.get("reason") == "content_filter":
+        raise ProviderRefused()
+    if any(
+        isinstance(part, dict) and part.get("type") == "refusal"
+        for item in body.get("output") or []
+        if isinstance(item, dict) and item.get("type") == "message"
+        for part in item.get("content") or []
+    ):
+        raise ProviderRefused()
     if body.get("status") == "incomplete":
         raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
     text = ""
@@ -980,6 +1029,7 @@ async def _openrouter_search(binding, messages, schema, web_search, media, max_o
     body = _provider_json(response)
     try:
         choice = body["choices"][0]
+        _refuse_chat_choice(choice)
         if choice.get("finish_reason") == "length":
             raise ProviderWait("PROVIDER_OUTPUT_TRUNCATED", 30)
         message = choice["message"]

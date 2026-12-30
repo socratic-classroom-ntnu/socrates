@@ -415,7 +415,9 @@ def begin_radar(db: Session, account: Account, activity_id: str, at: float) -> D
         said = [
             m
             for m in service._messages(db, student["attempt_id"])
-            if m.role == "student" and not service.after_summary(m.meta)
+            if m.role == "student"
+            and not service.after_summary(m.meta)
+            and not (m.meta or {}).get(service.REFUSED)
         ]
         # The same refs the final summary quoted by: m1, m2, … over all the student's words.
         student["refs"] = [(f"m{number}", (m.id, m.text)) for number, m in enumerate(said, start=1)]

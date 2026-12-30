@@ -112,6 +112,8 @@ export default {
     talk: '回到對話，告訴蘇格拉底',
     emptyTitle: '網路上也沒有找到相符的資料',
     emptyBody: '試試換個說法，或用比較短的關鍵字：',
+    refusedTitle: '這個我不能幫忙查',
+    refusedBody: '換個和這一題有關的問法試試看。這次不算次數。',
     failedTitle: '網路搜尋暫時沒有回應',
     failedBody: '可能是網路不穩，或搜尋服務忙線。',
     failedKept: '你剛才打的字還在。',

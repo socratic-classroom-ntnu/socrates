@@ -132,6 +132,15 @@ export function SearchPanel({ search, activityEnded = false, inputRef, query, se
                 <p className={styles.endedNote} role="alert"><InfoIcon />{t(onShowMaterials ? 'search.unavailable' : 'search.unavailableAlone')}</p>
                 <History search={search} />
               </>
+              : problem === 'refused'
+                // The AI declined the words: not searched, not counted; another way of asking may do.
+                ? <>
+                  <div className={styles.searchCard} role="alert">
+                    <strong>{t('search.refusedTitle')}</strong>
+                    <p>{t('search.refusedBody')}</p>
+                  </div>
+                  <Directions onDirection={direction} labelKey="search.declineLabel" />
+                </>
               : problem === 'failed'
                 ? <div className={styles.searchCard} role="alert">
                   <strong>{t('search.failedTitle')}</strong>
